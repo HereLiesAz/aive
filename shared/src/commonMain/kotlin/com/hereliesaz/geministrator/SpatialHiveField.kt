@@ -42,7 +42,16 @@ import org.jetbrains.compose.resources.stringResource
 /** Reuses the live memory controller. Never changes its selected bank to follow the hive. */
 internal val LocalSpatialHiveMemory = staticCompositionLocalOf<MemoryLayerController?> { null }
 
-private data class SpatialMemoryRead(val geometry: SpatialMemoryProjection, val notes: Map<String, WebNote>)
+private data class SpatialMemoryRead(
+    val geometry: SpatialMemoryProjection, val notes: Map<String, WebNote>,
+    /** What the burst of a finished task is made from: the bank's episodes and nodes, and the episodes still queued to be parsed. */
+    val episodes: List<com.hereliesaz.geministrator.memory.MemoryEpisode> = emptyList(),
+    val nodes: List<com.hereliesaz.geministrator.memory.WebNode> = emptyList(),
+    val queued: Set<String> = emptySet(),
+)
+
+/** The run's own journal (the task completions and usage it recorded), for the light of a finished task. Empty until it loads. */
+internal val LocalSpatialRunEvents = staticCompositionLocalOf<List<com.hereliesaz.geministrator.events.WorkflowEvent>> { emptyList() }
 
 /** Owns the scene session, camera, and validated presentation inputs. Runtime work stays in existing callers. */
 @Composable
@@ -66,7 +75,10 @@ internal fun SpatialHiveField(
                 val bank = source.webSourceForRun(run.id.value)
                 value = withContext(Dispatchers.Default) {
                     val graph = MemoryWeb.graph(bank)
-                    SpatialMemoryRead(projectSpatialMemory(graph), MemoryWeb.notes(graph).associateBy { it.node.id })
+                    SpatialMemoryRead(
+                        projectSpatialMemory(graph), MemoryWeb.notes(graph).associateBy { it.node.id },
+                        bank.snapshot.episodes, graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -97,18 +109,26 @@ internal fun SpatialHiveField(
         // The run's own records, drawn as light (SpatialSignals.kt, SpatialLights.kt): none of it is evidence of anything.
         val reports = LocalModelUsageReports.current
         val sporeUses = remember(run, reports) { memorySporeUses(run, reports) }
+        // A finished task bursts once all its context has been parsed into memory, and keeps pulsing until then.
+        val runEvents = LocalSpatialRunEvents.current
+        val bursts = remember(run, runEvents, memory) {
+            memory?.let { completionBursts(run, runEvents, it.episodes, it.nodes, it.queued) }.orEmpty()
+        }
+        val parsing = remember(run, memory) {
+            memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
+        }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
         val reducedMotion = AzphaltMotion.reduceMotion
-        val beatRates = remember(run, frame, reducedMotion) {
+        val beatRates = remember(run, frame, reducedMotion, parsing) {
             if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
-                pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)])?.let { body.id to it }
+                pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it }
             }.toMap()
         }
         // A sender that has finished still sends at the top rate it reached when its pulses were delivered.
-        val pulseRates = remember(run, frame, reducedMotion) {
+        val pulseRates = remember(run, frame, reducedMotion, parsing) {
             if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
                 val task = run.taskRuns[TaskDefinitionId(body.id)]
-                (pulseRateHz(task) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it }
+                (pulseRateHz(task, task?.let { parsing[it.taskDefinitionId] }) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it }
             }.toMap()
         }
         val beatPhases = remember { mutableMapOf<String, Float>() }
@@ -162,7 +182,7 @@ internal fun SpatialHiveField(
                     Text(stringResource(Res.string.spatial_memory_view))
                 }
             }
-            val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), pulseRates = pulseRates)
+            val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             SpatialHiveSurface(frame, camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition), lights = lights, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> {
