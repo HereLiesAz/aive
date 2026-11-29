@@ -18,6 +18,11 @@ data class RoleTakeover(
     /** The Antagonist's case, as it made it (redacted text kept for the record, not as evidence of anything). */
     val plea: String,
     val approvedAtEpochMillis: Long,
+    /**
+     * The most tokens the Antagonist may have spent in this run once it acts: what it had spent when it was granted plus the
+     * remainder of the role's token budget then. Null when the role had no budget, so the Antagonist has none from it.
+     */
+    val antagonistTokenCeiling: Long? = null,
 )
 
 @Serializable

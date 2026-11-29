@@ -20,6 +20,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.effectiveTokenBudget
 import com.hereliesaz.geministrator.persistence.InMemorySettings
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentEvent
@@ -83,6 +84,17 @@ class AntagonistTakeoverDispatchTest {
             assertEquals(antagonist.id, result.run.taskRuns.getValue(hostTask.id).assignedRoleId)
             assertEquals(other.id, result.run.taskRuns.getValue(otherTask.id).assignedRoleId)
             assertEquals(2, provider.requests.size)
+            // The engine holds the Antagonist to what the role had left, not to its own (unlimited) budget.
+            val budgeted = requireNotNull(grantTakeover(
+                base.copy(taskRuns = base.taskRuns + (TaskDefinitionId("spent") to TaskRun(
+                    TaskRunId("r-spent"), TaskDefinitionId("spent"), TaskRunStatus.Completed, assignedRoleId = host.id,
+                    usage = com.hereliesaz.geministrator.domain.TaskUsage(inputTokens = 400),
+                ))),
+                host.copy(tokenBudget = 1_000), TakeoverApprover.Queen, "plea", 1,
+            ))
+            assertEquals(600L, engine.roleTokenBudget(budgeted, antagonist.id))
+            assertEquals(antagonist.effectiveTokenBudget(), engine.roleTokenBudget(base, antagonist.id)) // its own, without a takeover
+            assertFalse(engine.roleBudgetSpent(budgeted, antagonist.id))
             // Without a takeover, the host acts as itself.
             provider.requests.clear()
             engine.dispatchReadyTasks(project, definition, base, nowEpochMillis = 2)

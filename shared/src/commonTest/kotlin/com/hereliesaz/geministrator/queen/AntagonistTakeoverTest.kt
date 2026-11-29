@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TakeoverApprover
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.effectiveTokenBudget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -62,6 +63,33 @@ class AntagonistTakeoverTest {
         // A retry of work the Antagonist began stays with it.
         val retried = qTaskRun("c", TaskRunStatus.Retrying, role = antagonist.id)
         assertEquals(antagonist.id, actingRole(run, retried, host, antagonist).id)
+    }
+
+    @Test
+    fun theAntagonistInheritsTheRemainderOfTheRolesTokenBudgetAndNeverMore() {
+        val budgeted = host.copy(tokenBudget = 1_000)
+        val run = qRun(qTaskRun("done", TaskRunStatus.Completed, tokens = 300), qTaskRun("next", TaskRunStatus.Ready))
+        val taken = grantTakeover(run, budgeted, TakeoverApprover.Queen, "p", 1)!!
+        assertEquals(700L, taken.takeover?.antagonistTokenCeiling)
+        // What the Antagonist had already spent in this run counts against the same ceiling: 700 more, not a fresh 700.
+        val spentBefore = qRun(
+            qTaskRun("done", TaskRunStatus.Completed, tokens = 300),
+            qTaskRun("watch", TaskRunStatus.Completed, role = antagonist.id, tokens = 50),
+            qTaskRun("next", TaskRunStatus.Ready),
+        )
+        assertEquals(750L, grantTakeover(spentBefore, budgeted, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling)
+        // A role that has spent everything leaves nothing; a role with no budget leaves no ceiling.
+        val spentAll = qRun(qTaskRun("done", TaskRunStatus.Completed, tokens = 1_200), qTaskRun("next", TaskRunStatus.Ready))
+        assertEquals(0L, grantTakeover(spentAll, budgeted, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling)
+        // A role with no budget of any kind (no override, no genetic cap, no class) leaves no ceiling.
+        val unbudgeted = com.hereliesaz.geministrator.domain.RoleDefinition(
+            com.hereliesaz.geministrator.domain.RoleDefinitionId("plain"), "Plain", "d", "i",
+        )
+        val plainRun = qRun(qTaskRun("a", TaskRunStatus.Ready, role = unbudgeted.id))
+        assertNull(grantTakeover(plainRun, unbudgeted, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling)
+        // A role on a class allowance leaves what remains of that.
+        val classed = grantTakeover(run, host, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling
+        assertEquals(host.effectiveTokenBudget()!! - 300L, classed)
     }
 
     @Test

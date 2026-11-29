@@ -111,6 +111,8 @@ class WorkflowEngine(
      * so raising (or clearing) a budget in the role editor applies to a run already under way.
      */
     fun roleTokenBudget(run: WorkflowRun, roleId: RoleDefinitionId): Long? {
+        // The Antagonist acting for a role it took over spends what that role had left, no more.
+        if (roleId == BuiltInRoles.Antagonist.id) run.takeover?.antagonistTokenCeiling?.let { return it }
         val current = rolesById[roleId]
         if (current != null) return current.effectiveTokenBudget()
         return run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()
@@ -341,7 +343,7 @@ class WorkflowEngine(
 
                     // Token budget circuit breaker: a role that has spent its budget in this run
                     // starts no more work until the keeper raises the budget.
-                    val budgetRoleId = taskRun.assignedRoleId ?: task.roleId ?: role.id
+                    val budgetRoleId = if (role.id == BuiltInRoles.Antagonist.id) role.id else taskRun.assignedRoleId ?: task.roleId ?: role.id
                     if (roleBudgetSpent(nextRun, budgetRoleId)) {
                         TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
                         nextRun = nextRun.copy(

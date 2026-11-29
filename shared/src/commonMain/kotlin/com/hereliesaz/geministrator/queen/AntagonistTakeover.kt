@@ -8,6 +8,8 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.effectiveTokenBudget
+import com.hereliesaz.geministrator.workflow.roleTokensSpent
 
 /**
  * What the Antagonist is told before it pleads. It may take over one role in a hive run, once; the takeover ends with the run and
@@ -53,16 +55,19 @@ fun actingRole(run: WorkflowRun, taskRun: TaskRun, role: RoleDefinition, antagon
         surfaces = role.surfaces,
         toolCeiling = role.toolCeiling,
         preferredProviderId = role.preferredProviderId,
-        tokenBudget = role.tokenBudget,
-        budgetClass = role.budgetClass,
-        geneticTokenCap = role.geneticTokenCap,
     )
 }
 
-/** The takeover this run would hold once [approvedBy] is persuaded; null when [takeoverRefusal] says no. */
+/**
+ * The takeover this run would hold once [approvedBy] is persuaded; null when [takeoverRefusal] says no. The Antagonist inherits the
+ * remainder of [host]'s token budget (what the role has left in this run), never a fresh allowance.
+ */
 fun grantTakeover(
     run: WorkflowRun, host: RoleDefinition?, approvedBy: com.hereliesaz.geministrator.domain.TakeoverApprover,
     plea: String, nowEpochMillis: Long,
-): WorkflowRun? = if (takeoverRefusal(run, host) != null || host == null) null else
-    run.copy(takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis))
-
+): WorkflowRun? {
+    if (takeoverRefusal(run, host) != null || host == null) return null
+    val remainder = host.effectiveTokenBudget()?.let { (it - run.roleTokensSpent(host.id)).coerceAtLeast(0L) }
+    val ceiling = remainder?.let { run.roleTokensSpent(BuiltInRoles.Antagonist.id) + it }
+    return run.copy(takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling))
+}
