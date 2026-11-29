@@ -81,7 +81,7 @@ internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRun
     return if (run === state.run) state else state.copy(run = run)
 }
 
-/** One review, and the plea if it asks and may. A missing model, an over-cap spend or a reply with no verdict is simply no review. */
+/** One review, and the plea if it asks and may. A missing model, an over-cap spend or a reply that says nothing it was asked for is simply no review. */
 private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, final: Boolean) {
     val (models, roles) = trainingModels()
     models ?: return

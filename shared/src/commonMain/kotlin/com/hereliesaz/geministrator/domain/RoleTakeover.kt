@@ -25,17 +25,15 @@ data class RoleTakeover(
     val antagonistTokenCeiling: Long? = null,
 )
 
-@Serializable
-enum class AntagonistVerdict { Pass, Revise, Reject }
-
 /**
- * One review the Antagonist made of a run on its own initiative, kept with the run. It records what the Antagonist said; the
- * system does not judge whether it, or the work it reviewed, was right. [settledTasks] is how many task runs had ended when it looked.
+ * One look the Antagonist took at a run on its own initiative, kept with the run. It records what the Antagonist said and which role,
+ * if any, it asked to act for; the system does not judge whether it, or the work it looked at, was right. [settledTasks] is how many
+ * task runs had ended when it looked.
  */
 @Serializable
 data class AntagonistReviewRecord(
-    val verdict: AntagonistVerdict,
     val findings: String,
+    val askedToTake: RoleDefinitionId?,
     val settledTasks: Int,
     val final: Boolean,
     val atEpochMillis: Long,
