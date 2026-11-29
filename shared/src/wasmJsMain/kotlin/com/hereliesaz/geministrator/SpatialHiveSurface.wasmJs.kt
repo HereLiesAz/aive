@@ -24,6 +24,11 @@ private fun attach(canvas: HTMLCanvasElement, vertex: String, fragment: String, 
 private fun detach(canvas: HTMLCanvasElement): Unit = js("(canvas) => globalThis.AiveSpatialGpu.detach(canvas)")
 private fun upload(canvas: HTMLCanvasElement, vertices: String): Unit = js("(canvas,vertices) => globalThis.AiveSpatialGpu.frame(canvas,vertices)")
 private fun view(canvas: HTMLCanvasElement, camera: String, focus: Float, aperture: Float): Unit = js("(canvas,camera,focus,aperture) => globalThis.AiveSpatialGpu.camera(canvas,camera,focus,aperture)")
+private fun setLights(canvas: HTMLCanvasElement, encoded: String): Unit = js("(canvas,encoded) => globalThis.AiveSpatialGpu.lights(canvas,encoded)")
+/** Eight floats a light, as the desktop surface uploads it: position and reach, then colour scaled by strength. */
+private fun lightFloats(lights: List<SpatialLight>): List<Float> = lights.take(MAX_SPATIAL_LIGHTS).flatMap { l ->
+    listOf(l.at.x, l.at.y, l.at.z, l.radius, l.red * l.strength, l.green * l.strength, l.blue * l.strength, 0f)
+}
 private fun poll(canvas: HTMLCanvasElement): String? = js("(canvas) => globalThis.AiveSpatialGpu.poll(canvas)")
 private val codec = Json { encodeDefaults = true }
 
@@ -33,7 +38,6 @@ internal actual val spatialHiveSupported: Boolean get() = spatialAvailable()
 @Composable
 internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: SpatialRenderCamera,
     onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>) {
-    // The browser surface does not draw the signal lights yet.
     var canvas by remember { mutableStateOf<HTMLCanvasElement?>(null) }
     val input by rememberUpdatedState(onInput)
     val mesh by rememberSpatialMesh(frame)
@@ -51,6 +55,9 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
             for (j in 0..3) bytes[i * 4 + j] = (bits ushr (j * 8)).toByte()
         }
         upload(mounted, Base64.Default.encode(bytes))
+    }
+    LaunchedEffect(canvas, lights) {
+        canvas?.let { setLights(it, codec.encodeToString(lightFloats(lights))) }
     }
     LaunchedEffect(canvas, camera) {
         val optics = camera.optics()
@@ -75,7 +82,7 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
             setAttribute("aria-label", "The Aive spatial hive")
             setAttribute("tabindex", "0")
             style.backgroundColor = "#031414"
-            style.touchAction = "none"
+            style.setProperty("touch-action", "none")
             attach(this, SPATIAL_VERTEX_SHADER, SPATIAL_FRAGMENT_SHADER, SPATIAL_OPTICS_VERTEX_SHADER, SPATIAL_OPTICS_FRAGMENT_SHADER)
             canvas = this
         }
