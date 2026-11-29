@@ -1,0 +1,71 @@
+package com.hereliesaz.geministrator.queen
+
+import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.TakeoverApprover
+import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** One takeover per hive run, only of work not yet begun, never carried to another run. */
+class AntagonistTakeoverTest {
+    private val host = engineerRole
+    private val antagonist = BuiltInRoles.Antagonist
+
+    @Test
+    fun aRunHoldsOneTakeoverOnlyAndItEndsWithTheRun() {
+        val run = qRun(qTaskRun("a", TaskRunStatus.Blocked), qTaskRun("b", TaskRunStatus.Ready))
+        assertNull(takeoverRefusal(run, host))
+        val taken = assertNotNull(grantTakeover(run, host, TakeoverApprover.Queen, "plea", 5))
+        assertEquals(host.id, taken.takeover?.hostRoleId)
+        assertEquals(TakeoverApprover.Queen, taken.takeover?.approvedBy)
+        // A second is refused, even for the same role, and a settled run takes none.
+        assertEquals("This run already has its one takeover.", takeoverRefusal(taken, host))
+        assertNull(grantTakeover(taken, host, TakeoverApprover.Keeper, "again", 6))
+        assertEquals("This run has ended.", takeoverRefusal(taken.copy(status = WorkflowRunStatus.Completed), host))
+        // A rerun is a new run: copying nothing forward, it starts without one.
+        assertNull(qRun(qTaskRun("a", TaskRunStatus.Ready)).takeover)
+    }
+
+    @Test
+    fun onlyAnAgentRoleWithWorkNotYetBegunCanBeTaken() {
+        val begun = qRun(qTaskRun("a", TaskRunStatus.Running), qTaskRun("b", TaskRunStatus.Completed))
+        assertEquals("That role has no work left that has not started.", takeoverRefusal(begun, host))
+        assertEquals("That role is not in this run.", takeoverRefusal(begun, null))
+        assertEquals("The Antagonist cannot take over itself.", takeoverRefusal(qRun(qTaskRun("a", TaskRunStatus.Ready)), antagonist))
+        assertEquals("That role is switched off.", takeoverRefusal(qRun(qTaskRun("a", TaskRunStatus.Ready)), host.copy(enabled = false)))
+    }
+
+    @Test
+    fun theActorIsTheAntagonistWithOnlyTheHostsPowers() {
+        val host = host.copy(authorities = setOf(com.hereliesaz.geministrator.domain.RoleAuthority.ReviewCode), toolCeiling = listOf("read"))
+        val ready = qTaskRun("a", TaskRunStatus.Ready)
+        val running = qTaskRun("b", TaskRunStatus.Running)
+        val run = grantTakeover(qRun(ready, running), host, TakeoverApprover.Keeper, "p", 1)!!
+        val acting = actingRole(run, ready, host, antagonist)
+        // Still the Antagonist: what the task does, earns or breaks is its own, never the host's.
+        assertEquals(antagonist.id, acting.id)
+        assertEquals(antagonist.instructions, acting.instructions)
+        // ... but with exactly the host's powers, so it can do nothing the host could not.
+        assertEquals(host.authorities, acting.authorities)
+        assertEquals(host.capabilitiesRequired, acting.capabilitiesRequired)
+        assertEquals(host.toolCeiling, acting.toolCeiling)
+        assertEquals(host.preferredProviderId, acting.preferredProviderId)
+        assertEquals(host.tokenBudget, acting.tokenBudget)
+        // Work that has begun under the host is never handed over, so nothing runs twice; nor is any other role.
+        assertEquals(host, actingRole(run, running, host, antagonist))
+        assertEquals(antagonist, actingRole(run, ready, antagonist, antagonist))
+        assertEquals(host, actingRole(qRun(ready), ready, host, antagonist))
+        // A retry of work the Antagonist began stays with it.
+        val retried = qTaskRun("c", TaskRunStatus.Retrying, role = antagonist.id)
+        assertEquals(antagonist.id, actingRole(run, retried, host, antagonist).id)
+    }
+
+    @Test
+    fun theAntagonistIsToldTheRules() {
+        assertTrue("once" in ANTAGONIST_TAKEOVER_RULES && "rerun" in ANTAGONIST_TAKEOVER_RULES && "persuaded" in ANTAGONIST_TAKEOVER_RULES)
+    }
+}

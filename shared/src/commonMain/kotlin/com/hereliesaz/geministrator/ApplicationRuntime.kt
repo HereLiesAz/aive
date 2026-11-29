@@ -386,6 +386,9 @@ class ApplicationRuntime private constructor(
     /** What she says about disputes she could not settle herself, per run (memory only; derived into Messages at each publish). */
     private val queenDisputes = LinkedHashMap<String, List<com.hereliesaz.geministrator.queen.QueenNote>>()
 
+    /** What the Antagonist's own reviews have left for the cycle to apply to a run ([antagonistWatchLocked]). */
+    internal val antagonistWatch = AntagonistWatch()
+
     internal fun rememberDisputeNotes(runId: String, notes: List<com.hereliesaz.geministrator.queen.QueenNote>) {
         if (notes.isEmpty()) return
         val known = queenDisputes[runId].orEmpty()
@@ -2187,7 +2190,7 @@ class ApplicationRuntime private constructor(
                             artifactIdFactory = ::artifactId,
                         )
                         if (currentGeneration != snapshotGeneration || current !== snapshot) return@withLock
-                        val governed = governHallMonitorLocked(snapshot.project, nextState)
+                        val governed = antagonistWatchLocked(governHallMonitorLocked(snapshot.project, nextState), nowEpochMillis())
                         queenTickLocked(governed.run)
                         queenSuggestLocked(snapshot.definition, governed.run)
                         queenDisputeLocked(snapshot.definition, governed.run)

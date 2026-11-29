@@ -377,5 +377,11 @@ What it does not do. It does not mutate, give birth, starve or die: it is never 
 
 What it does. It reviews, and a criticism it returns lowers a producer's Echo by the same rule as any reviewer's (a stranger's voice interrupts a loop). When it takes over for an agent, it does so still as the Antagonist: the task run carries the Antagonist's own id, so everything that task does, earns or breaks is the Antagonist's, never the role it stood in for. The system never judges whether it, or anyone, was right: it records what was said and what happened.
 
-Not yet built: the takeover itself (infiltration), tissue damage and repair, and reuse of the Antagonist's prompt by other roles.
+Unasked reviews. While a run is live, when new work has ended since its last look (three times at most), and once more when the run ends, the Antagonist makes one review nobody asked for. It reads the run and every role's ongoing session as read-only text (thinking, steps and consultations, scrubbed; it has no handle to send to or change a session), and the run keeps its `PASS`, `REVISE` or `REJECT` with its findings (`WorkflowRun.antagonistReviews`). The text of a session's thinking is sent to the Antagonist's configured model, as the review's prompt.
+
+The plea. A review may name a role it wants to act for. The case is put to the queen as a rhetoracratic conversation (see `docs/architecture/COLLECTIVE_COGNITION.md`): nobody scores it, and only the queen's own report of being persuaded by the Antagonist's utterance grants the takeover (at most two pleas a run; a plea that persuades no one spends nothing). The Antagonist is told, in every review, that it may take over one role per hive run, that it ends with the run and a rerun starts without it, that it stays the Antagonist, and that it needs the queen or the keeper to be persuaded.
+
+The takeover. One per run (`WorkflowRun.takeover`; a rerun is a new run and starts without it). Only the role's work that has not begun passes, and it passes to the Antagonist itself: the task run carries the Antagonist's id, with the role's authorities, capabilities, surfaces, tool ceiling, provider and token allowance and no more. Work already begun never moves, so nothing runs twice, and a retry of work the Antagonist began stays with it.
+
+Not yet built: the keeper's own approval of a takeover, any hold on a run the Antagonist rejects, the spatial stages (drawn only from these records), tissue damage and repair, and reuse of the Antagonist's prompt by other roles.
 
