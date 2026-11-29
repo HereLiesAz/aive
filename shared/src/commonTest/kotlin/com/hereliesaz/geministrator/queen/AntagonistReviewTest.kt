@@ -108,4 +108,29 @@ class AntagonistReviewTest {
         assertTrue("ongoing session, read-only" in prompt && "planner is weighing the cut" in prompt)
         assertFalse("ongoing session" in antagonistReviewPrompt(run, roles, null, false))
     }
+
+    @Test
+    fun theQueenDecidesWhetherItIsHersOrTheKeepers() {
+        // She grants only when persuaded and she says it is hers; her saying it is the keeper's sends it up whether persuaded or not.
+        assertEquals(TakeoverRoute.Grant, takeoverRoute(persuaded = true, escalate = false))
+        assertEquals(TakeoverRoute.Keeper, takeoverRoute(persuaded = true, escalate = true))
+        assertEquals(TakeoverRoute.Keeper, takeoverRoute(persuaded = false, escalate = true))
+        assertEquals(TakeoverRoute.Nothing, takeoverRoute(persuaded = false, escalate = false))
+        // An unreadable or missing answer never becomes a grant: persuaded goes to the person, unpersuaded stops.
+        assertEquals(TakeoverRoute.Keeper, takeoverRoute(persuaded = true, escalate = null))
+        assertEquals(TakeoverRoute.Nothing, takeoverRoute(persuaded = false, escalate = null))
+        assertEquals(true, parseEscalation("ESCALATE: yes"))
+        assertEquals(false, parseEscalation("Thinking. ESCALATE: NO"))
+        assertNull(parseEscalation("It depends."))
+        assertTrue("keeper" in queenEscalationPrompt("Engineer", "I would do it better.") && "ESCALATE: YES" in queenEscalationPrompt("Engineer", "c"))
+    }
+
+    @Test
+    fun theKeepersGateIsOnePerRunAndRoleAndNamesItsHost() {
+        val id = antagonistTakeoverGateId("run-1", "implementation-engineer")
+        assertEquals("antagonist-takeover:run-1:implementation-engineer", id.value)
+        assertEquals("implementation-engineer", takeoverGateHost(id.value, "run-1"))
+        assertNull(takeoverGateHost(id.value, "run-2"))
+        assertNull(takeoverGateHost("plan:run-1:x", "run-1"))
+    }
 }

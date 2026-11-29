@@ -118,3 +118,36 @@ internal fun queenPersuaded(answer: CollectiveAnswer, antagonistRole: String, qu
     val argued = answer.assessments.withIndex().filter { it.value.role == antagonistRole }.map { it.index + 1 }.toSet()
     return answer.assessments.any { it.role == queenRole && it.persuadedBy in argued }
 }
+
+/** Where a plea goes once the queen has spoken: granted by her, put to the keeper, or nowhere. */
+enum class TakeoverRoute { Grant, Keeper, Nothing }
+
+/**
+ * The queen decides whether it is hers to decide or the keeper's ([escalate]: her own YES or NO, null when unreadable). Persuaded
+ * and not escalated, she grants; escalated, the keeper decides, persuaded or not; persuaded but unreadable, it goes to the keeper
+ * (fail closed to the person, never to a grant); unpersuaded and not escalated, nothing happens.
+ */
+fun takeoverRoute(persuaded: Boolean, escalate: Boolean?): TakeoverRoute = when {
+    escalate == true -> TakeoverRoute.Keeper
+    persuaded && escalate == false -> TakeoverRoute.Grant
+    persuaded -> TakeoverRoute.Keeper
+    else -> TakeoverRoute.Nothing
+}
+
+/** The one question put to the queen after the conversation. Her reply is her own report; nobody scores it. */
+fun queenEscalationPrompt(roleName: String, case: String): String =
+    "The Antagonist asked to take over $roleName for the rest of this run. $ANTAGONIST_TAKEOVER_RULES Its case: ${case.take(800)}\n" +
+        "Is this yours to decide, or does the keeper need to decide it? Reply with one line only: ESCALATE: YES (the keeper decides) or ESCALATE: NO (you decide)."
+
+private val ESCALATE = Regex("ESCALATE:\\s*(YES|NO)", RegexOption.IGNORE_CASE)
+
+/** Her answer as yes (true) or no (false); null when it is neither. */
+fun parseEscalation(reply: String): Boolean? = ESCALATE.find(reply)?.groupValues?.get(1)?.equals("YES", ignoreCase = true)
+
+/** The gate the keeper decides, one per run and role, so a plea is put to the keeper once. */
+fun antagonistTakeoverGateId(runId: String, hostRoleId: String): com.hereliesaz.geministrator.domain.ApprovalGateId =
+    com.hereliesaz.geministrator.domain.ApprovalGateId("antagonist-takeover:$runId:$hostRoleId")
+
+/** The role a takeover gate is for, from its id; null for any other gate. */
+fun takeoverGateHost(gateId: String, runId: String): String? =
+    gateId.removePrefix("antagonist-takeover:$runId:").takeIf { gateId.startsWith("antagonist-takeover:$runId:") && it.isNotBlank() }

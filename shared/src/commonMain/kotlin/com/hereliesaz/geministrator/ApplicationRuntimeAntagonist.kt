@@ -7,6 +7,12 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.queen.AntagonistReply
 import com.hereliesaz.geministrator.queen.CollectiveVoice
 import com.hereliesaz.geministrator.queen.MAX_TAKEOVER_PLEAS
+import com.hereliesaz.geministrator.queen.TakeoverRoute
+import com.hereliesaz.geministrator.queen.antagonistTakeoverGateId
+import com.hereliesaz.geministrator.queen.parseEscalation
+import com.hereliesaz.geministrator.queen.queenEscalationPrompt
+import com.hereliesaz.geministrator.queen.takeoverGateHost
+import com.hereliesaz.geministrator.queen.takeoverRoute
 import com.hereliesaz.geministrator.queen.answerCollectively
 import com.hereliesaz.geministrator.queen.antagonistReviewDue
 import com.hereliesaz.geministrator.queen.antagonistReviewPrompt
@@ -37,6 +43,8 @@ internal class AntagonistWatch {
     private val reviews = mutableMapOf<String, MutableList<Pair<AntagonistReply, Boolean>>>()
     private val takeovers = mutableMapOf<String, Triple<RoleDefinitionId, TakeoverApprover, String>>()
     private val pleas = mutableMapOf<String, Int>()
+    private val escalations = mutableMapOf<String, Pair<RoleDefinitionId, String>>()
+    private val watched = mutableMapOf<String, MutableSet<String>>()
 
     suspend fun begin(runId: String): Boolean = lock.withLock { inFlight.add(runId) }
     suspend fun end(runId: String) = lock.withLock { inFlight.remove(runId) }
@@ -44,6 +52,11 @@ internal class AntagonistWatch {
         lock.withLock { reviews.getOrPut(runId) { mutableListOf() }.add(reply to final) }
     suspend fun leaveTakeover(runId: String, host: RoleDefinitionId, by: TakeoverApprover, plea: String) =
         lock.withLock { takeovers[runId] = Triple(host, by, plea) }
+    suspend fun leaveEscalation(runId: String, host: RoleDefinitionId, plea: String) = lock.withLock { escalations[runId] = host to plea }
+    suspend fun takeEscalation(runId: String) = lock.withLock { escalations.remove(runId) }
+    suspend fun watching(runId: String): Set<String> = lock.withLock { watched[runId].orEmpty().toSet() }
+    suspend fun watch(runId: String, gateId: String) = lock.withLock { watched.getOrPut(runId) { mutableSetOf() }.add(gateId) }
+    suspend fun unwatch(runId: String, gateId: String) = lock.withLock { watched[runId]?.remove(gateId) }
     suspend fun plead(runId: String): Boolean = lock.withLock {
         val made = pleas[runId] ?: 0
         if (made >= MAX_TAKEOVER_PLEAS) false else true.also { pleas[runId] = made + 1 }
@@ -64,6 +77,7 @@ internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRun
         val host = run.roleSnapshot.firstOrNull { it.id == takeover.first }
         run = grantTakeover(run, host, takeover.second, takeover.third, nowEpochMillis) ?: run
     }
+    run = TakeoverGates(persistence, antagonistWatch).apply(run, nowEpochMillis)
     if (run !== state.run) persistence.runs.put(run)
     val settled = run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed ||
         run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed ||
@@ -102,7 +116,81 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
         admit = { _, _ -> models.mayCall() },
         timeBudgetMillis = REVIEW_TIMEOUT_MILLIS,
     )
-    if (queenPersuaded(answer, ANTAGONIST_VOICE, QUEEN_VOICE)) {
-        antagonistWatch.leaveTakeover(run.id.value, host.id, TakeoverApprover.Queen, reply.case.ifBlank { reply.findings })
+    // She decides whether it is hers or the keeper's; an unreadable or failed answer goes to the person, never to a grant.
+    val escalate = askWithin(models.queen, queenEscalationPrompt(host.name, reply.case.ifBlank { reply.findings }), REVIEW_TIMEOUT_MILLIS, models.mayCall)
+        ?.let(::parseEscalation)
+    val plea = reply.case.ifBlank { reply.findings }
+    when (takeoverRoute(queenPersuaded(answer, ANTAGONIST_VOICE, QUEEN_VOICE), escalate)) {
+        TakeoverRoute.Grant -> antagonistWatch.leaveTakeover(run.id.value, host.id, TakeoverApprover.Queen, plea)
+        TakeoverRoute.Keeper -> antagonistWatch.leaveEscalation(run.id.value, host.id, plea)
+        TakeoverRoute.Nothing -> Unit
     }
+}
+
+/**
+ * The keeper's gate for a plea the queen sent up: opened once (a human decision, never delegated), then watched until the keeper
+ * decides. Approved, the takeover is granted with the keeper as the one persuaded; rejected, nothing is. Rediscovered from the
+ * gate store each cycle, so a restart loses nothing.
+ */
+internal class TakeoverGates(
+    private val persistence: com.hereliesaz.geministrator.persistence.WorkflowPersistence,
+    private val watch: AntagonistWatch,
+) {
+    private val coordinator = com.hereliesaz.geministrator.workflow.ApprovalGateCoordinator(
+        repository = persistence.approvalGates,
+        eventSink = com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink(persistence.events),
+    )
+
+    suspend fun apply(run: WorkflowRun, nowEpochMillis: Long): WorkflowRun {
+        var next = run
+        watch.takeEscalation(run.id.value)?.let { (hostId, plea) ->
+            val host = run.roleSnapshot.firstOrNull { it.id == hostId }
+            if (takeoverRefusal(run, host) == null && host != null) {
+                val id = antagonistTakeoverGateId(run.id.value, hostId.value)
+                coordinator.open(
+                    id = id, workflowRunId = run.id, taskDefinitionId = null,
+                    kind = com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover,
+                    reason = "The Antagonist asks to take over ${host.name} for the rest of this run: ${plea.take(600)}",
+                    requiresHuman = true, nowEpochMillis = nowEpochMillis,
+                )
+                watch.watch(run.id.value, id.value)
+            }
+        }
+        persistence.approvalGates.unresolved(run.id)
+            .filter { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover }
+            .forEach { watch.watch(run.id.value, it.id.value) }
+        for (gateId in watch.watching(run.id.value)) {
+            val gate = persistence.approvalGates.get(com.hereliesaz.geministrator.domain.ApprovalGateId(gateId)) ?: continue
+            when (gate.status) {
+                com.hereliesaz.geministrator.workflow.ApprovalGateStatus.Pending,
+                com.hereliesaz.geministrator.workflow.ApprovalGateStatus.Applying -> Unit
+                com.hereliesaz.geministrator.workflow.ApprovalGateStatus.Approved -> {
+                    val host = takeoverGateHost(gateId, run.id.value)?.let { id -> next.roleSnapshot.firstOrNull { it.id.value == id } }
+                    next = grantTakeover(next, host, TakeoverApprover.Keeper, gate.reason, nowEpochMillis) ?: next
+                    watch.unwatch(run.id.value, gateId)
+                }
+                com.hereliesaz.geministrator.workflow.ApprovalGateStatus.Rejected -> watch.unwatch(run.id.value, gateId)
+            }
+        }
+        return next
+    }
+
+    /** The keeper's decision on the plea waiting for [run]; false when none waits. The next [apply] acts on it. */
+    suspend fun decide(run: WorkflowRun, approved: Boolean, nowEpochMillis: Long): Boolean {
+        val gate = persistence.approvalGates.unresolved(run.id)
+            .firstOrNull { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover } ?: return false
+        coordinator.decide(
+            id = gate.id, approved = approved, decidedByRoleId = null,
+            note = if (approved) "Approved by the keeper" else "Declined by the keeper",
+            nowEpochMillis = nowEpochMillis,
+        )
+        return true
+    }
+}
+
+/** The keeper's decision on a takeover plea the queen sent up; false when the run has none waiting. The cycle applies it. */
+@OptIn(ExperimentalTime::class)
+internal suspend fun ApplicationRuntime.decideAntagonistTakeover(runId: String, approved: Boolean): Boolean {
+    val run = persistence.runs.get(com.hereliesaz.geministrator.domain.WorkflowRunId(runId)) ?: return false
+    return TakeoverGates(persistence, antagonistWatch).decide(run, approved, Clock.System.now().toEpochMilliseconds())
 }
