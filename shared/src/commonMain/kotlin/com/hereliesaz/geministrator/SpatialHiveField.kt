@@ -105,7 +105,6 @@ internal fun SpatialHiveField(
                 onFailure()
             }
         }
-        val frame = remember(scene, journal) { scene.renderFrame(journal) }
         // The run's own records, drawn as light (SpatialSignals.kt, SpatialLights.kt): none of it is evidence of anything.
         val reports = LocalModelUsageReports.current
         val sporeUses = remember(run, reports) { memorySporeUses(run, reports) }
@@ -114,11 +113,23 @@ internal fun SpatialHiveField(
         val bursts = remember(run, runEvents, memory) {
             memory?.let { completionBursts(run, runEvents, it.episodes, it.nodes, it.queued) }.orEmpty()
         }
+        val reducedMotion = AzphaltMotion.reduceMotion
+        var clock by remember { mutableStateOf(currentEpochMillis()) }
+        // The memory clerks (tardigrades) collect what a finished creature released and carry it to the network. The world is rebuilt
+        // once per flight step while a clerk is at work and never otherwise; reduced motion shows the network at rest.
+        val flightNow = flightClock(clock)
+        val flying = !reducedMotion && flightsActive(flightNow, bursts)
+        val flights = remember(scene, bursts, memory, if (flying) flightNow else -1L) {
+            if (!flying) MemoryFlights() else memoryFlights(
+                flightNow, bursts, scene.creatures.associate { it.id to it.position },
+                memory?.geometry?.spores.orEmpty().associate { it.id to it.position },
+            )
+        }
+        val frame = remember(scene, journal, flights) { scene.renderFrame(journal, flights) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
-        val reducedMotion = AzphaltMotion.reduceMotion
         val beatRates = remember(run, frame, reducedMotion, parsing) {
             if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
                 pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it }
@@ -132,7 +143,6 @@ internal fun SpatialHiveField(
             }.toMap()
         }
         val beatPhases = remember { mutableMapOf<String, Float>() }
-        var clock by remember { mutableStateOf(currentEpochMillis()) }
         val currentBeatRates by rememberUpdatedState(beatRates)
         var camera by remember { mutableStateOf(SpatialCameraState()) }
         var memoryId by remember { mutableStateOf<String?>(null) }

@@ -326,6 +326,34 @@ private class SpatialMeshBuilder {
      * its head a radial, multi-ringed, toothed maw. This is its resting form only: no stage, host, burrow or takeover is
      * drawn, because none is evidence of anything until the runtime records one.
      */
+    /**
+     * A memory clerk: a water bear. A plump, translucent, segmented body on four pairs of stubby claw-tipped legs, a blunt head with a
+     * round mouth, a small way off the ground it hauls spores over. Pale, so it reads against the network's dark and warm greens.
+     */
+    private fun tardigrade(b: SpatialRenderBody) {
+        val r = b.radius
+        val c = b.position
+        val pale = rgb(.78f,.84f,.7f)
+        val shade = rgb(.5f,.6f,.5f)
+        // Four overlapping segments, each a little smaller toward the tail, the head leading along +x.
+        val spans = listOf(1.15f, .95f, .8f, .62f)
+        var x = r * 1.3f
+        spans.forEachIndexed { i, k ->
+            sphere(c + SpatialPoint(x, 0f, 0f), r * k, if (i % 2 == 0) pale else shade, b.seed + i, "Tardigrade", 10)
+            // A pair of stubby legs under each segment, with a small dark claw.
+            for (side in listOf(-1f, 1f)) {
+                val hip = c + SpatialPoint(x, -r * k * .55f, side * r * k * .62f)
+                val foot = c + SpatialPoint(x - r * .06f * (i - 1.5f), -r * 1.15f, side * r * k * .9f)
+                tube(listOf(hip, (hip + foot) * .5f, foot), r * .17f, shade, 6)
+                sphere(foot, r * .11f, rgb(.12f,.1f,.08f), b.seed + 11 * i, "Tardigrade", 6)
+            }
+            x -= r * k * 1.25f
+        }
+        // The head: a blunt snout with a round, dark mouth.
+        sphere(c + SpatialPoint(r * 2.5f, r * .05f, 0f), r * .62f, pale, b.seed + 77, "Tardigrade", 10)
+        sphere(c + SpatialPoint(r * 3.05f, r * .02f, 0f), r * .2f, rgb(.1f,.05f,.06f), b.seed + 78, "Tardigrade", 8)
+    }
+
     private fun antagonist(b: SpatialRenderBody) {
         val rng = Random(b.seed)
         val length = b.radius * 8f
@@ -379,6 +407,7 @@ private class SpatialMeshBuilder {
         opticalAnchor = b.position
         opticalMultiplier = spatialBlurScale(b.blurScale)
         if (b.form == "Antagonist") { surfaceMaterial = SpatialMaterials.Membrane; antagonist(b); return }
+        if (b.form == TARDIGRADE_FORM) { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b); return }
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")
         surfaceMaterial = when {
