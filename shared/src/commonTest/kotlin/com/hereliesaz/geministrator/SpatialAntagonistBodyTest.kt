@@ -39,3 +39,39 @@ class SpatialAntagonistBodyTest {
         assertTrue(SPATIAL_ANTAGONIST_ID.startsWith("role:")) // never the id of a task or a host
     }
 }
+
+/** The Antagonist's body lies where the run's records put it, and nowhere a takeover the runtime did not grant would. */
+class SpatialAntagonistSiteTest {
+    private val resting = SpatialPoint(3f, -2f, 0f)
+    private val positions = mapOf("a" to SpatialPoint(0f, 5f, 0f), "b" to SpatialPoint(8f, 1f, 2f))
+    private val host = com.hereliesaz.geministrator.queen.engineerRole
+    private fun task(id: String, status: com.hereliesaz.geministrator.domain.TaskRunStatus, role: com.hereliesaz.geministrator.domain.RoleDefinitionId = host.id) =
+        com.hereliesaz.geministrator.queen.qTaskRun(id, status, role = role)
+
+    @Test
+    fun itRestsAtItsOwnSiteUntilARunRecordsATakeover() {
+        val run = com.hereliesaz.geministrator.queen.qRun(task("a", com.hereliesaz.geministrator.domain.TaskRunStatus.Ready))
+        assertEquals(resting, antagonistSite(run, resting, positions))
+    }
+
+    @Test
+    fun onceGrantedItLiesAgainstTheWorkItWillActForThenTheCreatureItActsFor() {
+        val ready = com.hereliesaz.geministrator.domain.TaskRunStatus.Ready
+        val granted = com.hereliesaz.geministrator.queen.grantTakeover(
+            com.hereliesaz.geministrator.queen.qRun(task("a", ready), task("b", ready)), host,
+            com.hereliesaz.geministrator.domain.TakeoverApprover.Queen, "p", 1,
+        )!!
+        // Granted, nothing passed yet: against the first of the role's unstarted work.
+        val a = positions.getValue("a")
+        assertEquals(SpatialPoint(a.x + ANTAGONIST_HOST_OFFSET.x, a.y + ANTAGONIST_HOST_OFFSET.y, a.z + ANTAGONIST_HOST_OFFSET.z), antagonistSite(granted, resting, positions))
+        // Work has passed to the Antagonist: it lies against the creature it is actually acting for.
+        val acting = granted.copy(taskRuns = mapOf(
+            com.hereliesaz.geministrator.domain.TaskDefinitionId("a") to task("a", com.hereliesaz.geministrator.domain.TaskRunStatus.Completed),
+            com.hereliesaz.geministrator.domain.TaskDefinitionId("b") to task("b", com.hereliesaz.geministrator.domain.TaskRunStatus.Running, com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id),
+        ))
+        val b = positions.getValue("b")
+        assertEquals(SpatialPoint(b.x + ANTAGONIST_HOST_OFFSET.x, b.y + ANTAGONIST_HOST_OFFSET.y, b.z + ANTAGONIST_HOST_OFFSET.z), antagonistSite(acting, resting, positions))
+        // A creature the scene does not hold leaves it at rest rather than somewhere invented.
+        assertEquals(resting, antagonistSite(granted, resting, emptyMap()))
+    }
+}

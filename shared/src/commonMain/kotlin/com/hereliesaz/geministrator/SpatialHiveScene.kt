@@ -5,6 +5,7 @@ import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
 import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind
 import com.hereliesaz.conveyance.h2g2.H2g2WorkflowState
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.queen.canPassToTakeover
 import com.hereliesaz.geministrator.memory.MemoryWebLayout
 import com.hereliesaz.geministrator.memory.WebGraph
 import com.hereliesaz.geministrator.memory.WebGroup
@@ -109,11 +110,33 @@ internal fun projectSpatialHive(
         SpatialCreature(node.id, node.label, node.subtitle, positions.getValue(node.id), genome?.bodySeed ?: spatialSeed(subject.identitySeed),
             node.state, form, (birth as? CreatureBirth.Egg)?.growth ?: 0f, genome)
     }
-    val antagonist = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null, positions.getValue(SPATIAL_ANTAGONIST_ID),
+    val antagonist = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null,
+        antagonistSite(run, positions.getValue(SPATIAL_ANTAGONIST_ID), positions),
         spatialSeed(SPATIAL_ANTAGONIST_ID), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
     val visible = creatures.mapTo(mutableSetOf()) { it.id }.apply { add(nucleus.id) }
     val connections = relationships.filter { it.from in visible && it.to in visible }.map { link ->
         SpatialConnection(link.from, link.to, link.kind, link.kind == H2g2TerrariumRelationshipKind.Transfer && link.active)
     }
     return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, creatures + antagonist, connections, memory)
+}
+
+/** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */
+internal val ANTAGONIST_HOST_OFFSET = SpatialPoint(1.3f, 0.8f, 0f)
+
+/**
+ * Where the Antagonist's body is: at its own resting site, until the run records a takeover. Then it lies against the creature whose
+ * work it acts for: the first task it has started in the taken role (the actual acting creature), else the first of that role's
+ * work not yet begun (the takeover is granted but nothing has passed yet). Drawn only from the run's records; a pending plea, a
+ * review or an approach it has not recorded moves nothing, so the scene never shows a takeover the runtime did not grant.
+ */
+internal fun antagonistSite(run: WorkflowRun, resting: SpatialPoint, positions: Map<String, SpatialPoint>): SpatialPoint {
+    val takeover = run.takeover ?: return resting
+    val acting = run.taskRuns.values.filter {
+        it.assignedRoleId == com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id
+    }.sortedBy { it.taskDefinitionId.value }
+    val waiting = run.taskRuns.values.filter {
+        it.assignedRoleId == takeover.hostRoleId && it.canPassToTakeover()
+    }.sortedBy { it.taskDefinitionId.value }
+    val host = (acting + waiting).firstNotNullOfOrNull { positions[it.taskDefinitionId.value] } ?: return resting
+    return SpatialPoint(host.x + ANTAGONIST_HOST_OFFSET.x, host.y + ANTAGONIST_HOST_OFFSET.y, host.z + ANTAGONIST_HOST_OFFSET.z)
 }
