@@ -19,8 +19,8 @@ data class RoleTakeover(
     val plea: String,
     val approvedAtEpochMillis: Long,
     /**
-     * The most tokens the Antagonist may have spent in this run once it acts: what it had spent when it was granted plus the
-     * remainder of the role's token budget then. Null when the role had no budget, so the Antagonist has none from it.
+     * The most tokens the Antagonist may have spent in this run once it acts: its own budget plus what was left of the role's budget
+     * when this was granted. Null when either has no budget, so the Antagonist then spends under its own allowance as before.
      */
     val antagonistTokenCeiling: Long? = null,
 )

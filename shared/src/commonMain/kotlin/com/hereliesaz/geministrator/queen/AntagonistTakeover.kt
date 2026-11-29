@@ -59,8 +59,9 @@ fun actingRole(run: WorkflowRun, taskRun: TaskRun, role: RoleDefinition, antagon
 }
 
 /**
- * The takeover this run would hold once [approvedBy] is persuaded; null when [takeoverRefusal] says no. The Antagonist inherits the
- * remainder of [host]'s token budget (what the role has left in this run), never a fresh allowance.
+ * The takeover this run would hold once [approvedBy] is persuaded; null when [takeoverRefusal] says no. The Antagonist keeps its own
+ * token budget and gains whatever is left of [host]'s in this run (what the role has not spent), so it can spend its own allowance
+ * plus that remainder in all, never a fresh allowance for the role.
  */
 fun grantTakeover(
     run: WorkflowRun, host: RoleDefinition?, approvedBy: com.hereliesaz.geministrator.domain.TakeoverApprover,
@@ -68,6 +69,7 @@ fun grantTakeover(
 ): WorkflowRun? {
     if (takeoverRefusal(run, host) != null || host == null) return null
     val remainder = host.effectiveTokenBudget()?.let { (it - run.roleTokensSpent(host.id)).coerceAtLeast(0L) }
-    val ceiling = remainder?.let { run.roleTokensSpent(BuiltInRoles.Antagonist.id) + it }
+    val own = (run.roleSnapshot.firstOrNull { it.id == BuiltInRoles.Antagonist.id } ?: BuiltInRoles.Antagonist).effectiveTokenBudget()
+    val ceiling = if (remainder == null || own == null) null else own + remainder
     return run.copy(takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling))
 }
