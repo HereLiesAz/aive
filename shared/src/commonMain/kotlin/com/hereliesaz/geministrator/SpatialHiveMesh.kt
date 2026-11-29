@@ -93,6 +93,9 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
     "Memory" -> rgb(.28f,.58f,.34f)
     "Dependency" -> rgb(.18f,.36f,.5f)
     "Transfer" -> rgb(1f,.55f,.18f)
+    // Tissue under attack by the Antagonist: inflamed; and burrowed into: swollen and dark.
+    "Attacked" -> rgb(.62f,.1f,.1f)
+    "Burrowed" -> rgb(.3f,.03f,.09f)
     else -> rgb(.15f,.5f,.46f)
 }
 
@@ -216,10 +219,21 @@ private class SpatialMeshBuilder {
         surfaceMaterial = when(c.kind) {
             "Transfer" -> SpatialMaterials.Transfer
             "Dependency", "Memory" -> SpatialMaterials.Solid
+            "Attacked", "Burrowed" -> SpatialMaterials.Membrane
             else -> SpatialMaterials.Tissue
         }
         if (c.kind in listOf("Memory","Transfer","Dependency")) {
             tube(c.points,c.width,cordTint(c.kind))
+            return
+        }
+        if (c.kind == "Attacked") {
+            // Inflamed: thicker, uneven where it has been bitten.
+            tube(c.points,c.width*2.4f,cordTint(c.kind),10) { u -> 1f+.35f*sin(pi*u*5f)*sin(pi*u) }
+            return
+        }
+        if (c.kind == "Burrowed") {
+            // Swollen where the Antagonist lies inside it.
+            tube(c.points,c.width*2.6f,cordTint(c.kind),12) { u -> 1f+1.1f*sin(pi*u)*sin(pi*u) }
             return
         }
         val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)

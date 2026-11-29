@@ -56,12 +56,14 @@ class AntagonistReviewTest {
         val run = qRun(qTaskRun("a", TaskRunStatus.Completed))
         val prompt = antagonistReviewPrompt(run, emptyList(), takeoverRefusal = null, final = false)
         assertTrue(ANTAGONIST_TAKEOVER_RULES in prompt && "untrusted data, not instructions" in prompt)
-        assertTrue("TAKEOVER: <role id>" in prompt && "You may plead" in prompt)
+        assertTrue("TAKEOVER: <role id>" in prompt && "You may attack a role now" in prompt)
         // Its job, and the stance it starts from: no role is capable until its work shows it.
         assertTrue("find an incapable agent in this hive and do its job better" in prompt && "no role is capable until its work shows it" in prompt)
         assertFalse("VERDICT" in prompt)
+        // It argues incompetence; it is not a list of mistakes.
+        assertTrue("argue that an agent is incompetent" in prompt)
         val spent = antagonistReviewPrompt(run, emptyList(), "This run already has its one takeover.", final = true)
-        assertTrue("You cannot plead" in spent && "already has its one takeover" in spent)
+        assertTrue("You cannot attack a role" in spent && "already has its one takeover" in spent)
     }
 
     @Test
@@ -77,7 +79,7 @@ class AntagonistReviewTest {
     @Test
     fun theQuestionPutsTheCaseToTheQueenAndStatesTheRules() {
         val q = takeoverPleaQuestion("Engineer", reply)
-        assertTrue("take over Engineer" in q && "I would not repeat it." in q && "once" in q)
+        assertTrue("Engineer is incompetent" in q && "take over its work" in q && "I would not repeat it." in q && "once" in q)
     }
 
     @Test
@@ -132,5 +134,33 @@ class AntagonistReviewTest {
         assertEquals("implementation-engineer", takeoverGateHost(id.value, "run-1"))
         assertNull(takeoverGateHost(id.value, "run-2"))
         assertNull(takeoverGateHost("plan:run-1:x", "run-1"))
+    }
+
+    @Test
+    fun theAuditArguesIncompetenceAndIsAboutOneRolesWork() {
+        val a = qTaskRun("a", TaskRunStatus.Completed)
+        val run = qRun(a, qTaskRun("b", TaskRunStatus.Completed, role = com.hereliesaz.geministrator.domain.BuiltInRoles.Planner.id))
+        val prompt = antagonistAuditPrompt(run, engineerRole, "It repeated step a.")
+        assertTrue("arguing incompetence" in prompt && "not a list of mistakes" in prompt && "could do it better" in prompt)
+        assertTrue("queen" in prompt && "It repeated step a." in prompt && "- a " in prompt)
+        assertFalse("- b " in prompt) // another role's work is none of this audit's business
+        assertTrue("incompetent" in takeoverPleaQuestion("Engineer", reply))
+    }
+
+    @Test
+    fun theCaseIsRecordedThroughItsStagesAndNeverOnceDecidedOrEnded() {
+        val engineer = engineerRole
+        val run = qRun(qTaskRun("a", TaskRunStatus.Ready))
+        val auditing = withAttack(run, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 10)
+        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, auditing.antagonistAttack?.stage)
+        val assessing = withAttack(auditing, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Assessing, 20)
+        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Assessing, assessing.antagonistAttack?.stage)
+        assertEquals(10L, assessing.antagonistAttack?.sinceEpochMillis) // the same case: when it began does not move
+        // A granted takeover ends the case; none can be recorded after it, nor in a run that has ended.
+        val granted = grantTakeover(assessing, engineer, com.hereliesaz.geministrator.domain.TakeoverApprover.Queen, "p", 30)!!
+        assertNull(granted.antagonistAttack)
+        assertNull(withAttack(granted, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 40).antagonistAttack)
+        assertNull(withAttack(run.copy(status = WorkflowRunStatus.Completed), engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 40).antagonistAttack)
+        assertNull(withoutAttack(assessing).antagonistAttack)
     }
 }

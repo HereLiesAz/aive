@@ -71,5 +71,17 @@ fun grantTakeover(
     val remainder = host.effectiveTokenBudget()?.let { (it - run.roleTokensSpent(host.id)).coerceAtLeast(0L) }
     val own = (run.roleSnapshot.firstOrNull { it.id == BuiltInRoles.Antagonist.id } ?: BuiltInRoles.Antagonist).effectiveTokenBudget()
     val ceiling = if (remainder == null || own == null) null else own + remainder
-    return run.copy(takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling))
+    return run.copy(takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling), antagonistAttack = null)
 }
+
+/** The case against [host] at [stage] as the run records it; the run is unchanged once it has ended or already has its takeover. */
+fun withAttack(
+    run: WorkflowRun, host: com.hereliesaz.geministrator.domain.RoleDefinitionId, stage: com.hereliesaz.geministrator.domain.AntagonistStage,
+    nowEpochMillis: Long,
+): WorkflowRun = if (run.takeover != null || run.status in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)) run
+else run.copy(antagonistAttack = com.hereliesaz.geministrator.domain.AntagonistAttack(
+    host, stage, run.antagonistAttack?.takeIf { it.hostRoleId == host }?.sinceEpochMillis ?: nowEpochMillis,
+))
+
+/** The run with no case being made (the queen or the keeper was not persuaded, or it could not be made). */
+fun withoutAttack(run: WorkflowRun): WorkflowRun = if (run.antagonistAttack == null) run else run.copy(antagonistAttack = null)

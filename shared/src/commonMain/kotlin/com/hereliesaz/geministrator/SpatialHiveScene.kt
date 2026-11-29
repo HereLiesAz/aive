@@ -45,6 +45,8 @@ internal data class SpatialHiveScene(
     val creatures: List<SpatialCreature>,
     val connections: List<SpatialConnection>,
     val memory: SpatialMemoryProjection,
+    /** The connecting tissue the Antagonist is attacking or burrowed into, from the run's record of its case; null when none. */
+    val attacked: SpatialAttackedTissue? = null,
 )
 
 /** Project only actual recorded memory nodes and associations, with no proximity-created links. */
@@ -110,27 +112,63 @@ internal fun projectSpatialHive(
         SpatialCreature(node.id, node.label, node.subtitle, positions.getValue(node.id), genome?.bodySeed ?: spatialSeed(subject.identitySeed),
             node.state, form, (birth as? CreatureBirth.Egg)?.growth ?: 0f, genome)
     }
-    val antagonist = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null,
-        antagonistSite(run, positions.getValue(SPATIAL_ANTAGONIST_ID), positions),
-        spatialSeed(SPATIAL_ANTAGONIST_ID), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
     val visible = creatures.mapTo(mutableSetOf()) { it.id }.apply { add(nucleus.id) }
     val connections = relationships.filter { it.from in visible && it.to in visible }.map { link ->
         SpatialConnection(link.from, link.to, link.kind, link.kind == H2g2TerrariumRelationshipKind.Transfer && link.active)
     }
-    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, creatures + antagonist, connections, memory)
+    val everywhere = positions + (nucleus.id to SpatialPoint.Origin)
+    val attacked = attackedTissue(run, connections, everywhere)
+    val antagonist = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null,
+        antagonistSite(run, positions.getValue(SPATIAL_ANTAGONIST_ID), everywhere, attacked),
+        spatialSeed(SPATIAL_ANTAGONIST_ID), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
+    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, creatures + antagonist, connections, memory, attacked)
 }
 
 /** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */
 internal val ANTAGONIST_HOST_OFFSET = SpatialPoint(1.3f, 0.8f, 0f)
 
+/** The connecting tissue the Antagonist's case is against: [from] to [to], and how far it has got. */
+internal data class SpatialAttackedTissue(val from: String, val to: String, val stage: com.hereliesaz.geministrator.domain.AntagonistStage)
+
 /**
- * Where the Antagonist's body is: at its own resting site, until the run records a takeover. Then it lies against the creature whose
- * work it acts for: the first task it has started in the taken role (the actual acting creature), else the first of that role's
- * work not yet begun (the takeover is granted but nothing has passed yet). Drawn only from the run's records; a pending plea, a
- * review or an approach it has not recorded moves nothing, so the scene never shows a takeover the runtime did not grant.
+ * The connection the run's record of the Antagonist's case is about: one of the connecting tissues attached to the creature of the
+ * role it is attacking (the first, by id, of the connections touching that role's tasks). Null when the run records no case, or the
+ * scene holds no such connection.
  */
-internal fun antagonistSite(run: WorkflowRun, resting: SpatialPoint, positions: Map<String, SpatialPoint>): SpatialPoint {
-    val takeover = run.takeover ?: return resting
+internal fun attackedTissue(run: WorkflowRun, connections: List<SpatialConnection>, positions: Map<String, SpatialPoint>): SpatialAttackedTissue? {
+    val attack = run.antagonistAttack ?: return null
+    val nodes = run.taskRuns.values.filter { it.assignedRoleId == attack.hostRoleId }.map { it.taskDefinitionId.value }.toSet()
+    val link = connections.filter { (it.from in nodes || it.to in nodes) && it.from in positions && it.to in positions }
+        .minWithOrNull(compareBy({ it.from }, { it.to })) ?: return null
+    return SpatialAttackedTissue(link.from, link.to, attack.stage)
+}
+
+/** The point on the attacked tissue's own cord that the Antagonist attacks and burrows at: its middle. */
+internal fun tissuePoint(tissue: SpatialAttackedTissue, positions: Map<String, SpatialPoint>): SpatialPoint? {
+    val a = positions[tissue.from] ?: return null
+    val b = positions[tissue.to] ?: return null
+    return pointAlong(spatialHyphaPoints("link:" + tissue.from + ":" + tissue.to, a, b), .5f)
+}
+
+/** How far above the tissue the Antagonist's body lies while it attacks it and writes its audit; burrowed, it lies in the tissue. */
+internal val ANTAGONIST_ATTACK_OFFSET = SpatialPoint(0f, .75f, 0f)
+
+/**
+ * Where the Antagonist's body is, drawn only from the run's records. Once a takeover is recorded, against the creature whose work it
+ * acts for (the first task it has started in the taken role, else the first of that role's work not yet begun). Before that, while the
+ * run records a case: attacking one of the connecting tissues of the creature (writing its audit), then burrowed into that tissue
+ * (the queen hearing both sides); it does not enter the creature until a takeover is accepted. Otherwise at its own resting site.
+ * Anything the runtime has not recorded (searching, approaching) moves nothing, so the scene never shows more than happened.
+ */
+internal fun antagonistSite(
+    run: WorkflowRun, resting: SpatialPoint, positions: Map<String, SpatialPoint>, attacked: SpatialAttackedTissue? = null,
+): SpatialPoint {
+    val takeover = run.takeover
+    if (takeover == null) {
+        val tissue = attacked ?: return resting
+        val at = tissuePoint(tissue, positions) ?: return resting
+        return if (tissue.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Auditing) at + ANTAGONIST_ATTACK_OFFSET else at
+    }
     val acting = run.taskRuns.values.filter {
         it.assignedRoleId == com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id
     }.sortedBy { it.taskDefinitionId.value }

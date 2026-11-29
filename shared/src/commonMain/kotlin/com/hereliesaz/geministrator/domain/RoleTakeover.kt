@@ -38,3 +38,14 @@ data class AntagonistReviewRecord(
     val final: Boolean,
     val atEpochMillis: Long,
 )
+
+/**
+ * Where the Antagonist is in its case against one role, as the run records it. [Auditing]: it has chosen the role and is writing its
+ * audit, attacking one of the connecting tissues attached to that role's creature. [Assessing]: the audit is made and the queen is
+ * hearing both sides, the Antagonist burrowed into that tissue. It does not enter the creature until a takeover is accepted.
+ */
+@Serializable
+enum class AntagonistStage { Auditing, Assessing }
+
+@Serializable
+data class AntagonistAttack(val hostRoleId: RoleDefinitionId, val stage: AntagonistStage, val sinceEpochMillis: Long)

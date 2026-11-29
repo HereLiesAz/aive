@@ -50,8 +50,15 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal): Spatia
         connections.mapNotNull { link ->
             val a = positions[link.from] ?: return@mapNotNull null
             val b = positions[link.to] ?: return@mapNotNull null
+            val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
             SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .027f,
-                if (link.activeTransfer) "Transfer" else "Dependency")
+                when {
+                    // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
+                    tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
+                    tissue != null -> "Attacked"
+                    link.activeTransfer -> "Transfer"
+                    else -> "Dependency"
+                })
         } + memory.associations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     return SpatialRenderFrame(bodies, spores, cords)
 }
