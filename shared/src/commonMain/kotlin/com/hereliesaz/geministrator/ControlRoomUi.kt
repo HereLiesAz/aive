@@ -218,6 +218,7 @@ fun ControlRoom(
     onNannyTestSolution: (String, Int) -> Unit = { _, _ -> },
     /** The keeper accepts (true) or dismisses (false) one of the queen's suggestions, by its ledger id. */
     onQueenSuggestion: (String, Boolean) -> Unit = { _, _ -> },
+    onQueenTakeover: (String, Boolean) -> Unit = { _, _ -> },
     onLiftSpendStop: () -> Unit = {},
     /** Stops the active run: every unfinished creature and provider session. */
     onStopRun: (WorkflowRunId) -> Unit = {},
@@ -908,6 +909,7 @@ fun ControlRoom(
                 onNannyReview = onNannyReview,
                 onNannyTestSolution = onNannyTestSolution,
                 onQueenSuggestion = onQueenSuggestion,
+                onQueenTakeover = onQueenTakeover,
                 onLiftSpendStop = onLiftSpendStop,
                 onStopRun = onStopRun,
                 onPauseRun = onPauseRun,
@@ -1238,6 +1240,7 @@ private fun MainDestination(
     onNannyReview: (HallMonitorReviewStep, Boolean) -> Unit,
     onNannyTestSolution: (String, Int) -> Unit,
     onQueenSuggestion: (String, Boolean) -> Unit,
+    onQueenTakeover: (String, Boolean) -> Unit,
     onLiftSpendStop: () -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
     /** Pause (true) or resume (false) the live hive; see [ApplicationRuntime.setKeeperPause]. */
@@ -1637,6 +1640,7 @@ private fun MainDestination(
                     onNannyReview = onNannyReview,
                     onNannyTestSolution = onNannyTestSolution,
                     onQueenSuggestion = onQueenSuggestion,
+                    onQueenTakeover = onQueenTakeover,
                     onOpenStory = {
                         showTimelineState.value = true
                         onDestinationSelected(ControlRoomDestination.Overview)

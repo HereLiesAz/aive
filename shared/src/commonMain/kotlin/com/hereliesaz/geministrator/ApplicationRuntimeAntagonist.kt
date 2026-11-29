@@ -78,6 +78,12 @@ internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRun
         run = grantTakeover(run, host, takeover.second, takeover.third, nowEpochMillis) ?: run
     }
     run = TakeoverGates(persistence, antagonistWatch).apply(run, nowEpochMillis)
+    // What waits on the keeper in Messages: the plea's role by name, or nothing once it is decided.
+    val waiting = persistence.approvalGates.unresolved(run.id)
+        .firstOrNull { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover }
+    val waitingFor = waiting?.let { takeoverGateHost(it.id.value, run.id.value) }
+        ?.let { id -> run.roleSnapshot.firstOrNull { it.id.value == id }?.name }
+    if (waitingFor == null) takeoverPleas.remove(run.id.value) else takeoverPleas[run.id.value] = waitingFor
     if (run !== state.run) persistence.runs.put(run)
     val settled = run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed ||
         run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed ||

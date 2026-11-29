@@ -57,6 +57,7 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.QueenRejects -> Res.string.queen_say_queen_rejects
         QueenVoice.QueenCouldNotRead -> Res.string.queen_say_queen_could_not_read
         QueenVoice.NannyYouDecide -> Res.string.queen_say_nanny_you_decide
+        QueenVoice.AntagonistAsks -> Res.string.queen_say_antagonist_asks
         QueenVoice.PracticeRunning -> Res.string.queen_say_practice_running
         QueenVoice.PracticeDone -> Res.string.queen_say_practice_done
         QueenVoice.PracticeEnded -> Res.string.queen_say_practice_ended
@@ -159,7 +160,7 @@ internal fun queenSentence(note: QueenNote): String {
 /** The heading of a row of the queen's own. */
 @Composable
 internal fun queenTitle(note: QueenNote): String = stringResource(
-    if (note.suggestion != null) Res.string.queen_title_suggestion else when (note.voice) {
+    if (note.suggestion != null) Res.string.queen_title_suggestion else if (note.takeover != null) Res.string.queen_title_takeover else when (note.voice) {
         QueenVoice.StatusWorking, QueenVoice.StatusWorkingClear, QueenVoice.StatusIdle, QueenVoice.StatusIdleClear -> Res.string.queen_title_status
         // Any swarm's ending is "finished" (it was headed "The tour is over", which was wrong for a swarm that is not the tour).
         QueenVoice.FinishedFailed, QueenVoice.FinishedFailedNoStep, QueenVoice.FinishedStopped -> Res.string.queen_title_stopped
@@ -256,6 +257,17 @@ internal fun QueenSays(
             }
             if (showLink && label != null && go != null) {
                 AzphaltPill(label, "queen-link-${note.id}", onClick = go)
+            }
+            note.takeover?.let { takeover ->
+                // The queen judged this the keeper's to decide: nothing changes until one of these is tapped.
+                AzphaltPill(
+                    stringResource(Res.string.queen_takeover_approve), "queen-takeover-approve-${note.id}",
+                    onClick = { actions.decideTakeover(takeover.runId, true) },
+                )
+                AzphaltPill(
+                    stringResource(Res.string.queen_takeover_decline), "queen-takeover-decline-${note.id}",
+                    onClick = { actions.decideTakeover(takeover.runId, false) },
+                )
             }
             val suggestion = note.suggestion
             if (suggestion != null) {
