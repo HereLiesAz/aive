@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -55,6 +56,7 @@ internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + mo
 internal fun SpatialRenderFrame.staticTriangles(): FloatArray = SpatialMeshBuilder().apply {
     cords.forEach { cord -> cord(cord) }
     (bodies + spores).forEach(::organism)
+    substrateSeed?.let { seed -> substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }) }
 }.finish()
 
 /** The movers' vertices, one body after another, and how many vertices each has (for the renderer to draw each at its own place). */
@@ -231,6 +233,46 @@ private class SpatialMeshBuilder {
             val k = (j+1)%sides
             val a = rings[i-1][j]; val b = rings[i][j]; val c = rings[i][k]; val d = rings[i-1][k]
             triangle(a,b,c,color,material); triangle(a,c,d,color,material)
+        }
+    }
+
+    /** The peripheral biosphere (SpatialSubstrate.kt): cells with luminous organs and swept tendrils, far out and out of focus. */
+    fun substrate(cells: List<SubstrateCell>, exclusions: List<SpatialPoint>) {
+        opticalAnchor = null; opticalMultiplier = 1f
+        val teal = rgb(.133f,.369f,.447f); val pink = rgb(.659f,.310f,.471f)
+        val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
+        val detail = 12
+        for (cell in cells) {
+            val anatomy = substrateAnatomy(cell.id)
+            fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
+            fun dir(i: Int, j: Int): SpatialPoint {
+                val phi = pi * i / detail; val theta = pi * j / detail
+                return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
+            }
+            val rings = List(detail + 1) { i -> List(detail * 2) { j ->
+                val d = dir(i, j)
+                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
+                val up = d.cross(side).unit()
+                val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
+                val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
+                val n = du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
+                val warmth = (max(0f, -d.y) * .55f + .18f * sin(d.x * 8f + d.z * 5f + anatomy.phase).let { it * it }).coerceIn(0f, 1f)
+                Sample(at(d), n, teal * (1f - warmth) + pink * warmth)
+            } }
+            for (i in 0 until detail) for (j in 0 until detail * 2) {
+                val k = (j + 1) % (detail * 2)
+                val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
+                triangle(a, b, c, teal, SpatialMaterials.Membrane); triangle(a, c, d, teal, SpatialMaterials.Membrane)
+            }
+            for (organ in anatomy.organs) {
+                val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", 8, SpatialMaterials.Organelle)
+            }
+            for (tendril in substrateFringe(cell, exclusions)) {
+                val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
+                val ratio = tendril.tipRadius / tendril.radius
+                tube(catmullRom(tendril.points), tendril.radius, color, 6, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
+            }
         }
     }
 

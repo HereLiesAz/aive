@@ -25,6 +25,8 @@ internal data class SpatialRenderFrame(
      * renderer itself from the offsets it is given, so their movement never rebuilds or re-sends the world.
      */
     val movers: List<SpatialRenderBody> = emptyList(),
+    /** Seeds the peripheral biosphere (decorative cells, see SpatialSubstrate.kt); null draws none. */
+    val substrateSeed: Int? = null,
 ) {
     fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
 }
@@ -76,7 +78,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
     // The movers, at the origin: the renderer places each one itself, every frame.
     val groups = memory.spores.associate { it.id to it.group.name }
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, TARDIGRADE_FORM, groups[it.id] ?: "Working", 0f, .2f) }
-    return SpatialRenderFrame(bodies, spores, cords, moving)
+    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId))
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */
