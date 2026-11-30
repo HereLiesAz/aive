@@ -6,6 +6,8 @@ internal actual fun normalizeNfc(text: String): String = java.text.Normalizer.no
 
 internal actual fun deviceUtcOffsetMinutes(): Int = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
 
+internal actual fun composeDrawsOverSpatialSurface(): Boolean = true
+
 internal actual fun isDesktopClassDevice(): Boolean {
     val c = android.content.res.Resources.getSystem().configuration
     // A Chromebook runs the app under ChromeOS's Android container, whatever its screen size.

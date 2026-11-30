@@ -13,4 +13,6 @@ internal actual fun deviceUtcOffsetMinutes(): Int = jsDeviceOffsetMinutes()
 private fun jsIsDesktopClass(): Boolean =
     js("(typeof window !== 'undefined') && Math.min(screen.width, screen.height) >= 720")
 
+internal actual fun composeDrawsOverSpatialSurface(): Boolean = false
+
 internal actual fun isDesktopClassDevice(): Boolean = jsIsDesktopClass()

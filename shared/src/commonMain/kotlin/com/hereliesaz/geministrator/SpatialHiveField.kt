@@ -234,6 +234,15 @@ internal fun SpatialHiveField(
                 color = androidx.compose.ui.graphics.Color(0xFFE9F1EF), maxLines = 1,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
             )
+            // Where Compose cannot be drawn over the 3D surface (the desktop, the web), what the selected creature waits on the keeper
+            // for is a row here instead of floating beside it.
+            val actionsHere = LocalSpatialCreatureActions.current
+            val waitingHere = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
+            if (!composeDrawsOverSpatialSurface() && actionsHere != null && marked != null && waitingHere.isNotEmpty()) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CreatureActionPills(waitingHere, actionsHere, marked.id)
+                }
+            }
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -281,7 +290,7 @@ internal fun SpatialHiveField(
             val creatureActions = LocalSpatialCreatureActions.current
             val selectedBody = frame.bodies.firstOrNull { it.id == colonyFocusId }
             val waitingOn = creatureActionsFor(selectedBody?.let { run.taskRuns[TaskDefinitionId(it.id)] })
-            val anchor = if (creatureActions != null && selectedBody != null && waitingOn.isNotEmpty() && surfaceSize.height > 0) {
+            val anchor = if (composeDrawsOverSpatialSurface() && creatureActions != null && selectedBody != null && waitingOn.isNotEmpty() && surfaceSize.height > 0) {
                 renderCamera.screenOf(selectedBody.position, surfaceSize.width.toFloat() / surfaceSize.height)
             } else null
             if (anchor != null && selectedBody != null) {
@@ -296,25 +305,7 @@ internal fun SpatialHiveField(
                     ) },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    waitingOn.forEach { action ->
-                        AzphaltPill(
-                            stringResource(when (action) {
-                                CreatureAction.Approve -> Res.string.spatial_action_approve
-                                CreatureAction.RejectPlan -> Res.string.spatial_action_reject_plan
-                                CreatureAction.Retry -> Res.string.spatial_action_retry
-                                CreatureAction.Stop -> Res.string.spatial_action_stop
-                            }),
-                            "spatial-action-${action.name}-${selectedBody.id}",
-                            onClick = {
-                                when (action) {
-                                    CreatureAction.Approve -> creatureActions!!.approve(selectedBody.id)
-                                    CreatureAction.RejectPlan -> creatureActions!!.rejectPlan(selectedBody.id)
-                                    CreatureAction.Retry -> creatureActions!!.resolveEscalation(selectedBody.id, true)
-                                    CreatureAction.Stop -> creatureActions!!.resolveEscalation(selectedBody.id, false)
-                                }
-                            },
-                        )
-                    }
+                    CreatureActionPills(waitingOn, creatureActions!!, selectedBody.id)
                 }
             }
             }
@@ -325,5 +316,29 @@ internal fun SpatialHiveField(
                 }
             }
         }
+    }
+}
+
+/** What a creature waits on the keeper for, as pills: Approve, Send the plan back, Retry or Stop. */
+@Composable
+private fun CreatureActionPills(waitingOn: List<CreatureAction>, creatureActions: SpatialCreatureActions, id: String) {
+    waitingOn.forEach { action ->
+        AzphaltPill(
+            stringResource(when (action) {
+                CreatureAction.Approve -> Res.string.spatial_action_approve
+                CreatureAction.RejectPlan -> Res.string.spatial_action_reject_plan
+                CreatureAction.Retry -> Res.string.spatial_action_retry
+                CreatureAction.Stop -> Res.string.spatial_action_stop
+            }),
+            "spatial-action-${action.name}-$id",
+            onClick = {
+                when (action) {
+                    CreatureAction.Approve -> creatureActions.approve(id)
+                    CreatureAction.RejectPlan -> creatureActions.rejectPlan(id)
+                    CreatureAction.Retry -> creatureActions.resolveEscalation(id, true)
+                    CreatureAction.Stop -> creatureActions.resolveEscalation(id, false)
+                }
+            },
+        )
     }
 }
