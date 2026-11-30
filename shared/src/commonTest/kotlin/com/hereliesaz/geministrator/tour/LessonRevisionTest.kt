@@ -28,7 +28,7 @@ class LessonRevisionTest {
     private fun plan(
         replies: List<CheckInReply> = emptyList(),
         outcomes: Map<Int, StepOutcome> = emptyMap(),
-        remaining: List<RemainingLesson> = listOf(arrived(2, "RAIL_HIVE")),
+        remaining: List<RemainingLesson> = listOf(arrived(2, "HIVE_PAUSE")),
         comfortable: Set<String> = emptySet(),
         used: Int = 0,
     ) = LessonRevision.plan(replies, outcomes, remaining, comfortable, used)
@@ -52,21 +52,21 @@ class LessonRevisionTest {
 
     @Test
     fun yesPassesOverTheTargetsTheKeeperIsComfortableWith() {
-        val remaining = listOf(arrived(2, "RAIL_HIVE"), arrived(3, "MESSAGES_BUTTON"), arrived(4, "GOAL_FIELD", skippable = false))
-        val decision = plan(listOf(CheckInReply.Yes), remaining = remaining, comfortable = setOf("MESSAGES_BUTTON", "GOAL_FIELD"))
-        assertEquals(LessonRevisionDecision.SkipKnown(setOf("MESSAGES_BUTTON")), decision)
-        assertEquals(LessonRevisionDecision.Keep, plan(listOf(CheckInReply.Yes), remaining = remaining, comfortable = setOf("OPTIONS_PILL")))
+        val remaining = listOf(arrived(2, "HIVE_PAUSE"), arrived(3, "PROMPTS"), arrived(4, "GOAL_FIELD", skippable = false))
+        val decision = plan(listOf(CheckInReply.Yes), remaining = remaining, comfortable = setOf("PROMPTS", "GOAL_FIELD"))
+        assertEquals(LessonRevisionDecision.SkipKnown(setOf("PROMPTS")), decision)
+        assertEquals(LessonRevisionDecision.Keep, plan(listOf(CheckInReply.Yes), remaining = remaining, comfortable = setOf("FEED_IT_BUTTON")))
     }
 
     @Test
     fun aKeeperWhoIsLostIsNeverSkippedPast() {
-        val remaining = listOf(arrived(2, "MESSAGES_BUTTON"))
-        assertEquals(LessonRevisionDecision.Smaller, plan(listOf(CheckInReply.Lost), remaining = remaining, comfortable = setOf("MESSAGES_BUTTON")))
+        val remaining = listOf(arrived(2, "PROMPTS"))
+        assertEquals(LessonRevisionDecision.Smaller, plan(listOf(CheckInReply.Lost), remaining = remaining, comfortable = setOf("PROMPTS")))
     }
 
     @Test
     fun aStoppedStepIsRebuiltWhileTheKeeperStruggles() {
-        val remaining = listOf(arrived(2, "RAIL_HIVE"), stalled)
+        val remaining = listOf(arrived(2, "HIVE_PAUSE"), stalled)
         assertEquals(LessonRevisionDecision.Redo("late", RedoReason.KeeperLost), plan(listOf(CheckInReply.Lost), remaining = remaining))
         assertEquals(
             LessonRevisionDecision.Redo("late", RedoReason.HiveStalled),
@@ -84,7 +84,7 @@ class LessonRevisionTest {
 
     @Test
     fun aLessonIsRevisedAtMostOnce() {
-        assertEquals(LessonRevisionDecision.Keep, plan(listOf(CheckInReply.Lost), remaining = listOf(arrived(2, "RAIL_HIVE", revised = true))))
+        assertEquals(LessonRevisionDecision.Keep, plan(listOf(CheckInReply.Lost), remaining = listOf(arrived(2, "HIVE_PAUSE", revised = true))))
         assertEquals(LessonRevisionDecision.Keep, plan(listOf(CheckInReply.Lost), remaining = listOf(stalled.copy(revised = true))))
     }
 
@@ -103,7 +103,7 @@ class LessonRevisionTest {
     @Test
     fun remainingListsOnlyLessonsAfterTheCurrentOneAndStoppedSteps() {
         val state = TourState(
-            lessons = listOf(lesson("MESSAGES_BUTTON"), lesson("RAIL_HIVE"), lesson("HIVE_CREATURES", ExpectKind.RunHatched), lesson("GOAL_FIELD")),
+            lessons = listOf(lesson("PROMPTS"), lesson("HIVE_PAUSE"), lesson("HIVE_CREATURES", ExpectKind.RunHatched), lesson("GOAL_FIELD")),
             total = 4,
             index = 1,
         )
@@ -111,7 +111,7 @@ class LessonRevisionTest {
         assertEquals(listOf(2, 3, null), remaining.map { it.index })
         // A lesson that waits on the hive, and the last lesson, are never passed over.
         assertEquals(listOf(false, false, false), remaining.map { it.skippable })
-        val roomy = state.copy(lessons = state.lessons + lesson("OPTIONS_PILL"), total = 5)
+        val roomy = state.copy(lessons = state.lessons + lesson("FEED_IT_BUTTON"), total = 5)
         assertTrue(LessonRevision.remainingOf(roomy, emptySet(), emptySet()).first { it.index == 3 }.skippable)
     }
 

@@ -8,11 +8,11 @@ import kotlin.test.assertTrue
 
 class LessonValidatorTest {
     private val rows = listOf(
-        TargetRow("MESSAGES_BUTTON", "Messages", emptySet(), true, setOf(ExpectKind.Tapped)),
-        TargetRow("KEEPERS_ROOM_GEAR", "Keeper's room", emptySet(), false, setOf(ExpectKind.Tapped)),
+        TargetRow("PROMPTS", "Messages", emptySet(), true, setOf(ExpectKind.Tapped)),
+        TargetRow("MEMORY_BUTTON", "Keeper's room", emptySet(), false, setOf(ExpectKind.Tapped)),
     )
     private val ctx = LessonContext(
-        plannedTarget = "MESSAGES_BUTTON",
+        plannedTarget = "PROMPTS",
         targets = rows,
         uiWords = setOf("Messages", "Keeper's room", "Mind"),
         introduced = emptySet(),
@@ -20,9 +20,9 @@ class LessonValidatorTest {
 
     /** A fixture payload for tests only; these words are never shipped. */
     private fun payload(
-        target: String = "MESSAGES_BUTTON",
+        target: String = "PROMPTS",
         sentence: String = "Do the one thing at the top.",
-        expect: String = """{"type":"tapped","target":"MESSAGES_BUTTON"}""",
+        expect: String = """{"type":"tapped","target":"PROMPTS"}""",
         explain: String = "Short explanation.",
         ifMissed: String = "Look again.",
         checkIn: String = "Are you with me so far?",
@@ -51,15 +51,15 @@ class LessonValidatorTest {
 
     @Test
     fun l2WrongOrUnknownTarget() {
-        assertTrue("L2" in rules(payload(target = "KEEPERS_ROOM_GEAR", expect = """{"type":"tapped","target":"KEEPERS_ROOM_GEAR"}""")))
+        assertTrue("L2" in rules(payload(target = "MEMORY_BUTTON", expect = """{"type":"tapped","target":"MEMORY_BUTTON"}""")))
         val unknown = ctx.copy(plannedTarget = "NOPE")
         assertTrue("L2" in rules(payload(target = "NOPE", expect = """{"type":"tapped","target":"NOPE"}"""), unknown))
     }
 
     @Test
     fun l3CheckpointMustMatchTheTargetAndAllowedKind() {
-        assertTrue("L3" in rules(payload(expect = """{"type":"tapped","target":"KEEPERS_ROOM_GEAR"}""")))
-        assertTrue("L3" in rules(payload(expect = """{"type":"opened","target":"MESSAGES_BUTTON"}""")))
+        assertTrue("L3" in rules(payload(expect = """{"type":"tapped","target":"MEMORY_BUTTON"}""")))
+        assertTrue("L3" in rules(payload(expect = """{"type":"opened","target":"PROMPTS"}""")))
     }
 
     @Test
@@ -72,7 +72,7 @@ class LessonValidatorTest {
     @Test
     fun l5OnlyIntroducedControlsMayBeNamed() {
         assertTrue("L5" in rules(payload(explain = "Later you will see Keeper's room.")))
-        val introduced = ctx.copy(introduced = setOf("KEEPERS_ROOM_GEAR"))
+        val introduced = ctx.copy(introduced = setOf("MEMORY_BUTTON"))
         assertTrue("L5" !in rules(payload(explain = "Earlier you saw Keeper's room."), introduced))
     }
 

@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TourStateTest {
-    private fun lesson(target: String = "MESSAGES_BUTTON", kind: ExpectKind = ExpectKind.Tapped) = LessonPayload(
+    private fun lesson(target: String = "PROMPTS", kind: ExpectKind = ExpectKind.Tapped) = LessonPayload(
         target = target,
         sentence = "s",
         expect = TourExpect(kind, target),
@@ -31,21 +31,21 @@ class TourStateTest {
 
     @Test
     fun theExpectedTapAdvancesAndIsRecordedAsMet() {
-        val s = reduceTour(state(lesson(), lesson("KEEPERS_ROOM_GEAR")), TourAction.Observed(TourEvent.Tapped(TourTargetId.MESSAGES_BUTTON)))
+        val s = reduceTour(state(lesson(), lesson("MEMORY_BUTTON")), TourAction.Observed(TourEvent.Tapped(TourTargetId.PROMPTS)))
         assertEquals(1, s.index)
         assertEquals(StepOutcome.Met, s.outcomes[0])
     }
 
     @Test
     fun aTapOnAnotherControlOrAnotherKindDoesNothing() {
-        val s = state(lesson(), lesson("KEEPERS_ROOM_GEAR"))
-        assertEquals(s, reduceTour(s, TourAction.Observed(TourEvent.Tapped(TourTargetId.KEEPERS_ROOM_GEAR))))
-        assertEquals(s, reduceTour(s, TourAction.Observed(TourEvent.Opened(TourTargetId.MESSAGES_BUTTON))))
+        val s = state(lesson(), lesson("MEMORY_BUTTON"))
+        assertEquals(s, reduceTour(s, TourAction.Observed(TourEvent.Tapped(TourTargetId.MEMORY_BUTTON))))
+        assertEquals(s, reduceTour(s, TourAction.Observed(TourEvent.Opened(TourTargetId.PROMPTS))))
     }
 
     @Test
     fun anEventWhilePausedOrDismissedDoesNotAdvance() {
-        val tap = TourAction.Observed(TourEvent.Tapped(TourTargetId.MESSAGES_BUTTON))
+        val tap = TourAction.Observed(TourEvent.Tapped(TourTargetId.PROMPTS))
         val paused = reduceTour(state(lesson()), TourAction.Pause)
         assertEquals(0, reduceTour(paused, tap).index)
         val dismissed = reduceTour(state(lesson()), TourAction.Escape)
@@ -98,7 +98,7 @@ class TourStateTest {
         assertEquals(StepOutcome.Missed, missed.outcomes[0])
         assertEquals(missed, reduceTour(missed, TourAction.WaitElapsed))
         // The keeper can still do it, which overwrites the outcome, or skip.
-        val met = reduceTour(missed, TourAction.Observed(TourEvent.Tapped(TourTargetId.MESSAGES_BUTTON)))
+        val met = reduceTour(missed, TourAction.Observed(TourEvent.Tapped(TourTargetId.PROMPTS)))
         assertEquals(StepOutcome.Met, met.outcomes[0])
         assertFalse(met.missedShown)
     }

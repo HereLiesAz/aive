@@ -8,9 +8,9 @@ import kotlin.test.assertTrue
 
 class CheckInRulesTest {
     private val lesson = LessonPayload(
-        target = "MESSAGES_BUTTON",
+        target = "PROMPTS",
         sentence = "s",
-        expect = TourExpect(ExpectKind.Tapped, "MESSAGES_BUTTON"),
+        expect = TourExpect(ExpectKind.Tapped, "PROMPTS"),
         explain = "e",
         ifMissed = "m",
         checkIn = "c",
@@ -150,10 +150,10 @@ class CheckInRulesTest {
 
     @Test
     fun comfortCodecRoundTripsAndDropsUnknownIdsAndGarbage() {
-        val rec = ComfortRecord().mark("MESSAGES_BUTTON", Comfort.Shaky, 5)
-        val text = ComfortCodec.encode(rec) + "\nEVIL|S|1|1\nMESSAGES_BUTTON|X|1|1\nbroken"
-        assertEquals(rec, ComfortCodec.decode(text, setOf("MESSAGES_BUTTON")))
-        assertEquals(ComfortRecord(), ComfortCodec.decode(null, setOf("MESSAGES_BUTTON")))
+        val rec = ComfortRecord().mark("PROMPTS", Comfort.Shaky, 5)
+        val text = ComfortCodec.encode(rec) + "\nEVIL|S|1|1\nPROMPTS|X|1|1\nbroken"
+        assertEquals(rec, ComfortCodec.decode(text, setOf("PROMPTS")))
+        assertEquals(ComfortRecord(), ComfortCodec.decode(null, setOf("PROMPTS")))
     }
 
     @Test

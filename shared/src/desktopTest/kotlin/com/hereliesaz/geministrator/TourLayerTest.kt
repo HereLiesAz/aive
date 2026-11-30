@@ -30,9 +30,9 @@ import kotlin.test.assertNull
 
 class TourLayerTest {
     private val lesson = LessonPayload(
-        target = "MESSAGES_BUTTON",
+        target = "PROMPTS",
         sentence = "<script>alert(1)</script> [link](http://x.test)",
-        expect = TourExpect(ExpectKind.Tapped, "MESSAGES_BUTTON"),
+        expect = TourExpect(ExpectKind.Tapped, "PROMPTS"),
         explain = "e",
         ifMissed = "m",
         checkIn = "Are you with me so far?",
@@ -47,7 +47,7 @@ class TourLayerTest {
         ImageComposeScene(width = 400, height = 300, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.size(80.dp).background(Color.Gray).clickable { }.tourTarget(TourTargetId.MESSAGES_BUTTON))
+                Box(Modifier.size(80.dp).background(Color.Gray).clickable { }.tourTarget(TourTargetId.PROMPTS))
                 TourOverlayHost()
             }
         }.use(body)
@@ -58,7 +58,7 @@ class TourLayerTest {
         scene.render(0L)
         scene.render(100_000_000L)
         assertNull(TourController.state)
-        assertNotNull(TourTargetRegistry.boundsOf(TourTargetId.MESSAGES_BUTTON))
+        assertNotNull(TourTargetRegistry.boundsOf(TourTargetId.PROMPTS))
     }
 
     @Test
@@ -67,7 +67,7 @@ class TourLayerTest {
         TourController.addLesson(lesson)
         scene.render(0L)
         scene.render(100_000_000L)
-        val center = TourTargetRegistry.boundsOf(TourTargetId.MESSAGES_BUTTON)!!.center
+        val center = TourTargetRegistry.boundsOf(TourTargetId.PROMPTS)!!.center
         scene.sendPointerEvent(PointerEventType.Press, center)
         scene.sendPointerEvent(PointerEventType.Release, center)
         scene.render(200_000_000L)
@@ -82,7 +82,7 @@ class TourLayerTest {
         scene.render(0L)
         TourController.escape()
         scene.render(100_000_000L)
-        val center = TourTargetRegistry.boundsOf(TourTargetId.MESSAGES_BUTTON)!!.center
+        val center = TourTargetRegistry.boundsOf(TourTargetId.PROMPTS)!!.center
         scene.sendPointerEvent(PointerEventType.Press, center)
         scene.sendPointerEvent(PointerEventType.Release, center)
         scene.render(200_000_000L)

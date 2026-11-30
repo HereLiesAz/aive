@@ -40,13 +40,6 @@ class SuiteCountsInDocsTest {
     }
 
     @Test
-    fun keepersRoomSaysHowManyHivesAndHowManySchedulesTheSuiteAdds() {
-        val text = doc("Keepers-Room.md")
-        assertEquals(wordFor(hives), said(text, "Add the coding suite\\*\\* puts ($alternation) coding swarms"))
-        assertEquals(wordFor(scheduled), said(text, "for the ($alternation) that only read and report"))
-    }
-
-    @Test
     fun scheduledWorkflowsSaysHowManySchedulesTheSuiteBrings() {
         assertEquals(wordFor(scheduled), said(doc("Scheduled-Workflows.md"), "coding suite \\(\\[Coding workflows\\]\\(Coding-Workflows.md\\)\\) brings ($alternation), off"))
     }

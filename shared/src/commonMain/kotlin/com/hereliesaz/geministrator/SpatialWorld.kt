@@ -303,7 +303,7 @@ internal fun SpatialWorld(
     ) {
         // The world takes the screen above what is asked of the keeper: a native GL view paints over anything drawn on top of it.
         Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().tourTarget(TourTargetId.HIVE_CREATURES)) {
                 if (liveWorkflow != null) {
                     SpatialHiveScreen(
                         liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,

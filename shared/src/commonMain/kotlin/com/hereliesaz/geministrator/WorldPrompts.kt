@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.tour.TourTargetId
+import com.hereliesaz.geministrator.tour.tourTarget
 import com.hereliesaz.geministrator.resources.hive_feed_launch
 import com.hereliesaz.geministrator.resources.hive_feed_placeholder
 import com.hereliesaz.geministrator.resources.hive_feed_title
@@ -64,7 +66,7 @@ internal fun WorldPrompts(
     onStopRun: (WorkflowRunId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         notice?.let { text ->
             Card {
                 Text(text, color = OnPanel)
@@ -99,9 +101,9 @@ internal fun WorldPrompts(
                 val rested = run.keeperPause != null
                 AzphaltPill(
                     stringResource(if (rested) Res.string.hive_resume_run else Res.string.hive_pause_run), "world-rest",
-                    onClick = { onPauseRun(!rested) },
+                    onClick = { onPauseRun(!rested) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_PAUSE),
                 )
-                AzphaltPill(stringResource(Res.string.hive_stop_run), "world-stop", onClick = { onStopRun(run.id) })
+                AzphaltPill(stringResource(Res.string.hive_stop_run), "world-stop", onClick = { onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP))
                 if (run.status == WorkflowRunStatus.AwaitingHuman) AzphaltPill("Lift the spend stop", "world-lift-spend-stop", onClick = onLiftSpendStop)
             }
         } else if (plan == null) {
@@ -120,10 +122,10 @@ internal fun WorldPrompts(
                 BasicTextField(
                     value = objective, onValueChange = { objective = it },
                     textStyle = TextStyle(color = OnPanel), cursorBrush = SolidColor(OnPanel),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = field },
+                    modifier = Modifier.fillMaxWidth().tourTarget(TourTargetId.GOAL_FIELD).semantics { contentDescription = field },
                     decorationBox = { inner -> if (objective.isEmpty()) Text(placeholder, color = MutedOnPanel); inner() },
                 )
-                AzphaltPill(stringResource(Res.string.hive_feed_launch), "world-feed-launch", onClick = submit)
+                AzphaltPill(stringResource(Res.string.hive_feed_launch), "world-feed-launch", onClick = submit, modifier = Modifier.tourTarget(TourTargetId.FEED_IT_BUTTON))
             }
         }
     }
