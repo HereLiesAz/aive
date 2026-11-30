@@ -42,7 +42,9 @@ internal data class SpatialRenderFrame(
 
 @Serializable
 internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: SpatialPoint, val memory: Boolean,
-    val motionPhase: Float = 0f, val focusPoint: SpatialPoint = gaze)
+    val motionPhase: Float = 0f, val focusPoint: SpatialPoint = gaze,
+    /** The creature the keeper selected, by where it is: the shader brightens it (the selection is highlighted, nothing else is dimmed). */
+    val highlight: SpatialPoint? = null)
 
 /** Input messages are requests for presentation changes only, never engine or memory operations. */
 @Serializable
@@ -91,8 +93,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
                 })
         } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
-    val groups = memory.spores.associate { it.id to it.group.name }
-    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, groups[it.id] ?: "Working", 0f, it.radius) }
+    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
     return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality)
 }
 

@@ -137,18 +137,21 @@ internal fun SpatialHiveField(
         // Reduced motion shows none.
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
         var quality by remember { mutableStateOf(SpatialQuality.Balanced) }
-        val marked = scene.creatures.firstOrNull { it.id == colonyFocusId }
+        var memoryId by remember { mutableStateOf<String?>(null) }
+        val marked = (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
         val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
-            SpatialForm.Nucleus -> 1.15f
+            SpatialForm.Nucleus -> 1.6f
             SpatialForm.Site -> .19f
             SpatialForm.Antagonist -> .9f
             SpatialForm.Egg, SpatialForm.WitheredEgg -> .4f
             else -> .43f + (it.morphologySeed and 255) / 255f * .2f
         }) }
+        // A selected note is ringed where it lies in the network, though no spore is drawn.
+        val sporeMarker = memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, .16f) }
         val movers = (if (reducedMotion) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
-        )) + listOfNotNull(marker)
+        )) + listOfNotNull(marker ?: sporeMarker)
         val frame = remember(scene, journal, movers, quality) { scene.renderFrame(journal, movers, quality) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
@@ -170,7 +173,6 @@ internal fun SpatialHiveField(
         val beatPhases = remember { mutableMapOf<String, Float>() }
         val currentBeatRates by rememberUpdatedState(beatRates)
         var camera by remember { mutableStateOf(SpatialCameraState()) }
-        var memoryId by remember { mutableStateOf<String?>(null) }
         var focusPosition by remember { mutableStateOf(SpatialPoint.Origin) }
         val focusGoal by rememberUpdatedState(
             if (camera.mode == SpatialCameraMode.Memory) {
@@ -238,7 +240,7 @@ internal fun SpatialHiveField(
             val fit = remember(frame, surfaceSize) {
                 if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height) else 0f
             }
-            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
+            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit).copy(highlight = marked?.position)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
             fun selectAgent(id: String) {

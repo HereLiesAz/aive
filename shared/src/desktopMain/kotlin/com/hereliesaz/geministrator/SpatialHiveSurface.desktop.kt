@@ -184,7 +184,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     private var buffer = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(10)
+    private var uniforms = IntArray(11)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialDesktopOptics? = null
@@ -223,7 +223,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glGenBuffers(1, ids, 0); buffer = ids[0]
             gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
             specifyAttributes(gl)
-            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain").map {
+            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight").map {
                 gl.glGetUniformLocation(program, it)
             }.toIntArray()
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
@@ -296,6 +296,8 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         gl.glUniform1f(uniforms[7],params.aperture)
         gl.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
         gl.glUniform1f(uniforms[9],0f)
+        val picked = view.highlight
+        gl.glUniform4f(uniforms[10], picked?.x ?: 0f, picked?.y ?: 0f, picked?.z ?: 0f, if (picked != null) 1f else 0f)
         val signals = lights.take(MAX_SPATIAL_LIGHTS)
         gl.glUniform1i(lightUniforms[0], signals.size)
         if (signals.isNotEmpty()) {

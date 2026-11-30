@@ -101,7 +101,7 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
-            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
+            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
@@ -138,7 +138,7 @@
             const blurred=s.optics?.begin(w,h)===true;
             gl.viewport(0,0,w,h);gl.clearColor(.043,.188,.220,blurred?1/255:1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             gl.useProgram(s.program);gl.bindVertexArray(s.vao);
-            const {eye,f,r,u}=basis(s.camera);
+            const {eye,f,r,u}=basis(s.camera);const hl=s.camera.highlight;gl.uniform4f(s.uniforms.highlight,hl?hl.x:0,hl?hl.y:0,hl?hl.z:0,hl?1:0);
             for(const [name,value] of [["eye",eye],["forward",f],["right",r],["up",u]])gl.uniform3fv(s.uniforms[name],value);
             gl.uniform1f(s.uniforms.aspect,w/h);gl.uniform1f(s.uniforms.motionPhase,s.camera.motionPhase||0);
             gl.uniform1f(s.uniforms.focusDepth,s.focusDepth);gl.uniform1f(s.uniforms.aperture,s.aperture);gl.uniform1f(s.uniforms.encodeBlur,blurred?1:0);

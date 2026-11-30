@@ -185,7 +185,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     private var vao = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(10)
+    private var uniforms = IntArray(11)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialAndroidOptics? = null
@@ -221,7 +221,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 GLES30.glEnableVertexAttribArray(loc)
                 GLES30.glVertexAttribPointer(loc,if(i==3) 4 else 3,GLES30.GL_FLOAT,false,SPATIAL_VERTEX_FLOATS*4,if(i==4) 52 else i*12)
             }
-            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
+            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             offsetUniform=GLES30.glGetUniformLocation(p,"offset")
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -284,6 +284,8 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         GLES30.glUniform1f(uniforms[7],params.aperture)
         GLES30.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
         GLES30.glUniform1f(uniforms[9],0f)
+        val picked=view.highlight
+        GLES30.glUniform4f(uniforms[10],picked?.x ?: 0f,picked?.y ?: 0f,picked?.z ?: 0f,if(picked!=null) 1f else 0f)
         val signals=lights.take(MAX_SPATIAL_LIGHTS)
         GLES30.glUniform1i(lightUniforms[0],signals.size)
         if(signals.isNotEmpty()) {

@@ -132,9 +132,6 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
 
 internal const val SPATIAL_HAIR_ROUGHNESS = .38f
 
-/** Memory strands wider than this are braided (the strongest of the mycelium); the faint ones are single strands. */
-internal const val SPATIAL_BRAID_WIDTH = .035f
-
 /** How strongly translucent geometry is added to the scene (the shader's `glassGain`). */
 internal const val SPATIAL_GLASS_GAIN = .6f
 
@@ -151,6 +148,8 @@ internal object SpatialMaterials {
     val Organelle = SpatialMaterial(.29f,.24f,2.1f)
     val Spore = SpatialMaterial(.32f,.32f,.35f)
     val Transfer = SpatialMaterial(.28f,.28f,.85f)
+    /** The mycelium's faint glow. */
+    val Mycelium = SpatialMaterial(.8f,0f,.05f)
 }
 
 private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced) {
@@ -309,7 +308,6 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val detail = if (cinematic) 14 else 10
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
-            glassly { sphere(cell.position, cell.size * 1.9f, if (anatomy.organs.any { it.ember }) rgb(.30f,.15f,.10f) else rgb(.08f,.22f,.26f), cell.id, "Eye", 8, SpatialMaterials.Membrane) }
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
             fun dir(i: Int, j: Int): SpatialPoint {
                 val phi = pi * i / detail; val theta = pi * j / detail
@@ -392,21 +390,41 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
     }
 
-    /** Two hyphae wound round one another along the path (a frame from the path's own direction), thinner than the single strand they replace. */
-    private fun braid(c: SpatialRenderCord) {
-        val base = c.points
-        if (base.size < 2) return
-        val path = if (base.size >= 3) catmullRom(base, 3) else List(7) { base[0] + (base[1] - base[0]) * (it / 6f) }
-        val tint = cordTint(c.kind)
-        for (strand in 0..1) {
-            val wound = path.mapIndexed { i, p ->
-                val tangent = (path[minOf(i + 1, path.lastIndex)] - path[maxOf(i - 1, 0)]).unit()
-                val right = tangent.cross(if (abs(tangent.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
-                val up = tangent.cross(right)
-                val a = i * 1.3f + strand * pi
-                p + (right * cos(a) + up * sin(a)) * (c.width * .8f)
+    /**
+     * The memory network as a thin, faintly glowing yellow cloud stream: a hair of light along each real association, with specks of
+     * it drifting along the strand, so the web has the shape of the data and no spore is drawn. Added light, never solid.
+     */
+    private fun mycelium(c: SpatialRenderCord) {
+        if (c.points.size < 2) return
+        val yellow = rgb(.5f,.34f,.05f)
+        glassly {
+            tube(c.points, c.width * .2f, yellow, 3, SpatialMaterials.Mycelium)
+            val cinematic = quality == SpatialQuality.Cinematic
+            val every = if (cinematic) .35f else .6f
+            val seed = (c.points.first().x * 977f + c.points.first().z * 131f).toInt()
+            var carried = (substrateNoise(seed) * every)
+            for ((a, b) in c.points.zipWithNext()) {
+                val span = (b - a).length()
+                var at = every - carried
+                while (at < span) {
+                    val k = at / span
+                    val n = (seed + (at * 100f).toInt())
+                    val jitter = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f) * .09f
+                    speck(a + (b - a) * k + jitter, .009f + c.width * .08f, yellow)
+                    at += every * (.6f + .8f * substrateNoise(n + 3))
+                }
+                carried = (carried + span) % every
             }
-            tube(wound, c.width * .6f, if (strand == 0) tint else tint * .8f, 4)
+        }
+    }
+
+    /** A single small octahedron of light. */
+    private fun speck(c: SpatialPoint, r: Float, color: SpatialPoint) {
+        val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
+        val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
+        for (k in 0 until 4) {
+            val a = ring[k]; val b = ring[(k + 1) % 4]
+            triangle(top, a, b, color, SpatialMaterials.Mycelium); triangle(bottom, b, a, color, SpatialMaterials.Mycelium)
         }
     }
 
@@ -421,8 +439,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             else -> SpatialMaterials.Tissue
         }
         if (c.kind == "Memory") {
-            // The strong strands of the mycelium are braided, two hyphae winding round each other; the faint ones stay single.
-            if (c.width > (if (quality == SpatialQuality.Cinematic) SPATIAL_BRAID_WIDTH * .8f else SPATIAL_BRAID_WIDTH)) braid(c) else tube(c.points,c.width,cordTint(c.kind))
+            mycelium(c)
             return
         }
         if (c.kind == "Dependency" || c.kind == "Transfer") {
@@ -478,8 +495,6 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         val globe=center+d*(r*(if(socket!=null) -.16f else .26f))
         sphere(globe,r,membrane,seed,"Eye",16,SpatialMaterials.Cornea)
-        // The transparent cornea over the iris: a faint wet shell, added to what is seen through it.
-        glassly { sphere(globe,r*1.07f,rgb(.50f,.72f,.78f),seed,"Eye",12,SpatialMaterials.Cornea) }
         val pupil=.31f+.07f*sin(phase*2f)
         fun sample(t: Float,angle: Float): Sample {
             val radial=side*cos(angle)+up*sin(angle)
@@ -574,6 +589,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         // The head: a blunt snout with a round, dark mouth.
         sphere(c + SpatialPoint(r * 2.5f, r * .05f, 0f), r * .62f, pale, b.seed + 77, "Tardigrade", 10)
         sphere(c + SpatialPoint(r * 3.05f, r * .02f, 0f), r * .2f, rgb(.1f,.05f,.06f), b.seed + 78, "Tardigrade", 8)
+        // A clerk collecting carries the spores it is fetching, the only spores drawn: a small glowing bundle on its back.
+        if (b.state == ClerkState.Collecting.name) repeat(5) { k ->
+            val at = c + SpatialPoint(r * (.4f + .45f * k), r * (1.15f + .22f * (k % 2)), r * .22f * (k - 2))
+            sphere(at, r * .2f, rgb(1.1f,.85f,.3f), b.seed + 31 * k, "Eye", 7, SpatialMaterials.Organelle)
+        }
     }
 
     /**
@@ -668,9 +688,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             else -> SpatialMaterials.Solid
         }
         if(!organic) {
-            sphere(c,r,color,b.seed,b.form,if(b.form=="Spore") 7 else 18)
-            // A spore wears a translucent coat, a little larger than the spore, in its own tint.
-            if(b.form=="Spore") glassly { sphere(c,r*1.32f,color*.4f,b.seed,"Eye",8,SpatialMaterials.Spore) }
+            // A spore is not drawn: the mycelium is a cloud of faint strands (see [mycelium]); only a spore being collected is seen, on its clerk.
+            if(b.form=="Spore") return
+            sphere(c,r,color,b.seed,b.form,18)
             return
         }
         val rng=Random(b.genome?.configurationSeed ?: b.seed)
@@ -739,17 +759,14 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val pocket=a+d*(lobeRadius*.73f)
                 sphere(pocket,lobeRadius*.56f,rgb(1.45f,.55f,.13f),b.seed+k,"Eye",14,SpatialMaterials.Organelle)
             }
-            // Veins of light across the nucleus, each a lifted arc between two points of its surface; a faint outer shell and a warm haze about it.
+            // Veins of light across the nucleus, each a lifted arc between two points of its surface.
             val veins = Random(b.seed + 77)
             repeat(8) {
                 val d1 = direction(veins); val d2 = direction(veins)
                 val arc = (0..14).map { step -> val t = step / 14f; surface((d1 * (1f - t) + d2 * t).unit()) * 1f }
                 tube(arc.map { p -> c + (p - c) * 1.03f }, r * .022f, rgb(1.1f,.42f,.12f), 5, SpatialMaterials.Organelle)
             }
-            glassly {
-                sphere(c, r * 1.42f, rgb(.36f,.25f,.55f), b.seed, "Eye", 20, SpatialMaterials.Membrane)
-                sphere(c, r * 2.6f, rgb(.18f,.11f,.07f), b.seed, "Eye", 14, SpatialMaterials.Membrane)
-            }
+
         } else {
             eyeDirs.forEachIndexed { k,d ->
                 val center=surface(d)
@@ -819,7 +836,7 @@ in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
 uniform float aspect,motionPhase,focusDepth,aperture;
-out vec3 normal,color,world,rest,materialResponse;
+out vec3 normal,color,world,rest,materialResponse,anchorRest;
 out float blurAmount;
 ${SPATIAL_MOTION_GLSL}
 ${SPATIAL_ELEMENT_BLUR_GLSL}
@@ -832,14 +849,15 @@ void main(){
     }
     vec3 d=moved-eye; float z=dot(d,forward);
     gl_Position=vec4(dot(d,right)/(.52*aspect),dot(d,up)/.52,1.0002*z-.20002,z);
-    normal=n; color=c; world=moved; rest=p; materialResponse=material;
+    normal=n; color=c; world=moved; rest=p; materialResponse=material; anchorRest=optical.xyz;
     blurAmount=elementBlur(deformSpatial(optical.xyz,motionPhase)+offset,eye,focusDepth,aperture,optical.w);
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
-in vec3 normal,color,world,rest,materialResponse;
+in vec3 normal,color,world,rest,materialResponse,anchorRest;
 in float blurAmount;
+uniform vec4 highlight;
 uniform vec3 eye;
 uniform float encodeBlur;
 uniform float glassGain;
@@ -904,6 +922,9 @@ void main(){
         float reach=length(world-lightPosition[i].xyz)/max(lightPosition[i].w,.001);
         lit+=lightColor[i].rgb*exp(-reach*reach*2.4);
     }
+    // The selected creature is highlighted, not the rest dimmed: brighter, with a warm rim.
+    float picked=highlight.w*step(length(anchorRest-highlight.xyz),.02);
+    lit+=picked*(lit*.45+vec3(1.,.86,.4)*rim*.55+pigment*.12);
     lit=lit/(vec3(1.)+lit*.45);
     // Exponential-squared fog toward the prototype's teal haze (#103b45), so the far side of the colony sinks into the water.
     float fog=exp(-pow(length(eye-world)*.06,2.));
