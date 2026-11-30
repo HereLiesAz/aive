@@ -227,3 +227,9 @@ Every rebase conflicts in CHANGELOG.md at the top. Keep both sides (`/tmp/aivede
 
 ## Look at the running app for what the keeper sees, then fix the class of defect
 Run the desktop build from the CI artifact under Xvfb with `JAVA_TOOL_OPTIONS=-Duser.home=<fresh dir> -Djavax.net.ssl.trustStore=<jks with the proxy CA>`: a fresh profile shows the first form, and the free source answers. That found, in one pass, a pill that swelled past its row, a "big plan" warning on the teaching goal, a creature card over the count, a stray backslash in generated text and a "tour is over" heading on every swarm's ending.
+
+## The old shell is superseded: do not run it, show it, or keep any of it
+The keeper's 2026-11-26 ruling replaces the entire frontend with one 3D world, no planar alternative, and on 2026-11-30 they said "absolutely nothing about the old UI should survive". I ran the desktop app, screenshotted the yellow rail-and-pills shell and a 2D plan dialog, and called it "the app". Before showing a screen, check it is the world; anything else on screen is the old UI to remove. A render of the hive alone does not show the app, and a clean compile does not show the shell is gone.
+
+## Say what the animation is, in the user's words, before building a mechanism
+Asked for clerks that "collect spores" and "walk up and down the mycelium", I built carried spores, a road curve, a tend phase, a plan and per-state positions; the keeper said "nothing needs to be so specific", and "not carried on its body" for a state flag. Two animations, named by what they are; internal state only picks between them; nothing about them is drawn or stored on a body.
