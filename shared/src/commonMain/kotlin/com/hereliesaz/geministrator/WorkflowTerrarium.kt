@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.spatial_unavailable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.onLongClick
@@ -474,6 +475,12 @@ internal fun GeministratorWorkflowTerrarium(
                 onEmpty = { selectedTaskId?.let(releaseCreature) },
                 onFailure = { spatialFailed = true }, modifier = Modifier.fillMaxSize(),
                 driver = spatialCamera, onWidest = { onSurface?.invoke() })
+          } else if (!building && rehearsal == null && !readOnly && isRealRun(liveRun.id.value)) {
+            // A live hive the 3D world cannot show here (no GL, no WebGL2, no ES3, or it failed): the keeper's ruling is a plain
+            // message, never a planar alternative. The controls, Inbox and panels around it still work.
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.spatial_unavailable), style = AzphaltType.body, color = azphaltMutedOnSurface())
+            }
           } else {
           // Programmatic steps, local or remote, wear the neuron: the swarm reads as a flowchart.
           androidx.compose.runtime.CompositionLocalProvider(
