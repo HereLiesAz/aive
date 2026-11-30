@@ -129,3 +129,18 @@ internal fun catmullRom(points: List<SpatialPoint>, perSegment: Int = 5): List<S
     out += points.last()
     return out
 }
+
+/** A speck of suspended debris: where it hangs and whether it glows ember or aqua. */
+internal data class SubstrateMote(val position: SpatialPoint, val ember: Boolean)
+
+/** Three size bands of suspended motes (prototype `substrateMotes`): many small, few large; the world's own sway drifts them. */
+internal fun substrateMotes(band: Int): List<SubstrateMote> {
+    val count = intArrayOf(170, 40, 10)[band]
+    return List(count) { i ->
+        val key = 3100 + band * 10000 + i * 19
+        SubstrateMote(
+            SpatialPoint((substrateNoise(key) - .5f) * 24f, (substrateNoise(key + 1) - .5f) * 18f, (substrateNoise(key + 2) - .5f) * 22f),
+            substrateNoise(key + 6) < (if (band == 2) .85f else .28f),
+        )
+    }
+}

@@ -57,7 +57,7 @@ internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + mo
 internal fun SpatialRenderFrame.staticTriangles(): FloatArray = SpatialMeshBuilder().apply {
     cords.forEach { cord -> cord(cord) }
     (bodies + spores).forEach(::organism)
-    substrateSeed?.let { seed -> substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }) }
+    substrateSeed?.let { seed -> substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); motes() }
 }.finish()
 
 /** The movers' vertices, one body after another, and how many vertices each has (for the renderer to draw each at its own place). */
@@ -235,6 +235,23 @@ private class SpatialMeshBuilder {
             val k = (j+1)%sides
             val a = rings[i-1][j]; val b = rings[i][j]; val c = rings[i][k]; val d = rings[i-1][k]
             triangle(a,b,c,color,material); triangle(a,c,d,color,material)
+        }
+    }
+
+    /** Suspended motes in three size bands, each a small glowing octahedron: they give the water a scale and something to drift past. */
+    fun motes() {
+        opticalAnchor = null; opticalMultiplier = 1f
+        val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f)
+        val radii = floatArrayOf(.03f, .06f, .115f)
+        for (band in 0..2) for (mote in substrateMotes(band)) {
+            val r = radii[band]; val c = mote.position
+            val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
+            val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
+            for (k in 0 until 4) {
+                val a = ring[k]; val b = ring[(k + 1) % 4]
+                triangle(top, a, b, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
+                triangle(bottom, b, a, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
+            }
         }
     }
 
