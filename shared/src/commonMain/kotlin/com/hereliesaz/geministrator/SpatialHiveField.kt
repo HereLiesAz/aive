@@ -202,13 +202,9 @@ internal fun SpatialHiveField(
             }
         }
         Column(modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(onClick = { memoryId = null; camera = camera.colony() }) {
-                    Text(stringResource(Res.string.spatial_colony_view))
-                }
-                TextButton(onClick = { camera = camera.memory(frame.spores.map { it.position }) }) {
-                    Text(stringResource(Res.string.spatial_memory_view))
-                }
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AzphaltPill(stringResource(Res.string.spatial_colony_view), "spatial-colony-view", onClick = { memoryId = null; camera = camera.colony() })
+                AzphaltPill(stringResource(Res.string.spatial_memory_view), "spatial-memory-view", onClick = { camera = camera.memory(frame.spores.map { it.position }) })
             }
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
