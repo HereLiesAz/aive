@@ -8,7 +8,7 @@ A live swarm is the hive (`SpatialHiveScreen.kt`, `SpatialHiveField.kt`): creatu
 
 **Controls.** Drag to orbit, the wheel to zoom, shift-drag (or right-drag) to pan. On a touch screen, drag to orbit, pinch to zoom, two fingers to pan. With a keyboard: the arrow keys orbit, **+** and **-** zoom, **Tab** and **Shift+Tab** walk the creatures in turn, **Esc** lets go and hands the keyboard back. **Colony** and **Memory** swing the camera between the creatures and the memory. **Balanced** and **Cinematic** (the third pill) choose how much the world is built with: cinematic adds motes, tendrils and detail, for a device that can afford them. Tapping a creature rings it in yellow, names it (with its task and state) in the line above the world, and opens what it waits on beside it; tapping bare ground lets it go. The tour rings the creature it is teaching about.
 
-The hive's marks are drawn where they belong: a held output ringed in white, a fevered Echo wearing a dashed warm ring, a sick Echo's green glow on what it touches, and the Antagonist's case at the connecting tissue of the creature it attacks.
+The hive's marks are drawn where they belong: a held output ringed in white, a fevered Echo wearing a dashed warm ring, a sick Echo's green glow on what it touches, and the Antagonist's case at the connecting tissue of the creature it attacks. The Antagonist is not in the world until the run records it at work: it appears at the connecting tissue it attacks, and has no tissue of its own, so nothing grows to it.
 
 Where the device cannot draw the world (a headless desktop, a browser without WebGL2) a live hive says so in a plain message. There is no flat alternative.
 

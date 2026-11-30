@@ -38,6 +38,23 @@ class SpatialAntagonistBodyTest {
         assertTrue(frame.accepts(SpatialRenderInput("agent", SPATIAL_ANTAGONIST_ID)))
         assertTrue(SPATIAL_ANTAGONIST_ID.startsWith("role:")) // never the id of a task or a host
     }
+
+    @Test
+    fun theAntagonistHasNoTissueOfItsOwn() {
+        val creature = SpatialCreature("a", "A", null, SpatialPoint(2f, 0f, 0f), 5, H2g2WorkflowState.Pending, SpatialForm.Creature)
+        val scene = SpatialHiveScene("run", "workflow", queen, listOf(creature, worm), emptyList(), SpatialMemoryProjection(emptyList(), emptyList()))
+        val grown = growSpatialTissue(SpatialTissueJournal("run"), "v1", scene)
+        assertTrue(grown.branches.isNotEmpty())
+        assertTrue(grown.branches.none { it.from.organismId == SPATIAL_ANTAGONIST_ID || it.to.organismId == SPATIAL_ANTAGONIST_ID })
+        // A journal saved before the ruling: the branch to the worm, and one grown from it, are not drawn.
+        fun anchor(id: String?, branch: Long? = null) = SpatialTissueAnchor(SpatialPoint.Origin, organismId = id, branchId = branch)
+        val old = listOf(
+            SpatialTissueBranch(1, anchor("queen"), anchor("a"), SpatialGrowthStyle.Neural, listOf(SpatialPoint.Origin, SpatialPoint(1f, 0f, 0f))),
+            SpatialTissueBranch(2, anchor("queen"), anchor(SPATIAL_ANTAGONIST_ID), SpatialGrowthStyle.Neural, listOf(SpatialPoint.Origin, SpatialPoint(3f, 0f, 0f))),
+            SpatialTissueBranch(3, anchor(null, 2), anchor("a"), SpatialGrowthStyle.Reticulate, listOf(SpatialPoint(1f, 0f, 0f), SpatialPoint(2f, 0f, 0f))),
+        )
+        assertEquals(listOf(1L), old.withoutAntagonist().map { it.id })
+    }
 }
 
 /** The Antagonist's body lies where the run's records put it, and nowhere a takeover the runtime did not grant would. */

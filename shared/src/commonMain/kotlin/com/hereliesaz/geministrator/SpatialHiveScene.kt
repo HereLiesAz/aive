@@ -13,7 +13,7 @@ import com.hereliesaz.geministrator.memory.WebGroup
 /** Render forms are not agent identities, roles, or new runtime states. */
 internal enum class SpatialForm { Nucleus, Creature, ProgrammaticNeuron, Egg, WitheredEgg, Site, Antagonist }
 
-/** The Antagonist's body in every hive's scene: a required agent alongside the queen, a distinct identity from any task or host. */
+/** The Antagonist's body, in the scene only once the run records it at work (see [projectSpatialHive]): a distinct identity from any task or host. */
 internal const val SPATIAL_ANTAGONIST_ID = "role:antagonist"
 
 internal data class SpatialCreature(
@@ -115,7 +115,7 @@ internal fun projectSpatialHive(
     memory: SpatialMemoryProjection,
 ): SpatialHiveScene {
     val queen = projection.subjects.single { it.identityKind == H2g2SwarmIdentityKind.Orchestrator }
-    // The Antagonist is a required agent alongside the queen, so the hive always holds its body, at a site of its own.
+    // The Antagonist keeps a site of its own in the layout, but its body is not in the world until the run records it at work on the connecting tissue.
     val positions = layout.resolve(run.workflowDefinitionId, projection.subjects.map { it.node.id } + SPATIAL_ANTAGONIST_ID, queen.node.id)
     val nucleus = SpatialCreature(queen.node.id, queen.node.label, queen.node.subtitle, SpatialPoint.Origin,
         spatialSeed(queen.identitySeed), queen.node.state, SpatialForm.Nucleus)
@@ -146,7 +146,8 @@ internal fun projectSpatialHive(
     val antagonist = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null,
         antagonistSite(run, positions.getValue(SPATIAL_ANTAGONIST_ID), everywhere, attacked),
         spatialSeed(SPATIAL_ANTAGONIST_ID), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
-    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, creatures + antagonist, connections, memory, attacked)
+    val atWork = attacked != null || run.takeover != null
+    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, if (atWork) creatures + antagonist else creatures, connections, memory, attacked)
 }
 
 /** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */

@@ -135,7 +135,8 @@ internal fun growSpatialTissue(
         }
     }
     previous.forEach(::register)
-    val sites = scene.creatures.filter { it.form != SpatialForm.WitheredEgg }
+    // The Antagonist has no connecting tissue of its own: the tissue grows to the creatures, never to it.
+    val sites = scene.creatures.filter { it.form != SpatialForm.WitheredEgg && it.form != SpatialForm.Antagonist }
         .map { SpatialTissueAnchor(it.position, organismId = it.id) }
     val obstacles = listOf(scene.nucleus.position) + sites.map { it.point }
     val occupied = previous.mapNotNullTo(mutableSetOf()) { it.to.organismId }

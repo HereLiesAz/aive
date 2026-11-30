@@ -73,7 +73,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
     val positions = bodies.associate { it.id to it.position }
-    val cords = journal.branches.map { SpatialRenderCord(it.points, .065f, it.style.name) } +
+    val cords = journal.branches.withoutAntagonist().map { SpatialRenderCord(it.points, .065f, it.style.name) } +
         connections.mapNotNull { link ->
             val a = positions[link.from] ?: return@mapNotNull null
             val b = positions[link.to] ?: return@mapNotNull null
@@ -121,4 +121,15 @@ internal fun SpatialCameraState.renderCamera(motionPhase: Float = 0f, focus: Spa
     val eye = if (manual || fitDistance <= pose.distance) pose.eye() else pose.copy(distance = fitDistance).eye()
     return SpatialRenderCamera(eye, gaze, mode == SpatialCameraMode.Memory, motionPhase,
         focus?.let { spatialMotionPoint(it, motionPhase) } ?: gaze)
+}
+
+/** The tissue a journal recorded before the Antagonist was ruled to have none: branches to or from it, and any grown from those, are not drawn. */
+internal fun List<SpatialTissueBranch>.withoutAntagonist(): List<SpatialTissueBranch> {
+    val dropped = mutableSetOf<Long>()
+    do {
+        val before = dropped.size
+        for (b in this) if (b.id !in dropped && (b.from.organismId == SPATIAL_ANTAGONIST_ID || b.to.organismId == SPATIAL_ANTAGONIST_ID ||
+                b.from.branchId in dropped || b.to.branchId in dropped)) dropped += b.id
+    } while (dropped.size != before)
+    return filter { it.id !in dropped }
 }
