@@ -26,11 +26,11 @@ class SpatialHiveMeshTest {
 
     @Test fun tubeHasSharedRingAtCornerAndNoZeroSegment() {
         val a=SpatialPoint(0f,0f,0f); val b=SpatialPoint(0f,0f,2f); val c=SpatialPoint(2f,0f,2f)
-        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.02f,"Memory"))).triangles()
-        assertEquals(2*7*2*3*16,data.size)
+        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.1f,"Burrowed"))).triangles()
+        assertEquals(2*12*2*3*16,data.size)
         val first=(0 until data.size/2 step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
         val second=(data.size/2 until data.size step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
-        assertEquals(7,first.intersect(second).size)
+        assertEquals(12,first.intersect(second).size)
     }
 
     @Test fun nearestRayHitAndMemoryContext() {

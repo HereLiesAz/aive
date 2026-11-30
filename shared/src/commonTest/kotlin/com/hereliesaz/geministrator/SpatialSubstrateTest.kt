@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The peripheral biosphere is deterministic, bounded and light. */
@@ -51,7 +52,11 @@ class SpatialMemoryCapTest {
         val mesh = SpatialRenderFrame(listOf(body), listOf(spore), emptyList(), substrateSeed = 7).staticMesh()
         assertTrue(mesh.glassFloats > 0 && mesh.glassFloats % SPATIAL_VERTEX_FLOATS == 0 && mesh.glassFloats < mesh.vertices.size)
         assertTrue(mesh.vertices.all { it.isFinite() })
-        val without = SpatialRenderFrame(listOf(body), listOf(spore), emptyList()).staticMesh()
-        assertTrue(without.glassFloats > 0, "spore coats and the nucleus shell are glass even with no biosphere")
+        // No spore is drawn; the memory's strands are glass, even with no biosphere.
+        val strand = SpatialRenderCord(listOf(SpatialPoint.Origin, SpatialPoint(2f, 1f, 0f)), .03f, "Memory")
+        val web = SpatialRenderFrame(listOf(body), listOf(spore), listOf(strand)).staticMesh()
+        assertTrue(web.glassFloats > 0 && web.vertices.all { it.isFinite() })
+        val bare = SpatialRenderFrame(listOf(body), listOf(spore), emptyList()).staticMesh()
+        assertEquals(0, bare.glassFloats)
     }
 }
