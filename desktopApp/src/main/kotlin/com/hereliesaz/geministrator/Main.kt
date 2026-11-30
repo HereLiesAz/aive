@@ -45,6 +45,7 @@ import com.hereliesaz.geministrator.workflow.OpenCodeActionsAgentProvider
 import com.hereliesaz.geministrator.workflow.GitLabRestRepositoryOperationClient
 import com.hereliesaz.geministrator.workflow.RepositoryOperationExecutorIntegration
 import com.hereliesaz.geministrator.workflow.RepositoryServiceTokenProvider
+import com.hereliesaz.geministrator.workflow.RoleSurfaceRuntimeRegistry
 import com.hereliesaz.geministrator.workflow.RoutingRepositoryOperationClient
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import com.hereliesaz.geministrator.workflow.TestRunnerExecutorIntegration
@@ -136,6 +137,9 @@ fun main() {
             ?.also { computeNodeSignerCache = it }
     }
     val httpClient = HttpClient(CIO)
+    // Spreadsheet and SQLite role surfaces (docs/architecture/ROLE_EXECUTION_SOURCES.md): resolved for a role's
+    // prompt, local scripts and GitHub Actions, and mutated by a script's result, as on Android.
+    val roleSurfaceRuntime = RoleSurfaceRuntimeRegistry(listOf(DesktopRoleSurfaceIntegration(httpClient)))
     // MCP servers the keeper connects (docs/architecture/MCP_HOST.md); local ones run as processes.
     val mcpConsent = com.hereliesaz.geministrator.mcp.PromptingMcpConsentGate()
     val mcpElicitation = com.hereliesaz.geministrator.mcp.PromptingMcpElicitationGate()
@@ -297,7 +301,7 @@ fun main() {
                         configuredCliProviders()
                 }
                 val baseExecutorIntegrations = remember(repositoryCredentials, credentials) {
-                    val configured = configuredDesktopExecutorIntegrations(repositoryCredentials, httpClient)
+                    val configured = configuredDesktopExecutorIntegrations(repositoryCredentials, httpClient, roleSurfaceRuntime)
                     credentials.cleanKey(ProviderCatalog.OPENAI_ID)?.let { key ->
                         configured
                             .withPriorityIntegration(
@@ -599,6 +603,7 @@ fun main() {
                         providers = providers,
                         executorIntegrations = executorIntegrations,
                         orchestrationUtilities = orchestrationUtilities,
+                        roleSurfaceRuntime = roleSurfaceRuntime,
                         projectFileService = projectFileService,
                         availableRepositorySources = RepositorySource.entries.toSet(),
                         onPickLocalRepository = { pickLocalGitFolder() },
@@ -861,6 +866,9 @@ private fun MutableList<AgentProvider>.addGitLabWorkspaceProvider(
 internal fun configuredDesktopExecutorIntegrations(
     repositoryCredentials: Map<String, String>,
     httpClient: HttpClient,
+    roleSurfaceRuntime: RoleSurfaceRuntimeRegistry = RoleSurfaceRuntimeRegistry(
+        listOf(DesktopRoleSurfaceIntegration(httpClient)),
+    ),
 ): TaskExecutorIntegrationRegistry {
     val githubToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
     val gitlabToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)
@@ -885,6 +893,7 @@ internal fun configuredDesktopExecutorIntegrations(
     }
     return TaskExecutorIntegrationRegistry(
         buildList {
+            add(DesktopJavaScriptExecutorIntegration(roleSurfaceRuntime))
             add(
                 RepositoryOperationExecutorIntegration(
                     RoutingRepositoryOperationClient(repositoryClients),
@@ -893,10 +902,11 @@ internal fun configuredDesktopExecutorIntegrations(
             githubToken?.let { token ->
                 add(
                     GitHubActionsExecutorIntegration(
-                        GitHubRestActionsClient(
+                        client = GitHubRestActionsClient(
                             httpClient = httpClient,
                             tokenProvider = GitHubTokenProvider { token },
                         ),
+                        surfaceRuntime = roleSurfaceRuntime,
                     ),
                 )
             }

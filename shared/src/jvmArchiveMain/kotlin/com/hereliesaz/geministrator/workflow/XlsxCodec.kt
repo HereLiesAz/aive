@@ -1,6 +1,5 @@
-package com.hereliesaz.aive
+package com.hereliesaz.geministrator.workflow
 
-import com.hereliesaz.geministrator.workflow.AiveSurfaceTable
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -10,7 +9,13 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
-internal object AndroidXlsxCodec {
+/**
+ * Reads and writes the first worksheet of an XLSX file as an [AiveSurfaceTable]: plain zip and XML, bounded on every
+ * axis (file, entry, expanded size, entry count), no external entities. One implementation for both JVM targets
+ * (this source set is compiled into `androidMain` and `desktopMain`), used by the Android and Desktop role-surface
+ * integrations.
+ */
+object XlsxCodec {
     fun parse(
         bytes: ByteArray,
         firstRowHeaders: Boolean,

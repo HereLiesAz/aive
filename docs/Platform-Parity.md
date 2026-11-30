@@ -74,6 +74,22 @@ Notes. Play and GitHub get the same runtime. Whether Play accepts bundled GPL pr
 | Token entry and pairing code in the Keeper's room | n/a | n/a | yes | n/a | n/a (token from the environment; code printed on the daemon's output) |
 | Approving or rejecting from chat | never | never | never | never | never |
 
+## Role surfaces and local scripts
+
+Headless runtime integrations a role can use without a provider: the spreadsheet and SQLite surfaces a role may attach, and a JavaScript step run on the device (`ScriptRunner.LocalSandbox`). Web and CLI register neither (`webApp` and `cliApp`'s `HeadlessEngine` pass no role-surface runtime); the CLI would need `DesktopRoleSurfaceIntegration` and `DesktopJavaScriptExecutorIntegration` moved out of `desktopApp` first.
+
+| Capability | Play | GitHub | Desktop | Web | CLI |
+|---|---|---|---|---|---|
+| Spreadsheet surfaces (CSV, TSV, XLSX; app file, document, HTTPS, Google Sheet) | yes | yes | yes (`DesktopRoleSurfaceIntegration`; document URI is a path or `file:` URI) | not built | not built |
+| SQLite surfaces (query, app-owned mutation, replay-safe) | yes | yes | yes (JDBC, same `aive*` name reservation) | not built | not built |
+| Local JavaScript step (`LocalSandbox`) | yes (AndroidX JavaScriptEngine) | yes (AndroidX JavaScriptEngine) | yes (QuickJS in WebAssembly, `DesktopJavaScriptExecutorIntegration`) | not built | not built |
+
+Notes.
+
+- Desktop surfaces live under `~/.aive/role-surfaces` (`spreadsheets/`, `databases/`, and one marker file per applied mutation key in `mutations/`); Android keeps the same pieces in the app's private storage and preferences.
+- The XLSX reader and writer is one class, `XlsxCodec` (`shared/src/jvmArchiveMain`), compiled into both JVM targets.
+- A desktop script that returns a promise fails the step (the QuickJS sandbox is synchronous); on Android it completes with no output.
+
 ## What changed in this pass
 
 - One shared gating rule and the "why it is holding" reason in Compute (all platforms that join a pool).
