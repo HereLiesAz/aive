@@ -27,6 +27,9 @@ internal sealed interface SpatialMover {
     val id: String
     val seed: Int
     val state: ClerkState
+    /** The form it is built as, and how big. */
+    val form: String get() = TARDIGRADE_FORM
+    val radius: Float get() = .2f
     fun positionAt(nowEpochMillis: Long): SpatialPoint
 }
 
@@ -75,3 +78,12 @@ internal fun moverPlan(
     }
     return clerks
 }
+
+/** The ring about the creature the keeper selected: three crossed rings, built once and set on the creature, so it shows on every surface. */
+internal data class SelectionMarker(override val id: String, override val seed: Int, val at: SpatialPoint, override val radius: Float) : SpatialMover {
+    override val state get() = ClerkState.Patrolling
+    override val form get() = SELECTION_MARKER_FORM
+    override fun positionAt(nowEpochMillis: Long): SpatialPoint = at
+}
+
+internal const val SELECTION_MARKER_FORM = "Marker"

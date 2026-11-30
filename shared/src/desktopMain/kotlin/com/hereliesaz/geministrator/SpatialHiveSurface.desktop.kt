@@ -17,6 +17,8 @@ import java.awt.Color
 import java.awt.GraphicsEnvironment
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
 import java.awt.event.MouseWheelEvent
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -116,6 +118,26 @@ private class SpatialDesktopPanel(private var input: (SpatialRenderInput) -> Uni
             surface.addMouseListener(gestures)
             surface.addMouseMotionListener(gestures)
             surface.addMouseWheelListener(gestures)
+            // The keyboard, as in the browser: arrows orbit, + and - zoom, Tab and Shift+Tab walk the creatures, Escape lets go.
+            surface.focusTraversalKeysEnabled = false
+            surface.addKeyListener(object : KeyAdapter() {
+                override fun keyPressed(e: KeyEvent) {
+                    val request = when (e.keyCode) {
+                        KeyEvent.VK_LEFT -> SpatialRenderInput("orbit", x = 8f)
+                        KeyEvent.VK_RIGHT -> SpatialRenderInput("orbit", x = -8f)
+                        KeyEvent.VK_UP -> SpatialRenderInput("orbit", y = 8f)
+                        KeyEvent.VK_DOWN -> SpatialRenderInput("orbit", y = -8f)
+                        KeyEvent.VK_PLUS, KeyEvent.VK_EQUALS, KeyEvent.VK_ADD -> SpatialRenderInput("zoom", x = .88f)
+                        KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT -> SpatialRenderInput("zoom", x = 1.12f)
+                        KeyEvent.VK_TAB -> SpatialRenderInput("cycle", x = if (e.isShiftDown) -1f else 1f)
+                        KeyEvent.VK_ESCAPE -> SpatialRenderInput("empty")
+                        else -> return
+                    }
+                    e.consume(); input(request)
+                    // Escape also hands the keyboard back, so Tab never traps a keeper in the world.
+                    if (e.keyCode == KeyEvent.VK_ESCAPE) surface.transferFocus()
+                }
+            })
             drawable = surface
             add(surface, BorderLayout.CENTER)
         } catch (_: RuntimeException) {
@@ -153,6 +175,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     @Volatile var offsets: List<SpatialPoint> = emptyList()
     private var offsetUniform = -1
     private var worldVertices = 0
+    private var glassVertices = 0
     private var moverCounts = IntArray(0)
     private var lightUniforms = IntArray(3)
     private var uploaded: SpatialMeshSnapshot? = null
@@ -161,7 +184,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     private var buffer = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(9)
+    private var uniforms = IntArray(11)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialDesktopOptics? = null
@@ -200,7 +223,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glGenBuffers(1, ids, 0); buffer = ids[0]
             gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
             specifyAttributes(gl)
-            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur").map {
+            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight").map {
                 gl.glGetUniformLocation(program, it)
             }.toIntArray()
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
@@ -233,7 +256,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         val gl = drawable.gl.getGL3()
         val view=camera
         val pass=if(view!=null && program!=0) optics?.takeIf { it.begin(gl,viewportWidth,viewportHeight) } else null
-        gl.glClearColor(.012f,.045f,.047f,if(pass!=null) SPATIAL_FAR_CLEAR_ALPHA else 1f)
+        gl.glClearColor(.043f,.188f,.220f,if(pass!=null) SPATIAL_FAR_CLEAR_ALPHA else 1f)
         gl.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         if(view==null || program==0) return
         val current = mesh
@@ -251,8 +274,9 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 }
                 count = (current.world.size + current.movers.size) / SPATIAL_VERTEX_FLOATS
                 worldVertices = current.world.size / SPATIAL_VERTEX_FLOATS
+                glassVertices = current.glassFloats / SPATIAL_VERTEX_FLOATS
                 moverCounts = current.moverCounts
-            } else { count = 0; worldVertices = 0; moverCounts = IntArray(0) }
+            } else { count = 0; worldVertices = 0; glassVertices = 0; moverCounts = IntArray(0) }
             uploaded = current
         }
         gl.glUseProgram(program)
@@ -271,6 +295,9 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         gl.glUniform1f(uniforms[6],params.focusDepth)
         gl.glUniform1f(uniforms[7],params.aperture)
         gl.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
+        gl.glUniform1f(uniforms[9],0f)
+        val picked = view.highlight
+        gl.glUniform4f(uniforms[10], picked?.x ?: 0f, picked?.y ?: 0f, picked?.z ?: 0f, if (picked != null) 1f else 0f)
         val signals = lights.take(MAX_SPATIAL_LIGHTS)
         gl.glUniform1i(lightUniforms[0], signals.size)
         if (signals.isNotEmpty()) {
@@ -281,7 +308,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         }
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
-        gl.glDrawArrays(GL.GL_TRIANGLES, 0, worldVertices)
+        gl.glDrawArrays(GL.GL_TRIANGLES, 0, worldVertices - glassVertices)
         var first = worldVertices
         moverCounts.forEachIndexed { i, n ->
             val at = offsets.getOrNull(i)
@@ -289,6 +316,13 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             first += n
         }
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
+        if (glassVertices > 0) {
+            // The translucent last: added to what is behind, depth-tested but never written.
+            gl.glEnable(GL.GL_BLEND); gl.glBlendFuncSeparate(GL.GL_ONE, GL.GL_ONE, GL.GL_ONE, GL.GL_ZERO); gl.glDepthMask(false)
+            gl.glUniform1f(uniforms[9], SPATIAL_GLASS_GAIN)
+            gl.glDrawArrays(GL.GL_TRIANGLES, worldVertices - glassVertices, glassVertices)
+            gl.glUniform1f(uniforms[9], 0f); gl.glDepthMask(true); gl.glDisable(GL.GL_BLEND)
+        }
         pass?.finish(gl)
     }
 

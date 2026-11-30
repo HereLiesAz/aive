@@ -2,6 +2,13 @@ package com.hereliesaz.geministrator
 
 import kotlinx.serialization.Serializable
 
+/** The world's two build levels (the prototype's tiers): more motes, tendrils and detail at the second, for a device that can afford them. */
+enum class SpatialQuality { Balanced, Cinematic }
+
+/** The most memories and associations the world draws at once: the strongest, so the mesh stays bounded however long the memory is. */
+internal const val SPATIAL_MAX_SPORES = 1_200
+internal const val SPATIAL_MAX_ASSOCIATIONS = 3_000
+
 /** Minimal, renderer-only geometry. Memory bodies, task objectives and commands never cross this boundary. */
 @Serializable
 internal data class SpatialRenderBody(
@@ -25,19 +32,25 @@ internal data class SpatialRenderFrame(
      * renderer itself from the offsets it is given, so their movement never rebuilds or re-sends the world.
      */
     val movers: List<SpatialRenderBody> = emptyList(),
+    /** Seeds the peripheral biosphere (decorative cells, see SpatialSubstrate.kt); null draws none. */
+    val substrateSeed: Int? = null,
+    /** How much the world is built with: [SpatialQuality.Balanced] keeps a phone smooth, [SpatialQuality.Cinematic] adds motes, tendrils and detail. */
+    val quality: SpatialQuality = SpatialQuality.Balanced,
 ) {
     fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
 }
 
 @Serializable
 internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: SpatialPoint, val memory: Boolean,
-    val motionPhase: Float = 0f, val focusPoint: SpatialPoint = gaze)
+    val motionPhase: Float = 0f, val focusPoint: SpatialPoint = gaze,
+    /** The creature the keeper selected, by where it is: the shader brightens it (the selection is highlighted, nothing else is dimmed). */
+    val highlight: SpatialPoint? = null)
 
 /** Input messages are requests for presentation changes only, never engine or memory operations. */
 @Serializable
 internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
 
-internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList()): SpatialRenderFrame {
+internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(), quality: SpatialQuality = SpatialQuality.Balanced): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
         val radius = when (body.form) {
@@ -51,17 +64,23 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
             marks = body.marks)
     }
-    val spores = memory.spores.map { spore ->
+    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws the
+    // strongest ones (the memory itself is untouched), and only the associations whose two ends are both drawn.
+    val drawn = memory.spores.sortedWith(compareByDescending<SpatialSpore> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_SPORES)
+    val drawnIds = drawn.mapTo(HashSet()) { it.id }
+    val drawnAssociations = memory.associations.filter { it.from in drawnIds && it.to in drawnIds }
+        .sortedWith(compareByDescending<SpatialAssociation> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_ASSOCIATIONS)
+    val spores = drawn.map { spore ->
         SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
     val positions = bodies.associate { it.id to it.position }
-    val cords = journal.branches.map { SpatialRenderCord(it.points, .065f, it.style.name) } +
+    val cords = journal.branches.withoutAntagonist().map { SpatialRenderCord(it.points, .065f, it.style.name) } +
         connections.mapNotNull { link ->
             val a = positions[link.from] ?: return@mapNotNull null
             val b = positions[link.to] ?: return@mapNotNull null
             val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
-            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .027f,
+            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .06f,
                 when {
                     // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
                     tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
@@ -72,11 +91,10 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
                     link.activeTransfer -> "Transfer"
                     else -> "Dependency"
                 })
-        } + memory.associations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
+        } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
-    val groups = memory.spores.associate { it.id to it.group.name }
-    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, TARDIGRADE_FORM, groups[it.id] ?: "Working", 0f, .2f) }
-    return SpatialRenderFrame(bodies, spores, cords, moving)
+    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
+    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */
@@ -84,8 +102,17 @@ internal fun SpatialRenderFrame.accepts(input: SpatialRenderInput): Boolean = wh
     "agent" -> bodies.any { it.id == input.id }
     "memory" -> spores.any { it.id == input.id }
     "orbit", "pan", "zoom" -> input.x.isFinite() && input.y.isFinite() && input.z.isFinite()
+    "cycle" -> input.x.isFinite() && bodies.isNotEmpty()
     "empty", "error" -> true
     else -> false
+}
+
+/** The creature a keeper reaches by Tab (step 1) or Shift+Tab (step -1) from [currentId]: the next in the hive's order, wrapping round; the first when none is selected. */
+internal fun SpatialRenderFrame.cycledFrom(currentId: String?, step: Int): String? {
+    if (bodies.isEmpty()) return null
+    val at = bodies.indexOfFirst { it.id == currentId }
+    val next = if (at < 0) (if (step >= 0) 0 else bodies.lastIndex) else ((at + step) % bodies.size + bodies.size) % bodies.size
+    return bodies[next].id
 }
 
 /** A selected moving element can retain optical focus while the Keeper manually aims the camera. */
@@ -95,4 +122,15 @@ internal fun SpatialCameraState.renderCamera(motionPhase: Float = 0f, focus: Spa
     val eye = if (manual || fitDistance <= pose.distance) pose.eye() else pose.copy(distance = fitDistance).eye()
     return SpatialRenderCamera(eye, gaze, mode == SpatialCameraMode.Memory, motionPhase,
         focus?.let { spatialMotionPoint(it, motionPhase) } ?: gaze)
+}
+
+/** The tissue a journal recorded before the Antagonist was ruled to have none: branches to or from it, and any grown from those, are not drawn. */
+internal fun List<SpatialTissueBranch>.withoutAntagonist(): List<SpatialTissueBranch> {
+    val dropped = mutableSetOf<Long>()
+    do {
+        val before = dropped.size
+        for (b in this) if (b.id !in dropped && (b.from.organismId == SPATIAL_ANTAGONIST_ID || b.to.organismId == SPATIAL_ANTAGONIST_ID ||
+                b.from.branchId in dropped || b.to.branchId in dropped)) dropped += b.id
+    } while (dropped.size != before)
+    return filter { it.id !in dropped }
 }

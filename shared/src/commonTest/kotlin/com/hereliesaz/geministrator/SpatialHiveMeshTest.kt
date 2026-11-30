@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.math.abs
@@ -25,11 +26,11 @@ class SpatialHiveMeshTest {
 
     @Test fun tubeHasSharedRingAtCornerAndNoZeroSegment() {
         val a=SpatialPoint(0f,0f,0f); val b=SpatialPoint(0f,0f,2f); val c=SpatialPoint(2f,0f,2f)
-        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.1f,"Dependency"))).triangles()
-        assertEquals(2*7*2*3*16,data.size)
+        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.1f,"Burrowed"))).triangles()
+        assertEquals(2*12*2*3*16,data.size)
         val first=(0 until data.size/2 step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
         val second=(data.size/2 until data.size step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
-        assertEquals(7,first.intersect(second).size)
+        assertEquals(12,first.intersect(second).size)
     }
 
     @Test fun nearestRayHitAndMemoryContext() {
@@ -66,5 +67,22 @@ class SpatialHiveMeshTest {
         val transfer=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(points,.1f,"Transfer"))).triangles()
         assertTrue((0 until dependency.size step 16).all { dependency[it+15]==0f })
         assertTrue((0 until transfer.size step 16).all { transfer[it+15]==.85f })
+    }
+
+    @Test fun axonLinksAreFiniteAtBothEnds() {
+        val path=List(9) { SpatialPoint(it*.5f,kotlin.math.sin(it*.7f),0f) }
+        for (kind in listOf("Dependency","Transfer")) {
+            val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(path,.06f,kind))).triangles()
+            assertTrue(data.isNotEmpty() && data.all { it.isFinite() })
+        }
+    }
+
+    @Test fun tabWalksTheCreaturesAndWrapsBothWays() {
+        val frame=SpatialRenderFrame(listOf(body("a",0f,1f),body("b",2f,1f),body("c",4f,1f)),emptyList(),emptyList())
+        assertEquals("a",frame.cycledFrom(null,1)); assertEquals("c",frame.cycledFrom(null,-1))
+        assertEquals("b",frame.cycledFrom("a",1)); assertEquals("a",frame.cycledFrom("c",1))
+        assertEquals("c",frame.cycledFrom("a",-1)); assertNull(SpatialRenderFrame(emptyList(),emptyList(),emptyList()).cycledFrom("x",1))
+        assertTrue(frame.accepts(SpatialRenderInput("cycle",x=1f)))
+        assertFalse(SpatialRenderFrame(emptyList(),emptyList(),emptyList()).accepts(SpatialRenderInput("cycle",x=1f)))
     }
 }

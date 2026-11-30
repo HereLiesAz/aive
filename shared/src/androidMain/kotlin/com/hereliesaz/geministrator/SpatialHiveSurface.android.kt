@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -48,6 +49,8 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
     private var lastY = 0f
     private var moved = false
     private var multi = false
+    private var lastCx = 0f
+    private var lastCy = 0f
     private var paused = false
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -97,6 +100,26 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
         return true
     }
 
+    private fun centroidX(event: MotionEvent) = (0 until event.pointerCount).map { event.getX(it) }.average().toFloat()
+    private fun centroidY(event: MotionEvent) = (0 until event.pointerCount).map { event.getY(it) }.average().toFloat()
+
+    /** A hardware keyboard, as in the browser: arrows orbit, + and - zoom, Tab and Shift+Tab walk the creatures, Escape lets go. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val request = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> SpatialRenderInput("orbit", x = 8f)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> SpatialRenderInput("orbit", x = -8f)
+            KeyEvent.KEYCODE_DPAD_UP -> SpatialRenderInput("orbit", y = 8f)
+            KeyEvent.KEYCODE_DPAD_DOWN -> SpatialRenderInput("orbit", y = -8f)
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> SpatialRenderInput("zoom", x = .88f)
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> SpatialRenderInput("zoom", x = 1.12f)
+            KeyEvent.KEYCODE_TAB -> SpatialRenderInput("cycle", x = if (event.isShiftPressed) -1f else 1f)
+            KeyEvent.KEYCODE_ESCAPE -> SpatialRenderInput("empty")
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        input(request)
+        return true
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!supported) return false
         scale.onTouchEvent(event)
@@ -106,11 +129,23 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
                 downX = event.x; downY = event.y; lastX = event.x; lastY = event.y
                 moved = false; multi = false
             }
-            MotionEvent.ACTION_POINTER_DOWN -> {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                 multi = true; moved = true
                 lastX = event.getX(0); lastY = event.getY(0)
+                lastCx = centroidX(event); lastCy = centroidY(event)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount >= 2) {
+                    // Two fingers also pan (the pinch zooms): the pair's centre drags the view, in the camera's own right and up.
+                    val cx = centroidX(event); val cy = centroidY(event)
+                    camera?.basis()?.let { view ->
+                        val k = .012f / resources.displayMetrics.density
+                        val delta = view.right * (-(cx - lastCx) * k) + view.up * ((cy - lastCy) * k)
+                        input(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
+                    }
+                    lastCx = cx; lastCy = cy
+                    return true
+                }
                 val x = event.getX(0); val y = event.getY(0)
                 val dx = x-lastX; val dy = y-lastY
                 if (abs(x-downX)+abs(y-downY) > android.view.ViewConfiguration.get(context).scaledTouchSlop) moved = true
@@ -141,6 +176,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     @Volatile var offsets: List<SpatialPoint> = emptyList()
     private var offsetUniform = -1
     private var worldVertices = 0
+    private var glassVertices = 0
     private var moverCounts = IntArray(0)
     private var lightUniforms = IntArray(3)
     private var uploaded: SpatialMeshSnapshot? = null
@@ -149,7 +185,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     private var vao = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(9)
+    private var uniforms = IntArray(11)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialAndroidOptics? = null
@@ -185,7 +221,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 GLES30.glEnableVertexAttribArray(loc)
                 GLES30.glVertexAttribPointer(loc,if(i==3) 4 else 3,GLES30.GL_FLOAT,false,SPATIAL_VERTEX_FLOATS*4,if(i==4) 52 else i*12)
             }
-            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
+            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             offsetUniform=GLES30.glGetUniformLocation(p,"offset")
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -203,7 +239,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     override fun onDrawFrame(gl: GL10?) {
         val view=camera
         val pass=if(view!=null && program!=0) optics?.takeIf { it.begin(viewportWidth,viewportHeight) } else null
-        GLES30.glClearColor(.012f,.045f,.047f,if(pass!=null) SPATIAL_FAR_CLEAR_ALPHA else 1f)
+        GLES30.glClearColor(.043f,.188f,.220f,if(pass!=null) SPATIAL_FAR_CLEAR_ALPHA else 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         if (view==null || program==0) return
         val current=mesh
@@ -221,8 +257,9 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 }
                 count=(current.world.size+current.movers.size)/SPATIAL_VERTEX_FLOATS
                 worldVertices=current.world.size/SPATIAL_VERTEX_FLOATS
+                glassVertices=current.glassFloats/SPATIAL_VERTEX_FLOATS
                 moverCounts=current.moverCounts
-            } else { count=0; worldVertices=0; moverCounts=IntArray(0) }
+            } else { count=0; worldVertices=0; glassVertices=0; moverCounts=IntArray(0) }
             uploaded=current
         }
         GLES30.glUseProgram(program); GLES30.glBindVertexArray(vao)
@@ -246,6 +283,9 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         GLES30.glUniform1f(uniforms[6],params.focusDepth)
         GLES30.glUniform1f(uniforms[7],params.aperture)
         GLES30.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
+        GLES30.glUniform1f(uniforms[9],0f)
+        val picked=view.highlight
+        GLES30.glUniform4f(uniforms[10],picked?.x ?: 0f,picked?.y ?: 0f,picked?.z ?: 0f,if(picked!=null) 1f else 0f)
         val signals=lights.take(MAX_SPATIAL_LIGHTS)
         GLES30.glUniform1i(lightUniforms[0],signals.size)
         if(signals.isNotEmpty()) {
@@ -256,7 +296,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         }
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices-glassVertices)
         var first=worldVertices
         moverCounts.forEachIndexed { i,n ->
             val at=offsets.getOrNull(i)
@@ -264,6 +304,13 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             first+=n
         }
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
+        if (glassVertices>0) {
+            // The translucent last: added to what is behind, depth-tested but never written.
+            GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFuncSeparate(GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ZERO); GLES30.glDepthMask(false)
+            GLES30.glUniform1f(uniforms[9],SPATIAL_GLASS_GAIN)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES,worldVertices-glassVertices,glassVertices)
+            GLES30.glUniform1f(uniforms[9],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
+        }
         pass?.finish()
     }
 }

@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -52,10 +54,20 @@ internal const val SPATIAL_ANTAGONIST_REACH = 3.5f
 internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + moverTriangles().vertices
 
 /** Everything but the movers: the world, which only changes when the scene does. */
-internal fun SpatialRenderFrame.staticTriangles(): FloatArray = SpatialMeshBuilder().apply {
-    cords.forEach { cord -> cord(cord) }
-    (bodies + spores).forEach(::organism)
-}.finish()
+internal fun SpatialRenderFrame.staticTriangles(): FloatArray = staticMesh().vertices
+
+/** The world's vertices, opaque first and the translucent [glassFloats] last (a surface draws those after everything, added to what is behind). */
+internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int)
+
+internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
+    val builder = SpatialMeshBuilder(quality).apply {
+        cords.forEach { cord -> cord(cord) }
+        (bodies + spores).forEach(::organism)
+        substrateSeed?.let { seed -> substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); motes() }
+    }
+    val vertices = builder.finish()
+    return SpatialWorldMesh(vertices, builder.glassFloats)
+}
 
 /** The movers' vertices, one body after another, and how many vertices each has (for the renderer to draw each at its own place). */
 internal class SpatialMoverMesh(val vertices: FloatArray, val counts: IntArray)
@@ -118,6 +130,11 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
     else -> rgb(.15f,.5f,.46f)
 }
 
+internal const val SPATIAL_HAIR_ROUGHNESS = .38f
+
+/** How strongly translucent geometry is added to the scene (the shader's `glassGain`). */
+internal const val SPATIAL_GLASS_GAIN = .6f
+
 /** Artist-tuned optical response, not task health, activity or agent identity. */
 internal data class SpatialMaterial(val roughness: Float, val transmission: Float, val emission: Float)
 
@@ -126,34 +143,64 @@ internal object SpatialMaterials {
     val Membrane = SpatialMaterial(.23f,.72f,0f)
     val Tissue = SpatialMaterial(.27f,.58f,0f)
     val Cornea = SpatialMaterial(.09f,.16f,0f)
-    val Hair = SpatialMaterial(.38f,.22f,0f)
+    /** Hair is the one material of this roughness, which the vertex shader reads to let its tips lag behind the body's sway. */
+    val Hair = SpatialMaterial(SPATIAL_HAIR_ROUGHNESS,.22f,0f)
     val Organelle = SpatialMaterial(.29f,.24f,2.1f)
     val Spore = SpatialMaterial(.32f,.32f,.35f)
     val Transfer = SpatialMaterial(.28f,.28f,.85f)
+    /** The mycelium's faint glow. */
+    val Mycelium = SpatialMaterial(.8f,0f,.05f)
 }
 
-private class SpatialMeshBuilder {
+private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced) {
     private var data = FloatArray(8192)
     private var size = 0
+    /** Translucent geometry (shells, haze, motes) is kept apart and joined after the opaque, so a surface can draw it last, glowing and unwritten to depth. */
+    private var glassData = FloatArray(0)
+    private var glassSize = 0
+    private var glass = false
+    /** How many floats at the end of the finished array are translucent. */
+    var glassFloats = 0
+        private set
     private val pi = PI.toFloat()
     private var opticalAnchor: SpatialPoint? = null
     private var opticalMultiplier = 1f
     private var surfaceMaterial = SpatialMaterials.Solid
 
-    fun finish(): FloatArray = data.copyOf(size)
+    /** The vertices, exactly; the builder lets go of its working array first, so the world is held once, not twice. */
+    fun finish(): FloatArray {
+        val out = data.copyOf(size + glassSize)
+        glassData.copyInto(out, size, 0, glassSize)
+        glassFloats = glassSize
+        data = FloatArray(0); size = 0; glassData = FloatArray(0); glassSize = 0
+        return out
+    }
+
+    /** Builds [block] into the translucent range: added to what is behind, never written to depth. */
+    private inline fun glassly(block: () -> Unit) { val before = glass; glass = true; block(); glass = before }
 
     /** How many vertices have been built so far. */
     fun vertexCount(): Int = size / SPATIAL_VERTEX_FLOATS
 
     private fun vertex(p: SpatialPoint, n: SpatialPoint, c: SpatialPoint, material: SpatialMaterial) {
-        if (size + SPATIAL_VERTEX_FLOATS > data.size) data = data.copyOf(data.size * 2)
-        data[size++] = p.x; data[size++] = p.y; data[size++] = p.z
-        data[size++] = n.x; data[size++] = n.y; data[size++] = n.z
-        data[size++] = c.x; data[size++] = c.y; data[size++] = c.z
         val anchor = opticalAnchor ?: p
-        data[size++] = anchor.x; data[size++] = anchor.y; data[size++] = anchor.z
-        data[size++] = opticalMultiplier
-        data[size++] = material.roughness; data[size++] = material.transmission; data[size++] = material.emission
+        if (glass) {
+            if (glassSize + SPATIAL_VERTEX_FLOATS > glassData.size) glassData = glassData.copyOf(maxOf(4096, glassData.size + glassData.size / 2))
+            writeVertex(glassData, glassSize, p, n, c, anchor, material); glassSize += SPATIAL_VERTEX_FLOATS
+        } else {
+            if (size + SPATIAL_VERTEX_FLOATS > data.size) data = data.copyOf(maxOf(8192, data.size + data.size / 2))
+            writeVertex(data, size, p, n, c, anchor, material); size += SPATIAL_VERTEX_FLOATS
+        }
+    }
+
+    private fun writeVertex(a: FloatArray, at: Int, p: SpatialPoint, n: SpatialPoint, c: SpatialPoint, anchor: SpatialPoint, material: SpatialMaterial) {
+        var i = at
+        a[i++] = p.x; a[i++] = p.y; a[i++] = p.z
+        a[i++] = n.x; a[i++] = n.y; a[i++] = n.z
+        a[i++] = c.x; a[i++] = c.y; a[i++] = c.z
+        a[i++] = anchor.x; a[i++] = anchor.y; a[i++] = anchor.z
+        a[i++] = opticalMultiplier
+        a[i++] = material.roughness; a[i++] = material.transmission; a[i] = material.emission
     }
 
     private fun triangle(a: Sample,b: Sample,c: Sample,color: SpatialPoint,material: SpatialMaterial = surfaceMaterial) {
@@ -234,6 +281,153 @@ private class SpatialMeshBuilder {
         }
     }
 
+    /** Suspended motes in three size bands, each a small glowing octahedron: they give the water a scale and something to drift past. */
+    fun motes() {
+        opticalAnchor = null; opticalMultiplier = 1f; glass = true
+        val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f)
+        val radii = floatArrayOf(.03f, .06f, .115f)
+        for (band in 0..2) for (mote in substrateMotes(band, quality)) {
+            val r = radii[band]; val c = mote.position
+            val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
+            val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
+            for (k in 0 until 4) {
+                val a = ring[k]; val b = ring[(k + 1) % 4]
+                triangle(top, a, b, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
+                triangle(bottom, b, a, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
+            }
+        }
+        glass = false
+    }
+
+    /** The peripheral biosphere (SpatialSubstrate.kt): cells with luminous organs and swept tendrils, far out and out of focus. */
+    fun substrate(cells: List<SubstrateCell>, exclusions: List<SpatialPoint>) {
+        opticalAnchor = null; opticalMultiplier = 1f
+        val teal = rgb(.133f,.369f,.447f); val pink = rgb(.659f,.310f,.471f)
+        val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
+        val cinematic = quality == SpatialQuality.Cinematic
+        val detail = if (cinematic) 14 else 10
+        for (cell in cells) {
+            val anatomy = substrateAnatomy(cell.id)
+            fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
+            fun dir(i: Int, j: Int): SpatialPoint {
+                val phi = pi * i / detail; val theta = pi * j / detail
+                return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
+            }
+            val rings = List(detail + 1) { i -> List(detail * 2) { j ->
+                val d = dir(i, j)
+                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
+                val up = d.cross(side).unit()
+                val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
+                val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
+                val n = du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
+                val warmth = (max(0f, -d.y) * .55f + .18f * sin(d.x * 8f + d.z * 5f + anatomy.phase).let { it * it }).coerceIn(0f, 1f)
+                Sample(at(d), n, teal * (1f - warmth) + pink * warmth)
+            } }
+            for (i in 0 until detail) for (j in 0 until detail * 2) {
+                val k = (j + 1) % (detail * 2)
+                val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
+                triangle(a, b, c, teal, SpatialMaterials.Membrane); triangle(a, c, d, teal, SpatialMaterials.Membrane)
+            }
+            for (organ in anatomy.organs) {
+                val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", 8, SpatialMaterials.Organelle)
+            }
+            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else 4)) {
+                val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
+                val ratio = tendril.tipRadius / tendril.radius
+                tube(catmullRom(tendril.points, 4), tendril.radius, color, 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
+            }
+        }
+    }
+
+    /**
+     * A functional link as the prototype's sculpted axon, not a wire: broad where it attaches at both creatures, narrowing into a neck
+     * between them, with an irregular swelling or two, and two fibres of its own colour running the length of it and winding about it.
+     */
+    private fun axon(c: SpatialRenderCord) {
+        val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
+        tube(c.points,c.width,cordTint(c.kind),10) { u ->
+            val belly = sin(pi*u).coerceAtLeast(0f)
+            val ends = 1f - belly.pow(.5f)
+            .55f + 1.25f*ends*ends + .16f*sin(u*13f+phase)*belly
+        }
+        if (c.points.size < 3) return
+        for (strand in 0..1) {
+            val path = c.points.mapIndexed { i,p ->
+                val t = i.toFloat()/c.points.lastIndex
+                val envelope = sin(pi*t).coerceAtLeast(0f).pow(.6f)*c.width*.95f
+                p+SpatialPoint(cos(t*17f+phase+strand*pi),sin(t*17f+phase+strand*pi),0f)*envelope
+            }
+            tube(path,c.width*.2f,if (strand==0) rgb(.80f,.26f,.10f) else rgb(.24f,.40f,.92f),5)
+        }
+        // A short translucent web spans the two fibres along part of the cord, a membrane wrapped round, not a shell.
+        val last = c.points.lastIndex
+        val from = (last * .12f).toInt().coerceAtLeast(0); val to = (last * .78f).toInt().coerceAtMost(last)
+        fun fibre(i: Int, strand: Int, bulge: Float): SpatialPoint {
+            val t = i.toFloat() / last
+            val envelope = sin(pi * t).coerceAtLeast(0f).pow(.6f) * c.width * .95f * bulge
+            val a = t * 17f + phase + strand * pi
+            return c.points[i] + SpatialPoint(cos(a), sin(a), 0f) * envelope
+        }
+        if (to > from) glassly {
+            val tint = rgb(.62f,.45f,.55f)
+            for (i in from until to) for (j in 0 until 4) {
+                val u0 = j / 4f; val u1 = (j + 1) / 4f
+                fun at(k: Int, u: Float): Sample {
+                    val a = fibre(k, 0, 1f); val b = fibre(k, 1, 1f)
+                    val lift = sin(pi * u) * .5f
+                    val p = a + (b - a) * u + (a + b - c.points[k] * 2f) * lift
+                    return Sample(p, ((p - c.points[k]).unit()))
+                }
+                val a = at(i, u0); val b = at(i, u1); val d = at(i + 1, u0); val e = at(i + 1, u1)
+                triangle(a, b, e, tint, SpatialMaterials.Membrane); triangle(a, e, d, tint, SpatialMaterials.Membrane)
+            }
+        }
+        // Stationary vascular organelles ride the cord: small glowing bodies at fixed places along it, never moving or meaning anything.
+        for (k in 1..3) {
+            val i = (last * (k / 4f + .04f * sin(phase + k))).toInt().coerceIn(0, last)
+            sphere(c.points[i], c.width * 1.15f, rgb(1.25f,.52f,.15f), (phase * 100f).toInt() + k, "Eye", 7, SpatialMaterials.Organelle)
+        }
+    }
+
+    /**
+     * The memory network as a thin, faintly glowing yellow cloud stream: a hair of light along each real association, with specks of
+     * it drifting along the strand, so the web has the shape of the data and no spore is drawn. Added light, never solid.
+     */
+    private fun mycelium(c: SpatialRenderCord) {
+        if (c.points.size < 2) return
+        val yellow = rgb(.5f,.34f,.05f)
+        glassly {
+            tube(c.points, c.width * .2f, yellow, 3, SpatialMaterials.Mycelium)
+            val cinematic = quality == SpatialQuality.Cinematic
+            val every = if (cinematic) .35f else .6f
+            val seed = (c.points.first().x * 977f + c.points.first().z * 131f).toInt()
+            var carried = (substrateNoise(seed) * every)
+            for ((a, b) in c.points.zipWithNext()) {
+                val span = (b - a).length()
+                var at = every - carried
+                while (at < span) {
+                    val k = at / span
+                    val n = (seed + (at * 100f).toInt())
+                    val jitter = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f) * .09f
+                    speck(a + (b - a) * k + jitter, .009f + c.width * .08f, yellow)
+                    at += every * (.6f + .8f * substrateNoise(n + 3))
+                }
+                carried = (carried + span) % every
+            }
+        }
+    }
+
+    /** A single small octahedron of light. */
+    private fun speck(c: SpatialPoint, r: Float, color: SpatialPoint) {
+        val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
+        val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
+        for (k in 0 until 4) {
+            val a = ring[k]; val b = ring[(k + 1) % 4]
+            triangle(top, a, b, color, SpatialMaterials.Mycelium); triangle(bottom, b, a, color, SpatialMaterials.Mycelium)
+        }
+    }
+
     /** Decorative tissue is sculpted independently of logical dependency and transfer overlays. */
     fun cord(c: SpatialRenderCord) {
         opticalAnchor = null
@@ -244,8 +438,12 @@ private class SpatialMeshBuilder {
             "Attacked", "Burrowed" -> SpatialMaterials.Membrane
             else -> SpatialMaterials.Tissue
         }
-        if (c.kind in listOf("Memory","Transfer","Dependency")) {
-            tube(c.points,c.width,cordTint(c.kind))
+        if (c.kind == "Memory") {
+            mycelium(c)
+            return
+        }
+        if (c.kind == "Dependency" || c.kind == "Transfer") {
+            axon(c)
             return
         }
         if (c.kind == "ConditionalFailure" || c.kind == "ConditionalAny") {
@@ -352,6 +550,23 @@ private class SpatialMeshBuilder {
      * A memory clerk: a water bear. A plump, translucent, segmented body on four pairs of stubby claw-tipped legs, a blunt head with a
      * round mouth, a small way off the ground it hauls spores over. Pale, so it reads against the network's dark and warm greens.
      */
+    /** Three crossed rings about the origin, in the selection yellow; a mover sets them on the selected creature. */
+    private fun marker(b: SpatialRenderBody) {
+        val r = b.radius
+        val yellow = rgb(.94f,.83f,.16f)
+        for (axis in 0..2) {
+            val ring = List(33) { i ->
+                val a = 2f * pi * i / 32f
+                when (axis) {
+                    0 -> SpatialPoint(cos(a) * r, sin(a) * r, 0f)
+                    1 -> SpatialPoint(cos(a) * r, 0f, sin(a) * r)
+                    else -> SpatialPoint(0f, cos(a) * r, sin(a) * r)
+                }
+            }
+            tube(ring, .022f, yellow, 5, SpatialMaterials.Organelle)
+        }
+    }
+
     private fun tardigrade(b: SpatialRenderBody) {
         val r = b.radius
         val c = b.position
@@ -374,6 +589,11 @@ private class SpatialMeshBuilder {
         // The head: a blunt snout with a round, dark mouth.
         sphere(c + SpatialPoint(r * 2.5f, r * .05f, 0f), r * .62f, pale, b.seed + 77, "Tardigrade", 10)
         sphere(c + SpatialPoint(r * 3.05f, r * .02f, 0f), r * .2f, rgb(.1f,.05f,.06f), b.seed + 78, "Tardigrade", 8)
+        // A clerk collecting carries the spores it is fetching, the only spores drawn: a small glowing bundle on its back.
+        if (b.state == ClerkState.Collecting.name) repeat(5) { k ->
+            val at = c + SpatialPoint(r * (.4f + .45f * k), r * (1.15f + .22f * (k % 2)), r * .22f * (k - 2))
+            sphere(at, r * .2f, rgb(1.1f,.85f,.3f), b.seed + 31 * k, "Eye", 7, SpatialMaterials.Organelle)
+        }
     }
 
     /**
@@ -457,6 +677,7 @@ private class SpatialMeshBuilder {
         opticalMultiplier = spatialBlurScale(b.blurScale)
         if (b.form == "Antagonist") { surfaceMaterial = SpatialMaterials.Membrane; antagonist(b); return }
         if (b.form == TARDIGRADE_FORM) { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b); return }
+        if (b.form == SELECTION_MARKER_FORM) { marker(b); return }
         if (b.marks.isNotEmpty()) marks(b)
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")
@@ -467,7 +688,9 @@ private class SpatialMeshBuilder {
             else -> SpatialMaterials.Solid
         }
         if(!organic) {
-            sphere(c,r,color,b.seed,b.form,if(b.form=="Spore") 7 else 18)
+            // A spore is not drawn: the mycelium is a cloud of faint strands (see [mycelium]); only a spore being collected is seen, on its clerk.
+            if(b.form=="Spore") return
+            sphere(c,r,color,b.seed,b.form,18)
             return
         }
         val rng=Random(b.genome?.configurationSeed ?: b.seed)
@@ -536,6 +759,14 @@ private class SpatialMeshBuilder {
                 val pocket=a+d*(lobeRadius*.73f)
                 sphere(pocket,lobeRadius*.56f,rgb(1.45f,.55f,.13f),b.seed+k,"Eye",14,SpatialMaterials.Organelle)
             }
+            // Veins of light across the nucleus, each a lifted arc between two points of its surface.
+            val veins = Random(b.seed + 77)
+            repeat(8) {
+                val d1 = direction(veins); val d2 = direction(veins)
+                val arc = (0..14).map { step -> val t = step / 14f; surface((d1 * (1f - t) + d2 * t).unit()) * 1f }
+                tube(arc.map { p -> c + (p - c) * 1.03f }, r * .022f, rgb(1.1f,.42f,.12f), 5, SpatialMaterials.Organelle)
+            }
+
         } else {
             eyeDirs.forEachIndexed { k,d ->
                 val center=surface(d)
@@ -605,24 +836,32 @@ in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
 uniform float aspect,motionPhase,focusDepth,aperture;
-out vec3 normal,color,world,rest,materialResponse;
+out vec3 normal,color,world,rest,materialResponse,anchorRest;
 out float blurAmount;
 ${SPATIAL_MOTION_GLSL}
 ${SPATIAL_ELEMENT_BLUR_GLSL}
 void main(){
     vec3 moved=deformSpatial(p,motionPhase)+offset;
+    // Hair tips lag the body's sway: nothing at the root, most at the tip, in a rhythm of their own.
+    if(motionPhase!=0.&&abs(material.x-${SPATIAL_HAIR_ROUGHNESS})<.002){
+        float w=clamp((length(p-optical.xyz)-.45)*.9,0.,1.);w*=w;
+        moved+=vec3(sin(motionPhase*9.+p.y*3.),cos(motionPhase*7.+p.x*3.),sin(motionPhase*8.+p.z*3.))*.06*w;
+    }
     vec3 d=moved-eye; float z=dot(d,forward);
     gl_Position=vec4(dot(d,right)/(.52*aspect),dot(d,up)/.52,1.0002*z-.20002,z);
-    normal=n; color=c; world=moved; rest=p; materialResponse=material;
+    normal=n; color=c; world=moved; rest=p; materialResponse=material; anchorRest=optical.xyz;
     blurAmount=elementBlur(deformSpatial(optical.xyz,motionPhase)+offset,eye,focusDepth,aperture,optical.w);
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
-in vec3 normal,color,world,rest,materialResponse;
+in vec3 normal,color,world,rest,materialResponse,anchorRest;
 in float blurAmount;
+uniform vec4 highlight;
 uniform vec3 eye;
 uniform float encodeBlur;
+uniform float glassGain;
+uniform float motionPhase;
 uniform int lightCount;
 uniform vec4 lightPosition[${MAX_SPATIAL_LIGHTS}];
 uniform vec4 lightColor[${MAX_SPATIAL_LIGHTS}];
@@ -632,23 +871,31 @@ void main(){
     float rough=clamp(materialResponse.x,.06,1.);
     float transmission=clamp(materialResponse.y,0.,1.);
     float emission=max(0.,materialResponse.z);
+    // Wet patches: a slow field over the rest surface makes some tissue glossier, as the prototype's wetness map does.
+    vec3 qw=rest*vec3(5.3,6.1,4.7);
+    float wet=.5+.5*sin(qw.x+1.3*sin(qw.y+qw.z))*sin(qw.z*.8+1.1*sin(qw.x));
+    rough=clamp(rough*(1.-.38*wet*transmission),.06,1.);
     // Fine membrane relief remains anchored to the undeformed geometry, rather than swimming
     // through the material as the creature sways. Derivatives are not needed for the pattern.
     vec3 q=rest*vec3(38.,47.,43.);
     float grain=sin(q.x+1.7*sin(q.y))*sin(q.z+.8*sin(q.x));
     vec3 bump=vec3(cos(q.x+1.7*sin(q.y)),cos(q.y+q.z*.7),cos(q.z+.8*sin(q.x)));
     n=normalize(n+(bump-n*dot(bump,n))*.055*transmission);
-    vec3 key=normalize(vec3(-.42,.86,.56)),fill=normalize(vec3(.68,.16,-.73));
+    // The prototype's rig: a sky and ground hemisphere, and three coloured lights (cyan from the upper front left,
+    // ember from below right, violet from behind), so the creatures are lit in teal, coral and violet.
+    vec3 l1=normalize(vec3(-5.,5.,7.)),l2=normalize(vec3(4.,-3.,2.)),l3=normalize(vec3(0.,4.,-7.));
+    vec3 key=l1,fill=l3;
     float ndv=max(.001,abs(dot(n,v)));
     float rim=pow(1.-ndv,2.4);
     float fresnel=.035+.965*pow(1.-ndv,5.);
-    float diffuse=max(0.,dot(n,key));
-    float back=max(0.,dot(-n,key));
+    vec3 ambient=mix(vec3(.388,.196,.282),vec3(.608,.863,.859),.5+.5*n.y)*.64;
+    vec3 direct=vec3(.329,.843,.925)*1.9*max(0.,dot(n,l1))+vec3(1.,.58,.42)*1.35*max(0.,dot(n,l2))+vec3(.51,.58,1.)*2.6*max(0.,dot(n,l3));
+    float back=max(0.,dot(-n,l1))*.6+max(0.,dot(-n,l3))*.4;
     float gloss=mix(140.,12.,rough);
     float spec=pow(max(0.,dot(n,normalize(key+v))),gloss);
     float specFill=pow(max(0.,dot(n,normalize(fill+v))),gloss*.67);
     vec3 pigment=max(vec3(0.),color)*(.94+.06*grain*transmission);
-    vec3 lit=pigment*(.22+.65*diffuse);
+    vec3 lit=pigment*(ambient*.32+direct*.17);
     // Thin tissue transmits more warm light at grazing angles and through backlit surfaces.
     // This approximates subsurface scattering; it does not sample geometry behind the membrane.
     vec3 transmitted=mix(pigment,vec3(1.,.30,.075),.44);
@@ -656,13 +903,32 @@ void main(){
     lit+=vec3(.16,.56,.72)*rim*transmission*.43;
     lit+=vec3(.68,.88,1.)*(spec*.95+specFill*.48)*(1.-rough*.6);
     lit+=vec3(.17,.43,.57)*fresnel*(1.-rough*.75);
-    lit+=pigment*emission;
+    // Clearcoat: a second, finer normal over wet tissue, a reflection of a small studio-water environment (a sky-to-deep
+    // gradient and two soft windows, the stand-in for the prototype's reflection map) and a tight second highlight.
+    float coat=transmission*.55;
+    vec3 coatBump=vec3(cos(rest.x*13.+rest.y*5.),cos(rest.y*11.+rest.z*7.),cos(rest.z*12.+rest.x*4.));
+    vec3 nc=normalize(n+(coatBump-n*dot(coatBump,n))*.035);
+    vec3 refl=reflect(-v,nc);
+    float skyward=.5+.5*refl.y;
+    vec3 env=mix(vec3(.05,.13,.17),vec3(.45,.82,.86),skyward*skyward)
+        +vec3(1.,.9,.8)*pow(max(0.,dot(refl,normalize(vec3(-.4,.7,.6)))),24.)*.9
+        +vec3(.8,.5,1.)*pow(max(0.,dot(refl,normalize(vec3(.5,.2,-.8)))),30.)*.5;
+    lit+=env*(.03+fresnel)*coat*(1.-rough*.5);
+    lit+=vec3(.78,.93,1.)*pow(max(0.,dot(nc,normalize(l1+v))),190.)*coat*.8;
+    // Luminous organs breathe: a slow pulse, each out of step with its neighbours.
+    lit+=pigment*emission*(1.+.22*sin(motionPhase*6.+rest.x*2.3+rest.z*1.7));
     // The run's own signals (SpatialLights.kt): soft additive lights near a point, none when the count is zero.
     for(int i=0;i<lightCount;i++){
         float reach=length(world-lightPosition[i].xyz)/max(lightPosition[i].w,.001);
         lit+=lightColor[i].rgb*exp(-reach*reach*2.4);
     }
+    // The selected creature is highlighted, not the rest dimmed: brighter, with a warm rim.
+    float picked=highlight.w*step(length(anchorRest-highlight.xyz),.02);
+    lit+=picked*(lit*.45+vec3(1.,.86,.4)*rim*.55+pigment*.12);
     lit=lit/(vec3(1.)+lit*.45);
-    float fog=exp(-length(eye-world)*.026);
-    frag=vec4(mix(vec3(.012,.045,.047),lit,fog),mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
+    // Exponential-squared fog toward the prototype's teal haze (#103b45), so the far side of the colony sinks into the water.
+    float fog=exp(-pow(length(eye-world)*.06,2.));
+    // Translucent geometry (glassGain > 0) is added to what is behind it, faded by the same fog; the rest replaces it.
+    vec3 shown=glassGain>0.?lit*fog*glassGain:mix(vec3(.063,.231,.271),lit,fog);
+    frag=vec4(shown,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
 }"""

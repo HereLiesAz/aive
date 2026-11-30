@@ -22,7 +22,7 @@ import kotlin.io.encoding.Base64
 private fun spatialAvailable(): Boolean = js("() => !!globalThis.AiveSpatialGpu && globalThis.AiveSpatialGpu.available()")
 private fun attach(canvas: HTMLCanvasElement, vertex: String, fragment: String, opticsVertex: String, opticsFragment: String): Unit = js("(canvas,vertex,fragment,opticsVertex,opticsFragment) => globalThis.AiveSpatialGpu.attach(canvas,vertex,fragment,opticsVertex,opticsFragment)")
 private fun detach(canvas: HTMLCanvasElement): Unit = js("(canvas) => globalThis.AiveSpatialGpu.detach(canvas)")
-private fun upload(canvas: HTMLCanvasElement, vertices: String, reserve: Int): Unit = js("(canvas,vertices,reserve) => globalThis.AiveSpatialGpu.frame(canvas,vertices,reserve)")
+private fun upload(canvas: HTMLCanvasElement, vertices: String, reserve: Int, glass: Int, gain: Float): Unit = js("(canvas,vertices,reserve,glass,gain) => globalThis.AiveSpatialGpu.frame(canvas,vertices,reserve,glass,gain)")
 private fun uploadMovers(canvas: HTMLCanvasElement, vertices: String, counts: String): Unit = js("(canvas,vertices,counts) => globalThis.AiveSpatialGpu.movers(canvas,vertices,counts)")
 private fun placeMovers(canvas: HTMLCanvasElement, offsets: String): Unit = js("(canvas,offsets) => globalThis.AiveSpatialGpu.offsets(canvas,offsets)")
 private fun encodeFloats(values: FloatArray): String {
@@ -62,7 +62,7 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
         val mounted = canvas ?: return@LaunchedEffect
         val snapshot = mesh ?: return@LaunchedEffect
         if (sentWorld[0] !== snapshot.world || snapshot.movers.size > MOVER_RESERVE_FLOATS) {
-            upload(mounted, encodeFloats(snapshot.world), MOVER_RESERVE_FLOATS)
+            upload(mounted, encodeFloats(snapshot.world), MOVER_RESERVE_FLOATS, snapshot.glassFloats, SPATIAL_GLASS_GAIN)
             sentWorld[0] = snapshot.world
         }
         uploadMovers(mounted, encodeFloats(snapshot.movers), snapshot.moverCounts.joinToString(prefix = "[", postfix = "]"))

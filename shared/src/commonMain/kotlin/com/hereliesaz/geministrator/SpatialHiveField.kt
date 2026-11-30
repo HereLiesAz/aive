@@ -45,6 +45,8 @@ import com.hereliesaz.geministrator.resources.spatial_action_retry
 import com.hereliesaz.geministrator.resources.spatial_action_stop
 import com.hereliesaz.geministrator.resources.spatial_colony_view
 import com.hereliesaz.geministrator.resources.spatial_memory_view
+import com.hereliesaz.geministrator.resources.spatial_quality_balanced
+import com.hereliesaz.geministrator.resources.spatial_quality_cinematic
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -133,11 +135,24 @@ internal fun SpatialHiveField(
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
-        val movers = if (reducedMotion) emptyList() else moverPlan(
+        var colonyFocusId by remember { mutableStateOf<String?>(null) }
+        var quality by remember { mutableStateOf(SpatialQuality.Balanced) }
+        var memoryId by remember { mutableStateOf<String?>(null) }
+        val marked = (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
+        val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
+            SpatialForm.Nucleus -> 1.6f
+            SpatialForm.Site -> .19f
+            SpatialForm.Antagonist -> .9f
+            SpatialForm.Egg, SpatialForm.WitheredEgg -> .4f
+            else -> .43f + (it.morphologySeed and 255) / 255f * .2f
+        }) }
+        // A selected note is ringed where it lies in the network, though no spore is drawn.
+        val sporeMarker = memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, .16f) }
+        val movers = (if (reducedMotion) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
-        )
-        val frame = remember(scene, journal, movers) { scene.renderFrame(journal, movers) }
+        )) + listOfNotNull(marker ?: sporeMarker)
+        val frame = remember(scene, journal, movers, quality) { scene.renderFrame(journal, movers, quality) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
@@ -158,8 +173,6 @@ internal fun SpatialHiveField(
         val beatPhases = remember { mutableMapOf<String, Float>() }
         val currentBeatRates by rememberUpdatedState(beatRates)
         var camera by remember { mutableStateOf(SpatialCameraState()) }
-        var memoryId by remember { mutableStateOf<String?>(null) }
-        var colonyFocusId by remember { mutableStateOf<String?>(null) }
         var focusPosition by remember { mutableStateOf(SpatialPoint.Origin) }
         val focusGoal by rememberUpdatedState(
             if (camera.mode == SpatialCameraMode.Memory) {
@@ -207,24 +220,40 @@ internal fun SpatialHiveField(
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AzphaltPill(stringResource(Res.string.spatial_colony_view), "spatial-colony-view", onClick = { memoryId = null; camera = camera.colony() })
                 AzphaltPill(stringResource(Res.string.spatial_memory_view), "spatial-memory-view", onClick = { camera = camera.memory(frame.spores.map { it.position }) }, modifier = Modifier.tourTarget(TourTargetId.MEMORY_BUTTON))
+                // The world's build level: balanced keeps a phone smooth; cinematic adds motes, tendrils and detail.
+                AzphaltPill(
+                    stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
+                    "spatial-quality",
+                    onClick = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
+                )
             }
+            // Who is selected, and what it is doing: in the layout, so it is seen on every surface.
+            val captioned = marked ?: scene.nucleus
+            Text(
+                listOfNotNull(captioned.label.takeIf { it.isNotBlank() }, captioned.taskLabel?.takeIf { it.isNotBlank() }, captioned.state.name).joinToString(" · "),
+                color = androidx.compose.ui.graphics.Color(0xFFE9F1EF), maxLines = 1,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+            )
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val fit = remember(frame, surfaceSize) {
                 if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height) else 0f
             }
-            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
+            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit).copy(highlight = marked?.position)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
+            fun selectAgent(id: String) {
+                memoryId = null
+                colonyFocusId = id
+                frame.bodies.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                onAgent(id)
+            }
             SpatialHiveSurface(frame, renderCamera, lights = lights, moverOffsets = moverOffsets, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
-                    "agent" -> {
-                        memoryId = null
-                        colonyFocusId = input.id
-                        frame.bodies.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
-                        onAgent(input.id)
-                    }
+                    "agent" -> selectAgent(input.id)
+                    // Tab and Shift+Tab walk the creatures in the hive's order, as the prototype's keyboard does.
+                    "cycle" -> frame.cycledFrom(colonyFocusId, if (input.x < 0f) -1 else 1)?.let(::selectAgent)
                     "memory" -> {
                         memoryId = input.id
                         frame.spores.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }

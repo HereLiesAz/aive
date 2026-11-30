@@ -148,5 +148,7 @@ void main(){
         resolved=mix(resolved,foreground/foregroundWeight,coverage);
     }
     resolved+=glow/max(1.,glowWeight)*.64;
-    frag=vec4(resolved,1.);
+    // The prototype's vignette: the corners fall away toward the deep water.
+    float vignette=1.-.36*smoothstep(.55,1.45,length(uv*2.-1.));
+    frag=vec4(resolved*vignette,1.);
 }"""

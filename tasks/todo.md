@@ -172,3 +172,18 @@ Keeper's decision: delete the shell now (rail, header, pill toolbar, plan dialog
 - [ ] E. Delete the shell files (about 110-120, name patterns in the investigation), compile desktop, Android, wasm after each batch.
 - [ ] F. Delete or rewrite the tests of deleted files; update `docs/Navigation-Map.md`, `nav-graph.json`, README and the user docs so they describe only the world.
 - [ ] G. Run the desktop app under Xvfb and look at it: only the world on screen.
+
+## Close the gap to the React colony prototype (2026-11-30)
+
+The keeper's prototype (the uploaded "Aive Compose Live Integration Mycelium" colony: React Three Fiber scene) is the reference. All of these are to be done; order does not matter. Each stage compiles on desktop, Android and wasm and is looked at in a render.
+
+- [x] 1. Atmosphere: teal background (#0b3038), exponential-squared teal fog (#103b45), the prototype's light rig (hemisphere + cyan, ember and violet directionals). Seen in a desktop render.
+- [x] 2. Peripheral biosphere: decorative cells with tendrils and organs around the colony (static, non-interactive). Seen in a desktop render. Also bounded the memory network to its strongest 1,200 notes (an indication of the memory, per the keeper).
+- [x] 3. Suspended motes (three size bands, glowing, drifting with the world's sway) and pocket haze about the nucleus and each cell. Needed a translucent pass (see 7). Seen in a desktop render.
+- [x] 4. Functional links: thick sculpted axons with swellings, two winding fibres, a translucent web between them, and stationary glowing organelles along the cord. NaN end radii found and fixed by a test.
+- [x] 5. Labels and selection: the selection ring is drawn in the GL scene (three crossed rings on the selected creature) and a caption line in the layout names it (label · task · state; the queen when nothing is selected). Seen in a desktop render. The selection is highlighted (brightened), by the keeper's ruling not dimmed.
+- [x] 6. Surface finish: wet patches that vary roughness, a finer clearcoat normal, a procedural reflection environment (sky-to-deep gradient and two windows) and a tight second highlight, in the fragment shader. A procedural stand-in for the prototype's texture maps (no image assets to ship on three platforms). Seen in a desktop render.
+- [x] 7. Translucency: a last, additive pass (depth-tested, not depth-written) on desktop, Android and the browser: axon webs, the memory's strands, motes. (Shells and haze were tried and removed at the keeper's word.) Additive, not alpha-blended: the optics pass keeps the blur in the alpha channel, so true alpha would corrupt it. Seen in a desktop render.
+- [x] 8. Spores are not drawn; the memory is a thin faint yellow cloud stream along the real associations (supersedes coats and braids). Seen in a desktop render.
+- [x] 9. Hair tips lag the body's sway (vertex shader, by material); nucleus veins, an outer shell and a halo; luminous organs pulse. Seen in a desktop render except the sway and the pulse, which are in motion.
+- [x] 10. Quality tiers (a pill: balanced or cinematic: motes, tendrils, sphere detail, braids), the vignette, and the input gaps: web pinch and two-finger pan, Android two-finger pan, desktop and Android keyboards, Tab and Shift+Tab cycling (Esc hands the keyboard back). Tiers and the vignette seen in a desktop render; Tab seen working on desktop; the Android and browser gestures compile but are untried on a device.

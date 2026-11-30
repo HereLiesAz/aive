@@ -101,25 +101,33 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
-            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
+            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
         const listen=(name,fn,opts)=>{canvas.addEventListener(name,fn,opts);s.cleanup.push(()=>canvas.removeEventListener(name,fn,opts));};
-        let pointer=null;
-        listen("pointerdown",e=>{pointer={id:e.pointerId,x:e.clientX,y:e.clientY,d:0,pan:e.shiftKey||e.button===1||e.button===2};canvas.setPointerCapture(e.pointerId);canvas.focus();});
-        listen("pointermove",e=>{if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;pointer.d+=Math.abs(dx)+Math.abs(dy);if(pointer.d<3)return;
+        let pointer=null,pinch=null;const active=new Map();
+        // Two fingers: the gap between them zooms, and their centre pans; a finger left down afterwards does nothing until it is lifted.
+        const gap=()=>{const [a,b]=[...active.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};};
+        listen("pointerdown",e=>{active.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);canvas.focus();
+            if(active.size>=2){pinch=gap();pointer=null;return;}
+            pointer={id:e.pointerId,x:e.clientX,y:e.clientY,d:0,pan:e.shiftKey||e.button===1||e.button===2};});
+        listen("pointermove",e=>{const t=active.get(e.pointerId);if(t){t.x=e.clientX;t.y=e.clientY;}
+            if(pinch&&active.size>=2){const g=gap();if(Math.abs(g.d-pinch.d)>.5)emit({type:"zoom",x:pinch.d/g.d});
+                if(s.camera){const {r,u}=basis(s.camera),d=add(mul(r,-(g.cx-pinch.cx)*.012),mul(u,(g.cy-pinch.cy)*.012));emit({type:"pan",x:d[0],y:d[1],z:d[2]});}
+                pinch=g;return;}
+            if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;pointer.d+=Math.abs(dx)+Math.abs(dy);if(pointer.d<3)return;
             if(pointer.pan&&s.camera){const {r,u}=basis(s.camera),d=add(mul(r,-dx*.012),mul(u,dy*.012));emit({type:"pan",x:d[0],y:d[1],z:d[2]});}
             else emit({type:"orbit",x:-dx*.34,y:dy*.34});
         });
-        listen("pointerup",e=>{if(!pointer||pointer.id!==e.pointerId)return;const moved=pointer.d;pointer=null;if(moved>=3||!s.camera)return;
+        listen("pointerup",e=>{active.delete(e.pointerId);if(active.size<2)pinch=null;if(!pointer||pointer.id!==e.pointerId)return;const moved=pointer.d;pointer=null;if(moved>=3||!s.camera)return;
             const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
             const x=(e.clientX-rect.left)/rect.width*2-1,y=1-(e.clientY-rect.top)/rect.height*2;
             emit({type:"tap",x,y,z:rect.width/rect.height});
         });
-        listen("pointercancel",()=>{pointer=null;});listen("contextmenu",e=>e.preventDefault());
+        listen("pointercancel",e=>{active.delete(e.pointerId);if(active.size<2)pinch=null;pointer=null;});listen("contextmenu",e=>e.preventDefault());
         listen("wheel",e=>{e.preventDefault();emit({type:"zoom",x:Math.exp(Math.max(-250,Math.min(250,e.deltaY))*.002)});},{passive:false});
-        listen("keydown",e=>{const events={ArrowLeft:{type:"orbit",x:8},ArrowRight:{type:"orbit",x:-8},ArrowUp:{type:"orbit",y:8},ArrowDown:{type:"orbit",y:-8},"+":{type:"zoom",x:.88},"-":{type:"zoom",x:1.12},Escape:{type:"empty"}};if(events[e.key]){e.preventDefault();emit(events[e.key]);}});
+        listen("keydown",e=>{const events={ArrowLeft:{type:"orbit",x:8},ArrowRight:{type:"orbit",x:-8},ArrowUp:{type:"orbit",y:8},ArrowDown:{type:"orbit",y:-8},"+":{type:"zoom",x:.88},"-":{type:"zoom",x:1.12},Escape:{type:"empty"},Tab:{type:"cycle",x:e.shiftKey?-1:1}};if(events[e.key]){e.preventDefault();emit(events[e.key]);if(e.key==='Escape')canvas.blur();}});
         listen("webglcontextlost",e=>{e.preventDefault();emit({type:"error"});});
         function draw(){
             if(instances.get(canvas)!==s)return;
@@ -128,9 +136,9 @@
             const ratio=Math.min(2,root.devicePixelRatio||1),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
             if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
             const blurred=s.optics?.begin(w,h)===true;
-            gl.viewport(0,0,w,h);gl.clearColor(.012,.045,.047,blurred?1/255:1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+            gl.viewport(0,0,w,h);gl.clearColor(.043,.188,.220,blurred?1/255:1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             gl.useProgram(s.program);gl.bindVertexArray(s.vao);
-            const {eye,f,r,u}=basis(s.camera);
+            const {eye,f,r,u}=basis(s.camera);const hl=s.camera.highlight;gl.uniform4f(s.uniforms.highlight,hl?hl.x:0,hl?hl.y:0,hl?hl.z:0,hl?1:0);
             for(const [name,value] of [["eye",eye],["forward",f],["right",r],["up",u]])gl.uniform3fv(s.uniforms[name],value);
             gl.uniform1f(s.uniforms.aspect,w/h);gl.uniform1f(s.uniforms.motionPhase,s.camera.motionPhase||0);
             gl.uniform1f(s.uniforms.focusDepth,s.focusDepth);gl.uniform1f(s.uniforms.aperture,s.aperture);gl.uniform1f(s.uniforms.encodeBlur,blurred?1:0);
@@ -138,18 +146,19 @@
             const L=s.lights||{n:0};gl.uniform1i(s.uniforms.lightCount,L.n);
             if(L.n>0){gl.uniform4fv(s.uniforms.lightPosition,L.position);gl.uniform4fv(s.uniforms.lightColor,L.color);}
             // The world where it is, then each mover at its own place this frame: the walk is the renderer's, it re-sends nothing.
-            const worldVerts=(s.world||0)/vertexFloats;
-            gl.uniform3f(s.uniforms.offset,0,0,0);gl.drawArrays(gl.TRIANGLES,0,worldVerts);
+            const worldVerts=(s.world||0)/vertexFloats,glassVerts=(s.glass||0)/vertexFloats;
+            gl.uniform1f(s.uniforms.glassGain,0);gl.uniform3f(s.uniforms.offset,0,0,0);gl.drawArrays(gl.TRIANGLES,0,worldVerts-glassVerts);
             let first=worldVerts;const at=s.offsets||[];
             (s.moverCounts||[]).forEach((n,i)=>{if(n>0&&at.length>=i*3+3){gl.uniform3f(s.uniforms.offset,at[i*3],at[i*3+1],at[i*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;});
             gl.uniform3f(s.uniforms.offset,0,0,0);
+            if(glassVerts>0){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ONE,gl.ZERO);gl.depthMask(false);gl.uniform1f(s.uniforms.glassGain,s.glassGain||.34);gl.drawArrays(gl.TRIANGLES,worldVerts-glassVerts,glassVerts);gl.uniform1f(s.uniforms.glassGain,0);gl.depthMask(true);gl.disable(gl.BLEND);}
             if(blurred)s.optics.finish();
         }
         s.raf=root.requestAnimationFrame(draw);
     }
     function detach(canvas){const s=instances.get(canvas);if(!s)return;instances.delete(canvas);root.cancelAnimationFrame(s.raf);s.cleanup.forEach(fn=>fn());if(s.gl){s.optics?.dispose();s.gl.deleteBuffer(s.buffer||null);s.gl.deleteVertexArray(s.vao||null);s.gl.deleteProgram(s.program||null);}}
     // The world, with room kept after it for the movers (the memory clerks and the spores they carry), whose bodies are written apart (see movers) and whose places are set every frame (see offsets).
-    function frame(canvas,encoded,reserve){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);const room=Math.max(0,reserve|0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,(data.length+room)*4,s.gl.DYNAMIC_DRAW);s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.world=data.length;s.room=room;s.count=data.length/vertexFloats;s.moverCounts=[];}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
+    function frame(canvas,encoded,reserve,glass,gain){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);const room=Math.max(0,reserve|0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,(data.length+room)*4,s.gl.DYNAMIC_DRAW);s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.world=data.length;s.glass=glass|0;s.glassGain=gain||.34;s.room=room;s.count=data.length/vertexFloats;s.moverCounts=[];}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // The movers' bodies, built once at the origin and written after the world, with how many vertices each has.
     function movers(canvas,encoded,counts){const s=instances.get(canvas);if(!s||!s.program||s.world===undefined)return;try{const data=decodeMesh(encoded);if(data.length>s.room)return;s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,s.world*4,data);s.moverCounts=JSON.parse(counts);}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // Where each mover is this frame: three floats apiece. Cheap; sent as often as the clock moves.

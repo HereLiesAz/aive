@@ -19,7 +19,8 @@ class SpatialDesktopShaderTest {
         assertTrue(vertex.startsWith("#version 150\n"))
         assertTrue(fragment.startsWith("#version 150\n"))
         assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(.52*aspect)"))
-        assertTrue(fragment.contains("frag=vec4(mix("))
+        assertTrue(fragment.contains("mix(vec3(.063,.231,.271),lit,fog)"))
+        assertTrue(fragment.contains("glassGain>0.?lit*fog*glassGain"))
         assertFalse(vertex.contains("precision highp"))
         assertFalse(fragment.contains("precision highp"))
     }
@@ -46,6 +47,6 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("lit+=pigment*emission"))
         assertTrue(fragment.contains("(128.+127.*blurAmount)/255."))
         assertTrue(optics.contains("resolved+=glow/max(1.,glowWeight)*.64"))
-        assertTrue(optics.contains("frag=vec4(resolved,1.)"))
+        assertTrue(optics.contains("frag=vec4(resolved*vignette,1.)"))
     }
 }
