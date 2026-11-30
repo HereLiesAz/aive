@@ -6,18 +6,12 @@ protocol fields do not follow it.
 
 | The app says | The code and technical docs say | Where you meet it |
 | --- | --- | --- |
-| **Story** | timeline (`RunTimeline`, `overview.timeline.*` keys) | The hive's **Story** pill: Waterfall, Events, Memory, Log, Flowchart. |
-| **Edit** | Build (the view of a swarm, `building` state, `build_*` keys; not Setup: the setup file keeps that word) | The Live / Edit switch; the editor of the swarm on the hive (creatures, links, jobs). The verb "build" and a build version are not this. |
-| **Source** | provider (`AgentProvider`, `ProviderCatalog`, `preferredProviderId`; the A2A Agent Card `provider:` skills) | A creature's **Source** row, Connections ("Add a source"), **AI Sources**, the Roster's source routing. |
-| **Messages** | inbox (`LiveInboxScreen`, `InboxReadLog`) | The header's **Messages** button and the rail's Messages place: everything waiting on you. |
 | **Nanny** | Hall Monitor (`HallMonitorRole`, `HallMonitorGovernanceService`, the `hall-monitor` role id) | The role that watches the swarm's efficiency and can pause the hive for your review. |
-| **Host** | where an agent runs (`TaskExecutor`, the Hosts part of the Keeper's room, an orphan's endpoint host) | A creature's **Runs on** row and an orphan's **Host:** line: your device, a paired machine, or the orphan's own server. Different from its **Source** (what it thinks with). |
 | **Swarm** | workflow (`WorkflowDefinition`, `WorkflowRun` for one execution; `workflow` in code, files and persisted keys) | The saved, editable plan: the queen, her creatures and the strands between them. The swarm library (the Workflows destination), **New swarm**, **Delete swarm**, **Swarm options**, **Share swarm card**, the Store's **Swarms** tab, Schedules. |
 | **Hive** | the goal (today `Project` and the objective; D17: the project becomes the hive and gains a goal) | What the keeper wants done: **Your first hive**, **Feed the hive**, the **Hive** place and the **Hives** rail chip (the district, which still lists swarms grouped by the hive they last served). A hive can have many runs, and a swarm can serve many hives. |
 | **Swarm** (one execution) | `WorkflowRun` (one execution of a swarm for a hive) | **Work**, **Stop swarm**, **Swarm log**, **SWARM n**, Past swarms. D3 (ruled): the noun for one execution is "swarm"; "run" is not a noun in user text. |
 | **Rest** / **Wake** | the keeper's pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the pill then reads **Rested · Wake**. D4 (ruled). The Nanny's freeze (Resume after her review), the tour's Pause, a paused consolidation and a spend stop are different things and keep their words. |
 | **Orphan** | drifter (`A2aDrifters`, `DrifterTrouble`, `drifter-` role ids) | A remote A2A agent you can bring in and connect. |
-| **Show engineering names** | `EngineeringNames`, `engineeringName` (D35) | One switch in the Keeper's room, Appearance. On, Nanny reads "Nanny (Hall Monitor)", Orphan "Orphan (A2A agent)" and Swarm "Swarm (workflow)" at the Nanny review title, the Orphans heading and the Swarm library; MCP servers are not renamed. Off by default. |
 | **Antagonist** | `AntagonistReview`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that reviews unasked and may plead to take over one role; its ask waits in **Messages**. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The pale water bears that walk the memory network and collect a finished creature's spores. |
 

@@ -99,7 +99,7 @@ Every Act also exists in the care panel and the semantics tree, so nothing depen
 
 ## The creatures that are not neurons
 
-- **The Antagonist** rests in the scene as a dark, translucent, segmented parasite with a funnel maw. It is a required agent that stays the Antagonist, does not breed, mutate or die, and can take over one incapable role per swarm (see the Genome page).
+- **The Antagonist** rests in the scene as a dark, translucent, segmented parasite with a funnel maw. It is a required agent that stays the Antagonist, does not breed, mutate or die, and can take over one incapable role per swarm (see the Genome page; its takeover waits for the keeper under the world).
 - **Tardigrades** are the memory's clerks: pale, four-segment water bears. They do not do the swarm's work. One is either collecting the spores a finished creature released or walking up and down the mycelium, the memory's upkeep.
 
 ## Consequence for the mockups

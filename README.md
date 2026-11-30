@@ -14,9 +14,9 @@ Swarm nodes may be performed by AI sources such as specialized model agents, LLM
 
 ## What you see
 
-The swarm is a living hive of neuron creatures (see [Node creatures](docs/Node-Creatures.md)), drawn as a 3D world where the device can show one. You can orbit, zoom, **Fit** the whole hive or enter its **Memory**, tap a creature for its panel and its acts, and the tour rings what it is teaching. Editing the swarm does not need 3D; where the world cannot be shown, a live hive says so in a plain message and keeps the same controls.
+One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Creatures.md)), drawn as a 3D world. There is no rail, no settings room, no flowchart and no second view; what the keeper decides is asked in the world, beside what it is about ([The keeper's decisions](docs/Keepers-Room.md)). Where the device cannot draw the world, a live hive says so in plain words.
 
-- **The Antagonist** is a required agent beside the queen. While a swarm is live it reviews each settled step unasked, arguing that a role is not capable until its work shows otherwise. It may plead for one takeover of a role per swarm; the queen decides whether the case is hers or yours, and if it is yours it waits in **Messages** with **Let it take over** and **No**. The takeover lasts that swarm only. See [The Antagonist](docs/Node-Creature-Genome.md#the-antagonist).
+- **The Antagonist** is a required agent beside the queen. While a swarm is live it reviews each settled step unasked, arguing that a role is not capable until its work shows otherwise. It may plead for one takeover of a role per swarm; the queen decides whether the case is hers or yours, and if it is yours it waits under the world with **Let it take over** and **No**. The takeover lasts that swarm only. See [The Antagonist](docs/Node-Creature-Genome.md#the-antagonist).
 - **Memory** is a network of spores and hyphae over the hive. Small tardigrade clerks tend it: they walk slowly up and down the strands, and fetch the spores of a creature that has just finished.
 
 ## Targets

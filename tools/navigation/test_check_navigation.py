@@ -39,6 +39,8 @@ class CheckNavigationTest(unittest.TestCase):
         self.assertEqual(["One", "Two"], nav.enum_entries(text, "Foo"))
 
     def test_a_new_place_missing_from_the_map_is_reported(self):
+        nav.ENUMS = {"ControlRoomDestination": "ControlRoomUi.kt", "KeeperSection": "KeeperRoom.kt"}
+        self.addCleanup(lambda: setattr(nav, "ENUMS", {}))
         g = tiny()
         src = "enum class ControlRoomDestination(val label: String) {\n    Overview(\"x\"),\n    Brand(\"y\"),\n    ;\n}\n"
         g["nodes"][0]["symbols"] = ["ControlRoomDestination.Overview"]

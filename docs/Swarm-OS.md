@@ -63,7 +63,7 @@ Each tool is a real control (see the ledger). One sits in the creature's needs p
 | **Detach** | cut its dependencies | needs panel |
 | **Hold output** | quarantine its artifacts | needs panel |
 
-In the 3D hive the same acts sit on the creature itself: tap it for its panel and the actions beside it, **Fit** frames the whole hive, and the Antagonist's takeover waits in Messages for your answer.
+The 3D world is the only screen. The same acts sit on the creature itself: tap it and what it waits on appears beside it, and the Antagonist's takeover waits under the world for your answer.
 
 ## Building, carried over from Bowl OS
 
