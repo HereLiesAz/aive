@@ -47,6 +47,6 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("lit+=pigment*emission"))
         assertTrue(fragment.contains("(128.+127.*blurAmount)/255."))
         assertTrue(optics.contains("resolved+=glow/max(1.,glowWeight)*.64"))
-        assertTrue(optics.contains("frag=vec4(resolved,1.)"))
+        assertTrue(optics.contains("frag=vec4(resolved*vignette,1.)"))
     }
 }

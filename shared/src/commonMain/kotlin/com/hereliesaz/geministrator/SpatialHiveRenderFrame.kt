@@ -2,6 +2,9 @@ package com.hereliesaz.geministrator
 
 import kotlinx.serialization.Serializable
 
+/** The world's two build levels (the prototype's tiers): more motes, tendrils and detail at the second, for a device that can afford them. */
+enum class SpatialQuality { Balanced, Cinematic }
+
 /** The most memories and associations the world draws at once: the strongest, so the mesh stays bounded however long the memory is. */
 internal const val SPATIAL_MAX_SPORES = 1_200
 internal const val SPATIAL_MAX_ASSOCIATIONS = 3_000
@@ -15,8 +18,6 @@ internal data class SpatialRenderBody(
     val genome: SpatialAgentGenome? = null,
     /** Marks drawn on the body (see [spatialMarks]); empty for most. */
     val marks: List<String> = emptyList(),
-    /** What the keeper reads on it: the creature's name and what it is doing (empty for tissue and spores). */
-    val label: String = "", val taskLabel: String = "",
 )
 
 @Serializable
@@ -33,6 +34,8 @@ internal data class SpatialRenderFrame(
     val movers: List<SpatialRenderBody> = emptyList(),
     /** Seeds the peripheral biosphere (decorative cells, see SpatialSubstrate.kt); null draws none. */
     val substrateSeed: Int? = null,
+    /** How much the world is built with: [SpatialQuality.Balanced] keeps a phone smooth, [SpatialQuality.Cinematic] adds motes, tendrils and detail. */
+    val quality: SpatialQuality = SpatialQuality.Balanced,
 ) {
     fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
 }
@@ -45,7 +48,7 @@ internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: Spatial
 @Serializable
 internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
 
-internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList()): SpatialRenderFrame {
+internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(), quality: SpatialQuality = SpatialQuality.Balanced): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
         val radius = when (body.form) {
@@ -57,7 +60,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
             else -> .43f + (body.morphologySeed and 255) / 255f * .2f
         }
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
-            marks = body.marks, label = body.label, taskLabel = body.taskLabel.orEmpty())
+            marks = body.marks)
     }
     // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws the
     // strongest ones (the memory itself is untouched), and only the associations whose two ends are both drawn.
@@ -90,7 +93,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
     // The movers, at the origin: the renderer places each one itself, every frame.
     val groups = memory.spores.associate { it.id to it.group.name }
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, groups[it.id] ?: "Working", 0f, it.radius) }
-    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId))
+    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */
@@ -98,8 +101,17 @@ internal fun SpatialRenderFrame.accepts(input: SpatialRenderInput): Boolean = wh
     "agent" -> bodies.any { it.id == input.id }
     "memory" -> spores.any { it.id == input.id }
     "orbit", "pan", "zoom" -> input.x.isFinite() && input.y.isFinite() && input.z.isFinite()
+    "cycle" -> input.x.isFinite() && bodies.isNotEmpty()
     "empty", "error" -> true
     else -> false
+}
+
+/** The creature a keeper reaches by Tab (step 1) or Shift+Tab (step -1) from [currentId]: the next in the hive's order, wrapping round; the first when none is selected. */
+internal fun SpatialRenderFrame.cycledFrom(currentId: String?, step: Int): String? {
+    if (bodies.isEmpty()) return null
+    val at = bodies.indexOfFirst { it.id == currentId }
+    val next = if (at < 0) (if (step >= 0) 0 else bodies.lastIndex) else ((at + step) % bodies.size + bodies.size) % bodies.size
+    return bodies[next].id
 }
 
 /** A selected moving element can retain optical focus while the Keeper manually aims the camera. */

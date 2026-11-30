@@ -2435,4 +2435,6 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="tour_target_prompts">What the queen asks of you</string>
     <string name="spatial_colony_view">Colony</string>
     <string name="spatial_memory_view">Memory</string>
+    <string name="spatial_quality_balanced">Balanced</string>
+    <string name="spatial_quality_cinematic">Cinematic</string>
 </resources>

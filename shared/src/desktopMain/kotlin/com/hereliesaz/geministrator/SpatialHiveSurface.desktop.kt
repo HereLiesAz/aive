@@ -17,6 +17,8 @@ import java.awt.Color
 import java.awt.GraphicsEnvironment
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
 import java.awt.event.MouseWheelEvent
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -116,6 +118,26 @@ private class SpatialDesktopPanel(private var input: (SpatialRenderInput) -> Uni
             surface.addMouseListener(gestures)
             surface.addMouseMotionListener(gestures)
             surface.addMouseWheelListener(gestures)
+            // The keyboard, as in the browser: arrows orbit, + and - zoom, Tab and Shift+Tab walk the creatures, Escape lets go.
+            surface.focusTraversalKeysEnabled = false
+            surface.addKeyListener(object : KeyAdapter() {
+                override fun keyPressed(e: KeyEvent) {
+                    val request = when (e.keyCode) {
+                        KeyEvent.VK_LEFT -> SpatialRenderInput("orbit", x = 8f)
+                        KeyEvent.VK_RIGHT -> SpatialRenderInput("orbit", x = -8f)
+                        KeyEvent.VK_UP -> SpatialRenderInput("orbit", y = 8f)
+                        KeyEvent.VK_DOWN -> SpatialRenderInput("orbit", y = -8f)
+                        KeyEvent.VK_PLUS, KeyEvent.VK_EQUALS, KeyEvent.VK_ADD -> SpatialRenderInput("zoom", x = .88f)
+                        KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT -> SpatialRenderInput("zoom", x = 1.12f)
+                        KeyEvent.VK_TAB -> SpatialRenderInput("cycle", x = if (e.isShiftDown) -1f else 1f)
+                        KeyEvent.VK_ESCAPE -> SpatialRenderInput("empty")
+                        else -> return
+                    }
+                    e.consume(); input(request)
+                    // Escape also hands the keyboard back, so Tab never traps a keeper in the world.
+                    if (e.keyCode == KeyEvent.VK_ESCAPE) surface.transferFocus()
+                }
+            })
             drawable = surface
             add(surface, BorderLayout.CENTER)
         } catch (_: RuntimeException) {

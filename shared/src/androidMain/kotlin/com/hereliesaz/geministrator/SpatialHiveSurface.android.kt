@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -48,6 +49,8 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
     private var lastY = 0f
     private var moved = false
     private var multi = false
+    private var lastCx = 0f
+    private var lastCy = 0f
     private var paused = false
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -97,6 +100,26 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
         return true
     }
 
+    private fun centroidX(event: MotionEvent) = (0 until event.pointerCount).map { event.getX(it) }.average().toFloat()
+    private fun centroidY(event: MotionEvent) = (0 until event.pointerCount).map { event.getY(it) }.average().toFloat()
+
+    /** A hardware keyboard, as in the browser: arrows orbit, + and - zoom, Tab and Shift+Tab walk the creatures, Escape lets go. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val request = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> SpatialRenderInput("orbit", x = 8f)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> SpatialRenderInput("orbit", x = -8f)
+            KeyEvent.KEYCODE_DPAD_UP -> SpatialRenderInput("orbit", y = 8f)
+            KeyEvent.KEYCODE_DPAD_DOWN -> SpatialRenderInput("orbit", y = -8f)
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> SpatialRenderInput("zoom", x = .88f)
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> SpatialRenderInput("zoom", x = 1.12f)
+            KeyEvent.KEYCODE_TAB -> SpatialRenderInput("cycle", x = if (event.isShiftPressed) -1f else 1f)
+            KeyEvent.KEYCODE_ESCAPE -> SpatialRenderInput("empty")
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        input(request)
+        return true
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!supported) return false
         scale.onTouchEvent(event)
@@ -106,11 +129,23 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
                 downX = event.x; downY = event.y; lastX = event.x; lastY = event.y
                 moved = false; multi = false
             }
-            MotionEvent.ACTION_POINTER_DOWN -> {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                 multi = true; moved = true
                 lastX = event.getX(0); lastY = event.getY(0)
+                lastCx = centroidX(event); lastCy = centroidY(event)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount >= 2) {
+                    // Two fingers also pan (the pinch zooms): the pair's centre drags the view, in the camera's own right and up.
+                    val cx = centroidX(event); val cy = centroidY(event)
+                    camera?.basis()?.let { view ->
+                        val k = .012f / resources.displayMetrics.density
+                        val delta = view.right * (-(cx - lastCx) * k) + view.up * ((cy - lastCy) * k)
+                        input(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
+                    }
+                    lastCx = cx; lastCy = cy
+                    return true
+                }
                 val x = event.getX(0); val y = event.getY(0)
                 val dx = x-lastX; val dy = y-lastY
                 if (abs(x-downX)+abs(y-downY) > android.view.ViewConfiguration.get(context).scaledTouchSlop) moved = true

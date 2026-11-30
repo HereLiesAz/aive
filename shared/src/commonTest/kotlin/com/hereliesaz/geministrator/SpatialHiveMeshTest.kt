@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.math.abs
@@ -25,7 +26,7 @@ class SpatialHiveMeshTest {
 
     @Test fun tubeHasSharedRingAtCornerAndNoZeroSegment() {
         val a=SpatialPoint(0f,0f,0f); val b=SpatialPoint(0f,0f,2f); val c=SpatialPoint(2f,0f,2f)
-        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.1f,"Memory"))).triangles()
+        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.02f,"Memory"))).triangles()
         assertEquals(2*7*2*3*16,data.size)
         val first=(0 until data.size/2 step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
         val second=(data.size/2 until data.size step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
@@ -74,5 +75,14 @@ class SpatialHiveMeshTest {
             val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(path,.06f,kind))).triangles()
             assertTrue(data.isNotEmpty() && data.all { it.isFinite() })
         }
+    }
+
+    @Test fun tabWalksTheCreaturesAndWrapsBothWays() {
+        val frame=SpatialRenderFrame(listOf(body("a",0f,1f),body("b",2f,1f),body("c",4f,1f)),emptyList(),emptyList())
+        assertEquals("a",frame.cycledFrom(null,1)); assertEquals("c",frame.cycledFrom(null,-1))
+        assertEquals("b",frame.cycledFrom("a",1)); assertEquals("a",frame.cycledFrom("c",1))
+        assertEquals("c",frame.cycledFrom("a",-1)); assertNull(SpatialRenderFrame(emptyList(),emptyList(),emptyList()).cycledFrom("x",1))
+        assertTrue(frame.accepts(SpatialRenderInput("cycle",x=1f)))
+        assertFalse(SpatialRenderFrame(emptyList(),emptyList(),emptyList()).accepts(SpatialRenderInput("cycle",x=1f)))
     }
 }

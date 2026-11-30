@@ -60,7 +60,7 @@ internal fun SpatialRenderFrame.staticTriangles(): FloatArray = staticMesh().ver
 internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int)
 
 internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
-    val builder = SpatialMeshBuilder().apply {
+    val builder = SpatialMeshBuilder(quality).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach(::organism)
         substrateSeed?.let { seed -> substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); motes() }
@@ -132,6 +132,9 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
 
 internal const val SPATIAL_HAIR_ROUGHNESS = .38f
 
+/** Memory strands wider than this are braided (the strongest of the mycelium); the faint ones are single strands. */
+internal const val SPATIAL_BRAID_WIDTH = .035f
+
 /** How strongly translucent geometry is added to the scene (the shader's `glassGain`). */
 internal const val SPATIAL_GLASS_GAIN = .6f
 
@@ -150,7 +153,7 @@ internal object SpatialMaterials {
     val Transfer = SpatialMaterial(.28f,.28f,.85f)
 }
 
-private class SpatialMeshBuilder {
+private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced) {
     private var data = FloatArray(8192)
     private var size = 0
     /** Translucent geometry (shells, haze, motes) is kept apart and joined after the opaque, so a surface can draw it last, glowing and unwritten to depth. */
@@ -284,7 +287,7 @@ private class SpatialMeshBuilder {
         opticalAnchor = null; opticalMultiplier = 1f; glass = true
         val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f)
         val radii = floatArrayOf(.03f, .06f, .115f)
-        for (band in 0..2) for (mote in substrateMotes(band)) {
+        for (band in 0..2) for (mote in substrateMotes(band, quality)) {
             val r = radii[band]; val c = mote.position
             val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
             val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
@@ -302,7 +305,8 @@ private class SpatialMeshBuilder {
         opticalAnchor = null; opticalMultiplier = 1f
         val teal = rgb(.133f,.369f,.447f); val pink = rgb(.659f,.310f,.471f)
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
-        val detail = 10
+        val cinematic = quality == SpatialQuality.Cinematic
+        val detail = if (cinematic) 14 else 10
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
             glassly { sphere(cell.position, cell.size * 1.9f, if (anatomy.organs.any { it.ember }) rgb(.30f,.15f,.10f) else rgb(.08f,.22f,.26f), cell.id, "Eye", 8, SpatialMaterials.Membrane) }
@@ -330,7 +334,7 @@ private class SpatialMeshBuilder {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
                 sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", 8, SpatialMaterials.Organelle)
             }
-            for (tendril in substrateFringe(cell, exclusions)) {
+            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else 4)) {
                 val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
                 val ratio = tendril.tipRadius / tendril.radius
                 tube(catmullRom(tendril.points, 4), tendril.radius, color, 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
@@ -388,6 +392,24 @@ private class SpatialMeshBuilder {
         }
     }
 
+    /** Two hyphae wound round one another along the path (a frame from the path's own direction), thinner than the single strand they replace. */
+    private fun braid(c: SpatialRenderCord) {
+        val base = c.points
+        if (base.size < 2) return
+        val path = if (base.size >= 3) catmullRom(base, 3) else List(7) { base[0] + (base[1] - base[0]) * (it / 6f) }
+        val tint = cordTint(c.kind)
+        for (strand in 0..1) {
+            val wound = path.mapIndexed { i, p ->
+                val tangent = (path[minOf(i + 1, path.lastIndex)] - path[maxOf(i - 1, 0)]).unit()
+                val right = tangent.cross(if (abs(tangent.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
+                val up = tangent.cross(right)
+                val a = i * 1.3f + strand * pi
+                p + (right * cos(a) + up * sin(a)) * (c.width * .8f)
+            }
+            tube(wound, c.width * .6f, if (strand == 0) tint else tint * .8f, 4)
+        }
+    }
+
     /** Decorative tissue is sculpted independently of logical dependency and transfer overlays. */
     fun cord(c: SpatialRenderCord) {
         opticalAnchor = null
@@ -399,7 +421,8 @@ private class SpatialMeshBuilder {
             else -> SpatialMaterials.Tissue
         }
         if (c.kind == "Memory") {
-            tube(c.points,c.width,cordTint(c.kind))
+            // The strong strands of the mycelium are braided, two hyphae winding round each other; the faint ones stay single.
+            if (c.width > (if (quality == SpatialQuality.Cinematic) SPATIAL_BRAID_WIDTH * .8f else SPATIAL_BRAID_WIDTH)) braid(c) else tube(c.points,c.width,cordTint(c.kind))
             return
         }
         if (c.kind == "Dependency" || c.kind == "Transfer") {
@@ -830,6 +853,10 @@ void main(){
     float rough=clamp(materialResponse.x,.06,1.);
     float transmission=clamp(materialResponse.y,0.,1.);
     float emission=max(0.,materialResponse.z);
+    // Wet patches: a slow field over the rest surface makes some tissue glossier, as the prototype's wetness map does.
+    vec3 qw=rest*vec3(5.3,6.1,4.7);
+    float wet=.5+.5*sin(qw.x+1.3*sin(qw.y+qw.z))*sin(qw.z*.8+1.1*sin(qw.x));
+    rough=clamp(rough*(1.-.38*wet*transmission),.06,1.);
     // Fine membrane relief remains anchored to the undeformed geometry, rather than swimming
     // through the material as the creature sways. Derivatives are not needed for the pattern.
     vec3 q=rest*vec3(38.,47.,43.);
@@ -858,6 +885,18 @@ void main(){
     lit+=vec3(.16,.56,.72)*rim*transmission*.43;
     lit+=vec3(.68,.88,1.)*(spec*.95+specFill*.48)*(1.-rough*.6);
     lit+=vec3(.17,.43,.57)*fresnel*(1.-rough*.75);
+    // Clearcoat: a second, finer normal over wet tissue, a reflection of a small studio-water environment (a sky-to-deep
+    // gradient and two soft windows, the stand-in for the prototype's reflection map) and a tight second highlight.
+    float coat=transmission*.55;
+    vec3 coatBump=vec3(cos(rest.x*13.+rest.y*5.),cos(rest.y*11.+rest.z*7.),cos(rest.z*12.+rest.x*4.));
+    vec3 nc=normalize(n+(coatBump-n*dot(coatBump,n))*.035);
+    vec3 refl=reflect(-v,nc);
+    float skyward=.5+.5*refl.y;
+    vec3 env=mix(vec3(.05,.13,.17),vec3(.45,.82,.86),skyward*skyward)
+        +vec3(1.,.9,.8)*pow(max(0.,dot(refl,normalize(vec3(-.4,.7,.6)))),24.)*.9
+        +vec3(.8,.5,1.)*pow(max(0.,dot(refl,normalize(vec3(.5,.2,-.8)))),30.)*.5;
+    lit+=env*(.03+fresnel)*coat*(1.-rough*.5);
+    lit+=vec3(.78,.93,1.)*pow(max(0.,dot(nc,normalize(l1+v))),190.)*coat*.8;
     // Luminous organs breathe: a slow pulse, each out of step with its neighbours.
     lit+=pigment*emission*(1.+.22*sin(motionPhase*6.+rest.x*2.3+rest.z*1.7));
     // The run's own signals (SpatialLights.kt): soft additive lights near a point, none when the count is zero.

@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.border
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +45,8 @@ import com.hereliesaz.geministrator.resources.spatial_action_retry
 import com.hereliesaz.geministrator.resources.spatial_action_stop
 import com.hereliesaz.geministrator.resources.spatial_colony_view
 import com.hereliesaz.geministrator.resources.spatial_memory_view
+import com.hereliesaz.geministrator.resources.spatial_quality_balanced
+import com.hereliesaz.geministrator.resources.spatial_quality_cinematic
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +136,7 @@ internal fun SpatialHiveField(
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
+        var quality by remember { mutableStateOf(SpatialQuality.Balanced) }
         val marked = scene.creatures.firstOrNull { it.id == colonyFocusId }
         val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
             SpatialForm.Nucleus -> 1.15f
@@ -150,7 +149,7 @@ internal fun SpatialHiveField(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
         )) + listOfNotNull(marker)
-        val frame = remember(scene, journal, movers) { scene.renderFrame(journal, movers) }
+        val frame = remember(scene, journal, movers, quality) { scene.renderFrame(journal, movers, quality) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
@@ -219,6 +218,12 @@ internal fun SpatialHiveField(
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AzphaltPill(stringResource(Res.string.spatial_colony_view), "spatial-colony-view", onClick = { memoryId = null; camera = camera.colony() })
                 AzphaltPill(stringResource(Res.string.spatial_memory_view), "spatial-memory-view", onClick = { camera = camera.memory(frame.spores.map { it.position }) }, modifier = Modifier.tourTarget(TourTargetId.MEMORY_BUTTON))
+                // The world's build level: balanced keeps a phone smooth; cinematic adds motes, tendrils and detail.
+                AzphaltPill(
+                    stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
+                    "spatial-quality",
+                    onClick = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
+                )
             }
             // Who is selected, and what it is doing: in the layout, so it is seen on every surface.
             val captioned = marked ?: scene.nucleus
@@ -236,14 +241,17 @@ internal fun SpatialHiveField(
             val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
+            fun selectAgent(id: String) {
+                memoryId = null
+                colonyFocusId = id
+                frame.bodies.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                onAgent(id)
+            }
             SpatialHiveSurface(frame, renderCamera, lights = lights, moverOffsets = moverOffsets, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
-                    "agent" -> {
-                        memoryId = null
-                        colonyFocusId = input.id
-                        frame.bodies.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
-                        onAgent(input.id)
-                    }
+                    "agent" -> selectAgent(input.id)
+                    // Tab and Shift+Tab walk the creatures in the hive's order, as the prototype's keyboard does.
+                    "cycle" -> frame.cycledFrom(colonyFocusId, if (input.x < 0f) -1 else 1)?.let(::selectAgent)
                     "memory" -> {
                         memoryId = input.id
                         frame.spores.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
@@ -265,28 +273,6 @@ internal fun SpatialHiveField(
                 androidx.compose.runtime.SideEffect {
                     if (spotRect != null) com.hereliesaz.geministrator.tour.CreatureSpots.register(spotlight, spotRect.translate(surfaceOrigin))
                     else com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight)
-                }
-            }
-            // A name on the queen and on the selected creature, and a ring about the selected one (the prototype's label and selection ring).
-            if (surfaceSize.height > 0) {
-                val density = androidx.compose.ui.platform.LocalDensity.current
-                frame.bodies.filter { it.form == "Nucleus" || it.id == colonyFocusId }.forEach { body ->
-                    val rect = renderCamera.spotRect(body.position, body.radius, surfaceSize.width.toFloat(), surfaceSize.height.toFloat()) ?: return@forEach
-                    val selectedHere = body.id == colonyFocusId
-                    if (selectedHere) Box(
-                        Modifier.offset { androidx.compose.ui.unit.IntOffset(rect.left.toInt(), rect.top.toInt()) }
-                            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
-                            .border(2.dp, androidx.compose.ui.graphics.Color(0xFFF0D42A), androidx.compose.foundation.shape.CircleShape),
-                    )
-                    if (body.label.isNotBlank()) Column(
-                        Modifier.offset { androidx.compose.ui.unit.IntOffset(rect.left.toInt(), rect.bottom.toInt() + 6) }
-                            .widthIn(max = 180.dp)
-                            .background(androidx.compose.ui.graphics.Color(0xB3031414), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(body.label, color = androidx.compose.ui.graphics.Color(0xFFE9F1EF), maxLines = 1)
-                        if (body.taskLabel.isNotBlank()) Text(body.taskLabel, color = androidx.compose.ui.graphics.Color(0xFF9DB3AF), maxLines = 1)
-                    }
                 }
             }
             // What the selected creature waits on the keeper for, beside the creature itself: the same decisions as its panel.

@@ -106,20 +106,28 @@
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
         const listen=(name,fn,opts)=>{canvas.addEventListener(name,fn,opts);s.cleanup.push(()=>canvas.removeEventListener(name,fn,opts));};
-        let pointer=null;
-        listen("pointerdown",e=>{pointer={id:e.pointerId,x:e.clientX,y:e.clientY,d:0,pan:e.shiftKey||e.button===1||e.button===2};canvas.setPointerCapture(e.pointerId);canvas.focus();});
-        listen("pointermove",e=>{if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;pointer.d+=Math.abs(dx)+Math.abs(dy);if(pointer.d<3)return;
+        let pointer=null,pinch=null;const active=new Map();
+        // Two fingers: the gap between them zooms, and their centre pans; a finger left down afterwards does nothing until it is lifted.
+        const gap=()=>{const [a,b]=[...active.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};};
+        listen("pointerdown",e=>{active.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);canvas.focus();
+            if(active.size>=2){pinch=gap();pointer=null;return;}
+            pointer={id:e.pointerId,x:e.clientX,y:e.clientY,d:0,pan:e.shiftKey||e.button===1||e.button===2};});
+        listen("pointermove",e=>{const t=active.get(e.pointerId);if(t){t.x=e.clientX;t.y=e.clientY;}
+            if(pinch&&active.size>=2){const g=gap();if(Math.abs(g.d-pinch.d)>.5)emit({type:"zoom",x:pinch.d/g.d});
+                if(s.camera){const {r,u}=basis(s.camera),d=add(mul(r,-(g.cx-pinch.cx)*.012),mul(u,(g.cy-pinch.cy)*.012));emit({type:"pan",x:d[0],y:d[1],z:d[2]});}
+                pinch=g;return;}
+            if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;pointer.d+=Math.abs(dx)+Math.abs(dy);if(pointer.d<3)return;
             if(pointer.pan&&s.camera){const {r,u}=basis(s.camera),d=add(mul(r,-dx*.012),mul(u,dy*.012));emit({type:"pan",x:d[0],y:d[1],z:d[2]});}
             else emit({type:"orbit",x:-dx*.34,y:dy*.34});
         });
-        listen("pointerup",e=>{if(!pointer||pointer.id!==e.pointerId)return;const moved=pointer.d;pointer=null;if(moved>=3||!s.camera)return;
+        listen("pointerup",e=>{active.delete(e.pointerId);if(active.size<2)pinch=null;if(!pointer||pointer.id!==e.pointerId)return;const moved=pointer.d;pointer=null;if(moved>=3||!s.camera)return;
             const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
             const x=(e.clientX-rect.left)/rect.width*2-1,y=1-(e.clientY-rect.top)/rect.height*2;
             emit({type:"tap",x,y,z:rect.width/rect.height});
         });
-        listen("pointercancel",()=>{pointer=null;});listen("contextmenu",e=>e.preventDefault());
+        listen("pointercancel",e=>{active.delete(e.pointerId);if(active.size<2)pinch=null;pointer=null;});listen("contextmenu",e=>e.preventDefault());
         listen("wheel",e=>{e.preventDefault();emit({type:"zoom",x:Math.exp(Math.max(-250,Math.min(250,e.deltaY))*.002)});},{passive:false});
-        listen("keydown",e=>{const events={ArrowLeft:{type:"orbit",x:8},ArrowRight:{type:"orbit",x:-8},ArrowUp:{type:"orbit",y:8},ArrowDown:{type:"orbit",y:-8},"+":{type:"zoom",x:.88},"-":{type:"zoom",x:1.12},Escape:{type:"empty"}};if(events[e.key]){e.preventDefault();emit(events[e.key]);}});
+        listen("keydown",e=>{const events={ArrowLeft:{type:"orbit",x:8},ArrowRight:{type:"orbit",x:-8},ArrowUp:{type:"orbit",y:8},ArrowDown:{type:"orbit",y:-8},"+":{type:"zoom",x:.88},"-":{type:"zoom",x:1.12},Escape:{type:"empty"},Tab:{type:"cycle",x:e.shiftKey?-1:1}};if(events[e.key]){e.preventDefault();emit(events[e.key]);if(e.key==='Escape')canvas.blur();}});
         listen("webglcontextlost",e=>{e.preventDefault();emit({type:"error"});});
         function draw(){
             if(instances.get(canvas)!==s)return;
