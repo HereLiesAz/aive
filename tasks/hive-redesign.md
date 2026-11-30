@@ -60,8 +60,8 @@ Animation: searching head sweeps and probing; targeting alignment and maw openin
 
 ### Keeper rulings (2026-11-30)
 
-- **Editing:** Edit is a state of the same 3D world, not a separate screen. The selected creature opens its settings beside it; a dependency is grown by going from one creature to another and cut at its strand; undo, redo, add and fold are in the controls strip. Until it exists, editing stays in the old editor and nothing is removed.
-- **No 3D (headless desktop, no WebGL2, no OpenGL ES 3):** a plain message and the same controls. No planar hive. Built for the live hive (`spatial_unavailable`); editing, rehearsal and non-live hives still use the old renderer until they have 3D forms.
+- **Editing does not need a 3D environment** (corrected 2026-11-30; an earlier answer of "Edit is a state of the world" was wrong). Editing stays in the existing editor, the old 2D renderer, as the editing surface and not as a fallback. Nothing about editing is rebuilt in 3D, and that renderer is not removed.
+- **No 3D (headless desktop, no WebGL2, no OpenGL ES 3):** a plain message and the same controls. No planar hive. Built for the live hive (`spatial_unavailable`); editing, rehearsal and hives at rest use the existing editor, which is not a fallback.
 - **Rehearsal:** in the flowchart only. It does not play in the 3D world, so the flowchart's rehearsal view stays; only the rest of the flowchart/Setup role is replaced by the world's own structure.
 - **Old extras (Echo, held outputs, creatures at the surface, conditional links and knots, capillary names):** each gets a spatial form. None is dropped.
 
