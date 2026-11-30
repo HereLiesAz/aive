@@ -7,7 +7,7 @@ The Swarm role editor exposes:
 
 - **Agent / provider** — the existing provider-selection path.
 - **GitHub Actions** — dispatches a selected workflow and supplies an Aive task envelope.
-- **JavaScript** — runs either in Android's isolated JavaScript sandbox or through GitHub Actions.
+- **JavaScript** — runs either in the device's isolated JavaScript sandbox (AndroidX JavaScriptEngine on Android, QuickJS in WebAssembly on the desktop) or through GitHub Actions.
 - **Python** — runs through a GitHub Actions script runner.
 
 A task with no explicit executor inherits its role's execution source when a workflow run is created.
@@ -32,7 +32,7 @@ All three input names can be changed in the role editor.
 
 ## Local JavaScript contract
 
-Local JavaScript is executed through AndroidX JavaScriptEngine's isolated sandbox. The script body
+Local JavaScript is executed through AndroidX JavaScriptEngine's isolated sandbox on Android and through the QuickJS WebAssembly sandbox on the desktop (`DesktopJavaScriptExecutorIntegration`; synchronous, so a returned promise fails the step). The script body
 receives a frozen `aive` object. It should return:
 
 ```javascript
@@ -171,7 +171,7 @@ bounded before parsing.
 
 ### SQL boundary
 
-The first SQL implementation is SQLite because Android ships a native SQLite runtime. Read queries
+The first SQL implementation is SQLite because Android ships a native SQLite runtime (the desktop reads the same surfaces through its JDBC SQLite driver). Read queries
 are bounded by the configured row limit. Only app-owned SQLite databases may be mutated; imported
 document-URI databases are copied to a temporary read-only file for the query and deleted afterward.
 This keeps database-server credentials and arbitrary remote SQL transports out of the first surface

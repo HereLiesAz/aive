@@ -14,6 +14,7 @@ import com.hereliesaz.geministrator.workflow.AiveSurfaceMutationOperation
 import com.hereliesaz.geministrator.workflow.AiveSurfaceTable
 import com.hereliesaz.geministrator.workflow.DelimitedTableCodec
 import com.hereliesaz.geministrator.workflow.RoleSurfaceIntegration
+import com.hereliesaz.geministrator.workflow.XlsxCodec
 import com.hereliesaz.geministrator.workflow.writableSurface
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -65,7 +66,7 @@ internal class AndroidRoleSurfaceIntegration(
     ): AiveRoleSurfaceEnvelope = withContext(Dispatchers.IO) {
         val format = resolveSpreadsheetFormat(surface)
         val table = if (format == SpreadsheetFormat.Xlsx) {
-            AndroidXlsxCodec.parse(
+            XlsxCodec.parse(
                 bytes = readSpreadsheetBytes(surface),
                 firstRowHeaders = surface.firstRowHeaders,
                 maxRows = surface.maxRows,
@@ -154,7 +155,7 @@ internal class AndroidRoleSurfaceIntegration(
         val delimiter = if (format == SpreadsheetFormat.Tsv) '\t' else ','
         val existing = if (mutation.operation == AiveSurfaceMutationOperation.AppendRows) {
             if (format == SpreadsheetFormat.Xlsx) {
-                AndroidXlsxCodec.parse(
+                XlsxCodec.parse(
                     bytes = readSpreadsheetBytes(surface),
                     firstRowHeaders = surface.firstRowHeaders,
                     maxRows = MAX_STORED_ROWS,
@@ -178,7 +179,7 @@ internal class AndroidRoleSurfaceIntegration(
         if (format == SpreadsheetFormat.Xlsx) {
             writeSpreadsheetBytes(
                 surface,
-                AndroidXlsxCodec.serialize(columns, allRows, surface.firstRowHeaders),
+                XlsxCodec.serialize(columns, allRows, surface.firstRowHeaders),
             )
         } else {
             val serialized = DelimitedTableCodec.serialize(columns, allRows, delimiter, surface.firstRowHeaders)
@@ -248,7 +249,7 @@ internal class AndroidRoleSurfaceIntegration(
         when (val source = surface.source) {
             is SpreadsheetSource.AppFile -> withContext(Dispatchers.IO) {
                 val file = spreadsheetFile(source.name, surface)
-                if (file.exists()) file.readBytes() else AndroidXlsxCodec.serialize(emptyList(), emptyList(), surface.firstRowHeaders)
+                if (file.exists()) file.readBytes() else XlsxCodec.serialize(emptyList(), emptyList(), surface.firstRowHeaders)
             }
             is SpreadsheetSource.DocumentUri -> withContext(Dispatchers.IO) {
                 appContext.contentResolver.openInputStream(Uri.parse(source.uri))?.use { it.readBytes() }
