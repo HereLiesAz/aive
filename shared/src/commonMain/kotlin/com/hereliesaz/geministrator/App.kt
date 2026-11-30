@@ -819,826 +819,185 @@ fun App(
         }
     }
 
+    // A finished self-improvement cycle is read into the keeper's Improvement list, once
+    // (docs/architecture/SELF_IMPROVEMENT.md). Reading changes nothing: a proposal is adopted only by the keeper.
+    val finishedCycle = (runtimeState as? ApplicationRuntimeState.Live)?.presentation?.run
+        ?.takeIf { it.workflowDefinitionId.value == SelfImprovementLoop.HIVE_ID && it.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed }
+    LaunchedEffect(finishedCycle?.id) {
+        val run = finishedCycle ?: return@LaunchedEffect
+        if (CycleIngest.ingest(improvementStore, run)) {
+            val cycle = improvementStore.state().cycles.firstOrNull { it.runId == run.id.value }
+            appLog("Improvement", "Cycle ${run.id.value}: ${cycle?.proposals ?: 0} proposals" + if (cycle?.examinedLoop == true) ", the loop examined itself." else ", and the loop did NOT examine itself.")
+        }
+    }
+    // A cycle that finished while the app was closed, or while another run was on screen, is read from the run history.
+    LaunchedEffect(runtime) {
+        val active = runtime ?: return@LaunchedEffect
+        val history = runCatching { active.loadRunHistory().flatMap { it.second } }.getOrNull() ?: return@LaunchedEffect
+        CycleIngest.backfill(improvementStore, history).forEach { run ->
+            appLog("Improvement", "Cycle ${run.id.value} was read from the run history.")
+        }
+    }
+    // The mascots are labelled with the keeper-facing name (the orchestrator reads Queen), so the rig lookup
+    // knows both that and the stored name.
+    val rolesByName = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
+        .flatMap { listOf(it.keeperName() to it.id, it.name to it.id) }
+        .toMap()
+    // A role that runs a script or an action rather than an agent is programmatic work: it wears the neuron, never a kept creature.
+    val programmaticRoles = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
+        .filter { it.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
+        .flatMapTo(hashSetOf()) { listOf(it.name, it.keeperName()) }
     GeministratorTheme {
-        var destinationName by remember {
-            mutableStateOf(
-                ControlRoomSession.destinationName
-                    ?: startupControlRoomDestination(
-                        hasConfiguredProvider = enabledProviders.any { it !is OnDeviceTextAgentProvider },
-                    ).name,
-            )
-        }
-        LaunchedEffect(destinationName) { ControlRoomSession.destinationName = destinationName }
-        val destinations = ControlRoomDestination.available(distributedComputeAvailable)
-        val destination = destinations
-            .firstOrNull { it.name == destinationName }
-            ?: startupControlRoomDestination(hasConfiguredProvider = enabledProviders.any { it !is OnDeviceTextAgentProvider })
-        var selectedTaskIdValue by rememberDurableStringState("navigation.selected-task-id")
-        val selectedTaskId = selectedTaskIdValue.takeIf(String::isNotBlank)
-        var navigationHistory by remember { mutableStateOf(emptyList<NavEntry>()) }
-        // Where the keeper is now, with the creature and tab open there: what Back returns to (B1).
-        fun hereEntry() = NavEntry(
-            destination = destination,
-            taskId = selectedTaskId.orEmpty(),
-            tab = if (selectedTaskId != null) DurableUiState.store.getString("creature.panel.tab").orEmpty() else "",
-        )
-        // The one way to go anywhere (Destination.kt): it records where the keeper was, creature and tab included,
-        // lands on the destination's place, and hands the rest (the Keeper's room part, the role, the creature)
-        // to the control room.
-        fun navigate(target: Destination) {
-            if (target !is Destination.Place) PendingDestination.request = target
-            val place = target.place
-            if (place == destination) return
-            navigationHistory = historyAfterNavigate(navigationHistory, hereEntry(), place)
-            destinationName = place.name
-            if (place != ControlRoomDestination.Overview) selectedTaskIdValue = ""
-        }
-        // The MCP consent question, set aside while the keeper looks at the server's row in Connections: it stays
-        // pending and comes back on leaving the Keeper's room.
-        // Only the request the keeper set aside stays hidden: the next one that is asked is shown at once.
-        val pendingConsent = mcpConsent?.pending?.collectAsState()?.value
-        var consentPeekOf by remember { mutableStateOf<com.hereliesaz.geministrator.mcp.McpConsentRequest?>(null) }
-        val consentPeek = consentPeekOf != null && consentPeekOf === pendingConsent
-        LaunchedEffect(destination, mcpConsent) {
-            if (destination != ControlRoomDestination.Settings) consentPeekOf = null
-        }
-        val taskInspectorVisible = selectedTaskId != null &&
-            destination == ControlRoomDestination.Overview
-
-        PlatformBackHandler(
-            enabled = taskInspectorVisible ||
-                navigationHistory.isNotEmpty() ||
-                destination != ControlRoomDestination.Overview,
-        ) {
-            when (appBackStep(taskInspectorVisible, navigationHistory, destination == ControlRoomDestination.Overview)) {
-                AppBackStep.LetCreatureGo -> selectedTaskIdValue = ""
-                AppBackStep.PopHistory -> {
-                    val back = navigationHistory.last()
-                    destinationName = back.destination.name
-                    navigationHistory = navigationHistory.dropLast(1)
-                    if (back.taskId.isNotEmpty()) {
-                        CreatureTabRestore.taskId = back.taskId
-                        CreatureTabRestore.tab = back.tab
-                        selectedTaskIdValue = back.taskId
-                    }
-                }
-                AppBackStep.ToHive -> destinationName = ControlRoomDestination.Overview.name
-                AppBackStep.LeaveApp -> Unit
-            }
-        }
-
-        LaunchedEffect(azphaltPackageImportRequest?.requestId) {
-            if (
-                azphaltPackageImportRequest != null &&
-                destination != ControlRoomDestination.AddOns
-            ) {
-                navigate(Destination.Place(ControlRoomDestination.AddOns))
-            }
-        }
-
-        LaunchedEffect(runtimeState) {
-            val live = runtimeState as? ApplicationRuntimeState.Live
-            if (
-                live != null &&
-                selectedTaskId != null &&
-                live.presentation.definition.tasks.none { it.id.value == selectedTaskId }
-            ) {
-                selectedTaskIdValue = ""
-            }
-        }
-
-        val nodeCharacterAssetStore = remember { SettingsNodeCharacterAssetStore() }
-
-        val workflowLibraryHost = WorkflowLibraryHost(
-            persistence = workflowPersistence,
-            storeService = azphaltStoreService,
-            launchWorkflow = { definition, packageRoles, objective, repository ->
-                val started = guardedSavedWorkflowLaunch { activeRuntime, existingProject ->
-                    activeRuntime.launchSavedWorkflow(
-                        definition = definition,
-                        existingProject = existingProject,
-                        objective = objective ?: definition.description ?: definition.name,
-                        repository = repository ?: existingProject?.repository,
-                        supplementalRoles = packageRoles,
-                        planner = orchestrationRuntime,
-                        planReviewer = planReviewer,
-                        confirmPlan = askKeeper,
-                        planStore = planStore,
-                    )
-                }
-                if (!started) error(getString(Res.string.app_launch_already_in_progress))
-            },
-            onPackagesChanged = { runtimeGeneration += 1 },
-            onDefinitionSaved = { edited -> runtime?.applyLiveDefinitionEdit(edited) },
-            onWorkflowCreated = { authored ->
-                if (!authored.id.value.startsWith("node-characters-for-")) {
-                    val catalog = resolveRoleCollection(
-                        BuiltInRoles.all + workflowPersistence.roles.all(),
-                    )
-                    val rolesById = catalog.associateBy { it.id }
-                    val builtInRoleIds = BuiltInRoles.all.mapTo(hashSetOf()) { it.id }
-                    val missingRoleIds = linkedSetOf<RoleDefinitionId>()
-                    for (roleId in NodeCharacterGenerationWorkflowFactory.referencedRoleIds(authored)) {
-                        val role = rolesById[roleId] ?: continue
-                        val hasEstablishedCharacter =
-                            roleId in builtInRoleIds ||
-                                MascotCharacterCatalog.explicitForRole(role.name) != null
-                        if (!hasEstablishedCharacter && nodeCharacterAssetStore.get(roleId) == null) {
-                            missingRoleIds += roleId
-                        }
-                    }
-                    if (missingRoleIds.isNotEmpty()) {
-                        NodeCharacterGenerationWorkflowFactory.roles.forEach { role ->
-                            workflowPersistence.roles.put(role)
-                        }
-                        val generation = NodeCharacterGenerationWorkflowFactory.create(
-                            source = authored,
-                            roleCatalog = catalog + NodeCharacterGenerationWorkflowFactory.roles,
-                            targetRoleIds = missingRoleIds,
-                        )
-                        val started = guardedSavedWorkflowLaunch { activeRuntime, existingProject ->
-                            activeRuntime.launchSavedWorkflow(
-                                definition = generation,
-                                existingProject = existingProject,
-                                projectName = existingProject?.name ?: authored.name,
-                                objective = "Generate Node Creature assets for newly introduced roles in ${authored.name}.",
-                                supplementalRoles =
-                                    NodeCharacterGenerationWorkflowFactory.roles +
-                                        catalog.filter { it.id in missingRoleIds },
-                            )
-                        }
-                        if (!started) {
-                            appLog("AiveLaunch", "Node character generation skipped: a launch is already in progress")
-                        }
-                    }
-                }
-            },
-        ).also { host ->
-            // Drafting a swarm only proposes; it needs the linked planner and a live runtime.
-            host.swarmDrafter = orchestrationRuntime?.let { planner ->
-                { prompt: String -> runtime?.draftSwarm(prompt, planner, planReviewer) ?: SwarmDraftResult.Unavailable }
-            }
-            host.specialistTrainer = { roleId: String, domain: String -> runtime?.startTrainingFromActive(roleId, domain) ?: false }
-            host.peerMailbox = { runtime?.providerRegistry?.peerMailbox }
-            host.collectiveChat = { question, conversation, timeBudget ->
-                checkNotNull(runtime).collectiveAdvisory(question, conversation, timeBudget)
-            }
-            host.collectiveHistory = { checkNotNull(runtime).collectiveHistory() }
-            host.collectiveNew = { checkNotNull(runtime).newCollectiveConversation() }
-            host.collectiveDelete = { id -> checkNotNull(runtime).deleteCollectiveConversation(id) }
-            host.collectiveAutomaticEvidence = { id, enabled -> checkNotNull(runtime).setCollectiveAutomaticEvidence(id, enabled) }
-            host.collectiveBackgroundEvidence = { id, enabled -> checkNotNull(runtime).setCollectiveBackgroundEvidence(id, enabled) }
-            host.collectiveBackgroundRevision = runtime?.collectiveBackgroundRevision
-            host.collectiveImportHistory = { id -> checkNotNull(runtime).importCollectiveHistory(id) }
-            host.collectiveProfiles = { checkNotNull(runtime).collectiveSpecialistProfiles() }
-            host.evidenceLedger = { runtime?.collectiveEvidence }
-        }
-
-        // Scheduled hives (docs/Scheduled-Workflows.md): while the app is open, a due schedule starts its
-        // hive as drawn, with no planner to ask and nothing approved for anyone. It waits for the active
-        // run to finish, says what it decided in the app log, and a hive with an approval waits for the keeper.
-        val scheduleStore = remember { SettingsWorkflowScheduleStore() }
-        // A finished self-improvement cycle is read into the keeper's Improvement list, once
-        // (docs/architecture/SELF_IMPROVEMENT.md). Reading changes nothing: a proposal is adopted only by the keeper.
-        val finishedCycle = (runtimeState as? ApplicationRuntimeState.Live)?.presentation?.run
-            ?.takeIf { it.workflowDefinitionId.value == SelfImprovementLoop.HIVE_ID && it.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed }
-        LaunchedEffect(finishedCycle?.id) {
-            val run = finishedCycle ?: return@LaunchedEffect
-            if (CycleIngest.ingest(improvementStore, run)) {
-                val cycle = improvementStore.state().cycles.firstOrNull { it.runId == run.id.value }
-                appLog("Improvement", "Cycle ${run.id.value}: ${cycle?.proposals ?: 0} proposals" + if (cycle?.examinedLoop == true) ", the loop examined itself." else ", and the loop did NOT examine itself.")
-            }
-        }
-        // A cycle that finished while the app was closed, or while another run was on screen, is read from the run history.
-        LaunchedEffect(runtime) {
-            val active = runtime ?: return@LaunchedEffect
-            val history = runCatching { active.loadRunHistory().flatMap { it.second } }.getOrNull() ?: return@LaunchedEffect
-            CycleIngest.backfill(improvementStore, history).forEach { run ->
-                appLog("Improvement", "Cycle ${run.id.value} was read from the run history.")
-            }
-        }
-        LaunchedEffect(runtime, workflowPersistence) {
-            val active = runtime ?: return@LaunchedEffect
-            // Starts a schedule's hive as drawn. [event] is a web call or new mail that started it: its text is outside content.
-            suspend fun launchScheduled(schedule: com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule, event: com.hereliesaz.geministrator.workflow.schedule.TriggerEvent?) {
-                val definition = workflowPersistence.definitions.get(WorkflowDefinitionId(schedule.workflowId))
-                    ?: error("the hive is no longer on this device")
-                // The loop runs unattended on the promise that it only reads and reports and never waits on anyone: a hive
-                // that no longer keeps that is not started on a schedule (the keeper can still run it by hand).
-                if (definition.id.value == SelfImprovementLoop.HIVE_ID) {
-                    LoopIntegrity.startRefusal(definition, resolveRoleCollection(workflowPersistence.roles.all()))?.let { error(it) }
-                }
-                // An evidence-fed schedule (the self-improvement cycle) starts with the swarm's own numbers and the loop as it is now.
-                val baseObjective = if (schedule.withEvidence) {
-                    val roles = resolveRoleCollection(workflowPersistence.roles.all())
-                    schedule.objective + "\n\n" + SwarmEvidence.of(
-                        runs = active.loadRunHistory().flatMap { it.second },
-                        roles = roles,
-                        state = improvementStore.state(),
-                        nowEpochMillis = currentEpochMillis(),
-                        loopDescription = SelfImprovementLoop.describe(
-                            definition = definition,
-                            hallMonitor = roles.firstOrNull { it.id == com.hereliesaz.geministrator.domain.HallMonitorRole.id } ?: com.hereliesaz.geministrator.domain.HallMonitorRole.definition,
-                        ),
-                    )
-                } else {
-                    schedule.objective
-                }
-                val objective = if (event != null) com.hereliesaz.geministrator.workflow.schedule.TriggerObjective.compose(baseObjective, event) else baseObjective
-                val started = guardedSavedWorkflowLaunch { activeRuntime, existingProject ->
-                    activeRuntime.launchSavedWorkflow(
-                        definition = definition,
-                        existingProject = existingProject,
-                        objective = objective,
-                        repository = existingProject?.repository,
-                        // Outside text never counts as the keeper's: a step that can change something waits at the context-taint gate.
-                        objectiveProvenance = if (event != null) com.hereliesaz.geministrator.domain.ContextProvenance.ExternalContent else schedule.objectiveProvenance(),
-                    )
-                }
-                if (!started) error(getString(Res.string.app_launch_already_in_progress))
-                // The cause goes on the run's Story as one line.
-                if (event != null) {
-                    runCatchingCancellable {
-                        val latest = active.persistence.projects.all().flatMap { active.persistence.runs.byProject(it.id) }.maxByOrNull { it.updatedAtEpochMillis }
-                        if (latest != null) {
-                            com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink(active.persistence.events).append(
-                                com.hereliesaz.geministrator.events.PolicyDecisionRecorded(
-                                    workflowRunId = latest.id,
-                                    effect = com.hereliesaz.geministrator.policy.PolicyEffect.Allow,
-                                    code = "schedule.trigger",
-                                    action = "start",
-                                    subjectType = "schedule",
-                                    subjectId = schedule.id,
-                                    resourceType = "trigger",
-                                    resourceId = event.eventId.take(64),
-                                    reason = "Started by ${event.cause}",
-                                    occurredAtEpochMillis = currentEpochMillis(),
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-            val intake = com.hereliesaz.geministrator.workflow.schedule.TriggerIntake(scheduleStore) { currentEpochMillis() }
-            com.hereliesaz.geministrator.workflow.schedule.ScheduleTriggerHub.intake = intake
-            try {
-                ScheduleTicker(
-                    store = scheduleStore,
-                    now = { currentEpochMillis() },
-                    runActive = { active.hasUnfinishedActiveRun() },
-                    deviceUtcOffsetMinutes = { deviceUtcOffsetMinutes() },
-                    start = { schedule -> launchScheduled(schedule, null) },
-                    startTriggered = { schedule, event -> launchScheduled(schedule, event) },
-                    triggers = intake,
-                    mail = mcpHost?.let { host ->
-                        com.hereliesaz.geministrator.workflow.schedule.MailPoller(
-                            scheduleStore,
-                            com.hereliesaz.geministrator.workflow.schedule.McpMailArrivalSource(host),
-                            intake,
-                            { currentEpochMillis() },
-                            { line -> appLog("Schedule", line) },
-                        )
-                    },
-                    log = { line -> appLog("Schedule", line) },
-                    vet = { schedule -> workflowLibraryHost.scheduleVetting(schedule.workflowId) },
-                ).run()
-            } finally {
-                com.hereliesaz.geministrator.workflow.schedule.ScheduleTriggerHub.intake = null
-            }
-        }
-
-        // The mascots are labelled with the keeper-facing name (the orchestrator reads Queen), so the rig lookup
-        // knows both that and the stored name.
-        val rolesByName = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
-            .flatMap { listOf(it.keeperName() to it.id, it.name to it.id) }
-            .toMap()
-        // A role that runs a script or an action rather than an agent is programmatic work: it wears the neuron, never a kept creature.
-        val programmaticRoles = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
-            .filter { it.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
-            .flatMapTo(hashSetOf()) { listOf(it.name, it.keeperName()) }
         CompositionLocalProvider(
-            LocalWorkflowLibraryHost provides workflowLibraryHost,
-            LocalWorkflowScheduleStore provides scheduleStore,
-            LocalScheduleWebhookEndpoint provides ScheduleWebhookEndpoint(supported = a2aServerSetting != null, baseUrl = webhookBaseUrl(a2aServerSetting?.agentCardUrl)),
-            LocalImprovementStore provides improvementStore,
             LocalStableHost provides stableHost,
-            LocalBreedPurchases provides breedPurchases,
-            LocalEntire provides entire,
-            LocalMcpHost provides mcpHost,
-            LocalCodeExecution provides codeExecution,
-            LocalResearchSettings provides researchSettings,
             LocalCreatureRig provides { label ->
                 if (label in programmaticRoles) CreatureRigMapping.PROGRAMMATIC_RIG else stableHost.rigFor(rolesByName[label])
             },
         ) {
-            Scaffold { paddingValues ->
-              Box(modifier = Modifier.fillMaxSize()) {
-                mcpConsent?.let {
-                    McpConsentDialog(
-                        gate = it,
-                        hidden = consentPeek && destination == ControlRoomDestination.Settings,
-                        onOpenServer = {
-                            consentPeekOf = pendingConsent
-                            navigate(Destination.KeeperPart(KeeperSection.Connections))
-                        },
-                    )
-                }
+            Box(modifier = Modifier.fillMaxSize()) {
+                mcpConsent?.let { McpConsentDialog(gate = it, hidden = false, onOpenServer = {}) }
                 mcpElicitation?.let { McpElicitationDialog(it) }
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    ControlRoom(
-                        destination = destination,
-                        destinations = destinations,
-                        onDestinationSelected = { target -> navigate(Destination.Place(target)) },
-                        selectedTaskId = selectedTaskId,
-                        onTaskSelected = { taskId ->
-                            selectedTaskIdValue = if (selectedTaskId == taskId) "" else taskId
-                        },
-                        onLoadLaunchableRuns = { runtime?.loadLaunchableRuns() ?: emptyList() },
-                        onLaunchWorkflow = { projectName, objective, repository, continuesWorkflowRunIds, requireReview ->
-                            val existingProject = when (val state = runtimeState) {
-                                is ApplicationRuntimeState.NoRun -> state.project
-                                // "Continue" from a finished run's view stays in that run's project.
-                                is ApplicationRuntimeState.Live ->
-                                    state.presentation.project.takeIf { continuesWorkflowRunIds.isNotEmpty() }
-                                else -> null
-                            }
-                            launchObjective(projectName, objective, repository, continuesWorkflowRunIds, existingProject, requireReview = requireReview)
-                        },
-                        onApproveTask = { taskId ->
-                            scope.launch {
-                                try {
-                                    runtime?.approveTask(TaskDefinitionId(taskId))
-                                    actionDone = getString(Res.string.app_done_approved)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_approval_failed), failure)
-                                }
-                            }
-                        },
-                        onRejectPlan = { taskId ->
-                            scope.launch {
-                                try {
-                                    runtime?.rejectPlan(TaskDefinitionId(taskId))
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_plan_rejection_failed), failure)
-                                }
-                            }
-                        },
-                        onLiftSpendStop = {
-                            scope.launch {
-                                try {
-                                    runtime?.liftSpendStop()
-                                    actionDone = getString(Res.string.app_done_spend_stop_lifted)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_lift_spend_stop_failed), failure)
-                                }
-                            }
-                        },
-                        onPauseRun = { paused ->
-                            scope.launch {
-                                try {
-                                    runtime?.setKeeperPause(paused)
-                                    actionDone = getString(if (paused) Res.string.app_done_paused else Res.string.app_done_resumed)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_pause_run_failed), failure)
-                                }
-                            }
-                        },
-                        onStopRun = { runId ->
-                            scope.launch {
-                                try {
-                                    runtime?.cancelActiveRun(runId)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_stop_run_failed), failure)
-                                }
-                            }
-                        },
-                        onResolveEscalation = { taskId, approved ->
-                            scope.launch {
-                                try {
-                                    val activeRuntime = runtime ?: error("Runtime is unavailable")
-                                    if (approved && orchestrationRuntime != null) {
-                                        activeRuntime.repairFailureEscalation(
-                                            taskDefinitionId = TaskDefinitionId(taskId),
-                                            orchestrationRuntime = orchestrationRuntime,
-                                        )
-                                    } else {
-                                        activeRuntime.decideFailureEscalation(
-                                            taskDefinitionId = TaskDefinitionId(taskId),
-                                            approved = approved,
-                                            note = if (approved) {
-                                                "Retry approved in application"
-                                            } else {
-                                                "Escalation rejected in application"
-                                            },
-                                        )
-                                    }
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
-                                }
-                            }
-                        },
-                        onNannyReview = { step, approved ->
-                            scope.launch {
-                                try {
-                                    val activeRuntime = runtime ?: error("Runtime is unavailable")
-                                    activeRuntime.applyHallMonitorReviewStep(step, approved)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
-                                }
-                            }
-                        },
-                        onNannyTestSolution = { findingId, solutionIndex ->
-                            scope.launch {
-                                try {
-                                    val activeRuntime = runtime ?: error("Runtime is unavailable")
-                                    val planner = orchestrationRuntime
-                                        ?: error(
-                                            "Nanny solution testing requires the orchestration model runtime on this platform. " +
-                                                "The paused workflow and recommendation were not changed.",
-                                        )
-                                    activeRuntime.testHallMonitorSolution(findingId, solutionIndex, planner)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
-                                }
-                            }
-                        },
-                        onQueenSuggestion = { proposalId, accept ->
-                            scope.launch {
-                                try {
-                                    val activeRuntime = runtime ?: error("Runtime is unavailable")
-                                    if (accept) {
-                                        // A suggestion that no longer stands, or was already decided, changes nothing and says so.
-                                        if (activeRuntime.acceptQueenSuggestion(proposalId) != ApplicationRuntime.QueenAccept.Applied) {
-                                            actionFailure = ActionFailure(getString(Res.string.queen_suggest_nothing_changed), "")
-                                        }
-                                    } else {
-                                        activeRuntime.dismissQueenSuggestion(proposalId)
-                                    }
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
-                                }
-                            }
-                        },
-                        onQueenTakeover = { runId, approved ->
-                            scope.launch {
-                                try {
-                                    val activeRuntime = runtime ?: error("Runtime is unavailable")
-                                    // A plea that no longer waits (already decided) changes nothing; the next cycle acts on a decision.
-                                    if (!activeRuntime.decideAntagonistTakeover(runId, approved)) {
-                                        actionFailure = ActionFailure(getString(Res.string.queen_suggest_nothing_changed), "")
-                                    }
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
-                                }
-                            }
-                        },
-                        onMessageAgent = { taskId, message ->
-                            try {
-                                when (val result = runtime?.messageTask(TaskDefinitionId(taskId), message)) {
-                                    null -> getString(Res.string.app_runtime_is_unavailable)
-                                    ProviderActionResult.Accepted -> {
-                                        // What the keeper told an agent is evidence for proposed edits of its
-                                        // role's instructions (PROCEDURAL_MEMORY.md §10); it changes no role.
-                                        runCatching {
-                                            (runtimeState as? ApplicationRuntimeState.Live)?.presentation?.let { live ->
-                                                live.run.taskRuns[TaskDefinitionId(taskId)]?.assignedRoleId?.let { roleId ->
-                                                    RoleInstructionProposalsHost.ledger.observe(
-                                                        listOf(
-                                                            com.hereliesaz.geministrator.memory.procedural.RoleInstructionObservations.keeperMessage(
-                                                                roleId = roleId,
-                                                                workflowRunId = live.run.id.value,
-                                                                taskDefinitionId = taskId,
-                                                                text = message,
-                                                                atEpochMillis = live.run.updatedAtEpochMillis,
-                                                            ),
-                                                        ),
-                                                        live.roles,
-                                                        live.run.updatedAtEpochMillis,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        null
-                                    }
-                                    is ProviderActionResult.Rejected -> result.reason
-                                }
-                            } catch (failure: CancellationException) {
-                                throw failure
-                            } catch (failure: Exception) {
-                                failure.message?.takeIf(String::isNotBlank) ?: getString(Res.string.app_provider_message_failed)
-                            }
-                        },
-                        onRewindTask = { taskId ->
-                            try {
-                                runtime?.rewindToTask(TaskDefinitionId(taskId))
-                                null
-                            } catch (failure: CancellationException) {
-                                throw failure
-                            } catch (failure: Exception) {
-                                failure.message?.takeIf(String::isNotBlank) ?: getString(Res.string.app_rerun_failed)
-                            }
-                        },
-                        onRerunFromTask = { runId, request ->
-                            try {
-                                val activeRuntime = runtime
-                                if (activeRuntime == null) {
-                                    getString(Res.string.app_runtime_is_unavailable)
-                                } else {
-                                    activeRuntime.rerunFromTask(runId, request)
-                                    null
-                                }
-                            } catch (failure: CancellationException) {
-                                throw failure
-                            } catch (failure: Exception) {
-                                failure.message?.takeIf(String::isNotBlank) ?: getString(Res.string.app_rerun_failed)
-                            }
-                        },
-                        onAnswerKeeperQuestion = { taskId, questionKey, answer ->
-                            try {
-                                when (val result = runtime?.answerKeeperQuestion(TaskDefinitionId(taskId), questionKey, answer)) {
-                                    null -> getString(Res.string.app_runtime_is_unavailable)
-                                    ProviderActionResult.Accepted -> null
-                                    is ProviderActionResult.Rejected -> result.reason
-                                }
-                            } catch (failure: CancellationException) {
-                                throw failure
-                            } catch (failure: Exception) {
-                                failure.message?.takeIf(String::isNotBlank) ?: getString(Res.string.app_provider_message_failed)
-                            }
-                        },
-                        onRecoverFromCorruption = {
-                            scope.launch {
-                                try {
-                                    runtime?.recoverFromCorruption()
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_recovery_failed))
-                                }
-                            }
-                        },
-                        onRetryRuntime = {
-                            if (runtime == null) {
-                                runtimeGeneration += 1
+                SpatialWorld(
+                    runtimeState = runtimeState,
+                    memoryLayer = memoryLayer,
+                onLaunchWorkflow = { projectName, objective, repository, continuesWorkflowRunIds, requireReview ->
+                    val existingProject = when (val state = runtimeState) {
+                        is ApplicationRuntimeState.NoRun -> state.project
+                        // "Continue" from a finished run's view stays in that run's project.
+                        is ApplicationRuntimeState.Live ->
+                            state.presentation.project.takeIf { continuesWorkflowRunIds.isNotEmpty() }
+                        else -> null
+                    }
+                    launchObjective(projectName, objective, repository, continuesWorkflowRunIds, existingProject, requireReview = requireReview)
+                },
+                onApproveTask = { taskId ->
+                    scope.launch {
+                        try {
+                            runtime?.approveTask(TaskDefinitionId(taskId))
+                            actionDone = getString(Res.string.app_done_approved)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_approval_failed), failure)
+                        }
+                    }
+                },
+                onRejectPlan = { taskId ->
+                    scope.launch {
+                        try {
+                            runtime?.rejectPlan(TaskDefinitionId(taskId))
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_plan_rejection_failed), failure)
+                        }
+                    }
+                },
+                onLiftSpendStop = {
+                    scope.launch {
+                        try {
+                            runtime?.liftSpendStop()
+                            actionDone = getString(Res.string.app_done_spend_stop_lifted)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_lift_spend_stop_failed), failure)
+                        }
+                    }
+                },
+                onPauseRun = { paused ->
+                    scope.launch {
+                        try {
+                            runtime?.setKeeperPause(paused)
+                            actionDone = getString(if (paused) Res.string.app_done_paused else Res.string.app_done_resumed)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_pause_run_failed), failure)
+                        }
+                    }
+                },
+                onStopRun = { runId ->
+                    scope.launch {
+                        try {
+                            runtime?.cancelActiveRun(runId)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_stop_run_failed), failure)
+                        }
+                    }
+                },
+                onResolveEscalation = { taskId, approved ->
+                    scope.launch {
+                        try {
+                            val activeRuntime = runtime ?: error("Runtime is unavailable")
+                            if (approved && orchestrationRuntime != null) {
+                                activeRuntime.repairFailureEscalation(
+                                    taskDefinitionId = TaskDefinitionId(taskId),
+                                    orchestrationRuntime = orchestrationRuntime,
+                                )
                             } else {
-                                scope.launch {
-                                    try {
-                                        runtime?.refresh()
-                                    } catch (failure: CancellationException) {
-                                        throw failure
-                                    } catch (failure: Exception) {
-                                        runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_retry_failed))
-                                    }
-                                }
-                            }
-                        },
-                        onCheckProviderHealth = {
-                            runtime?.checkProviderHealth()?.mapValues { (_, result) ->
-                                result.fold(
-                                    onSuccess = { caps -> getString(Res.string.app_reachable_capabilities, caps.supported.size) },
-                                    onFailure = { failure ->
-                                        // First line: short summary with a next step. Anything after
-                                        // the newline is the raw text, shown behind a Details toggle.
-                                        val raw = failure.message?.trim().orEmpty()
-                                        val summary = "${getString(Res.string.app_unreachable)} · " +
-                                            friendlyErrorMessageOutsideComposition(raw)
-                                        if (raw.isEmpty()) summary else summary + "\n" + raw.take(300)
+                                activeRuntime.decideFailureEscalation(
+                                    taskDefinitionId = TaskDefinitionId(taskId),
+                                    approved = approved,
+                                    note = if (approved) {
+                                        "Retry approved in application"
+                                    } else {
+                                        "Escalation rejected in application"
                                     },
                                 )
-                            } ?: emptyMap()
-                        },
-                        onClearWorkflowData = {
-                            scope.launch {
-                                try {
-                                    runtime?.providerRegistry?.peerMailbox?.clear()
-                                    runtime?.clearCollectiveConversations()
-                                    (runtime?.persistence as? com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence)?.clearWorkflowData()
-                                    runtime?.loadLatest()
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_clear_failed))
-                                }
                             }
-                        },
-                        onExportJson = suspend { runtime?.exportJson() },
-                        onImportJson = { encoded ->
-                            scope.launch {
-                                try {
-                                    runtime?.importJson(encoded)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_import_failed))
-                                }
-                            }
-                        },
-                        projectFileService = projectFileService,
-                        roleSurfaceFilePicker = projectFileService as? RoleSurfaceFilePicker,
-                        onExportCurrentProjectFile = { runtime?.exportCurrentProjectFile() },
-                        onImportProjectFile = { encoded ->
-                            val imported = runtime?.importProjectFile(encoded)
-                            if (imported != null) {
-                                projectIdToOpenAfterReload = imported.id.value
-                                runtimeGeneration += 1
-                            }
-                            imported?.name
-                        },
-                        setupFileActions = SetupFileActions(
-                            credentialsIncluded = setupSecretStore != null,
-                            export = { passphrase ->
-                                exportSetupFile(workflowPersistence, setupSecretStore, crashReportingSetting?.enabled, passphrase)
-                            },
-                            import = { encoded, passphrase ->
-                                importSetupFile(
-                                    persistence = workflowPersistence,
-                                    secretStore = setupSecretStore,
-                                    encoded = encoded,
-                                    passphrase = passphrase,
-                                    onCrashReportingChange = crashReportingSetting?.onEnabledChange,
-                                    memoryLayer = memoryLayer,
-                                ).also { runtimeGeneration += 1 }
-                            },
-                        ),
-                        onLoadRunHistory = { runtime?.loadRunHistory() ?: emptyList() },
-                        onSwitchRun = { runId ->
-                            scope.launch {
-                                try {
-                                    runtime?.switchToRun(WorkflowRunId(runId))
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_switch_run_failed))
-                                }
-                            }
-                        },
-                        onLoadRunTimeline = { runtime?.loadRunTimeline(shown = true) ?: emptyList() },
-                        onLoadEchoHistory = { run -> runtime?.loadEchoHistory(run) ?: emptyMap() },
-                        onLoadMemoryAuthors = { run -> runtime?.memoryAuthorsOfRun(run) ?: emptyMap() },
-                        onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
-                        onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
-                        onLoadLogIntegrity = { runtime?.loadRunLogIntegrity() ?: com.hereliesaz.geministrator.events.ChainStatus.NoChain },
-                        onLoadWorkflowDefinitions = { runtime?.persistence?.definitions?.all() ?: emptyList() },
-                        onExportDiagnosticBundle = { runtime?.exportDiagnosticBundle() },
-                        onValidateWorkflow = { runtime?.validateCurrentWorkflow() ?: emptyList() },
-                        onSaveRoleCollectionNow = { roles ->
-                            try {
-                                runtime?.saveRoleCollection(roles)
-                                runtimeGeneration += 1
-                            } catch (failure: CancellationException) {
-                                throw failure
-                            } catch (failure: Exception) {
-                                runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_save_swarm_failed))
-                                throw failure
-                            }
-                        },
-                        onSaveRoleCollection = { roles ->
-                            scope.launch {
-                                try {
-                                    runtime?.saveRoleCollection(roles)
-                                    runtimeGeneration += 1
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_save_swarm_failed))
-                                }
-                            }
-                        },
-                        onResetRoleCollection = {
-                            scope.launch {
-                                try {
-                                    runtime?.resetRoleCollection()
-                                    runtimeGeneration += 1
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_reset_swarm_failed))
-                                }
-                            }
-                        },
-                        onAssignWorkflowCompute = { definitionId, target ->
-                            scope.launch {
-                                try {
-                                    runtime?.assignWorkflowCompute(definitionId, target)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_workflow_delegation_failed))
-                                }
-                            }
-                        },
-                        onAssignRoleCompute = { definitionId, roleId, target ->
-                            scope.launch {
-                                try {
-                                    runtime?.assignRoleCompute(definitionId, roleId, target)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_role_delegation_failed))
-                                }
-                            }
-                        },
-                        onAssignTaskCompute = { definitionId, taskId, target ->
-                            scope.launch {
-                                try {
-                                    runtime?.assignTaskCompute(definitionId, taskId, target)
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    runtimeState = failure.toRuntimeFailureState(getString(Res.string.app_task_delegation_failed))
-                                }
-                            }
-                        },
-                        onSearchRepositories = onSearchRepositories,
-                        availableRepositorySources = availableRepositorySources,
-                        onPickLocalRepository = onPickLocalRepository,
-                        connectedRepositoryServiceIds = connectedRepositoryServiceIds,
-                        onConfigureRepositoryService = onConfigureRepositoryService,
-                        onDisconnectRepositoryService = onDisconnectRepositoryService,
-                        onReconfigureProvider = onReconfigureProvider,
-                        onDisconnectProvider = onDisconnectProvider,
-                        distributedComputeState = distributedComputeState,
-                        onSaveDistributedCompute = onSaveDistributedCompute,
-                        onDisconnectDistributedCompute = onDisconnectDistributedCompute,
-                        onRevokeComputeNode = onRevokeComputeNode,
-                        crashReportingSetting = crashReportingSetting,
-                        remoteAccessSetting = remoteAccessSetting,
-                        platformLimits = platformLimits,
-                        a2aServerSetting = a2aServerSetting,
-                        localPlannerSetting = localPlannerSetting,
-                        localOrchestrationSpecialistSetting = localOrchestrationSpecialistSetting,
-                        onDeviceSmallTaskSetting = onDeviceSmallTaskSetting,
-                        memoryLayer = memoryLayer,
-                        delegations = delegations,
-                        azphaltStoreService = azphaltStoreService,
-                        azphaltPackageImportRequest = azphaltPackageImportRequest,
-                        onAzphaltPackageImportHandled = onAzphaltPackageImportHandled,
-                        compact = maxWidth < ControlRoomBreakpoints.Wide,
-                        contentPadding = paddingValues,
-                        runtimeState = runtimeState,
-                        connectedProviderIds = providers.map { it.id.value }.toSet() + linkedImageProviderIds + ProviderEnablement.disabled,
-                        providerReach = providerReach,
-                        onConnectFreeProvider = onConnectFreeProvider ?: onReconfigureProvider,
-                        launchError = launchError,
-                        onDismissLaunchError = { launchError = null },
-                    )
-                }
-                actionFailure?.let { failure ->
-                    FailureNotice(
-                        what = failure.what,
-                        raw = failure.raw,
-                        seed = "action",
-                        onDismiss = { actionFailure = null },
-                        modifier = Modifier.align(Alignment.TopCenter).padding(AzphaltSpacing.m).widthIn(max = 560.dp),
-                    )
-                }
-                actionDone?.let { done ->
-                    AzphaltNote(
-                        seed = "action-done",
-                        label = stringResource(Res.string.app_done),
-                        value = done,
-                        onClick = { actionDone = null },
-                        modifier = Modifier.align(Alignment.TopCenter).padding(AzphaltSpacing.m).widthIn(max = 560.dp),
-                    )
-                }
-                if (launching) {
-                    val pending = planDecision
-                    val stage = planningStage
-                    if (stage != null) {
-                        PlanningOverlay(
-                            stage = stage,
-                            decision = pending?.decision,
-                            onStart = { pending?.answer?.complete(true) },
-                            onDecline = { pending?.answer?.complete(false) },
-                            onResize = { pending?.answer?.complete(false) },
-                            stepRows = launchStepRows,
-                            maxRows = launchSteps.maxRows,
-                        )
-                    } else {
-                        LaunchStepsOverlay(rows = launchStepRows, maxRows = launchSteps.maxRows)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
+                        }
                     }
-                }
-              }
+                },
+                onQueenSuggestion = { proposalId, accept ->
+                    scope.launch {
+                        try {
+                            val activeRuntime = runtime ?: error("Runtime is unavailable")
+                            if (accept) {
+                                // A suggestion that no longer stands, or was already decided, changes nothing and says so.
+                                if (activeRuntime.acceptQueenSuggestion(proposalId) != ApplicationRuntime.QueenAccept.Applied) {
+                                    actionFailure = ActionFailure(getString(Res.string.queen_suggest_nothing_changed), "")
+                                }
+                            } else {
+                                activeRuntime.dismissQueenSuggestion(proposalId)
+                            }
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
+                        }
+                    }
+                },
+                onQueenTakeover = { runId, approved ->
+                    scope.launch {
+                        try {
+                            val activeRuntime = runtime ?: error("Runtime is unavailable")
+                            // A plea that no longer waits (already decided) changes nothing; the next cycle acts on a decision.
+                            if (!activeRuntime.decideAntagonistTakeover(runId, approved)) {
+                                actionFailure = ActionFailure(getString(Res.string.queen_suggest_nothing_changed), "")
+                            }
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
+                        }
+                    }
+                },
+                onLoadRunTimeline = { runtime?.loadRunTimeline(shown = true) ?: emptyList() },
+                onLoadEchoHistory = { run -> runtime?.loadEchoHistory(run) ?: emptyMap() },
+                onLoadMemoryAuthors = { run -> runtime?.memoryAuthorsOfRun(run) ?: emptyMap() },
+                onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
+                onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
+                    plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
+                    notice = actionFailure?.what ?: actionDone ?: launchError,
+                    onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
+                )
             }
         }
     }

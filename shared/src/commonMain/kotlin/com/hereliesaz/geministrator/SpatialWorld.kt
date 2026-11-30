@@ -1,0 +1,324 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.hereliesaz.conveyance.h2g2.menu.MenuNode
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
+import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
+import com.hereliesaz.geministrator.distributed.ComputeDelegationTarget
+import com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration
+import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
+import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.domain.ROLE_COLLECTION_MARKER_ID
+import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.domain.RepositorySource
+import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.displayName
+import com.hereliesaz.geministrator.domain.effectiveExecutor
+import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.events.WorkflowEvent
+import com.hereliesaz.geministrator.log.AppLog
+import com.hereliesaz.geministrator.log.sessionScope
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.crumb_goal
+import com.hereliesaz.geministrator.resources.crumb_hive
+import com.hereliesaz.geministrator.resources.first_hive_teach_seed
+import com.hereliesaz.geministrator.resources.hive_cap_edit
+import com.hereliesaz.geministrator.resources.hive_cap_overview
+import com.hereliesaz.geministrator.resources.hive_cap_rest
+import com.hereliesaz.geministrator.resources.hive_cap_share
+import com.hereliesaz.geministrator.resources.hive_cap_stop
+import com.hereliesaz.geministrator.resources.hive_cap_story
+import com.hereliesaz.geministrator.resources.hive_cap_wake
+import com.hereliesaz.geministrator.resources.hive_more_editing
+import com.hereliesaz.geministrator.resources.hive_pause_run
+import com.hereliesaz.geministrator.resources.hive_resume_run
+import com.hereliesaz.geministrator.resources.hive_show_hive
+import com.hereliesaz.geministrator.resources.hive_show_timeline
+import com.hereliesaz.geministrator.resources.hive_stop_cancel
+import com.hereliesaz.geministrator.resources.hive_stop_confirm
+import com.hereliesaz.geministrator.resources.hive_stop_run
+import com.hereliesaz.geministrator.resources.hive_stop_text
+import com.hereliesaz.geministrator.resources.hive_stop_title
+import com.hereliesaz.geministrator.resources.keeper_compute
+import com.hereliesaz.geministrator.resources.keeper_room
+import com.hereliesaz.geministrator.resources.nav_runtime
+import com.hereliesaz.geministrator.resources.nav_runtime_disconnected
+import com.hereliesaz.geministrator.resources.nav_runtime_loading
+import com.hereliesaz.geministrator.resources.nav_runtime_no_project
+import com.hereliesaz.geministrator.resources.nav_runtime_no_run
+import com.hereliesaz.geministrator.resources.nav_runtime_resume_failed
+import com.hereliesaz.geministrator.resources.nav_the_aive
+import com.hereliesaz.geministrator.resources.place_memory_swarm
+import com.hereliesaz.geministrator.resources.place_overview
+import com.hereliesaz.geministrator.resources.place_swarm_library
+import com.hereliesaz.geministrator.resources.places_hives
+import com.hereliesaz.geministrator.resources.queen_away_notice_label
+import com.hereliesaz.geministrator.resources.queen_say_missing_queen_away
+import com.hereliesaz.geministrator.resources.rail_inbox
+import com.hereliesaz.geministrator.resources.rail_roster
+import com.hereliesaz.geministrator.resources.rail_stable
+import com.hereliesaz.geministrator.resources.rail_store
+import com.hereliesaz.geministrator.resources.timeline_view_events
+import com.hereliesaz.geministrator.resources.timeline_view_log
+import com.hereliesaz.geministrator.resources.timeline_view_memory
+import com.hereliesaz.geministrator.resources.timeline_view_waterfall
+import com.hereliesaz.geministrator.tour.TourOverlayHost
+import com.hereliesaz.geministrator.tour.TourTargetId
+import com.hereliesaz.geministrator.tour.tourEscapeKey
+import com.hereliesaz.geministrator.tour.tourTarget
+import com.hereliesaz.geministrator.workflow.ProgressiveDelegationStore
+import com.hereliesaz.geministrator.workflow.SessionActivityFeeds
+import com.hereliesaz.geministrator.workflow.TaskRerunRequest
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+/** What the keeper decides about a plan before a swarm exists: the plan, and the answer that lets the launch go on (App.kt). */
+internal class WorldPlanPrompt(val decision: com.hereliesaz.geministrator.orchestration.PlanDecision, val answer: (Boolean) -> Unit)
+
+/**
+ * The whole app: the 3D world and nothing around it. A live swarm is the hive, drawn by [SpatialHiveScreen]; with none, the world is
+ * dark but for what to do next. The keeper's decisions (feed the hive, approve a plan, let the Antagonist take over, lift a spend
+ * stop, rest or stop a swarm) open within the world, beside what they are about.
+ */
+@Composable
+internal fun SpatialWorld(
+    runtimeState: ApplicationRuntimeState,
+    memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
+    onLaunchWorkflow: (String, String, RepositoryRef?, List<WorkflowRunId>, Boolean) -> Unit,
+    onApproveTask: (String) -> Unit,
+    onRejectPlan: (String) -> Unit,
+    onResolveEscalation: (String, Boolean) -> Unit,
+    onQueenSuggestion: (String, Boolean) -> Unit,
+    onQueenTakeover: (String, Boolean) -> Unit,
+    onLiftSpendStop: () -> Unit,
+    onPauseRun: (Boolean) -> Unit,
+    onStopRun: (WorkflowRunId) -> Unit,
+    onLoadRunTimeline: suspend () -> List<WorkflowEvent>,
+    onLoadEchoHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
+    onLoadMemoryAuthors: suspend (WorkflowRun) -> Map<String, Set<RoleDefinitionId>>,
+    onLoadTrophicHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
+    onLoadOperationalProfiles: suspend (WorkflowRun) -> Map<RoleDefinitionId, RoleProfile>,
+    plan: WorldPlanPrompt?,
+    notice: String?,
+    onDismissNotice: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+        val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
+    val journalRun = liveWorkflow?.run
+    val loadJournal by rememberUpdatedState(onLoadRunTimeline)
+    // Refresh on a bounded cadence rather than on every render or progress tick.
+    // Run/session matching prevents stale evidence leaking between hives.
+    val journalEvents by produceState<List<WorkflowEvent>>(emptyList(), journalRun?.id, journalRun?.status) {
+        value = emptyList()
+        val observed = journalRun ?: return@produceState
+        do {
+            value = try {
+                // The usage the run recorded and the tasks it finished: all the spatial hive and the traits read from the journal.
+                loadJournal().filter {
+                    (it as? ProviderUsageRecorded)?.workflowRunId == observed.id ||
+                        (it as? com.hereliesaz.geministrator.events.TaskCompleted)?.workflowRunId == observed.id
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (observed.status in setOf(
+                com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
+                com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed,
+                com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled,
+            )) break
+            delay(2_000)
+        } while (true)
+    }
+    val modelReports = remember(journalEvents) { journalEvents.filterIsInstance<ProviderUsageRecorded>() }
+    // Historical balances are loaded once per shown run, never on every progress tick or GPU frame.
+    val loadHistory by rememberUpdatedState(onLoadEchoHistory)
+    val echoBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id) {
+        value = null
+        val observed = journalRun ?: return@produceState
+        try {
+            value = observed.id to loadHistory(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Incomplete history must not masquerade as a zero balance.
+        }
+    }
+    val loadTrophic by rememberUpdatedState(onLoadTrophicHistory)
+    val trophicBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id) {
+        value = null
+        val observed = journalRun ?: return@produceState
+        try {
+            value = observed.id to loadTrophic(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Incomplete history must not masquerade as a full reserve.
+        }
+    }
+    val loadProfiles by rememberUpdatedState(onLoadOperationalProfiles)
+    val profileBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, RoleProfile>>?>(null, journalRun?.id) {
+        value = null
+        val observed = journalRun ?: return@produceState
+        try {
+            value = observed.id to loadProfiles(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Incomplete history must not masquerade as no evidence.
+        }
+    }
+    // Only a settled run adds to the baseline, so a live task's transient retry is never counted.
+    val traitsByRole = remember(journalRun, modelReports, profileBaseline) {
+        val observed = journalRun
+        val baseline = profileBaseline
+        if (observed != null && baseline?.first == observed.id) {
+            val settled = observed.status in setOf(
+                com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
+                com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed,
+                com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled,
+            )
+            val history = OperationalHistory(profiles = baseline.second)
+            operationalTraits((if (settled) history.advance(observed, modelReports) else history).profiles)
+        } else emptyMap()
+    }
+    val cumulativeTrophic = remember(journalRun, modelReports, trophicBaseline) {
+        val observed = journalRun
+        val baseline = trophicBaseline
+        if (observed != null && baseline?.first == observed.id) {
+            TrophicHistory(balances = baseline.second).advance(observed, modelReports).balances
+        } else emptyMap()
+    }
+    val loadAuthors by rememberUpdatedState(onLoadMemoryAuthors)
+    // Memory banked mid-run can be read by a later task, so the authors are read again as the journal grows.
+    val memoryAuthors by produceState<Map<String, Set<RoleDefinitionId>>>(emptyMap(), journalRun?.id, modelReports.size) {
+        val observed = journalRun
+        value = if (observed == null) emptyMap() else try {
+            loadAuthors(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            emptyMap() // Unknown authorship is not "written by itself".
+        }
+    }
+    val cumulativeEcho = remember(journalRun, modelReports, echoBaseline, memoryAuthors) {
+        val observed = journalRun
+        val baseline = echoBaseline
+        if (observed != null && baseline?.first == observed.id) {
+            EchoHistory(balances = baseline.second).advance(observed, modelReports, memoryAuthors).balances
+        } else emptyMap()
+    }
+    // The tour waits on what the swarm does as well as on taps: each publish of the live run is read against the last one
+    // (tour/RunSignals.kt) and what changed is handed to the layer, only while a tour is showing.
+    val seenByTour = remember { RunSeenByTour() }
+    LaunchedEffect(liveWorkflow?.run, liveWorkflow?.queen?.size, liveWorkflow?.queen?.let { com.hereliesaz.geministrator.tour.disputeLines(it) }) {
+        val live = liveWorkflow ?: return@LaunchedEffect
+        val tour = com.hereliesaz.geministrator.tour.TourController
+        val before = seenByTour.run?.takeIf { it.id == live.run.id }
+        val queenBefore = if (before != null) seenByTour.queenLines else 0
+        val queenNow = live.queen.size
+        val disputesBefore = if (before != null) seenByTour.disputeLines else 0
+        val disputesNow = com.hereliesaz.geministrator.tour.disputeLines(live.queen)
+        seenByTour.run = live.run
+        seenByTour.queenLines = queenNow
+        seenByTour.disputeLines = disputesNow
+        if (tour.state == null) {
+            tour.hive = emptyList()
+            return@LaunchedEffect
+        }
+        val lines = com.hereliesaz.geministrator.tour.creatureLines(live.definition, live.run, live.roles)
+        com.hereliesaz.geministrator.tour.CreatureSpots.focus =
+            com.hereliesaz.geministrator.tour.spotlightFor(tour.hive, lines, com.hereliesaz.geministrator.tour.CreatureSpots.focus)
+        tour.hive = lines
+        com.hereliesaz.geministrator.tour.runSignals(live.definition, before, live.run, queenBefore, queenNow, disputesBefore, disputesNow)
+            .forEach { tour.dispatch(com.hereliesaz.geministrator.tour.TourAction.Observed(com.hereliesaz.geministrator.tour.TourEvent.Run(it))) }
+    }
+
+    var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
+    val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
+    val driver = remember { SpatialCameraDriver() }
+    CompositionLocalProvider(
+        LocalReleaseCreature provides releaseCreature,
+        LocalSpatialHiveMemory provides memoryLayer,
+        LocalModelUsageReports provides modelReports,
+        LocalSpatialRunEvents provides journalEvents,
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation) {
+            SpatialCreatureActions(approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation)
+        },
+        LocalCumulativeEcho provides cumulativeEcho,
+        LocalCumulativeTrophic provides cumulativeTrophic,
+        LocalOperationalTraits provides traitsByRole,
+    ) {
+        Box(modifier.fillMaxSize().background(Color(0xFF031414))) {
+            if (liveWorkflow != null) {
+                SpatialHiveScreen(
+                    liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
+                    onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
+                    driver = driver,
+                )
+            }
+            WorldPrompts(
+                liveWorkflow = liveWorkflow, plan = plan, notice = notice, onDismissNotice = onDismissNotice,
+                onLaunch = { objective, continues ->
+                    val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
+                    onLaunchWorkflow(project?.name ?: "", objective, null, continues, false)
+                },
+                onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
+                onPauseRun = onPauseRun, onStopRun = onStopRun,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}

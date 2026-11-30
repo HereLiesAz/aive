@@ -160,3 +160,15 @@ Machinery found: first terminal pass is `queenSuggestLocked`'s `terminalPass` (A
 - Update: the tour's creature ring works in the 3D hive (`CreatureSpots` registered from the field). Open: hyphae upkeep, device checks, the contextual-controls acceptance gate review.
 - Update: idle tardigrades patrol the network strands (memory upkeep); clerk mesh kept apart from the world's. Open: device checks; contextual-controls gate review.
 - Update: cold audit (glee) findings fixed (relaunch loop, ended-run final review, stranded attack, scrubbing, TAKEOVER anchor, Nanny refusal, persisted plea cap, patrol step, doc rot). Open: the runtime orchestration has no end-to-end test (no test builds ApplicationRuntime); upload cost of the joined mesh unmeasured; Antagonist body pick radius is smaller than its coil.
+
+## Retire the old shell: the 3D world is the only UI (2026-11-30)
+
+Keeper's decision: delete the shell now (rail, header, pill toolbar, plan dialog and its 2D creature picture, flowchart, Keeper's room screens). Nothing about the old UI survives. The world is the only screen; everything the keeper needs is reached in it.
+
+- [ ] A. Extract `SpatialHiveScreen(definition, run, roles, selected, onSelect)` from `GeministratorWorkflowTerrarium` (projection, tissue, births, roaming, animated relationships, the field, the no-3D message). Compile.
+- [ ] B. Move the CompositionLocals the field reads (`ControlRoomUi.kt:304-398, 804-818`) into the world host.
+- [ ] C. New `App` body: keep the runtime bootstrap and host callbacks (`onRuntimeAvailable`, `onRuntimeStateChanged`, `onSwarmDrafterAvailable`, external launches, MCP consent and elicitation dialogs); drop the shell composition (`App.kt:822-1645`). Show the run's world, or a resting world with the queen's nucleus.
+- [ ] D. In-world controls for what the shell used to carry: feed the hive (start a swarm), approve or decline the plan, the Antagonist's takeover, spend stop, rest/stop.
+- [ ] E. Delete the shell files (about 110-120, name patterns in the investigation), compile desktop, Android, wasm after each batch.
+- [ ] F. Delete or rewrite the tests of deleted files; update `docs/Navigation-Map.md`, `nav-graph.json`, README and the user docs so they describe only the world.
+- [ ] G. Run the desktop app under Xvfb and look at it: only the world on screen.
