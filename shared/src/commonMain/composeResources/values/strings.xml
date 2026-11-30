@@ -2302,7 +2302,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="tour_close_made_explain">A finished swarm rests. The queen tells you it is done, and what it made is kept with it; you can feed the hive again to carry on.</string>
     <string name="tour_close_made_missed">Watch the creatures in the world. When the last one finishes, the swarm is done.</string>
     <string name="tour_close_made_checkin">Do you know how you will hear that it is done?</string>
-    <string name="tour_close_made_another">It is the foreman telling you the job is finished.</string>
+    <string name="tour_close_made_another">It is the foreman telling you the swarm has finished.</string>
     <string name="tour_close_made_small1">Watch the creatures.</string>
     <string name="tour_close_made_small2">Wait for the swarm to finish.</string>
     <string name="tour_target_made">What it made</string>
