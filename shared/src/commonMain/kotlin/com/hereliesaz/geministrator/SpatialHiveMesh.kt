@@ -638,17 +638,21 @@ void main(){
     float grain=sin(q.x+1.7*sin(q.y))*sin(q.z+.8*sin(q.x));
     vec3 bump=vec3(cos(q.x+1.7*sin(q.y)),cos(q.y+q.z*.7),cos(q.z+.8*sin(q.x)));
     n=normalize(n+(bump-n*dot(bump,n))*.055*transmission);
-    vec3 key=normalize(vec3(-.42,.86,.56)),fill=normalize(vec3(.68,.16,-.73));
+    // The prototype's rig: a sky and ground hemisphere, and three coloured lights (cyan from the upper front left,
+    // ember from below right, violet from behind), so the creatures are lit in teal, coral and violet.
+    vec3 l1=normalize(vec3(-5.,5.,7.)),l2=normalize(vec3(4.,-3.,2.)),l3=normalize(vec3(0.,4.,-7.));
+    vec3 key=l1,fill=l3;
     float ndv=max(.001,abs(dot(n,v)));
     float rim=pow(1.-ndv,2.4);
     float fresnel=.035+.965*pow(1.-ndv,5.);
-    float diffuse=max(0.,dot(n,key));
-    float back=max(0.,dot(-n,key));
+    vec3 ambient=mix(vec3(.388,.196,.282),vec3(.608,.863,.859),.5+.5*n.y)*.64;
+    vec3 direct=vec3(.329,.843,.925)*1.9*max(0.,dot(n,l1))+vec3(1.,.58,.42)*1.35*max(0.,dot(n,l2))+vec3(.51,.58,1.)*2.6*max(0.,dot(n,l3));
+    float back=max(0.,dot(-n,l1))*.6+max(0.,dot(-n,l3))*.4;
     float gloss=mix(140.,12.,rough);
     float spec=pow(max(0.,dot(n,normalize(key+v))),gloss);
     float specFill=pow(max(0.,dot(n,normalize(fill+v))),gloss*.67);
     vec3 pigment=max(vec3(0.),color)*(.94+.06*grain*transmission);
-    vec3 lit=pigment*(.22+.65*diffuse);
+    vec3 lit=pigment*(ambient*.32+direct*.17);
     // Thin tissue transmits more warm light at grazing angles and through backlit surfaces.
     // This approximates subsurface scattering; it does not sample geometry behind the membrane.
     vec3 transmitted=mix(pigment,vec3(1.,.30,.075),.44);
@@ -663,6 +667,7 @@ void main(){
         lit+=lightColor[i].rgb*exp(-reach*reach*2.4);
     }
     lit=lit/(vec3(1.)+lit*.45);
-    float fog=exp(-length(eye-world)*.026);
-    frag=vec4(mix(vec3(.012,.045,.047),lit,fog),mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
+    // Exponential-squared fog toward the prototype's teal haze (#103b45), so the far side of the colony sinks into the water.
+    float fog=exp(-pow(length(eye-world)*.06,2.));
+    frag=vec4(mix(vec3(.063,.231,.271),lit,fog),mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
 }"""
