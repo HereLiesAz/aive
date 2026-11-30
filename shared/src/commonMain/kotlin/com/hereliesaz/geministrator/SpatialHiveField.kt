@@ -34,7 +34,9 @@ import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryWeb
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
 import com.hereliesaz.geministrator.resources.spatial_action_retry
@@ -212,11 +214,13 @@ internal fun SpatialHiveField(
             }
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val fit = remember(frame, surfaceSize) {
                 if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height) else 0f
             }
             val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
-            Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }) {
+            Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
+                .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
             SpatialHiveSurface(frame, renderCamera, lights = lights, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> {
@@ -236,6 +240,18 @@ internal fun SpatialHiveField(
                     "error" -> onFailure()
                 }
             }, modifier = Modifier.fillMaxSize())
+            // The tour rings the creature the hive just acted on. Its bounds are where the creature is on this surface, in the window.
+            val spotlight = com.hereliesaz.geministrator.tour.CreatureSpots.focus
+            val spotRect = spotlight?.let { id ->
+                frame.bodies.firstOrNull { it.id == id }?.let { renderCamera.spotRect(it.position, it.radius, surfaceSize.width.toFloat(), surfaceSize.height.toFloat()) }
+            }
+            if (spotlight != null) {
+                androidx.compose.runtime.DisposableEffect(spotlight) { onDispose { com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight) } }
+                androidx.compose.runtime.SideEffect {
+                    if (spotRect != null) com.hereliesaz.geministrator.tour.CreatureSpots.register(spotlight, spotRect.translate(surfaceOrigin))
+                    else com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight)
+                }
+            }
             // What the selected creature waits on the keeper for, beside the creature itself: the same decisions as its panel.
             val creatureActions = LocalSpatialCreatureActions.current
             val selectedBody = frame.bodies.firstOrNull { it.id == colonyFocusId }

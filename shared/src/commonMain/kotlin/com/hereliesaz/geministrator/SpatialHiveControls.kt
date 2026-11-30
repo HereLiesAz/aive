@@ -76,3 +76,19 @@ internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float): Float {
     val tall = all.maxOf { kotlin.math.abs(it.position.y) + it.radius }
     return 1.15f * kotlin.math.max(across / (.52f * aspect), tall / .52f)
 }
+
+/**
+ * Where a creature is on a surface [width] by [height] pixels, as the box the tour rings: centred on its projected position, sized by
+ * its projected radius (never smaller than a finger's width, so a far creature can still be ringed). Null when it is not on the surface.
+ */
+internal fun SpatialRenderCamera.spotRect(point: SpatialPoint, radius: Float, width: Float, height: Float): androidx.compose.ui.geometry.Rect? {
+    if (width <= 0f || height <= 0f) return null
+    val centre = screenOf(point, width / height) ?: return null
+    val view = basis()
+    val d = point - view.eye
+    val z = d.x * view.forward.x + d.y * view.forward.y + d.z * view.forward.z
+    val half = kotlin.math.max(radius / (.52f * z) * (height / 2f) * 1.25f, 28f)
+    val cx = centre.first * width
+    val cy = centre.second * height
+    return androidx.compose.ui.geometry.Rect(cx - half, cy - half, cx + half, cy + half)
+}

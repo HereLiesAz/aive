@@ -89,3 +89,28 @@ class SpatialHiveFitTest {
         assertEquals(default.eye, state.renderCamera(fitDistance = .1f).eye)
     }
 }
+
+/** The tour rings a creature in the 3D world where it actually is. */
+class SpatialHiveSpotTest {
+    private val camera = SpatialRenderCamera(SpatialPoint(0f, 0f, 10f), SpatialPoint.Origin, false)
+
+    @Test
+    fun theRingIsCentredOnTheCreatureAndGrowsAsItComesNearer() {
+        val far = assertNotNull(camera.spotRect(SpatialPoint.Origin, .5f, 900f, 600f))
+        assertEquals(450f, (far.left + far.right) / 2f, 1f)
+        assertEquals(300f, (far.top + far.bottom) / 2f, 1f)
+        val near = assertNotNull(SpatialRenderCamera(SpatialPoint(0f, 0f, 4f), SpatialPoint.Origin, false).spotRect(SpatialPoint.Origin, .5f, 900f, 600f))
+        assertTrue(near.width > far.width)
+        // A creature to the right is ringed to the right of the middle.
+        val right = assertNotNull(camera.spotRect(SpatialPoint(3f, 0f, 0f), .5f, 900f, 600f))
+        assertTrue(right.left + right.width / 2f > 450f)
+    }
+
+    @Test
+    fun aFarCreatureIsStillBigEnoughToRingAndOneOffTheSurfaceHasNoRing() {
+        val tiny = assertNotNull(camera.spotRect(SpatialPoint.Origin, .01f, 900f, 600f))
+        assertTrue(tiny.width >= 56f)
+        assertNull(camera.spotRect(SpatialPoint(0f, 0f, 11f), .5f, 900f, 600f)) // behind the camera
+        assertNull(camera.spotRect(SpatialPoint.Origin, .5f, 0f, 600f))
+    }
+}
