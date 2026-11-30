@@ -142,13 +142,14 @@ private class SpatialMeshBuilder {
     private var opticalMultiplier = 1f
     private var surfaceMaterial = SpatialMaterials.Solid
 
-    fun finish(): FloatArray = data.copyOf(size)
+    /** The vertices, exactly; the builder lets go of its working array first, so the world is held once, not twice. */
+    fun finish(): FloatArray { val out = data.copyOf(size); data = FloatArray(0); size = 0; return out }
 
     /** How many vertices have been built so far. */
     fun vertexCount(): Int = size / SPATIAL_VERTEX_FLOATS
 
     private fun vertex(p: SpatialPoint, n: SpatialPoint, c: SpatialPoint, material: SpatialMaterial) {
-        if (size + SPATIAL_VERTEX_FLOATS > data.size) data = data.copyOf(data.size * 2)
+        if (size + SPATIAL_VERTEX_FLOATS > data.size) data = data.copyOf(maxOf(8192, data.size + data.size / 2))
         data[size++] = p.x; data[size++] = p.y; data[size++] = p.z
         data[size++] = n.x; data[size++] = n.y; data[size++] = n.z
         data[size++] = c.x; data[size++] = c.y; data[size++] = c.z
@@ -241,7 +242,7 @@ private class SpatialMeshBuilder {
         opticalAnchor = null; opticalMultiplier = 1f
         val teal = rgb(.133f,.369f,.447f); val pink = rgb(.659f,.310f,.471f)
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
-        val detail = 12
+        val detail = 10
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
@@ -271,7 +272,7 @@ private class SpatialMeshBuilder {
             for (tendril in substrateFringe(cell, exclusions)) {
                 val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
                 val ratio = tendril.tipRadius / tendril.radius
-                tube(catmullRom(tendril.points), tendril.radius, color, 6, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
+                tube(catmullRom(tendril.points, 4), tendril.radius, color, 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
             }
         }
     }
