@@ -114,3 +114,26 @@ class SpatialHiveSpotTest {
         assertNull(camera.spotRect(SpatialPoint.Origin, .5f, 0f, 600f))
     }
 }
+
+/** The Antagonist is a long coil: a click along it hits it, and the world is fitted to its reach. */
+class SpatialHiveAntagonistReachTest {
+    @Test
+    fun aClickAlongTheCoilHitsTheAntagonistAndNotTheEmptyWorldBeyondIt() {
+        val antagonist = SpatialRenderBody(SPATIAL_ANTAGONIST_ID, SpatialPoint.Origin, 77, "Antagonist", "Pending", 0f, .5f)
+        val frame = SpatialRenderFrame(listOf(antagonist), emptyList(), emptyList())
+        val camera = SpatialRenderCamera(SpatialPoint(0f, 0f, 10f), SpatialPoint.Origin, false)
+        // A point 1.4 units to the side: outside a ball of radius .5, inside the coil's reach.
+        val x = (1.4f / (10f * SPATIAL_FOCAL_SCALE))
+        assertEquals(SPATIAL_ANTAGONIST_ID, frame.pick(camera, x, 0f, 1f)?.id)
+        // Well past the reach, nothing.
+        assertNull(frame.pick(camera, 3f / (10f * SPATIAL_FOCAL_SCALE), 0f, 1f))
+    }
+
+    @Test
+    fun theWorldIsFittedToTheCoilsReachNotItsRadius() {
+        fun fit(form: String) = fitDistance(
+            SpatialRenderFrame(listOf(SpatialRenderBody("a", SpatialPoint(6f, 0f, 0f), 1, form, "Pending", 0f, .5f)), emptyList(), emptyList()), 1f,
+        )
+        assertTrue(fit("Antagonist") > fit("Creature"))
+    }
+}

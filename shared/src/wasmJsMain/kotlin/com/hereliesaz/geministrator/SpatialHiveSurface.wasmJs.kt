@@ -22,7 +22,17 @@ import kotlin.io.encoding.Base64
 private fun spatialAvailable(): Boolean = js("() => !!globalThis.AiveSpatialGpu && globalThis.AiveSpatialGpu.available()")
 private fun attach(canvas: HTMLCanvasElement, vertex: String, fragment: String, opticsVertex: String, opticsFragment: String): Unit = js("(canvas,vertex,fragment,opticsVertex,opticsFragment) => globalThis.AiveSpatialGpu.attach(canvas,vertex,fragment,opticsVertex,opticsFragment)")
 private fun detach(canvas: HTMLCanvasElement): Unit = js("(canvas) => globalThis.AiveSpatialGpu.detach(canvas)")
-private fun upload(canvas: HTMLCanvasElement, vertices: String): Unit = js("(canvas,vertices) => globalThis.AiveSpatialGpu.frame(canvas,vertices)")
+private fun upload(canvas: HTMLCanvasElement, vertices: String, reserve: Int): Unit = js("(canvas,vertices,reserve) => globalThis.AiveSpatialGpu.frame(canvas,vertices,reserve)")
+private fun uploadMovers(canvas: HTMLCanvasElement, vertices: String, counts: String): Unit = js("(canvas,vertices,counts) => globalThis.AiveSpatialGpu.movers(canvas,vertices,counts)")
+private fun placeMovers(canvas: HTMLCanvasElement, offsets: String): Unit = js("(canvas,offsets) => globalThis.AiveSpatialGpu.offsets(canvas,offsets)")
+private fun encodeFloats(values: FloatArray): String {
+    val bytes = ByteArray(values.size * 4)
+    values.forEachIndexed { i, value ->
+        val bits = value.toBits()
+        for (j in 0..3) bytes[i * 4 + j] = (bits ushr (j * 8)).toByte()
+    }
+    return Base64.Default.encode(bytes)
+}
 private fun view(canvas: HTMLCanvasElement, camera: String, focus: Float, aperture: Float): Unit = js("(canvas,camera,focus,aperture) => globalThis.AiveSpatialGpu.camera(canvas,camera,focus,aperture)")
 private fun setLights(canvas: HTMLCanvasElement, encoded: String): Unit = js("(canvas,encoded) => globalThis.AiveSpatialGpu.lights(canvas,encoded)")
 /** Eight floats a light, as the desktop surface uploads it: position and reach, then colour scaled by strength. */
@@ -37,7 +47,7 @@ internal actual val spatialHiveSupported: Boolean get() = spatialAvailable()
 /** Mounts a single direct WebGL canvas. All application and camera state stays in Compose. */
 @Composable
 internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: SpatialRenderCamera,
-    onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>) {
+    onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>, moverOffsets: List<SpatialPoint>) {
     var canvas by remember { mutableStateOf<HTMLCanvasElement?>(null) }
     val input by rememberUpdatedState(onInput)
     val mesh by rememberSpatialMesh(frame)
@@ -46,15 +56,19 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
         val mounted = canvas
         onDispose { mounted?.let(::detach) }
     }
+    // The world is sent when it changes; the movers' bodies, small, into room kept after it, when the set of movers does; where each is, every frame.
+    val sentWorld = remember(canvas) { arrayOfNulls<FloatArray>(1) }
     LaunchedEffect(canvas, mesh) {
         val mounted = canvas ?: return@LaunchedEffect
         val snapshot = mesh ?: return@LaunchedEffect
-        val bytes = ByteArray(snapshot.vertices.size * 4)
-        snapshot.vertices.forEachIndexed { i, value ->
-            val bits = value.toBits()
-            for (j in 0..3) bytes[i * 4 + j] = (bits ushr (j * 8)).toByte()
+        if (sentWorld[0] !== snapshot.world || snapshot.movers.size > MOVER_RESERVE_FLOATS) {
+            upload(mounted, encodeFloats(snapshot.world), MOVER_RESERVE_FLOATS)
+            sentWorld[0] = snapshot.world
         }
-        upload(mounted, Base64.Default.encode(bytes))
+        uploadMovers(mounted, encodeFloats(snapshot.movers), snapshot.moverCounts.joinToString(prefix = "[", postfix = "]"))
+    }
+    LaunchedEffect(canvas, moverOffsets) {
+        canvas?.let { placeMovers(it, moverOffsets.flatMap { p -> listOf(p.x, p.y, p.z) }.joinToString(prefix = "[", postfix = "]")) }
     }
     LaunchedEffect(canvas, lights) {
         canvas?.let { setLights(it, codec.encodeToString(lightFloats(lights))) }

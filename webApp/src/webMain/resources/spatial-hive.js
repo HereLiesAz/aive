@@ -101,7 +101,7 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
-            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","lightCount","lightPosition","lightColor"].map(n=>[n,gl.getUniformLocation(p,n)]));
+            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
@@ -137,13 +137,23 @@
             // The run's own signals, drawn as soft light: none counts as none (SpatialLights.kt).
             const L=s.lights||{n:0};gl.uniform1i(s.uniforms.lightCount,L.n);
             if(L.n>0){gl.uniform4fv(s.uniforms.lightPosition,L.position);gl.uniform4fv(s.uniforms.lightColor,L.color);}
-            gl.drawArrays(gl.TRIANGLES,0,s.count);
+            // The world where it is, then each mover at its own place this frame: the walk is the renderer's, it re-sends nothing.
+            const worldVerts=(s.world||0)/vertexFloats;
+            gl.uniform3f(s.uniforms.offset,0,0,0);gl.drawArrays(gl.TRIANGLES,0,worldVerts);
+            let first=worldVerts;const at=s.offsets||[];
+            (s.moverCounts||[]).forEach((n,i)=>{if(n>0&&at.length>=i*3+3){gl.uniform3f(s.uniforms.offset,at[i*3],at[i*3+1],at[i*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;});
+            gl.uniform3f(s.uniforms.offset,0,0,0);
             if(blurred)s.optics.finish();
         }
         s.raf=root.requestAnimationFrame(draw);
     }
     function detach(canvas){const s=instances.get(canvas);if(!s)return;instances.delete(canvas);root.cancelAnimationFrame(s.raf);s.cleanup.forEach(fn=>fn());if(s.gl){s.optics?.dispose();s.gl.deleteBuffer(s.buffer||null);s.gl.deleteVertexArray(s.vao||null);s.gl.deleteProgram(s.program||null);}}
-    function frame(canvas,encoded){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,data,s.gl.STATIC_DRAW);s.count=data.length/vertexFloats;}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
+    // The world, with room kept after it for the movers (the memory clerks and the spores they carry), whose bodies are written apart (see movers) and whose places are set every frame (see offsets).
+    function frame(canvas,encoded,reserve){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);const room=Math.max(0,reserve|0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,(data.length+room)*4,s.gl.DYNAMIC_DRAW);s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.world=data.length;s.room=room;s.count=data.length/vertexFloats;s.moverCounts=[];}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
+    // The movers' bodies, built once at the origin and written after the world, with how many vertices each has.
+    function movers(canvas,encoded,counts){const s=instances.get(canvas);if(!s||!s.program||s.world===undefined)return;try{const data=decodeMesh(encoded);if(data.length>s.room)return;s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,s.world*4,data);s.moverCounts=JSON.parse(counts);}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
+    // Where each mover is this frame: three floats apiece. Cheap; sent as often as the clock moves.
+    function offsets(canvas,encoded){const s=instances.get(canvas);if(!s)return;try{s.offsets=JSON.parse(encoded);}catch(e){s.offsets=[];}}
     function camera(canvas,encoded,focusDepth,aperture){const s=instances.get(canvas);if(s){s.camera=JSON.parse(encoded);s.focusDepth=focusDepth;s.aperture=aperture;}}
     // Eight floats a light: its position and reach, then its colour already scaled by its strength (the desktop surface's layout).
     function lights(canvas,encoded){const s=instances.get(canvas);if(!s)return;try{
@@ -152,6 +162,6 @@
         s.lights={n,position,color};
     }catch(e){s.lights={n:0};}}
     function poll(canvas){return instances.get(canvas)?.events.shift()||null;}
-    root.AiveSpatialGpu={available,attach,detach,frame,camera,lights,poll};
+    root.AiveSpatialGpu={available,attach,detach,frame,movers,offsets,camera,lights,poll};
     if(typeof module!=="undefined")module.exports={basis,decodeMesh,createOptics};
 })(globalThis);

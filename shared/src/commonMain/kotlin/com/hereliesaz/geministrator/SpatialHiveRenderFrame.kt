@@ -20,10 +20,13 @@ internal data class SpatialRenderCord(val points: List<SpatialPoint>, val width:
 @Serializable
 internal data class SpatialRenderFrame(
     val bodies: List<SpatialRenderBody>, val spores: List<SpatialRenderBody>, val cords: List<SpatialRenderCord>,
-    /** The memory clerks (tardigrades). Kept apart so that their small, constant movement does not rebuild the world's mesh (the surface still uploads it again). */
-    val clerks: List<SpatialRenderBody> = emptyList(),
+    /**
+     * What moves all the time (the memory clerks): each built once at the origin, and placed every frame by the
+     * renderer itself from the offsets it is given, so their movement never rebuilds or re-sends the world.
+     */
+    val movers: List<SpatialRenderBody> = emptyList(),
 ) {
-    fun withoutClerks(): SpatialRenderFrame = if (clerks.isEmpty()) this else copy(clerks = emptyList())
+    fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
 }
 
 @Serializable
@@ -34,7 +37,7 @@ internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: Spatial
 @Serializable
 internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
 
-internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights: MemoryFlights = MemoryFlights()): SpatialRenderFrame {
+internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList()): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
         val radius = when (body.form) {
@@ -49,8 +52,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights
             marks = body.marks)
     }
     val spores = memory.spores.map { spore ->
-        // A spore a clerk is carrying is where the flight puts it; every other is at its place in the network.
-        SpatialRenderBody(spore.id, flights.spores[spore.id] ?: spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
+        SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
     val positions = bodies.associate { it.id to it.position }
@@ -71,9 +73,10 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights
                     else -> "Dependency"
                 })
         } + memory.associations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
-    // The memory clerks at work: tardigrades collecting what finished creatures released, carrying it to the network, tending it.
-    val clerks = flights.clerks.map { SpatialRenderBody(it.id, it.position, it.seed, TARDIGRADE_FORM, "Working", 0f, .2f) }
-    return SpatialRenderFrame(bodies, spores, cords, clerks)
+    // The movers, at the origin: the renderer places each one itself, every frame.
+    val groups = memory.spores.associate { it.id to it.group.name }
+    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, TARDIGRADE_FORM, groups[it.id] ?: "Working", 0f, .2f) }
+    return SpatialRenderFrame(bodies, spores, cords, moving)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */

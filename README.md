@@ -12,6 +12,13 @@ The Aive is an AI swarm orchestration manager featuring living swarms: an H2G2-i
 
 Swarm nodes may be performed by AI sources such as specialized model agents, LLMs, coordinated sub-swarm roles, by people, or by systems like GitHub Actions, test runners, and deployment jobs. Progress belongs to the task run, not to a particular kind of worker.
 
+## What you see
+
+The swarm is a living hive of neuron creatures (see [Node creatures](docs/Node-Creatures.md)), drawn as a 3D world where the device can show one. You can orbit, zoom, **Fit** the whole hive or enter its **Memory**, tap a creature for its panel and its acts, and the tour rings what it is teaching. Editing the swarm does not need 3D; where the world cannot be shown, a live hive says so in a plain message and keeps the same controls.
+
+- **The Antagonist** is a required agent beside the queen. While a swarm is live it reviews each settled step unasked, arguing that a role is not capable until its work shows otherwise. It may plead for one takeover of a role per swarm; the queen decides whether the case is hers or yours, and if it is yours it waits in **Messages** with **Let it take over** and **No**. The takeover lasts that swarm only. See [The Antagonist](docs/Node-Creature-Genome.md#the-antagonist).
+- **Memory** is a network of spores and hyphae over the hive. Small tardigrade clerks tend it: they walk slowly up and down the strands, and fetch the spores of a creature that has just finished.
+
 ## Targets
 
 - Android — application ID `com.hereliesaz.aive`, for both the Google Play and the GitHub-release builds.

@@ -128,25 +128,15 @@ internal fun SpatialHiveField(
         }
         val reducedMotion = AzphaltMotion.reduceMotion
         var clock by remember { mutableStateOf(currentEpochMillis()) }
-        // The memory clerks (tardigrades) collect what a finished creature released and carry it to the network. The world is rebuilt
-        // once per flight step while a clerk is at work and never otherwise; reduced motion shows the network at rest.
-        val flightNow = flightClock(clock)
-        val flying = !reducedMotion && flightsActive(flightNow, bursts)
-        val flights = remember(scene, bursts, memory, if (flying) flightNow else -1L) {
-            if (!flying) MemoryFlights() else memoryFlights(
-                flightNow, bursts, scene.creatures.associate { it.id to it.position },
-                memory?.geometry?.spores.orEmpty().associate { it.id to it.position },
-            )
-        }
-        // When no clerk is collecting, they go slowly up and down the strands of the network (its upkeep). Reduced motion keeps them still.
-        val patrolNow = patrolClock(clock)
-        val sporeCount = memory?.geometry?.spores?.size ?: 0
-        val patrol = remember(memory, if (reducedMotion) 0L else patrolNow, flights) {
-            if (reducedMotion) emptyList() else patrollingClerks(
-                patrolNow, memory?.geometry?.associations.orEmpty(), sporeCount, flights.clerks.size,
-            )
-        }
-        val frame = remember(scene, journal, flights, patrol) { scene.renderFrame(journal, flights.copy(clerks = flights.clerks + patrol)) }
+        // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
+        // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
+        // Reduced motion shows none.
+        val movers = if (reducedMotion) emptyList() else moverPlan(
+            clock, bursts, scene.creatures.associate { it.id to it.position },
+            memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
+        )
+        val frame = remember(scene, journal, movers) { scene.renderFrame(journal, movers) }
+        val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
@@ -229,7 +219,7 @@ internal fun SpatialHiveField(
             val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
-            SpatialHiveSurface(frame, renderCamera, lights = lights, onInput = { input ->
+            SpatialHiveSurface(frame, renderCamera, lights = lights, moverOffsets = moverOffsets, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> {
                         memoryId = null

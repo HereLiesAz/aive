@@ -32,13 +32,13 @@ internal actual val spatialHiveSupported: Boolean get() = !GraphicsEnvironment.i
 @Composable
 internal actual fun SpatialHiveSurface(
     frame: SpatialRenderFrame, camera: SpatialRenderCamera,
-    onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>,
+    onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>, moverOffsets: List<SpatialPoint>,
 ) {
     val mesh by rememberSpatialMesh(frame)
     SwingPanel(
         factory = { SpatialDesktopPanel(onInput) },
         modifier = modifier,
-        update = { panel -> panel.updateScene(mesh, camera, lights, onInput) },
+        update = { panel -> panel.updateScene(mesh, camera, lights, moverOffsets, onInput) },
     )
 }
 
@@ -135,11 +135,11 @@ private class SpatialDesktopPanel(private var input: (SpatialRenderInput) -> Uni
         }
     }
 
-    fun updateScene(mesh: SpatialMeshSnapshot?, view: SpatialRenderCamera, lights: List<SpatialLight>, callback: (SpatialRenderInput) -> Unit) {
+    fun updateScene(mesh: SpatialMeshSnapshot?, view: SpatialRenderCamera, lights: List<SpatialLight>, offsets: List<SpatialPoint>, callback: (SpatialRenderInput) -> Unit) {
         input = callback
-        if (failed || (snapshot === mesh && camera == view && renderer.lights == lights)) return
+        if (failed || (snapshot === mesh && camera == view && renderer.lights == lights && renderer.offsets == offsets)) return
         snapshot = mesh; camera = view
-        renderer.mesh = mesh; renderer.camera = view; renderer.lights = lights
+        renderer.mesh = mesh; renderer.camera = view; renderer.lights = lights; renderer.offsets = offsets
         drawable?.repaint()
     }
 }
@@ -149,6 +149,11 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     @Volatile var mesh: SpatialMeshSnapshot? = null
     @Volatile var camera: SpatialRenderCamera? = null
     @Volatile var lights: List<SpatialLight> = emptyList()
+    /** Where each mover is this frame; the renderer places each at its own offset, so a clerk's walk costs no mesh work. */
+    @Volatile var offsets: List<SpatialPoint> = emptyList()
+    private var offsetUniform = -1
+    private var worldVertices = 0
+    private var moverCounts = IntArray(0)
     private var lightUniforms = IntArray(3)
     private var uploaded: SpatialMeshSnapshot? = null
     private var program = 0
@@ -199,6 +204,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 gl.glGetUniformLocation(program, it)
             }.toIntArray()
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
+            offsetUniform = gl.glGetUniformLocation(program, "offset")
             gl.glEnable(GL.GL_DEPTH_TEST)
             optics=runCatching { SpatialDesktopOptics(gl,link(SPATIAL_OPTICS_VERTEX_SHADER,SPATIAL_OPTICS_FRAGMENT_SHADER)) }.getOrNull()
         } catch (_: RuntimeException) {
@@ -233,13 +239,20 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         val current = mesh
         if (uploaded !== current) {
             if (current != null) {
-                val data = current.vertices
-                val bytes = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-                bytes.put(data); bytes.flip()
+                fun floats(data: FloatArray) = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { it.put(data); it.flip() }
                 gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
-                gl.glBufferData(GL.GL_ARRAY_BUFFER, data.size * 4L, bytes, GL.GL_STATIC_DRAW)
-                count = data.size / SPATIAL_VERTEX_FLOATS
-            } else count = 0
+                if (moversOnlyChanged(uploaded, current)) {
+                    // Only a clerk moved: rewrite the buffer's tail, not the world.
+                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.size * 4L, current.movers.size * 4L, floats(current.movers))
+                } else {
+                    gl.glBufferData(GL.GL_ARRAY_BUFFER, (current.world.size + MOVER_RESERVE_FLOATS) * 4L, null, GL.GL_DYNAMIC_DRAW)
+                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0L, current.world.size * 4L, floats(current.world))
+                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.size * 4L, current.movers.size * 4L, floats(current.movers))
+                }
+                count = (current.world.size + current.movers.size) / SPATIAL_VERTEX_FLOATS
+                worldVertices = current.world.size / SPATIAL_VERTEX_FLOATS
+                moverCounts = current.moverCounts
+            } else { count = 0; worldVertices = 0; moverCounts = IntArray(0) }
             uploaded = current
         }
         gl.glUseProgram(program)
@@ -266,7 +279,16 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glUniform4fv(lightUniforms[2], signals.size, FloatArray(signals.size * 4) { k ->
                 signals[k / 4].let { l -> when (k % 4) { 0 -> l.red * l.strength; 1 -> l.green * l.strength; 2 -> l.blue * l.strength; else -> 0f } } }, 0)
         }
-        gl.glDrawArrays(GL.GL_TRIANGLES, 0, count)
+        // The world, where it is; then each mover at its own place this frame, local to the renderer.
+        gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
+        gl.glDrawArrays(GL.GL_TRIANGLES, 0, worldVertices)
+        var first = worldVertices
+        moverCounts.forEachIndexed { i, n ->
+            val at = offsets.getOrNull(i)
+            if (at != null && n > 0) { gl.glUniform3f(offsetUniform, at.x, at.y, at.z); gl.glDrawArrays(GL.GL_TRIANGLES, first, n) }
+            first += n
+        }
+        gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
         pass?.finish(gl)
     }
 
