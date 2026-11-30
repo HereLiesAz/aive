@@ -31,7 +31,7 @@ internal data class MemoryFlights(val spores: Map<String, SpatialPoint> = emptyM
 }
 
 /** [nowEpochMillis] rounded down to a flight step, so a scene is rebuilt per step and not per animation frame. */
-internal fun flightClock(nowEpochMillis: Long): Long = nowEpochMillis - Math.floorMod(nowEpochMillis, FLIGHT_STEP_MILLIS)
+internal fun flightClock(nowEpochMillis: Long): Long = nowEpochMillis - nowEpochMillis.mod(FLIGHT_STEP_MILLIS)
 
 /** True while any of [bursts] has a clerk at work at [nowEpochMillis] (so the world is worth rebuilding on the clock). */
 internal fun flightsActive(nowEpochMillis: Long, bursts: List<CompletionBurst>): Boolean = bursts.any {
@@ -107,7 +107,7 @@ internal const val PATROL_MILLIS = 45_000L
 internal const val PATROL_STEP_MILLIS = 1_000L
 
 /** [nowEpochMillis] rounded down to a patrol step. */
-internal fun patrolClock(nowEpochMillis: Long): Long = nowEpochMillis - Math.floorMod(nowEpochMillis, PATROL_STEP_MILLIS)
+internal fun patrolClock(nowEpochMillis: Long): Long = nowEpochMillis - nowEpochMillis.mod(PATROL_STEP_MILLIS)
 
 /** The most clerks there are, and how many spores each tends: one for about every ten, from one to four. */
 internal const val MAX_CLERKS = 4
