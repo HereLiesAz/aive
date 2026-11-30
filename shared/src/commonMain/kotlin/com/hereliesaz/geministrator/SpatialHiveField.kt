@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -246,6 +250,28 @@ internal fun SpatialHiveField(
                 androidx.compose.runtime.SideEffect {
                     if (spotRect != null) com.hereliesaz.geministrator.tour.CreatureSpots.register(spotlight, spotRect.translate(surfaceOrigin))
                     else com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight)
+                }
+            }
+            // A name on the queen and on the selected creature, and a ring about the selected one (the prototype's label and selection ring).
+            if (surfaceSize.height > 0) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                frame.bodies.filter { it.form == "Nucleus" || it.id == colonyFocusId }.forEach { body ->
+                    val rect = renderCamera.spotRect(body.position, body.radius, surfaceSize.width.toFloat(), surfaceSize.height.toFloat()) ?: return@forEach
+                    val selectedHere = body.id == colonyFocusId
+                    if (selectedHere) Box(
+                        Modifier.offset { androidx.compose.ui.unit.IntOffset(rect.left.toInt(), rect.top.toInt()) }
+                            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
+                            .border(2.dp, androidx.compose.ui.graphics.Color(0xFFF0D42A), androidx.compose.foundation.shape.CircleShape),
+                    )
+                    if (body.label.isNotBlank()) Column(
+                        Modifier.offset { androidx.compose.ui.unit.IntOffset(rect.left.toInt(), rect.bottom.toInt() + 6) }
+                            .widthIn(max = 180.dp)
+                            .background(androidx.compose.ui.graphics.Color(0xB3031414), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(body.label, color = androidx.compose.ui.graphics.Color(0xFFE9F1EF), maxLines = 1)
+                        if (body.taskLabel.isNotBlank()) Text(body.taskLabel, color = androidx.compose.ui.graphics.Color(0xFF9DB3AF), maxLines = 1)
+                    }
                 }
             }
             // What the selected creature waits on the keeper for, beside the creature itself: the same decisions as its panel.

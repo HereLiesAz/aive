@@ -78,6 +78,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    // The world is a native GL view; with blending, Compose drawn over it (names, the selection ring, a creature's actions) is seen.
+    System.setProperty("compose.interop.blending", "true")
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
     // operating system's, which clashes with both the app and the desktop.
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }

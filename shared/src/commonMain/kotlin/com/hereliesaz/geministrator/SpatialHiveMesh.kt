@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -277,6 +278,27 @@ private class SpatialMeshBuilder {
         }
     }
 
+    /**
+     * A functional link as the prototype's sculpted axon, not a wire: broad where it attaches at both creatures, narrowing into a neck
+     * between them, with an irregular swelling or two, and two fibres of its own colour running the length of it and winding about it.
+     */
+    private fun axon(c: SpatialRenderCord) {
+        val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
+        tube(c.points,c.width,cordTint(c.kind),10) { u ->
+            val ends = 1f - sin(pi*u).pow(.5f)
+            .55f + 1.25f*ends*ends + .16f*sin(u*13f+phase)*sin(pi*u)
+        }
+        if (c.points.size < 3) return
+        for (strand in 0..1) {
+            val path = c.points.mapIndexed { i,p ->
+                val t = i.toFloat()/c.points.lastIndex
+                val envelope = sin(pi*t).pow(.6f)*c.width*.95f
+                p+SpatialPoint(cos(t*17f+phase+strand*pi),sin(t*17f+phase+strand*pi),0f)*envelope
+            }
+            tube(path,c.width*.2f,if (strand==0) rgb(.80f,.26f,.10f) else rgb(.24f,.40f,.92f),5)
+        }
+    }
+
     /** Decorative tissue is sculpted independently of logical dependency and transfer overlays. */
     fun cord(c: SpatialRenderCord) {
         opticalAnchor = null
@@ -287,8 +309,12 @@ private class SpatialMeshBuilder {
             "Attacked", "Burrowed" -> SpatialMaterials.Membrane
             else -> SpatialMaterials.Tissue
         }
-        if (c.kind in listOf("Memory","Transfer","Dependency")) {
+        if (c.kind == "Memory") {
             tube(c.points,c.width,cordTint(c.kind))
+            return
+        }
+        if (c.kind == "Dependency" || c.kind == "Transfer") {
+            axon(c)
             return
         }
         if (c.kind == "ConditionalFailure" || c.kind == "ConditionalAny") {

@@ -15,6 +15,8 @@ internal data class SpatialRenderBody(
     val genome: SpatialAgentGenome? = null,
     /** Marks drawn on the body (see [spatialMarks]); empty for most. */
     val marks: List<String> = emptyList(),
+    /** What the keeper reads on it: the creature's name and what it is doing (empty for tissue and spores). */
+    val label: String = "", val taskLabel: String = "",
 )
 
 @Serializable
@@ -55,7 +57,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
             else -> .43f + (body.morphologySeed and 255) / 255f * .2f
         }
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
-            marks = body.marks)
+            marks = body.marks, label = body.label, taskLabel = body.taskLabel.orEmpty())
     }
     // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws the
     // strongest ones (the memory itself is untouched), and only the associations whose two ends are both drawn.
@@ -73,7 +75,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
             val a = positions[link.from] ?: return@mapNotNull null
             val b = positions[link.to] ?: return@mapNotNull null
             val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
-            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .027f,
+            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .06f,
                 when {
                     // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
                     tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
