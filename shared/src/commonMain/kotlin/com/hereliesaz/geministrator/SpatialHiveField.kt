@@ -1,6 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +34,13 @@ import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryWeb
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import com.hereliesaz.geministrator.resources.spatial_action_approve
+import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
+import com.hereliesaz.geministrator.resources.spatial_action_retry
+import com.hereliesaz.geministrator.resources.spatial_action_stop
 import com.hereliesaz.geministrator.resources.spatial_colony_view
 import com.hereliesaz.geministrator.resources.spatial_memory_view
 import com.russhwolf.settings.Settings
@@ -40,7 +52,16 @@ import org.jetbrains.compose.resources.stringResource
 /** Reuses the live memory controller. Never changes its selected bank to follow the hive. */
 internal val LocalSpatialHiveMemory = staticCompositionLocalOf<MemoryLayerController?> { null }
 
-private data class SpatialMemoryRead(val geometry: SpatialMemoryProjection, val notes: Map<String, WebNote>)
+private data class SpatialMemoryRead(
+    val geometry: SpatialMemoryProjection, val notes: Map<String, WebNote>,
+    /** What the burst of a finished task is made from: the bank's episodes and nodes, and the episodes still queued to be parsed. */
+    val episodes: List<com.hereliesaz.geministrator.memory.MemoryEpisode> = emptyList(),
+    val nodes: List<com.hereliesaz.geministrator.memory.WebNode> = emptyList(),
+    val queued: Set<String> = emptySet(),
+)
+
+/** The run's own journal (the task completions and usage it recorded), for the light of a finished task. Empty until it loads. */
+internal val LocalSpatialRunEvents = staticCompositionLocalOf<List<com.hereliesaz.geministrator.events.WorkflowEvent>> { emptyList() }
 
 /** Owns the scene session, camera, and validated presentation inputs. Runtime work stays in existing callers. */
 @Composable
@@ -54,6 +75,9 @@ internal fun SpatialHiveField(
     onEmpty: () -> Unit,
     onFailure: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The controls bar's camera buttons, and where Zoom out goes once the world is as wide as it gets. Null when nothing drives it. */
+    driver: SpatialCameraDriver? = null,
+    onWidest: () -> Unit = {},
 ) {
     val controller = LocalSpatialHiveMemory.current
     key(run.id, controller) {
@@ -64,7 +88,10 @@ internal fun SpatialHiveField(
                 val bank = source.webSourceForRun(run.id.value)
                 value = withContext(Dispatchers.Default) {
                     val graph = MemoryWeb.graph(bank)
-                    SpatialMemoryRead(projectSpatialMemory(graph), MemoryWeb.notes(graph).associateBy { it.node.id })
+                    SpatialMemoryRead(
+                        projectSpatialMemory(graph), MemoryWeb.notes(graph).associateBy { it.node.id },
+                        bank.snapshot.episodes, graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -91,7 +118,53 @@ internal fun SpatialHiveField(
                 onFailure()
             }
         }
-        val frame = remember(scene, journal) { scene.renderFrame(journal) }
+        // The run's own records, drawn as light (SpatialSignals.kt, SpatialLights.kt): none of it is evidence of anything.
+        val reports = LocalModelUsageReports.current
+        val sporeUses = remember(run, reports) { memorySporeUses(run, reports) }
+        // A finished task bursts once all its context has been parsed into memory, and keeps pulsing until then.
+        val runEvents = LocalSpatialRunEvents.current
+        val bursts = remember(run, runEvents, memory) {
+            memory?.let { completionBursts(run, runEvents, it.episodes, it.nodes, it.queued) }.orEmpty()
+        }
+        val reducedMotion = AzphaltMotion.reduceMotion
+        var clock by remember { mutableStateOf(currentEpochMillis()) }
+        // The memory clerks (tardigrades) collect what a finished creature released and carry it to the network. The world is rebuilt
+        // once per flight step while a clerk is at work and never otherwise; reduced motion shows the network at rest.
+        val flightNow = flightClock(clock)
+        val flying = !reducedMotion && flightsActive(flightNow, bursts)
+        val flights = remember(scene, bursts, memory, if (flying) flightNow else -1L) {
+            if (!flying) MemoryFlights() else memoryFlights(
+                flightNow, bursts, scene.creatures.associate { it.id to it.position },
+                memory?.geometry?.spores.orEmpty().associate { it.id to it.position },
+            )
+        }
+        // When no clerk is collecting, they go slowly up and down the strands of the network (its upkeep). Reduced motion keeps them still.
+        val patrolNow = patrolClock(clock)
+        val sporeCount = memory?.geometry?.spores?.size ?: 0
+        val patrol = remember(memory, if (reducedMotion) 0L else patrolNow, flights) {
+            if (reducedMotion) emptyList() else patrollingClerks(
+                patrolNow, memory?.geometry?.associations.orEmpty(), sporeCount, flights.clerks.size,
+            )
+        }
+        val frame = remember(scene, journal, flights, patrol) { scene.renderFrame(journal, flights.copy(clerks = flights.clerks + patrol)) }
+        val parsing = remember(run, memory) {
+            memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
+        }
+        val pulses = remember(run, reports) { transferPulses(run, reports) }
+        val beatRates = remember(run, frame, reducedMotion, parsing) {
+            if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
+                pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it }
+            }.toMap()
+        }
+        // A sender that has finished still sends at the top rate it reached when its pulses were delivered.
+        val pulseRates = remember(run, frame, reducedMotion, parsing) {
+            if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
+                val task = run.taskRuns[TaskDefinitionId(body.id)]
+                (pulseRateHz(task, task?.let { parsing[it.taskDefinitionId] }) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it }
+            }.toMap()
+        }
+        val beatPhases = remember { mutableMapOf<String, Float>() }
+        val currentBeatRates by rememberUpdatedState(beatRates)
         var camera by remember { mutableStateOf(SpatialCameraState()) }
         var memoryId by remember { mutableStateOf<String?>(null) }
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
@@ -106,6 +179,13 @@ internal fun SpatialHiveField(
         )
         val reduced = AzphaltMotion.reduceMotion
         var motionPhase by remember { mutableStateOf(0f) }
+        val widest by rememberUpdatedState(onWidest)
+        LaunchedEffect(driver) {
+            driver?.commands?.collect { command ->
+                if (command == SpatialCameraCommand.Centre) { memoryId = null; colonyFocusId = null }
+                camera = camera.applying(command) { widest() }
+            }
+        }
         LaunchedEffect(selected) {
             colonyFocusId = selected
             val point = frame.bodies.firstOrNull { it.id == selected }?.position
@@ -125,6 +205,8 @@ internal fun SpatialHiveField(
                     val next = camera.advance(elapsed, reduced)
                     if (next != camera) camera = next
                     motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
+                    for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase
+                    clock = currentEpochMillis()
                     focusPosition = advanceSpatialFocus(focusPosition, focusGoal, elapsed, reduced)
                 }
             }
@@ -138,7 +220,16 @@ internal fun SpatialHiveField(
                     Text(stringResource(Res.string.spatial_memory_view))
                 }
             }
-            SpatialHiveSurface(frame, camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition), onInput = { input ->
+            val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
+            var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+            val fit = remember(frame, surfaceSize) {
+                if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height) else 0f
+            }
+            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
+            Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
+                .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
+            SpatialHiveSurface(frame, renderCamera, lights = lights, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> {
                         memoryId = null
@@ -156,7 +247,60 @@ internal fun SpatialHiveField(
                     "zoom" -> camera = camera.zoom(input.x)
                     "error" -> onFailure()
                 }
-            }, modifier = Modifier.weight(1f).fillMaxWidth())
+            }, modifier = Modifier.fillMaxSize())
+            // The tour rings the creature the hive just acted on. Its bounds are where the creature is on this surface, in the window.
+            val spotlight = com.hereliesaz.geministrator.tour.CreatureSpots.focus
+            val spotRect = spotlight?.let { id ->
+                frame.bodies.firstOrNull { it.id == id }?.let { renderCamera.spotRect(it.position, it.radius, surfaceSize.width.toFloat(), surfaceSize.height.toFloat()) }
+            }
+            if (spotlight != null) {
+                androidx.compose.runtime.DisposableEffect(spotlight) { onDispose { com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight) } }
+                androidx.compose.runtime.SideEffect {
+                    if (spotRect != null) com.hereliesaz.geministrator.tour.CreatureSpots.register(spotlight, spotRect.translate(surfaceOrigin))
+                    else com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight)
+                }
+            }
+            // What the selected creature waits on the keeper for, beside the creature itself: the same decisions as its panel.
+            val creatureActions = LocalSpatialCreatureActions.current
+            val selectedBody = frame.bodies.firstOrNull { it.id == colonyFocusId }
+            val waitingOn = creatureActionsFor(selectedBody?.let { run.taskRuns[TaskDefinitionId(it.id)] })
+            val anchor = if (creatureActions != null && selectedBody != null && waitingOn.isNotEmpty() && surfaceSize.height > 0) {
+                renderCamera.screenOf(selectedBody.position, surfaceSize.width.toFloat() / surfaceSize.height)
+            } else null
+            if (anchor != null && selectedBody != null) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val x = (anchor.first * surfaceSize.width).toInt()
+                val y = (anchor.second * surfaceSize.height).toInt()
+                val gap = with(density) { 28.dp.roundToPx() }
+                Column(
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(
+                        (x + gap).coerceIn(0, (surfaceSize.width - with(density) { 150.dp.roundToPx() }).coerceAtLeast(0)),
+                        (y - gap).coerceIn(0, (surfaceSize.height - with(density) { 96.dp.roundToPx() }).coerceAtLeast(0)),
+                    ) },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    waitingOn.forEach { action ->
+                        AzphaltPill(
+                            stringResource(when (action) {
+                                CreatureAction.Approve -> Res.string.spatial_action_approve
+                                CreatureAction.RejectPlan -> Res.string.spatial_action_reject_plan
+                                CreatureAction.Retry -> Res.string.spatial_action_retry
+                                CreatureAction.Stop -> Res.string.spatial_action_stop
+                            }),
+                            "spatial-action-${action.name}-${selectedBody.id}",
+                            onClick = {
+                                when (action) {
+                                    CreatureAction.Approve -> creatureActions!!.approve(selectedBody.id)
+                                    CreatureAction.RejectPlan -> creatureActions!!.rejectPlan(selectedBody.id)
+                                    CreatureAction.Retry -> creatureActions!!.resolveEscalation(selectedBody.id, true)
+                                    CreatureAction.Stop -> creatureActions!!.resolveEscalation(selectedBody.id, false)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
                 Column(Modifier.weight(.65f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
                     NotePanel(note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id },

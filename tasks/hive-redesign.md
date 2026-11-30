@@ -58,6 +58,13 @@ Antagonist stages: Dormant, Searching, Targeting, Approaching, Burrowing, Traver
 
 Animation: searching head sweeps and probing; targeting alignment and maw opening; attachment and progressive penetration; continuous segmented contractions along the tissue; local bulging, compression, splits and interrupted pulses; host breach and progressive disappearance inside; recognizable host anatomy with abnormal eyes, posture, appendage timing and internal glow; parasite-driven puppet movement after confirmed takeover. Persist damage, scars and repair. No teleporting, scripted target order, or forced camera cuts. Keep dark wet translucent parasite materials and localized changes rather than recoloring the colony. The contextual host inspector distinguishes role, acting agent, occupation, tissue integrity and work.
 
+### Keeper rulings (2026-11-30)
+
+- **Editing does not need a 3D environment** (corrected 2026-11-30; an earlier answer of "Edit is a state of the world" was wrong). Editing stays in the existing editor, the old 2D renderer, as the editing surface and not as a fallback. Nothing about editing is rebuilt in 3D, and that renderer is not removed.
+- **No 3D (headless desktop, no WebGL2, no OpenGL ES 3):** a plain message and the same controls. No planar hive. Built for the live hive (`spatial_unavailable`); editing, rehearsal and hives at rest use the existing editor, which is not a fallback.
+- **Rehearsal:** in the flowchart only. It does not play in the 3D world, so the flowchart's rehearsal view stays; only the rest of the flowchart/Setup role is replaced by the world's own structure.
+- **Old extras (Echo, held outputs, creatures at the surface, conditional links and knots, capillary names):** each gets a spatial form. None is dropped.
+
 ### Acceptance gates (outstanding)
 
 - [ ] Live Compose frontend and one persistent 3D world, Queen/nucleus, equatorial and north-pole camera modes.

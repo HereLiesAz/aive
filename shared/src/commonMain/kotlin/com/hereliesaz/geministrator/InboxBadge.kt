@@ -128,7 +128,7 @@ internal fun inboxItemKeys(state: ApplicationRuntimeState): List<String> =
 internal fun queenSuggestionKeys(presentation: LiveWorkflowPresentation): List<String> {
     val run = presentation.run
     if (run.globalPause != null || run.spendPause != null) return emptyList()
-    return presentation.queen.filter { it.suggestion != null }.map { "queen|" + it.id }
+    return presentation.queen.filter { it.suggestion != null || it.takeover != null }.map { "queen|" + it.id }
 }
 
 private fun inboxKey(vararg parts: String): String =

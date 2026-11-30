@@ -9,6 +9,8 @@ internal data class SpatialRenderBody(
     val state: String, val growth: Float, val radius: Float,
     val blurScale: Float = 1f,
     val genome: SpatialAgentGenome? = null,
+    /** Marks drawn on the body (see [spatialMarks]); empty for most. */
+    val marks: List<String> = emptyList(),
 )
 
 @Serializable
@@ -18,7 +20,11 @@ internal data class SpatialRenderCord(val points: List<SpatialPoint>, val width:
 @Serializable
 internal data class SpatialRenderFrame(
     val bodies: List<SpatialRenderBody>, val spores: List<SpatialRenderBody>, val cords: List<SpatialRenderCord>,
-)
+    /** The memory clerks (tardigrades). Kept apart so that their small, constant movement does not rebuild the world's mesh (the surface still uploads it again). */
+    val clerks: List<SpatialRenderBody> = emptyList(),
+) {
+    fun withoutClerks(): SpatialRenderFrame = if (clerks.isEmpty()) this else copy(clerks = emptyList())
+}
 
 @Serializable
 internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: SpatialPoint, val memory: Boolean,
@@ -28,20 +34,23 @@ internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: Spatial
 @Serializable
 internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
 
-internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal): SpatialRenderFrame {
+internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights: MemoryFlights = MemoryFlights()): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
         val radius = when (body.form) {
             SpatialForm.Nucleus -> 1.15f
             SpatialForm.Site -> .19f
+            SpatialForm.Antagonist -> .5f
             SpatialForm.Egg -> .26f + .15f * body.growth.coerceIn(0f, 1f)
             SpatialForm.WitheredEgg -> .29f
             else -> .43f + (body.morphologySeed and 255) / 255f * .2f
         }
-        SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome)
+        SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
+            marks = body.marks)
     }
     val spores = memory.spores.map { spore ->
-        SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
+        // A spore a clerk is carrying is where the flight puts it; every other is at its place in the network.
+        SpatialRenderBody(spore.id, flights.spores[spore.id] ?: spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
     val positions = bodies.associate { it.id to it.position }
@@ -49,10 +58,22 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal): Spatia
         connections.mapNotNull { link ->
             val a = positions[link.from] ?: return@mapNotNull null
             val b = positions[link.to] ?: return@mapNotNull null
+            val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
             SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .027f,
-                if (link.activeTransfer) "Transfer" else "Dependency")
+                when {
+                    // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
+                    tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
+                    tissue != null -> "Attacked"
+                    // A tether that waits for failure or for any outcome, not success: dashed, in the colour of what it waits for.
+                    link.knot == TerrariumKnot.OnFailure.name -> "ConditionalFailure"
+                    link.knot == TerrariumKnot.OnAnyOutcome.name -> "ConditionalAny"
+                    link.activeTransfer -> "Transfer"
+                    else -> "Dependency"
+                })
         } + memory.associations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
-    return SpatialRenderFrame(bodies, spores, cords)
+    // The memory clerks at work: tardigrades collecting what finished creatures released, carrying it to the network, tending it.
+    val clerks = flights.clerks.map { SpatialRenderBody(it.id, it.position, it.seed, TARDIGRADE_FORM, "Working", 0f, .2f) }
+    return SpatialRenderFrame(bodies, spores, cords, clerks)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */
@@ -65,8 +86,10 @@ internal fun SpatialRenderFrame.accepts(input: SpatialRenderInput): Boolean = wh
 }
 
 /** A selected moving element can retain optical focus while the Keeper manually aims the camera. */
-internal fun SpatialCameraState.renderCamera(motionPhase: Float = 0f, focus: SpatialPoint? = null): SpatialRenderCamera {
+internal fun SpatialCameraState.renderCamera(motionPhase: Float = 0f, focus: SpatialPoint? = null, fitDistance: Float = 0f): SpatialRenderCamera {
     val gaze = if (manual) pose.gaze else spatialMotionPoint(pose.gaze, motionPhase)
-    return SpatialRenderCamera(pose.eye(), gaze, mode == SpatialCameraMode.Memory, motionPhase,
+    // Until the keeper takes the camera, a narrow surface (a phone held upright) stands back far enough to hold the whole world.
+    val eye = if (manual || fitDistance <= pose.distance) pose.eye() else pose.copy(distance = fitDistance).eye()
+    return SpatialRenderCamera(eye, gaze, mode == SpatialCameraMode.Memory, motionPhase,
         focus?.let { spatialMotionPoint(it, motionPhase) } ?: gaze)
 }

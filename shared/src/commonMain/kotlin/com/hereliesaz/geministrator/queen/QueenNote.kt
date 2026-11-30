@@ -136,6 +136,9 @@ enum class QueenVoice(val relay: QueenRelay?) {
     TutorialSlower(QueenRelay.Watch),
     TutorialHiveYours(null),
     TutorialHiveYoursShaky(null),
+
+    // --- The Antagonist's plea the queen sent up to the keeper (ApplicationRuntimeAntagonist.kt). Kept apart, after every other voice. ---
+    AntagonistAsks(QueenRelay.Dispute),
 }
 
 /** Where a note leads: an existing place, never a new one. */
@@ -194,7 +197,12 @@ data class QueenNote(
     val suggestion: QueenSuggestionRef? = null,
     /** A suggestion resting on content from outside the keeper's own: labelled, and it asks before it applies. */
     val outside: Boolean = false,
+    /** Set for the Antagonist's plea the queen sent up: the run whose gate the keeper approves or declines here. */
+    val takeover: QueenTakeoverRef? = null,
 ) {
     val relay: QueenRelay? get() = voice.relay
-    val countsToBadge: Boolean get() = suggestion != null
+    val countsToBadge: Boolean get() = suggestion != null || takeover != null
 }
+
+/** The run whose Antagonist takeover gate a note asks the keeper to decide. */
+data class QueenTakeoverRef(val runId: String)

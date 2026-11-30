@@ -318,6 +318,12 @@ data class WorkflowRun(
      */
     val definitionSnapshot: WorkflowDefinition? = null,
     val globalPause: WorkflowGlobalPause? = null,
+    /** The Antagonist's takeover of one role in this run, if the queen or the keeper was persuaded; never carried to another run. */
+    val takeover: RoleTakeover? = null,
+    /** The Antagonist's case against one role while it is being made; null when it is making none, and once a takeover is granted or the case fails. */
+    val antagonistAttack: AntagonistAttack? = null,
+    /** The Antagonist's own reviews of this run, oldest first, bounded (see [com.hereliesaz.geministrator.queen.MAX_ANTAGONIST_REVIEWS]). */
+    val antagonistReviews: List<AntagonistReviewRecord> = emptyList(),
     /**
      * Workflow runs this run continues: one parent for a continuation, several for a merge that
      * combines lineages. Empty for a root run. Memory derives its lineage banks from these.

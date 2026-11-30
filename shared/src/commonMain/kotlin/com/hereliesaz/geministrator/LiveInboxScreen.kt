@@ -153,6 +153,7 @@ internal fun LiveInboxScreen(
     onNannyTestSolution: (String, Int) -> Unit = { _, _ -> },
     /** The keeper accepts (true) or dismisses (false) one of the queen's suggestions, by its ledger id. */
     onQueenSuggestion: (String, Boolean) -> Unit = { _, _ -> },
+    onQueenTakeover: (String, Boolean) -> Unit = { _, _ -> },
     onOpenStory: (() -> Unit)? = null,
     onOpenRun: (String) -> Unit = {},
     /** Opens Connections: where a Source the queen found missing is connected. */
@@ -175,6 +176,7 @@ internal fun LiveInboxScreen(
                 nannyReview = onNannyReview,
                 nannyTestSolution = onNannyTestSolution,
                 decideSuggestion = onQueenSuggestion,
+                decideTakeover = onQueenTakeover,
                 openStory = onOpenStory,
                 openRun = onOpenRun,
                 openConnections = onOpenConnections,
@@ -223,6 +225,8 @@ internal class MessageActions(
     val nannyTestSolution: (String, Int) -> Unit = { _, _ -> },
     /** The keeper accepts (true) or dismisses (false) one of the queen's suggestions, by its ledger id. */
     val decideSuggestion: (String, Boolean) -> Unit = { _, _ -> },
+    /** The keeper approves (true) or declines (false) the Antagonist's takeover the queen sent up, by its run id. */
+    val decideTakeover: (String, Boolean) -> Unit = { _, _ -> },
     /** Opens the Story (the run's timeline). */
     val openStory: (() -> Unit)? = null,
     /** Opens another run, such as a practice run. */

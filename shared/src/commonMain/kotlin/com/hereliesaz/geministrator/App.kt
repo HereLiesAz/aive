@@ -1297,6 +1297,21 @@ fun App(
                                 }
                             }
                         },
+                        onQueenTakeover = { runId, approved ->
+                            scope.launch {
+                                try {
+                                    val activeRuntime = runtime ?: error("Runtime is unavailable")
+                                    // A plea that no longer waits (already decided) changes nothing; the next cycle acts on a decision.
+                                    if (!activeRuntime.decideAntagonistTakeover(runId, approved)) {
+                                        actionFailure = ActionFailure(getString(Res.string.queen_suggest_nothing_changed), "")
+                                    }
+                                } catch (failure: CancellationException) {
+                                    throw failure
+                                } catch (failure: Exception) {
+                                    actionFailure = actionFailureOf(getString(Res.string.app_escalation_decision_failed), failure)
+                                }
+                            }
+                        },
                         onMessageAgent = { taskId, message ->
                             try {
                                 when (val result = runtime?.messageTask(TaskDefinitionId(taskId), message)) {

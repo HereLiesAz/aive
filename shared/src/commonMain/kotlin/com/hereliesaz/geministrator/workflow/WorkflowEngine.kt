@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.queen.actingRole
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.BlockingReason
@@ -96,6 +97,10 @@ class WorkflowEngine(
 
     fun roleDefinition(roleId: RoleDefinitionId?): RoleDefinition? = roleId?.let(rolesById::get)
 
+    /** The role a started task is assigned to: the task's, unless the Antagonist is the one acting (a takeover), which stays its own. */
+    private fun pendingAssignedRoleId(task: TaskDefinition, acting: RoleDefinition): RoleDefinitionId =
+        if (acting.id == BuiltInRoles.Antagonist.id) acting.id else task.roleId ?: acting.id
+
     fun roleDefinition(run: WorkflowRun, roleId: RoleDefinitionId?): RoleDefinition? {
         val id = roleId ?: return null
         return run.roleSnapshot.firstOrNull { it.id == id } ?: rolesById[id]
@@ -106,6 +111,13 @@ class WorkflowEngine(
      * so raising (or clearing) a budget in the role editor applies to a run already under way.
      */
     fun roleTokenBudget(run: WorkflowRun, roleId: RoleDefinitionId): Long? {
+        // The Antagonist acting for a role it took over spends what that role had left, no more.
+        if (roleId == BuiltInRoles.Antagonist.id) run.takeover?.let { takeover ->
+            // What the taken role's own running work has spent since the grant comes out of the same total.
+            takeover.antagonistTokenCeiling?.let { ceiling ->
+                return (ceiling - (run.roleTokensSpent(takeover.hostRoleId) - takeover.hostTokensSpentAtGrant).coerceAtLeast(0L)).coerceAtLeast(0L)
+            }
+        }
         val current = rolesById[roleId]
         if (current != null) return current.effectiveTokenBudget()
         return run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()
@@ -308,7 +320,11 @@ class WorkflowEngine(
 
             when (executor) {
                 is TaskExecutor.RoleAgent -> {
-                    val role = roleDefinition(nextRun, executor.roleId)
+                    val role = roleDefinition(nextRun, executor.roleId)?.let { host ->
+                        // The Antagonist acts for a role it took over, on work that has not begun; the role stays the host's.
+                        val antagonist = roleDefinition(nextRun, BuiltInRoles.Antagonist.id)
+                        if (antagonist == null) host else actingRole(nextRun, taskRun, host, antagonist)
+                    }
                     if (role == null || !role.enabled) {
                         // A missing or disabled role (a creature reassigned to one, a role switched off
                         // mid-run) fails this task through its escalation policy, without a retry that
@@ -332,7 +348,7 @@ class WorkflowEngine(
 
                     // Token budget circuit breaker: a role that has spent its budget in this run
                     // starts no more work until the keeper raises the budget.
-                    val budgetRoleId = taskRun.assignedRoleId ?: task.roleId ?: role.id
+                    val budgetRoleId = if (role.id == BuiltInRoles.Antagonist.id) role.id else taskRun.assignedRoleId ?: task.roleId ?: role.id
                     if (roleBudgetSpent(nextRun, budgetRoleId)) {
                         TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
                         nextRun = nextRun.copy(
@@ -507,7 +523,7 @@ class WorkflowEngine(
                         taskRuns = nextRun.taskRuns + (
                             pending.task.id to charged.copy(
                                 status = TaskRunStatus.AwaitingApproval,
-                                assignedRoleId = pending.task.roleId ?: pending.role.id,
+                                assignedRoleId = pendingAssignedRoleId(pending.task, pending.role),
                                 executor = pending.executor,
                                 assignedProviderId = pending.providerId,
                                 providerRunId = null,
@@ -595,7 +611,7 @@ class WorkflowEngine(
                     taskRuns = nextRun.taskRuns + (
                         pending.task.id to pending.taskRun.copy(
                             status = startedStatus,
-                            assignedRoleId = pending.task.roleId ?: pending.role.id,
+                            assignedRoleId = pendingAssignedRoleId(pending.task, pending.role),
                             executor = pending.executor,
                             assignedProviderId = handle.providerId,
                             providerRunId = handle.providerRunId,

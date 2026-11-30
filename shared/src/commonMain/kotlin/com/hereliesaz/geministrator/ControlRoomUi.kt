@@ -218,6 +218,7 @@ fun ControlRoom(
     onNannyTestSolution: (String, Int) -> Unit = { _, _ -> },
     /** The keeper accepts (true) or dismisses (false) one of the queen's suggestions, by its ledger id. */
     onQueenSuggestion: (String, Boolean) -> Unit = { _, _ -> },
+    onQueenTakeover: (String, Boolean) -> Unit = { _, _ -> },
     onLiftSpendStop: () -> Unit = {},
     /** Stops the active run: every unfinished creature and provider session. */
     onStopRun: (WorkflowRunId) -> Unit = {},
@@ -300,12 +301,16 @@ fun ControlRoom(
     val loadJournal by rememberUpdatedState(onLoadRunTimeline)
     // Refresh on a bounded cadence rather than on every render or progress tick.
     // Run/session matching prevents stale evidence leaking between hives.
-    val modelReports by produceState<List<ProviderUsageRecorded>>(emptyList(), journalRun?.id, journalRun?.status) {
+    val journalEvents by produceState<List<WorkflowEvent>>(emptyList(), journalRun?.id, journalRun?.status) {
         value = emptyList()
         val observed = journalRun ?: return@produceState
         do {
             value = try {
-                loadJournal().filterIsInstance<ProviderUsageRecorded>().filter { it.workflowRunId == observed.id }
+                // The usage the run recorded and the tasks it finished: all the spatial hive and the traits read from the journal.
+                loadJournal().filter {
+                    (it as? ProviderUsageRecorded)?.workflowRunId == observed.id ||
+                        (it as? com.hereliesaz.geministrator.events.TaskCompleted)?.workflowRunId == observed.id
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -319,6 +324,7 @@ fun ControlRoom(
             delay(2_000)
         } while (true)
     }
+    val modelReports = remember(journalEvents) { journalEvents.filterIsInstance<ProviderUsageRecorded>() }
     // Historical balances are loaded once per shown run, never on every progress tick or GPU frame.
     val loadHistory by rememberUpdatedState(onLoadEchoHistory)
     val echoBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id) {
@@ -804,6 +810,10 @@ fun ControlRoom(
         LocalReleaseCreature provides releaseCreature,
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
+        LocalSpatialRunEvents provides journalEvents,
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation) {
+            SpatialCreatureActions(approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation)
+        },
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
@@ -908,6 +918,7 @@ fun ControlRoom(
                 onNannyReview = onNannyReview,
                 onNannyTestSolution = onNannyTestSolution,
                 onQueenSuggestion = onQueenSuggestion,
+                onQueenTakeover = onQueenTakeover,
                 onLiftSpendStop = onLiftSpendStop,
                 onStopRun = onStopRun,
                 onPauseRun = onPauseRun,
@@ -1238,6 +1249,7 @@ private fun MainDestination(
     onNannyReview: (HallMonitorReviewStep, Boolean) -> Unit,
     onNannyTestSolution: (String, Int) -> Unit,
     onQueenSuggestion: (String, Boolean) -> Unit,
+    onQueenTakeover: (String, Boolean) -> Unit,
     onLiftSpendStop: () -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
     /** Pause (true) or resume (false) the live hive; see [ApplicationRuntime.setKeeperPause]. */
@@ -1637,6 +1649,7 @@ private fun MainDestination(
                     onNannyReview = onNannyReview,
                     onNannyTestSolution = onNannyTestSolution,
                     onQueenSuggestion = onQueenSuggestion,
+                    onQueenTakeover = onQueenTakeover,
                     onOpenStory = {
                         showTimelineState.value = true
                         onDestinationSelected(ControlRoomDestination.Overview)

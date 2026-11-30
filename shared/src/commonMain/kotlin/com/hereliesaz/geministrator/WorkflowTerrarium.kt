@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.spatial_unavailable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.onLongClick
@@ -401,6 +402,10 @@ internal fun GeministratorWorkflowTerrarium(
         Unit
     }
 
+    var spatialFailed by remember(liveRun.id) { mutableStateOf(false) }
+    // The one hive: the spatial world is showing, so the bar's camera buttons drive its camera.
+    val spatialActive = spatialHiveSupported && !spatialFailed && !building && rehearsal == null && !readOnly && isRealRun(liveRun.id.value)
+    val spatialCamera = remember { SpatialCameraDriver() }
     val runSegment = runSegmentLabel(rehearsal != null, liveRun.status.takeIf { isRealRun(liveRun.id.value) })
     androidx.compose.runtime.CompositionLocalProvider(LocalRunSegment provides runSegment) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -422,6 +427,7 @@ internal fun GeministratorWorkflowTerrarium(
                     onRedo = redo,
                     swarm = swarmView.value,
                     onSwarmChange = if (building) null else { all -> swarmView.value = all },
+                    spatialCamera = spatialCamera.takeIf { spatialActive },
                 )
             } else if (heading == null) {
                 TerrariumModeToggle(
@@ -456,18 +462,25 @@ internal fun GeministratorWorkflowTerrarium(
                 onRedo = redo,
                 swarm = swarmView.value,
                 onSwarmChange = if (building) null else { all -> swarmView.value = all },
+                spatialCamera = spatialCamera.takeIf { spatialActive },
             )
         }
-        var spatialFailed by remember(liveRun.id) { mutableStateOf(false) }
         val field: @Composable () -> Unit = {
-          if (spatialHiveSupported && !spatialFailed && !building && rehearsal == null && !readOnly && isRealRun(liveRun.id.value)) {
+          if (spatialActive) {
             SpatialHiveField(projection, animatedRelationships,
                 tissue.copy(births = if (swarmView.value) emptyMap() else births,
                     roaming = if (swarmView.value) RoamPlan() else roaming),
                 liveRun, selectedTaskId,
                 onAgent = { id -> if (stagedDefinition.tasks.any { it.id.value == id }) onTaskSelected(id) },
                 onEmpty = { selectedTaskId?.let(releaseCreature) },
-                onFailure = { spatialFailed = true }, modifier = Modifier.fillMaxSize())
+                onFailure = { spatialFailed = true }, modifier = Modifier.fillMaxSize(),
+                driver = spatialCamera, onWidest = { onSurface?.invoke() })
+          } else if (!building && rehearsal == null && !readOnly && isRealRun(liveRun.id.value)) {
+            // A live hive the 3D world cannot show here (no GL, no WebGL2, no ES3, or it failed): the keeper's ruling is a plain
+            // message, never a planar alternative. The controls, Inbox and panels around it still work.
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.spatial_unavailable), style = AzphaltType.body, color = azphaltMutedOnSurface())
+            }
           } else {
           // Programmatic steps, local or remote, wear the neuron: the swarm reads as a flowchart.
           androidx.compose.runtime.CompositionLocalProvider(

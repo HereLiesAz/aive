@@ -135,6 +135,7 @@ object DelegationPolicy {
         ApprovalGateKind.FailureEscalation,
         ApprovalGateKind.HallMonitorOrchestratorReview,
         ApprovalGateKind.HallMonitorHumanReview,
+        ApprovalGateKind.AntagonistTakeover,
         -> null
     }
 }

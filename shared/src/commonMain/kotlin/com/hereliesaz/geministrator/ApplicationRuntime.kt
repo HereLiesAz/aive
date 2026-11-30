@@ -386,6 +386,12 @@ class ApplicationRuntime private constructor(
     /** What she says about disputes she could not settle herself, per run (memory only; derived into Messages at each publish). */
     private val queenDisputes = LinkedHashMap<String, List<com.hereliesaz.geministrator.queen.QueenNote>>()
 
+    /** What the Antagonist's own reviews have left for the cycle to apply to a run ([antagonistWatchLocked]). */
+    internal val antagonistWatch = AntagonistWatch()
+
+    /** The role (by name) of each run's takeover plea waiting on the keeper in Messages; set under the lock by [antagonistWatchLocked]. */
+    internal val takeoverPleas = LinkedHashMap<String, String>()
+
     internal fun rememberDisputeNotes(runId: String, notes: List<com.hereliesaz.geministrator.queen.QueenNote>) {
         if (notes.isEmpty()) return
         val known = queenDisputes[runId].orEmpty()
@@ -2143,7 +2149,15 @@ class ApplicationRuntime private constructor(
     private fun queenNotesFor(definition: WorkflowDefinition, run: WorkflowRun): List<com.hereliesaz.geministrator.queen.QueenNote> =
         try {
             val review = queenReview?.takeIf { it.runId == run.id.value }?.state
-            com.hereliesaz.geministrator.queen.queenUpdate(
+            val plea = takeoverPleas[run.id.value]?.let { host ->
+                com.hereliesaz.geministrator.queen.QueenNote(
+                    id = com.hereliesaz.geministrator.queen.queenNoteId(run.id.value, "antagonist", "takeover"),
+                    voice = com.hereliesaz.geministrator.queen.QueenVoice.AntagonistAsks,
+                    args = listOf(com.hereliesaz.geministrator.queen.queenSlot(host)),
+                    takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value),
+                )
+            }
+            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.queenUpdate(
                 definition, run, roles, queenLevel(), review, researchRecords[run.id.value],
                 missing = queenMissing[run.id.value].orEmpty(),
                 disputes = queenDisputes[run.id.value].orEmpty(),
@@ -2176,7 +2190,25 @@ class ApplicationRuntime private constructor(
                     val snapshot = current ?: return@withLock
                     val snapshotGeneration = currentGeneration
                     // A finished run is cycled only while a session of it could not be stopped yet.
-                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) return@withLock
+                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) {
+                        // Only the Antagonist's last review, and the end of its case, still need an ended run: apply them, then rest.
+                        val ended = snapshot.state.run
+                        if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttack != null ||
+                            takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
+                            try {
+                                val settled = antagonistWatchLocked(snapshot.state, nowEpochMillis())
+                                if (settled !== snapshot.state && currentGeneration == snapshotGeneration && current === snapshot) {
+                                    replaceCurrent(snapshot.copy(state = settled))
+                                    publishCurrent()
+                                }
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (_: Exception) {
+                                // It is tried again next cycle; the ended run is as it was persisted.
+                            }
+                        }
+                        return@withLock
+                    }
 
                     try {
                         val nextState = coordinator.cycle(
@@ -2187,7 +2219,7 @@ class ApplicationRuntime private constructor(
                             artifactIdFactory = ::artifactId,
                         )
                         if (currentGeneration != snapshotGeneration || current !== snapshot) return@withLock
-                        val governed = governHallMonitorLocked(snapshot.project, nextState)
+                        val governed = antagonistWatchLocked(governHallMonitorLocked(snapshot.project, nextState), nowEpochMillis())
                         queenTickLocked(governed.run)
                         queenSuggestLocked(snapshot.definition, governed.run)
                         queenDisputeLocked(snapshot.definition, governed.run)

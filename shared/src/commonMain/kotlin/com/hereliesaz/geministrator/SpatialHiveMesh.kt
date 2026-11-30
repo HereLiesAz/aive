@@ -46,10 +46,16 @@ internal fun SpatialRenderFrame.pick(camera: SpatialRenderCamera, x: Float, y: F
 }
 
 /** Builds actual depth-tested world geometry, independent of camera, viewport and runtime. */
-internal fun SpatialRenderFrame.triangles(): FloatArray = SpatialMeshBuilder().apply {
+internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + clerkTriangles()
+
+/** Everything but the memory clerks: the world, which only changes when the scene does. */
+internal fun SpatialRenderFrame.staticTriangles(): FloatArray = SpatialMeshBuilder().apply {
     cords.forEach { cord -> cord(cord) }
     (bodies + spores).forEach(::organism)
 }.finish()
+
+/** The memory clerks alone: a few hundred triangles each, rebuilt as they move while the world's are kept. */
+internal fun SpatialRenderFrame.clerkTriangles(): FloatArray = SpatialMeshBuilder().apply { clerks.forEach(::organism) }.finish()
 
 private fun rgb(r: Float, g: Float, b: Float) = SpatialPoint(r,g,b)
 
@@ -93,6 +99,12 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
     "Memory" -> rgb(.28f,.58f,.34f)
     "Dependency" -> rgb(.18f,.36f,.5f)
     "Transfer" -> rgb(1f,.55f,.18f)
+    // Tissue under attack by the Antagonist: inflamed; and burrowed into: swollen and dark.
+    // A tether that waits for failure, or for any outcome, rather than success.
+    "ConditionalFailure" -> rgb(.82f,.25f,.25f)
+    "ConditionalAny" -> rgb(.95f,.8f,.25f)
+    "Attacked" -> rgb(.62f,.1f,.1f)
+    "Burrowed" -> rgb(.3f,.03f,.09f)
     else -> rgb(.15f,.5f,.46f)
 }
 
@@ -216,10 +228,26 @@ private class SpatialMeshBuilder {
         surfaceMaterial = when(c.kind) {
             "Transfer" -> SpatialMaterials.Transfer
             "Dependency", "Memory" -> SpatialMaterials.Solid
+            "Attacked", "Burrowed" -> SpatialMaterials.Membrane
             else -> SpatialMaterials.Tissue
         }
         if (c.kind in listOf("Memory","Transfer","Dependency")) {
             tube(c.points,c.width,cordTint(c.kind))
+            return
+        }
+        if (c.kind == "ConditionalFailure" || c.kind == "ConditionalAny") {
+            // Dashed: every other stretch of the strand, in the colour of what it waits for.
+            for (i in 0 until c.points.size - 1 step 2) tube(listOf(c.points[i], c.points[i + 1]), c.width * 1.15f, cordTint(c.kind), 6)
+            return
+        }
+        if (c.kind == "Attacked") {
+            // Inflamed: thicker, uneven where it has been bitten.
+            tube(c.points,c.width*2.4f,cordTint(c.kind),10) { u -> 1f+.35f*sin(pi*u*5f)*sin(pi*u) }
+            return
+        }
+        if (c.kind == "Burrowed") {
+            // Swollen where the Antagonist lies inside it.
+            tube(c.points,c.width*2.6f,cordTint(c.kind),12) { u -> 1f+1.1f*sin(pi*u)*sin(pi*u) }
             return
         }
         val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
@@ -307,9 +335,116 @@ private class SpatialMeshBuilder {
         tube(lid,r*.085f,membrane,6)
     }
 
+    /**
+     * A memory clerk: a water bear. A plump, translucent, segmented body on four pairs of stubby claw-tipped legs, a blunt head with a
+     * round mouth, a small way off the ground it hauls spores over. Pale, so it reads against the network's dark and warm greens.
+     */
+    private fun tardigrade(b: SpatialRenderBody) {
+        val r = b.radius
+        val c = b.position
+        val pale = rgb(.78f,.84f,.7f)
+        val shade = rgb(.5f,.6f,.5f)
+        // Four overlapping segments, each a little smaller toward the tail, the head leading along +x.
+        val spans = listOf(1.15f, .95f, .8f, .62f)
+        var x = r * 1.3f
+        spans.forEachIndexed { i, k ->
+            sphere(c + SpatialPoint(x, 0f, 0f), r * k, if (i % 2 == 0) pale else shade, b.seed + i, "Tardigrade", 10)
+            // A pair of stubby legs under each segment, with a small dark claw.
+            for (side in listOf(-1f, 1f)) {
+                val hip = c + SpatialPoint(x, -r * k * .55f, side * r * k * .62f)
+                val foot = c + SpatialPoint(x - r * .06f * (i - 1.5f), -r * 1.15f, side * r * k * .9f)
+                tube(listOf(hip, (hip + foot) * .5f, foot), r * .17f, shade, 6)
+                sphere(foot, r * .11f, rgb(.12f,.1f,.08f), b.seed + 11 * i, "Tardigrade", 6)
+            }
+            x -= r * k * 1.25f
+        }
+        // The head: a blunt snout with a round, dark mouth.
+        sphere(c + SpatialPoint(r * 2.5f, r * .05f, 0f), r * .62f, pale, b.seed + 77, "Tardigrade", 10)
+        sphere(c + SpatialPoint(r * 3.05f, r * .02f, 0f), r * .2f, rgb(.1f,.05f,.06f), b.seed + 78, "Tardigrade", 8)
+    }
+
+    /**
+     * What the old hive drew on a creature, as rings in the world: a held output is ringed in white; a fevered Echo wears a dashed warm
+     * ring (it has stopped listening). A sick Echo and a creature waiting on the keeper are light, not geometry ([spatialLights]).
+     */
+    private fun marks(b: SpatialRenderBody) {
+        val saved = surfaceMaterial
+        surfaceMaterial = SpatialMaterials.Solid
+        fun circle(radius: Float, tilt: Float, from: Float = 0f, to: Float = 2f * pi) = (0..24).map { i ->
+            val a = from + (to - from) * i / 24f
+            b.position + SpatialPoint(cos(a) * radius, sin(a) * radius * sin(tilt), sin(a) * radius * cos(tilt))
+        }
+        if (SPATIAL_MARK_HELD in b.marks) tube(circle(b.radius * 1.35f, .5f), b.radius * .06f, rgb(.95f,.95f,.95f), 6)
+        if (SPATIAL_MARK_FEVERED in b.marks) {
+            // Eight dashes round the creature, each a short arc.
+            for (d in 0 until 8) {
+                val start = d * 2f * pi / 8f
+                tube(circle(b.radius * 1.5f, 1.1f, start, start + pi / 8f).take(8), b.radius * .065f, rgb(.85f,.46f,.16f), 6)
+            }
+        }
+        surfaceMaterial = saved
+    }
+
+    /**
+     * The Antagonist's body (tasks/hive-redesign.md): a dark, wet, translucent segmented tapeworm lying in a loose coil,
+     * its head a radial, multi-ringed, toothed maw. This is its form only: where it lies (at rest, at the tissue it attacks, against
+     * the creature it has taken) and the tissue's state are decided by the run's records, never here.
+     */
+    private fun antagonist(b: SpatialRenderBody) {
+        val rng = Random(b.seed)
+        val length = b.radius * 8f
+        val phase = rng.nextFloat() * 2f * pi
+        val spine = List(49) { i ->
+            val u = i / 48f
+            b.position + SpatialPoint(length * (u - .5f), b.radius * .85f * sin(u * 2f * pi * 1.3f + phase),
+                b.radius * .55f * cos(u * 2f * pi * 1.3f + phase))
+        }
+        val bodyColor = rgb(.17f, .10f, .17f)
+        val segments = 24f
+        // Head end (u = 1) is the widest; the tail tapers to a thread. Each segment is a ridge between pinches.
+        tube(spine, b.radius * .62f, bodyColor, 14, SpatialMaterials.Membrane) { u ->
+            val taper = .16f + .84f * sin((.15f + .85f * u) * pi / 2f).let { it * it }
+            val ridge = .84f + .16f * cos(u * segments * 2f * pi)
+            taper * ridge
+        }
+        val head = spine.last()
+        val forward = (spine.last() - spine[spine.lastIndex - 2]).unit()
+        val side = forward.cross(if (abs(forward.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
+        val up = forward.cross(side)
+        val mouth = b.radius * .62f
+        // Concentric rings of the maw, each recessed and tighter than the last so they read as a funnel down a throat, then
+        // two ranks of teeth curling inward from the rim, and a dark throat at the bottom.
+        for (ring in 0 until 4) {
+            val radius = mouth * (.94f - .2f * ring)
+            val centre = head - forward * (b.radius * .11f * ring)
+            val loop = List(19) { j ->
+                val angle = 2f * pi * j / 18f
+                centre + side * (radius * cos(angle)) + up * (radius * sin(angle))
+            }
+            tube(loop, b.radius * (.055f - .008f * ring), rgb(.66f - .08f * ring, .14f, .2f), 6, SpatialMaterials.Membrane)
+        }
+        sphere(head - forward * (b.radius * .36f), mouth * .26f, rgb(.02f, .0f, .03f), b.seed, "Antagonist", 10)
+        for ((rank, count) in listOf(16 to 1f, 11 to .62f).withIndex()) {
+            val teeth = count.first
+            val reach = count.second
+            for (tooth in 0 until teeth) {
+                val angle = 2f * pi * (tooth + .5f * rank) / teeth
+                val ringRadius = mouth * (.94f - .2f * rank * 1.6f)
+                val root = head - forward * (b.radius * .11f * rank * 1.6f) + side * (ringRadius * cos(angle)) + up * (ringRadius * sin(angle))
+                val inward = (head - forward * (b.radius * .2f) - root).unit()
+                val tip = root + inward * (b.radius * .17f * reach) + forward * (b.radius * .09f * reach)
+                tube(listOf(root, (root + tip) * .5f + forward * (b.radius * .05f), tip), b.radius * .052f,
+                    rgb(.88f, .82f, .70f), 5, SpatialMaterials.Solid) { 1f - it * .92f }
+            }
+        }
+    }
+
     fun organism(b: SpatialRenderBody) {
         opticalAnchor = b.position
         opticalMultiplier = spatialBlurScale(b.blurScale)
+        if (b.form == "Antagonist") { surfaceMaterial = SpatialMaterials.Membrane; antagonist(b); return }
+        if (b.form == TARDIGRADE_FORM) { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b); return }
+        if (b.marks.isNotEmpty()) marks(b)
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")
         surfaceMaterial = when {
@@ -474,6 +609,9 @@ in vec3 normal,color,world,rest,materialResponse;
 in float blurAmount;
 uniform vec3 eye;
 uniform float encodeBlur;
+uniform int lightCount;
+uniform vec4 lightPosition[${MAX_SPATIAL_LIGHTS}];
+uniform vec4 lightColor[${MAX_SPATIAL_LIGHTS}];
 out vec4 frag;
 void main(){
     vec3 n=normalize(normal),v=normalize(eye-world);
@@ -505,6 +643,11 @@ void main(){
     lit+=vec3(.68,.88,1.)*(spec*.95+specFill*.48)*(1.-rough*.6);
     lit+=vec3(.17,.43,.57)*fresnel*(1.-rough*.75);
     lit+=pigment*emission;
+    // The run's own signals (SpatialLights.kt): soft additive lights near a point, none when the count is zero.
+    for(int i=0;i<lightCount;i++){
+        float reach=length(world-lightPosition[i].xyz)/max(lightPosition[i].w,.001);
+        lit+=lightColor[i].rgb*exp(-reach*reach*2.4);
+    }
     lit=lit/(vec3(1.)+lit*.45);
     float fog=exp(-length(eye-world)*.026);
     frag=vec4(mix(vec3(.012,.045,.047),lit,fog),mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));

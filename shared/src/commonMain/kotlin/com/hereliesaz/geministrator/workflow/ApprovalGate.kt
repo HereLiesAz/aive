@@ -17,6 +17,8 @@ enum class ApprovalGateKind {
     FailureEscalation,
     HallMonitorOrchestratorReview,
     HallMonitorHumanReview,
+    /** The queen judged an Antagonist takeover plea to be the keeper's to decide; only a person decides it (never delegated). */
+    AntagonistTakeover,
 }
 
 @Serializable

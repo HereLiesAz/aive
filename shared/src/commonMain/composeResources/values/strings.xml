@@ -2161,6 +2161,15 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_queen_rejects">I read it too and I am not convinced.</string>
     <string name="queen_say_queen_could_not_read">I could not finish my own read. The decision is yours.</string>
     <string name="queen_say_nanny_you_decide">You decide. Nothing changes until you do.</string>
+    <string name="queen_say_antagonist_asks">The Antagonist asks to take over %1$s for the rest of this swarm. This is yours to decide. Nothing changes until you do.</string>
+    <string name="queen_title_takeover">The Antagonist asks</string>
+    <string name="queen_takeover_approve">Let it take over</string>
+    <string name="queen_takeover_decline">No</string>
+    <string name="spatial_action_approve">Approve</string>
+    <string name="spatial_action_reject_plan">Reject</string>
+    <string name="spatial_action_retry">Try again</string>
+    <string name="spatial_action_stop">Stop it</string>
+    <string name="spatial_unavailable">The living hive needs 3D graphics, and this device cannot show them. Everything else still works: Messages, each creature's panel, the Story and the controls above.</string>
     <string name="queen_say_practice_running">A practice swarm of one of her solutions is under way. It never changes the frozen swarm.</string>
     <string name="queen_say_practice_done">A practice swarm of one of her solutions has finished.</string>
     <string name="queen_say_practice_ended">A practice swarm of one of her solutions ended before it finished.</string>

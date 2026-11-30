@@ -1,0 +1,121 @@
+package com.hereliesaz.geministrator
+
+import com.hereliesaz.conveyance.h2g2.H2g2WorkflowState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The Antagonist's resting body: a required agent's presence, not a stage, a host or a takeover. */
+class SpatialAntagonistBodyTest {
+    private val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+    private val worm = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null, SpatialPoint(3f, -2f, 0f), spatialSeed(SPATIAL_ANTAGONIST_ID),
+        H2g2WorkflowState.Pending, SpatialForm.Antagonist)
+
+    @Test
+    fun theBodyIsInTheFrameAsItsOwnIdentityAndMeshesToFiniteVolume() {
+        val scene = SpatialHiveScene("run", "workflow", queen, listOf(worm), emptyList(), SpatialMemoryProjection(emptyList(), emptyList()))
+        val frame = scene.renderFrame(SpatialTissueJournal("run"))
+        val body = frame.bodies.single { it.id == SPATIAL_ANTAGONIST_ID }
+        assertEquals("Antagonist", body.form)
+        assertEquals(SpatialPoint(3f, -2f, 0f), body.position)
+        assertEquals(.5f, body.radius)
+        val data = SpatialRenderFrame(listOf(body), emptyList(), emptyList()).triangles()
+        assertTrue(data.isNotEmpty() && data.size % 48 == 0)
+        assertTrue(data.all(Float::isFinite))
+        // It lies in a coil about its own site, nowhere near the queen's origin.
+        val xs = (0 until data.size step 16).map { data[it] }
+        assertTrue(xs.min() > -1.5f && xs.max() > 4.5f, "x from ${xs.min()} to ${xs.max()}")
+        // Dark wet translucent membrane for the body; solid pale teeth.
+        val materials = (0 until data.size step 16).map { Triple(data[it + 13], data[it + 14], data[it + 15]) }.toSet()
+        assertTrue(Triple(.23f, .72f, 0f) in materials)
+        assertTrue(Triple(.58f, 0f, 0f) in materials)
+    }
+
+    @Test
+    fun theBodyIsPickableByItsIdentityButIsNotATask() {
+        val frame = SpatialRenderFrame(listOf(SpatialRenderBody(SPATIAL_ANTAGONIST_ID, SpatialPoint.Origin, 1, "Antagonist", "Pending", 0f, .5f)),
+            emptyList(), emptyList())
+        assertTrue(frame.accepts(SpatialRenderInput("agent", SPATIAL_ANTAGONIST_ID)))
+        assertTrue(SPATIAL_ANTAGONIST_ID.startsWith("role:")) // never the id of a task or a host
+    }
+}
+
+/** The Antagonist's body lies where the run's records put it, and nowhere a takeover the runtime did not grant would. */
+class SpatialAntagonistSiteTest {
+    private val resting = SpatialPoint(3f, -2f, 0f)
+    private val positions = mapOf("a" to SpatialPoint(0f, 5f, 0f), "b" to SpatialPoint(8f, 1f, 2f))
+    private val host = com.hereliesaz.geministrator.queen.engineerRole
+    private fun task(id: String, status: com.hereliesaz.geministrator.domain.TaskRunStatus, role: com.hereliesaz.geministrator.domain.RoleDefinitionId = host.id) =
+        com.hereliesaz.geministrator.queen.qTaskRun(id, status, role = role)
+
+    @Test
+    fun itRestsAtItsOwnSiteUntilARunRecordsATakeover() {
+        val run = com.hereliesaz.geministrator.queen.qRun(task("a", com.hereliesaz.geministrator.domain.TaskRunStatus.Ready))
+        assertEquals(resting, antagonistSite(run, resting, positions))
+    }
+
+    @Test
+    fun onceGrantedItLiesAgainstTheWorkItWillActForThenTheCreatureItActsFor() {
+        val ready = com.hereliesaz.geministrator.domain.TaskRunStatus.Ready
+        val granted = com.hereliesaz.geministrator.queen.grantTakeover(
+            com.hereliesaz.geministrator.queen.qRun(task("a", ready), task("b", ready)), host,
+            com.hereliesaz.geministrator.domain.TakeoverApprover.Queen, "p", 1,
+        )!!
+        // Granted, nothing passed yet: against the first of the role's unstarted work.
+        val a = positions.getValue("a")
+        assertEquals(SpatialPoint(a.x + ANTAGONIST_HOST_OFFSET.x, a.y + ANTAGONIST_HOST_OFFSET.y, a.z + ANTAGONIST_HOST_OFFSET.z), antagonistSite(granted, resting, positions))
+        // Work has passed to the Antagonist: it lies against the creature it is actually acting for.
+        val acting = granted.copy(taskRuns = mapOf(
+            com.hereliesaz.geministrator.domain.TaskDefinitionId("a") to task("a", com.hereliesaz.geministrator.domain.TaskRunStatus.Completed),
+            com.hereliesaz.geministrator.domain.TaskDefinitionId("b") to task("b", com.hereliesaz.geministrator.domain.TaskRunStatus.Running, com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id),
+        ))
+        val b = positions.getValue("b")
+        assertEquals(SpatialPoint(b.x + ANTAGONIST_HOST_OFFSET.x, b.y + ANTAGONIST_HOST_OFFSET.y, b.z + ANTAGONIST_HOST_OFFSET.z), antagonistSite(acting, resting, positions))
+        // A creature the scene does not hold leaves it at rest rather than somewhere invented.
+        assertEquals(resting, antagonistSite(granted, resting, emptyMap()))
+    }
+
+    private fun linked(stage: com.hereliesaz.geministrator.domain.AntagonistStage?): Pair<com.hereliesaz.geministrator.domain.WorkflowRun, List<SpatialConnection>> {
+        val ready = com.hereliesaz.geministrator.domain.TaskRunStatus.Ready
+        var run = com.hereliesaz.geministrator.queen.qRun(task("a", ready), task("b", ready))
+        if (stage != null) run = com.hereliesaz.geministrator.queen.withAttack(run, host.id, stage, 5)
+        val link = SpatialConnection("a", "b", com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind.Transfer, false)
+        return run to listOf(link)
+    }
+
+    @Test
+    fun whileItAuditsItAttacksTheTissueAndOnceTheQueenHearsItBurrowsIntoIt() {
+        val auditing = linked(com.hereliesaz.geministrator.domain.AntagonistStage.Auditing)
+        val assessing = linked(com.hereliesaz.geministrator.domain.AntagonistStage.Assessing)
+        val tissueAuditing = attackedTissue(auditing.first, auditing.second, positions)!!
+        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, tissueAuditing.stage)
+        val middle = tissuePoint(tissueAuditing, positions)!!
+        // Attacking: lying over the tissue. Burrowed: in it. Neither enters either creature.
+        assertEquals(middle + ANTAGONIST_ATTACK_OFFSET, antagonistSite(auditing.first, resting, positions, tissueAuditing))
+        val tissueAssessing = attackedTissue(assessing.first, assessing.second, positions)!!
+        assertEquals(middle, antagonistSite(assessing.first, resting, positions, tissueAssessing))
+        // With no case recorded, or no tissue to be at, it stays where it rests.
+        val none = linked(null)
+        assertEquals(null, attackedTissue(none.first, none.second, positions))
+        assertEquals(resting, antagonistSite(none.first, resting, positions, null))
+        assertEquals(null, attackedTissue(auditing.first, emptyList(), positions))
+    }
+
+    @Test
+    fun theAttackedTissueIsDrawnInflamedThenSwollenAndOnlyThatOne() {
+        val creature = { id: String, at: SpatialPoint -> SpatialCreature(id, id, null, at, 1, H2g2WorkflowState.Pending, SpatialForm.Creature) }
+        val links = listOf(
+            SpatialConnection("a", "b", com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind.Transfer, false),
+            SpatialConnection("b", "queen", com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind.Transfer, false),
+        )
+        fun kinds(stage: com.hereliesaz.geministrator.domain.AntagonistStage?): List<String> {
+            val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+            val scene = SpatialHiveScene("run", "wf", queen, listOf(creature("a", SpatialPoint(0f, 5f, 0f)), creature("b", SpatialPoint(8f, 1f, 2f))), links,
+                SpatialMemoryProjection(emptyList(), emptyList()), stage?.let { SpatialAttackedTissue("a", "b", it) })
+            return scene.renderFrame(SpatialTissueJournal("run")).cords.filter { it.kind != "Memory" }.map { it.kind }
+        }
+        assertEquals(listOf("Dependency", "Dependency"), kinds(null))
+        assertEquals(listOf("Attacked", "Dependency"), kinds(com.hereliesaz.geministrator.domain.AntagonistStage.Auditing))
+        assertEquals(listOf("Burrowed", "Dependency"), kinds(com.hereliesaz.geministrator.domain.AntagonistStage.Assessing))
+    }
+}

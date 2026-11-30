@@ -101,7 +101,7 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
-            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur"].map(n=>[n,gl.getUniformLocation(p,n)]));
+            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","lightCount","lightPosition","lightColor"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
@@ -134,6 +134,9 @@
             for(const [name,value] of [["eye",eye],["forward",f],["right",r],["up",u]])gl.uniform3fv(s.uniforms[name],value);
             gl.uniform1f(s.uniforms.aspect,w/h);gl.uniform1f(s.uniforms.motionPhase,s.camera.motionPhase||0);
             gl.uniform1f(s.uniforms.focusDepth,s.focusDepth);gl.uniform1f(s.uniforms.aperture,s.aperture);gl.uniform1f(s.uniforms.encodeBlur,blurred?1:0);
+            // The run's own signals, drawn as soft light: none counts as none (SpatialLights.kt).
+            const L=s.lights||{n:0};gl.uniform1i(s.uniforms.lightCount,L.n);
+            if(L.n>0){gl.uniform4fv(s.uniforms.lightPosition,L.position);gl.uniform4fv(s.uniforms.lightColor,L.color);}
             gl.drawArrays(gl.TRIANGLES,0,s.count);
             if(blurred)s.optics.finish();
         }
@@ -142,7 +145,13 @@
     function detach(canvas){const s=instances.get(canvas);if(!s)return;instances.delete(canvas);root.cancelAnimationFrame(s.raf);s.cleanup.forEach(fn=>fn());if(s.gl){s.optics?.dispose();s.gl.deleteBuffer(s.buffer||null);s.gl.deleteVertexArray(s.vao||null);s.gl.deleteProgram(s.program||null);}}
     function frame(canvas,encoded){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,data,s.gl.STATIC_DRAW);s.count=data.length/vertexFloats;}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     function camera(canvas,encoded,focusDepth,aperture){const s=instances.get(canvas);if(s){s.camera=JSON.parse(encoded);s.focusDepth=focusDepth;s.aperture=aperture;}}
+    // Eight floats a light: its position and reach, then its colour already scaled by its strength (the desktop surface's layout).
+    function lights(canvas,encoded){const s=instances.get(canvas);if(!s)return;try{
+        const v=JSON.parse(encoded),n=Math.min(48,Math.floor(v.length/8)),position=new Float32Array(n*4),color=new Float32Array(n*4);
+        for(let i=0;i<n;i++)for(let k=0;k<4;k++){position[i*4+k]=v[i*8+k];color[i*4+k]=v[i*8+4+k];}
+        s.lights={n,position,color};
+    }catch(e){s.lights={n:0};}}
     function poll(canvas){return instances.get(canvas)?.events.shift()||null;}
-    root.AiveSpatialGpu={available,attach,detach,frame,camera,poll};
+    root.AiveSpatialGpu={available,attach,detach,frame,camera,lights,poll};
     if(typeof module!=="undefined")module.exports={basis,decodeMesh,createOptics};
 })(globalThis);
