@@ -91,15 +91,6 @@ fun main() {
         scope = memoryScope,
     ).also { it.attach() }
     ComposeViewport(viewportContainerId = "webApp") {
-        if (window.location.search.contains("terrariumPreview=1")) {
-            TerrariumVisualProofScreen()
-            return@ComposeViewport
-        }
-        if (window.location.search.contains("creatureRigs=1")) {
-            CreatureRigGalleryScreen()
-            return@ComposeViewport
-        }
-
         var credentials by remember { mutableStateOf(emptyMap<String, String>()) }
         var repositoryCredentials by remember { mutableStateOf(emptyMap<String, String>()) }
         var credentialsLoaded by remember { mutableStateOf(false) }
@@ -179,32 +170,7 @@ fun main() {
         }
 
         if (!credentialsLoaded) return@ComposeViewport
-        val repositoryServiceId = configuringRepositoryServiceId
-        val providerId = configuringProviderId
-        when {
-            repositoryServiceId != null -> RepositoryCredentialSetup(
-                serviceId = repositoryServiceId,
-                onSave = { credential ->
-                    configuringRepositoryServiceId = null
-                    scope.launch {
-                        WebCredentialStore.write(repositoryStorageKey(repositoryServiceId), credential)
-                        repositoryCredentials = readWebRepositoryCredentials()
-                    }
-                },
-                onCancel = { configuringRepositoryServiceId = null },
-            )
-            providerId != null -> ProviderCredentialSetup(
-                providerId = providerId,
-                onSave = { key ->
-                    configuringProviderId = null
-                    scope.launch {
-                        WebCredentialStore.write(providerStorageKey(providerId), key)
-                        credentials = readWebProviderCredentials()
-                    }
-                },
-                onCancel = { configuringProviderId = null },
-            )
-            else -> App(
+App(
                 providers = providers,
                 orchestrationRuntime = planningRuntime,
                 planReviewer = planReviewer,
@@ -240,7 +206,7 @@ fun main() {
                 distributedComputeAvailable = false,
                 platformLimits = PlatformLimits(compute = PlatformLimit.Browser, remote = PlatformLimit.Browser),
             )
-        }
+        
     }
 }
 
