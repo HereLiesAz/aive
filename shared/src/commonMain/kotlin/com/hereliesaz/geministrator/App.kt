@@ -1034,25 +1034,7 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
 }
 
 
-/**
- * Process-lifetime memory of the visible control-room destination. A platform shell can swap [App]
- * out for a full-screen credential form (Android: connecting a provider) and then bring it back,
- * which rebuilds [App]'s own state; restoring from here keeps the user on the screen they left
- * (Settings) instead of bouncing to the startup destination. Deliberately not persisted, so a
- * fresh launch still opens on [startupControlRoomDestination].
- */
-internal object ControlRoomSession {
-    var destinationName: String? = null
-}
 
-/**
- * Every launch opens on the hive (docs/Keepers-Room.md): with no provider yet, the first hive asks
- * for one as its first step rather than the app opening on the Keeper's room.
- */
-@Suppress("UNUSED_PARAMETER")
-internal fun startupControlRoomDestination(
-    hasConfiguredProvider: Boolean,
-): ControlRoomDestination = ControlRoomDestination.Overview
 
 /** A reviewed plan waiting for the keeper, and the answer that lets the launch go on (true) or end (false). */
 private class PendingPlanDecision(

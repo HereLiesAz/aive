@@ -32,26 +32,3 @@ internal class QueenLevelStore(private val settings: Settings) {
     }
 }
 
-/** The Keeper's room, This device (Limits when wide): one chooser for how much the queen says in Messages. */
-@Composable
-internal fun QueenLevelSettings(store: QueenLevelStore = remember { QueenLevelStore(Settings()) }) {
-    var level by remember { mutableStateOf(store.level) }
-    ProviderSectionLabel(stringResource(Res.string.queen_level_title))
-    Text(stringResource(Res.string.queen_level_description), style = AzphaltType.body, color = azphaltOnSurface())
-    for ((option, label, line) in listOf(
-        Triple(QueenLevel.Quiet, Res.string.queen_level_quiet, Res.string.queen_level_quiet_line),
-        Triple(QueenLevel.Helpful, Res.string.queen_level_helpful, Res.string.queen_level_helpful_line),
-    )) {
-        AzphaltPill(
-            stringResource(label),
-            "queen-level-${option.name}",
-            selected = level == option,
-            onClick = {
-                level = option
-                store.set(option)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(stringResource(line), style = AzphaltType.body, color = azphaltOnSurface())
-    }
-}
