@@ -138,7 +138,15 @@ internal fun SpatialHiveField(
                 memory?.geometry?.spores.orEmpty().associate { it.id to it.position },
             )
         }
-        val frame = remember(scene, journal, flights) { scene.renderFrame(journal, flights) }
+        // When no clerk is collecting, they go slowly up and down the strands of the network (its upkeep). Reduced motion keeps them still.
+        val patrolNow = patrolClock(clock)
+        val sporeCount = memory?.geometry?.spores?.size ?: 0
+        val patrol = remember(memory, if (reducedMotion) 0L else patrolNow, flights) {
+            if (reducedMotion) emptyList() else patrollingClerks(
+                patrolNow, memory?.geometry?.associations.orEmpty(), sporeCount, flights.clerks.size,
+            )
+        }
+        val frame = remember(scene, journal, flights, patrol) { scene.renderFrame(journal, flights.copy(clerks = flights.clerks + patrol)) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }

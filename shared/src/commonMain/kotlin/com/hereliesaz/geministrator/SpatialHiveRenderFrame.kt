@@ -20,7 +20,11 @@ internal data class SpatialRenderCord(val points: List<SpatialPoint>, val width:
 @Serializable
 internal data class SpatialRenderFrame(
     val bodies: List<SpatialRenderBody>, val spores: List<SpatialRenderBody>, val cords: List<SpatialRenderCord>,
-)
+    /** The memory clerks (tardigrades). Kept apart so that their small, constant movement does not rebuild the whole world's mesh. */
+    val clerks: List<SpatialRenderBody> = emptyList(),
+) {
+    fun withoutClerks(): SpatialRenderFrame = if (clerks.isEmpty()) this else copy(clerks = emptyList())
+}
 
 @Serializable
 internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: SpatialPoint, val memory: Boolean,
@@ -69,7 +73,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights
         } + memory.associations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The memory clerks at work: tardigrades collecting what finished creatures released, carrying it to the network, tending it.
     val clerks = flights.clerks.map { SpatialRenderBody(it.id, it.position, it.seed, TARDIGRADE_FORM, "Working", 0f, .2f) }
-    return SpatialRenderFrame(bodies + clerks, spores, cords)
+    return SpatialRenderFrame(bodies, spores, cords, clerks)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */

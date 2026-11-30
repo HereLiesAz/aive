@@ -99,3 +99,35 @@ internal fun memoryFlights(
     }
     return MemoryFlights(spores, clerks)
 }
+
+/** How long a clerk takes to walk the length of a strand of the network, once, when it is not collecting: slowly. */
+internal const val PATROL_MILLIS = 45_000L
+
+/** How often the picture of the patrolling clerks is moved on; their pace is slow enough that it reads as continuous. */
+internal const val PATROL_STEP_MILLIS = 1_000L
+
+/** [nowEpochMillis] rounded down to a patrol step. */
+internal fun patrolClock(nowEpochMillis: Long): Long = nowEpochMillis - Math.floorMod(nowEpochMillis, PATROL_STEP_MILLIS)
+
+/** The most clerks there are, and how many spores each tends: one for about every ten, from one to four. */
+internal const val MAX_CLERKS = 4
+internal const val SPORES_PER_CLERK = 10
+
+/**
+ * The clerks that are not collecting, going slowly up and down the strands of the network: its upkeep. There are as many clerks as the
+ * network needs (about one for every ten spores, one to four), less the ones that are busy collecting, and each walks one strand to its
+ * end and back, a different strand and phase each, so they are never in step. A pure function of the time and the network: no network, no
+ * clerk. It depicts upkeep; it records nothing.
+ */
+internal fun patrollingClerks(nowEpochMillis: Long, strands: List<SpatialAssociation>, sporeCount: Int, busy: Int): List<ClerkFlight> {
+    val walkable = strands.filter { it.points.size >= 2 }.sortedBy { it.id }
+    if (walkable.isEmpty() || sporeCount <= 0) return emptyList()
+    val wanted = (sporeCount / SPORES_PER_CLERK).coerceIn(1, MAX_CLERKS)
+    return (0 until (wanted - busy).coerceAtLeast(0)).map { i ->
+        val strand = walkable[(i * 7 + 3) % walkable.size]
+        // Out along the strand and back: a triangle wave over two traverses, each clerk a different way through it.
+        val cycle = ((nowEpochMillis + i * PATROL_MILLIS * 2L / MAX_CLERKS) % (2 * PATROL_MILLIS)).toFloat() / PATROL_MILLIS
+        val along = if (cycle < 1f) cycle else 2f - cycle
+        ClerkFlight("clerk:patrol:$i", pointAlong(strand.points, along) + SpatialPoint(0f, .14f, 0f), spatialSeed("clerk:patrol:$i"))
+    }
+}

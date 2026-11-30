@@ -46,10 +46,16 @@ internal fun SpatialRenderFrame.pick(camera: SpatialRenderCamera, x: Float, y: F
 }
 
 /** Builds actual depth-tested world geometry, independent of camera, viewport and runtime. */
-internal fun SpatialRenderFrame.triangles(): FloatArray = SpatialMeshBuilder().apply {
+internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + clerkTriangles()
+
+/** Everything but the memory clerks: the world, which only changes when the scene does. */
+internal fun SpatialRenderFrame.staticTriangles(): FloatArray = SpatialMeshBuilder().apply {
     cords.forEach { cord -> cord(cord) }
     (bodies + spores).forEach(::organism)
 }.finish()
+
+/** The memory clerks alone: a few hundred triangles each, rebuilt as they move while the world's are kept. */
+internal fun SpatialRenderFrame.clerkTriangles(): FloatArray = SpatialMeshBuilder().apply { clerks.forEach(::organism) }.finish()
 
 private fun rgb(r: Float, g: Float, b: Float) = SpatialPoint(r,g,b)
 

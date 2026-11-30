@@ -77,9 +77,53 @@ class MemoryFlightsTest {
         assertTrue(rest.bodies.none { it.form == TARDIGRADE_FORM })
         val flying = scene.renderFrame(journal, MemoryFlights(mapOf("s1" to home), listOf(ClerkFlight("clerk:a", home, 9))))
         assertEquals(home, flying.spores.single().position)
-        assertEquals(TARDIGRADE_FORM, flying.bodies.single { it.id == "clerk:a" }.form)
-        // The clerk is real geometry: finite, with a body and legs.
-        val mesh = SpatialRenderFrame(listOf(flying.bodies.single { it.id == "clerk:a" }), emptyList(), emptyList()).triangles()
+        assertEquals(TARDIGRADE_FORM, flying.clerks.single { it.id == "clerk:a" }.form)
+        assertTrue(flying.bodies.none { it.form == TARDIGRADE_FORM }) // kept apart from the world's bodies
+        // The clerk is real geometry: finite, with a body and legs; and the world's mesh does not change when a clerk moves.
+        val mesh = SpatialRenderFrame(emptyList(), emptyList(), emptyList(), flying.clerks).triangles()
         assertTrue(mesh.isNotEmpty() && mesh.all(Float::isFinite))
+        assertTrue(flying.staticTriangles().contentEquals(flying.withoutClerks().staticTriangles()))
+        val moved = scene.renderFrame(journal, MemoryFlights(mapOf("s1" to home), listOf(ClerkFlight("clerk:a", home + SpatialPoint(1f, 0f, 0f), 9))))
+        assertTrue(flying.staticTriangles().contentEquals(moved.staticTriangles()), "a moving clerk leaves the world's mesh alone")
+        assertEquals(flying.staticTriangles().size + flying.clerkTriangles().size, flying.triangles().size)
+    }
+
+    private fun strand(id: String, vararg at: SpatialPoint) = SpatialAssociation(id, "a", "b", "Mentions", 1f, at.toList())
+
+    @Test
+    fun clerksNotCollectingWalkTheNetworkSlowlyUpAndDown() {
+        val strands = listOf(strand("s-1", SpatialPoint(0f, 6f, 0f), SpatialPoint(0f, 6f, 8f)), strand("s-2", SpatialPoint(2f, 7f, 0f), SpatialPoint(2f, 7f, 8f)))
+        // About one clerk for every ten spores, one to four, and none where there is no network to tend.
+        assertEquals(1, patrollingClerks(0L, strands, 3, 0).size)
+        assertEquals(3, patrollingClerks(0L, strands, 30, 0).size)
+        assertEquals(MAX_CLERKS, patrollingClerks(0L, strands, 400, 0).size)
+        assertEquals(emptyList(), patrollingClerks(0L, emptyList(), 30, 0))
+        assertEquals(emptyList(), patrollingClerks(0L, strands, 0, 0))
+        // The clerks that are busy collecting are not also patrolling.
+        assertEquals(1, patrollingClerks(0L, strands, 30, 2).size)
+        assertEquals(0, patrollingClerks(0L, strands, 30, 3).size)
+        // Up and down: out along the strand and back again, each clerk on a strand of its own where there are several.
+        val one = { t: Long -> patrollingClerks(t, strands, 3, 0).single().position }
+        val out = one(PATROL_MILLIS)
+        assertTrue(out.z > one(0L).z && out.z > one(2 * PATROL_MILLIS - 100L).z, "out and back: ${one(0L)} ${out} ${one(2 * PATROL_MILLIS - 100L)}")
+        // Slowly: a strand of 8 units takes 45 seconds, so a second is about a fifth of a unit at most.
+        assertTrue((one(10_000L) - one(11_000L)).length() < .25f)
+        // Never all in step.
+        val three = patrollingClerks(5_000L, strands, 30, 0).map { it.position }
+        assertEquals(3, three.toSet().size)
+        assertEquals(1_000L, patrolClock(1_999L))
+    }
+
+    @Test
+    fun theWorldsMeshIsBuiltOnceAndTheClerksAreJoinedToIt() {
+        val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, com.hereliesaz.conveyance.h2g2.H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+        val scene = SpatialHiveScene("run", "wf", queen, emptyList(), emptyList(), SpatialMemoryProjection(emptyList(), emptyList()))
+        val journal = SpatialTissueJournal("run")
+        val patrol = patrollingClerks(0L, listOf(strand("s", SpatialPoint(0f, 6f, 0f), SpatialPoint(0f, 6f, 8f))), 12, 0)
+        val here = scene.renderFrame(journal, MemoryFlights(clerks = patrol))
+        val later = scene.renderFrame(journal, MemoryFlights(clerks = patrollingClerks(20_000L, listOf(strand("s", SpatialPoint(0f, 6f, 0f), SpatialPoint(0f, 6f, 8f))), 12, 0)))
+        assertTrue(here.clerks.isNotEmpty() && here.withoutClerks() == later.withoutClerks())
+        assertTrue(here.staticTriangles().contentEquals(later.staticTriangles()))
+        assertTrue(!here.clerkTriangles().contentEquals(later.clerkTriangles()), "the clerk has moved")
     }
 }
