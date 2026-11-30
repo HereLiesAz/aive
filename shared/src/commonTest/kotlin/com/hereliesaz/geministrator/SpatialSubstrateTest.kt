@@ -30,3 +30,18 @@ class SpatialSubstrateTest {
         assertTrue(vertices in 1..600_000, "$vertices vertices")
     }
 }
+
+/** However long the memory is, the world draws a bounded part of it. */
+class SpatialMemoryCapTest {
+    @Test
+    fun aVeryLongMemoryIsDrawnAsItsStrongestPart() {
+        val spores = (0 until 5_000).map { SpatialSpore("s$it", com.hereliesaz.geministrator.memory.WebGroup.Source, "Episode", it / 5_000f, SpatialPoint(it.toFloat(), 0f, 0f)) }
+        val links = (0 until 9_000).map { SpatialAssociation("a$it", "s${it % 5_000}", "s${(it * 7) % 5_000}", "Mentions", (it % 100) / 100f, listOf(SpatialPoint.Origin, SpatialPoint(1f, 0f, 0f))) }
+        val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, com.hereliesaz.conveyance.h2g2.H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+        val scene = SpatialHiveScene("run", "wf", queen, emptyList(), emptyList(), SpatialMemoryProjection(spores, links))
+        val frame = scene.renderFrame(SpatialTissueJournal("run"))
+        assertTrue(frame.spores.size == SPATIAL_MAX_SPORES)
+        assertTrue(frame.cords.count { it.kind == "Memory" } <= SPATIAL_MAX_ASSOCIATIONS)
+        assertTrue(frame.spores.all { it.id.removePrefix("s").toInt() >= 5_000 - SPATIAL_MAX_SPORES }, "the strongest are the ones kept")
+    }
+}

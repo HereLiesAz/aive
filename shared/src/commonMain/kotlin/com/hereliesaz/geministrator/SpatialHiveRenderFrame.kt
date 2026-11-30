@@ -2,6 +2,10 @@ package com.hereliesaz.geministrator
 
 import kotlinx.serialization.Serializable
 
+/** The most memories and associations the world draws at once: the strongest, so the mesh stays bounded however long the memory is. */
+internal const val SPATIAL_MAX_SPORES = 1_200
+internal const val SPATIAL_MAX_ASSOCIATIONS = 3_000
+
 /** Minimal, renderer-only geometry. Memory bodies, task objectives and commands never cross this boundary. */
 @Serializable
 internal data class SpatialRenderBody(
@@ -53,7 +57,13 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
             marks = body.marks)
     }
-    val spores = memory.spores.map { spore ->
+    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws the
+    // strongest ones (the memory itself is untouched), and only the associations whose two ends are both drawn.
+    val drawn = memory.spores.sortedWith(compareByDescending<SpatialSpore> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_SPORES)
+    val drawnIds = drawn.mapTo(HashSet()) { it.id }
+    val drawnAssociations = memory.associations.filter { it.from in drawnIds && it.to in drawnIds }
+        .sortedWith(compareByDescending<SpatialAssociation> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_ASSOCIATIONS)
+    val spores = drawn.map { spore ->
         SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
@@ -74,7 +84,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
                     link.activeTransfer -> "Transfer"
                     else -> "Dependency"
                 })
-        } + memory.associations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
+        } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
     val groups = memory.spores.associate { it.id to it.group.name }
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, TARDIGRADE_FORM, groups[it.id] ?: "Working", 0f, .2f) }
