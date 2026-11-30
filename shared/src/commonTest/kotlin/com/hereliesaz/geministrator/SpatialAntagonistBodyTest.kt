@@ -55,6 +55,22 @@ class SpatialAntagonistBodyTest {
         )
         assertEquals(listOf(1L), old.withoutAntagonist().map { it.id })
     }
+
+    @Test
+    fun tissueSavedForTheAntagonistIsNeitherGrownFromNorCountsAsOccupied() {
+        val creature = SpatialCreature("a", "A", null, SpatialPoint(2f, 0f, 0f), 5, H2g2WorkflowState.Pending, SpatialForm.Creature)
+        val scene = SpatialHiveScene("run", "workflow", queen, listOf(creature), emptyList(), SpatialMemoryProjection(emptyList(), emptyList()))
+        fun anchor(id: String?, branch: Long? = null) = SpatialTissueAnchor(SpatialPoint.Origin, organismId = id, branchId = branch)
+        val saved = SpatialTissueJournal("run", listOf(SpatialGrowthEvent("v0", listOf(
+            SpatialTissueBranch(7, anchor("queen"), anchor(SPATIAL_ANTAGONIST_ID), SpatialGrowthStyle.Neural, listOf(SpatialPoint.Origin, SpatialPoint(3f, 0f, 0f))),
+            SpatialTissueBranch(8, anchor(null, 7), anchor("a"), SpatialGrowthStyle.Reticulate, listOf(SpatialPoint(3f, 0f, 0f), SpatialPoint(2f, 0f, 0f))),
+        ))))
+        val grown = growSpatialTissue(saved, "v1", scene)
+        val fresh = grown.events.last().branches
+        assertTrue(fresh.any { it.to.organismId == "a" }, "the creature reached only through hidden tissue gets tissue of its own")
+        assertTrue(fresh.none { it.from.branchId in setOf(7L, 8L) }, "nothing grows from the hidden strands")
+        assertTrue(fresh.all { it.id > 8L }, "new ids never collide with the hidden ones")
+    }
 }
 
 /** The Antagonist's body lies where the run's records put it, and nowhere a takeover the runtime did not grant would. */

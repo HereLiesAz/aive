@@ -126,7 +126,8 @@ internal fun growSpatialTissue(
 ): SpatialTissueJournal {
     require(journal.runId == scene.runId && visitId.isNotBlank())
     if (journal.events.any { it.visitId == visitId }) return journal
-    val previous = journal.branches
+    // Tissue saved before the Antagonist was ruled to have none is neither drawn nor grown from, and it does not make a creature's site occupied.
+    val previous = journal.branches.withoutAntagonist()
     val added = mutableListOf<SpatialTissueBranch>()
     val anchors = mutableListOf(SpatialTissueAnchor(scene.nucleus.position, organismId = scene.nucleus.id))
     fun register(branch: SpatialTissueBranch) {
@@ -140,7 +141,7 @@ internal fun growSpatialTissue(
         .map { SpatialTissueAnchor(it.position, organismId = it.id) }
     val obstacles = listOf(scene.nucleus.position) + sites.map { it.point }
     val occupied = previous.mapNotNullTo(mutableSetOf()) { it.to.organismId }
-    var nextId = (previous.maxOfOrNull { it.id } ?: 0L) + 1L
+    var nextId = (journal.branches.maxOfOrNull { it.id } ?: 0L) + 1L
     val rng = Random(spatialSeed(journal.runId + "\u0000" + visitId))
     fun append(from: SpatialTissueAnchor, to: SpatialTissueAnchor, style: SpatialGrowthStyle): Boolean {
         repeat(4) {
