@@ -2,7 +2,10 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +34,11 @@ import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryWeb
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
+import androidx.compose.ui.layout.onSizeChanged
+import com.hereliesaz.geministrator.resources.spatial_action_approve
+import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
+import com.hereliesaz.geministrator.resources.spatial_action_retry
+import com.hereliesaz.geministrator.resources.spatial_action_stop
 import com.hereliesaz.geministrator.resources.spatial_colony_view
 import com.hereliesaz.geministrator.resources.spatial_memory_view
 import com.russhwolf.settings.Settings
@@ -65,6 +73,9 @@ internal fun SpatialHiveField(
     onEmpty: () -> Unit,
     onFailure: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The controls bar's camera buttons, and where Zoom out goes once the world is as wide as it gets. Null when nothing drives it. */
+    driver: SpatialCameraDriver? = null,
+    onWidest: () -> Unit = {},
 ) {
     val controller = LocalSpatialHiveMemory.current
     key(run.id, controller) {
@@ -158,6 +169,13 @@ internal fun SpatialHiveField(
         )
         val reduced = AzphaltMotion.reduceMotion
         var motionPhase by remember { mutableStateOf(0f) }
+        val widest by rememberUpdatedState(onWidest)
+        LaunchedEffect(driver) {
+            driver?.commands?.collect { command ->
+                if (command == SpatialCameraCommand.Centre) { memoryId = null; colonyFocusId = null }
+                camera = camera.applying(command) { widest() }
+            }
+        }
         LaunchedEffect(selected) {
             colonyFocusId = selected
             val point = frame.bodies.firstOrNull { it.id == selected }?.position
@@ -193,7 +211,13 @@ internal fun SpatialHiveField(
                 }
             }
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
-            SpatialHiveSurface(frame, camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition), lights = lights, onInput = { input ->
+            var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            val fit = remember(frame, surfaceSize) {
+                if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height) else 0f
+            }
+            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit)
+            Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }) {
+            SpatialHiveSurface(frame, renderCamera, lights = lights, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> {
                         memoryId = null
@@ -211,7 +235,48 @@ internal fun SpatialHiveField(
                     "zoom" -> camera = camera.zoom(input.x)
                     "error" -> onFailure()
                 }
-            }, modifier = Modifier.weight(1f).fillMaxWidth())
+            }, modifier = Modifier.fillMaxSize())
+            // What the selected creature waits on the keeper for, beside the creature itself: the same decisions as its panel.
+            val creatureActions = LocalSpatialCreatureActions.current
+            val selectedBody = frame.bodies.firstOrNull { it.id == colonyFocusId }
+            val waitingOn = creatureActionsFor(selectedBody?.let { run.taskRuns[TaskDefinitionId(it.id)] })
+            val anchor = if (creatureActions != null && selectedBody != null && waitingOn.isNotEmpty() && surfaceSize.height > 0) {
+                renderCamera.screenOf(selectedBody.position, surfaceSize.width.toFloat() / surfaceSize.height)
+            } else null
+            if (anchor != null && selectedBody != null) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val x = (anchor.first * surfaceSize.width).toInt()
+                val y = (anchor.second * surfaceSize.height).toInt()
+                val gap = with(density) { 28.dp.roundToPx() }
+                Column(
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(
+                        (x + gap).coerceIn(0, (surfaceSize.width - with(density) { 150.dp.roundToPx() }).coerceAtLeast(0)),
+                        (y - gap).coerceIn(0, (surfaceSize.height - with(density) { 96.dp.roundToPx() }).coerceAtLeast(0)),
+                    ) },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    waitingOn.forEach { action ->
+                        AzphaltPill(
+                            stringResource(when (action) {
+                                CreatureAction.Approve -> Res.string.spatial_action_approve
+                                CreatureAction.RejectPlan -> Res.string.spatial_action_reject_plan
+                                CreatureAction.Retry -> Res.string.spatial_action_retry
+                                CreatureAction.Stop -> Res.string.spatial_action_stop
+                            }),
+                            "spatial-action-${action.name}-${selectedBody.id}",
+                            onClick = {
+                                when (action) {
+                                    CreatureAction.Approve -> creatureActions!!.approve(selectedBody.id)
+                                    CreatureAction.RejectPlan -> creatureActions!!.rejectPlan(selectedBody.id)
+                                    CreatureAction.Retry -> creatureActions!!.resolveEscalation(selectedBody.id, true)
+                                    CreatureAction.Stop -> creatureActions!!.resolveEscalation(selectedBody.id, false)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
                 Column(Modifier.weight(.65f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
                     NotePanel(note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id },

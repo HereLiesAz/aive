@@ -401,6 +401,10 @@ internal fun GeministratorWorkflowTerrarium(
         Unit
     }
 
+    var spatialFailed by remember(liveRun.id) { mutableStateOf(false) }
+    // The one hive: the spatial world is showing, so the bar's camera buttons drive its camera.
+    val spatialActive = spatialHiveSupported && !spatialFailed && !building && rehearsal == null && !readOnly && isRealRun(liveRun.id.value)
+    val spatialCamera = remember { SpatialCameraDriver() }
     val runSegment = runSegmentLabel(rehearsal != null, liveRun.status.takeIf { isRealRun(liveRun.id.value) })
     androidx.compose.runtime.CompositionLocalProvider(LocalRunSegment provides runSegment) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -422,6 +426,7 @@ internal fun GeministratorWorkflowTerrarium(
                     onRedo = redo,
                     swarm = swarmView.value,
                     onSwarmChange = if (building) null else { all -> swarmView.value = all },
+                    spatialCamera = spatialCamera.takeIf { spatialActive },
                 )
             } else if (heading == null) {
                 TerrariumModeToggle(
@@ -456,18 +461,19 @@ internal fun GeministratorWorkflowTerrarium(
                 onRedo = redo,
                 swarm = swarmView.value,
                 onSwarmChange = if (building) null else { all -> swarmView.value = all },
+                spatialCamera = spatialCamera.takeIf { spatialActive },
             )
         }
-        var spatialFailed by remember(liveRun.id) { mutableStateOf(false) }
         val field: @Composable () -> Unit = {
-          if (spatialHiveSupported && !spatialFailed && !building && rehearsal == null && !readOnly && isRealRun(liveRun.id.value)) {
+          if (spatialActive) {
             SpatialHiveField(projection, animatedRelationships,
                 tissue.copy(births = if (swarmView.value) emptyMap() else births,
                     roaming = if (swarmView.value) RoamPlan() else roaming),
                 liveRun, selectedTaskId,
                 onAgent = { id -> if (stagedDefinition.tasks.any { it.id.value == id }) onTaskSelected(id) },
                 onEmpty = { selectedTaskId?.let(releaseCreature) },
-                onFailure = { spatialFailed = true }, modifier = Modifier.fillMaxSize())
+                onFailure = { spatialFailed = true }, modifier = Modifier.fillMaxSize(),
+                driver = spatialCamera, onWidest = { onSurface?.invoke() })
           } else {
           // Programmatic steps, local or remote, wear the neuron: the swarm reads as a flowchart.
           androidx.compose.runtime.CompositionLocalProvider(

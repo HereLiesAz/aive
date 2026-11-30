@@ -76,8 +76,10 @@ internal fun SpatialRenderFrame.accepts(input: SpatialRenderInput): Boolean = wh
 }
 
 /** A selected moving element can retain optical focus while the Keeper manually aims the camera. */
-internal fun SpatialCameraState.renderCamera(motionPhase: Float = 0f, focus: SpatialPoint? = null): SpatialRenderCamera {
+internal fun SpatialCameraState.renderCamera(motionPhase: Float = 0f, focus: SpatialPoint? = null, fitDistance: Float = 0f): SpatialRenderCamera {
     val gaze = if (manual) pose.gaze else spatialMotionPoint(pose.gaze, motionPhase)
-    return SpatialRenderCamera(pose.eye(), gaze, mode == SpatialCameraMode.Memory, motionPhase,
+    // Until the keeper takes the camera, a narrow surface (a phone held upright) stands back far enough to hold the whole world.
+    val eye = if (manual || fitDistance <= pose.distance) pose.eye() else pose.copy(distance = fitDistance).eye()
+    return SpatialRenderCamera(eye, gaze, mode == SpatialCameraMode.Memory, motionPhase,
         focus?.let { spatialMotionPoint(it, motionPhase) } ?: gaze)
 }

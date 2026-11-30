@@ -1,0 +1,78 @@
+package com.hereliesaz.geministrator
+
+import com.hereliesaz.geministrator.domain.TaskRun
+import com.hereliesaz.geministrator.domain.TaskRunStatus
+import kotlinx.coroutines.flow.MutableSharedFlow
+
+/** What the hive controls bar asks of the spatial camera: the same three buttons it has always had. */
+internal enum class SpatialCameraCommand { Centre, ZoomIn, ZoomOut }
+
+/** The widest the camera can be; a Zoom out at this distance goes on to the district, as it always did. */
+internal const val SPATIAL_WIDEST_DISTANCE = 80f
+
+/**
+ * Carries the controls bar's camera buttons to the spatial field's own camera, which the old terrarium camera never reached.
+ * Created by the terrarium and handed to both the bar and the field, so one organism has one set of controls.
+ */
+internal class SpatialCameraDriver {
+    val commands = MutableSharedFlow<SpatialCameraCommand>(extraBufferCapacity = 8)
+    fun send(command: SpatialCameraCommand) { commands.tryEmit(command) }
+}
+
+/** Centre: back to the colony's composition around the nucleus, releasing any selection's focus. */
+internal fun SpatialCameraState.centred(): SpatialCameraState =
+    colony().copy(target = SpatialCameraPose(), manual = false, selected = false)
+
+/** The camera after [command]; [onWidest] runs instead of a zoom when it is already as wide as it goes (to the district). */
+internal fun SpatialCameraState.applying(command: SpatialCameraCommand, onWidest: () -> Unit): SpatialCameraState = when (command) {
+    SpatialCameraCommand.Centre -> centred()
+    SpatialCameraCommand.ZoomIn -> zoom(.8f)
+    SpatialCameraCommand.ZoomOut -> if (pose.distance >= SPATIAL_WIDEST_DISTANCE - .01f) { onWidest(); this } else zoom(1.25f)
+}
+
+/** Where a point is on the surface, as fractions of its width and height (0,0 is the top left); null behind the camera or well off it. */
+internal fun SpatialRenderCamera.screenOf(point: SpatialPoint, aspect: Float): Pair<Float, Float>? {
+    if (!point.finite() || !aspect.isFinite() || aspect <= 0f) return null
+    val view = basis()
+    val d = point - view.eye
+    val z = d.x * view.forward.x + d.y * view.forward.y + d.z * view.forward.z
+    if (z < .1f) return null
+    val x = (d.x * view.right.x + d.y * view.right.y + d.z * view.right.z) / (.52f * aspect) / z
+    val y = (d.x * view.up.x + d.y * view.up.y + d.z * view.up.z) / .52f / z
+    val fx = x * .5f + .5f
+    val fy = 1f - (y * .5f + .5f)
+    return if (fx in -.15f..1.15f && fy in -.15f..1.15f) fx to fy else null
+}
+
+/** What the keeper can do to a selected creature without leaving the world. Each is an existing, explicit keeper decision. */
+internal enum class CreatureAction { Approve, RejectPlan, Retry, Stop }
+
+/** The actions the creature waits on the keeper for, from its own run record: none when it is waiting on no one. */
+internal fun creatureActionsFor(task: TaskRun?): List<CreatureAction> = when (task?.status) {
+    TaskRunStatus.AwaitingApproval -> listOf(CreatureAction.Approve, CreatureAction.RejectPlan)
+    TaskRunStatus.Escalated -> listOf(CreatureAction.Retry, CreatureAction.Stop)
+    else -> emptyList()
+}
+
+/** The keeper's decisions on a creature, from the control room; the field calls these and decides nothing itself. */
+internal class SpatialCreatureActions(
+    val approve: (taskId: String) -> Unit,
+    val rejectPlan: (taskId: String) -> Unit,
+    val resolveEscalation: (taskId: String, retry: Boolean) -> Unit,
+)
+
+internal val LocalSpatialCreatureActions = androidx.compose.runtime.staticCompositionLocalOf<SpatialCreatureActions?> { null }
+
+/**
+ * How far back the camera must be for [frame]'s whole world to fit a surface of this [aspect] (width over height): the shader's field
+ * is .52 of the distance tall and .52 times the aspect wide, so a narrow surface needs more distance than a wide one. Zero for an
+ * empty world or an unusable aspect. A little air is left around the edge.
+ */
+internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float): Float {
+    if (!aspect.isFinite() || aspect <= 0f) return 0f
+    val all = frame.bodies + frame.spores
+    if (all.isEmpty()) return 0f
+    val across = all.maxOf { kotlin.math.max(kotlin.math.abs(it.position.x), kotlin.math.abs(it.position.z)) + it.radius }
+    val tall = all.maxOf { kotlin.math.abs(it.position.y) + it.radius }
+    return 1.15f * kotlin.math.max(across / (.52f * aspect), tall / .52f)
+}

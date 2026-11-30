@@ -811,6 +811,9 @@ fun ControlRoom(
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation) {
+            SpatialCreatureActions(approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation)
+        },
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,

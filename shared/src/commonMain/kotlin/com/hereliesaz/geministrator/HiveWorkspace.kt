@@ -366,6 +366,8 @@ internal fun HiveControlsBar(
     /** Every creature at once (true) or the hive growing, unborn ones as eggs (false). Null in Edit, which always shows all. */
     swarm: Boolean = false,
     onSwarmChange: ((Boolean) -> Unit)? = null,
+    /** Set while the spatial hive is showing: the camera buttons then drive its camera, not the terrarium's. */
+    spatialCamera: SpatialCameraDriver? = null,
 ) {
     AzphaltThemedSurface(Azphalt.Ink) {
         BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -423,9 +425,9 @@ internal fun HiveControlsBar(
                         caption = stringResource(if (swarm) Res.string.hive_cap_growth else Res.string.hive_cap_swarm),
                     )
                 }
-                HiveControl(stringResource(Res.string.hive_centre), onClick = camera::centre, caption = stringResource(Res.string.hive_cap_centre))
-                HiveControl(stringResource(Res.string.terrarium_zoom_out), onClick = { camera.stepOut(onSurface) }, caption = stringResource(Res.string.hive_cap_zoom_out))
-                HiveControl(stringResource(Res.string.terrarium_zoom_in), onClick = camera::stepIn, caption = stringResource(Res.string.hive_cap_zoom_in))
+                HiveControl(stringResource(Res.string.hive_centre), onClick = { spatialCamera?.send(SpatialCameraCommand.Centre) ?: camera.centre() }, caption = stringResource(Res.string.hive_cap_centre))
+                HiveControl(stringResource(Res.string.terrarium_zoom_out), onClick = { spatialCamera?.send(SpatialCameraCommand.ZoomOut) ?: camera.stepOut(onSurface) }, caption = stringResource(Res.string.hive_cap_zoom_out))
+                HiveControl(stringResource(Res.string.terrarium_zoom_in), onClick = { spatialCamera?.send(SpatialCameraCommand.ZoomIn) ?: camera.stepIn() }, caption = stringResource(Res.string.hive_cap_zoom_in))
             }
             val frameModifier = Modifier
                 .fillMaxWidth()
