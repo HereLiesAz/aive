@@ -34,7 +34,7 @@ internal fun SpatialRenderFrame.pick(camera: SpatialRenderCamera, x: Float, y: F
     for (body in candidates) {
         val d = spatialMotionPoint(body.position, camera.motionPhase) - view.eye
         val t = dot(d,ray)
-        val radius = if (body.form == "Creature" || body.form == "ProgrammaticNeuron") body.radius * maxOf(spatialMorphology(body.seed).shape.x, spatialMorphology(body.seed).shape.y, spatialMorphology(body.seed).shape.z) else body.radius
+        val radius = if (body.form == "Creature" || body.form == "ProgrammaticNeuron") body.radius * maxOf(spatialMorphology(body.seed).shape.x, spatialMorphology(body.seed).shape.y, spatialMorphology(body.seed).shape.z) else if (body.form == "Antagonist") body.radius * SPATIAL_ANTAGONIST_REACH else body.radius
         val disc = radius*radius - dot(d,d) + t*t
         if (disc < 0f) continue
         val near = t - sqrt(disc)
@@ -45,17 +45,27 @@ internal fun SpatialRenderFrame.pick(camera: SpatialRenderCamera, x: Float, y: F
     return hit
 }
 
-/** Builds actual depth-tested world geometry, independent of camera, viewport and runtime. */
-internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + clerkTriangles()
+/** The Antagonist is a long coil about its position, not a ball: it is picked and fitted by this many times its radius. */
+internal const val SPATIAL_ANTAGONIST_REACH = 3.5f
 
-/** Everything but the memory clerks: the world, which only changes when the scene does. */
+/** Builds actual depth-tested world geometry, independent of camera, viewport and runtime. */
+internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + moverTriangles().vertices
+
+/** Everything but the movers: the world, which only changes when the scene does. */
 internal fun SpatialRenderFrame.staticTriangles(): FloatArray = SpatialMeshBuilder().apply {
     cords.forEach { cord -> cord(cord) }
     (bodies + spores).forEach(::organism)
 }.finish()
 
-/** The memory clerks alone: a few hundred triangles each, rebuilt as they move while the world's are kept. */
-internal fun SpatialRenderFrame.clerkTriangles(): FloatArray = SpatialMeshBuilder().apply { clerks.forEach(::organism) }.finish()
+/** The movers' vertices, one body after another, and how many vertices each has (for the renderer to draw each at its own place). */
+internal class SpatialMoverMesh(val vertices: FloatArray, val counts: IntArray)
+
+/** The movers alone, each built at the origin: a few thousand triangles each, built when the set of movers changes and never as they move. */
+internal fun SpatialRenderFrame.moverTriangles(): SpatialMoverMesh {
+    val builder = SpatialMeshBuilder()
+    val counts = movers.map { body -> val before = builder.vertexCount(); builder.organism(body); builder.vertexCount() - before }.toIntArray()
+    return SpatialMoverMesh(builder.finish(), counts)
+}
 
 private fun rgb(r: Float, g: Float, b: Float) = SpatialPoint(r,g,b)
 
@@ -131,6 +141,9 @@ private class SpatialMeshBuilder {
     private var surfaceMaterial = SpatialMaterials.Solid
 
     fun finish(): FloatArray = data.copyOf(size)
+
+    /** How many vertices have been built so far. */
+    fun vertexCount(): Int = size / SPATIAL_VERTEX_FLOATS
 
     private fun vertex(p: SpatialPoint, n: SpatialPoint, c: SpatialPoint, material: SpatialMaterial) {
         if (size + SPATIAL_VERTEX_FLOATS > data.size) data = data.copyOf(data.size * 2)
@@ -590,17 +603,18 @@ internal const val SPATIAL_VERTEX_SHADER = """#version 300 es
 precision highp float;
 in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 uniform vec3 eye,forward,right,up;
+uniform vec3 offset;
 uniform float aspect,motionPhase,focusDepth,aperture;
 out vec3 normal,color,world,rest,materialResponse;
 out float blurAmount;
 ${SPATIAL_MOTION_GLSL}
 ${SPATIAL_ELEMENT_BLUR_GLSL}
 void main(){
-    vec3 moved=deformSpatial(p,motionPhase);
+    vec3 moved=deformSpatial(p,motionPhase)+offset;
     vec3 d=moved-eye; float z=dot(d,forward);
     gl_Position=vec4(dot(d,right)/(.52*aspect),dot(d,up)/.52,1.0002*z-.20002,z);
     normal=n; color=c; world=moved; rest=p; materialResponse=material;
-    blurAmount=elementBlur(deformSpatial(optical.xyz,motionPhase),eye,focusDepth,aperture,optical.w);
+    blurAmount=elementBlur(deformSpatial(optical.xyz,motionPhase)+offset,eye,focusDepth,aperture,optical.w);
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es

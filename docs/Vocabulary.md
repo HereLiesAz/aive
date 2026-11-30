@@ -18,6 +18,8 @@ protocol fields do not follow it.
 | **Rest** / **Wake** | the keeper's pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the pill then reads **Rested · Wake**. D4 (ruled). The Nanny's freeze (Resume after her review), the tour's Pause, a paused consolidation and a spend stop are different things and keep their words. |
 | **Orphan** | drifter (`A2aDrifters`, `DrifterTrouble`, `drifter-` role ids) | A remote A2A agent you can bring in and connect. |
 | **Show engineering names** | `EngineeringNames`, `engineeringName` (D35) | One switch in the Keeper's room, Appearance. On, Nanny reads "Nanny (Hall Monitor)", Orphan "Orphan (A2A agent)" and Swarm "Swarm (workflow)" at the Nanny review title, the Orphans heading and the Swarm library; MCP servers are not renamed. Off by default. |
+| **Antagonist** | `AntagonistReview`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that reviews unasked and may plead to take over one role; its ask waits in **Messages**. |
+| **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The pale water bears that walk the memory network and collect a finished creature's spores. |
 
 Kept as they are: **Memory**, **Breed**.
 

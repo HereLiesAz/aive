@@ -69,7 +69,7 @@ Animation: searching head sweeps and probing; targeting alignment and maw openin
 
 - [ ] Live Compose frontend and one persistent 3D world, Queen/nucleus, equatorial and north-pole camera modes.
 - [ ] Independent species behaviors, flexible tissue, persistent workflow placement and unique cumulative run growth.
-- [ ] Real memory spores, hyphae and tardigrade collection/maintenance.
+- [x] Real memory spores, hyphae and tardigrade collection/maintenance (two local animations: collecting, patrolling).
 - [ ] Verified reuse of the GLEE prompt, continuous antagonist infiltration and actual role takeover with no duplicate work or authority bypass.
 - [ ] Contextual controls wired to actual runtime; phone and wide visual verification; build, regression and cold independent GLEE review.
 - [ ] Legacy cleanup only after the new UI is completely wired.

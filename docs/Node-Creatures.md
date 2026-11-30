@@ -97,6 +97,11 @@ The creature is the Offer for everything about its task (Conveyance §4: one ele
 
 Every Act also exists in the care panel and the semantics tree, so nothing depends on gesture alone.
 
+## The creatures that are not neurons
+
+- **The Antagonist** rests in the scene as a dark, translucent, segmented parasite with a funnel maw. It is a required agent that stays the Antagonist, does not breed, mutate or die, and can take over one incapable role per swarm (see the Genome page).
+- **Tardigrades** are the memory's clerks: pale, four-segment water bears. They do not do the swarm's work. One is either collecting the spores a finished creature released or walking up and down the mycelium, the memory's upkeep.
+
 ## Consequence for the mockups
 
 The creatures are the existing paintings and rigs; nothing here redesigns them. What changes is what their parts do: dendrite beads light per input, tails grow with output, bulbs become eggs, pulses show work, and the status table above sets their posture. The interface around them stays as full as it needs to be: each creature is labelled with its task and state (past 6 creatures only the selected one keeps its label on the field, unless **Always show labels** is on in Keeper's room › Appearance; the semantics always carry it), the bowl carries its run status, and the app's navigation stays. The anatomy explains the behaviour; it doesn't replace the information.

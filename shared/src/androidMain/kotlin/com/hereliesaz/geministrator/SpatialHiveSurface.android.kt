@@ -22,14 +22,14 @@ internal actual val spatialHiveSupported: Boolean get() = true
 
 @Composable
 internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: SpatialRenderCamera,
-    onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>) {
+    onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>, moverOffsets: List<SpatialPoint>) {
     val mesh by rememberSpatialMesh(frame)
     AndroidView(
         factory = { context ->
             SpatialGlView(context).apply { input = onInput }
         },
         modifier = modifier,
-        update = { view -> view.input = onInput; view.updateScene(mesh, camera, lights) },
+        update = { view -> view.input = onInput; view.updateScene(mesh, camera, lights, moverOffsets) },
         onRelease = { view -> view.input = {} },
     )
 }
@@ -81,13 +81,14 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
         else if (visibility == View.VISIBLE && paused) { onResume(); paused = false }
     }
 
-    fun updateScene(mesh: SpatialMeshSnapshot?, view: SpatialRenderCamera, lights: List<SpatialLight>) {
+    fun updateScene(mesh: SpatialMeshSnapshot?, view: SpatialRenderCamera, lights: List<SpatialLight>, offsets: List<SpatialPoint>) {
         if (!supported) return
-        if (snapshot === mesh && camera == view && renderer.lights == lights) return
+        if (snapshot === mesh && camera == view && renderer.lights == lights && renderer.offsets == offsets) return
         snapshot = mesh; camera = view
         renderer.mesh = mesh
         renderer.camera = view
         renderer.lights = lights
+        renderer.offsets = offsets
         requestRender()
     }
 
@@ -136,6 +137,11 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     @Volatile var mesh: SpatialMeshSnapshot? = null
     @Volatile var camera: SpatialRenderCamera? = null
     @Volatile var lights: List<SpatialLight> = emptyList()
+    /** Where each mover is this frame; the renderer places each at its own offset, so a clerk's walk costs no mesh work. */
+    @Volatile var offsets: List<SpatialPoint> = emptyList()
+    private var offsetUniform = -1
+    private var worldVertices = 0
+    private var moverCounts = IntArray(0)
     private var lightUniforms = IntArray(3)
     private var uploaded: SpatialMeshSnapshot? = null
     private var program = 0
@@ -181,6 +187,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             }
             uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
+            offsetUniform=GLES30.glGetUniformLocation(p,"offset")
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             program=p
             optics=runCatching { SpatialAndroidOptics(link(SPATIAL_OPTICS_VERTEX_SHADER,SPATIAL_OPTICS_FRAGMENT_SHADER)) }.getOrNull()
@@ -202,13 +209,20 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         val current=mesh
         if (uploaded !== current) {
             if (current != null) {
-                val data=current.vertices
-                val bytes=ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-                bytes.put(data); bytes.flip()
+                fun floats(data: FloatArray) = ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { it.put(data); it.flip() }
                 GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
-                GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,data.size*4,bytes,GLES30.GL_STATIC_DRAW)
-                count=data.size/SPATIAL_VERTEX_FLOATS
-            } else count=0
+                if (moversOnlyChanged(uploaded, current)) {
+                    // Only a clerk moved: rewrite the buffer's tail, not the world.
+                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.size*4,current.movers.size*4,floats(current.movers))
+                } else {
+                    GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,(current.world.size+MOVER_RESERVE_FLOATS)*4,null,GLES30.GL_DYNAMIC_DRAW)
+                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,0,current.world.size*4,floats(current.world))
+                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.size*4,current.movers.size*4,floats(current.movers))
+                }
+                count=(current.world.size+current.movers.size)/SPATIAL_VERTEX_FLOATS
+                worldVertices=current.world.size/SPATIAL_VERTEX_FLOATS
+                moverCounts=current.moverCounts
+            } else { count=0; worldVertices=0; moverCounts=IntArray(0) }
             uploaded=current
         }
         GLES30.glUseProgram(program); GLES30.glBindVertexArray(vao)
@@ -240,7 +254,16 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             GLES30.glUniform4fv(lightUniforms[2],signals.size,FloatArray(signals.size*4) { k ->
                 signals[k/4].let { l -> when(k%4) { 0->l.red*l.strength; 1->l.green*l.strength; 2->l.blue*l.strength; else->0f } } },0)
         }
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,count)
+        // The world, where it is; then each mover at its own place this frame, local to the renderer.
+        GLES30.glUniform3f(offsetUniform,0f,0f,0f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices)
+        var first=worldVertices
+        moverCounts.forEachIndexed { i,n ->
+            val at=offsets.getOrNull(i)
+            if (at!=null && n>0) { GLES30.glUniform3f(offsetUniform,at.x,at.y,at.z); GLES30.glDrawArrays(GLES30.GL_TRIANGLES,first,n) }
+            first+=n
+        }
+        GLES30.glUniform3f(offsetUniform,0f,0f,0f)
         pass?.finish()
     }
 }

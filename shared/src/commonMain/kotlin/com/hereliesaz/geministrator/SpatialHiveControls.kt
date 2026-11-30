@@ -72,8 +72,10 @@ internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float): Float {
     if (!aspect.isFinite() || aspect <= 0f) return 0f
     val all = frame.bodies + frame.spores
     if (all.isEmpty()) return 0f
-    val across = all.maxOf { kotlin.math.max(kotlin.math.abs(it.position.x), kotlin.math.abs(it.position.z)) + it.radius }
-    val tall = all.maxOf { kotlin.math.abs(it.position.y) + it.radius }
+    // The Antagonist's coil reaches well past its radius; every other body is round.
+    fun reach(b: SpatialRenderBody) = if (b.form == "Antagonist") b.radius * SPATIAL_ANTAGONIST_REACH else b.radius
+    val across = all.maxOf { kotlin.math.max(kotlin.math.abs(it.position.x), kotlin.math.abs(it.position.z)) + reach(it) }
+    val tall = all.maxOf { kotlin.math.abs(it.position.y) + reach(it) }
     return 1.15f * kotlin.math.max(across / (.52f * aspect), tall / .52f)
 }
 
