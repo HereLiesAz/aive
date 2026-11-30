@@ -301,13 +301,16 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
     ) {
-        Box(modifier.fillMaxSize().background(Color(0xFF031414))) {
-            if (liveWorkflow != null) {
-                SpatialHiveScreen(
-                    liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
-                    onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                    driver = driver,
-                )
+        // The world takes the screen above what is asked of the keeper: a native GL view paints over anything drawn on top of it.
+        Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (liveWorkflow != null) {
+                    SpatialHiveScreen(
+                        liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
+                        onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
+                        driver = driver,
+                    )
+                }
             }
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, onDismissNotice = onDismissNotice,
@@ -317,7 +320,7 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
     }
