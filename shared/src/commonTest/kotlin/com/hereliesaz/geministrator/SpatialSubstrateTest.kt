@@ -44,4 +44,14 @@ class SpatialMemoryCapTest {
         assertTrue(frame.cords.count { it.kind == "Memory" } <= SPATIAL_MAX_ASSOCIATIONS)
         assertTrue(frame.spores.all { it.id.removePrefix("s").toInt() >= 5_000 - SPATIAL_MAX_SPORES }, "the strongest are the ones kept")
     }
+
+    @Test fun translucentGeometryIsKeptLastAndFinite() {
+        val body = SpatialRenderBody("a", SpatialPoint.Origin, 3, "Nucleus", "Working", 0f, 1f)
+        val spore = SpatialRenderBody("s", SpatialPoint(2f, 0f, 0f), 5, "Spore", "Working", 0f, .2f)
+        val mesh = SpatialRenderFrame(listOf(body), listOf(spore), emptyList(), substrateSeed = 7).staticMesh()
+        assertTrue(mesh.glassFloats > 0 && mesh.glassFloats % SPATIAL_VERTEX_FLOATS == 0 && mesh.glassFloats < mesh.vertices.size)
+        assertTrue(mesh.vertices.all { it.isFinite() })
+        val without = SpatialRenderFrame(listOf(body), listOf(spore), emptyList()).staticMesh()
+        assertTrue(without.glassFloats > 0, "spore coats and the nucleus shell are glass even with no biosphere")
+    }
 }

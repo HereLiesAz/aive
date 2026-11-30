@@ -29,6 +29,8 @@ internal data class SpatialMeshSnapshot(
     val frame: SpatialRenderFrame, val world: FloatArray,
     /** The movers' vertices (see [SpatialMoverMesh]) and how many each has, in the order of [SpatialRenderFrame.movers]. */
     val movers: FloatArray = FloatArray(0), val moverCounts: IntArray = IntArray(0),
+    /** How many floats at the end of [world] are translucent: drawn last, added to what is behind, never written to depth. */
+    val glassFloats: Int = 0,
 ) {
     /** Both parts joined into one array (a copy): a surface uploads them apart, so the world is never re-sent for the movers. */
     val vertices: FloatArray get() = world + movers
@@ -53,14 +55,14 @@ internal fun moversOnlyChanged(previous: SpatialMeshSnapshot?, current: SpatialM
 @Composable
 internal fun rememberSpatialMesh(frame: SpatialRenderFrame): State<SpatialMeshSnapshot?> {
     val world = frame.withoutMovers()
-    val built by produceState<Pair<SpatialRenderFrame, FloatArray>?>(null, world) {
-        value = withContext(Dispatchers.Default) { world to world.staticTriangles() }
+    val built by produceState<Pair<SpatialRenderFrame, SpatialWorldMesh>?>(null, world) {
+        value = withContext(Dispatchers.Default) { world to world.staticMesh() }
     }
     return produceState<SpatialMeshSnapshot?>(null, frame, built) {
         val base = built?.takeIf { it.first == world } ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val movers = frame.moverTriangles()
-            SpatialMeshSnapshot(frame, base.second, movers.vertices, movers.counts)
+            SpatialMeshSnapshot(frame, base.second.vertices, movers.vertices, movers.counts, base.second.glassFloats)
         }
     }
 }

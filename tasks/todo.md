@@ -179,11 +179,11 @@ The keeper's prototype (the uploaded "Aive Compose Live Integration Mycelium" co
 
 - [x] 1. Atmosphere: teal background (#0b3038), exponential-squared teal fog (#103b45), the prototype's light rig (hemisphere + cyan, ember and violet directionals). Seen in a desktop render.
 - [x] 2. Peripheral biosphere: decorative cells with tendrils and organs around the colony (static, non-interactive). Seen in a desktop render. Also bounded the memory network to its strongest 1,200 notes (an indication of the memory, per the keeper).
-- [ ] 3. Suspended motes and pocket haze: three particle size bands drifting slowly; soft glow haze at the nucleus and cells.
-- [~] 4. Functional links: thick sculpted axons with swellings and two winding fibres are built (NaN end radii found and fixed by a test); webs and vascular organelles on cords still to do.
+- [x] 3. Suspended motes (three size bands, glowing, drifting with the world's sway) and pocket haze about the nucleus and each cell. Needed a translucent pass (see 7). Seen in a desktop render.
+- [x] 4. Functional links: thick sculpted axons with swellings, two winding fibres, a translucent web between them, and stationary glowing organelles along the cord. NaN end radii found and fixed by a test.
 - [x] 5. Labels and selection: the selection ring is drawn in the GL scene (three crossed rings on the selected creature) and a caption line in the layout names it (label · task · state; the queen when nothing is selected). Seen in a desktop render. Dimming the rest is not done.
 - [ ] 6. Surface finish: roughness and clearcoat normal maps and a reflection map for the wet sheen.
-- [ ] 7. Translucency: transparent corneas, spore shells, nucleus shell, webs.
+- [x] 7. Translucency: a last, additive pass (depth-tested, not depth-written) on desktop, Android and the browser: corneas, spore coats, the nucleus shell, webs, haze, motes. Additive, not alpha-blended: the optics pass keeps the blur in the alpha channel, so true alpha would corrupt it. Seen in a desktop render.
 - [ ] 8. Spores: smoother spheres with a translucent coat; braided hyphae.
-- [ ] 9. Hair sway with tip lag; nucleus veins, pulsing light, outer shell.
+- [x] 9. Hair tips lag the body's sway (vertex shader, by material); nucleus veins, an outer shell and a halo; luminous organs pulse. Seen in a desktop render except the sway and the pulse, which are in motion.
 - [ ] 10. Quality tiers (balanced / cinematic), vignette; input gaps (web pinch, Android two-finger pan, desktop and Android keyboard, Tab cycling).

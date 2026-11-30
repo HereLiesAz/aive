@@ -141,6 +141,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     @Volatile var offsets: List<SpatialPoint> = emptyList()
     private var offsetUniform = -1
     private var worldVertices = 0
+    private var glassVertices = 0
     private var moverCounts = IntArray(0)
     private var lightUniforms = IntArray(3)
     private var uploaded: SpatialMeshSnapshot? = null
@@ -149,7 +150,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     private var vao = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(9)
+    private var uniforms = IntArray(10)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialAndroidOptics? = null
@@ -185,7 +186,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 GLES30.glEnableVertexAttribArray(loc)
                 GLES30.glVertexAttribPointer(loc,if(i==3) 4 else 3,GLES30.GL_FLOAT,false,SPATIAL_VERTEX_FLOATS*4,if(i==4) 52 else i*12)
             }
-            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
+            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             offsetUniform=GLES30.glGetUniformLocation(p,"offset")
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -221,8 +222,9 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 }
                 count=(current.world.size+current.movers.size)/SPATIAL_VERTEX_FLOATS
                 worldVertices=current.world.size/SPATIAL_VERTEX_FLOATS
+                glassVertices=current.glassFloats/SPATIAL_VERTEX_FLOATS
                 moverCounts=current.moverCounts
-            } else { count=0; worldVertices=0; moverCounts=IntArray(0) }
+            } else { count=0; worldVertices=0; glassVertices=0; moverCounts=IntArray(0) }
             uploaded=current
         }
         GLES30.glUseProgram(program); GLES30.glBindVertexArray(vao)
@@ -246,6 +248,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         GLES30.glUniform1f(uniforms[6],params.focusDepth)
         GLES30.glUniform1f(uniforms[7],params.aperture)
         GLES30.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
+        GLES30.glUniform1f(uniforms[9],0f)
         val signals=lights.take(MAX_SPATIAL_LIGHTS)
         GLES30.glUniform1i(lightUniforms[0],signals.size)
         if(signals.isNotEmpty()) {
@@ -256,7 +259,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         }
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices-glassVertices)
         var first=worldVertices
         moverCounts.forEachIndexed { i,n ->
             val at=offsets.getOrNull(i)
@@ -264,6 +267,13 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             first+=n
         }
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
+        if (glassVertices>0) {
+            // The translucent last: added to what is behind, depth-tested but never written.
+            GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFuncSeparate(GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ZERO); GLES30.glDepthMask(false)
+            GLES30.glUniform1f(uniforms[9],SPATIAL_GLASS_GAIN)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES,worldVertices-glassVertices,glassVertices)
+            GLES30.glUniform1f(uniforms[9],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
+        }
         pass?.finish()
     }
 }
