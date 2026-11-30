@@ -285,14 +285,15 @@ private class SpatialMeshBuilder {
     private fun axon(c: SpatialRenderCord) {
         val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
         tube(c.points,c.width,cordTint(c.kind),10) { u ->
-            val ends = 1f - sin(pi*u).pow(.5f)
-            .55f + 1.25f*ends*ends + .16f*sin(u*13f+phase)*sin(pi*u)
+            val belly = sin(pi*u).coerceAtLeast(0f)
+            val ends = 1f - belly.pow(.5f)
+            .55f + 1.25f*ends*ends + .16f*sin(u*13f+phase)*belly
         }
         if (c.points.size < 3) return
         for (strand in 0..1) {
             val path = c.points.mapIndexed { i,p ->
                 val t = i.toFloat()/c.points.lastIndex
-                val envelope = sin(pi*t).pow(.6f)*c.width*.95f
+                val envelope = sin(pi*t).coerceAtLeast(0f).pow(.6f)*c.width*.95f
                 p+SpatialPoint(cos(t*17f+phase+strand*pi),sin(t*17f+phase+strand*pi),0f)*envelope
             }
             tube(path,c.width*.2f,if (strand==0) rgb(.80f,.26f,.10f) else rgb(.24f,.40f,.92f),5)
@@ -421,6 +422,23 @@ private class SpatialMeshBuilder {
      * A memory clerk: a water bear. A plump, translucent, segmented body on four pairs of stubby claw-tipped legs, a blunt head with a
      * round mouth, a small way off the ground it hauls spores over. Pale, so it reads against the network's dark and warm greens.
      */
+    /** Three crossed rings about the origin, in the selection yellow; a mover sets them on the selected creature. */
+    private fun marker(b: SpatialRenderBody) {
+        val r = b.radius
+        val yellow = rgb(.94f,.83f,.16f)
+        for (axis in 0..2) {
+            val ring = List(33) { i ->
+                val a = 2f * pi * i / 32f
+                when (axis) {
+                    0 -> SpatialPoint(cos(a) * r, sin(a) * r, 0f)
+                    1 -> SpatialPoint(cos(a) * r, 0f, sin(a) * r)
+                    else -> SpatialPoint(0f, cos(a) * r, sin(a) * r)
+                }
+            }
+            tube(ring, .022f, yellow, 5, SpatialMaterials.Organelle)
+        }
+    }
+
     private fun tardigrade(b: SpatialRenderBody) {
         val r = b.radius
         val c = b.position
@@ -526,6 +544,7 @@ private class SpatialMeshBuilder {
         opticalMultiplier = spatialBlurScale(b.blurScale)
         if (b.form == "Antagonist") { surfaceMaterial = SpatialMaterials.Membrane; antagonist(b); return }
         if (b.form == TARDIGRADE_FORM) { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b); return }
+        if (b.form == SELECTION_MARKER_FORM) { marker(b); return }
         if (b.marks.isNotEmpty()) marks(b)
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")

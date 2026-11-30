@@ -25,7 +25,7 @@ class SpatialHiveMeshTest {
 
     @Test fun tubeHasSharedRingAtCornerAndNoZeroSegment() {
         val a=SpatialPoint(0f,0f,0f); val b=SpatialPoint(0f,0f,2f); val c=SpatialPoint(2f,0f,2f)
-        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.1f,"Dependency"))).triangles()
+        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(listOf(a,b,b,c),.1f,"Memory"))).triangles()
         assertEquals(2*7*2*3*16,data.size)
         val first=(0 until data.size/2 step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
         val second=(data.size/2 until data.size step 16).map { SpatialPoint(data[it],data[it+1],data[it+2]) }.toSet()
@@ -66,5 +66,13 @@ class SpatialHiveMeshTest {
         val transfer=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(points,.1f,"Transfer"))).triangles()
         assertTrue((0 until dependency.size step 16).all { dependency[it+15]==0f })
         assertTrue((0 until transfer.size step 16).all { transfer[it+15]==.85f })
+    }
+
+    @Test fun axonLinksAreFiniteAtBothEnds() {
+        val path=List(9) { SpatialPoint(it*.5f,kotlin.math.sin(it*.7f),0f) }
+        for (kind in listOf("Dependency","Transfer")) {
+            val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(path,.06f,kind))).triangles()
+            assertTrue(data.isNotEmpty() && data.all { it.isFinite() })
+        }
     }
 }

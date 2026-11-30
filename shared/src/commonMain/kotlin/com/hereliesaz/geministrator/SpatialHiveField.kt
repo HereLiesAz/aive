@@ -137,10 +137,19 @@ internal fun SpatialHiveField(
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
-        val movers = if (reducedMotion) emptyList() else moverPlan(
+        var colonyFocusId by remember { mutableStateOf<String?>(null) }
+        val marked = scene.creatures.firstOrNull { it.id == colonyFocusId }
+        val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
+            SpatialForm.Nucleus -> 1.15f
+            SpatialForm.Site -> .19f
+            SpatialForm.Antagonist -> .9f
+            SpatialForm.Egg, SpatialForm.WitheredEgg -> .4f
+            else -> .43f + (it.morphologySeed and 255) / 255f * .2f
+        }) }
+        val movers = (if (reducedMotion) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
-        )
+        )) + listOfNotNull(marker)
         val frame = remember(scene, journal, movers) { scene.renderFrame(journal, movers) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
@@ -163,7 +172,6 @@ internal fun SpatialHiveField(
         val currentBeatRates by rememberUpdatedState(beatRates)
         var camera by remember { mutableStateOf(SpatialCameraState()) }
         var memoryId by remember { mutableStateOf<String?>(null) }
-        var colonyFocusId by remember { mutableStateOf<String?>(null) }
         var focusPosition by remember { mutableStateOf(SpatialPoint.Origin) }
         val focusGoal by rememberUpdatedState(
             if (camera.mode == SpatialCameraMode.Memory) {
@@ -212,6 +220,13 @@ internal fun SpatialHiveField(
                 AzphaltPill(stringResource(Res.string.spatial_colony_view), "spatial-colony-view", onClick = { memoryId = null; camera = camera.colony() })
                 AzphaltPill(stringResource(Res.string.spatial_memory_view), "spatial-memory-view", onClick = { camera = camera.memory(frame.spores.map { it.position }) }, modifier = Modifier.tourTarget(TourTargetId.MEMORY_BUTTON))
             }
+            // Who is selected, and what it is doing: in the layout, so it is seen on every surface.
+            val captioned = marked ?: scene.nucleus
+            Text(
+                listOfNotNull(captioned.label.takeIf { it.isNotBlank() }, captioned.taskLabel?.takeIf { it.isNotBlank() }, captioned.state.name).joinToString(" · "),
+                color = androidx.compose.ui.graphics.Color(0xFFE9F1EF), maxLines = 1,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+            )
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }

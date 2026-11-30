@@ -89,7 +89,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
         } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
     val groups = memory.spores.associate { it.id to it.group.name }
-    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, TARDIGRADE_FORM, groups[it.id] ?: "Working", 0f, .2f) }
+    val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, groups[it.id] ?: "Working", 0f, it.radius) }
     return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId))
 }
 

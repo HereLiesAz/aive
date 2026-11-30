@@ -180,8 +180,8 @@ The keeper's prototype (the uploaded "Aive Compose Live Integration Mycelium" co
 - [x] 1. Atmosphere: teal background (#0b3038), exponential-squared teal fog (#103b45), the prototype's light rig (hemisphere + cyan, ember and violet directionals). Seen in a desktop render.
 - [x] 2. Peripheral biosphere: decorative cells with tendrils and organs around the colony (static, non-interactive). Seen in a desktop render. Also bounded the memory network to its strongest 1,200 notes (an indication of the memory, per the keeper).
 - [ ] 3. Suspended motes and pocket haze: three particle size bands drifting slowly; soft glow haze at the nucleus and cells.
-- [ ] 4. Functional links: thick sculpted axons with swellings, fibres, webs; stationary vascular organelles on cords.
-- [ ] 5. Labels and selection: a name label on the selected or hovered creature, the nucleus and memory; a selection ring; dim the rest. Desktop draws Compose over a native GL view, so labels need compose interop blending or an in-GL path.
+- [~] 4. Functional links: thick sculpted axons with swellings and two winding fibres are built (NaN end radii found and fixed by a test); webs and vascular organelles on cords still to do.
+- [x] 5. Labels and selection: the selection ring is drawn in the GL scene (three crossed rings on the selected creature) and a caption line in the layout names it (label · task · state; the queen when nothing is selected). Seen in a desktop render. Dimming the rest is not done.
 - [ ] 6. Surface finish: roughness and clearcoat normal maps and a reflection map for the wet sheen.
 - [ ] 7. Translucency: transparent corneas, spore shells, nucleus shell, webs.
 - [ ] 8. Spores: smoother spheres with a translucent coat; braided hyphae.
