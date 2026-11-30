@@ -54,7 +54,7 @@ internal fun moversOnlyChanged(previous: SpatialMeshSnapshot?, current: SpatialM
 internal fun rememberSpatialMesh(frame: SpatialRenderFrame): State<SpatialMeshSnapshot?> {
     val world = frame.withoutMovers()
     val built by produceState<Pair<SpatialRenderFrame, FloatArray>?>(null, world) {
-        value = withContext(Dispatchers.Default) { println("MESHLOG start bodies=${world.bodies.size} spores=${world.spores.size} cords=${world.cords.size}"); val t0 = kotlin.time.TimeSource.Monotonic.markNow(); val a = world.staticTriangles(); println("MESHLOG world verts=${a.size / SPATIAL_VERTEX_FLOATS} bodies=${world.bodies.size} spores=${world.spores.size} cords=${world.cords.size} ms=${t0.elapsedNow().inWholeMilliseconds}"); world to a }
+        value = withContext(Dispatchers.Default) { world to world.staticTriangles() }
     }
     return produceState<SpatialMeshSnapshot?>(null, frame, built) {
         val base = built?.takeIf { it.first == world } ?: return@produceState

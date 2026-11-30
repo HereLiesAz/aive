@@ -177,8 +177,8 @@ Keeper's decision: delete the shell now (rail, header, pill toolbar, plan dialog
 
 The keeper's prototype (the uploaded "Aive Compose Live Integration Mycelium" colony: React Three Fiber scene) is the reference. All of these are to be done; order does not matter. Each stage compiles on desktop, Android and wasm and is looked at in a render.
 
-- [ ] 1. Atmosphere: teal background (#0b3038), exponential-squared teal fog (#103b45), the prototype's light rig (hemisphere + cyan, ember and violet directionals). In progress.
-- [ ] 2. Peripheral biosphere: decorative cells with tendrils and organs around the colony (static, non-interactive).
+- [x] 1. Atmosphere: teal background (#0b3038), exponential-squared teal fog (#103b45), the prototype's light rig (hemisphere + cyan, ember and violet directionals). Seen in a desktop render.
+- [x] 2. Peripheral biosphere: decorative cells with tendrils and organs around the colony (static, non-interactive). Seen in a desktop render. Also bounded the memory network to its strongest 1,200 notes (an indication of the memory, per the keeper).
 - [ ] 3. Suspended motes and pocket haze: three particle size bands drifting slowly; soft glow haze at the nucleus and cells.
 - [ ] 4. Functional links: thick sculpted axons with swellings, fibres, webs; stationary vascular organelles on cords.
 - [ ] 5. Labels and selection: a name label on the selected or hovered creature, the nucleus and memory; a selection ring; dim the rest. Desktop draws Compose over a native GL view, so labels need compose interop blending or an in-GL path.
