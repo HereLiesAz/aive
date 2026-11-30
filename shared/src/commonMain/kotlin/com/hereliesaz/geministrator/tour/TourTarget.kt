@@ -67,115 +67,38 @@ enum class TourTargetId(
     /** The kinds of event that can be observed for this control. */
     val observable: Set<ExpectKind> = setOf(ExpectKind.Tapped),
 ) {
-    MESSAGES_BUTTON(
-        labelKey = "rail_inbox",
-        place = "in the header on a phone, in the left rail on a wide window",
-        alwaysVisible = true,
-        observable = setOf(ExpectKind.Tapped),
-    ),
-    KEEPERS_ROOM_GEAR(
-        labelKey = "keeper_room",
-        place = "in the header on a phone, at the foot of the left rail on a wide window",
-        alwaysVisible = true,
+    PROMPTS(
+        labelKey = "tour_target_prompts",
+        place = "under the world, when the queen or a creature asks the keeper something",
         observable = setOf(ExpectKind.Tapped),
     ),
     GOAL_FIELD(
         labelKey = "first_hive_objective",
-        place = "on the first screen, where the keeper writes the hive (the goal)",
-    ),
-    OPTIONS_PILL(
-        labelKey = "first_hive_options",
-        place = "on the first screen, under the goal",
+        place = "under the world while nothing is running, where the keeper writes the objective",
     ),
     FEED_IT_BUTTON(
         labelKey = "first_hive_feed",
-        place = "on the first screen, under the goal and its options",
-    ),
-    RAIL_HIVE(
-        labelKey = "rail_hive",
-        place = "left rail of a wide window",
-    ),
-    RAIL_ROSTER(
-        labelKey = "rail_roster",
-        place = "left rail of a wide window",
-    ),
-    RAIL_STABLE(
-        labelKey = "rail_stable",
-        place = "left rail of a wide window",
-    ),
-    RAIL_MEMORY(
-        labelKey = "rail_memory",
-        place = "left rail of a wide window",
-    ),
-    RAIL_STORE(
-        labelKey = "rail_store",
-        place = "left rail of a wide window",
-    ),
-    VIEW_LIVE(
-        labelKey = "build_live",
-        place = "the view switch above a hive",
-    ),
-    VIEW_EDIT(
-        labelKey = "build_build",
-        place = "the view switch above a hive",
+        place = "under the world, beside the objective field",
     ),
     HIVE_PAUSE(
         labelKey = "hive_pause_run",
-        place = "above a hive while it runs",
+        place = "under the world while a swarm runs",
     ),
     HIVE_STOP(
         labelKey = "hive_stop_run",
-        place = "above a hive while it runs",
+        place = "under the world while a swarm runs",
+    ),
+    MEMORY_BUTTON(
+        labelKey = "spatial_memory_view",
+        place = "above the world; it swings the camera over the memory network",
     ),
     HIVE_CREATURES(
         labelKey = "tour_target_creatures",
-        place = "the hive on screen, where its creatures hatch and work",
+        place = "the world, where its creatures hatch and work",
         observable = setOf(
             ExpectKind.RunHatched, ExpectKind.RunHandedOff, ExpectKind.RunArtifact, ExpectKind.RunDone,
             ExpectKind.RunNeedRaised, ExpectKind.RunDisputeOpened,
         ),
-    ),
-    HIVE_MADE(
-        labelKey = "tour_target_made",
-        place = "under the hive, once creatures have made something",
-        observable = setOf(ExpectKind.RunDone, ExpectKind.Tapped),
-    ),
-    CREATURE_TAB_NEEDS(
-        labelKey = "creature_tab_needs",
-        place = "on a creature's sheet, after a creature is opened",
-    ),
-    CREATURE_TAB_WORK(
-        labelKey = "creature_tab_work",
-        place = "on a creature's sheet, after a creature is opened",
-    ),
-    CREATURE_TAB_MIND(
-        labelKey = "creature_tab_mind",
-        place = "on a creature's sheet, after a creature is opened",
-    ),
-    KEEPER_SOURCES(
-        labelKey = "keeper_group_sources",
-        place = "a part of the Keeper's room (a list on the left of a wide window, a list of parts on a phone)",
-        needs = setOf(TourTargetId.KEEPERS_ROOM_GEAR),
-    ),
-    KEEPER_ALLOWANCE(
-        labelKey = "keeper_group_allowance",
-        place = "a part of the Keeper's room (a list on the left of a wide window, a list of parts on a phone)",
-        needs = setOf(TourTargetId.KEEPERS_ROOM_GEAR),
-    ),
-    KEEPER_HOSTS(
-        labelKey = "keeper_group_hosts",
-        place = "a part of the Keeper's room (a list on the left of a wide window, a list of parts on a phone)",
-        needs = setOf(TourTargetId.KEEPERS_ROOM_GEAR),
-    ),
-    KEEPER_ROUTINES(
-        labelKey = "keeper_group_routines",
-        place = "a part of the Keeper's room (a list on the left of a wide window, a list of parts on a phone)",
-        needs = setOf(TourTargetId.KEEPERS_ROOM_GEAR),
-    ),
-    KEEPER_LOOK(
-        labelKey = "keeper_group_look",
-        place = "a part of the Keeper's room (a list on the left of a wide window, a list of parts on a phone)",
-        needs = setOf(TourTargetId.KEEPERS_ROOM_GEAR),
     );
 
     companion object {

@@ -125,11 +125,11 @@ class NoPrewrittenCurriculumTest {
     }
 
     @Test
-    fun theFixedChaptersAreExactlyTheFiveOpeningOnesAndTheOneClosingAndNothingElseIsFixed() {
+    fun theFixedChaptersAreExactlyTheThreeOpeningOnesAndTheOneClosingAndNothingElseIsFixed() {
         val strings = allStrings().keys
         val opening = strings.filter { it.startsWith(openingKeyPrefix) }
-        assertEquals(setOf("hatch", "handoff", "work", "needs", "queen"), opening.map { it.removePrefix(openingKeyPrefix).substringBefore('_') }.toSet())
-        assertEquals(5 * 7, opening.size)
+        assertEquals(setOf("hatch", "handoff", "queen"), opening.map { it.removePrefix(openingKeyPrefix).substringBefore('_') }.toSet())
+        assertEquals(3 * 7, opening.size)
         val closing = strings.filter { it.startsWith(closingKeyPrefix) }
         assertEquals(setOf("made"), closing.map { it.removePrefix(closingKeyPrefix).substringBefore('_') }.toSet())
         assertEquals(7, closing.size)
@@ -154,13 +154,13 @@ class NoPrewrittenCurriculumTest {
 
     @Test
     fun metaAFixedSyllabusInCodeIsCaught() {
-        val list = "val order = listOf(TourTargetId.MESSAGES_BUTTON, TourTargetId.KEEPERS_ROOM_GEAR, TourTargetId.MESSAGES_BUTTON)"
-        val map = "val byIndex = mapOf(0 to TourTargetId.MESSAGES_BUTTON)"
-        val whenSrc = "when (k) { 1 -> TourTargetId.KEEPERS_ROOM_GEAR }"
+        val list = "val order = listOf(TourTargetId.PROMPTS, TourTargetId.MEMORY_BUTTON, TourTargetId.PROMPTS)"
+        val map = "val byIndex = mapOf(0 to TourTargetId.PROMPTS)"
+        val whenSrc = "when (k) { 1 -> TourTargetId.MEMORY_BUTTON }"
         assertTrue(syllabusInCode(list).isNotEmpty())
         assertTrue(syllabusInCode(map).isNotEmpty())
         assertTrue(syllabusInCode(whenSrc).isNotEmpty())
-        assertEquals(emptyList<String>(), syllabusInCode("val one = TourTargetId.MESSAGES_BUTTON"))
+        assertEquals(emptyList<String>(), syllabusInCode("val one = TourTargetId.PROMPTS"))
     }
 
     @Test

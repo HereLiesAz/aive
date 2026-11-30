@@ -4,8 +4,7 @@ Reads docs/nav-graph.json (the machine-readable navigation map) and the Kotlin e
   1. every edge names nodes that exist;
   2. every node is reachable from the start node over PRESENT edges, except those the graph lists under
      meta.exempt (each with its reason);
-  3. every entry of ControlRoomDestination and KeeperSection in the source is named by some node's symbols, so a
-     new place cannot be added without joining the map;
+  3. every entry of each enum in ENUMS (none now: the app is one world) is named by some node's symbols;
   4. every entry of a node's `capabilities` ({"id", "symbol", "what"}) names a Kotlin symbol that is declared in the source
      tree, so a screen's feature cannot vanish without the map (and this check) being updated with it.
 Run:  python3 tools/navigation/check_navigation.py     (exit 1 with the list of problems)
@@ -20,7 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 GRAPH = os.path.join(ROOT, "docs", "nav-graph.json")
 SRC = os.path.join(ROOT, "shared", "src", "commonMain", "kotlin", "com", "hereliesaz", "geministrator")
 SOURCE_ROOT = os.path.join(ROOT, "shared", "src")
-ENUMS = {"ControlRoomDestination": "ControlRoomUi.kt", "KeeperSection": "KeeperRoom.kt"}
+# The app is one world with no list of places to declare; a place enum would be named here as {"Enum": "File.kt"}.
+ENUMS = {}
 
 
 def unreachable(graph):

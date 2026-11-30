@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.persistence
 
 import com.hereliesaz.geministrator.DurableUiStateStore
-import com.hereliesaz.geministrator.InboxReadLog
 import com.hereliesaz.geministrator.testing.PreferencesLimitedSettings
 import com.hereliesaz.geministrator.workflow.refinement.LadderDatasetRecord
 import com.hereliesaz.geministrator.workflow.refinement.SettingsLadderDatasetStore
@@ -24,16 +23,6 @@ class LargeValueStoresTest {
         store.remove("draft")
         assertEquals(null, store.getString("draft"))
         assertTrue(settings.keys.none { it.contains("__chunk") }, "no stale chunks: ${settings.keys}")
-    }
-
-    @Test
-    fun inboxReadLogPersistsPastOneEntry() {
-        val settings = PreferencesLimitedSettings()
-        val log = InboxReadLog(settings, capacity = 1_000)
-        val keys = (1..600).map { "inbox-item-key-number-$it" }
-        log.markRead(keys)
-        val restarted = InboxReadLog(settings, capacity = 1_000)
-        assertTrue(keys.all { it in restarted.read })
     }
 
     @Test

@@ -15,7 +15,7 @@ class TourTargetIdTest {
 
     @Test
     fun fromIdFindsOnlyRegisteredIds() {
-        assertNotNull(TourTargetId.fromId("MESSAGES_BUTTON"))
+        assertNotNull(TourTargetId.fromId("PROMPTS"))
         assertNull(TourTargetId.fromId("messages_button"))
         assertNull(TourTargetId.fromId("NOT_A_CONTROL"))
     }
@@ -40,9 +40,9 @@ class TourTargetIdTest {
 
     @Test
     fun rowsDropATargetWhoseLabelIsMissing() {
-        val rows = tourTargetRows { key -> if (key == "keeper_room") "Keeper's room" else null }
-        assertEquals(listOf("KEEPERS_ROOM_GEAR"), rows.map { it.id })
-        assertEquals("Keeper's room", rows.single().label)
+        val rows = tourTargetRows { key -> if (key == "spatial_memory_view") "Memory" else null }
+        assertEquals(listOf("MEMORY_BUTTON"), rows.map { it.id })
+        assertEquals("Memory", rows.single().label)
     }
 
     private fun reachable(from: TourTargetId): Set<TourTargetId> {

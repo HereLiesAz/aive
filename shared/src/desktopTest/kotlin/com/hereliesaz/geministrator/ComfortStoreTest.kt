@@ -8,12 +8,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ComfortStoreTest {
-    private val ids = setOf("MESSAGES_BUTTON", "KEEPERS_ROOM_GEAR")
+    private val ids = setOf("PROMPTS", "MEMORY_BUTTON")
 
     @Test
     fun savesLoadsAndClears() {
         val store = ComfortStore(DurableUiStateStore(MapSettings()), ids)
-        val rec = ComfortRecord().mark("MESSAGES_BUTTON", Comfort.Shaky, 10)
+        val rec = ComfortRecord().mark("PROMPTS", Comfort.Shaky, 10)
         store.save(rec)
         assertEquals(rec, store.load())
         store.clear()

@@ -583,32 +583,7 @@ fun main() {
                     ),
                 )
 
-                val repositoryServiceId = configuringRepositoryServiceId
-                val providerId = configuringProviderId
-                when {
-                    repositoryServiceId != null -> RepositoryCredentialSetup(
-                        serviceId = repositoryServiceId,
-                        onSave = { credential ->
-                            repositoryCredentialStore.write(repositoryServiceId, credential)
-                            suppressedEnvironmentRepositoryServiceIds -= repositoryServiceId
-                            repositoryCredentials = readDesktopRepositoryCredentials(
-                                repositoryCredentialStore,
-                                suppressedEnvironmentRepositoryServiceIds,
-                            )
-                            configuringRepositoryServiceId = null
-                        },
-                        onCancel = { configuringRepositoryServiceId = null },
-                    )
-                    providerId != null -> ProviderCredentialSetup(
-                        providerId = providerId,
-                        onSave = { key ->
-                            providerCredentialStore.write(providerId, key)
-                            credentials = readDesktopProviderCredentials(providerCredentialStore)
-                            configuringProviderId = null
-                        },
-                        onCancel = { configuringProviderId = null },
-                    )
-                    else -> androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
@@ -745,7 +720,7 @@ fun main() {
                         },
                     )
                     }
-                }
+                
             }
         }
     } finally {

@@ -40,10 +40,8 @@ import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.ProviderEnablement
 import com.hereliesaz.geministrator.SetupSecretStore
 import com.hereliesaz.geministrator.SetupSecrets
-import com.hereliesaz.geministrator.ProviderCredentialSetup
 import com.hereliesaz.geministrator.RemoteAccessSetting
 import com.hereliesaz.geministrator.RemoteRepositoryDiscoveryClient
-import com.hereliesaz.geministrator.RepositoryCredentialSetup
 import com.hereliesaz.geministrator.RepositoryServiceCatalog
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
@@ -509,67 +507,7 @@ class MainActivity : ComponentActivity() {
                     configuredAndroidRepositoryDiscovery(repositoryCredentials, repositoryHttpClient)
                 }
 
-                val repositoryServiceId = configuringRepositoryServiceId
-                val providerId = configuringProviderId
-                when {
-                    repositoryServiceId != null -> RepositoryCredentialSetup(
-                        serviceId = repositoryServiceId,
-                        onSave = { credential ->
-                            repositoryCredentialStore.write(repositoryServiceId, credential)
-                            repositoryCredentials = repositoryCredentialStore.readAll()
-                            configuringRepositoryServiceId = null
-                        },
-                        onCancel = { configuringRepositoryServiceId = null },
-                    )
-                    providerId == ProviderCatalog.GEMINI_ID && !configuringGeminiApiKey -> AndroidGeminiProviderSetup(
-                        installedBridgeSupported = InstalledGeminiPreference.isSupported,
-                        installedAppDetected = InstalledGeminiTextGenerationApi.isGeminiInstalled(this),
-                        accessibilityEnabled = InstalledGeminiTextGenerationApi.isAccessibilityServiceEnabled(this),
-                        onUseInstalledGemini = {
-                            InstalledGeminiPreference.setEnabled(this, true)
-                            installedGeminiReady = InstalledGeminiTextGenerationApi.isAvailable(this)
-                            configuringProviderId = null
-                            if (!installedGeminiReady) {
-                                awaitingGeminiBridge = true
-                                InstalledGeminiPreference.requestEnable(this)
-                            }
-                        },
-                        onOpenAccessibilitySettings = {
-                            awaitingGeminiBridge = true
-                            InstalledGeminiPreference.requestEnable(this)
-                        },
-                        onUseApiKey = { configuringGeminiApiKey = true },
-                        onCancel = {
-                            configuringGeminiApiKey = false
-                            configuringProviderId = null
-                        },
-                    )
-                    providerId != null -> ProviderCredentialSetup(
-                        providerId = providerId,
-                        onStartAccountSignIn = if (providerId == ProviderCatalog.OPENROUTER_ID) {
-                            { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(openRouterAuthorization.begin()))) }
-                        } else null,
-                        onCompleteAccountSignIn = if (providerId == ProviderCatalog.OPENROUTER_ID) {
-                            { code -> openRouterAuthorization.exchange(code) }
-                        } else null,
-                        onStartDeviceSignIn = if (deviceAuthorization.configured(providerId)) {
-                            { deviceAuthorization.begin(providerId).let { it.verificationUrl to it.userCode } }
-                        } else null,
-                        onCheckDeviceSignIn = if (deviceAuthorization.configured(providerId)) {
-                            { deviceAuthorization.check(providerId) }
-                        } else null,
-                        onSave = { key ->
-                            providerCredentialStore.write(providerId, key)
-                            credentials = providerCredentialStore.readAll()
-                            configuringGeminiApiKey = false
-                            configuringProviderId = null
-                        },
-                        onCancel = {
-                            configuringGeminiApiKey = false
-                            configuringProviderId = null
-                        },
-                    )
-                    else -> androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                     ) {
                     App(
@@ -757,7 +695,7 @@ class MainActivity : ComponentActivity() {
                         ),
                     )
                     }
-                }
+                
             }
 
             if (crashReportNoticeVisible) {

@@ -100,7 +100,7 @@ Memory is organised per workflow run: every run has its own memory bank, continu
 
 [`LOCALIZATION.md`](LOCALIZATION.md) explains how user-facing strings are stored as resources, the key naming convention, how to add a language, and what is intentionally not localized.
 
-[`Vocabulary.md`](Vocabulary.md) maps the words the app shows (Story, Source, Messages, Nanny, Orphan) to the terms the code and the technical docs use (timeline, provider, inbox, Hall Monitor, drifter).
+[`Vocabulary.md`](Vocabulary.md) maps the words the app shows (Antagonist, Tardigrade, Nanny, Orphan) to the terms the code and the technical docs use (timeline, provider, inbox, Hall Monitor, drifter).
 
 [`VERSIONING.md`](VERSIONING.md) defines the four-part build identity, immutable exact-build tags, patch-grouped GitHub Releases, centralized release/version policy, desktop package-version mapping, and Google Play versionCode rules.
 
@@ -155,7 +155,7 @@ Memory is organised per workflow run: every run has its own memory bank, continu
 
 [`BRANDING.md`](BRANDING.md) defines the canonical brand source assets in `branding/` and the icons and loader animations generated from them.
 
-[`Keepers-Room.md`](Keepers-Room.md) describes the Keeper's room, the one place for setup (connections, compute, projects and data, this device, appearance, about), the header and the hive's places, first launch and how feeding is gated, the hive's stopped and finished states, and the plan for consolidating the app into the hive and the Keeper's room.
+[`Keepers-Room.md`](Keepers-Room.md) describes the keeper's decisions: the one screen, the 3D world, and what the keeper is asked in it (feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest and stop). The old shell and its settings screens are gone.
 
 [`Agent-UI.md`](Agent-UI.md) describes how an agent asks the keeper a question richer than text: the A2UI-shaped subset drawn from the host catalog, what is rejected and shown as plain text, how the question waits in the creature's Needs, the structured answer, and the prompt that tells messaging-capable agents about it.
 

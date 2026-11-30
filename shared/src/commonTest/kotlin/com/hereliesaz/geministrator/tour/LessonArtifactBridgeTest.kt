@@ -22,13 +22,13 @@ import kotlin.test.assertTrue
 
 class LessonArtifactBridgeTest {
     private val rows = listOf(
-        TargetRow("MESSAGES_BUTTON", "Messages", emptySet(), true, setOf(ExpectKind.Tapped)),
-        TargetRow("KEEPERS_ROOM_GEAR", "Keeper's room", emptySet(), false, setOf(ExpectKind.Tapped)),
+        TargetRow("PROMPTS", "Messages", emptySet(), true, setOf(ExpectKind.Tapped)),
+        TargetRow("MEMORY_BUTTON", "Keeper's room", emptySet(), false, setOf(ExpectKind.Tapped)),
     )
 
     /** A fixture payload for tests only; these words are never shipped. */
     private fun payload(
-        target: String = "MESSAGES_BUTTON",
+        target: String = "PROMPTS",
         checkIn: String = "Are you with me so far?",
         extra: String = "",
     ) = """{"target":"$target","sentence":"Do the one thing at the top.","expect":{"type":"tapped","target":"$target"},"explain":"Short explanation.","ifMissed":"Look again.","checkIn":"$checkIn","anotherWay":"Another angle.","smaller":["one","two"]$extra}"""
@@ -47,7 +47,7 @@ class LessonArtifactBridgeTest {
         val hand = LessonArtifactBridge.inspect(output(payload()), rows, voice = "Teacher")
         val play = assertIs<LessonHandIn.Play>(hand)
         assertEquals("Teacher", play.payload.voice)
-        assertEquals("MESSAGES_BUTTON", play.payload.target)
+        assertEquals("PROMPTS", play.payload.target)
     }
 
     @Test

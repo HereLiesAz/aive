@@ -49,16 +49,14 @@ internal object TutorialLaunch {
         memory: com.hereliesaz.geministrator.memory.DirectChatMemory = com.hereliesaz.geministrator.memory.DirectChatMemory(emptyList())): QueenModel =
         memory.voice(voiceModel(base, WRITER_NAME, WRITER_TEXT), "tutorial-writer")
 
-    /** The registry rows with a label, without the rail's entries when no rail is on screen (a phone layout). */
-    fun rows(labels: Map<String, String>): List<TargetRow> {
-        val wide = TourTargetRegistry.boundsOf(TourTargetId.RAIL_HIVE) != null
+    /** The registry rows with a label. */
+    fun rows(labels: Map<String, String>): List<TargetRow> =
         // The hive itself is taught by the opening chapters; it is not a control the planner can point a tap at.
-        return tourTargetRows { labels[it] }.filter { it.id != TourTargetId.HIVE_CREATURES.name && it.id != TourTargetId.HIVE_MADE.name && (wide || !it.id.startsWith("RAIL_")) }
-    }
+        tourTargetRows { labels[it] }.filter { it.id != TourTargetId.HIVE_CREATURES.name }
 
     /** Closed, non-identifying facts handed to the planner. Never a name, a goal, a path or a key. */
     fun facts(rows: List<TargetRow>, opened: Boolean = false): List<String> = listOfNotNull(
-        if (rows.any { it.id.startsWith("RAIL_") }) "The window is wide: the left rail is on screen." else "The window is a phone layout: there is no left rail.",
+        "The app is one screen, the 3D world; what the keeper is asked is drawn under it. There is no rail, no header and no settings room.",
         if (opened) "The first chapters already showed the keeper the hive's creatures hatching, work changing hands, a creature's Work tab and the queen's Messages: go on from there and do not repeat them." else null,
     )
 
