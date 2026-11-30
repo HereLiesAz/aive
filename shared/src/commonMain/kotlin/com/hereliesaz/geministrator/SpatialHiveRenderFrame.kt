@@ -20,7 +20,7 @@ internal data class SpatialRenderCord(val points: List<SpatialPoint>, val width:
 @Serializable
 internal data class SpatialRenderFrame(
     val bodies: List<SpatialRenderBody>, val spores: List<SpatialRenderBody>, val cords: List<SpatialRenderCord>,
-    /** The memory clerks (tardigrades). Kept apart so that their small, constant movement does not rebuild the whole world's mesh. */
+    /** The memory clerks (tardigrades). Kept apart so that their small, constant movement does not rebuild the world's mesh (the surface still uploads it again). */
     val clerks: List<SpatialRenderBody> = emptyList(),
 ) {
     fun withoutClerks(): SpatialRenderFrame = if (clerks.isEmpty()) this else copy(clerks = emptyList())

@@ -26,6 +26,7 @@ fun takeoverRefusal(run: WorkflowRun, host: RoleDefinition?): String? = when {
     run.takeover != null -> "This run already has its one takeover."
     host == null -> "That role is not in this run."
     host.id == BuiltInRoles.Antagonist.id -> "The Antagonist cannot take over itself."
+    host.id == com.hereliesaz.geministrator.domain.HallMonitorRole.id -> "The Nanny's governance work cannot be taken over."
     host.executionSource != RoleExecutionSource.Agent -> "Only an agent role can be taken over."
     !host.enabled -> "That role is switched off."
     run.taskRuns.values.none { it.assignedRoleId == host.id && it.canPassToTakeover() } -> "That role has no work left that has not started."

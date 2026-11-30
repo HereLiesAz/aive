@@ -336,11 +336,6 @@ private class SpatialMeshBuilder {
     }
 
     /**
-     * The Antagonist's body (tasks/hive-redesign.md): a dark, wet, translucent segmented tapeworm lying in a loose coil,
-     * its head a radial, multi-ringed, toothed maw. This is its resting form only: no stage, host, burrow or takeover is
-     * drawn, because none is evidence of anything until the runtime records one.
-     */
-    /**
      * A memory clerk: a water bear. A plump, translucent, segmented body on four pairs of stubby claw-tipped legs, a blunt head with a
      * round mouth, a small way off the ground it hauls spores over. Pale, so it reads against the network's dark and warm greens.
      */
@@ -390,6 +385,11 @@ private class SpatialMeshBuilder {
         surfaceMaterial = saved
     }
 
+    /**
+     * The Antagonist's body (tasks/hive-redesign.md): a dark, wet, translucent segmented tapeworm lying in a loose coil,
+     * its head a radial, multi-ringed, toothed maw. This is its form only: where it lies (at rest, at the tissue it attacks, against
+     * the creature it has taken) and the tissue's state are decided by the run's records, never here.
+     */
     private fun antagonist(b: SpatialRenderBody) {
         val rng = Random(b.seed)
         val length = b.radius * 8f

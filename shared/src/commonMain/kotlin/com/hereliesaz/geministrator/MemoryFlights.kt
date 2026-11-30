@@ -104,7 +104,7 @@ internal fun memoryFlights(
 internal const val PATROL_MILLIS = 45_000L
 
 /** How often the picture of the patrolling clerks is moved on; their pace is slow enough that it reads as continuous. */
-internal const val PATROL_STEP_MILLIS = 1_000L
+internal const val PATROL_STEP_MILLIS = 2_000L
 
 /** [nowEpochMillis] rounded down to a patrol step. */
 internal fun patrolClock(nowEpochMillis: Long): Long = nowEpochMillis - nowEpochMillis.mod(PATROL_STEP_MILLIS)

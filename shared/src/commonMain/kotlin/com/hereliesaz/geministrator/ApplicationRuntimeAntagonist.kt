@@ -16,6 +16,7 @@ import com.hereliesaz.geministrator.queen.takeoverGateHost
 import com.hereliesaz.geministrator.queen.takeoverRoute
 import com.hereliesaz.geministrator.queen.answerCollectively
 import com.hereliesaz.geministrator.queen.antagonistReviewDue
+import com.hereliesaz.geministrator.queen.settledTaskCount
 import com.hereliesaz.geministrator.queen.antagonistAuditPrompt
 import com.hereliesaz.geministrator.queen.antagonistReviewPrompt
 import com.hereliesaz.geministrator.queen.askWithin
@@ -34,6 +35,9 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 private const val REVIEW_TIMEOUT_MILLIS = 90_000L
+
+/** The most looks at one run that are tried, whether or not they came to anything. */
+private const val MAX_REVIEW_ATTEMPTS = 8
 private const val ANTAGONIST_VOICE = "Antagonist"
 private const val QUEEN_VOICE = "Queen"
 
@@ -53,8 +57,22 @@ internal class AntagonistWatch {
     private val escalations = mutableMapOf<String, Pair<RoleDefinitionId, String>>()
     private val watched = mutableMapOf<String, MutableSet<String>>()
     private val attacks = mutableMapOf<String, AttackChange>()
+    private val attempts = mutableMapOf<String, MutableSet<Pair<Int, Boolean>>>()
 
-    suspend fun begin(runId: String): Boolean = lock.withLock { inFlight.add(runId) }
+    /**
+     * Starts a review of the run as it stands ([settled] task runs ended, [final] when it has ended), unless one is already in flight or this
+     * very look has been tried: a review that records nothing (no model, a reply that is no review, a timeout) is not tried again until new
+     * work has ended, so a failing model costs one call per look and never one a second. At most [MAX_REVIEW_ATTEMPTS] a run.
+     */
+    suspend fun begin(runId: String, settled: Int, final: Boolean): Boolean = lock.withLock {
+        val tried = attempts.getOrPut(runId) { mutableSetOf() }
+        if (runId in inFlight || (settled to final) in tried || tried.size >= MAX_REVIEW_ATTEMPTS) false
+        else { tried += settled to final; inFlight.add(runId) }
+    }
+    /** Whether the Antagonist still has anything in progress or waiting to be applied for this run. */
+    suspend fun hasWork(runId: String): Boolean = lock.withLock {
+        runId in inFlight || reviews[runId].orEmpty().isNotEmpty() || runId in takeovers || runId in escalations || runId in attacks
+    }
     suspend fun end(runId: String) = lock.withLock { inFlight.remove(runId) }
     suspend fun leaveReview(runId: String, reply: AntagonistReply, final: Boolean) =
         lock.withLock { reviews.getOrPut(runId) { mutableListOf() }.add(reply to final) }
@@ -104,11 +122,14 @@ internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRun
     val waitingFor = waiting?.let { takeoverGateHost(it.id.value, run.id.value) }
         ?.let { id -> run.roleSnapshot.firstOrNull { it.id.value == id }?.name }
     if (waitingFor == null) takeoverPleas.remove(run.id.value) else takeoverPleas[run.id.value] = waitingFor
+    // A case with nobody making it and no keeper deciding it is over, however it came to be left: a refused escalation, or one a restart
+    // interrupted. It is never left on the hive as a burrow nothing will end.
+    if (run.antagonistAttack != null && waiting == null && !antagonistWatch.hasWork(run.id.value)) run = withoutAttack(run)
     if (run !== state.run) persistence.runs.put(run)
     val settled = run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed ||
         run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed ||
         run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled
-    if (antagonistReviewDue(run) && antagonistWatch.begin(run.id.value)) {
+    if (antagonistReviewDue(run) && antagonistWatch.begin(run.id.value, settledTaskCount(run), settled)) {
         val snapshot = run
         launchQueenWork(run.id.value) {
             try {
@@ -132,7 +153,9 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
     antagonistWatch.leaveReview(run.id.value, reply, final)
     val roleId = reply.takeoverRoleId ?: return
     val host = run.roleSnapshot.firstOrNull { it.id.value == roleId }
-    if (takeoverRefusal(run, host) != null || host == null || !antagonistWatch.plead(run.id.value)) return
+    // The cap on pleas is read from what the run recorded, so a restart does not give it two more.
+    if (takeoverRefusal(run, host) != null || host == null || run.antagonistReviews.count { it.askedToTake != null } >= MAX_TAKEOVER_PLEAS ||
+        !antagonistWatch.plead(run.id.value)) return
     // It has chosen the agent to attack, and is writing its audit: it is at one of the connecting tissues of that creature.
     antagonistWatch.leaveAttack(run.id.value, host.id, AntagonistStage.Auditing)
     var sentToKeeper = false
@@ -141,7 +164,7 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
             voice, antagonistAuditPrompt(run, host, reply.findings, com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.value),
             REVIEW_TIMEOUT_MILLIS, models.mayCall,
         )?.trim()?.takeIf { it.isNotBlank() } ?: return
-        val argued = reply.copy(case = audit.take(1200))
+        val argued = reply.copy(case = com.hereliesaz.geministrator.control.ControlRedaction.scrub(audit).take(1200))
         // The audit is made: the queen hears both sides, and it is burrowed into that tissue. It does not enter the creature yet.
         antagonistWatch.leaveAttack(run.id.value, host.id, AntagonistStage.Assessing)
         // Rhetoracracy: the case is put to the queen; she is persuaded or not as she reports it, and nobody scores it.

@@ -7,15 +7,16 @@ import kotlinx.serialization.Serializable
 enum class TakeoverApprover { Queen, Keeper }
 
 /**
- * The Antagonist acting as [hostRoleId] for the rest of one run. A fact about that run: the run holds at most one (one per hive),
- * and a rerun is a new run, so it starts without it. The role stays [hostRoleId] (its identity, authorities, tool ceiling and
- * task assignments are unchanged); only who acts for it changes, and only for work that has not started.
+ * The Antagonist acting as [hostRoleId] for the rest of one run. A fact about that run: the run holds at most one (one per hive), and a
+ * rerun is a new run, so it starts without it. Only the role's work that has not started passes, and it passes to the Antagonist itself:
+ * the task run is assigned to the Antagonist's own id (it stays the Antagonist), with the role's authorities, capabilities, surfaces,
+ * tool ceiling and provider, so it can do nothing the role could not. Work already begun never moves.
  */
 @Serializable
 data class RoleTakeover(
     val hostRoleId: RoleDefinitionId,
     val approvedBy: TakeoverApprover,
-    /** The Antagonist's case, as it made it (redacted text kept for the record, not as evidence of anything). */
+    /** The Antagonist's audit, scrubbed and kept for the record: its own words, not evidence of anything. */
     val plea: String,
     val approvedAtEpochMillis: Long,
     /**

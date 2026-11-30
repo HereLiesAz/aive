@@ -106,12 +106,13 @@ class MemoryFlightsTest {
         val one = { t: Long -> patrollingClerks(t, strands, 3, 0).single().position }
         val out = one(PATROL_MILLIS)
         assertTrue(out.z > one(0L).z && out.z > one(2 * PATROL_MILLIS - 100L).z, "out and back: ${one(0L)} ${out} ${one(2 * PATROL_MILLIS - 100L)}")
-        // Slowly: a strand of 8 units takes 45 seconds, so a second is about a fifth of a unit at most.
-        assertTrue((one(10_000L) - one(11_000L)).length() < .25f)
+        // Slowly: a strand of 8 units takes 45 seconds, so two seconds is about a third of a unit at most.
+        assertTrue((one(10_000L) - one(12_000L)).length() < .4f)
         // Never all in step.
         val three = patrollingClerks(5_000L, strands, 30, 0).map { it.position }
         assertEquals(3, three.toSet().size)
-        assertEquals(1_000L, patrolClock(1_999L))
+        assertEquals(0L, patrolClock(1_999L))
+        assertEquals(2_000L, patrolClock(2_001L))
     }
 
     @Test

@@ -2190,7 +2190,25 @@ class ApplicationRuntime private constructor(
                     val snapshot = current ?: return@withLock
                     val snapshotGeneration = currentGeneration
                     // A finished run is cycled only while a session of it could not be stopped yet.
-                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) return@withLock
+                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) {
+                        // Only the Antagonist's last review, and the end of its case, still need an ended run: apply them, then rest.
+                        val ended = snapshot.state.run
+                        if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttack != null ||
+                            takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
+                            try {
+                                val settled = antagonistWatchLocked(snapshot.state, nowEpochMillis())
+                                if (settled !== snapshot.state && currentGeneration == snapshotGeneration && current === snapshot) {
+                                    replaceCurrent(snapshot.copy(state = settled))
+                                    publishCurrent()
+                                }
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (_: Exception) {
+                                // It is tried again next cycle; the ended run is as it was persisted.
+                            }
+                        }
+                        return@withLock
+                    }
 
                     try {
                         val nextState = coordinator.cycle(
