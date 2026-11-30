@@ -94,6 +94,9 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
     "Dependency" -> rgb(.18f,.36f,.5f)
     "Transfer" -> rgb(1f,.55f,.18f)
     // Tissue under attack by the Antagonist: inflamed; and burrowed into: swollen and dark.
+    // A tether that waits for failure, or for any outcome, rather than success.
+    "ConditionalFailure" -> rgb(.82f,.25f,.25f)
+    "ConditionalAny" -> rgb(.95f,.8f,.25f)
     "Attacked" -> rgb(.62f,.1f,.1f)
     "Burrowed" -> rgb(.3f,.03f,.09f)
     else -> rgb(.15f,.5f,.46f)
@@ -226,6 +229,11 @@ private class SpatialMeshBuilder {
             tube(c.points,c.width,cordTint(c.kind))
             return
         }
+        if (c.kind == "ConditionalFailure" || c.kind == "ConditionalAny") {
+            // Dashed: every other stretch of the strand, in the colour of what it waits for.
+            for (i in 0 until c.points.size - 1 step 2) tube(listOf(c.points[i], c.points[i + 1]), c.width * 1.15f, cordTint(c.kind), 6)
+            return
+        }
         if (c.kind == "Attacked") {
             // Inflamed: thicker, uneven where it has been bitten.
             tube(c.points,c.width*2.4f,cordTint(c.kind),10) { u -> 1f+.35f*sin(pi*u*5f)*sin(pi*u) }
@@ -354,6 +362,28 @@ private class SpatialMeshBuilder {
         sphere(c + SpatialPoint(r * 3.05f, r * .02f, 0f), r * .2f, rgb(.1f,.05f,.06f), b.seed + 78, "Tardigrade", 8)
     }
 
+    /**
+     * What the old hive drew on a creature, as rings in the world: a held output is ringed in white; a fevered Echo wears a dashed warm
+     * ring (it has stopped listening). A sick Echo and a creature waiting on the keeper are light, not geometry ([spatialLights]).
+     */
+    private fun marks(b: SpatialRenderBody) {
+        val saved = surfaceMaterial
+        surfaceMaterial = SpatialMaterials.Solid
+        fun circle(radius: Float, tilt: Float, from: Float = 0f, to: Float = 2f * pi) = (0..24).map { i ->
+            val a = from + (to - from) * i / 24f
+            b.position + SpatialPoint(cos(a) * radius, sin(a) * radius * sin(tilt), sin(a) * radius * cos(tilt))
+        }
+        if (SPATIAL_MARK_HELD in b.marks) tube(circle(b.radius * 1.35f, .5f), b.radius * .06f, rgb(.95f,.95f,.95f), 6)
+        if (SPATIAL_MARK_FEVERED in b.marks) {
+            // Eight dashes round the creature, each a short arc.
+            for (d in 0 until 8) {
+                val start = d * 2f * pi / 8f
+                tube(circle(b.radius * 1.5f, 1.1f, start, start + pi / 8f).take(8), b.radius * .065f, rgb(.85f,.46f,.16f), 6)
+            }
+        }
+        surfaceMaterial = saved
+    }
+
     private fun antagonist(b: SpatialRenderBody) {
         val rng = Random(b.seed)
         val length = b.radius * 8f
@@ -408,6 +438,7 @@ private class SpatialMeshBuilder {
         opticalMultiplier = spatialBlurScale(b.blurScale)
         if (b.form == "Antagonist") { surfaceMaterial = SpatialMaterials.Membrane; antagonist(b); return }
         if (b.form == TARDIGRADE_FORM) { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b); return }
+        if (b.marks.isNotEmpty()) marks(b)
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")
         surfaceMaterial = when {

@@ -9,6 +9,8 @@ internal data class SpatialRenderBody(
     val state: String, val growth: Float, val radius: Float,
     val blurScale: Float = 1f,
     val genome: SpatialAgentGenome? = null,
+    /** Marks drawn on the body (see [spatialMarks]); empty for most. */
+    val marks: List<String> = emptyList(),
 )
 
 @Serializable
@@ -39,7 +41,8 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights
             SpatialForm.WitheredEgg -> .29f
             else -> .43f + (body.morphologySeed and 255) / 255f * .2f
         }
-        SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome)
+        SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
+            marks = body.marks)
     }
     val spores = memory.spores.map { spore ->
         // A spore a clerk is carrying is where the flight puts it; every other is at its place in the network.
@@ -57,6 +60,9 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, flights
                     // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
                     tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
                     tissue != null -> "Attacked"
+                    // A tether that waits for failure or for any outcome, not success: dashed, in the colour of what it waits for.
+                    link.knot == TerrariumKnot.OnFailure.name -> "ConditionalFailure"
+                    link.knot == TerrariumKnot.OnAnyOutcome.name -> "ConditionalAny"
                     link.activeTransfer -> "Transfer"
                     else -> "Dependency"
                 })

@@ -26,12 +26,35 @@ internal data class SpatialCreature(
     val form: SpatialForm,
     val growth: Float = 0f,
     val genome: SpatialAgentGenome? = null,
+    /** What the old hive showed on a creature, from its own records: [SPATIAL_MARK_INSANE] and the rest. Never a judgement of its work. */
+    val marks: List<String> = emptyList(),
 )
 
 internal data class SpatialSpore(val id: String, val group: WebGroup, val kind: String, val weight: Float, val position: SpatialPoint)
 internal data class SpatialAssociation(val id: String, val from: String, val to: String, val relation: String, val weight: Float, val points: List<SpatialPoint>)
 internal data class SpatialMemoryProjection(val spores: List<SpatialSpore>, val associations: List<SpatialAssociation>)
-internal data class SpatialConnection(val from: String, val to: String, val kind: H2g2TerrariumRelationshipKind, val activeTransfer: Boolean)
+internal data class SpatialConnection(
+    val from: String, val to: String, val kind: H2g2TerrariumRelationshipKind, val activeTransfer: Boolean,
+    /** What this tether waits for when it is not simply on success (`OnFailure`, `OnAnyOutcome`); null for on success. */
+    val knot: String? = null,
+)
+
+/** Marks on a creature, from the tissue's own records (docs/Swarm-OS.md): its Echo state, a held output, waiting on the keeper. */
+internal const val SPATIAL_MARK_INSANE = "Insane"
+internal const val SPATIAL_MARK_FEVERED = "Fevered"
+internal const val SPATIAL_MARK_HELD = "Held"
+internal const val SPATIAL_MARK_SURFACE = "Surface"
+
+/** The marks the tissue records for [id]. Echo's two quiet states (grounded, self-absorbed) draw nothing, as before. */
+internal fun spatialMarks(tissue: TissueScene, id: String): List<String> = buildList {
+    when (tissue.echo[id]) {
+        EchoState.Insane -> add(SPATIAL_MARK_INSANE)
+        EchoState.Fevered -> add(SPATIAL_MARK_FEVERED)
+        else -> Unit
+    }
+    if (id in tissue.held) add(SPATIAL_MARK_HELD)
+    if (id in tissue.atSurface) add(SPATIAL_MARK_SURFACE)
+}
 
 /**
  * One read-only world, derived from the authoritative workflow and memory projections.
@@ -110,11 +133,13 @@ internal fun projectSpatialHive(
         }
         val genome = projection.agentGenomes[node.id]
         SpatialCreature(node.id, node.label, node.subtitle, positions.getValue(node.id), genome?.bodySeed ?: spatialSeed(subject.identitySeed),
-            node.state, form, (birth as? CreatureBirth.Egg)?.growth ?: 0f, genome)
+            node.state, form, (birth as? CreatureBirth.Egg)?.growth ?: 0f, genome, spatialMarks(tissue, node.id))
     }
     val visible = creatures.mapTo(mutableSetOf()) { it.id }.apply { add(nucleus.id) }
     val connections = relationships.filter { it.from in visible && it.to in visible }.map { link ->
-        SpatialConnection(link.from, link.to, link.kind, link.kind == H2g2TerrariumRelationshipKind.Transfer && link.active)
+        // A tether that waits for something other than success is drawn dashed; the tissue records it from upstream to downstream.
+        val knot = (tissue.knots[link.from to link.to] ?: tissue.knots[link.to to link.from])?.takeIf { it != TerrariumKnot.OnSuccess }
+        SpatialConnection(link.from, link.to, link.kind, link.kind == H2g2TerrariumRelationshipKind.Transfer && link.active, knot?.name)
     }
     val everywhere = positions + (nucleus.id to SpatialPoint.Origin)
     val attacked = attackedTissue(run, connections, everywhere)

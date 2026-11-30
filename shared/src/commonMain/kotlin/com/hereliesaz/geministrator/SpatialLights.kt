@@ -81,5 +81,11 @@ internal fun spatialLights(
         val flash = burstLight(nowEpochMillis, burst)
         if (flash > .01f) lights += SpatialLight(body.position, body.radius * 3.4f, 1f, .85f, .6f, 1f * flash)
     }
+    // The old hive's marks that were glows: a sick Echo spreads a green halo to whatever reads its work (it lights what is near it), and a
+    // creature waiting on the keeper has a warm glow behind it. Steady, not beating: neither is a signal of activity.
+    for (body in frame.bodies) {
+        if (SPATIAL_MARK_INSANE in body.marks) lights += SpatialLight(body.position, body.radius * 3.2f, .5f, .64f, .29f, .9f)
+        if (SPATIAL_MARK_SURFACE in body.marks) lights += SpatialLight(body.position, body.radius * 2.6f, 1f, .78f, .2f, 1.1f)
+    }
     return lights.sortedByDescending { it.strength }.take(MAX_SPATIAL_LIGHTS)
 }
