@@ -71,7 +71,10 @@ fun grantTakeover(
     val remainder = host.effectiveTokenBudget()?.let { (it - run.roleTokensSpent(host.id)).coerceAtLeast(0L) }
     val own = (run.roleSnapshot.firstOrNull { it.id == BuiltInRoles.Antagonist.id } ?: BuiltInRoles.Antagonist).effectiveTokenBudget()
     val ceiling = if (remainder == null || own == null) null else own + remainder
-    return run.copy(takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling), antagonistAttack = null)
+    return run.copy(
+        takeover = RoleTakeover(host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling, run.roleTokensSpent(host.id)),
+        antagonistAttack = null,
+    )
 }
 
 /** The case against [host] at [stage] as the run records it; the run is unchanged once it has ended or already has its takeover. */

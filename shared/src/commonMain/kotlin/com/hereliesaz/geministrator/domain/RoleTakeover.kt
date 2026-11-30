@@ -23,6 +23,12 @@ data class RoleTakeover(
      * when this was granted. Null when either has no budget, so the Antagonist then spends under its own allowance as before.
      */
     val antagonistTokenCeiling: Long? = null,
+    /**
+     * What the role itself had spent in this run when the takeover was granted. Whatever the role's own already-running work spends
+     * after that comes out of the Antagonist's ceiling, so the two together never spend more than the role's remainder plus the
+     * Antagonist's own allowance.
+     */
+    val hostTokensSpentAtGrant: Long = 0L,
 )
 
 /**

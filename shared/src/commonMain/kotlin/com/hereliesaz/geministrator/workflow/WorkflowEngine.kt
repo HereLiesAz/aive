@@ -112,7 +112,12 @@ class WorkflowEngine(
      */
     fun roleTokenBudget(run: WorkflowRun, roleId: RoleDefinitionId): Long? {
         // The Antagonist acting for a role it took over spends what that role had left, no more.
-        if (roleId == BuiltInRoles.Antagonist.id) run.takeover?.antagonistTokenCeiling?.let { return it }
+        if (roleId == BuiltInRoles.Antagonist.id) run.takeover?.let { takeover ->
+            // What the taken role's own running work has spent since the grant comes out of the same total.
+            takeover.antagonistTokenCeiling?.let { ceiling ->
+                return (ceiling - (run.roleTokensSpent(takeover.hostRoleId) - takeover.hostTokensSpentAtGrant).coerceAtLeast(0L)).coerceAtLeast(0L)
+            }
+        }
         val current = rolesById[roleId]
         if (current != null) return current.effectiveTokenBudget()
         return run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()

@@ -95,6 +95,13 @@ class AntagonistTakeoverDispatchTest {
             assertEquals(antagonist.effectiveTokenBudget()!! + 600L, engine.roleTokenBudget(budgeted, antagonist.id))
             assertEquals(antagonist.effectiveTokenBudget(), engine.roleTokenBudget(base, antagonist.id)) // its own, without a takeover
             assertFalse(engine.roleBudgetSpent(budgeted, antagonist.id))
+            // The taken role's own running work, spending after the grant, comes out of the same total: 200 more on its side is
+            // 200 less on the Antagonist's, so the two never spend more than the role's remainder plus the Antagonist's own.
+            val hostMore = budgeted.copy(taskRuns = budgeted.taskRuns + (TaskDefinitionId("still-running") to TaskRun(
+                TaskRunId("r-still"), TaskDefinitionId("still-running"), TaskRunStatus.Running, assignedRoleId = host.id,
+                usage = com.hereliesaz.geministrator.domain.TaskUsage(inputTokens = 200),
+            )))
+            assertEquals(antagonist.effectiveTokenBudget()!! + 600L - 200L, engine.roleTokenBudget(hostMore, antagonist.id))
             // Without a takeover, the host acts as itself.
             provider.requests.clear()
             engine.dispatchReadyTasks(project, definition, base, nowEpochMillis = 2)

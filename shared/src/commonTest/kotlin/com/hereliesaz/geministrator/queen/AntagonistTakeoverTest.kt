@@ -73,6 +73,7 @@ class AntagonistTakeoverTest {
         val taken = grantTakeover(run, budgeted, TakeoverApprover.Queen, "p", 1)!!
         // Its own allowance, plus the 700 the role has left: not a fresh 1000, and not only the remainder.
         assertEquals(own + 700L, taken.takeover?.antagonistTokenCeiling)
+        assertEquals(300L, taken.takeover?.hostTokensSpentAtGrant) // what the role had spent when it was granted
         // What the Antagonist already spent stays counted against the same total; the ceiling does not move with it.
         val spentBefore = qRun(
             qTaskRun("done", TaskRunStatus.Completed, tokens = 300),
