@@ -34,3 +34,5 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 ## What is not here yet
 
 The screens that carried these are removed with the shell, and come back, if they do, inside the world: connecting a Source or a repository, the spend limits and the queen's level, the swarm library and schedules, breeds and the store, the memory settings, the run's Story and log, the setup file, the Nanny's inbox and editing a swarm by hand. A Source that needs no key (the free ones) still starts a swarm; one that needs a key cannot be connected from the app until that is rebuilt in the world.
+
+HUD concept mockups: [references/hud/](references/README.md).

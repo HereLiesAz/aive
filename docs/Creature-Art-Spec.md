@@ -33,8 +33,11 @@ A black, wet, glossy, tightly ribbed worm with a ring of long, curved, pale fang
 
 Teal-green, with purple-blue haze in places and warm orange glows behind; heavy blur on whatever is near; large soft orange bokeh; orange sparks drifting.
 
-## Open
+## Settled with the keeper (2026-12-01)
 
-- One image shows a glowing translucent body on eight thin legs with a single orange eye and fine fangs. Which role is it?
-- Are the glowing beads on the hyphae the spores, drawn small? Earlier the keeper said no spores are drawn.
-- Is a link between two creatures its own thin stalk-like tube, or does it stay as it is?
+- The eight-legged glowing body is ignored. Of the tardigrade images, the other one is the better, and it is the clerk's look.
+- The glowing beads on the hyphae are background, scenery that may sit among everything else, not data.
+- Spores ARE drawn, individually, when the creatures release them. The mycelium does not draw its spores, except the few blue ones, here and there, that show where the memory layer is pulling from now.
+- Links between creatures become what they are in the images: thin, long, S-curved stalks that flare where they meet a body and shade from teal to orange.
+
+The reference images themselves are kept in [references/](references/README.md).
