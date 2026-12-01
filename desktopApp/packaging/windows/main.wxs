@@ -11,7 +11,7 @@
   2. IncludeMaximum="yes" on the upgrade range: a same-version product with our UpgradeCode is found
      and removed by RemoveExistingProducts, so the new build installs over it (an upgrade, not a clash).
 
-  Used through `jpackage --resource-dir` by :desktopApp:packageMsiReinstallable (build.gradle.kts).
+  Used through the jpackage resource-dir option by :desktopApp:packageMsiReinstallable (build.gradle.kts).
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
