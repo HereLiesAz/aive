@@ -159,6 +159,9 @@ internal fun SpatialWorld(
     plan: WorldPlanPrompt?,
     notice: String?,
     onDismissNotice: () -> Unit,
+    /** The hive is being set up: the queen beats while the objective is planned and the swarm made, before any run shows it. */
+    settingUp: Boolean = false,
+    sources: SourcesActions? = null,
     modifier: Modifier = Modifier,
 ) {
         val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -295,6 +298,7 @@ internal fun SpatialWorld(
 
     val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
+    var sourcesOpen by remember { mutableStateOf(false) }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     val driver = remember { SpatialCameraDriver() }
     CompositionLocalProvider(
@@ -319,10 +323,10 @@ internal fun SpatialWorld(
                 SpatialHiveScreen(
                     liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
                     onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                    driver = driver,
+                    driver = driver, settingUp = settingUp,
                 )
             } else {
-                EmptyHive()
+                EmptyHive(settingUp = settingUp)
             }
         }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
@@ -335,6 +339,7 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
+                sources = sources, sourcesOpen = sourcesOpen, onSourcesOpen = { sourcesOpen = it },
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
@@ -368,16 +373,32 @@ internal fun worldProjectName(objective: String): String {
 
 /** Before the first feeding there is no run to draw: the queen and the water, slowly turning, so the world is never a blank screen. */
 @Composable
-private fun EmptyHive(modifier: Modifier = Modifier) {
+private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     if (!spatialHiveSupported) return
     val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
     val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
     var turn by remember { mutableStateOf(0f) }
+    var beat by remember { mutableStateOf(0f) }
     val still = AzphaltMotion.reduceMotion
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
         while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .08f }
     }
+    // While the hive is being made the queen beats, so the keeper sees that something is happening (reduced motion keeps her still).
+    val rate = queenPulseRateHz(null, settingUp)
+    LaunchedEffect(rate, still) {
+        beat = 0f
+        if (rate == null || still) return@LaunchedEffect
+        var previous = 0L
+        while (true) withFrameNanos { now ->
+            val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
+            previous = now
+            beat = advanceBeat(beat, rate, elapsed, reduced = false).phase
+        }
+    }
+    val lights = if (rate == null || still) emptyList() else listOf(
+        SpatialLight(SpatialPoint.Origin, queen.radius * 3.2f, 1f, .72f, .35f, 1.4f * beatLight(beat)),
+    )
     val camera = SpatialRenderCamera(SpatialPoint(kotlin.math.sin(turn) * 7f, 1.8f, kotlin.math.cos(turn) * 7f), SpatialPoint.Origin, false, motionPhase = turn)
-    SpatialHiveSurface(frame, camera, onInput = {}, modifier = modifier.fillMaxSize(), lights = emptyList(), moverOffsets = emptyList())
+    SpatialHiveSurface(frame, camera, onInput = {}, modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList())
 }

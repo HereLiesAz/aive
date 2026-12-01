@@ -63,14 +63,27 @@ internal fun WorldPrompts(
     onLiftSpendStop: () -> Unit,
     onPauseRun: (Boolean) -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
+    /** Connecting, re-keying and switching Sources from within the world; null where the platform gives no way to. */
+    sources: SourcesActions? = null,
+    sourcesOpen: Boolean = false,
+    onSourcesOpen: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         notice?.let { text ->
             Card {
                 Text(text, color = OnPanel)
-                AzphaltPill("OK", "world-notice-dismiss", onClick = onDismissNotice)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AzphaltPill("OK", "world-notice-dismiss", onClick = onDismissNotice)
+                    // A failure of the Sources is the keeper's to mend, and this is where: never a notice with no way out.
+                    if (sources != null && sources.problem && !sourcesOpen) {
+                        AzphaltPill("Fix Sources", "world-notice-fix-sources", onClick = { onSourcesOpen(true) })
+                    }
+                }
             }
+        }
+        if (sources != null && sourcesOpen) {
+            Card { SourcesPanel(sources, onClose = { onSourcesOpen(false) }) }
         }
         if (plan != null) {
             Card(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
@@ -124,7 +137,10 @@ internal fun WorldPrompts(
                     modifier = Modifier.fillMaxWidth().tourTarget(TourTargetId.GOAL_FIELD).semantics { contentDescription = field },
                     decorationBox = { inner -> if (objective.isEmpty()) Text(placeholder, color = MutedOnPanel); inner() },
                 )
-                AzphaltPill(stringResource(Res.string.hive_feed_launch), "world-feed-launch", onClick = submit, modifier = Modifier.tourTarget(TourTargetId.FEED_IT_BUTTON))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AzphaltPill(stringResource(Res.string.hive_feed_launch), "world-feed-launch", onClick = submit, modifier = Modifier.tourTarget(TourTargetId.FEED_IT_BUTTON))
+                    if (sources != null) AzphaltPill("Sources", "world-sources", selected = sourcesOpen, onClick = { onSourcesOpen(!sourcesOpen) })
+                }
             }
         }
     }

@@ -618,6 +618,13 @@ fun main() {
                             )
                         },
                         onReconfigureProvider = { configuringProviderId = it },
+                        linkedProviderIds = credentials.keys,
+                        onSaveProviderKey = { savedProviderId, key ->
+                            // Needs the system keychain: a computer with none refuses, and the panel says so.
+                            runCatching { providerCredentialStore.write(savedProviderId, key) }.isSuccess.also {
+                                credentials = readDesktopProviderCredentials(providerCredentialStore)
+                            }
+                        },
                         onConnectFreeProvider = { freeProviderId ->
                             providerCredentialStore.write(freeProviderId, ProviderCatalog.ANONYMOUS_CREDENTIAL)
                             credentials = readDesktopProviderCredentials(providerCredentialStore)

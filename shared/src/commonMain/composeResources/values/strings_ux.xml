@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="error_key_rejected">Key rejected. Reconnect this source under Connections in the Keeper's room with a valid key.</string>
+    <string name="error_key_rejected">Key rejected. Replace its key under Sources.</string>
     <string name="error_out_of_credit">Out of credit with this source. Add credits in its billing settings, or switch to another source.</string>
     <string name="error_rate_limited">Rate limited. Wait a minute, or switch to another source.</string>
     <string name="error_offline">Can't reach the service. Check your internet connection, then retry.</string>
@@ -10,7 +10,7 @@
     <string name="error_output_too_long">The plan was too long for the source's output limit. Try a shorter description, or a source with a larger limit.</string>
     <string name="error_input_too_long">This source cannot take a request this long. Use a source that takes longer requests, or shorten the task.</string>
     <string name="error_bad_request">The source did not accept this request. Retry, or switch to another source.</string>
-    <string name="error_other">Something went wrong. Retry, or check your source under Connections in the Keeper's room.</string>
+    <string name="error_other">Something went wrong. Retry, or check your Sources.</string>
     <string name="error_details_label">Technical details</string>
     <string name="error_details_show">Technical details</string>
     <string name="error_details_hide">Hide technical details</string>

@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.WorkflowEvent
@@ -154,6 +155,22 @@ internal fun pulseRateHz(task: TaskRun?, parse: ContextParse? = null): Float? {
     if (!working) return null
     val progress = task.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     return PULSE_MIN_HZ + (PULSE_MAX_HZ - PULSE_MIN_HZ) * progress
+}
+
+/** How fast the queen's light beats while she works: steady, never tied to progress (she has none to report). */
+internal const val QUEEN_PULSE_HZ = 1f
+
+/**
+ * Whether, and how fast, the queen's light beats. She works while the hive is being set up ([settingUp]: the objective is
+ * being planned and the swarm made) and while a run is under way. She does not beat when the run waits on the keeper
+ * ([WorkflowRunStatus.AwaitingHuman]), is rested by them, or is over: a light that beat then would claim work that is not
+ * happening. Null when she is not beating.
+ */
+internal fun queenPulseRateHz(run: WorkflowRun?, settingUp: Boolean): Float? {
+    if (settingUp) return QUEEN_PULSE_HZ
+    val live = run ?: return null
+    if (live.keeperPause != null) return null
+    return QUEEN_PULSE_HZ.takeIf { live.status == WorkflowRunStatus.Created || live.status == WorkflowRunStatus.Running }
 }
 
 /** A beat of a creature's clock: [phase] in 0..1, and whether this step crossed the beat (a flash begins). */

@@ -140,6 +140,10 @@ fun App(
     /** The image-only Sources linked ([ProviderCatalog.linkedImageProviderIds]): run by an executor, so not among [providers], yet connected. */
     linkedImageProviderIds: Set<String> = emptySet(),
     onDisconnectProvider: (String) -> Unit = {},
+    /** Ids of every Source with a stored key or keyless link (the platform's credential map's keys). */
+    linkedProviderIds: Set<String> = emptySet(),
+    /** Stores a key the keeper typed for a Source; false when it could not be kept. Null where the platform cannot take one. */
+    onSaveProviderKey: ((String, String) -> Boolean)? = null,
     distributedComputeState: DistributedComputeUiState = DistributedComputeUiState(),
     onSaveDistributedCompute: (DistributedComputeConfiguration, String?) -> Unit = { _, _ -> },
     onDisconnectDistributedCompute: () -> Unit = {},
@@ -211,6 +215,9 @@ fun App(
     // Why the last launch did not start. It stays beside Feed it with what was typed, rather than
     // replacing the screen with a runtime failure (Conveyance: one element carries an act to its end).
     var launchError by remember { mutableStateOf<String?>(null) }
+    // The Sources the last launch failed with, and whether that failure is one mended under Sources; both cleared when a launch starts.
+    var failedSources by remember { mutableStateOf<Map<String, ErrorKind>>(emptyMap()) }
+    var sourcesProblem by remember { mutableStateOf(false) }
     // A press (Approve, Stop, Pause...) that did not go through. It is said once, on the screen, and dismissed:
     // it never replaces the hive's own state, which a failed button press says nothing about.
     var actionFailure by remember { mutableStateOf<ActionFailure?>(null) }
@@ -539,6 +546,8 @@ fun App(
         }
         launching = true
         launchError = null
+        failedSources = emptyMap()
+        sourcesProblem = false
         launchSteps.clear()
         scope.launch(LaunchProgress(launchSteps::push) + PlanningStages { planningStage = it }) {
             try {
@@ -558,6 +567,8 @@ fun App(
                 // leaving the launch button silently doing nothing.
                 appLog("AiveLaunch", "Launch failed: ${failure::class.simpleName}: ${failure.message}")
                 val raw = failure.message?.takeIf(String::isNotBlank)
+                failedSources = failure.failedSources()
+                sourcesProblem = launchFailureIsSourceProblem(failure, raw)
                 launchError = if (raw == null) {
                     getString(Res.string.app_workflow_launch_failed)
                 } else {
@@ -713,6 +724,8 @@ fun App(
         }
         launching = true
         launchError = null
+        failedSources = emptyMap()
+        sourcesProblem = false
         launchSteps.clear()
         try {
             // The same progress and planning field as the launch form: a saved rough design is planned and reviewed too.
@@ -997,6 +1010,12 @@ fun App(
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
                     notice = actionFailure?.what ?: actionDone ?: launchError,
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
+                    // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
+                    settingUp = launching && planDecision == null,
+                    sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
+                        linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
+                        saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
+                    ),
                 )
             }
         }

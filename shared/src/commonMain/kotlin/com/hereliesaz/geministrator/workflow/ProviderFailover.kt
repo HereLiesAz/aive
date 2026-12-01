@@ -95,18 +95,21 @@ object ProviderFailover {
     /** What the keeper can do about [kind]. */
     fun fixFor(kind: ErrorKind): String = when (kind) {
         ErrorKind.OutOfCredit -> "Add credits in its billing settings."
-        ErrorKind.KeyRejected -> "Reconnect it under Connections in the Keeper's room with a valid key."
+        ErrorKind.KeyRejected -> "Replace its key under Sources."
         ErrorKind.RateLimited -> "Wait a minute."
         ErrorKind.Offline -> "Check your internet connection."
         ErrorKind.TimedOut, ErrorKind.ServerError -> "Try again in a moment."
         ErrorKind.OutputTooLong -> "Try a shorter description, or a source with a larger limit."
         ErrorKind.InputTooLong -> "Use a source that takes longer requests, or shorten the task."
-        ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.Other -> "Check it under Connections in the Keeper's room."
+        ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.Other -> "Check it under Sources."
     }
 
     /** The plain note shown when work moved on: not an error. */
     fun note(failure: ProviderFailure, continuedWith: String): String =
         "${failure.providerName} ${reasonPhrase(failure.kind)}; continued with $continuedWith."
+
+    /** How [allFailedMessage] begins, so a caller that holds only the text can tell it from any other failure. */
+    const val ALL_FAILED_PREFIX = "Every connected source failed, so this stopped."
 
     /** Every provider that failed, and the fixing action for each. */
     fun allFailedMessage(failures: List<ProviderFailure>): String {
@@ -117,7 +120,7 @@ object ProviderFailover {
                 "). Try a shorter description, or a source with a larger limit."
         }
         val lines = distinct.joinToString(" ") { "${it.providerName} ${reasonPhrase(it.kind)}. ${fixFor(it.kind)}" }
-        return "Every connected source failed, so this stopped. $lines"
+        return "$ALL_FAILED_PREFIX $lines"
     }
 
     /** A creature the keeper pinned to a provider stays there; it says so and offers the switch. */

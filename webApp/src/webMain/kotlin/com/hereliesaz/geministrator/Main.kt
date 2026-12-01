@@ -187,6 +187,16 @@ App(
                     repositoryCredentials = repositoryCredentials - serviceId
                 },
                 onReconfigureProvider = { configuringProviderId = it },
+                linkedProviderIds = credentials.keys,
+                onSaveProviderKey = { savedProviderId, key ->
+                    scope.launch {
+                        freeProviderWrites.withLock {
+                            WebCredentialStore.write(providerStorageKey(savedProviderId), key)
+                            credentials = readWebProviderCredentials()
+                        }
+                    }
+                    true
+                },
                 onConnectFreeProvider = { freeProviderId ->
                     // One at a time: the keyless switch connects several, and each re-reads what is stored.
                     scope.launch {

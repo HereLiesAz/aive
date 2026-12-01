@@ -123,6 +123,21 @@ class SpatialSignalsTest {
     }
 
     @Test
+    fun theQueenBeatsOnlyWhileTheHiveIsBeingMadeOrIsAtWork() {
+        // No run yet: she works only while the hive is being set up.
+        assertNull(queenPulseRateHz(null, settingUp = false))
+        assertEquals(QUEEN_PULSE_HZ, queenPulseRateHz(null, settingUp = true))
+        // A run under way: she beats.
+        assertEquals(QUEEN_PULSE_HZ, queenPulseRateHz(run, settingUp = false))
+        assertEquals(QUEEN_PULSE_HZ, queenPulseRateHz(run.copy(status = WorkflowRunStatus.Created), settingUp = false))
+        // Waiting on the keeper, or over: a beat would claim work that is not happening.
+        assertNull(queenPulseRateHz(run.copy(status = WorkflowRunStatus.AwaitingHuman), settingUp = false))
+        assertNull(queenPulseRateHz(run.copy(status = WorkflowRunStatus.Completed), settingUp = false))
+        assertNull(queenPulseRateHz(run.copy(status = WorkflowRunStatus.Failed), settingUp = false))
+        assertNull(queenPulseRateHz(run.copy(status = WorkflowRunStatus.Cancelled), settingUp = false))
+    }
+
+    @Test
     fun oneBeatDrivesTheCreatureAndItsPulsesAndReducedMotionStaysStill() {
         val first = advanceBeat(.9f, 2f, .1f, reduced = false) // .9 + .2 crosses a beat
         assertTrue(first.crossed)
