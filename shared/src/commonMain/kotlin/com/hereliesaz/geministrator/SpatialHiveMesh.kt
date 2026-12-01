@@ -391,7 +391,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     private fun mycelium(c: SpatialRenderCord) {
         if (c.points.size < 2) return
-        val gold = rgb(.55f,.34f,.05f); val bead = rgb(.55f,.38f,.1f); val fuzz = rgb(.26f,.11f,.25f)
+        val gold = rgb(.36f,.22f,.035f); val bead = rgb(.4f,.28f,.08f); val fuzz = rgb(.2f,.09f,.2f)
         glassly {
             tube(c.points, c.width * .22f, gold, 3, SpatialMaterials.Mycelium)
             val cinematic = quality == SpatialQuality.Cinematic
@@ -409,7 +409,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     val n = (seed + (at * 100f).toInt())
                     val here = a + (b - a) * k
                     // A tuft of fine violet-pink hairs leaning off the strand, on every other stop.
-                    if (count++ % 4 == 0) {
+                    if (count++ % 6 == 0) {
                         val d = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f).unit()
                         tube(listOf(here, here + d * .07f + SpatialPoint(0f, .02f, 0f), here + d * .13f), c.width * .05f, fuzz, 3, SpatialMaterials.Mycelium) { 1f - it * .8f }
                     } else if (substrateNoise(n + 4) > .93f) {
@@ -718,7 +718,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     private fun tardigrade(b: SpatialRenderBody) {
         val r = b.radius
         val c = b.position
-        val skin = rgb(.16f,.42f,.42f); val rim = rgb(.62f,.40f,.14f)
+        val skin = rgb(.07f,.2f,.2f); val rim = rgb(.3f,.19f,.07f)
         val spans = listOf(1.15f, .95f, .8f, .62f)
         val xs = ArrayList<Float>()
         var x = r * 1.3f
