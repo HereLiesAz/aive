@@ -19,6 +19,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -72,6 +74,7 @@ internal actual fun SpatialHiveSurface(
     DisposableEffect(surface) { onDispose { surface.dispose() } }
     SideEffect { surface.update(mesh, camera, lights, moverOffsets) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val backdrop = LocalWorldBackdrop.current
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(surface, size) {
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
@@ -146,7 +149,14 @@ internal actual fun SpatialHiveSurface(
                 }
             },
     ) {
-        image?.let { Image(it, contentDescription = "The Aive spatial hive", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        image?.let { frame ->
+            SideEffect { backdrop?.image = frame }
+            Image(
+                frame, contentDescription = "The Aive spatial hive",
+                modifier = Modifier.fillMaxSize().onGloballyPositioned { backdrop?.origin = it.positionInRoot(); backdrop?.size = it.size },
+                contentScale = ContentScale.FillBounds,
+            )
+        }
     }
 }
 
