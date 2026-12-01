@@ -35,4 +35,26 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 The screens that carried these are removed with the shell, and come back, if they do, inside the world: connecting a Source or a repository, the spend limits and the queen's level, the swarm library and schedules, breeds and the store, the memory settings, the run's Story and log, the setup file, the Nanny's inbox and editing a swarm by hand. A Source that needs no key (the free ones) still starts a swarm; one that needs a key cannot be connected from the app until that is rebuilt in the world.
 
-HUD concept mockups: [references/hud/](references/README.md).
+## HUD concept plates
+
+The keeper's five HUD mockups, kept in `references/hud/`. All five show the same world; the layout follows the screen. Immersive (phones, tablets, web) is plates 02, 03 and 04; workspace (desktop window) is plates 01 and 05. Both are built (`WorldHud.kt`).
+
+![hud-concept-01](references/hud/hud-concept-01.webp)
+
+**hud-concept-01** (landscape, 1672 × 941). Top left: the four-dot mark, `THE AIVE` in spaced capitals, then a breadcrumb `Hive › Colony › Weaver-3`. Top right: search, network, bell, gear. Left rail: a circle of four buttons (nodes, hourglass, layers, waves) on an arc. The selected creature, **Weaver-3** (Integrator), is ringed by a thin circle with a leader line to its eye; a card to its right lists **Train…**, **Collaborate…**, **Evolve…**, **Memory…** with line icons. Other creatures are labelled by name and role with a hairline leader and a small role word below it: Scout-7 (Explorer), Builder-4 (Systems), Archivist-2 (Memory). Bottom left: Orbit, Pan, Zoom with mouse glyphs, over a small orbit-ellipse gizmo; bottom right: a slider with stops **Breed / Train / Evolve**. The scene is a dense network of creatures joined by glowing pink-orange tissue, a lit queen cluster at upper centre.
+
+![hud-concept-05](references/hud/hud-concept-05.webp)
+
+**hud-concept-05** (landscape, 1672 × 941). The same chrome as 01 with a sparser scene and shallow focus: a huge blurred eye in the foreground left, Weaver-3 selected at centre with the same four-action card, Scout-7, Builder-4 and Archivist-2 labelled, the queen's glowing cells at centre. The labels sit off the creatures on hairline leaders.
+
+![hud-concept-02](references/hud/hud-concept-02.webp)
+
+**hud-concept-02** (portrait phone, 941 × 1672). Top: logo, a bell with an unread dot, search, network, gear; breadcrumb `Hive › Colony › Nucleus`. The **Nucleus** is labelled `Memory · Reasoning · Coordination`; Analyst-9 (Patterning), Weaver-3 (Integrator, ringed) and Archivist-2 (Memory) too. A vertical slider on the right edge and an orbit gizmo at lower left. Bottom: a tab bar of **Breed, Train, Evolve, Memory, Tasks** with line icons, and a home bar.
+
+![hud-concept-03](references/hud/hud-concept-03.webp)
+
+**hud-concept-03** (portrait tablet, 941 × 1672). Breadcrumb `Hive › Colony A › Nucleus` (the last item underlined). The left rail of four buttons hangs from an arc. A glowing queen at the top, Weaver-3 ringed at centre with a card to its right (Train…, Collaborate…, Evolve…, Memory…). Bottom left: Orbit, Pan, Zoom; bottom right: the Breed / Train / Evolve slider. A large soft creature fills the foreground left.
+
+![hud-concept-04](references/hud/hud-concept-04.webp)
+
+**hud-concept-04** (portrait phone, 941 × 1672). The rail is on the right. Weaver-3 (Integrator) is ringed at upper left; its card (Train…, Collaborate…, Evolve…, Memory…) sits at the bottom left beside a vertical hairline. Bottom bar: **Orbit, Pan, Zoom** as large touch glyphs; an orbit gizmo at lower right. The glowing queen sits mid-right.
