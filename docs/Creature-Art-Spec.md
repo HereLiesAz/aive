@@ -121,3 +121,11 @@ Every image the keeper sent, kept in `references/creatures/`. Where an image con
 ![set4-01](references/creatures/set4-01.jpg)
 
 **set4-01.** The whole network on black. Fine orange-gold branching with one clear trunk and many thin side branches fading to violet, with glowing round beads here and there, some clustered in the lower right. This is the density and the scale to aim for.
+
+### What the workspace HUD mockups add (see [Keepers-Room.md](Keepers-Room.md#hud-concept-plates))
+
+- The nucleus is a **small luminous starburst** where the links converge, about the size of one agent, not a large body. Its fine rays are bright orange and violet-pink.
+- Links are **translucent glass tubes** (stalks) that flare where they meet a creature and thin to a thread between, with a soft glow along them.
+- The selected agent is shown close, with long, fine red, violet and blue hair streaming behind it, a large wet orange-ringed eye, and a cluster of small glassy bulbs on its crown.
+- Foreground creatures are heavily blurred, large and soft; mid-ground ones are small and sharp.
+
