@@ -140,7 +140,7 @@ internal fun substrateMotes(band: Int, quality: SpatialQuality = SpatialQuality.
         val key = 3100 + band * 10000 + i * 19
         SubstrateMote(
             SpatialPoint((substrateNoise(key) - .5f) * 24f, (substrateNoise(key + 1) - .5f) * 18f, (substrateNoise(key + 2) - .5f) * 22f),
-            substrateNoise(key + 6) < (if (band == 2) .9f else if (band == 1) .55f else .45f),
+            substrateNoise(key + 6) < (if (band == 2) .7f else if (band == 1) .55f else .45f),
         )
     }
 }

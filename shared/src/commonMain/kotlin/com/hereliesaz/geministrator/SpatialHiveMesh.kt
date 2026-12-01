@@ -163,6 +163,8 @@ internal object SpatialMaterials {
     val Mycelium = SpatialMaterial(.8f,0f,.05f)
     /** The bright highlight on a glassy eye. */
     val Catchlight = SpatialMaterial(.1f,0f,1.6f)
+    /** A veil's membrane: rough, so it glows softly instead of catching a hard white highlight. */
+    val Veil = SpatialMaterial(.7f,.3f,0f)
     /** Wet black chitin: the Antagonist's body. */
     val Slick = SpatialMaterial(.14f,.04f,0f)
     /** Pale enamel: its fangs. */
@@ -307,14 +309,14 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     fun motes() {
         opticalMultiplier = 1f; glass = true
-        val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f)
+        val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f); val violet = rgb(.30f,.18f,.50f)
         val radii = floatArrayOf(.03f, .07f, .14f)
         val blur = floatArrayOf(0f, 1.6f, 3.2f)
         for (band in 0..2) for (mote in substrateMotes(band, quality)) {
             val r = radii[band]; val c = mote.position
             opticalAnchor = if (band == 0) null else c
             opticalMultiplier = blur[band].coerceAtLeast(1f)
-            if (band == 2) { sphere(c, r, (if (mote.ember) ember else aqua) * .75f, mote.position.x.toInt() + 3, "Eye", 8, SpatialMaterials.Organelle); continue }
+            if (band == 2) { sphere(c, r, (if (mote.ember) ember else violet) * .75f, mote.position.x.toInt() + 3, "Eye", 8, SpatialMaterials.Organelle); continue }
             val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
             val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
             for (k in 0 until 4) {
@@ -491,11 +493,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val phase=(seed.toUInt()%628u).toFloat()/100f
         val side=d.cross(if(abs(d.y)>.9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
         val up=side.cross(d)
+        // After the keeper's references every iris is an orange-red ring round a dark pupil; only the shade differs.
         val iris=when((seed.toUInt()%4u).toInt()) {
             0 -> rgb(.94f,.29f,.065f)
-            1 -> rgb(.88f,.17f,.25f)
-            2 -> rgb(.13f,.62f,.69f)
-            else -> rgb(.56f,.23f,.69f)
+            1 -> rgb(.90f,.20f,.10f)
+            2 -> rgb(.96f,.40f,.08f)
+            else -> rgb(.86f,.24f,.07f)
         }
         val globe=center+d*(r*(if(socket!=null) -.16f else .26f))
         sphere(globe,r,membrane,seed,"Eye",16,SpatialMaterials.Cornea)
@@ -573,6 +576,32 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
         }
         tube(points, width, color, 3, SpatialMaterials.Hair) { u -> 1f - .85f * u }
+        // Most hairs end in a tiny glassy droplet, like dew on a thread.
+        if (rng.nextFloat() < .6f) sphere(points.last(), width * 2.6f, color * 1.25f, 1, "Eye", 4, SpatialMaterials.Spore)
+    }
+
+    /**
+     * A veil: a crinkled, translucent wing of membrane flaring from a body's side, violet-pink and teal, rippling as it spreads. Drawn as
+     * added light (face culling is off, so one winding is seen from both sides).
+     */
+    private fun veil(root: SpatialPoint, out: SpatialPoint, up: SpatialPoint, width: Float, length: Float, phase: Float, tintA: SpatialPoint, tintB: SpatialPoint) {
+        val tangent = out.cross(up).unit()
+        fun at(u: Float, v: Float): SpatialPoint =
+            root + out * (length * v) + tangent * ((u - .5f) * width * (.3f + .9f * v)) +
+                up * (length * .25f * v * v + length * .09f * v * sin(u * 11f + v * 6f + phase))
+        val nu = 8; val nv = 6
+        fun sample(i: Int, j: Int): Sample {
+            val u = i.toFloat() / nu; val v = j.toFloat() / nv
+            val du = (at((u + .02f).coerceAtMost(1f), v) - at((u - .02f).coerceAtLeast(0f), v)); val dv = (at(u, (v + .02f).coerceAtMost(1f)) - at(u, (v - .02f).coerceAtLeast(0f)))
+            return Sample(at(u, v), du.cross(dv).unit())
+        }
+        glassly {
+            for (i in 0 until nu) for (j in 0 until nv) {
+                val a = sample(i, j); val b = sample(i + 1, j); val c = sample(i + 1, j + 1); val d = sample(i, j + 1)
+                val col = mix(tintA, tintB, (i + j * .5f) / (nu + nv * .5f)) * (.16f + .14f * j / nv)
+                triangle(a, b, c, col, SpatialMaterials.Veil); triangle(a, c, d, col, SpatialMaterials.Veil)
+            }
+        }
     }
 
     private fun agent(b: SpatialRenderBody) {
@@ -627,6 +656,21 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             return (SpatialPoint(cos(angle), 0f, sin(angle)) + SpatialPoint(0f, slope, 0f)).unit()
         }
         val face = pi / 2f + (rng.nextFloat() - .5f) * 1.8f
+        // Small bead swellings along the stalk, like drops strung on a thread.
+        for (j in listOf(9, 19, 29)) {
+            val i = bulbRings + j
+            sphere(spine[i], radius[i] * 1.9f + .01f * r, mix(belly, ember, .6f), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
+        }
+        // Veils: crinkled translucent wings, on every saucer and on about a third of the others.
+        if (variant == 1 || (b.seed.toUInt() % 3u) == 0u) {
+            val violet = rgb(.55f, .28f, .68f); val aqua = rgb(.2f, .6f, .62f)
+            for (k in listOf(-1f, 1f)) {
+                val a = face + k * (pi / 2f + .25f * (rng.nextFloat() - .5f))
+                val root = surfacePoint(a, if (variant == 1) .5f else .4f)
+                val out = outward(a, .45f)
+                veil(root, SpatialPoint(out.x, out.y * .3f + .15f, out.z).unit(), SpatialPoint(0f, 1f, 0f), r * (.9f + .4f * rng.nextFloat()), r * (1.0f + .5f * rng.nextFloat()), rng.nextFloat() * 6f, violet, aqua)
+            }
+        }
 
         // Eyes: large and glassy, in a fleshy lid, each with a bright catchlight.
         fun catchlight(at: SpatialPoint, d: SpatialPoint, eyeRadius: Float) {
