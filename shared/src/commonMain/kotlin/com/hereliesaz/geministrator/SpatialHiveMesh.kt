@@ -714,9 +714,16 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val r = b.radius; val c = b.position
         val rng = Random(b.seed)
         val white = rgb(1.5f, 1.1f, .75f); val hot = rgb(1.25f, .6f, .2f); val pink = rgb(.95f, .3f, .5f); val violet = rgb(.5f, .26f, .95f)
-        sphere(c, r * .3f, white, b.seed, "Eye", 14, SpatialMaterials.Organelle)
+        sphere(c, r * .42f, white, b.seed, "Eye", 14, SpatialMaterials.Organelle)
         val rays = 52
         glassly {
+            // A hot orange heart: short, fat petals of light round the core.
+            repeat(16) {
+                val d = direction(rng)
+                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
+                val path = (0..6).map { k -> val t = k / 6f; c + d * (r * .2f + r * 1.0f * t) + side * (r * .25f * t * sin(it + t * 3f)) }
+                tube(path, r * .16f, hot, 6, SpatialMaterials.Membrane, { t -> mix(white, hot, ease(0f, .8f, t)) }) { t -> 1f - .85f * t }
+            }
             repeat(rays) { i ->
                 val d = direction(rng)
                 val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
