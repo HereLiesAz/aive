@@ -303,17 +303,18 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
 
     /**
      * The water, after the keeper's references: suspended motes in three size bands, each a small glowing octahedron, the smallest sharp
-     * (sparks), the larger ones out of focus (orange bokeh), and a few huge, dim violet and pink hazes far out, so the teal water is not flat.
+     * (sparks), and the larger ones soft, round and out of focus (orange bokeh). Nothing is wrapped round anything: no bubbles, no shells.
      */
     fun motes() {
         opticalMultiplier = 1f; glass = true
         val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f)
-        val radii = floatArrayOf(.03f, .07f, .2f)
+        val radii = floatArrayOf(.03f, .07f, .14f)
         val blur = floatArrayOf(0f, 1.6f, 3.2f)
         for (band in 0..2) for (mote in substrateMotes(band, quality)) {
             val r = radii[band]; val c = mote.position
             opticalAnchor = if (band == 0) null else c
             opticalMultiplier = blur[band].coerceAtLeast(1f)
+            if (band == 2) { sphere(c, r, (if (mote.ember) ember else aqua) * .75f, mote.position.x.toInt() + 3, "Eye", 8, SpatialMaterials.Organelle); continue }
             val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
             val ring = List(4) { k -> val a = pi / 2f * k; val d = SpatialPoint(cos(a), 0f, sin(a)); Sample(c + d * r, d) }
             for (k in 0 until 4) {
@@ -321,14 +322,6 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 triangle(top, a, b, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
                 triangle(bottom, b, a, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
             }
-        }
-        val haze = listOf(rgb(.26f,.09f,.30f), rgb(.30f,.12f,.20f), rgb(.08f,.17f,.30f))
-        for (i in 0 until 8) {
-            val key = 9100 + i * 31
-            val a = substrateNoise(key) * 2f * pi
-            val centre = SpatialPoint(cos(a) * (15f + 6f * substrateNoise(key + 1)), (substrateNoise(key + 2) - .5f) * 14f, sin(a) * (15f + 6f * substrateNoise(key + 3)))
-            opticalAnchor = centre; opticalMultiplier = 3.5f
-            sphere(centre, 4f + 3f * substrateNoise(key + 4), haze[i % 3], key, "Eye", 10, SpatialMaterials.Membrane)
         }
         glass = false
     }
@@ -398,7 +391,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     private fun mycelium(c: SpatialRenderCord) {
         if (c.points.size < 2) return
-        val gold = rgb(.62f,.38f,.06f); val bead = rgb(.9f,.62f,.16f); val fuzz = rgb(.42f,.18f,.4f)
+        val gold = rgb(.55f,.34f,.05f); val bead = rgb(.55f,.38f,.1f); val fuzz = rgb(.26f,.11f,.25f)
         glassly {
             tube(c.points, c.width * .22f, gold, 3, SpatialMaterials.Mycelium)
             val cinematic = quality == SpatialQuality.Cinematic
@@ -416,10 +409,10 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     val n = (seed + (at * 100f).toInt())
                     val here = a + (b - a) * k
                     // A tuft of fine violet-pink hairs leaning off the strand, on every other stop.
-                    if (count++ % 2 == 0) {
+                    if (count++ % 4 == 0) {
                         val d = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f).unit()
                         tube(listOf(here, here + d * .07f + SpatialPoint(0f, .02f, 0f), here + d * .13f), c.width * .05f, fuzz, 3, SpatialMaterials.Mycelium) { 1f - it * .8f }
-                    } else if (substrateNoise(n + 4) > .8f) {
+                    } else if (substrateNoise(n + 4) > .93f) {
                         speck(here, .008f + c.width * .07f, bead)
                     }
                     at += every * (.6f + .8f * substrateNoise(n + 3))
