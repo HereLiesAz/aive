@@ -493,12 +493,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val phase=(seed.toUInt()%628u).toFloat()/100f
         val side=d.cross(if(abs(d.y)>.9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
         val up=side.cross(d)
-        // After the keeper's references every iris is an orange-red ring round a dark pupil; only the shade differs.
+        // The iris is part of what is generated, so it varies with the seed: orange, red, teal or violet.
         val iris=when((seed.toUInt()%4u).toInt()) {
             0 -> rgb(.94f,.29f,.065f)
-            1 -> rgb(.90f,.20f,.10f)
-            2 -> rgb(.96f,.40f,.08f)
-            else -> rgb(.86f,.24f,.07f)
+            1 -> rgb(.88f,.17f,.25f)
+            2 -> rgb(.13f,.62f,.69f)
+            else -> rgb(.56f,.23f,.69f)
         }
         val globe=center+d*(r*(if(socket!=null) -.16f else .26f))
         sphere(globe,r,membrane,seed,"Eye",16,SpatialMaterials.Cornea)
