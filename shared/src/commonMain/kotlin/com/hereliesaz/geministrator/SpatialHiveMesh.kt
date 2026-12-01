@@ -345,52 +345,19 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     }
 
     /**
-     * A functional link as the prototype's sculpted axon, not a wire: broad where it attaches at both creatures, narrowing into a neck
-     * between them, with an irregular swelling or two, and two fibres of its own colour running the length of it and winding about it.
+     * A functional link as a stalk, like the ones the creatures hang from in the keeper's references: one thin, seamless tube that flares
+     * into a funnel where it joins each creature, thins to a thread between them, and runs from teal at the dependency's start to orange
+     * at its end (a transfer, which carries something, is orange throughout). Nothing is wrapped around it.
      */
     private fun axon(c: SpatialRenderCord) {
         val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
-        tube(c.points,c.width,cordTint(c.kind),10) { u ->
-            val belly = sin(pi*u).coerceAtLeast(0f)
-            val ends = 1f - belly.pow(.5f)
-            .55f + 1.25f*ends*ends + .16f*sin(u*13f+phase)*belly
-        }
-        if (c.points.size < 3) return
-        for (strand in 0..1) {
-            val path = c.points.mapIndexed { i,p ->
-                val t = i.toFloat()/c.points.lastIndex
-                val envelope = sin(pi*t).coerceAtLeast(0f).pow(.6f)*c.width*.95f
-                p+SpatialPoint(cos(t*17f+phase+strand*pi),sin(t*17f+phase+strand*pi),0f)*envelope
-            }
-            tube(path,c.width*.2f,if (strand==0) rgb(.80f,.26f,.10f) else rgb(.24f,.40f,.92f),5)
-        }
-        // A short translucent web spans the two fibres along part of the cord, a membrane wrapped round, not a shell.
-        val last = c.points.lastIndex
-        val from = (last * .12f).toInt().coerceAtLeast(0); val to = (last * .78f).toInt().coerceAtMost(last)
-        fun fibre(i: Int, strand: Int, bulge: Float): SpatialPoint {
-            val t = i.toFloat() / last
-            val envelope = sin(pi * t).coerceAtLeast(0f).pow(.6f) * c.width * .95f * bulge
-            val a = t * 17f + phase + strand * pi
-            return c.points[i] + SpatialPoint(cos(a), sin(a), 0f) * envelope
-        }
-        if (to > from) glassly {
-            val tint = rgb(.62f,.45f,.55f)
-            for (i in from until to) for (j in 0 until 4) {
-                val u0 = j / 4f; val u1 = (j + 1) / 4f
-                fun at(k: Int, u: Float): Sample {
-                    val a = fibre(k, 0, 1f); val b = fibre(k, 1, 1f)
-                    val lift = sin(pi * u) * .5f
-                    val p = a + (b - a) * u + (a + b - c.points[k] * 2f) * lift
-                    return Sample(p, ((p - c.points[k]).unit()))
-                }
-                val a = at(i, u0); val b = at(i, u1); val d = at(i + 1, u0); val e = at(i + 1, u1)
-                triangle(a, b, e, tint, SpatialMaterials.Membrane); triangle(a, e, d, tint, SpatialMaterials.Membrane)
-            }
-        }
-        // Stationary vascular organelles ride the cord: small glowing bodies at fixed places along it, never moving or meaning anything.
-        for (k in 1..3) {
-            val i = (last * (k / 4f + .04f * sin(phase + k))).toInt().coerceIn(0, last)
-            sphere(c.points[i], c.width * 1.15f, rgb(1.25f,.52f,.15f), (phase * 100f).toInt() + k, "Eye", 7, SpatialMaterials.Organelle)
+        val teal = rgb(.12f,.55f,.54f); val warm = rgb(.78f,.30f,.14f)
+        val transfer = c.kind == "Transfer"
+        tube(c.points,c.width,cordTint(c.kind),12,if (transfer) SpatialMaterials.Transfer else SpatialMaterials.Membrane,{ u ->
+            if (transfer) mix(warm, rgb(1f,.55f,.18f), u) else mix(teal, warm, ease(.35f,1f,u))
+        }) { u ->
+            val ends = (1f - sin(pi*u).coerceAtLeast(0f).pow(.5f))
+            .42f + 2.6f*ends*ends + .08f*sin(u*9f+phase)
         }
     }
 
@@ -1064,7 +1031,7 @@ void main(){
     lit+=picked*(lit*.45+vec3(1.,.86,.4)*rim*.55+pigment*.12);
     lit=lit/(vec3(1.)+lit*.45);
     // Exponential-squared fog toward the prototype's teal haze (#103b45), so the far side of the colony sinks into the water.
-    float fog=exp(-pow(length(eye-world)*.06,2.));
+    float fog=exp(-pow(length(eye-world)*.028,2.));
     // Translucent geometry (glassGain > 0) is added to what is behind it, faded by the same fog; the rest replaces it.
     vec3 shown=glassGain>0.?lit*fog*glassGain:mix(vec3(.063,.231,.271),lit,fog);
     frag=vec4(shown,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));

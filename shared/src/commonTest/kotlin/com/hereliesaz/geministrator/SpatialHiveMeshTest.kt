@@ -78,6 +78,15 @@ class SpatialHiveMeshTest {
         }
     }
 
+    @Test fun aLinkIsOneStalkFlaredAtBothEndsAndThinBetween() {
+        val path=List(21) { SpatialPoint(it*.25f,0f,0f) }
+        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(path,.06f,"Dependency"))).triangles()
+        fun radiusAt(x: Float) = (0 until data.size step 16).filter { kotlin.math.abs(data[it]-x)<.13f }.maxOf { kotlin.math.hypot(data[it+1],data[it+2]) }
+        assertTrue(radiusAt(0f) > 3f*radiusAt(2.5f), "flared at the end: ${radiusAt(0f)} vs ${radiusAt(2.5f)}")
+        assertTrue(radiusAt(5f) > 3f*radiusAt(2.5f))
+        assertTrue(radiusAt(2.5f) < .06f, "a thread between")
+    }
+
     @Test fun tabWalksTheCreaturesAndWrapsBothWays() {
         val frame=SpatialRenderFrame(listOf(body("a",0f,1f),body("b",2f,1f),body("c",4f,1f)),emptyList(),emptyList())
         assertEquals("a",frame.cycledFrom(null,1)); assertEquals("c",frame.cycledFrom(null,-1))
