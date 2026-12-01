@@ -1,5 +1,6 @@
 import aive.build.BrandAssets
 import org.gradle.api.tasks.Exec
+import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -144,4 +145,45 @@ compose.desktop {
             }
         }
     }
+}
+
+// Windows installer. Compose's packageMsi cannot override jpackage's WiX template, and the stock template
+// derives the ProductCode from vendor+name+version, so a rebuilt installer with the same version fails with
+// "Another version of this product is already installed" (error 1638). This task runs jpackage itself on
+// the built app image with packaging/windows/main.wxs (fresh ProductCode per build, same-version upgrade),
+// and packageMsi is routed through it so `./gradlew packageMsi` and CI keep working unchanged.
+val packageMsiReinstallable by tasks.registering(Exec::class) {
+    group = "compose desktop"
+    description = "Builds the Windows MSI so that installing over the same version replaces it."
+    onlyIf { System.getProperty("os.name").startsWith("Windows") }
+    dependsOn("createDistributable")
+
+    val appImage = layout.buildDirectory.dir("compose/binaries/main/app/TheAive")
+    val msiDir = layout.buildDirectory.dir("compose/binaries/main/msi")
+    val template = layout.projectDirectory.dir("packaging/windows")
+    val icon = generatedDesktopBrandDir.map { it.file("aive-icon.ico") }
+    inputs.dir(template)
+
+    doFirst { msiDir.get().asFile.mkdirs() }
+    executable = File(System.getProperty("java.home"), "bin/jpackage.exe").path
+    argumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf(
+                "--type", "msi",
+                "--app-image", appImage.get().asFile.path,
+                "--dest", msiDir.get().asFile.path,
+                "--name", "TheAive",
+                "--app-version", nativePackageVersion,
+                "--description", "The Aive — agentic workflow orchestration",
+                "--copyright", "© 2026 HereLiesAz",
+                "--icon", icon.get().asFile.path,
+                "--win-upgrade-uuid", "e1d4b3c2-5f6a-4b8e-9d7c-0a1b2c3d4e5f",
+                "--resource-dir", template.asFile.path,
+            )
+        },
+    )
+}
+tasks.matching { it.name == "packageMsi" }.configureEach {
+    enabled = false
+    dependsOn(packageMsiReinstallable)
 }
