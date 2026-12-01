@@ -47,7 +47,8 @@ class SpatialMemoryCapTest {
     }
 
     @Test fun translucentGeometryIsKeptLastAndFinite() {
-        val body = SpatialRenderBody("a", SpatialPoint.Origin, 3, "Nucleus", "Working", 0f, 1f)
+        // A creature has no translucent geometry of its own (the queen's rays are added light, so she is not the body to test with).
+        val body = SpatialRenderBody("a", SpatialPoint.Origin, 3, "Creature", "Working", 0f, 1f)
         val spore = SpatialRenderBody("s", SpatialPoint(2f, 0f, 0f), 5, "Spore", "Working", 0f, .2f)
         val mesh = SpatialRenderFrame(listOf(body), listOf(spore), emptyList(), substrateSeed = 7).staticMesh()
         assertTrue(mesh.glassFloats > 0 && mesh.glassFloats % SPATIAL_VERTEX_FLOATS == 0 && mesh.glassFloats < mesh.vertices.size)
