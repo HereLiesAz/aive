@@ -659,7 +659,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         if (variant != 1 && rng.nextFloat() < .35f) tube(listOf(spine[0] + SpatialPoint(0f, -r * .05f, 0f), spine[0] + SpatialPoint(r * .12f, r * .55f, 0f), spine[0] + SpatialPoint(r * .3f, r * 1.0f, 0f)), r * .13f, rgb(.78f, .42f, .74f), 7, SpatialMaterials.Tissue) { u -> 1f - .95f * u }
 
         // Hair, sparse and hair-thin: a crest on top, a plume swept the wind's way, and a fine splay at the stalk's end.
-        val hairWidth = r * .013f
+        val hairWidth = r * .02f
         fun hairColor(): SpatialPoint {
             val pick = arborRng.nextFloat()
             val c = when {
@@ -671,11 +671,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             // Fine hair catches the light, so it is lit a little brighter than the skin.
             return if (c == pigment || c == accent) c else c * 1.3f
         }
-        repeat((if (variant == 1) 10 else 16) + arborRng.nextInt(0, 10)) {
+        repeat((if (variant == 1) 18 else 30) + arborRng.nextInt(0, 14)) {
             val a = arborRng.nextFloat() * 2f * pi
             filament(surfacePoint(a, .1f), SpatialPoint(cos(a) * .5f, 1f, sin(a) * .5f), r * (.6f + .6f * arborRng.nextFloat()), .95f, wind, arborRng, hairWidth, hairColor())
         }
-        repeat(6 + arborRng.nextInt(0, 6)) {
+        repeat(12 + arborRng.nextInt(0, 8)) {
             val a = face + pi + (arborRng.nextFloat() - .5f) * 1.6f; val w = .3f + .4f * arborRng.nextFloat()
             filament(surfacePoint(a, w), SpatialPoint(cos(a) * .7f, -.25f, sin(a) * .7f), r * (1.2f + .9f * arborRng.nextFloat()), .8f, wind, arborRng, hairWidth, hairColor())
         }
@@ -702,6 +702,52 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 }
             }
             tube(ring, .022f, yellow, 5, SpatialMaterials.Organelle)
+        }
+    }
+
+    /**
+     * The queen, after the keeper's workspace mockups: not a body but a small luminous starburst where the links converge. A hot white-orange
+     * core, and rays of added light that curve out from it, orange at the root and pink then violet at the tips, with a fine hair of
+     * filaments between them and a few lit beads on the rays. Nothing is wrapped round it.
+     */
+    private fun queen(b: SpatialRenderBody) {
+        val r = b.radius; val c = b.position
+        val rng = Random(b.seed)
+        val white = rgb(1.5f, 1.1f, .75f); val hot = rgb(1.25f, .6f, .2f); val pink = rgb(.95f, .3f, .5f); val violet = rgb(.5f, .26f, .95f)
+        sphere(c, r * .42f, white, b.seed, "Eye", 14, SpatialMaterials.Organelle)
+        val rays = 52
+        glassly {
+            // A hot orange heart: short, fat petals of light round the core.
+            repeat(16) {
+                val d = direction(rng)
+                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
+                val path = (0..6).map { k -> val t = k / 6f; c + d * (r * .2f + r * 1.0f * t) + side * (r * .25f * t * sin(it + t * 3f)) }
+                tube(path, r * .16f, hot, 6, SpatialMaterials.Membrane, { t -> mix(white, hot, ease(0f, .8f, t)) }) { t -> 1f - .85f * t }
+            }
+            repeat(rays) { i ->
+                val d = direction(rng)
+                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
+                val reach = r * (1.1f + 2.1f * rng.nextFloat() * rng.nextFloat() + (if (i % 9 == 0) 1.2f else 0f))
+                val curl = (rng.nextFloat() - .5f) * 1.4f; val phase = rng.nextFloat() * 2f * pi
+                val path = (0..12).map { k ->
+                    val t = k / 12f
+                    c + d * (r * .22f + reach * t) + side * (reach * curl * .3f * t * sin(phase + t * 3f)) + SpatialPoint(0f, -reach * .08f * t * t, 0f)
+                }
+                val tail = if (i % 3 == 0) violet else pink
+                tube(path, r * (.05f + .05f * rng.nextFloat()), hot, 5, SpatialMaterials.Membrane, { t -> mix(hot, tail, ease(.15f, .95f, t)) }) { t -> 1f - .9f * t }
+            }
+        }
+        // Fine hairs between the rays, and a few lit beads strung on some of them.
+        repeat(46) {
+            val d = direction(rng)
+            val reach = r * (.8f + 1.3f * rng.nextFloat())
+            val bend = direction(rng) * (reach * .25f)
+            val path = (0..7).map { k -> val t = k / 7f; c + d * (r * .25f + reach * t) + bend * (t * t) }
+            tube(path, r * .012f, mix(hot, pink, rng.nextFloat()) * 1.2f, 3, SpatialMaterials.Hair) { t -> 1f - .85f * t }
+        }
+        repeat(9) {
+            val d = direction(rng)
+            sphere(c + d * (r * (.55f + .9f * rng.nextFloat())), r * .06f, hot, b.seed + it, "Eye", 7, SpatialMaterials.Organelle)
         }
     }
 
@@ -847,6 +893,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         if (b.form == RELEASED_SPORE_FORM) { sporeBead(b, rgb(1.1f,.8f,.3f)); return }
         if (b.form == BLUE_BEAD_FORM) { sporeBead(b, rgb(.3f,.55f,1.3f)); return }
         if (b.marks.isNotEmpty()) marks(b)
+        if (b.form == "Nucleus") { queen(b); return }
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")
         surfaceMaterial = when {
