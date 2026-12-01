@@ -15,4 +15,6 @@ private fun jsIsDesktopClass(): Boolean =
 
 internal actual fun composeDrawsOverSpatialSurface(): Boolean = false
 
+internal actual fun isDesktopApp(): Boolean = false
+
 internal actual fun isDesktopClassDevice(): Boolean = jsIsDesktopClass()

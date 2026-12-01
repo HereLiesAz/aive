@@ -56,7 +56,8 @@ class SpatialHiveMeshTest {
             Triple(neuronData[it+13],neuronData[it+14],neuronData[it+15])
         }.toSet()
         assertTrue(Triple(.09f,.16f,0f) in neuronMaterials)
-        assertTrue(neuronMaterials.all { it.third==0f })
+        // A creature glows only where its anatomy does (the iris, the catchlight), the same whatever it is doing.
+        assertTrue(neuronMaterials.all { it.third in setOf(0f,.55f,1.6f) })
         val idle=SpatialRenderFrame(listOf(neuron.copy(state="Pending")),emptyList(),emptyList()).triangles()
         assertTrue((0 until idle.size step 16).all { idle[it+15]==neuronData[it+15] })
     }
@@ -75,6 +76,15 @@ class SpatialHiveMeshTest {
             val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(path,.06f,kind))).triangles()
             assertTrue(data.isNotEmpty() && data.all { it.isFinite() })
         }
+    }
+
+    @Test fun aLinkIsOneStalkFlaredAtBothEndsAndThinBetween() {
+        val path=List(21) { SpatialPoint(it*.25f,0f,0f) }
+        val data=SpatialRenderFrame(emptyList(),emptyList(),listOf(SpatialRenderCord(path,.06f,"Dependency"))).triangles()
+        fun radiusAt(x: Float) = (0 until data.size step 16).filter { kotlin.math.abs(data[it]-x)<.13f }.maxOf { kotlin.math.hypot(data[it+1],data[it+2]) }
+        assertTrue(radiusAt(0f) > 3f*radiusAt(2.5f), "flared at the end: ${radiusAt(0f)} vs ${radiusAt(2.5f)}")
+        assertTrue(radiusAt(5f) > 3f*radiusAt(2.5f))
+        assertTrue(radiusAt(2.5f) < .06f, "a thread between")
     }
 
     @Test fun tabWalksTheCreaturesAndWrapsBothWays() {

@@ -6,6 +6,9 @@ internal actual fun normalizeNfc(text: String): String = java.text.Normalizer.no
 
 internal actual fun deviceUtcOffsetMinutes(): Int = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
 
-internal actual fun composeDrawsOverSpatialSurface(): Boolean = false
+internal actual fun composeDrawsOverSpatialSurface(): Boolean = true
+
+/** `-Daive.hud=immersive` shows the phone layout on the desktop, to look at it. */
+internal actual fun isDesktopApp(): Boolean = System.getProperty("aive.hud") != "immersive"
 
 internal actual fun isDesktopClassDevice(): Boolean = true

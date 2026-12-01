@@ -43,6 +43,14 @@ any associated documentation shall at all times remain with
 Princeton University and LICENSEE agrees to preserve same.
 ~~~
 
+## Font: Cormorant Garamond
+
+Bundled as `shared/src/commonMain/composeResources/font/cormorant_garamond_vf.ttf` (SHA-256 `b20b7d9626dd956b2c5e558692ad328b1f19e3275e2782db4fa07670d83f35e0`) and
+`cormorant_garamond_italic_vf.ttf` (SHA-256 `0f48ea6abb2084537854f7174c470991a463b13036309e3b50a81511611c530d`), the unmodified variable builds from
+https://github.com/google/fonts (`ofl/cormorantgaramond`, fetched 2026-12-01), for the names and notes in the world's overlay. Copyright 2015
+The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant), licensed under the SIL Open Font License, Version 1.1, whose text is copied
+below under Azrienoch and at https://scripts.sil.org/OFL; the font is not sold on its own.
+
 ## Font: Azrienoch
 
 Bundled as `shared/src/commonMain/composeResources/font/azrienoch_vf.ttf`, the variable build from

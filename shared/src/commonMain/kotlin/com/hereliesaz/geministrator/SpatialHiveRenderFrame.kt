@@ -54,7 +54,7 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
         val radius = when (body.form) {
-            SpatialForm.Nucleus -> 1.15f
+            SpatialForm.Nucleus -> .8f
             SpatialForm.Site -> .19f
             SpatialForm.Antagonist -> .5f
             SpatialForm.Egg -> .26f + .15f * body.growth.coerceIn(0f, 1f)

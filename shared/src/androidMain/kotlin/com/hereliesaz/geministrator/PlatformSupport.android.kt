@@ -8,6 +8,8 @@ internal actual fun deviceUtcOffsetMinutes(): Int = java.util.TimeZone.getDefaul
 
 internal actual fun composeDrawsOverSpatialSurface(): Boolean = true
 
+internal actual fun isDesktopApp(): Boolean = false
+
 internal actual fun isDesktopClassDevice(): Boolean {
     val c = android.content.res.Resources.getSystem().configuration
     // A Chromebook runs the app under ChromeOS's Android container, whatever its screen size.
