@@ -8,6 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -209,7 +212,10 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         HudLabels(model.labels, maxWidth, maxHeight, hideSelectedLine = !workspace)
-        if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
+        // The names float over the world, where the creatures are; the controls keep clear of the system bars, the camera cutout and the keyboard.
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
+        }
     }
 }
 

@@ -3,6 +3,11 @@ package com.hereliesaz.geministrator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -303,7 +308,8 @@ internal fun SpatialWorld(
     ) {
         // The world takes the screen above what is asked of the keeper: a native GL view paints over anything drawn on top of it.
         Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
-            Box(Modifier.weight(1f).fillMaxWidth().tourTarget(TourTargetId.HIVE_CREATURES)) {
+            // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF103B45)).tourTarget(TourTargetId.HIVE_CREATURES)) {
                 if (liveWorkflow != null) {
                     SpatialHiveScreen(
                         liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
@@ -315,13 +321,23 @@ internal fun SpatialWorld(
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, onDismissNotice = onDismissNotice,
                 onLaunch = { objective, continues ->
+                    // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
-                    onLaunchWorkflow(project?.name ?: "", objective, null, continues, false)
+                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, null, continues, false)
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+                // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
         }
     }
+}
+
+/** The name of the project a first feeding creates: the first few words of the objective, trimmed to a short line; never empty. */
+internal fun worldProjectName(objective: String): String {
+    val words = objective.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(5).joinToString(" ")
+    val line = if (words.length > 40) words.take(40).trimEnd() else words
+    return line.ifEmpty { "New hive" }
 }

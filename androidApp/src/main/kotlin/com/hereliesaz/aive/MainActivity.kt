@@ -13,6 +13,9 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -161,10 +164,28 @@ class MainActivity : ComponentActivity() {
     /** True while the user is in system Accessibility settings enabling the Gemini bridge. */
     private var awaitingGeminiBridge = false
 
+    /** Hides the status and navigation bars; they come back only transiently, on an edge swipe. */
+    private fun hideSystemBars() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** A dialog, the keyboard or another app can bring the bars back; they are hidden again whenever this window has focus. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Draw behind system bars on every API level; the shared Scaffold pads content by its insets.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The world is the whole screen: the status and navigation bars stay hidden, and a swipe from an edge shows them for a moment.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
+        hideSystemBars()
         // Before anything opens the workflow store (WorkflowPersistenceFactory.durable).
         com.hereliesaz.geministrator.persistence.AndroidWorkflowPersistence.install(this)
         // Gemini in Google Search needs a browser view; this device has one (a Source the keeper adds on purpose).
