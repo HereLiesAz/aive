@@ -43,7 +43,6 @@ import com.hereliesaz.geministrator.resources.queen_takeover_approve
 import com.hereliesaz.geministrator.resources.queen_takeover_decline
 import org.jetbrains.compose.resources.stringResource
 
-private val Panel = Color(0xE6101A1A)
 private val OnPanel = Color(0xFFE9F1EF)
 private val MutedOnPanel = Color(0xFF9DB3AF)
 
@@ -133,7 +132,7 @@ internal fun WorldPrompts(
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().frosted(RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         content()
     }
 }

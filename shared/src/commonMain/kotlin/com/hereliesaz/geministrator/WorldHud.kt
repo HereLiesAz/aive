@@ -213,7 +213,7 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         val wide = maxWidth >= 600.dp
         HudLabels(model.labels, maxWidth, maxHeight, hideSelectedLine = !workspace)
         // The names float over the world, where the creatures are; the controls keep clear of the system bars, the camera cutout and the keyboard.
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
     }
@@ -292,7 +292,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         model.card?.let { card ->
             Column(
                 Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp).width(320.dp)
-                    .background(Glass, RoundedCornerShape(10.dp)).border(BorderStroke(1.dp, GlassLine), RoundedCornerShape(10.dp)).padding(22.dp),
+                    .frosted(RoundedCornerShape(10.dp)).padding(22.dp),
             ) {
                 Row(verticalAlignment = Alignment.Top) {
                     Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -363,7 +363,7 @@ private fun ActionButton(action: CreatureAction, c: HudCommands) {
 @Composable
 private fun Toolbar(model: HudModel, c: HudCommands, modifier: Modifier) {
     Row(
-        modifier.background(Glass, RoundedCornerShape(10.dp)).border(BorderStroke(1.dp, GlassLine), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier.frosted(RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(HudGlyph.Target, true) { c.fit() }
