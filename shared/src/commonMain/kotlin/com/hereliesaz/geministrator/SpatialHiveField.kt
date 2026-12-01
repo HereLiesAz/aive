@@ -142,7 +142,7 @@ internal fun SpatialHiveField(
         // A selected note, not a creature, is what is marked while one is open.
         val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
         val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
-            SpatialForm.Nucleus -> 1.6f
+            SpatialForm.Nucleus -> .65f
             SpatialForm.Site -> .19f
             SpatialForm.Antagonist -> .9f
             SpatialForm.Egg, SpatialForm.WitheredEgg -> .4f
