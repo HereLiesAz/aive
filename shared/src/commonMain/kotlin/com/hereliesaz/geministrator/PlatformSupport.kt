@@ -25,3 +25,6 @@ internal expect fun isDesktopClassDevice(): Boolean
  * be able to act on is put in the layout instead.
  */
 internal expect fun composeDrawsOverSpatialSurface(): Boolean
+
+/** True in the desktop app, whose window gets the workspace HUD; every other surface gets the immersive one. */
+internal expect fun isDesktopApp(): Boolean

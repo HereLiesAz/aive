@@ -137,6 +137,7 @@ internal fun SpatialHiveField(
         // Reduced motion shows none.
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
         var quality by remember { mutableStateOf(SpatialQuality.Balanced) }
+        var hudDrag by remember { mutableStateOf(HudDrag.Orbit) }
         var memoryId by remember { mutableStateOf<String?>(null) }
         // A selected note, not a creature, is what is marked while one is open.
         val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
@@ -218,6 +219,8 @@ internal fun SpatialHiveField(
             }
         }
         Column(modifier.fillMaxSize()) {
+            // Where Compose cannot be drawn over the 3D surface (the web), the controls and the name are in the layout, above it.
+            if (!composeDrawsOverSpatialSurface()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AzphaltPill(stringResource(Res.string.spatial_colony_view), "spatial-colony-view", onClick = { memoryId = null; camera = camera.colony() })
                 AzphaltPill(stringResource(Res.string.spatial_memory_view), "spatial-memory-view", onClick = { camera = camera.memory(frame.spores.map { it.position }) }, modifier = Modifier.tourTarget(TourTargetId.MEMORY_BUTTON))
@@ -244,6 +247,7 @@ internal fun SpatialHiveField(
                     CreatureActionPills(waitingHere, actionsHere, marked.id)
                 }
             }
+            }
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -269,7 +273,12 @@ internal fun SpatialHiveField(
                         frame.spores.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
                     }
                     "empty" -> { memoryId = null; colonyFocusId = null; camera = camera.clearFocus(); onEmpty() }
-                    "orbit" -> camera = camera.orbit(input.x, input.y)
+                    "orbit" -> if (hudDrag == HudDrag.Pan) {
+                        // The toolbar's pan: a drag moves the view, in the camera's own right and up.
+                        val view = renderCamera.basis()
+                        val move = view.right * (input.x * .035f) + view.up * (input.y * .035f)
+                        camera = camera.pan(move)
+                    } else camera = camera.orbit(input.x, input.y)
                     "pan" -> camera = camera.pan(SpatialPoint(input.x, input.y, input.z))
                     "zoom" -> camera = camera.zoom(input.x)
                     "error" -> onFailure()
@@ -287,27 +296,65 @@ internal fun SpatialHiveField(
                     else com.hereliesaz.geministrator.tour.CreatureSpots.unregister(spotlight)
                 }
             }
-            // What the selected creature waits on the keeper for, beside the creature itself: the same decisions as its panel.
-            val creatureActions = LocalSpatialCreatureActions.current
-            val selectedBody = frame.bodies.firstOrNull { it.id == colonyFocusId }
-            val waitingOn = creatureActionsFor(selectedBody?.let { run.taskRuns[TaskDefinitionId(it.id)] })
-            val anchor = if (composeDrawsOverSpatialSurface() && creatureActions != null && selectedBody != null && waitingOn.isNotEmpty() && surfaceSize.height > 0) {
-                renderCamera.screenOf(selectedBody.position, surfaceSize.width.toFloat() / surfaceSize.height)
-            } else null
-            if (anchor != null && selectedBody != null) {
-                val density = androidx.compose.ui.platform.LocalDensity.current
-                val x = (anchor.first * surfaceSize.width).toInt()
-                val y = (anchor.second * surfaceSize.height).toInt()
-                val gap = with(density) { 28.dp.roundToPx() }
-                Column(
-                    Modifier.offset { androidx.compose.ui.unit.IntOffset(
-                        (x + gap).coerceIn(0, (surfaceSize.width - with(density) { 150.dp.roundToPx() }).coerceAtLeast(0)),
-                        (y - gap).coerceIn(0, (surfaceSize.height - with(density) { 96.dp.roundToPx() }).coerceAtLeast(0)),
-                    ) },
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    CreatureActionPills(waitingOn, creatureActions!!, selectedBody.id)
+            // The HUD, over the world: names on the creatures, the selected creature's card, the camera's controls, the places.
+            if (composeDrawsOverSpatialSurface() && surfaceSize.height > 0) {
+                val aspect = surfaceSize.width.toFloat() / surfaceSize.height
+                val everyone = listOf(scene.nucleus) + scene.creatures
+                val labels = everyone.mapNotNull { creature ->
+                    renderCamera.screenOf(creature.position, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) ->
+                        HudLabel(creature.id, x, y, creature.label.ifBlank { creature.id }, creature.state.name, selected = creature.id == marked?.id)
+                    }
+                }.toMutableList()
+                val sporeSpots = frame.spores.map { it.position }
+                if (sporeSpots.isNotEmpty()) {
+                    val centre = SpatialPoint(sporeSpots.map { it.x }.average().toFloat(), sporeSpots.map { it.y }.average().toFloat(), sporeSpots.map { it.z }.average().toFloat())
+                    val (memoryTitle, memorySubtitle) = hudMemoryLabel(memory?.geometry?.spores?.size ?: sporeSpots.size)
+                    renderCamera.screenOf(centre, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) -> labels += HudLabel("memory", x, y, memoryTitle, memorySubtitle) }
                 }
+                val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
+                val card = marked?.let { cr ->
+                    HudCard(
+                        title = cr.label.ifBlank { cr.id }, subtitle = cr.state.name, description = cr.taskLabel.orEmpty(), state = cr.state.name,
+                        stateColor = hudStateColor(cr.state.name), focus = "",
+                        linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
+                    )
+                }
+                val distance = camera.pose.distance.coerceIn(HUD_NEAR, HUD_FAR)
+                val creatureActionsNow = LocalSpatialCreatureActions.current
+                WorldHud(
+                    HudModel(
+                        place = if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
+                        crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
+                        zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
+                        azimuth = camera.pose.azimuth, elevation = camera.pose.elevation,
+                        qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
+                        anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
+                    ),
+                    HudCommands(
+                        place = { place ->
+                            when (place) {
+                                HudPlace.Colony -> { memoryId = null; camera = camera.colony() }
+                                HudPlace.Memory -> camera = camera.memory(frame.spores.map { it.position })
+                                else -> Unit
+                            }
+                        },
+                        fit = { memoryId = null; camera = camera.colony() },
+                        zoomBy = { camera = camera.zoom(it) },
+                        zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
+                        drag = { hudDrag = it },
+                        quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
+                        act = { action ->
+                            val id = marked?.id
+                            if (id != null && creatureActionsNow != null) when (action) {
+                                CreatureAction.Approve -> creatureActionsNow.approve(id)
+                                CreatureAction.RejectPlan -> creatureActionsNow.rejectPlan(id)
+                                CreatureAction.Retry -> creatureActionsNow.resolveEscalation(id, true)
+                                CreatureAction.Stop -> creatureActionsNow.resolveEscalation(id, false)
+                            }
+                        },
+                    ),
+                    workspace = isDesktopApp(),
+                )
             }
             }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
@@ -342,4 +389,16 @@ private fun CreatureActionPills(waitingOn: List<CreatureAction>, creatureActions
             },
         )
     }
+}
+
+/** How near and how far the zoom slider reaches, in world units from the orbit centre. */
+private const val HUD_NEAR = 2.5f
+private const val HUD_FAR = 40f
+
+/** A state's colour in the HUD: teal when done, red when failed, amber while working, grey otherwise. */
+private fun hudStateColor(state: String): androidx.compose.ui.graphics.Color = when {
+    state.contains("Complet", true) || state.contains("Succe", true) -> androidx.compose.ui.graphics.Color(0xFF5BD1B0)
+    state.contains("Fail", true) || state.contains("Error", true) -> androidx.compose.ui.graphics.Color(0xFFE5574F)
+    state.contains("Run", true) || state.contains("Work", true) -> androidx.compose.ui.graphics.Color(0xFFF0B25D)
+    else -> androidx.compose.ui.graphics.Color(0xFF9DB3AF)
 }
