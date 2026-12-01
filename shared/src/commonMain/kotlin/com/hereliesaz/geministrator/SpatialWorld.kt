@@ -3,6 +3,11 @@ package com.hereliesaz.geministrator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -322,7 +327,9 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+                // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
         }
     }
