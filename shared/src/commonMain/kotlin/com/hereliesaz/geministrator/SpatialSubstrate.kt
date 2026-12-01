@@ -135,12 +135,12 @@ internal data class SubstrateMote(val position: SpatialPoint, val ember: Boolean
 
 /** Three size bands of suspended motes (prototype `substrateMotes`): many small, few large; the world's own sway drifts them. */
 internal fun substrateMotes(band: Int, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateMote> {
-    val count = (if (quality == SpatialQuality.Cinematic) intArrayOf(430, 100, 24) else intArrayOf(170, 40, 10))[band]
+    val count = (if (quality == SpatialQuality.Cinematic) intArrayOf(430, 110, 40) else intArrayOf(190, 50, 18))[band]
     return List(count) { i ->
         val key = 3100 + band * 10000 + i * 19
         SubstrateMote(
             SpatialPoint((substrateNoise(key) - .5f) * 24f, (substrateNoise(key + 1) - .5f) * 18f, (substrateNoise(key + 2) - .5f) * 22f),
-            substrateNoise(key + 6) < (if (band == 2) .85f else .28f),
+            substrateNoise(key + 6) < (if (band == 2) .9f else if (band == 1) .55f else .45f),
         )
     }
 }

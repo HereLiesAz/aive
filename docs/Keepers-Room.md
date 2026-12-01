@@ -37,15 +37,17 @@ The screens that carried these are removed with the shell, and come back, if the
 
 ## HUD concept plates
 
-The keeper's five HUD mockups, kept in `references/hud/`. All five show the same world; the layout follows the screen. Immersive (phones, tablets, web) is plates 02, 03 and 04; workspace (desktop window) is plates 01 and 05. Both are built (`WorldHud.kt`).
+The keeper's ten HUD mockups, kept in `references/hud/` in two sets of five. Both show the same world with the same quiet, serif-and-small-caps chrome; they are *in addition to* each other. Set A is the immersive family, set B the workspace family. By screen size: immersive on phones, tablets and the web; workspace in the desktop window. Both are built (`WorldHud.kt`); what the plates show that is not built, and why, is noted under each.
+
+### Set A: immersive
 
 ![hud-concept-01](references/hud/hud-concept-01.webp)
 
-**hud-concept-01** (landscape, 1672 × 941). Top left: the four-dot mark, `THE AIVE` in spaced capitals, then a breadcrumb `Hive › Colony › Weaver-3`. Top right: search, network, bell, gear. Left rail: a circle of four buttons (nodes, hourglass, layers, waves) on an arc. The selected creature, **Weaver-3** (Integrator), is ringed by a thin circle with a leader line to its eye; a card to its right lists **Train…**, **Collaborate…**, **Evolve…**, **Memory…** with line icons. Other creatures are labelled by name and role with a hairline leader and a small role word below it: Scout-7 (Explorer), Builder-4 (Systems), Archivist-2 (Memory). Bottom left: Orbit, Pan, Zoom with mouse glyphs, over a small orbit-ellipse gizmo; bottom right: a slider with stops **Breed / Train / Evolve**. The scene is a dense network of creatures joined by glowing pink-orange tissue, a lit queen cluster at upper centre.
+**hud-concept-01** (landscape, 1672 × 941). Top left: the four-dot mark, `THE AIVE` in spaced capitals, then a breadcrumb `Hive › Colony › Weaver-3`. Top right: search, network, bell, gear. Left rail: a column of four round buttons hung from an arc (nodes, hourglass, layers, waves). The selected creature, **Weaver-3** (Integrator), is ringed by a thin circle with a leader line to its eye; a card to its right lists **Train…**, **Collaborate…**, **Evolve…**, **Memory…** with line icons. Other creatures are labelled by name and role on hairline leaders: Scout-7 (Explorer), Builder-4 (Systems), Archivist-2 (Memory). Bottom left: Orbit, Pan, Zoom with mouse glyphs, over a small orbit-ellipse gizmo; bottom right: a slider with stops **Breed / Train / Evolve**. The scene is a dense network of creatures joined by glowing pink-orange tissue, a lit queen cluster at upper centre.
 
 ![hud-concept-05](references/hud/hud-concept-05.webp)
 
-**hud-concept-05** (landscape, 1672 × 941). The same chrome as 01 with a sparser scene and shallow focus: a huge blurred eye in the foreground left, Weaver-3 selected at centre with the same four-action card, Scout-7, Builder-4 and Archivist-2 labelled, the queen's glowing cells at centre. The labels sit off the creatures on hairline leaders.
+**hud-concept-05** (landscape, 1672 × 941). The same chrome as 01 with a sparser scene and shallow focus: a huge blurred eye in the foreground left, Weaver-3 selected at centre with the same four-action card, Scout-7, Builder-4 and Archivist-2 labelled, the queen's glowing cells at centre.
 
 ![hud-concept-02](references/hud/hud-concept-02.webp)
 
@@ -58,3 +60,27 @@ The keeper's five HUD mockups, kept in `references/hud/`. All five show the same
 ![hud-concept-04](references/hud/hud-concept-04.webp)
 
 **hud-concept-04** (portrait phone, 941 × 1672). The rail is on the right. Weaver-3 (Integrator) is ringed at upper left; its card (Train…, Collaborate…, Evolve…, Memory…) sits at the bottom left beside a vertical hairline. Bottom bar: **Orbit, Pan, Zoom** as large touch glyphs; an orbit gizmo at lower right. The glowing queen sits mid-right.
+
+### Set B: workspace
+
+![hud-concept-b02](references/hud/hud-concept-b02.webp)
+
+**hud-concept-b02** (desktop window, 1672 × 941). Title bar: `The Aive` in a large serif, a divider, then the places **COLONY** (underlined, current), MEMORY, WORK, EVOLVE in spaced capitals; at the right, search, a bell with an unread dot, gear, then window minimise, maximise and close. Left: a navigation rail with line icons and serif labels, **Explore** (current, on a soft highlight), Breed, Train, Orchestrate, Evolve. At the right a tall **glass card**, rounded, dark, hairline-edged: the creature's name (**Analyst**, `LV 6 · SPECIALIZED`) with a `…` menu; tabs OVERVIEW (underlined), TRAIN, MEMORY, TASKS; an italic serif description; rows State (a green dot, Active), Focus (a dropdown, Data Analysis), Collaboration (`4 linked ›`); a **Capabilities** list of four bars (Analysis 92%, Reasoning 87%, Synthesis 76%, Planning 68%); and an **Assign Work** button with a drop-down. The selected creature is ringed by a thin circle with two dots and a leader line to its label; others are labelled on leaders: Coordinator (LV 7 · LEARNING), **Colony Nucleus** (`CORE · 12.8 GB`), Memory Node (`SHARED · 3.2 GB`). Bottom left: an orbit sphere gizmo with a dot. Bottom centre: a floating glass toolbar, one pill with locate, pan, orbit (underlined, current), zoom out, zoom in and a zoom slider. Scene: dark teal water, many small bulb creatures on thin stalks, joined by translucent glass tubes that converge on a glowing orange-violet starburst nucleus, heavy blur and bokeh in the foreground.
+
+![hud-concept-b03](references/hud/hud-concept-b03.webp)
+
+**hud-concept-b03** (desktop window, 1672 × 941). The same chrome as b02, with the Analyst large and close at the right in an elongated pose, a wash of violet and blue hair streaming behind it, and the starburst nucleus left of centre, smaller than the Analyst. Labels: Analyst, Coordinator, Memory Node. A dark creature with a red eye fills the foreground left.
+
+![hud-concept-b04](references/hud/hud-concept-b04.webp)
+
+**hud-concept-b04** (desktop window, 1672 × 941). The same chrome. The Analyst is up and to the left, with long red and violet hair flowing up and back, a large red-ringed eye and a cluster of small glassy bulbs; its stalk sweeps down to the nucleus, which glows orange and pink at lower centre. Labels: Analyst, Strategist (LV 8 · PLANNING), Synthesizer (LV 6 · GENERATIVE), Coordinator, Memory Node.
+
+![hud-concept-b05](references/hud/hud-concept-b05.webp)
+
+**hud-concept-b05** (desktop window, 1672 × 941). The same chrome. The Analyst at centre, its big eye wet and orange-ringed, a fringe of red-violet hair; a long stalk curves down to the nucleus. A lumpy orange cluster with ring-shaped sockets at upper left; Coordinator and Memory Node labelled.
+
+![hud-concept-b01](references/hud/hud-concept-b01.webp)
+
+**hud-concept-b01** (phone, 863 × 1822). The workspace family on a phone. Top: `The Aive`, search, a bell with a dot, gear. The Analyst is ringed at upper centre with a leader line to its name (`LV 6 · SPECIALIZED`); Coordinator (`LV 7 · LEARNING`) and **Memory Node** (`SHARED · 3.2 GB`) on leaders. A "drag to orbit" hint with a hand glyph above a small orbit sphere at the right. A **bottom sheet** (a grabber, the creature's name and level, an italic description, a chevron). Bottom bar: **COLONY** (underlined), TRAIN, WORK, MEMORY, EVOLVE with line icons. The nucleus at the lower middle is a bright orange starburst from which translucent glass stalks run to every creature.
+
+**What the plates show that is not built, and why.** The Capabilities bars (92%, 87%, 76%, 68%) and the nucleus's size in GB are numbers nothing in the run records, so they are not drawn. Assign Work, the Focus drop-down, and the Breed/Train/Orchestrate/Evolve entries have no feature behind them yet, so they are drawn dimmed and do nothing. Window controls (minimise, maximise, close) belong to the operating system's own title bar. The nucleus is a small luminous starburst where the links converge, not a large body: the queen's size follows it.

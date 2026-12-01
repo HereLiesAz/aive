@@ -142,7 +142,7 @@ internal fun SpatialHiveField(
         // A selected note, not a creature, is what is marked while one is open.
         val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
         val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
-            SpatialForm.Nucleus -> 1.6f
+            SpatialForm.Nucleus -> .65f
             SpatialForm.Site -> .19f
             SpatialForm.Antagonist -> .9f
             SpatialForm.Egg, SpatialForm.WitheredEgg -> .4f
@@ -153,6 +153,7 @@ internal fun SpatialHiveField(
         val movers = (if (reducedMotion) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
+            blueSpores(clock, sporeUses, memory?.geometry?.spores.orEmpty().map { it.id }.toSet()),
         )) + listOfNotNull(marker ?: sporeMarker)
         val frame = remember(scene, journal, movers, quality) { scene.renderFrame(journal, movers, quality) }
         val moverOffsets = movers.map { it.positionAt(clock) }

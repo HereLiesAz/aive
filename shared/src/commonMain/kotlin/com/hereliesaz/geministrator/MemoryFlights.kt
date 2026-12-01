@@ -59,9 +59,20 @@ internal data class CollectingClerk(override val id: String, override val seed: 
  */
 internal fun moverPlan(
     nowEpochMillis: Long, bursts: List<CompletionBurst>, creatures: Map<String, SpatialPoint>, placed: Map<String, SpatialPoint>,
-    strands: List<SpatialAssociation>,
+    strands: List<SpatialAssociation>, blue: Map<String, Float> = emptyMap(),
 ): List<SpatialMover> {
     val clerks = mutableListOf<SpatialMover>()
+    val extras = mutableListOf<SpatialMover>()
+    // Spores a creature has released drift from it to their places in the network, one after another.
+    for (burst in bursts.sortedBy { it.task.value }) {
+        val creature = creatures[burst.task.value] ?: continue
+        burst.spores.filter { it in placed }.sorted().take(MAX_FLYING_SPORES).forEachIndexed { i, id ->
+            val start = burst.atEpochMillis + i * SPORE_STAGGER_MILLIS
+            if (nowEpochMillis - start in 0 until SPORE_FLIGHT_MILLIS) extras += FlyingSpore("spore:$id", spatialSeed("spore:$id"), start, creature, placed.getValue(id))
+        }
+    }
+    // The memory layer pulling from a spore shows as a blue bead there, a few at a time.
+    for (id in blue.keys.filter { it in placed }.sorted().take(MAX_BLUE_BEADS)) extras += BlueBead("bead:$id", spatialSeed("bead:$id"), placed.getValue(id))
     for (burst in bursts.sortedBy { it.task.value }) {
         val points = burst.spores.filter { it in placed }.map { placed.getValue(it) }
         val creature = creatures[burst.task.value]
@@ -76,7 +87,40 @@ internal fun moverPlan(
             clerks += PatrollingClerk("clerk:patrol:$i", spatialSeed("clerk:patrol:$i"), walkable[(i * 7 + 3) % walkable.size].points, i * PATROL_MILLIS * 2L / MAX_CLERKS)
         }
     }
-    return clerks
+    return clerks + extras
+}
+
+/** The form of a spore a creature has just released, drifting to the network, and of the few blue beads where the memory layer is pulling. */
+internal const val RELEASED_SPORE_FORM = "ReleasedSpore"
+internal const val BLUE_BEAD_FORM = "BlueBead"
+
+/** How long a released spore takes to drift from its creature to its place in the network, and the gap between one spore and the next. */
+internal const val SPORE_FLIGHT_MILLIS = 4_000L
+internal const val SPORE_STAGGER_MILLIS = 180L
+
+/** The most spores drawn in flight for one burst, and the most blue beads drawn at once: the network itself has no spores drawn in it. */
+internal const val MAX_FLYING_SPORES = 12
+internal const val MAX_BLUE_BEADS = 6
+
+/** A spore released by a finished creature, drifting along a lifted arc to where it will rest in the network. A function of the clock alone. */
+internal data class FlyingSpore(override val id: String, override val seed: Int, val startMillis: Long, val from: SpatialPoint, val to: SpatialPoint) : SpatialMover {
+    override val state get() = ClerkState.Patrolling
+    override val form get() = RELEASED_SPORE_FORM
+    override val radius get() = .055f
+    override fun positionAt(nowEpochMillis: Long): SpatialPoint {
+        val t = ((nowEpochMillis - startMillis).toFloat() / SPORE_FLIGHT_MILLIS).coerceIn(0f, 1f)
+        val eased = t * t * (3f - 2f * t)
+        val sway = ((seed and 255) / 255f - .5f) * .6f
+        return lerp(from, to, eased) + SpatialPoint(sway * kotlin.math.sin(3.1415927f * t), .5f * kotlin.math.sin(3.1415927f * t), -sway * kotlin.math.sin(3.1415927f * t))
+    }
+}
+
+/** A blue bead at a spore the memory layer is pulling from just now: the only mark in the network that is not a strand. */
+internal data class BlueBead(override val id: String, override val seed: Int, val at: SpatialPoint) : SpatialMover {
+    override val state get() = ClerkState.Patrolling
+    override val form get() = BLUE_BEAD_FORM
+    override val radius get() = .07f
+    override fun positionAt(nowEpochMillis: Long): SpatialPoint = at
 }
 
 /** The ring about the creature the keeper selected: three crossed rings, built once and set on the creature, so it shows on every surface. */
