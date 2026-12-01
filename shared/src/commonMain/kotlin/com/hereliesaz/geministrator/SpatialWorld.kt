@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.background
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
@@ -291,6 +293,7 @@ internal fun SpatialWorld(
             .forEach { tour.dispatch(com.hereliesaz.geministrator.tour.TourAction.Observed(com.hereliesaz.geministrator.tour.TourEvent.Run(it))) }
     }
 
+    val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     val driver = remember { SpatialCameraDriver() }
@@ -306,18 +309,23 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
     ) {
-        // The world takes the screen above what is asked of the keeper: a native GL view paints over anything drawn on top of it.
-        Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
-            // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-            Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF103B45)).tourTarget(TourTargetId.HIVE_CREATURES)) {
-                if (liveWorkflow != null) {
-                    SpatialHiveScreen(
-                        liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
-                        onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                        driver = driver,
-                    )
-                }
+        // What is asked of the keeper floats over the bottom of the world as frosted glass, where Compose can draw over the world (the
+        // desktop's rendered picture, Android's view in the tree). Where the world is a separate web canvas, it sits below instead.
+        val overlay = composeDrawsOverSpatialSurface()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var promptsHeight by remember { mutableStateOf(0.dp) }
+        val world: @Composable () -> Unit = {
+            if (liveWorkflow != null) {
+                SpatialHiveScreen(
+                    liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
+                    onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
+                    driver = driver,
+                )
+            } else {
+                EmptyHive()
             }
+        }
+        val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, onDismissNotice = onDismissNotice,
                 onLaunch = { objective, continues ->
@@ -328,9 +336,25 @@ internal fun SpatialWorld(
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
+        }
+        // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
+        if (overlay) {
+            CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
+                // Where the world is a canvas behind Compose's, nothing here may paint over it.
+                Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
+                    Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
+                        prompts(Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            }
+        } else {
+            Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
+                Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF103B45)).tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
+                prompts(Modifier.align(Alignment.CenterHorizontally))
+            }
         }
     }
 }
@@ -340,4 +364,20 @@ internal fun worldProjectName(objective: String): String {
     val words = objective.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(5).joinToString(" ")
     val line = if (words.length > 40) words.take(40).trimEnd() else words
     return line.ifEmpty { "New hive" }
+}
+
+/** Before the first feeding there is no run to draw: the queen and the water, slowly turning, so the world is never a blank screen. */
+@Composable
+private fun EmptyHive(modifier: Modifier = Modifier) {
+    if (!spatialHiveSupported) return
+    val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
+    val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
+    var turn by remember { mutableStateOf(0f) }
+    val still = AzphaltMotion.reduceMotion
+    LaunchedEffect(still) {
+        if (still) return@LaunchedEffect
+        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .08f }
+    }
+    val camera = SpatialRenderCamera(SpatialPoint(kotlin.math.sin(turn) * 7f, 1.8f, kotlin.math.cos(turn) * 7f), SpatialPoint.Origin, false, motionPhase = turn)
+    SpatialHiveSurface(frame, camera, onInput = {}, modifier = modifier.fillMaxSize(), lights = emptyList(), moverOffsets = emptyList())
 }

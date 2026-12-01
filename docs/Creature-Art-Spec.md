@@ -229,3 +229,7 @@ Three archives, `neuron_creatures1` (sent twice, identical), `2` and `3`, kept i
 - The selected agent is shown close, with long, fine red, violet and blue hair streaming behind it, a large wet orange-ringed eye, and a cluster of small glassy bulbs on its crown.
 - Foreground creatures are heavily blurred, large and soft; mid-ground ones are small and sharp.
 
+### The references show the family, not each creature
+
+The creatures are generated, from their genomes. The references define the family they belong to (the anatomy, the materials, the light, the way they are drawn), not a single look for every individual. What varies by seed varies on purpose: iris colour (orange, red, teal or violet), body kind, hair colours, how many eyes, stalk length and bend, whether there are veils. Do not narrow generated variation to match one reference image.
+

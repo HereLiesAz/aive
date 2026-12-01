@@ -8,6 +8,8 @@ internal actual fun deviceUtcOffsetMinutes(): Int = java.util.TimeZone.getDefaul
 
 internal actual fun composeDrawsOverSpatialSurface(): Boolean = true
 
+internal actual fun spatialSurfaceIsBehindCompose(): Boolean = false
+
 internal actual fun isDesktopApp(): Boolean = false
 
 internal actual fun isDesktopClassDevice(): Boolean {
