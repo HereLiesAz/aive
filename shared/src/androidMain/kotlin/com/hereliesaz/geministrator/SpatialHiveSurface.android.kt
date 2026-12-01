@@ -297,18 +297,27 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices-glassVertices)
+        // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones (SpatialMoverMesh).
+        val movers=moverCounts.size/2
         var first=worldVertices
-        moverCounts.forEachIndexed { i,n ->
-            val at=offsets.getOrNull(i)
+        for (i in 0 until movers) {
+            val n=moverCounts[i]; val at=offsets.getOrNull(i)
             if (at!=null && n>0) { GLES30.glUniform3f(offsetUniform,at.x,at.y,at.z); GLES30.glDrawArrays(GLES30.GL_TRIANGLES,first,n) }
             first+=n
         }
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
-        if (glassVertices>0) {
+        val moverGlass=(movers until moverCounts.size).sumOf { moverCounts[it] }
+        if (glassVertices>0 || moverGlass>0) {
             // The translucent last: added to what is behind, depth-tested but never written.
             GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFuncSeparate(GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ZERO); GLES30.glDepthMask(false)
             GLES30.glUniform1f(uniforms[9],SPATIAL_GLASS_GAIN)
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLES,worldVertices-glassVertices,glassVertices)
+            if (glassVertices>0) GLES30.glDrawArrays(GLES30.GL_TRIANGLES,worldVertices-glassVertices,glassVertices)
+            for (i in movers until moverCounts.size) {
+                val n=moverCounts[i]; val at=offsets.getOrNull(i-movers)
+                if (at!=null && n>0) { GLES30.glUniform3f(offsetUniform,at.x,at.y,at.z); GLES30.glDrawArrays(GLES30.GL_TRIANGLES,first,n) }
+                first+=n
+            }
+            GLES30.glUniform3f(offsetUniform,0f,0f,0f)
             GLES30.glUniform1f(uniforms[9],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
         }
         pass?.finish()

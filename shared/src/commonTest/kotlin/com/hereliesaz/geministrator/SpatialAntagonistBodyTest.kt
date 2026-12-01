@@ -25,10 +25,10 @@ class SpatialAntagonistBodyTest {
         // It lies in a coil about its own site, nowhere near the queen's origin.
         val xs = (0 until data.size step 16).map { data[it] }
         assertTrue(xs.min() > -1.5f && xs.max() > 4.5f, "x from ${xs.min()} to ${xs.max()}")
-        // Dark wet translucent membrane for the body; solid pale teeth.
+        // A glossy black body; pale enamel fangs.
         val materials = (0 until data.size step 16).map { Triple(data[it + 13], data[it + 14], data[it + 15]) }.toSet()
-        assertTrue(Triple(.23f, .72f, 0f) in materials)
-        assertTrue(Triple(.58f, 0f, 0f) in materials)
+        assertTrue(Triple(.14f, .04f, 0f) in materials, "glossy black body")
+        assertTrue(Triple(.3f, .1f, 0f) in materials, "pale enamel fangs")
     }
 
     @Test

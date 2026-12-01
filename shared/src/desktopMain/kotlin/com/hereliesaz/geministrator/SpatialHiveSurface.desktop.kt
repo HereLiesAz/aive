@@ -365,18 +365,27 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
         gl.glDrawArrays(GL.GL_TRIANGLES, 0, worldVertices - glassVertices)
+        // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones (SpatialMoverMesh).
+        val movers = moverCounts.size / 2
         var first = worldVertices
-        moverCounts.forEachIndexed { i, n ->
-            val at = offsets.getOrNull(i)
+        for (i in 0 until movers) {
+            val n = moverCounts[i]; val at = offsets.getOrNull(i)
             if (at != null && n > 0) { gl.glUniform3f(offsetUniform, at.x, at.y, at.z); gl.glDrawArrays(GL.GL_TRIANGLES, first, n) }
             first += n
         }
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
-        if (glassVertices > 0) {
+        val moverGlass = (movers until moverCounts.size).sumOf { moverCounts[it] }
+        if (glassVertices > 0 || moverGlass > 0) {
             // The translucent last: added to what is behind, depth-tested but never written.
             gl.glEnable(GL.GL_BLEND); gl.glBlendFuncSeparate(GL.GL_ONE, GL.GL_ONE, GL.GL_ONE, GL.GL_ZERO); gl.glDepthMask(false)
             gl.glUniform1f(uniforms[9], SPATIAL_GLASS_GAIN)
-            gl.glDrawArrays(GL.GL_TRIANGLES, worldVertices - glassVertices, glassVertices)
+            if (glassVertices > 0) gl.glDrawArrays(GL.GL_TRIANGLES, worldVertices - glassVertices, glassVertices)
+            for (i in movers until moverCounts.size) {
+                val n = moverCounts[i]; val at = offsets.getOrNull(i - movers)
+                if (at != null && n > 0) { gl.glUniform3f(offsetUniform, at.x, at.y, at.z); gl.glDrawArrays(GL.GL_TRIANGLES, first, n) }
+                first += n
+            }
+            gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
             gl.glUniform1f(uniforms[9], 0f); gl.glDepthMask(true); gl.glDisable(GL.GL_BLEND)
         }
         pass?.finish(gl)

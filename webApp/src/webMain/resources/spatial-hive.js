@@ -149,9 +149,15 @@
             const worldVerts=(s.world||0)/vertexFloats,glassVerts=(s.glass||0)/vertexFloats;
             gl.uniform1f(s.uniforms.glassGain,0);gl.uniform3f(s.uniforms.offset,0,0,0);gl.drawArrays(gl.TRIANGLES,0,worldVerts-glassVerts);
             let first=worldVerts;const at=s.offsets||[];
-            (s.moverCounts||[]).forEach((n,i)=>{if(n>0&&at.length>=i*3+3){gl.uniform3f(s.uniforms.offset,at[i*3],at[i*3+1],at[i*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;});
+            // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones.
+            const mc=s.moverCounts||[],half=mc.length>>1;
+            for(let i=0;i<half;i++){const n=mc[i];if(n>0&&at.length>=i*3+3){gl.uniform3f(s.uniforms.offset,at[i*3],at[i*3+1],at[i*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;}
             gl.uniform3f(s.uniforms.offset,0,0,0);
-            if(glassVerts>0){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ONE,gl.ZERO);gl.depthMask(false);gl.uniform1f(s.uniforms.glassGain,s.glassGain||.34);gl.drawArrays(gl.TRIANGLES,worldVerts-glassVerts,glassVerts);gl.uniform1f(s.uniforms.glassGain,0);gl.depthMask(true);gl.disable(gl.BLEND);}
+            let moverGlass=0;for(let i=half;i<mc.length;i++)moverGlass+=mc[i];
+            if(glassVerts>0||moverGlass>0){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ONE,gl.ZERO);gl.depthMask(false);gl.uniform1f(s.uniforms.glassGain,s.glassGain||.34);
+                if(glassVerts>0)gl.drawArrays(gl.TRIANGLES,worldVerts-glassVerts,glassVerts);
+                for(let i=half;i<mc.length;i++){const n=mc[i],k=i-half;if(n>0&&at.length>=k*3+3){gl.uniform3f(s.uniforms.offset,at[k*3],at[k*3+1],at[k*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;}
+                gl.uniform3f(s.uniforms.offset,0,0,0);gl.uniform1f(s.uniforms.glassGain,0);gl.depthMask(true);gl.disable(gl.BLEND);}
             if(blurred)s.optics.finish();
         }
         s.raf=root.requestAnimationFrame(draw);

@@ -221,7 +221,7 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
     val placed = ArrayList<HudLabel>()
     for (l in labels.filterNot { hideSelectedLine && it.selected }.sortedBy { (it.x - .5f) * (it.x - .5f) + (it.y - .5f) * (it.y - .5f) }.sortedByDescending { it.selected }) {
         if (placed.size >= 7) break
-        if (placed.none { kotlin.math.abs(it.x - l.x) * width.value < 120f && kotlin.math.abs(it.y - l.y) * height.value < 46f }) placed += l
+        if (placed.none { kotlin.math.abs(it.x - l.x) * width.value < 175f && kotlin.math.abs(it.y - l.y) * height.value < 54f }) placed += l
     }
     Canvas(Modifier.fillMaxSize()) {
         for (l in placed) {

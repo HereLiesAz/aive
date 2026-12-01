@@ -153,6 +153,7 @@ internal fun SpatialHiveField(
         val movers = (if (reducedMotion) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
+            blueSpores(clock, sporeUses, memory?.geometry?.spores.orEmpty().map { it.id }.toSet()),
         )) + listOfNotNull(marker ?: sporeMarker)
         val frame = remember(scene, journal, movers, quality) { scene.renderFrame(journal, movers, quality) }
         val moverOffsets = movers.map { it.positionAt(clock) }
