@@ -122,6 +122,106 @@ Every image the keeper sent, kept in `references/creatures/`. Where an image con
 
 **set4-01.** The whole network on black. Fine orange-gold branching with one clear trunk and many thin side branches fading to violet, with glowing round beads here and there, some clustered in the lower right. This is the density and the scale to aim for.
 
+### Neuron-creature studies, second batch (22)
+
+Three archives, `neuron_creatures1` (sent twice, identical), `2` and `3`, kept in `references/neurons/` and converted from PNG to WebP (longest side at most 1600 px) to keep the repository small. Ten images in the archives were already kept above as the earlier plates (the 2048 × 2048 "Nov 26, 09:12:55 PM" image is a higher-resolution original of `set4-04`); only the 22 new ones are here.
+
+![alien-microbe-in-a-teal-neural-forest-1](references/neurons/alien-microbe-in-a-teal-neural-forest-1.webp)
+
+**Alien microbe in a teal neural forest.** A round, translucent body with one large wet orange-ringed eye (teal pupil, cyan catchlight) and two small eyes, a frill of clear membrane at the left, and a cloud of hair-thin orange filaments each ending in a droplet. Two thin periscope eyestalks with glassy bead tips curve up from the crown. A long thin stalk spirals down-left to a second creature, with small bead swellings along it. Teal water; soft orange and violet bokeh.
+
+![bioluminescent-aive-creature-diptych-1](references/neurons/bioluminescent-aive-creature-diptych-1.webp)
+
+**Bioluminescent Aive creature diptych 1 (two panels, 1774 × 887).** Left: a worm-like creature on a single S-curved stalk, an orange brush of hair at one end and a red bead eye at the other, a few curling blue and orange hairs. Right: a lumpy dark blue-teal cluster with several orange-ringed eyes, blue-violet fuzz and orange hairs over its top, and one long thin tail dropping from it.
+
+![bioluminescent-alien-creature-diptych-2](references/neurons/bioluminescent-alien-creature-diptych-2.webp)
+
+**Bioluminescent alien creature diptych 2 (two panels, 1774 × 887).** The same two species in a second pose. Left: the S-curved stalk creature with a bushy orange plume at the top and red bead eyes, bent in two curves. Right: an orange-red lumpy cluster, more eyes, blue fuzz, a long tail that curls at the end.
+
+![bioluminescent-alien-jelly-creature-2](references/neurons/bioluminescent-alien-jelly-creature-2.webp)
+
+**Bioluminescent alien jelly creature 2.** A translucent pear-shaped body, violet to orange, with one big orange-ringed eye, and a periscope eye on a thick, short stalk to the left. A fine web of orange and cyan filaments hangs round it. A long, bead-studded stalk drops from the body, netted with more filaments; orange bokeh behind.
+
+![bioluminescent-alien-jelly-entity-4](references/neurons/bioluminescent-alien-jelly-entity-4.webp)
+
+**Bioluminescent alien jelly entity 4.** A body with a large orange eye, two small eyes and a honeycomb patch of pores, framed by two crinkled, translucent violet-pink veils like wings. Two periscope eyestalks with red bead eyes rise from the crown. Below, a glassy twisting stalk ends in a ribbon of veil. Dozens of hair-thin filaments end in dew beads.
+
+![bioluminescent-alien-lantern-tree-4](references/neurons/bioluminescent-alien-lantern-tree-4.webp)
+
+**Bioluminescent alien lantern tree 4.** Not a creature: a tree of lacework. A netted, many-holed trunk rises from a mat of membrane and spreads into a weeping canopy hung with teardrop lanterns that glow orange inside, on thin threads, in violet-pink iridescent membrane. Teal water behind.
+
+![bioluminescent-alien-quadruped-1](references/neurons/bioluminescent-alien-quadruped-1.webp)
+
+**Bioluminescent alien quadruped 1.** A glassy walking creature in profile: a long pointed snout with bristles at the mouth, overlapping translucent plates along its back like fins, an orange-lit interior, and jointed translucent legs with bulb joints and flared feet, walking over a mossy mat. Two fine antennae with bead tips.
+
+![bioluminescent-alien-sea-organism-4](references/neurons/bioluminescent-alien-sea-organism-4.webp)
+
+**Bioluminescent alien sea organism 4.** A round, clear bulb with an orange glowing core, joined to a body with one large orange eye and two small ones, ending in a flared trumpet mouth that blows a spray of droplets. Hair-thin filaments with beads trail from it.
+
+![bioluminescent-alien-veil-2](references/neurons/bioluminescent-alien-veil-2.webp)
+
+**Bioluminescent alien veil 2.** No body, no eye: a ribbon of teal and violet iridescent membrane, holed and curling, with orange glowing nodes along its veins and thin drooping tendrils ending in beads.
+
+![bioluminescent-burrowing-alien-beast-3](references/neurons/bioluminescent-burrowing-alien-beast-3.webp)
+
+**Bioluminescent burrowing alien beast 3.** An armoured crustacean-like animal digging into soil: a translucent segmented shell glowing orange from inside, large pale curved claws, a cluster of tube pores on its front like organ pipes, pink fine hairs, antennae tipped with beads.
+
+![bioluminescent-coral-amoeba-3](references/neurons/bioluminescent-coral-amoeba-3.webp)
+
+**Bioluminescent coral amoeba 3.** A body with a large orange eye, several smaller eyes and a honeycomb patch of pores, ringed by crinkled violet and teal veils. Two periscope stalks with red bead eyes. Hair-fine filaments with droplets radiate all round; a long beaded stalk twists away to the lower left.
+
+![bioluminescent-frilled-amoeba-eyes-2](references/neurons/bioluminescent-frilled-amoeba-eyes-2.webp)
+
+**Bioluminescent frilled amoeba eyes 2.** A saucer-shaped body with a frilled veil round its rim, a large eye and two small ones, one periscope stalk at the right with a red bead eye, and a long beaded stalk dropping from the underside. Filaments curve outward with droplets on their tips.
+
+![bioluminescent-jelly-disc-organism-3](references/neurons/bioluminescent-jelly-disc-organism-3.webp)
+
+**Bioluminescent jelly disc organism 3.** A flat, translucent disc with radial veins converging on an orange star-shaped centre, a ring of small orange eyes round its rim, and hair-thin tendrils with beads hanging from the edge.
+
+![bioluminescent-serpent-in-a-dreamy-coral-field-1](references/neurons/bioluminescent-serpent-in-a-dreamy-coral-field-1.webp)
+
+**Bioluminescent serpent in a dreamy coral field 1.** A long translucent serpent in a large S-curve, glowing orange nodes down its length, a small head at the upper right with several tiny eyes and fine hairs. Beaded coral-like creatures and orange bokeh round it.
+
+![chatgpt-nov-30-2026-08-41-39-pm-1](references/neurons/chatgpt-nov-30-2026-08-41-39-pm-1.webp)
+
+**Single-creature study 1 (Nov 30, 08:41:39 PM).** The cleanest model of an agent, in side view: a wet teardrop body, teal-blue on the back and glowing orange-red on the belly, one large orange-ringed eye with a cyan catchlight and a fleshy lid, a crest of long curling teal and orange hairs sweeping back, and a single long S-curved tail that tapers to a fine blue brush. Dark teal ground with soft orange and violet bokeh.
+
+![chatgpt-nov-30-2026-08-41-41-pm-2](references/neurons/chatgpt-nov-30-2026-08-41-41-pm-2.webp)
+
+**Single-creature study 2 (Nov 30, 08:41:41 PM).** A flat saucer with a wavy frilled rim, teal on top, glowing orange underneath, one large eye, and one periscope stalk with a red bead eye on a thin curved neck. A few curling hairs; fine fuzz along the rim; the same S-curved tail to a thread.
+
+![chatgpt-nov-30-2026-08-41-41-pm-3](references/neurons/chatgpt-nov-30-2026-08-41-41-pm-3.webp)
+
+**Single-creature study 3 (Nov 30, 08:41:41 PM).** A lumpy, round cluster body: one large eye and four small ones among the bumps, teal and orange gradient, a crest of curling hairs, and the S-curved tail to a blue brush.
+
+![chatgpt-nov-30-2026-08-41-43-pm-4](references/neurons/chatgpt-nov-30-2026-08-41-43-pm-4.webp)
+
+**Single-creature study 4 (Nov 30, 08:41:43 PM).** A pear-shaped body with a small pink-violet horn on top and two large eyes, one at each side, curling hairs, and the S-curved tail to a blue brush.
+
+![glowing-alien-neuron-bloom-3](references/neurons/glowing-alien-neuron-bloom-3.webp)
+
+**Glowing alien neuron bloom 3.** A flat body with frilled, translucent wings left and right, a large orange eye and a smaller one, one periscope stalk rising, and a long glassy tapering stalk below with fine filaments.
+
+![glowing-ciliated-alien-microbe-2](references/neurons/glowing-ciliated-alien-microbe-2.webp)
+
+**Glowing ciliated alien microbe 2.** A round, spiky, fuzzy body in violet and teal membrane, long teal cilia streaming to the left, bead-tipped filaments radiating all round, several orange-ringed eyes on its face, an orange-lit belly and a pink horn on top.
+
+![glowing-neuron-like-aquatic-creature-4](references/neurons/glowing-neuron-like-aquatic-creature-4.webp)
+
+**Glowing neuron-like aquatic creature 4.** A tadpole-shaped neuron: a head with one large eye and several small ones and a veil flap, then a long S-curved body thread with swellings, ending in a second small head with an eye. A periscope stalk curls at the top. Bead-tipped filaments all round.
+
+![glowing-teal-alien-neuron-1](references/neurons/glowing-teal-alien-neuron-1.webp)
+
+**Glowing teal alien neuron 1.** A frilled translucent veil rising from the top of a body with a large eye, several small eyes and a honeycomb patch; bead-tipped arms; a long stalk drops to a tuft of orange filaments at the foot.
+
+**What this batch adds.**
+
+- **Bead-tipped hair.** The hair-thin filaments end in tiny glassy droplets ("dew"), and the stalks have small bead swellings along them.
+- **The simplest agent.** The four single-creature studies are the plainest statement of the anatomy: one body, one big eye, a crest of curling hair, a long S-curved tail ending in a fine brush, a red bead on a periscope stalk, a small pink-violet horn on some, an orange glow on the belly and teal on the back.
+- **Veils and pores.** Several bodies carry crinkled translucent veils like wings (violet-pink, teal) and a honeycomb patch of pores.
+- **The water.** Orange bokeh, and soft violet blotches among it: the "purple haze" is these blotches, not a gradient.
+- **Other kinds, not yet assigned a role.** A serpent, a walking glass quadruped, a burrowing armoured beast, a sea organism with a trumpet mouth, a jelly disc, a free veil, a lantern tree. They are kept as the family of forms around the neuron creatures; none is built.
+
 ### What the workspace HUD mockups add (see [Keepers-Room.md](Keepers-Room.md#hud-concept-plates))
 
 - The nucleus is a **small luminous starburst** where the links converge, about the size of one agent, not a large body. Its fine rays are bright orange and violet-pink.
