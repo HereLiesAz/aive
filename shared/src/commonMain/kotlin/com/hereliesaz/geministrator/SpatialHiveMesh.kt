@@ -163,6 +163,8 @@ internal object SpatialMaterials {
     val Mycelium = SpatialMaterial(.8f,0f,.05f)
     /** The bright highlight on a glassy eye. */
     val Catchlight = SpatialMaterial(.1f,0f,1.6f)
+    /** A veil's membrane: rough, so it glows softly instead of catching a hard white highlight. */
+    val Veil = SpatialMaterial(.7f,.3f,0f)
     /** Wet black chitin: the Antagonist's body. */
     val Slick = SpatialMaterial(.14f,.04f,0f)
     /** Pale enamel: its fangs. */
@@ -307,7 +309,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     fun motes() {
         opticalMultiplier = 1f; glass = true
-        val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f); val violet = rgb(.50f,.30f,.80f)
+        val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f); val violet = rgb(.30f,.18f,.50f)
         val radii = floatArrayOf(.03f, .07f, .14f)
         val blur = floatArrayOf(0f, 1.6f, 3.2f)
         for (band in 0..2) for (mote in substrateMotes(band, quality)) {
@@ -595,9 +597,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         glassly {
             for (i in 0 until nu) for (j in 0 until nv) {
                 val a = sample(i, j); val b = sample(i + 1, j); val c = sample(i + 1, j + 1); val d = sample(i, j + 1)
-                val col = mix(tintA, tintB, (i + j * .5f) / (nu + nv * .5f)) * (.35f + .25f * j / nv)
-                triangle(a, b, c, col, SpatialMaterials.Membrane); triangle(a, c, d, col, SpatialMaterials.Membrane)
-                triangle(a, c, b, col, SpatialMaterials.Membrane); triangle(a, d, c, col, SpatialMaterials.Membrane)
+                val col = mix(tintA, tintB, (i + j * .5f) / (nu + nv * .5f)) * (.22f + .2f * j / nv)
+                triangle(a, b, c, col, SpatialMaterials.Veil); triangle(a, c, d, col, SpatialMaterials.Veil)
+                triangle(a, c, b, col, SpatialMaterials.Veil); triangle(a, d, c, col, SpatialMaterials.Veil)
             }
         }
     }
