@@ -238,3 +238,7 @@ Asked for clerks that "collect spores" and "walk up and down the mycelium", I bu
 
 - The keeper said the creature art was wrong more than once. I had built from a first sketch and my own idea of the forms. Ask for the references first, take every set, write down what they show and where each lands in the code (`docs/Creature-Art-Spec.md`), and have the keeper confirm it before building.
 - Concept images for a HUD and images for creatures are different jobs: do not let a HUD mock stand in for a creature reference.
+
+## The references show the family, not each individual (2026-12-01)
+
+I made every iris an orange-red ring because every reference image shows one, and the keeper undid it: "These creatures will need to be generatively created by the time we're done." The creatures come from genomes, and variation by seed (iris colour, body kind, eyes, hair colours, stalk, veils) is the point. Read a reference for the family: anatomy, materials, light, how it is drawn. Before narrowing a seeded choice to one value to match an image, ask whether it is meant to vary; if it varies by seed, leave it.
