@@ -10,7 +10,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.WebElementView
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.layout.Box
 import kotlinx.browser.document
 import kotlinx.coroutines.delay
 import kotlinx.serialization.encodeToString
@@ -52,10 +58,6 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
     val input by rememberUpdatedState(onInput)
     val mesh by rememberSpatialMesh(frame)
     val currentCamera by rememberUpdatedState(camera)
-    DisposableEffect(canvas) {
-        val mounted = canvas
-        onDispose { mounted?.let(::detach) }
-    }
     // The world is sent when it changes; the movers' bodies, small, into room kept after it, when the set of movers does; where each is, every frame.
     val sentWorld = remember(canvas) { arrayOfNulls<FloatArray>(1) }
     LaunchedEffect(canvas, mesh) {
@@ -91,14 +93,42 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
             delay(16)
         }
     }
-    WebElementView(factory = {
-        (document.createElement("canvas") as HTMLCanvasElement).apply {
-            setAttribute("aria-label", "The Aive spatial hive")
-            setAttribute("tabindex", "0")
-            style.backgroundColor = "#031414"
-            style.setProperty("touch-action", "none")
-            attach(this, SPATIAL_VERTEX_SHADER, SPATIAL_FRAGMENT_SHADER, SPATIAL_OPTICS_VERTEX_SHADER, SPATIAL_OPTICS_FRAGMENT_SHADER)
-            canvas = this
-        }
-    }, modifier = modifier)
+    // The world's canvas is the page's, behind the Compose canvas, which is transparent over it: Compose draws the HUD above it, and every
+    // press lands on Compose, so the world's input is Compose's (see [spatialControls]). The canvas is laid under the world's area.
+    val density = LocalDensity.current.density
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    DisposableEffect(Unit) {
+        val element = document.createElement("canvas") as HTMLCanvasElement
+        element.setAttribute("aria-label", "The Aive spatial hive")
+        element.setAttribute("aria-hidden", "true")
+        element.style.backgroundColor = "#031414"
+        element.style.setProperty("position", "fixed")
+        element.style.setProperty("z-index", "0")
+        element.style.setProperty("pointer-events", "none")
+        element.style.setProperty("touch-action", "none")
+        layBehindCompose(element)
+        attach(element, SPATIAL_VERTEX_SHADER, SPATIAL_FRAGMENT_SHADER, SPATIAL_OPTICS_VERTEX_SHADER, SPATIAL_OPTICS_FRAGMENT_SHADER)
+        canvas = element
+        onDispose { detach(element); element.remove(); canvas = null }
+    }
+    LaunchedEffect(canvas, bounds, density) {
+        val element = canvas ?: return@LaunchedEffect
+        element.style.setProperty("left", "${bounds.left / density}px")
+        element.style.setProperty("top", "${bounds.top / density}px")
+        element.style.setProperty("width", "${bounds.width / density}px")
+        element.style.setProperty("height", "${bounds.height / density}px")
+    }
+    Box(
+        modifier.onSizeChanged { size = it }.onGloballyPositioned { bounds = it.boundsInWindow() }
+            .spatialControls({ input(it) }, { mesh?.frame }, { currentCamera }, size),
+    )
 }
+
+/** Puts the page's own stacking in order: the world's canvas under the app's, whose container is raised above it. */
+private fun layBehindCompose(element: HTMLCanvasElement): Unit = js("""(element) => {
+    const host = document.getElementById("webApp");
+    if (!host) { document.body.appendChild(element); return; }
+    host.style.position = "relative"; host.style.zIndex = "1";
+    document.body.insertBefore(element, host);
+}""")

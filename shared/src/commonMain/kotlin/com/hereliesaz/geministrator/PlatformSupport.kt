@@ -20,11 +20,16 @@ internal expect fun deviceUtcOffsetMinutes(): Int
 internal expect fun isDesktopClassDevice(): Boolean
 
 /**
- * True where Compose draws above the 3D surface: Android's GL view sits in the Compose tree, and the desktop draws the world offscreen and
- * shows it as an image. On the web the world is a separate canvas, so a floating overlay may not be seen there: what the keeper must
- * be able to act on is put in the layout instead.
+ * True where Compose draws above the 3D surface: Android's GL view sits in the Compose tree, the desktop draws the world offscreen and
+ * shows it as an image, and the web lays its world canvas behind the transparent Compose canvas.
  */
 internal expect fun composeDrawsOverSpatialSurface(): Boolean
+
+/**
+ * True where the world is its own canvas *behind* Compose's (the web): the world's area must then be left transparent in Compose, or it
+ * would paint over the world, and the world's input is Compose's, since the Compose canvas receives every press.
+ */
+internal expect fun spatialSurfaceIsBehindCompose(): Boolean
 
 /** True in the desktop app, whose window gets the workspace HUD; every other surface gets the immersive one. */
 internal expect fun isDesktopApp(): Boolean

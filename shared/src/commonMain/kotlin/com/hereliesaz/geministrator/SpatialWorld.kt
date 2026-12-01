@@ -342,7 +342,8 @@ internal fun SpatialWorld(
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
         if (overlay) {
             CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
-                Box(modifier.fillMaxSize().background(Color(0xFF103B45))) {
+                // Where the world is a canvas behind Compose's, nothing here may paint over it.
+                Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
                     Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
                         prompts(Modifier.align(Alignment.BottomCenter))

@@ -8,6 +8,8 @@ internal actual fun deviceUtcOffsetMinutes(): Int = java.util.TimeZone.getDefaul
 
 internal actual fun composeDrawsOverSpatialSurface(): Boolean = true
 
+internal actual fun spatialSurfaceIsBehindCompose(): Boolean = false
+
 /** `-Daive.hud=immersive` shows the phone layout on the desktop, to look at it. */
 internal actual fun isDesktopApp(): Boolean = System.getProperty("aive.hud") != "immersive"
 

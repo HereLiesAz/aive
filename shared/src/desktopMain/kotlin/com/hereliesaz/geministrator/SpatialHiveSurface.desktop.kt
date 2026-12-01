@@ -83,71 +83,9 @@ internal actual fun SpatialHiveSurface(
             if (surface.needsFrame(size.width, size.height)) surface.render(size.width, size.height)?.let { image = it }
         }
     }
-    val focus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
     Box(
         modifier.onSizeChanged { size = it }
-            .focusRequester(focus).focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val request = when (event.key) {
-                    Key.DirectionLeft -> SpatialRenderInput("orbit", x = 8f)
-                    Key.DirectionRight -> SpatialRenderInput("orbit", x = -8f)
-                    Key.DirectionUp -> SpatialRenderInput("orbit", y = 8f)
-                    Key.DirectionDown -> SpatialRenderInput("orbit", y = -8f)
-                    Key.Plus, Key.Equals, Key.NumPadAdd -> SpatialRenderInput("zoom", x = .88f)
-                    Key.Minus, Key.NumPadSubtract -> SpatialRenderInput("zoom", x = 1.12f)
-                    Key.Tab -> SpatialRenderInput("cycle", x = if (event.isShiftPressed) -1f else 1f)
-                    Key.Escape -> SpatialRenderInput("empty")
-                    else -> return@onPreviewKeyEvent false
-                }
-                input(request)
-                // Escape also hands the keyboard back, so Tab never traps a keeper in the world.
-                if (event.key == Key.Escape) focusManager.clearFocus()
-                true
-            }
-            .pointerInput(Unit) {
-                // Drag orbits, shift-drag or a right or middle drag pans, a press and release without moving picks, the wheel zooms.
-                awaitPointerEventScope {
-                    var pressed = false; var dragging = false; var panning = false
-                    var start = Offset.Zero; var last = Offset.Zero
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: continue
-                        when (event.type) {
-                            PointerEventType.Press -> {
-                                focus.requestFocus()
-                                pressed = true; dragging = false
-                                start = change.position; last = change.position
-                                panning = event.buttons.isSecondaryPressed || event.buttons.isTertiaryPressed || event.keyboardModifiers.isPointerShiftPressed
-                            }
-                            PointerEventType.Move -> if (pressed) {
-                                if ((change.position - start).getDistance() >= 3f) dragging = true
-                                if (dragging) {
-                                    val dx = change.position.x - last.x; val dy = change.position.y - last.y
-                                    if (panning) latestCamera.basis().let { view ->
-                                        val delta = view.right * (-dx * .012f) + view.up * (dy * .012f)
-                                        input(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
-                                    } else input(SpatialRenderInput("orbit", x = -dx * .34f, y = dy * .34f))
-                                }
-                                last = change.position
-                            }
-                            PointerEventType.Release -> if (pressed) {
-                                pressed = false
-                                if (!dragging && !panning && size.width > 0 && size.height > 0) {
-                                    val hit = latestMesh?.frame?.pick(latestCamera, change.position.x * 2f / size.width - 1f,
-                                        1f - change.position.y * 2f / size.height, size.width.toFloat() / size.height)
-                                    input(hit?.let { SpatialRenderInput(if (it.form == "Spore") "memory" else "agent", it.id) } ?: SpatialRenderInput("empty"))
-                                }
-                            }
-                            PointerEventType.Scroll -> {
-                                change.consume()
-                                input(SpatialRenderInput("zoom", x = exp((change.scrollDelta.y * .12).coerceIn(-1.0, 1.0)).toFloat()))
-                            }
-                        }
-                    }
-                }
-            },
+            .spatialControls({ input(it) }, { latestMesh?.frame }, { latestCamera }, size),
     ) {
         image?.let { frame ->
             SideEffect { backdrop?.image = frame }
