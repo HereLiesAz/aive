@@ -233,3 +233,8 @@ The keeper's 2026-11-26 ruling replaces the entire frontend with one 3D world, n
 
 ## Say what the animation is, in the user's words, before building a mechanism
 Asked for clerks that "collect spores" and "walk up and down the mycelium", I built carried spores, a road curve, a tend phase, a plan and per-state positions; the keeper said "nothing needs to be so specific", and "not carried on its body" for a state flag. Two animations, named by what they are; internal state only picks between them; nothing about them is drawn or stored on a body.
+
+## Art is built from the keeper's references, not from my reading of a mock (2026-12-01)
+
+- The keeper said the creature art was wrong more than once. I had built from a first sketch and my own idea of the forms. Ask for the references first, take every set, write down what they show and where each lands in the code (`docs/Creature-Art-Spec.md`), and have the keeper confirm it before building.
+- Concept images for a HUD and images for creatures are different jobs: do not let a HUD mock stand in for a creature reference.
