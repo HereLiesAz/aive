@@ -20,8 +20,8 @@ internal expect fun deviceUtcOffsetMinutes(): Int
 internal expect fun isDesktopClassDevice(): Boolean
 
 /**
- * True where Compose draws above the 3D surface (Android's GL view sits in the Compose tree). On the desktop the GL view is a native
- * Swing component that paints over Compose, and on the web it is a separate canvas, so a floating overlay may not be seen there: what
- * the keeper must be able to act on is put in the layout instead.
+ * True where Compose draws above the 3D surface: Android's GL view sits in the Compose tree, and the desktop draws the world offscreen and
+ * shows it as an image. On the web the world is a separate canvas, so a floating overlay may not be seen there: what the keeper must
+ * be able to act on is put in the layout instead.
  */
 internal expect fun composeDrawsOverSpatialSurface(): Boolean

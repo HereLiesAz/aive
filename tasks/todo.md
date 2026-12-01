@@ -187,3 +187,12 @@ The keeper's prototype (the uploaded "Aive Compose Live Integration Mycelium" co
 - [x] 8. Spores are not drawn; the memory is a thin faint yellow cloud stream along the real associations (supersedes coats and braids). Seen in a desktop render.
 - [x] 9. Hair tips lag the body's sway (vertex shader, by material); nucleus veins, an outer shell and a halo; luminous organs pulse. Seen in a desktop render except the sway and the pulse, which are in motion.
 - [x] 10. Quality tiers (a pill: balanced or cinematic: motes, tendrils, sphere detail, braids), the vignette, and the input gaps: web pinch and two-finger pan, Android two-finger pan, desktop and Android keyboards, Tab and Shift+Tab cycling (Esc hands the keyboard back). Tiers and the vignette seen in a desktop render; Tab seen working on desktop; the Android and browser gestures compile but are untried on a device.
+
+
+## The world's HUD and look, from the keeper's second set of mockups (2026-12-01)
+
+The keeper sent two sets of concept art; the second supersedes the first. Real data only: no invented levels or capability percentages. What has no feature behind it is drawn dimmed and does nothing.
+
+- [ ] H1. HUD in common code (`WorldHud.kt`): wordmark and tabs (Colony, Memory, Work, Evolve), left rail (Explore live; Breed, Train, Orchestrate, Evolve dimmed), right inspector (state, focus, links, what it waits on) or bottom sheet on a phone, bottom toolbar (fit, pan, orbit, zoom out, zoom in, slider), orientation globe, creature labels with leader lines, phone tab bar and "drag to orbit". Serif (Cormorant Garamond) for names, Azrienoch for small caps. Verified by an offscreen Skia render over a world screenshot.
+- [ ] H2. Desktop: Compose cannot be seen over the native GL view (software Skia here; unknown on a GPU). Draw the world to an offscreen drawable and show it as an image in Compose, so the HUD is above it everywhere; input moves to Compose pointer and key handlers. Verified under Xvfb.
+- [ ] V1. Creatures toward the art: round bodies with a large eye, bumps and a fringe of filaments, long stalks into the nucleus, a glowing nucleus with translucent tendrils, heavy foreground blur.

@@ -1,47 +1,153 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.SwingPanel
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed as isPointerShiftPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.IntSize
 import com.jogamp.opengl.GL
 import com.jogamp.opengl.GL2ES2
 import com.jogamp.opengl.GL3
 import com.jogamp.opengl.GLAutoDrawable
 import com.jogamp.opengl.GLCapabilities
+import com.jogamp.opengl.GLDrawableFactory
 import com.jogamp.opengl.GLEventListener
 import com.jogamp.opengl.GLProfile
-import com.jogamp.opengl.awt.GLJPanel
-import java.awt.BorderLayout
-import java.awt.Color
 import java.awt.GraphicsEnvironment
-import java.awt.event.MouseAdapter
-import java.awt.event.MouseEvent
-import java.awt.event.KeyAdapter
-import java.awt.event.KeyEvent
-import java.awt.event.MouseWheelEvent
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import javax.swing.JPanel
-import javax.swing.SwingUtilities
-import kotlin.math.abs
 import kotlin.math.exp
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /** A headless desktop keeps the existing migration fallback, rather than starting a GL context. */
 internal actual val spatialHiveSupported: Boolean get() = !GraphicsEnvironment.isHeadless()
 
-/** A native desktop GL drawable in the Compose field. No second window or browser runtime. */
+/**
+ * The world, drawn by a GL context that has no window of its own and shown in Compose as an image, so that Compose (the HUD, the names,
+ * what a creature waits on) is drawn over it like over anything else: a native GL component would paint over Compose. A frame is
+ * drawn on a thread of its own, read back and shown; input is Compose's.
+ */
 @Composable
 internal actual fun SpatialHiveSurface(
     frame: SpatialRenderFrame, camera: SpatialRenderCamera,
     onInput: (SpatialRenderInput) -> Unit, modifier: Modifier, lights: List<SpatialLight>, moverOffsets: List<SpatialPoint>,
 ) {
     val mesh by rememberSpatialMesh(frame)
-    SwingPanel(
-        factory = { SpatialDesktopPanel(onInput) },
-        modifier = modifier,
-        update = { panel -> panel.updateScene(mesh, camera, lights, moverOffsets, onInput) },
-    )
+    val input by rememberUpdatedState(onInput)
+    val latestMesh by rememberUpdatedState(mesh)
+    val latestCamera by rememberUpdatedState(camera)
+    val surface = remember { SpatialOffscreenSurface { input(SpatialRenderInput("error")) } }
+    DisposableEffect(surface) { onDispose { surface.dispose() } }
+    SideEffect { surface.update(mesh, camera, lights, moverOffsets) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var image by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(surface, size) {
+        if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
+        while (isActive) {
+            withFrameNanos { }
+            if (surface.needsFrame(size.width, size.height)) surface.render(size.width, size.height)?.let { image = it }
+        }
+    }
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    Box(
+        modifier.onSizeChanged { size = it }
+            .focusRequester(focus).focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val request = when (event.key) {
+                    Key.DirectionLeft -> SpatialRenderInput("orbit", x = 8f)
+                    Key.DirectionRight -> SpatialRenderInput("orbit", x = -8f)
+                    Key.DirectionUp -> SpatialRenderInput("orbit", y = 8f)
+                    Key.DirectionDown -> SpatialRenderInput("orbit", y = -8f)
+                    Key.Plus, Key.Equals, Key.NumPadAdd -> SpatialRenderInput("zoom", x = .88f)
+                    Key.Minus, Key.NumPadSubtract -> SpatialRenderInput("zoom", x = 1.12f)
+                    Key.Tab -> SpatialRenderInput("cycle", x = if (event.isShiftPressed) -1f else 1f)
+                    Key.Escape -> SpatialRenderInput("empty")
+                    else -> return@onPreviewKeyEvent false
+                }
+                input(request)
+                // Escape also hands the keyboard back, so Tab never traps a keeper in the world.
+                if (event.key == Key.Escape) focusManager.clearFocus()
+                true
+            }
+            .pointerInput(Unit) {
+                // Drag orbits, shift-drag or a right or middle drag pans, a press and release without moving picks, the wheel zooms.
+                awaitPointerEventScope {
+                    var pressed = false; var dragging = false; var panning = false
+                    var start = Offset.Zero; var last = Offset.Zero
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: continue
+                        when (event.type) {
+                            PointerEventType.Press -> {
+                                focus.requestFocus()
+                                pressed = true; dragging = false
+                                start = change.position; last = change.position
+                                panning = event.buttons.isSecondaryPressed || event.buttons.isTertiaryPressed || event.keyboardModifiers.isPointerShiftPressed
+                            }
+                            PointerEventType.Move -> if (pressed) {
+                                if ((change.position - start).getDistance() >= 3f) dragging = true
+                                if (dragging) {
+                                    val dx = change.position.x - last.x; val dy = change.position.y - last.y
+                                    if (panning) latestCamera.basis().let { view ->
+                                        val delta = view.right * (-dx * .012f) + view.up * (dy * .012f)
+                                        input(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
+                                    } else input(SpatialRenderInput("orbit", x = -dx * .34f, y = dy * .34f))
+                                }
+                                last = change.position
+                            }
+                            PointerEventType.Release -> if (pressed) {
+                                pressed = false
+                                if (!dragging && !panning && size.width > 0 && size.height > 0) {
+                                    val hit = latestMesh?.frame?.pick(latestCamera, change.position.x * 2f / size.width - 1f,
+                                        1f - change.position.y * 2f / size.height, size.width.toFloat() / size.height)
+                                    input(hit?.let { SpatialRenderInput(if (it.form == "Spore") "memory" else "agent", it.id) } ?: SpatialRenderInput("empty"))
+                                }
+                            }
+                            PointerEventType.Scroll -> {
+                                change.consume()
+                                input(SpatialRenderInput("zoom", x = exp((change.scrollDelta.y * .12).coerceIn(-1.0, 1.0)).toFloat()))
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
+        image?.let { Image(it, contentDescription = "The Aive spatial hive", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+    }
 }
 
 /** Translate only the shader dialect header. GL3 uses the same world projection and materials. */
@@ -51,118 +157,65 @@ internal fun spatialDesktopShader(source: String): String {
         .replace("precision highp float;\n", "")
 }
 
-/** Swing owns drawable lifecycle; all input and scene ownership remain in Compose. */
-private class SpatialDesktopPanel(private var input: (SpatialRenderInput) -> Unit) : JPanel(BorderLayout()) {
-    private var drawable: GLJPanel? = null
-    private val renderer = SpatialDesktopRenderer { reportFailure() }
-    private var snapshot: SpatialMeshSnapshot? = null
+/** A GL context with no window, drawn on a thread of its own, and the frames it makes read back as images. */
+private class SpatialOffscreenSurface(private val failed: () -> Unit) {
+    private val renderer = SpatialDesktopRenderer { failed() }
+    private val thread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "aive-gl").apply { isDaemon = true } }
+    private val dispatcher = thread.asCoroutineDispatcher()
+    private var drawable: com.jogamp.opengl.GLOffscreenAutoDrawable? = null
+    private var drawnWidth = 0
+    private var drawnHeight = 0
+    @Volatile private var version = 0
+    private var drawnVersion = -1
+    @Volatile private var dead = false
+    private var mesh: SpatialMeshSnapshot? = null
     private var camera: SpatialRenderCamera? = null
-    private var failed = false
+    private var lights: List<SpatialLight> = emptyList()
+    private var offsets: List<SpatialPoint> = emptyList()
 
-    init {
-        background = Color(3, 20, 20)
-        try {
-            val caps = GLCapabilities(GLProfile.get(GLProfile.GL3)).apply {
-                depthBits = 24
-                alphaBits = 0
-            }
-            val surface = GLJPanel(caps)
-            surface.addGLEventListener(renderer)
-            surface.isFocusable = true
-            surface.accessibleContext?.accessibleName = "The Aive spatial hive"
-            val gestures = object : MouseAdapter() {
-                private var pressX = 0
-                private var pressY = 0
-                private var lastX = 0
-                private var lastY = 0
-                private var dragging = false
-                private var panning = false
-
-                override fun mousePressed(e: MouseEvent) {
-                    surface.requestFocusInWindow()
-                    pressX = e.x; pressY = e.y; lastX = e.x; lastY = e.y
-                    dragging = false
-                    panning = e.isShiftDown || SwingUtilities.isMiddleMouseButton(e) || SwingUtilities.isRightMouseButton(e)
-                }
-
-                override fun mouseDragged(e: MouseEvent) {
-                    if (abs(e.x - pressX) + abs(e.y - pressY) >= 3) dragging = true
-                    if (!dragging) return
-                    val dx = (e.x - lastX).toFloat()
-                    val dy = (e.y - lastY).toFloat()
-                    lastX = e.x; lastY = e.y
-                    if (panning) {
-                        camera?.basis()?.let { view ->
-                            val delta = view.right * (-dx * .012f) + view.up * (dy * .012f)
-                            input(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
-                        }
-                    } else input(SpatialRenderInput("orbit", x = -dx * .34f, y = dy * .34f))
-                }
-
-                override fun mouseReleased(e: MouseEvent) {
-                    if (dragging || panning || !SwingUtilities.isLeftMouseButton(e)) return
-                    if (surface.width <= 0 || surface.height <= 0) return
-                    val view = camera ?: return
-                    val mesh = snapshot ?: return
-                    val hit = mesh.frame.pick(view, e.x * 2f / surface.width - 1f,
-                        1f - e.y * 2f / surface.height, surface.width.toFloat() / surface.height)
-                    input(hit?.let {
-                        SpatialRenderInput(if (it.form == "Spore") "memory" else "agent", it.id)
-                    } ?: SpatialRenderInput("empty"))
-                }
-
-                override fun mouseWheelMoved(e: MouseWheelEvent) {
-                    input(SpatialRenderInput("zoom", x = exp((e.preciseWheelRotation * .12).coerceIn(-1.0, 1.0)).toFloat()))
-                }
-            }
-            surface.addMouseListener(gestures)
-            surface.addMouseMotionListener(gestures)
-            surface.addMouseWheelListener(gestures)
-            // The keyboard, as in the browser: arrows orbit, + and - zoom, Tab and Shift+Tab walk the creatures, Escape lets go.
-            surface.focusTraversalKeysEnabled = false
-            surface.addKeyListener(object : KeyAdapter() {
-                override fun keyPressed(e: KeyEvent) {
-                    val request = when (e.keyCode) {
-                        KeyEvent.VK_LEFT -> SpatialRenderInput("orbit", x = 8f)
-                        KeyEvent.VK_RIGHT -> SpatialRenderInput("orbit", x = -8f)
-                        KeyEvent.VK_UP -> SpatialRenderInput("orbit", y = 8f)
-                        KeyEvent.VK_DOWN -> SpatialRenderInput("orbit", y = -8f)
-                        KeyEvent.VK_PLUS, KeyEvent.VK_EQUALS, KeyEvent.VK_ADD -> SpatialRenderInput("zoom", x = .88f)
-                        KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT -> SpatialRenderInput("zoom", x = 1.12f)
-                        KeyEvent.VK_TAB -> SpatialRenderInput("cycle", x = if (e.isShiftDown) -1f else 1f)
-                        KeyEvent.VK_ESCAPE -> SpatialRenderInput("empty")
-                        else -> return
-                    }
-                    e.consume(); input(request)
-                    // Escape also hands the keyboard back, so Tab never traps a keeper in the world.
-                    if (e.keyCode == KeyEvent.VK_ESCAPE) surface.transferFocus()
-                }
-            })
-            drawable = surface
-            add(surface, BorderLayout.CENTER)
-        } catch (_: RuntimeException) {
-            reportFailure()
-        } catch (_: LinkageError) {
-            reportFailure()
-        }
-    }
-
-    /** Renderer failure is delivered once on the Swing event thread, outside composition. */
-    private fun reportFailure() {
-        SwingUtilities.invokeLater {
-            if (!failed) {
-                failed = true
-                input(SpatialRenderInput("error"))
-            }
-        }
-    }
-
-    fun updateScene(mesh: SpatialMeshSnapshot?, view: SpatialRenderCamera, lights: List<SpatialLight>, offsets: List<SpatialPoint>, callback: (SpatialRenderInput) -> Unit) {
-        input = callback
-        if (failed || (snapshot === mesh && camera == view && renderer.lights == lights && renderer.offsets == offsets)) return
-        snapshot = mesh; camera = view
+    fun update(mesh: SpatialMeshSnapshot?, view: SpatialRenderCamera, lights: List<SpatialLight>, offsets: List<SpatialPoint>) {
+        if (this.mesh === mesh && camera == view && this.lights == lights && this.offsets == offsets) return
+        this.mesh = mesh; camera = view; this.lights = lights; this.offsets = offsets
         renderer.mesh = mesh; renderer.camera = view; renderer.lights = lights; renderer.offsets = offsets
-        drawable?.repaint()
+        version++
+    }
+
+    fun needsFrame(width: Int, height: Int): Boolean = !dead && (drawnVersion != version || drawnWidth != width || drawnHeight != height)
+
+    suspend fun render(width: Int, height: Int): ImageBitmap? = withContext(dispatcher) {
+        if (dead) return@withContext null
+        val seen = version
+        try {
+            var target = drawable
+            if (target == null) {
+                val profile = GLProfile.get(GLProfile.GL3)
+                val caps = GLCapabilities(profile).apply { depthBits = 24; alphaBits = 8; isOnscreen = false }
+                target = GLDrawableFactory.getFactory(profile).createOffscreenAutoDrawable(null, caps, null, width, height)
+                target.addGLEventListener(renderer)
+                drawable = target
+            } else if (drawnWidth != width || drawnHeight != height) target.setSurfaceSize(width, height)
+            drawnWidth = width; drawnHeight = height
+            renderer.captured = null
+            target.display()
+            drawnVersion = seen
+            renderer.captured?.let { frame -> imageOf(frame, width, height) }
+        } catch (_: RuntimeException) {
+            dead = true; failed(); null
+        } catch (_: LinkageError) {
+            dead = true; failed(); null
+        }
+    }
+
+    private fun imageOf(rgba: ByteArray, width: Int, height: Int): ImageBitmap =
+        org.jetbrains.skia.Image.makeRaster(
+            org.jetbrains.skia.ImageInfo(width, height, org.jetbrains.skia.ColorType.RGBA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE),
+            rgba, width * 4,
+        ).toComposeImageBitmap()
+
+    fun dispose() {
+        dead = true
+        thread.execute { runCatching { drawable?.destroy() }; drawable = null }
+        thread.shutdown()
     }
 }
 
@@ -173,6 +226,9 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     @Volatile var lights: List<SpatialLight> = emptyList()
     /** Where each mover is this frame; the renderer places each at its own offset, so a clerk's walk costs no mesh work. */
     @Volatile var offsets: List<SpatialPoint> = emptyList()
+    /** The last frame drawn, as RGBA rows from the top; set by [display] when something was drawn. */
+    @Volatile var captured: ByteArray? = null
+    private var readback: ByteBuffer? = null
     private var offsetUniform = -1
     private var worldVertices = 0
     private var glassVertices = 0
@@ -324,6 +380,19 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glUniform1f(uniforms[9], 0f); gl.glDepthMask(true); gl.glDisable(GL.GL_BLEND)
         }
         pass?.finish(gl)
+        readBack(drawable, gl)
+    }
+
+    /** The frame just drawn, copied out of the drawable's framebuffer and flipped so its first row is the top. */
+    private fun readBack(drawable: GLAutoDrawable, gl: GL3) {
+        val w = viewportWidth; val h = viewportHeight
+        val buffer = readback?.takeIf { it.capacity() == w * h * 4 } ?: ByteBuffer.allocateDirect(w * h * 4).also { readback = it }
+        buffer.clear()
+        gl.glBindFramebuffer(0x8CA8, drawable.context.defaultReadFramebuffer)
+        gl.glReadPixels(0, 0, w, h, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, buffer)
+        val rows = ByteArray(w * h * 4)
+        for (y in 0 until h) { buffer.position((h - 1 - y) * w * 4); buffer.get(rows, y * w * 4, w * 4) }
+        captured = rows
     }
 
     override fun dispose(drawable: GLAutoDrawable) {
