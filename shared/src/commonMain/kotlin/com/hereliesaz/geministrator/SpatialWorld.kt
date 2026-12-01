@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.background
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -320,6 +321,8 @@ internal fun SpatialWorld(
                     onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
                     driver = driver,
                 )
+            } else {
+                EmptyHive()
             }
         }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
@@ -360,4 +363,20 @@ internal fun worldProjectName(objective: String): String {
     val words = objective.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(5).joinToString(" ")
     val line = if (words.length > 40) words.take(40).trimEnd() else words
     return line.ifEmpty { "New hive" }
+}
+
+/** Before the first feeding there is no run to draw: the queen and the water, slowly turning, so the world is never a blank screen. */
+@Composable
+private fun EmptyHive(modifier: Modifier = Modifier) {
+    if (!spatialHiveSupported) return
+    val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
+    val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
+    var turn by remember { mutableStateOf(0f) }
+    val still = AzphaltMotion.reduceMotion
+    LaunchedEffect(still) {
+        if (still) return@LaunchedEffect
+        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .08f }
+    }
+    val camera = SpatialRenderCamera(SpatialPoint(kotlin.math.sin(turn) * 7f, 1.8f, kotlin.math.cos(turn) * 7f), SpatialPoint.Origin, false, motionPhase = turn)
+    SpatialHiveSurface(frame, camera, onInput = {}, modifier = modifier.fillMaxSize(), lights = emptyList(), moverOffsets = emptyList())
 }
