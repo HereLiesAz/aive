@@ -56,8 +56,8 @@ class SpatialHiveMeshTest {
             Triple(neuronData[it+13],neuronData[it+14],neuronData[it+15])
         }.toSet()
         assertTrue(Triple(.09f,.16f,0f) in neuronMaterials)
-        // A creature glows only where its anatomy does (the iris, the catchlight), the same whatever it is doing.
-        assertTrue(neuronMaterials.all { it.third in setOf(0f,.55f,1.6f) })
+        // A creature glows only where its anatomy does (the iris, the catchlight, the dew on the hair), the same whatever it is doing.
+        assertTrue(neuronMaterials.all { it.third in setOf(0f,.35f,.55f,1.6f) })
         val idle=SpatialRenderFrame(listOf(neuron.copy(state="Pending")),emptyList(),emptyList()).triangles()
         assertTrue((0 until idle.size step 16).all { idle[it+15]==neuronData[it+15] })
     }
