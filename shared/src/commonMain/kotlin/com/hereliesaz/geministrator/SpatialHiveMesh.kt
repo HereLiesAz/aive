@@ -63,7 +63,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     val builder = SpatialMeshBuilder(quality).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach(::organism)
-        substrateSeed?.let { seed -> substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); motes() }
+        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); motes() }
     }
     val vertices = builder.finish()
     return SpatialWorldMesh(vertices, builder.glassFloats)
@@ -165,6 +165,8 @@ internal object SpatialMaterials {
     val Catchlight = SpatialMaterial(.1f,0f,1.6f)
     /** A veil's membrane: rough, so it glows softly instead of catching a hard white highlight. */
     val Veil = SpatialMaterial(.7f,.3f,0f)
+    /** The sky: one huge dome behind everything, which the shader paints with the water's haze instead of lighting. */
+    val Sky = SpatialMaterial(.97f,0f,0f)
     /** Wet black chitin: the Antagonist's body. */
     val Slick = SpatialMaterial(.14f,.04f,0f)
     /** Pale enamel: its fangs. */
@@ -326,6 +328,16 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
         }
         glass = false
+    }
+
+    /**
+     * The water behind everything: a huge dome, never lit or fogged. The shader paints it from the view direction (teal above, a violet and
+     * pink haze below, in soft blotches), so the far water is not one flat colour.
+     */
+    fun sky() {
+        opticalAnchor = null; opticalMultiplier = 0f
+        surfaceMaterial = SpatialMaterials.Sky
+        sphere(SpatialPoint.Origin, 160f, rgb(.06f, .23f, .27f), 1, "Eye", 12, SpatialMaterials.Sky)
     }
 
     /** The peripheral biosphere (SpatialSubstrate.kt): cells with luminous organs and swept tendrils, far out and out of focus. */
@@ -883,17 +895,17 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val rng = Random(b.seed)
         val length = b.radius * 8f
         val phase = rng.nextFloat() * 2f * pi
-        val spine = List(61) { i ->
-            val u = i / 60f
+        val spine = List(321) { i ->
+            val u = i / 320f
             b.position + SpatialPoint(length * (u - .5f), b.radius * .85f * sin(u * 2f * pi * 1.3f + phase),
                 b.radius * .55f * cos(u * 2f * pi * 1.3f + phase))
         }
         val black = rgb(.045f, .045f, .055f)
-        val segments = 30f
+        val segments = 40f
         // Head end (u = 1) is the widest; the tail tapers. Each rib is a deep ridge between pinches.
         tube(spine, b.radius * .62f, black, 16, SpatialMaterials.Slick) { u ->
             val taper = .22f + .78f * sin((.15f + .85f * u) * pi / 2f).let { it * it }
-            val ridge = .74f + .26f * cos(u * segments * 2f * pi)
+            val ridge = .84f + .16f * cos(u * segments * 2f * pi)
             taper * ridge
         }
         val head = spine.last()
@@ -913,7 +925,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         sphere(head - forward * (b.radius * .4f), mouth * .62f, rgb(.0f, .0f, .0f), b.seed, "Antagonist", 12, SpatialMaterials.Slick)
         // Two ranks of long curved fangs, the outer longer, all curling inward over the throat.
-        val enamel = rgb(.93f, .86f, .82f)
+        val enamel = rgb(1.7f, 1.5f, 1.3f)
         for ((rank, spec) in listOf(18 to 1f, 12 to .62f).withIndex()) {
             val teeth = spec.first; val reach = spec.second
             for (tooth in 0 until teeth) {
@@ -1190,5 +1202,13 @@ void main(){
     float fog=exp(-pow(length(eye-world)*.028,2.));
     // Translucent geometry (glassGain > 0) is added to what is behind it, faded by the same fog; the rest replaces it.
     vec3 shown=glassGain>0.?lit*fog*glassGain:mix(vec3(.063,.231,.271),lit,fog);
+    // The sky dome (roughness .97): the water's far haze from the view direction, not lit and not fogged.
+    if(abs(materialResponse.x-.97)<.002){
+        vec3 dir=normalize(world-eye);
+        float low=smoothstep(.2,-.8,dir.y);
+        float blotch=.5+.5*sin(dir.x*3.1+dir.y*2.3)*sin(dir.z*2.7-dir.x*1.9);
+        vec3 teal=vec3(.043,.188,.220),violet=vec3(.17,.085,.24),pink=vec3(.24,.10,.15);
+        shown=mix(teal,mix(violet,pink,blotch*.6),low*(.55+.35*blotch));
+    }
     frag=vec4(shown,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
 }"""
