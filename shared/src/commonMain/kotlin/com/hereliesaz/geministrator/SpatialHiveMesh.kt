@@ -391,7 +391,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     private fun mycelium(c: SpatialRenderCord) {
         if (c.points.size < 2) return
-        val gold = rgb(.36f,.22f,.035f); val bead = rgb(.4f,.28f,.08f); val fuzz = rgb(.2f,.09f,.2f)
+        val gold = rgb(.4f,.17f,.02f); val bead = rgb(.45f,.24f,.05f); val fuzz = rgb(.22f,.08f,.22f)
         glassly {
             tube(c.points, c.width * .22f, gold, 3, SpatialMaterials.Mycelium)
             val cinematic = quality == SpatialQuality.Cinematic
