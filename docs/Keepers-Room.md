@@ -70,7 +70,7 @@ One panel of collapsible sections, each drawn only where the platform offers it;
 - **Artifacts:** a folder for the open project's artifacts, and saving them as they are made (where the platform has a folder picker).
 - **Traces:** the OpenTelemetry collector (address, headers), **Send traces** and **Include what was said**; off until given an address.
 - **Entire:** the `entire` command's version, sign in, **Record runs** (desktop).
-- **Local agents:** the vendors' command-line agents this computer can drive: Install, switch, Test, key variable, project settings.
+- **Local agents:** **Use my subscriptions first** (work goes to the agents turned on here, then free Sources, before any key that bills every call) and **Allow Sources that bill every call**; then the vendors' command-line agents this computer can drive: Install, switch, Test, key variable, project settings.
 - **Store:** the Azphalt packages (workflow, role, model and language model): search, read who signed a package and what it asks for, install, and remove a workflow or role package (its hives go, its roles stay) or a model (see [Workflow add-ons](architecture/ADDONS.md)). A language model says who runs it and what they do with prompts before it is added, and takes its key under Sources. Offered where the app has a store service; a package file the system hands over opens the panel on it.
 - **Setup file:** export your sources, hives, roles and settings to one file sealed under a passphrase, or import one (a wrong passphrase changes nothing; a held pairing move waits for a tap).
 
