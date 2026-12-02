@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import com.hereliesaz.geministrator.domain.keeperName
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -162,6 +165,8 @@ internal fun SpatialWorld(
     /** The hive is being set up: the queen beats while the objective is planned and the swarm made, before any run shows it. */
     settingUp: Boolean = false,
     sources: SourcesActions? = null,
+    /** What the HUD's Work and Train places do; null where the app gives none (they are then not drawn). */
+    places: WorldPlaceActions? = null,
     modifier: Modifier = Modifier,
 ) {
         val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -300,9 +305,32 @@ internal fun SpatialWorld(
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
     var sourcesOpen by remember { mutableStateOf(false) }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
+    // The places beyond the colony: which have something to do now, and the panel of the one that is open.
+    val placeState = remember { WorldPlaceState() }
+    val keptRuns by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status) {
+        value = try {
+            places?.runs?.invoke().orEmpty().sumOf { it.second.size }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            0
+        }
+    }
+    val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
+    val availablePlaces = buildSet {
+        add(HudPlace.Colony)
+        if (liveWorkflow != null) add(HudPlace.Memory)
+        if (places != null && keptRuns > 0) add(HudPlace.Work)
+        if (places != null && trainTarget != null) add(HudPlace.Train)
+    }
+    SideEffect {
+        placeState.available = availablePlaces
+        if (placeState.open != null && placeState.open !in availablePlaces) placeState.open = null
+    }
     val driver = remember { SpatialCameraDriver() }
     CompositionLocalProvider(
         LocalReleaseCreature provides releaseCreature,
+        LocalWorldPlace provides placeState,
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
@@ -352,13 +380,17 @@ internal fun SpatialWorld(
                 // Where the world is a canvas behind Compose's, nothing here may paint over it.
                 Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
                     Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
-                    // Before the first feeding the world has no HUD, and the gear is still where the Sources are.
-                    if (liveWorkflow == null && sources != null) {
-                        HudIconButton(
-                            HudGlyph.Gear, "Sources", { sourcesOpen = true }, tag = "world-sources",
-                            modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
-                        )
-                    }
+                    // Before the first feeding the HUD is its chrome: the name, where the keeper is, the gear, and the view's own globe.
+                    if (liveWorkflow == null) IdleHud(
+                        HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
+                        { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),
+                    )
+                    // The open place's panel floats above the places and the prompts.
+                    val open = placeState.open
+                    if (open != null && places != null) WorldPlacePanel(
+                        open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 88.dp).widthIn(max = 440.dp),
+                    )
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
                         prompts(Modifier.align(Alignment.BottomCenter))
                     }
@@ -377,12 +409,24 @@ internal fun SpatialWorld(
     }
 }
 
+/** The creature the Train place would train: the selected one, when it is an agent with a role of its own. Null otherwise. */
+internal fun trainTargetOf(presentation: LiveWorkflowPresentation, selectedTaskId: String?): TrainTarget? {
+    val task = presentation.definition.tasks.firstOrNull { it.id.value == selectedTaskId } ?: return null
+    val roleId = task.roleId ?: (task.executor as? com.hereliesaz.geministrator.domain.TaskExecutor.RoleAgent)?.roleId ?: return null
+    val role = presentation.roles.firstOrNull { it.id == roleId } ?: return null
+    if (role.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent) return null
+    return TrainTarget(role.id.value, role.keeperName())
+}
+
 /** The name of the project a first feeding creates: the first few words of the objective, trimmed to a short line; never empty. */
 internal fun worldProjectName(objective: String): String {
     val words = objective.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(5).joinToString(" ")
     val line = if (words.length > 40) words.take(40).trimEnd() else words
     return line.ifEmpty { "New hive" }
 }
+
+private const val IDLE_DISTANCE = 7.2f
+private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)
 
 /** Before the first feeding there is no run to draw: the queen and the water, slowly turning, so the world is never a blank screen. */
 @Composable
@@ -392,6 +436,10 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
     var turn by remember { mutableStateOf(0f) }
     var beat by remember { mutableStateOf(0f) }
+    // The keeper's own drag adds to the slow turn: left and right swing the view round the queen, up and down tilt it; a pinch or the wheel closes in.
+    var swing by remember { mutableStateOf(0f) }
+    var tilt by remember { mutableStateOf(IDLE_TILT) }
+    var near by remember { mutableStateOf(1f) }
     val still = AzphaltMotion.reduceMotion
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
@@ -412,6 +460,20 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     val lights = if (rate == null || still) emptyList() else listOf(
         SpatialLight(SpatialPoint.Origin, queen.radius * 3.2f, 1f, .72f, .35f, 1.4f * beatLight(beat)),
     )
-    val camera = SpatialRenderCamera(SpatialPoint(kotlin.math.sin(turn) * 7f, 1.8f, kotlin.math.cos(turn) * 7f), SpatialPoint.Origin, false, motionPhase = turn)
-    SpatialHiveSurface(frame, camera, onInput = {}, modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList())
+    val azimuth = turn + swing
+    val reach = IDLE_DISTANCE * near
+    val camera = SpatialRenderCamera(
+        SpatialPoint(kotlin.math.sin(azimuth) * kotlin.math.cos(tilt) * reach, kotlin.math.sin(tilt) * reach, kotlin.math.cos(azimuth) * kotlin.math.cos(tilt) * reach),
+        SpatialPoint.Origin, false, motionPhase = turn,
+    )
+    SpatialHiveSurface(
+        frame, camera,
+        onInput = { input ->
+            when (input.type) {
+                "orbit" -> { swing -= input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
+                "zoom" -> near = (near * input.x).coerceIn(.45f, 1.6f)
+            }
+        },
+        modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
+    )
 }

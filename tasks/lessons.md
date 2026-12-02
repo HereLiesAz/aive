@@ -249,3 +249,9 @@ I made every iris an orange-red ring because every reference image shows one, an
 - The language: thin cream line glyphs, serif words with no fill ("Train…", glyph then text), spaced caps for captions, a hairline where a panel ends, no colour. State is shown by the control (a switch, a filled dot), never by a line of text beside it. A control is drawn only when it does something now: Send once there is text, Save once there is a key, "Add credit" only after credit ran out, "Replace key" only after a key was rejected.
 - Settings are the gear at the top right. A message that offers a way out names it as an action in the message, not as another permanent button.
 - Check: before writing a control, find it in the concept art; if it is not there, use the closest thing that is, and ask.
+
+## The HUD shows only what is pertinent, and everything pertinent is always there (2026-12-02)
+
+- I drew mockup elements that had no feature behind them, dimmed and inert (Search, Graph, Breed, Train, Evolve, tabs, a rail, "···"), and kept the orientation globe because the mockups had it. The keeper: nothing non-pertinent is ever shown, so everything that is pertinent is always available; and the globe-and-disk gizmo is the one thing in the mockups they do not like. Dimmed and inert is still shown: it is wrong. A mockup is the language and the layout, not a list of things to draw.
+- Check: before drawing a control, ask what it does now. Nothing: do not draw it, and add it with the feature. Something: it is on screen in every state where it applies, not only while a run is live.
+

@@ -2465,5 +2465,16 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_hint_zoom">Zoom</string>
     <string name="hud_drag_to_orbit">Drag to orbit</string>
     <string name="hud_memory_label">Memory</string>
+    <string name="world_run_created">Starting</string>
+    <string name="world_run_running">Working</string>
+    <string name="world_run_awaiting">Needs you</string>
+    <string name="world_run_completed">Done</string>
+    <string name="world_run_failed">Failed</string>
+    <string name="world_run_cancelled">Stopped</string>
+    <string name="world_train_caption">Train %1$s</string>
+    <string name="world_train_placeholder">What should it get good at?</string>
+    <string name="world_train_send">Start training</string>
+    <string name="world_train_started">Training has begun. What it learns joins the memory.</string>
+    <string name="world_train_failed">Training could not start.</string>
     <string name="hud_memory_notes">%1$d notes</string>
 </resources>

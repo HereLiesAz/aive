@@ -324,27 +324,32 @@ internal fun SpatialHiveField(
                 }
                 val distance = camera.pose.distance.coerceIn(HUD_NEAR, HUD_FAR)
                 val creatureActionsNow = LocalSpatialCreatureActions.current
+                val worldPlace = LocalWorldPlace.current
                 WorldHud(
                     HudModel(
-                        place = if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
+                        place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
+                        places = worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
-                        azimuth = camera.pose.azimuth, elevation = camera.pose.elevation,
                         qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
+                        waiting = scene.creatures.filter { cr -> run.taskRuns[TaskDefinitionId(cr.id)]?.let(::creatureNeedsYou) == true }
+                            .map { HudWaiting(it.id, it.label.ifBlank { it.id }, it.state.name) },
                     ),
                     HudCommands(
                         place = { place ->
                             when (place) {
-                                HudPlace.Colony -> { memoryId = null; camera = camera.colony() }
-                                HudPlace.Memory -> camera = camera.memory(frame.spores.map { it.position })
-                                else -> Unit
+                                HudPlace.Colony -> { worldPlace?.open = null; memoryId = null; camera = camera.colony() }
+                                HudPlace.Memory -> { worldPlace?.open = null; camera = camera.memory(frame.spores.map { it.position }) }
+                                // Work and Train are panels over the world; the same button closes the one it opened.
+                                else -> worldPlace?.toggle(place)
                             }
                         },
                         fit = { memoryId = null; camera = camera.colony() },
                         zoomBy = { camera = camera.zoom(it) },
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
                         drag = { hudDrag = it },
+                        pick = ::selectAgent,
                         quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
                         act = { action ->
                             val id = marked?.id
