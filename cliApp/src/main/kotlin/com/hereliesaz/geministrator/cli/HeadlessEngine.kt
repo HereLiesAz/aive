@@ -176,6 +176,7 @@ internal object HeadlessCredentials {
         ProviderCatalog.LIQUID_ID to "LIQUID_API_KEY",
         ProviderCatalog.OLLAMA_CLOUD_ID to "OLLAMA_API_KEY",
         ProviderCatalog.ZAI_ID to "ZAI_API_KEY",
+        ProviderCatalog.META_ID to "META_API_KEY",
     )
     fun providers(env: Map<String, String>): Map<String, String> =
         providerVars.mapNotNull { (id, variable) ->

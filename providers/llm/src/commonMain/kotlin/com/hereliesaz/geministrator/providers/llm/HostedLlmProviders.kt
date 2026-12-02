@@ -49,6 +49,7 @@ object HostedLlmProviders {
     const val LIQUID_ID = ProviderCatalog.LIQUID_ID
     const val OLLAMA_CLOUD_ID = ProviderCatalog.OLLAMA_CLOUD_ID
     const val ZAI_ID = ProviderCatalog.ZAI_ID
+    const val META_ID = ProviderCatalog.META_ID
     const val CLOUDFLARE_ID = ProviderCatalog.CLOUDFLARE_ID
     const val KILO_ID = ProviderCatalog.KILO_ID
     const val LLM7_ID = ProviderCatalog.LLM7_ID
@@ -150,6 +151,13 @@ object HostedLlmProviders {
             displayName = "Z.ai",
             baseUrl = "https://api.z.ai/api/paas/v4",
             defaultModel = "glm-4.7-flash",
+        ),
+        HostedLlmProviderSpec(
+            id = META_ID,
+            displayName = "Meta Muse",
+            baseUrl = "https://api.meta.ai/v1",
+            // Meta's recommended model for new work (dev.meta.ai/docs/models); 1.2 and 1.1 are also served.
+            defaultModel = "muse-spark-1.3",
         ),
         HostedLlmProviderSpec(
             id = CLOUDFLARE_ID,

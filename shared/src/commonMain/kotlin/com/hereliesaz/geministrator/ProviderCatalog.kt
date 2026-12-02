@@ -42,6 +42,7 @@ object ProviderCatalog {
     const val LIQUID_ID = "liquid"
     const val OLLAMA_CLOUD_ID = "ollama-cloud"
     const val ZAI_ID = "zai"
+    const val META_ID = "meta"
     const val CLOUDFLARE_ID = "cloudflare"
     const val KILO_ID = "kilo"
     const val LLM7_ID = "llm7"
@@ -257,6 +258,14 @@ object ProviderCatalog {
             apiKeyUrl = "https://z.ai/manage-apikey/apikey-list",
             credentialLabel = "Z.ai API key",
             description = "GLM models. Needs an API key. GLM-4.7-Flash is free, one request at a time.",
+        ),
+        ProviderCatalogEntry(
+            id = META_ID,
+            displayName = "Meta Muse",
+            apiKeyUrl = "https://dev.meta.ai",
+            credentialLabel = "Meta Model API key",
+            description = "Meta's Muse models (Muse Spark; the default is muse-spark-1.3) over the Meta Model API. Needs an API key from the Model API dashboard, and bills every " +
+                "call by the token. Availability varies by country (the United States at its public preview). A Muse Code subscription is used through Settings › Local agents instead, with no per-call charge.",
         ),
         ProviderCatalogEntry(
             id = CLOUDFLARE_ID,
