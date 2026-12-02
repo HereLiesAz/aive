@@ -257,13 +257,6 @@ private fun HudBell(waiting: List<HudWaiting>, c: HudCommands) {
     }
 }
 
-/** The gear: the Sources, when the platform gives a way to keep them; dimmed and inert otherwise. */
-@Composable
-private fun HudGearButton() {
-    val open = LocalSourcesOpener.current ?: return
-    IconButton(HudGlyph.Gear, true) { open() }
-}
-
 // What the world's other controls (WorldControls.kt) share with the HUD: the same cream, the same faces, the same hand-drawn line glyphs.
 internal val HudInk = Ink
 internal val HudDim = Dim
@@ -331,7 +324,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.weight(1f))
             IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
-            HudBell(model.waiting, c); HudGearButton()
+            HudBell(model.waiting, c)
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
         Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 24.dp).width(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -429,7 +422,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
-            HudBell(model.waiting, c); HudGearButton()
+            HudBell(model.waiting, c)
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
         if (wide) {
@@ -537,7 +530,7 @@ private fun CrumbTrail(parts: List<String>) {
 }
 
 /**
- * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is, the gear) and the hint that the world
+ * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is) and the hint that the world
  * can be turned by hand. Everything else waits for something to act on.
  */
 @Composable
@@ -550,7 +543,6 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
                 Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
                 if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
                 Spacer(Modifier.weight(1f))
-                HudGearButton()
             }
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
             Text(

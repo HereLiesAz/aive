@@ -360,7 +360,7 @@ internal fun SpatialWorld(
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
-                // Before the first feeding the HUD is its chrome: the name, where the keeper is, the gear, and the view's own globe.
+                // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
                     HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
                     { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),

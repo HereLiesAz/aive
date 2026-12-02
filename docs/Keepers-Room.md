@@ -4,7 +4,7 @@ The Aive has one screen: the 3D world (`App.kt` draws `SpatialWorld`). There are
 
 1. **The log** (`WorldLog.kt`): what the hive said. Plain lines over the water, no card.
 2. **Asks** (the card stack in `WorldPrompts.kt` and `WorldAsks.kt`): what waits on a decision, a card each. The bell lists the creatures that wait.
-3. **Place panels** (`WorldPlaces.kt`): one at a time, from the rail of places along the bottom edge or from the gear. A place is drawn only while there is something to do in it.
+3. **Place panels** (`WorldPlaces.kt`): one at a time, from the rail along the bottom edge, whose last item is Settings. A place is drawn only while there is something to do in it.
 
 The map of what can be reached is `docs/Navigation-Map.md`.
 
@@ -14,10 +14,10 @@ A live swarm is the hive (`SpatialHiveScreen.kt`, `SpatialHiveField.kt`): creatu
 
 **The HUD** (`WorldHud.kt`) is a thin layer over the world, in the keeper's concept art's language: Azrienoch serifs, small capitals, hairline edges, panels in a frosted "HUD glass" (`HudCard`, `HudAction`, `HudField`, `HudSwitch`, `hudSerif`, `hudCaps`). Only what has something behind it is drawn; nothing is drawn dimmed.
 
-- **Header.** The wordmark (and, on a wide window, the breadcrumb Hive › Colony › the selected creature), then at the right: the **view** button (the camera's controls, only when asked for; desktop window), the **bell** (drawn, with a dot, only while a creature waits on the keeper; it lists who, and a name goes to that creature) and the **gear** (Settings, where the platform offers any).
+- **Header.** The wordmark (and, on a wide window, the breadcrumb Hive › Colony › the selected creature), then at the right: the **view** button (the camera's controls, only when asked for; desktop window), and the **bell** (drawn, with a dot, only while a creature waits on the keeper; it lists who, and a name goes to that creature). Settings is not in the header: it is the last item on the bottom rail.
 - **The rail of places.** Along the bottom edge on every layout: a line glyph over a word for each place, the one you are in underlined. The places are **Colony**, **Train**, **Work**, **Memory** and **Evolve**, and only those with something to do are in it: Memory while a hive is on show, Work always (a hive can always be started by name), Train while an agent creature is selected, Evolve while a hatched child waits unadopted. What the hive asks of the keeper and the open place's panel stand on the rail.
 - **The creature card.** Tapping a creature opens its card: at the right on a wide window, a sheet above the rail on a phone, tablet or the web, with a drag handle as in the mockup: shut it is a peek (the name, what it is, a chevron), and a drag up on the handle, or a tap, opens it to the whole card (it scrolls past 380dp), a drag down shuts it; a creature that waits on the keeper opens already, so what it asks is never hidden. Header (name, the task it holds), then tabs **Overview** / **Steps** / **Role** / **Memory**. Overview: State (the run's own status in words), Focus (its last progress message, only while it has one), Collaboration (how many are linked), and **Capabilities**, the real measures only: Integrity, Echo, Reserve and Budget left, each shown only when the run reported it (a measure nobody took is left out, never shown as zero), then the role's Authority, Needs, Tools and Prefers lines. There is no level and there are no invented scores. Steps appears once the step has something to say: attempt, tokens, artifacts. Memory appears only when the creature is linked to notes the memory network holds: the notes its finish released (**WROTE**) and the notes the packer delivered to its model as the provider reported them (**READ**), by the run's own records and nothing inferred; tapping one opens it in the note panel and takes the camera to it. Role appears for an agent role the keeper can edit: the keeper's standing instructions and the preferred Source (applies to runs that start after). Under the tabs: **Run again from here** on a completed or failed step in a finished run (`rerunFromTask`: a new run that keeps the other steps' results), and **Needs you** with Approve, Send the plan back, Retry or Stop when it waits on the keeper.
-- **Before the first feeding** the HUD is the wordmark, the breadcrumb, the gear and a "Drag to orbit" hint, and the rail if there is somewhere else to go.
+- **Before the first feeding** the HUD is the wordmark, the breadcrumb and a "Drag to orbit" hint, and the rail (which holds Settings, where the platform has any).
 
 Both layouts name the creatures on the world and the memory (with its note count). There is no orientation globe.
 
@@ -55,7 +55,7 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 
 ## Settings (the gear, `SettingsPanel.kt`)
 
-One panel of collapsible sections, opened from **Settings** (the gear) at the right end of the bottom rail, or from the gear at the top; each section is drawn only where the platform offers it; it opens on Sources when a launch failed with them, and on Store when a package file waits; otherwise every section is shut, so all of them are in view.
+One panel of collapsible sections, opened from **Settings** (the gear) at the right end of the bottom rail; each section is drawn only where the platform offers it; it opens on Sources when a launch failed with them, and on Store when a package file waits; otherwise every section is shut, so all of them are in view.
 
 - **Sources:** the providers (connect a free Source, paste or replace a key, switch one off and on, disconnect it), **Add my own endpoint** (a model you run or reach at an address: Ollama, LM Studio, a server on your network, any OpenAI-compatible service; a name, an address, the model, and a key if it asks), and the global spend caps per run and per hour. A Source that needs no key still starts a swarm.
 - **Tools:** MCP servers (add by registry search, address or command; check; always allow or ask each swarm; remove), the script sandbox and the research switches.

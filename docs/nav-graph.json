@@ -254,9 +254,9 @@
    "id": "world.settings",
    "kind": "panel",
    "area": "World",
-   "label": "Settings: sections behind the gear",
+   "label": "Settings: sections behind the rail's Settings item",
    "source": "SettingsPanel.kt",
-   "reachable_via": "the gear in the header",
+   "reachable_via": "Settings, the last item on the bottom rail",
    "files": [
     "SettingsPanel.kt",
     "SourcesPanel.kt",
@@ -499,7 +499,7 @@
   {
    "from": "world.hive",
    "to": "world.settings",
-   "trigger": "the gear",
+   "trigger": "Settings on the rail",
    "callback": "",
    "source": "",
    "kind": "user",
