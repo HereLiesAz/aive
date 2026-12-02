@@ -62,7 +62,9 @@ internal fun spatialLights(
         val body = bodies[id] ?: continue
         if (rate <= 0f) continue
         val glow = beatLight(phases[id] ?: 0f)
-        if (glow > .01f) lights += SpatialLight(body.position, body.radius * 2.2f, 1f, .72f, .35f, .5f * glow)
+        // The queen is the whole hive's light, so her beat is bigger and brighter than a creature's.
+        val queen = body.form == "Nucleus"
+        if (glow > .01f) lights += SpatialLight(body.position, body.radius * if (queen) 3.2f else 2.2f, 1f, .72f, .35f, (if (queen) 1.4f else .5f) * glow)
     }
     // Pulses leave on the sender's beats and travel down the connection toward the one it is talking to.
     for (pulse in pulses) {

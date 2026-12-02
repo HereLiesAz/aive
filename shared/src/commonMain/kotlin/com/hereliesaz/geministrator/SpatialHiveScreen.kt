@@ -74,6 +74,7 @@ internal fun SpatialHiveScreen(
     modifier: Modifier = Modifier,
     driver: SpatialCameraDriver? = null,
     onWidest: () -> Unit = {},
+    settingUp: Boolean = false,
 ) {
     // Bare ground lets the selection go; where the host offers a plain release, use it, else a re-tap.
     val releaseCreature = LocalReleaseCreature.current ?: onTaskSelected
@@ -110,7 +111,7 @@ internal fun SpatialHiveScreen(
             onAgent = { id -> if (definition.tasks.any { it.id.value == id }) onTaskSelected(id) },
             onEmpty = { selectedTaskId?.let(releaseCreature) },
             onFailure = { failed = true }, modifier = modifier.fillMaxSize(),
-            driver = driver, onWidest = onWidest,
+            driver = driver, onWidest = onWidest, settingUp = settingUp,
         )
     } else {
         // The keeper's ruling: a plain message, never a planar alternative.

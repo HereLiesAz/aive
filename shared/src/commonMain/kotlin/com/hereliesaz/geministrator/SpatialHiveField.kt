@@ -82,6 +82,8 @@ internal fun SpatialHiveField(
     /** The controls bar's camera buttons, and where Zoom out goes once the world is as wide as it gets. Null when nothing drives it. */
     driver: SpatialCameraDriver? = null,
     onWidest: () -> Unit = {},
+    /** The hive is being set up (a launch is planning and making the swarm): the queen beats though the run is not under way yet. */
+    settingUp: Boolean = false,
 ) {
     val controller = LocalSpatialHiveMemory.current
     key(run.id, controller) {
@@ -161,10 +163,10 @@ internal fun SpatialHiveField(
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
-        val beatRates = remember(run, frame, reducedMotion, parsing) {
+        val beatRates = remember(run, frame, reducedMotion, parsing, settingUp) {
             if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
                 pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it }
-            }.toMap()
+            }.toMap() + listOfNotNull(queenPulseRateHz(run, settingUp)?.let { scene.nucleus.id to it })
         }
         // A sender that has finished still sends at the top rate it reached when its pulses were delivered.
         val pulseRates = remember(run, frame, reducedMotion, parsing) {

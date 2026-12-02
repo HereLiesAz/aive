@@ -604,6 +604,12 @@ class MainActivity : ComponentActivity() {
                             repositoryCredentials = repositoryCredentialStore.readAll()
                         },
                         linkedImageProviderIds = ProviderCatalog.linkedImageProviderIds(credentials),
+                        linkedProviderIds = credentials.keys,
+                        onSaveProviderKey = { savedProviderId, key ->
+                            runCatching { providerCredentialStore.write(savedProviderId, key) }.isSuccess.also {
+                                credentials = providerCredentialStore.readAll()
+                            }
+                        },
                         onReconfigureProvider = { id ->
                             configuringGeminiApiKey = false
                             configuringProviderId = id
