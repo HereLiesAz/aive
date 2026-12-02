@@ -16,6 +16,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed as isPointerShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
@@ -24,10 +25,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.exp
 
+/** Degrees of orbit (or pan units) per unit of a trackpad's scroll. */
+private const val TRACKPAD_GAIN = 8f
+
 /**
  * The keeper's hands on the world, as Compose sees them, for a surface that draws the world as something Compose lays out (the desktop's
- * rendered picture, the web's canvas behind the page): drag orbits, shift-drag or a right or middle drag pans, a press and release
- * without moving picks, the wheel zooms, and the keyboard does the same (Tab walks the creatures, Escape lets go). The HUD is drawn over
+ * rendered picture, the web's canvas behind the page): drag orbits (right with the hand, the view follows), shift-drag or a right or middle drag pans, a press and release
+ * without moving picks, the wheel zooms (on a mouse; on a trackpad two fingers orbit, shift pans, ctrl or a pinch zooms: [PointerScheme]), and the keyboard does the same (Tab walks the creatures, Escape lets go). The HUD is drawn over
  * the world, so a press that lands on one of its controls never reaches here.
  */
 @Composable
@@ -81,7 +85,7 @@ internal fun Modifier.spatialControls(
                                 if (panning) latestCamera().basis().let { view ->
                                     val delta = view.right * (-dx * .012f) + view.up * (dy * .012f)
                                     latestInput(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
-                                } else latestInput(SpatialRenderInput("orbit", x = -dx * .34f, y = dy * .34f))
+                                } else latestInput(SpatialRenderInput("orbit", x = dx * .34f, y = dy * .34f))
                             }
                             last = change.position
                         }
@@ -96,7 +100,15 @@ internal fun Modifier.spatialControls(
                         }
                         PointerEventType.Scroll -> {
                             change.consume()
-                            latestInput(SpatialRenderInput("zoom", x = exp((change.scrollDelta.y * .12).coerceIn(-1.0, 1.0)).toFloat()))
+                            val d = change.scrollDelta
+                            when (val move = scrollMove(PointerSchemes.current, d.x, d.y, event.keyboardModifiers.isPointerShiftPressed, event.keyboardModifiers.isCtrlPressed)) {
+                                is SpatialScrollMove.Zoom -> latestInput(SpatialRenderInput("zoom", x = exp((move.dy * .12).coerceIn(-1.0, 1.0)).toFloat()))
+                                is SpatialScrollMove.Orbit -> latestInput(SpatialRenderInput("orbit", x = move.dx * TRACKPAD_GAIN, y = move.dy * TRACKPAD_GAIN))
+                                is SpatialScrollMove.Pan -> latestCamera().basis().let { view ->
+                                    val delta = view.right * (-move.dx * .012f * TRACKPAD_GAIN) + view.up * (move.dy * .012f * TRACKPAD_GAIN)
+                                    latestInput(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))
+                                }
+                            }
                         }
                     }
                 }

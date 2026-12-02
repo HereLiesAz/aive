@@ -251,7 +251,7 @@ internal fun SpatialHiveField(
                     "orbit" -> if (hudDrag == HudDrag.Pan) {
                         // The toolbar's pan: a drag moves the view, in the camera's own right and up.
                         val view = renderCamera.basis()
-                        val move = view.right * (input.x * .035f) + view.up * (input.y * .035f)
+                        val move = view.right * (-input.x * .035f) + view.up * (input.y * .035f)
                         camera = camera.pan(move)
                     } else camera = camera.orbit(input.x, input.y)
                     "pan" -> camera = camera.pan(SpatialPoint(input.x, input.y, input.z))
