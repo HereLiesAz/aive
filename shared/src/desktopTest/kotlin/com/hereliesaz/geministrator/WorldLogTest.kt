@@ -8,6 +8,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -72,5 +73,20 @@ class WorldLogTest {
         }
         ScreenshotChecks.check("world log", bytes, 720, 420)
         System.getenv("AIVE_SHOTS")?.let { File(it, "world-log.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    /** Seven long lines on a narrow screen must not stand taller than the cap, or the controls under the log lose their room. */
+    @Test
+    fun theLogNeverStandsTallerThanItsCap() {
+        val log = WorldLog()
+        repeat(7) { log.add(LogVoice.Agent, "word ".repeat(70) + it, "Scout") }
+        var height = 0
+        ImageComposeScene(width = 360, height = 900, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.onSizeChanged { height = it.height }) { WorldLogView(log) }
+            }
+        }.use { it.render(0L); it.render(100_000_000L) }
+        assertTrue(height in 1..200, "the log stood $height px")
     }
 }

@@ -2,7 +2,10 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
@@ -95,7 +98,12 @@ internal class WorldLog {
 internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: Int = 7) {
     val visible = log.lines.takeLast(shown)
     if (visible.isEmpty()) return
-    Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Bounded, so the controls below it always have room (a phone can hold only so many wrapped lines); it rests on the newest line
+    // and scrolls back to the older ones.
+    Column(
+        modifier.heightIn(max = LOG_MAX_HEIGHT).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         visible.forEachIndexed { index, line ->
             // Newest at the bottom, full strength; each step back is dimmer.
             val fade = .38f + .62f * ((index + 1).toFloat() / visible.size)
@@ -106,6 +114,9 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: I
         }
     }
 }
+
+/** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
+private val LOG_MAX_HEIGHT = 200.dp
 
 private val readable = Shadow(Color(0xCC000000), Offset(0f, 1f), 6f)
 
