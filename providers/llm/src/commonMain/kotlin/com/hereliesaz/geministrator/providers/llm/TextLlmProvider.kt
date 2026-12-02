@@ -53,7 +53,12 @@ open class TextLlmProvider(
     private val tools: McpToolSource? = null,
     /** What this provider's models cost; the app's one price list unless a test gives its own. */
     private val pricing: ModelPriceTable = ModelPriceTable.Default,
+    /** How this provider's use is paid for, when that is not what its key says (an endpoint on the keeper's own machine is free). */
+    private val billingOverride: com.hereliesaz.geministrator.providers.ProviderBilling? = null,
 ) : AgentProvider {
+    override val billing: com.hereliesaz.geministrator.providers.ProviderBilling
+        get() = billingOverride ?: if (keyless) com.hereliesaz.geministrator.providers.ProviderBilling.FreeGateway else com.hereliesaz.geministrator.providers.ProviderBilling.PerCall
+
     /** Used without a key (an anonymous keyless endpoint): the one thing that cannot bill. */
     override val keyless: Boolean get() = !api.billsPerToken
 

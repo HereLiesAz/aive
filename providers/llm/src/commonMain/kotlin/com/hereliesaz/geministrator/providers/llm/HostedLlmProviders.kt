@@ -204,10 +204,22 @@ object HostedLlmProviders {
      * last, after the keyless built-ins, for the same reason those do.
      */
     val entries: List<HostedLlmProviderSpec>
-        get() = builtInEntries + storeEntries() + localEntries() + a2aEntries() + browserEntries()
+        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries()
 
     fun entry(id: String): HostedLlmProviderSpec? =
-        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id }
+        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id }
+
+    /** The keeper's own OpenAI-compatible endpoints ([com.hereliesaz.geministrator.providers.MyEndpoints]). */
+    private fun endpointEntries(): List<HostedLlmProviderSpec> = com.hereliesaz.geministrator.providers.MyEndpoints.all().map { endpoint ->
+        HostedLlmProviderSpec(
+            id = endpoint.providerId,
+            displayName = endpoint.name,
+            baseUrl = endpoint.baseUrl,
+            defaultModel = endpoint.model,
+            protocols = listOf("openai-chat"),
+            keyOptional = true,
+        )
+    }
 
     /** Remote A2A agents connected by Agent Card; [baseUrl] is the card's URL (docs/A2A.md). */
     private fun a2aEntries(): List<HostedLlmProviderSpec> = A2aAgentConnections.all().map { agent ->
@@ -308,6 +320,10 @@ object HostedLlmProviders {
             displayName = spec.displayName,
             api = textApi(spec, credential, model),
             tools = tools,
+            // An endpoint on this computer or the keeper's own network costs nothing per call, so it counts as free, not as a gateway.
+            billingOverride = if (com.hereliesaz.geministrator.providers.MyEndpoints.isMyEndpoint(spec.id) &&
+                com.hereliesaz.geministrator.providers.MyEndpoints.isLocal(spec.baseUrl)
+            ) com.hereliesaz.geministrator.providers.ProviderBilling.Free else null,
         )
         else -> error("${spec.displayName} has no supported direct LLM protocol")
     }

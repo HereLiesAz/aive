@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,11 +81,13 @@ internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLa
 /** One row per Source, failed ones first. */
 @Composable
 internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
-    val entries = remember(actions.linked, actions.failed) {
+    val endpointsNow by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
+    val entries = remember(actions.linked, actions.failed, endpointsNow) {
         orderedSources(ProviderCatalog.entries, actions.linked, actions.failed.keys)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (actions.listed) entries.forEach { entry -> SourceRow(entry, actions) }
+        if (actions.listed) MyEndpointsBlock(actions)
         actions.spend?.let { SpendCapsRows(it) }
     }
 }
