@@ -71,35 +71,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.app_approval_failed
-import com.hereliesaz.geministrator.resources.app_done
 import com.hereliesaz.geministrator.resources.app_done_approved
 import com.hereliesaz.geministrator.resources.app_done_paused
 import com.hereliesaz.geministrator.resources.app_done_resumed
 import com.hereliesaz.geministrator.resources.app_done_spend_stop_lifted
-import com.hereliesaz.geministrator.resources.app_unreachable
 import com.hereliesaz.geministrator.resources.queen_suggest_nothing_changed
-import com.hereliesaz.geministrator.resources.app_clear_failed
 import com.hereliesaz.geministrator.resources.app_escalation_decision_failed
-import com.hereliesaz.geministrator.resources.app_import_failed
 import com.hereliesaz.geministrator.resources.app_plan_rejection_failed
 import com.hereliesaz.geministrator.resources.app_lift_spend_stop_failed
 import com.hereliesaz.geministrator.resources.app_stop_run_failed
 import com.hereliesaz.geministrator.resources.app_pause_run_failed
-import com.hereliesaz.geministrator.resources.app_provider_message_failed
-import com.hereliesaz.geministrator.resources.app_reachable_capabilities
-import com.hereliesaz.geministrator.resources.app_recovery_failed
-import com.hereliesaz.geministrator.resources.app_reset_swarm_failed
-import com.hereliesaz.geministrator.resources.app_retry_failed
-import com.hereliesaz.geministrator.resources.app_role_delegation_failed
 import com.hereliesaz.geministrator.resources.app_runtime_bootstrap_failed
-import com.hereliesaz.geministrator.resources.app_rerun_failed
 import com.hereliesaz.geministrator.resources.app_runtime_is_unavailable
-import com.hereliesaz.geministrator.resources.app_save_swarm_failed
-import com.hereliesaz.geministrator.resources.app_switch_run_failed
-import com.hereliesaz.geministrator.resources.app_task_delegation_failed
-import com.hereliesaz.geministrator.resources.app_workflow_delegation_failed
 import com.hereliesaz.geministrator.resources.app_workflow_launch_failed
-import com.hereliesaz.geministrator.resources.app_launch_already_in_progress
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -897,6 +881,14 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                                children = { evolveChildrenOf(active.persistence.roles.all()) },
+                                adopt = { roleId ->
+                                    val child = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId))
+                                    if (child == null) false else {
+                                        active.saveRole(child.copy(enabled = true))
+                                        true
+                                    }
+                                },
                                 launchFrom = { project, objective, continues ->
                                     launchObjective(project.name, objective, null, continues, project)
                                 },

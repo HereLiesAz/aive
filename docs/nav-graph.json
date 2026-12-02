@@ -235,9 +235,9 @@
    "id": "world.evolve",
    "kind": "panel",
    "area": "World",
-   "label": "Evolve and Breed (planned, one panel)",
+   "label": "Evolve (Breed inside it)",
    "source": "WorldHud.kt",
-   "reachable_via": "the Evolve place; nothing makes it available yet",
+   "reachable_via": "the Evolve place, offered only while a hatched child waits unadopted",
    "files": [
     "WorldHud.kt"
    ],
@@ -591,7 +591,7 @@
   "source": "Navigation-Map.md",
   "generated_by": "by hand: the world is the only screen",
   "exempt": {
-   "world.evolve": "planned: Evolve and Breed are one panel (consolidation C6); the place exists and nothing makes it available yet"
+   "world.evolve": "Evolve (Breed inside it): the children a finished run hatched, each with Adopt (consolidation C6, in part)"
   }
  }
 }

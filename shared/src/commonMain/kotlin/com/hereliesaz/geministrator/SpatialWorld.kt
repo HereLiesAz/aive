@@ -77,49 +77,10 @@ import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.log.sessionScope
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.crumb_goal
-import com.hereliesaz.geministrator.resources.crumb_hive
-import com.hereliesaz.geministrator.resources.first_hive_teach_seed
-import com.hereliesaz.geministrator.resources.hive_cap_edit
-import com.hereliesaz.geministrator.resources.hive_cap_overview
-import com.hereliesaz.geministrator.resources.hive_cap_rest
-import com.hereliesaz.geministrator.resources.hive_cap_share
-import com.hereliesaz.geministrator.resources.hive_cap_stop
-import com.hereliesaz.geministrator.resources.hive_cap_story
-import com.hereliesaz.geministrator.resources.hive_cap_wake
-import com.hereliesaz.geministrator.resources.hive_more_editing
 import com.hereliesaz.geministrator.resources.hive_pause_run
 import com.hereliesaz.geministrator.resources.hive_resume_run
-import com.hereliesaz.geministrator.resources.hive_show_hive
-import com.hereliesaz.geministrator.resources.hive_show_timeline
-import com.hereliesaz.geministrator.resources.hive_stop_cancel
-import com.hereliesaz.geministrator.resources.hive_stop_confirm
 import com.hereliesaz.geministrator.resources.hive_stop_run
-import com.hereliesaz.geministrator.resources.hive_stop_text
-import com.hereliesaz.geministrator.resources.hive_stop_title
-import com.hereliesaz.geministrator.resources.keeper_compute
-import com.hereliesaz.geministrator.resources.keeper_room
-import com.hereliesaz.geministrator.resources.nav_runtime
-import com.hereliesaz.geministrator.resources.nav_runtime_disconnected
-import com.hereliesaz.geministrator.resources.nav_runtime_loading
-import com.hereliesaz.geministrator.resources.nav_runtime_no_project
-import com.hereliesaz.geministrator.resources.nav_runtime_no_run
-import com.hereliesaz.geministrator.resources.nav_runtime_resume_failed
-import com.hereliesaz.geministrator.resources.nav_the_aive
-import com.hereliesaz.geministrator.resources.place_memory_swarm
-import com.hereliesaz.geministrator.resources.place_overview
-import com.hereliesaz.geministrator.resources.place_swarm_library
-import com.hereliesaz.geministrator.resources.places_hives
-import com.hereliesaz.geministrator.resources.queen_away_notice_label
 import com.hereliesaz.geministrator.resources.queen_say_missing_queen_away
-import com.hereliesaz.geministrator.resources.rail_inbox
-import com.hereliesaz.geministrator.resources.rail_roster
-import com.hereliesaz.geministrator.resources.rail_stable
-import com.hereliesaz.geministrator.resources.rail_store
-import com.hereliesaz.geministrator.resources.timeline_view_events
-import com.hereliesaz.geministrator.resources.timeline_view_log
-import com.hereliesaz.geministrator.resources.timeline_view_memory
-import com.hereliesaz.geministrator.resources.timeline_view_waterfall
 import com.hereliesaz.geministrator.tour.TourOverlayHost
 import com.hereliesaz.geministrator.tour.TourTargetId
 import com.hereliesaz.geministrator.tour.tourEscapeKey
@@ -320,12 +281,23 @@ internal fun SpatialWorld(
             0
         }
     }
+    // Children hatched and not yet adopted: what Evolve offers.
+    val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
+        value = try {
+            places?.children?.invoke().orEmpty().size
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            0
+        }
+    }
     val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
     val availablePlaces = buildSet {
         add(HudPlace.Colony)
         if (liveWorkflow != null) add(HudPlace.Memory)
         if (places != null && keptRuns > 0) add(HudPlace.Work)
         if (places != null && trainTarget != null) add(HudPlace.Train)
+        if (places != null && unadopted > 0) add(HudPlace.Evolve)
     }
     SideEffect {
         placeState.available = availablePlaces

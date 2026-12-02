@@ -19,31 +19,11 @@ class VocabularyInStringsTest {
     private val retired = Regex("""\b(timelines?|providers?|inbox(es)?|hall[ -]monitors?|drifters?|build|workflows?|hp|mood|stable|roster|azphalt store|jobs?|projects?|delegations?|local planner|keeper note)\b""", RegexOption.IGNORE_CASE)
 
     /**
-     * Resource name -> why the old word legitimately stays in that string. Add an entry only for a word that names
+     * Resource name -> why the old word legitimately stays in that string. Empty today: the strings that needed one went with the screens
+     * they belonged to. Add an entry only for a word that names
      * something else (an external product's own term, a protocol field the keeper must type), and say why.
      */
-    private val allowed: Map<String, String> = mapOf(
-        // "build" as an ordinary verb or a build version, never the view of a swarm (which is Edit).
-        "district_empty" to "verb: build a swarm",
-        "hive_new_build_title" to "verb: build it yourself (the tray of roles)",
-        "hive_new_build_title_only" to "verb: build it yourself (the tray of roles)",
-        "prompt_starter_swarm" to "verb: the starter prompt asks the swarm to build and review code",
-        "memory_memory_is_not_available_in_this" to "the app's build version",
-        // "workflow" as GitHub's own term: a GitHub Actions workflow file the keeper names.
-        "swarm_the_workflow_receives_the_role_task" to "a GitHub Actions workflow (GitHub's term)",
-        "swarm_workflow_file_or_id" to "a GitHub Actions workflow file or id (GitHub's term)",
-        // "stable" as an ordinary adjective: a device id that does not change, never the Nursery.
-        "settings_stable_device_id" to "adjective: a device ID that stays the same",
-        // "job" as a compute job (work sent to another machine), never a creature's step (decisions page, D1).
-        "settings_maximum_simultaneous_remote_jobs" to "a compute job sent to another machine",
-        "settings_compute_node_jobs" to "a compute job sent to another machine",
-        // The engineering-names switch names the retired words on purpose: that is what it shows (D35).
-        "settings_engineering_names_explain" to "lists the engineering names the switch reveals",
-        // "project" in a path the keeper types.
-        "repositories_entire_reference_hint" to "a path example the keeper types",
-        // "project" as the plain word for a repository's group in the directory: immediately understandable, not interpreted (owner, 2026-11-27).
-        "directory_projects" to "the plain word for a repository's group in the directory",
-    )
+    private val allowed: Map<String, String> = emptyMap()
 
     private val stringElement = Regex("""<string\s+name="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
 
@@ -89,80 +69,20 @@ class VocabularyInStringsTest {
 
     private val runAllowed: Map<String, String> = buildMap {
         for (key in listOf(
-            "keeper_connections_lead",
-            "keeper_group_hosts_lead",
-            "keeper_device_lead",
-            "keeper_device_lead_wide",
-            "keeper_a2a_agent_explain",
-            "keeper_orphan_unverified_explain",
             "mcp_servers_lead",
             "mcp_server_command_note",
-            "compute_coordinate_where_work_runs_assign_the",
-            "compute_runs_on_the_originating_device",
-            "inspector_executor_ref",
-            "district_state_idle",
-            "hive_can_select_environment",
-            "keeper_local_agents_lead",
-            "local_agents_note",
-            "schedule_note",
-            "hive_not_yet_run",
             "plan_size_reason_parallel",
-            "flowchart_detail_compute_unavailable",
-            "flowchart_detail_skipped",
-            "job_runs_on",
-            "build_add_from_steps",
-            "memory_runs_on",
-            "memory_habits_hint",
-            "memory_refinement_empty",
-            "memory_habits_proposed",
-            "memory_summaries_categories_and_associations_that_agents",
-            "memory_this_platform_has_no_on_device",
-            "overview_paste_the_repository_url_or_shorthand",
-            "settings_connect_as_many_providers_as_you",
-            "settings_app_integration_adapter",
-            "settings_on_device_small_tasks_runtime",
-            "hive_card_share_explain",
-            "hive_card_pinned",
-            "hive_card_left_out",
-            "hive_card_err_nothing_usable",
-            "settings_remote_access_description",
-            "settings_remote_access_warning",
-            "settings_runs_released_orchestration_utility_specialists_on",
-            "store_aive_calls_this_model_directly_the",
-            "swarm_python_runs_through_a_github_actions",
-            "swarm_keeper_instructions_hint",
-            "swarm_the_role_runs_as_an_ai",
-            "swarm_these_are_aive_s_semantic_orchestration",
             "queen_say_wait_escalation",
             "queen_say_watch_budget",
             "queen_say_nanny_froze",
             "queen_say_research_consulted",
             "queen_say_research_skipped",
-            "queen_level_helpful_line",
-            "memory_habits_replay_summary",
-            "memory_habits_replay_approved",
-            "confirm_reject_plan_body",
-            "remote_access_advanced_explain",
-            "job_approval_off_body",
             "gemini_bridge_disclosure_body",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
-        put("chat_bots_note", "the chat bot's typed commands /runs and /run are protocol, not user prose")
         for (key in listOf(
-            "app_rerun_failed",
-            "build_step_tests",
-            "hive_draft_hint",
-            "improvement_run_cycle",
-            "improvement_standing_never",
-            "improvement_standing_overdue",
             "lineage_rerun_from_here",
             "lineage_rerun_start",
             "lineage_rerun_start_following",
-            "local_agents_login_note",
-            "local_agents_never_tested",
-            "runs_task_rerun",
-            "schedule_run_now",
-            "schedule_run_now_note",
-            "settings_run_diagnostic_bundle",
         )) put(key, "the verb on an action (Run now, Run a cycle now, Run again, Run tests, Run a review)")
     }
 

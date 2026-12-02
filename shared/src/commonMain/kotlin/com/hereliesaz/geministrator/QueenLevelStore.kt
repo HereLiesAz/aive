@@ -10,12 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.hereliesaz.geministrator.queen.QueenLevel
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.queen_level_description
-import com.hereliesaz.geministrator.resources.queen_level_helpful
-import com.hereliesaz.geministrator.resources.queen_level_helpful_line
-import com.hereliesaz.geministrator.resources.queen_level_quiet
-import com.hereliesaz.geministrator.resources.queen_level_quiet_line
-import com.hereliesaz.geministrator.resources.queen_level_title
 import com.russhwolf.settings.Settings
 import org.jetbrains.compose.resources.stringResource
 

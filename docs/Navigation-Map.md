@@ -11,7 +11,7 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
 | `world.work` | The kept runs: open one, search (more than four runs), Merge | the Work place |
 | `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
-| `world.evolve` | Evolve and Breed as one panel: planned, not built | the Evolve place, which nothing makes available yet |
+| `world.evolve` | Evolve (Breed inside it): the children a finished run hatched, each with Adopt | the Evolve place, offered only while a hatched child waits unadopted |
 | `world.settings` | Sources, Tools, Repositories, This device, Other devices (only what the platform offers) | the gear |
 | `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
