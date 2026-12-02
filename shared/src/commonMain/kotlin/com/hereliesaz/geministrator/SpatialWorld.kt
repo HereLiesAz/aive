@@ -151,6 +151,7 @@ internal fun SpatialWorld(
     onApproveTask: (String) -> Unit,
     onRejectPlan: (String) -> Unit,
     onResolveEscalation: (String, Boolean) -> Unit,
+    onRerunFromTask: ((runId: WorkflowRunId, taskId: String) -> Unit)? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
     onLiftSpendStop: () -> Unit,
@@ -337,8 +338,12 @@ internal fun SpatialWorld(
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
-        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation) {
-            SpatialCreatureActions(approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation)
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, liveWorkflow?.run?.id) {
+            val liveRunId = liveWorkflow?.run?.id
+            SpatialCreatureActions(
+                approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation,
+                rerunFrom = if (onRerunFromTask != null && liveRunId != null) { taskId -> onRerunFromTask(liveRunId, taskId) } else null,
+            )
         },
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,

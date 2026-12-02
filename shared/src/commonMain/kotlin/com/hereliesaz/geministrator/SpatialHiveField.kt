@@ -303,6 +303,7 @@ internal fun SpatialHiveField(
                         description = facts.about, state = stateWord,
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
+                        canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )
                 }
                 val distance = camera.pose.distance.coerceIn(HUD_NEAR, HUD_FAR)
@@ -332,6 +333,7 @@ internal fun SpatialHiveField(
                         zoomBy = { camera = camera.zoom(it) },
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
                         drag = { hudDrag = it },
+                        rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         pick = ::selectAgent,
                         quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
                         act = { action ->

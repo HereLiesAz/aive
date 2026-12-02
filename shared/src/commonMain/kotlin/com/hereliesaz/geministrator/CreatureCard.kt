@@ -139,6 +139,10 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         CardTab.Steps -> card.facts.stepLines.forEach { (label, text) -> CardLine(label) { Text(text, style = cardSerif) } }
         CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
     }
+    if (card.canRerun && c.rerun != null) {
+        Spacer(Modifier.height(12.dp))
+        HudAction("Run again from here", { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
+    }
     if (card.actions.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text("Needs you", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))

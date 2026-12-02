@@ -61,6 +61,8 @@ internal class SpatialCreatureActions(
     val approve: (taskId: String) -> Unit,
     val rejectPlan: (taskId: String) -> Unit,
     val resolveEscalation: (taskId: String, retry: Boolean) -> Unit,
+    /** Runs the finished run again from this step ([ApplicationRuntime.rerunFromTask]): a new run that keeps the others' results. Null where there is no way to. */
+    val rerunFrom: ((taskId: String) -> Unit)? = null,
 )
 
 internal val LocalSpatialCreatureActions = androidx.compose.runtime.staticCompositionLocalOf<SpatialCreatureActions?> { null }

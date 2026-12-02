@@ -897,6 +897,9 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                                launchFrom = { project, objective, continues ->
+                                    launchObjective(project.name, objective, null, continues, project)
+                                },
                             )
                         }
                     },
@@ -965,6 +968,18 @@ fun App(
                             throw failure
                         } catch (failure: Exception) {
                             actionFailure = actionFailureOf(getString(Res.string.app_stop_run_failed), failure)
+                        }
+                    }
+                },
+                onRerunFromTask = { runId, taskId ->
+                    scope.launch {
+                        try {
+                            val activeRuntime = runtime ?: error("Runtime is unavailable")
+                            activeRuntime.rerunFromTask(runId, com.hereliesaz.geministrator.workflow.TaskRerunRequest(TaskDefinitionId(taskId)))
+                        } catch (failure: kotlinx.coroutines.CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf("The run could not be run again", failure)
                         }
                     }
                 },

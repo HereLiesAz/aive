@@ -132,6 +132,8 @@ internal data class HudCard(
     val id: String = "", val facts: CreatureCardFacts = CreatureCardFacts(),
     val title: String, val subtitle: String, val description: String, val state: String, val stateColor: Color,
     val focus: String, val linked: Int, val actions: List<CreatureAction>,
+    /** The step is done in a finished run, so the card offers to run again from it. */
+    val canRerun: Boolean = false,
 )
 
 /** A creature waiting on the keeper, as the bell lists it. */
@@ -164,6 +166,8 @@ internal class HudCommands(
     val act: (CreatureAction) -> Unit,
     /** Select a creature by id (the bell's list takes the keeper to the one waiting). */
     val pick: (String) -> Unit = {},
+    /** Runs the finished run again from the selected creature's step; null where the world has no way to. */
+    val rerun: (() -> Unit)? = null,
 )
 
 private val Ink = Color(0xFFE9F1EF)
