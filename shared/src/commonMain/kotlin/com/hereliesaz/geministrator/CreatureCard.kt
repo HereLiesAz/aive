@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -183,6 +186,44 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         Text("Needs you", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
+    }
+}
+
+/**
+ * The card on a phone, tablet or the web, as in the keeper's mockup: a sheet over the rail with a drag handle. Shut it is a peek (the name,
+ * what it is, a chevron); drag the handle up, or tap it, and it opens to the whole card, and down shuts it again. A creature that waits
+ * on the keeper opens already, so what it asks is never hidden.
+ */
+@Composable
+internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
+    var expanded by remember(card.id) { mutableStateOf(card.actions.isNotEmpty()) }
+    Column(modifier.fillMaxWidth().frosted(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
+        var dragged by remember { mutableStateOf(0f) }
+        Box(
+            Modifier.fillMaxWidth().pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = { if (dragged < -24f) expanded = true else if (dragged > 24f) expanded = false; dragged = 0f },
+                    onDragCancel = { dragged = 0f },
+                    onVerticalDrag = { _, dy -> dragged += dy },
+                )
+            }.clickable { expanded = !expanded }.padding(top = 10.dp, bottom = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
+        if (expanded) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
+        } else {
+            Row(Modifier.fillMaxWidth().clickable { expanded = true }.padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(card.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(card.subtitle.uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (card.description.isNotBlank()) Text(
+                    card.description, style = TextStyle(fontFamily = hudSerif(FontWeight.Normal, italic = true), fontSize = 15.sp, color = HudInk.copy(alpha = .85f)),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.3f).padding(horizontal = 12.dp),
+                )
+                Glyph(HudGlyph.Chevron, 16.dp, HudDim)
+            }
+        }
     }
 }
 

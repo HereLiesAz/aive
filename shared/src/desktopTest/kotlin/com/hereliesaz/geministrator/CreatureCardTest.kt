@@ -187,4 +187,29 @@ class CreatureCardTest {
         assertEquals("node:2", opened)
         System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card-memory.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
+
+    @Test
+    fun theSheetIsAPeekUntilItIsOpenedAndOpensForACreatureThatWaits() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        fun shot(name: String, actions: List<CreatureAction>): ByteArray {
+            val card = HudCard(
+                id = "build-$name", facts = facts, title = "Analyst", subtitle = "Specialized", description = "Patterns, correlations, and insight across your data and work.",
+                state = "Working", stateColor = Color(0xFF6FD3A5), focus = "", linked = 3, actions = actions,
+            )
+            return ImageComposeScene(width = 440, height = 560, density = Density(1f)) {
+                LoadAzphaltFonts()
+                Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+                    CreatureCardSheet(card, HudCommands({}, {}, {}, {}, {}, {}, {})) { CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {})) }
+                }
+            }.use { scene ->
+                scene.render(0L); scene.render(100_000_000L)
+                requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+            }.also { bytes ->
+                ScreenshotChecks.check("creature sheet $name", bytes, 440, 560)
+                System.getenv("AIVE_SHOTS")?.let { File(it, "creature-sheet-$name.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+            }
+        }
+        assertTrue(shot("peek", emptyList()).isNotEmpty())
+        assertTrue(shot("open", listOf(CreatureAction.Approve)).isNotEmpty())
+    }
 }

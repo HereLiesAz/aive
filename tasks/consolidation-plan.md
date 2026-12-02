@@ -54,7 +54,7 @@ C1 and C2 touch no feature and can start now. C3 to C6 each need the data they s
 | C1 delete the dead | Done (#1146). |
 | C2 Asks absorb the dialogs | Done (#1146). MCP consent, MCP elicitation, spend-stop lift, Android update and crash notices are cards. |
 | C3 Settings sections | Done (#1147, #1148). Sources (with the global spend caps), Tools, Repositories, This device, Other devices. The Azphalt store moved to C8. |
-| C4 the card | Done (#1147, #1148). Tabs Overview / Steps / Role, real measures only, phone sheet, role editing (instructions, preferred Source). Train stays a panel on the rail. The Memory tab (notes the creature wrote or was given) is in. Not done: the mockup's drag-handle sheet. |
+| C4 the card | Done (#1147, #1148). Tabs Overview / Steps / Role, real measures only, phone sheet, role editing (instructions, preferred Source). Train stays a panel on the rail. The Memory tab (notes the creature wrote or was given) is in. The sheet has the mockup's drag handle (a peek; a drag or tap opens it). |
 | C5 Work grows | Done but for Search over the Memory panel. Search, Merge, Orchestrate (the coding suite and the keeper's saved hives, by name) and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). |
 | Bottom rail | Done (#1149). Places run along the bottom edge on every layout. The camera bar is behind a button; Mouse / Trackpad schemes (#1148). |
 | C6 Evolve + Breed | Done but for the stable's starter picker and breed assignment. Evolve is on the rail while a hatched child or a proposal waits; **Adopt** enables a child, and a proposal is adopted, dismissed or put back through `ImprovementAdoption` (with a `WorkflowLibraryHost` that `App.kt` builds). |
