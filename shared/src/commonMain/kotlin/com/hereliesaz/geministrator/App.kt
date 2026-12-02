@@ -951,6 +951,13 @@ fun App(
     GeministratorTheme {
         CompositionLocalProvider(
             LocalStableHost provides stableHost,
+            LocalStable provides remember(stableHost) {
+                StableActions(
+                    stable = { stableHost.stable }, catalog = { stableHost.catalog },
+                    chooseStarter = stableHost::chooseStarter,
+                    assign = { roleId, key -> stableHost.assign(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId), key) },
+                )
+            },
             LocalRoleEditor provides runtime?.let { active ->
                 RoleEditActions(
                     providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },

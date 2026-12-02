@@ -289,13 +289,14 @@ internal fun SpatialWorld(
     val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
     // What the stable hatched and the keeper has not seen (read here so the rail follows the stable, which is state).
     val hatchingNow = places?.hatching?.invoke()
+    val stableNow = LocalStable.current
     val availablePlaces = buildSet {
         add(HudPlace.Colony)
         if (liveWorkflow != null) add(HudPlace.Memory)
         // Work always has something to do: the hives that come with the app can be started by name (Orchestrate), and what was run can be opened.
         if (places != null) add(HudPlace.Work)
         if (places != null && trainTarget != null) add(HudPlace.Train)
-        if (places != null && (unadopted > 0 || hatchingNow != null)) add(HudPlace.Evolve)
+        if (places != null && (unadopted > 0 || hatchingNow != null || stableNow?.let { needsStarter(it.stable(), it.catalog()) } == true)) add(HudPlace.Evolve)
     }
     SideEffect {
         placeState.available = availablePlaces
