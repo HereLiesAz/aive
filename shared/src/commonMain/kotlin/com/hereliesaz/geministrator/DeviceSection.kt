@@ -1,0 +1,169 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * What the keeper can set about this device itself: the models it runs, the agent server it can open, the link to the keeper's IDE, and what it
+ * reports when it crashes. Each hook is null where the platform has none, and nothing for one is drawn then; a build that cannot have a
+ * feature says so in one line instead of dimming a switch ([PlatformLimits]).
+ */
+internal class DeviceActions(
+    val planner: LocalPlannerSetting? = null,
+    val specialists: LocalOrchestrationSpecialistSetting? = null,
+    val smallTasks: OnDeviceSmallTaskSetting? = null,
+    val agentServer: A2aServerSetting? = null,
+    val remote: RemoteAccessSetting? = null,
+    val crash: CrashReportingSetting? = null,
+    val limits: PlatformLimits = PlatformLimits(),
+) {
+    /** There is something here to show. */
+    val offered: Boolean
+        get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
+            crash != null || limits.remote != null
+}
+
+private val deviceDim: TextStyle
+    @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+
+@Composable
+internal fun DeviceSection(device: DeviceActions) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        device.planner?.let { PlannerRow(it) }
+        device.specialists?.let { SpecialistsRow(it) }
+        // Only with a model on the device: a switch that does nothing before then is not offered.
+        device.smallTasks?.takeIf { it.modelInstalled }?.let { small ->
+            DeviceSwitch(
+                "Small tasks on this device", small.enabled, "device-small-tasks",
+                detail = listOfNotNull(small.runtimeLabel, small.adapterNote).joinToString(" · ").ifBlank { "The device's own model takes the small text tasks." },
+                onChange = small.onEnabledChange,
+            )
+        }
+        device.agentServer?.let { AgentServerRows(it) }
+        device.remote?.let { RemoteRows(it) }
+        device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
+        device.crash?.let { crash ->
+            DeviceSwitch("Send crash reports", crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { "Waiting: $it" } ?: "A report is sent only after a crash.", onChange = crash.onEnabledChange)
+        }
+    }
+}
+
+@Composable
+private fun DeviceSwitch(name: String, on: Boolean, tag: String, detail: String? = null, onChange: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+            HudSwitch(on, onChange, name, tag = tag)
+        }
+        if (detail != null) Text(detail, style = deviceDim)
+    }
+}
+
+/** A model that can be fetched or removed: its name and state, and the one verb that fits the state. */
+@Composable
+private fun ModelRow(name: String, state: String, verb: String, tag: String, onVerb: () -> Unit, busy: Boolean = false) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(state, style = deviceDim)
+        if (!busy) HudAction(verb, onVerb, tag = tag)
+    }
+}
+
+@Composable
+private fun PlannerRow(planner: LocalPlannerSetting) {
+    val name = "On-device planner"
+    when (val s = planner.status) {
+        LocalPlannerStatus.NotInstalled -> ModelRow(name, "Plans without a linked Source. ${planner.downloadSize} to fetch.", "Install", "device-planner", planner.onInstall)
+        is LocalPlannerStatus.Installing -> ModelRow(name, "Fetching: ${s.progress}", "", "device-planner", {}, busy = true)
+        LocalPlannerStatus.Installed -> ModelRow(name, "Installed.", "Remove", "device-planner", planner.onRemove)
+        is LocalPlannerStatus.Failed -> ModelRow(name, "Failed: ${s.message}", "Try again", "device-planner", planner.onInstall)
+    }
+}
+
+@Composable
+private fun SpecialistsRow(sp: LocalOrchestrationSpecialistSetting) {
+    val name = "Local orchestration"
+    val released = "${sp.releasedRoles} of ${sp.totalRoles} roles released."
+    when (val s = sp.status) {
+        LocalOrchestrationSpecialistStatus.NotInstalled -> ModelRow(name, released, "Install", "device-specialists", sp.onInstall)
+        is LocalOrchestrationSpecialistStatus.Installing -> ModelRow(name, "Fetching: ${s.progress}", "", "device-specialists", {}, busy = true)
+        LocalOrchestrationSpecialistStatus.Installed -> ModelRow(
+            name, released + (sp.appIntegration?.let { if (it.installed) " App adapter installed." else it.gateSummary?.let { g -> " $g" } ?: "" } ?: ""),
+            "Remove", "device-specialists", sp.onRemove,
+        )
+        is LocalOrchestrationSpecialistStatus.Failed -> ModelRow(name, "Failed: ${s.message}", "Try again", "device-specialists", sp.onInstall)
+    }
+}
+
+@Composable
+private fun AgentServerRows(server: A2aServerSetting) {
+    val state = when (val s = server.status) {
+        A2aServerStatus.Off -> null
+        is A2aServerStatus.Listening -> "Listening on ${s.address}"
+        is A2aServerStatus.PortInUse -> "Port ${s.port} is held by another program."
+        is A2aServerStatus.Failed -> "Could not start: ${s.detail}"
+    }
+    DeviceSwitch("Agent server", server.enabled, "device-agent-server", detail = state ?: "Other agents can call The Aive on this computer, each with the token.", onChange = server.onEnabledChange)
+    if (!server.enabled) return
+    server.agentCardUrl?.let { Text(it, style = deviceDim) }
+    if (server.tokenIsTemporary) Text("The token changes with every start: this computer's keychain cannot keep it.", style = deviceDim)
+    Row {
+        HudAction("Copy token", server.onCopyToken, tag = "device-token-copy")
+        HudAction("New token", server.onResetToken, tag = "device-token-reset")
+    }
+    server.providerCard?.let { card ->
+        DeviceSwitch("Describe my providers in the card", card.described, "device-provider-card", onChange = card.onChange)
+    }
+    server.lan?.let { lan ->
+        DeviceSwitch("Open to this network", lan.enabled, "device-lan", detail = if (lan.enabled) "Other computers still need the token and your allowance." else null, onChange = lan.onEnabledChange)
+        if (lan.enabled) {
+            lan.agentCardUrls.forEach { Text(it, style = deviceDim) }
+            lan.certificateFingerprint?.let { Text("Pin this certificate: $it", style = deviceDim) }
+            lan.waitingClients.forEach { addr ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$addr is asking", style = deviceDim, modifier = Modifier.weight(1f))
+                    HudAction("Allow", { lan.onAllowClient(addr) }, tag = "device-allow-$addr")
+                }
+            }
+            lan.allowedClients.forEach { addr ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$addr allowed", style = deviceDim, modifier = Modifier.weight(1f))
+                    HudAction("Forget", { lan.onForgetClient(addr) }, tag = "device-forget-$addr")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteRows(remote: RemoteAccessSetting) {
+    DeviceSwitch("Remote access", remote.enabled, "device-remote", detail = remote.status ?: "Lets your own IDEaz on another device reach this app, end to end encrypted.", onChange = remote.onEnabledChange)
+    if (!remote.enabled) {
+        var relay by remember(remote.relayUrl) { mutableStateOf(remote.relayUrl) }
+        HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, "Relay address")
+        return
+    }
+    remote.pairingCode?.let { code ->
+        Text("Pairing code: $code", style = deviceDim)
+        Row {
+            HudAction("Copy", { remote.onCopyPairingCode(code) }, tag = "device-pair-copy")
+            HudAction("Share", { remote.onSharePairingCode(code) }, tag = "device-pair-share")
+            HudAction("Pair again", remote.onResetPairing, tag = "device-pair-reset")
+        }
+    }
+    remote.statusDetails?.let { Text(it, style = deviceDim) }
+}

@@ -1031,6 +1031,15 @@ fun App(
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
+                        device = DeviceActions(
+                            localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
+                            a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,
+                        ),
+                        // A build that cannot have a pool still says why, in a line; one that has no word on it offers nothing.
+                        compute = ComputeActions(
+                            distributedComputeState, platformLimits.compute, onSaveDistributedCompute,
+                            onDisconnectDistributedCompute, onRevokeComputeNode,
+                        ).takeIf { distributedComputeAvailable || platformLimits.compute != null },
                     ).takeIf { it.sections.isNotEmpty() },
                 )
             }
