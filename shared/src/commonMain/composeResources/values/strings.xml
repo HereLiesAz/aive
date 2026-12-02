@@ -360,6 +360,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_place_memory">Memory</string>
     <string name="hud_place_work">Work</string>
     <string name="hud_place_evolve">Evolve</string>
+    <string name="world_evolve_adopt">Adopt</string>
+    <string name="world_evolve_of">Of %1$s</string>
     <string name="hud_place_train">Train</string>
     <string name="hud_needs_you">Needs you</string>
     <string name="hud_menu_memory">Memory…</string>

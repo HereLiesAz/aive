@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -26,11 +27,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_work
+import com.hereliesaz.geministrator.resources.world_evolve_adopt
+import com.hereliesaz.geministrator.resources.world_evolve_of
 import com.hereliesaz.geministrator.resources.world_run_awaiting
 import com.hereliesaz.geministrator.resources.world_run_cancelled
 import com.hereliesaz.geministrator.resources.world_run_completed
@@ -58,7 +64,14 @@ internal class WorldPlaceActions(
     val train: suspend (roleId: String, domain: String) -> Boolean,
     /** Feed the hive in [project] with [objective], continuing from every run in [continues] (two or more merge their lines of work). */
     val launchFrom: (project: Project, objective: String, continues: List<WorkflowRunId>) -> Unit = { _, _, _ -> },
+    /** The children a finished run hatched that the keeper has not adopted: born disabled, they join the roster only when adopted. */
+    val children: suspend () -> List<EvolveChild> = { emptyList() },
+    /** Adopts the child [roleId]: it is enabled and joins the roster for the runs that start after. False when it could not be. */
+    val adopt: suspend (roleId: String) -> Boolean = { false },
 )
+
+/** A child role a finished run hatched: the name the keeper would know it by, who it came of, and what it is made of (only what it has). */
+internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<String, String>>)
 
 /** The creature the Train place would train: its role's id and the name the keeper knows it by. */
 internal data class TrainTarget(val roleId: String, val name: String)
@@ -67,6 +80,9 @@ internal data class TrainTarget(val roleId: String, val name: String)
 internal class WorldPlaceState {
     var open by mutableStateOf<HudPlace?>(null)
     var available by mutableStateOf(setOf(HudPlace.Colony))
+
+    /** Bumped when something the places show changed under them (a child adopted), so what decides which places are offered looks again. */
+    var revision by mutableIntStateOf(0)
 
     fun toggle(place: HudPlace) { open = if (open == place) null else place }
 }
@@ -82,6 +98,7 @@ internal fun WorldPlacePanel(
     when (place) {
         HudPlace.Work -> WorkPanel(actions, liveRunId, onClose, modifier)
         HudPlace.Train -> if (trainTarget != null) TrainPanel(actions, trainTarget, modifier)
+        HudPlace.Evolve -> EvolvePanel(actions, onClose, modifier)
         else -> Unit
     }
 }
@@ -198,4 +215,69 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, modifier
             null -> Unit
         }
     }
+}
+
+/** The roles that are children no one has adopted: born of one or more roles, and disabled. A disabled founder (no parents) is not one. */
+internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
+    val byId = roles.associateBy { it.id }
+    return roles.filter { !it.enabled && it.parents.isNotEmpty() }.map { child ->
+        EvolveChild(
+            roleId = child.id.value,
+            name = child.keeperName(),
+            parents = child.parents.mapNotNull { byId[it]?.keeperName() },
+            description = child.description,
+            lines = listOfNotNull(
+                child.authorities.takeIf { it.isNotEmpty() }?.let { "Authority" to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
+                child.toolCeiling.takeIf { it.isNotEmpty() }?.let { "Tools" to it.sorted().joinToString(", ") },
+            ),
+        )
+    }
+}
+
+/**
+ * Evolve: the children the swarms hatched, waiting to be adopted. A child is born of one or two roles when a run clears, and is disabled
+ * until the keeper adopts it (breeding is the adoption: the child joins the roster for the runs that start after).
+ */
+@Composable
+private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier) {
+    val state = LocalWorldPlace.current
+    var reload by remember { mutableIntStateOf(0) }
+    val children by produceState<List<EvolveChild>>(emptyList(), reload) {
+        value = try {
+            actions.children()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    val scope = rememberCoroutineScope()
+    HudCard(modifier) {
+        HudCaption(stringResource(Res.string.hud_place_evolve))
+        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            for (child in children) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                for ((label, text) in child.lines) Text("$label: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                HudAction(stringResource(Res.string.world_evolve_adopt), {
+                    scope.launch {
+                        val adopted = try {
+                            actions.adopt(child.roleId)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (adopted) {
+                            reload++
+                            state?.let { it.revision++ }
+                        }
+                    }
+                }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
+            }
+        }
+    }
+    // The last child adopted: there is nothing left here.
+    if (children.isEmpty() && reload > 0) onClose()
 }

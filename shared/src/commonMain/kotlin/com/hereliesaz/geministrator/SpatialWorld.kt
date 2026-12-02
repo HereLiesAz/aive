@@ -281,12 +281,23 @@ internal fun SpatialWorld(
             0
         }
     }
+    // Children hatched and not yet adopted: what Evolve offers.
+    val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
+        value = try {
+            places?.children?.invoke().orEmpty().size
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            0
+        }
+    }
     val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
     val availablePlaces = buildSet {
         add(HudPlace.Colony)
         if (liveWorkflow != null) add(HudPlace.Memory)
         if (places != null && keptRuns > 0) add(HudPlace.Work)
         if (places != null && trainTarget != null) add(HudPlace.Train)
+        if (places != null && unadopted > 0) add(HudPlace.Evolve)
     }
     SideEffect {
         placeState.available = availablePlaces

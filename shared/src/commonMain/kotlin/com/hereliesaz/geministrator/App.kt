@@ -881,6 +881,14 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                                children = { evolveChildrenOf(active.persistence.roles.all()) },
+                                adopt = { roleId ->
+                                    val child = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId))
+                                    if (child == null) false else {
+                                        active.saveRole(child.copy(enabled = true))
+                                        true
+                                    }
+                                },
                                 launchFrom = { project, objective, continues ->
                                     launchObjective(project.name, objective, null, continues, project)
                                 },

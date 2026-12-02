@@ -50,7 +50,7 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 - **Work** (`WorkPanel`): the hives this keeper has run (the twelve newest), with how each stands; tap one to open it. A search line appears once there are more than four. **Merge** (with two or more runs): pick runs, say what the merged hive should do, and it starts in the first run's project continuing from all of them. Planned: an Orchestrate line (start a built-in or saved hive).
 - **Train** (`TrainPanel`): while an agent creature is selected, one line for what it should get good at, and a training swarm for its role starts.
 - **Memory.** A note floats over the world in the HUD's glass (at the right of a desktop window, a sheet over the rail elsewhere, at most 460dp tall), with its links and backlinks as rows.
-- **Evolve** (with Breed inside it, one panel): planned, not built. `HudPlace.Evolve` exists and nothing makes it available. Hatched children are born disabled and nothing in the UI adopts them yet.
+- **Evolve** (Breed is inside it: adopting a child is the breeding act): offered on the rail only while a child that a finished run hatched waits unadopted (a disabled role with parents). Each child shows its name, who it came of (`Of Queen · Product Manager`), its description and what it holds (authority, tool limits), and one verb, **Adopt**: it is enabled (`saveRole(child.copy(enabled = true))`) and joins the roster for the runs that start after. The panel closes with the last child. Not in it yet: improvement proposals and the stable's hatching card (the stable's art), because `WorkflowLibraryHost` and `ImprovementAdoption` are still built only in tests.
 
 ## Settings (the gear, `SettingsPanel.kt`)
 
@@ -70,7 +70,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 - The first-run tutorial, authored by the hive (C7). `App.kt` starts one, but the ring and card overlay is composed nowhere in production.
 - The Azphalt store as a world panel (C8).
-- The Evolve and Breed panel (C6), and an Orchestrate line in Work.
+- An Orchestrate line in Work, and improvement proposals and the stable's hatching in Evolve.
 - A Memory tab on the creature card.
 - Attaching a repository to a goal from the world: the world launches with no repository.
 - Drawing an agent's declarative question (`docs/Agent-UI.md`).
