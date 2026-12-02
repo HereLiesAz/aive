@@ -108,7 +108,7 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
             var typed by remember { mutableStateOf("") }
             Text(text, style = askText)
             HudField(typed, { typed = it }, "Your answer", "Answer to ${question.who}", onSend = { if (typed.isNotBlank() && !busy) submit(AgentUi.encodePlainAnswer(typed)) })
-            HudAction("Send answer", { submit(AgentUi.encodePlainAnswer(typed)) }, enabled = typed.isNotBlank() && !busy, tag = "agent-question-send")
+            if (typed.isNotBlank() && !busy) HudAction("Send answer", { submit(AgentUi.encodePlainAnswer(typed)) }, tag = "agent-question-send")
         }
     }
     problem?.let { Text(it, style = askText) }

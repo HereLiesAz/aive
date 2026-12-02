@@ -90,13 +90,15 @@ internal fun WorldPrompts(
     LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        WorldLogView(log, Modifier.fillMaxWidth())
+        // With Settings open the keeper is not reading the log, and the panel needs the room.
+        if (!settingsOpen) WorldLogView(log, Modifier.fillMaxWidth())
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
             HudAction("Sources", { onSettingsOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
         if (settings != null && settingsOpen) {
-            HudCard { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
+            // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
+            HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
         WorldAskCards(asks)
         AgentQuestionCards(liveWorkflow, asks)

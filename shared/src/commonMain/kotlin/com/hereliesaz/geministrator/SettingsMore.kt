@@ -78,7 +78,7 @@ internal fun TelemetrySection(telemetry: TelemetryActions) {
         if (!headersOk) Text("Headers are name=value, separated by commas.", style = deviceDim)
         val ready = endpoint.isNotBlank() && endpointOk && headersOk
         if (endpoint != saved.endpoint || headers != saved.headers) {
-            HudAction("Save", { commit { it.copy(endpoint = endpoint.trim(), headers = headers.trim()) } }, enabled = endpointOk && headersOk, tag = "telemetry-save")
+            if (endpointOk && headersOk) HudAction("Save", { commit { it.copy(endpoint = endpoint.trim(), headers = headers.trim()) } }, tag = "telemetry-save")
         }
         DeviceSwitch("Send traces", saved.enabled, "telemetry-enabled", detail = if (ready || saved.enabled) null else "Give an endpoint first.") { on ->
             if (on && !ready) return@DeviceSwitch
@@ -209,7 +209,7 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
         if (!status.hasToken) {
             if (host.canStoreTokens) {
                 HudField(token, { token = it; refused = false }, "Bot token", "${platform.displayName} bot token", hidden = true)
-                HudAction("Keep token", { refused = !host.setToken(platform, token.trim()); if (!refused) token = "" }, enabled = token.isNotBlank(), tag = "chat-token-$tag")
+                if (token.isNotBlank()) HudAction("Keep token", { refused = !host.setToken(platform, token.trim()); if (!refused) token = "" }, tag = "chat-token-$tag")
                 if (refused) Text("That does not look like a bot token.", style = deviceDim)
             } else Text("The token comes from the environment; none is set.", style = deviceDim)
         } else {
@@ -344,8 +344,8 @@ internal fun SetupSection(setup: SetupActions) {
         Text("Your sources, hives, roles and settings, in one file. The keys inside are sealed under the passphrase; keep both.", style = deviceDim)
         HudField(passphrase, { passphrase = it }, "Passphrase", "Setup file passphrase", hidden = true)
         Row {
-            HudAction("Export", { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, enabled = passphrase.isNotEmpty() && !busy, tag = "setup-export")
-            HudAction("Import", { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; busy = false } }, enabled = passphrase.isNotEmpty() && !busy, tag = "setup-import")
+            if (passphrase.isNotEmpty() && !busy) HudAction("Export", { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, tag = "setup-export")
+            if (passphrase.isNotEmpty() && !busy) HudAction("Import", { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; busy = false } }, tag = "setup-import")
         }
         said?.let { Text(it, style = deviceDim) }
         held?.let { change ->
@@ -385,7 +385,7 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
             HudField(model, { model = it; said = null }, "Model", "Model to ask for")
             HudField(key, { key = it }, "Key, if it asks for one", "Endpoint key", hidden = true)
             Row {
-                HudAction("Add", {
+                if (name.isNotBlank() && address.isNotBlank() && model.isNotBlank()) HudAction("Add", {
                     said = try {
                         val added = com.hereliesaz.geministrator.providers.MyEndpoints.add(name, address, model)
                         if (key.isNotBlank()) actions.saveKey?.invoke(added.providerId, key.trim()) else actions.connectFree?.invoke(added.providerId)
@@ -394,7 +394,7 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
                     } catch (failure: IllegalArgumentException) {
                         failure.message
                     }
-                }, enabled = name.isNotBlank() && address.isNotBlank() && model.isNotBlank(), tag = "endpoint-add")
+                }, tag = "endpoint-add")
                 HudAction("Not now", { open = false }, tag = "endpoint-cancel")
             }
             said?.let { Text(it, style = deviceDim) }
