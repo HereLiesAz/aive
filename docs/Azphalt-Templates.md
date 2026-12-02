@@ -6,9 +6,9 @@ Every Azphalt package, built-in swarm and role starts from a template, or is lis
 
 - **A role has a role template.** The merged template catalog makes a role template (kind role, id, version 1, generation 1, no parent, locked identity, capabilities, authorities and way of running) for every role the device has installed: the built-in roles, the Nanny, the node-character roles and every role a package installs. The Nanny improves it over generations by the same mechanism as a step template. Nothing is stored per role at install; the record is the role as installed, and a revision is stored beside it.
 - **A producing step starts from a template.** A step that makes something carries a contract naming its starting template (`write-document`, `check-work`, `text-to-table` or one of the presets below), the typed output that template hands back, and its inputs. The criteria a reviewer checks stay the step's own acceptance criteria.
-- **A starting-point contract changes nothing about how the step runs.** The contract is marked `startingPoint`: the step keeps the run's whole toolbox, is not held for a missing input, and is not failed on its output. The template is a starting point the Nanny can read and improve, and a step made from a template in Edit is still enforced as before. Saved swarms and package files with no contract load as they did; a contract written before the flag existed is an enforced one.
+- **A starting-point contract changes nothing about how the step runs.** The contract is marked `startingPoint`: the step keeps the run's whole toolbox, is not held for a missing input, and is not failed on its output. The template is a starting point the Nanny can read and improve, and a step made from a template (once a surface in the world offers that again; the hive editor went with the old shell) is still enforced as before. Saved swarms and package files with no contract load as they did; a contract written before the flag existed is an enforced one.
 - **A step that fits no starting template is a gap.** It is listed in `StepTemplateAssignments.gaps` with what it needs. There are none today: the 26 steps the audit listed are covered (see Gaps closed). A person's approval step makes nothing and needs neither.
-- **A starting point declares no effect.** A step that began at an effectful template (`change-code`, the media templates) carries `effects: None` in its contract, so it is not held for approval and the run's rules for it are unchanged; the approval floor and the single attempt belong to a step made from the template in Edit.
+- **A starting point declares no effect.** A step that began at an effectful template (`change-code`, the media templates) carries `effects: None` in its contract, so it is not held for approval and the run's rules for it are unchanged; the approval floor and the single attempt belong to a step made from the template, not to a starting point.
 - **A new package cannot skip this.** `StepTemplateCoverageTest` reads every package under `docs/azphalt-packages` and every built-in swarm and fails when a step has no template and no gap entry, when a gap entry has no step, or when a role has no role template. A package that changes its files needs its version raised and its manifest digests recomputed (`npm run build` checks them); signing is done at release and was not touched.
 
 ## Counts
@@ -16,7 +16,7 @@ Every Azphalt package, built-in swarm and role starts from a template, or is lis
 | | Before | After |
 |---|---|---|
 | Role template records | every installed role (built-in, Nanny, node-character, package), by construction; the default catalog left out the Nanny | all of them; the default catalog adds the Nanny; tested for every installed role id |
-| Package steps with a starting template | 0 of 101 | 101 of 101 (the 11 gaps closed by `change-code`, the media, `localize-content` and `make-slides` templates) |
+| Package steps with a starting template | 0 of 98 | 98 of 98 (the 11 gaps closed by `change-code`, the media, `localize-content` and `make-slides` templates) |
 | Built-in swarm steps with a starting template | 0 of 68 (10 more are approval steps) | 68 of 68 (the 15 gaps closed by `change-code`, `render-image`, `render-video` and the fixed-format templates) |
 | Swarms | 20 built-in (18 in the coding suite, the short film, the starter) and 63 workflow packages | the same |
 
@@ -365,7 +365,7 @@ The 37 starting role templates (`domain/RoleStartingTemplates.kt`) are generic r
 
 ## Packages left unchanged
 
-- The 12 role packages: they hold roles only, which have role templates without a change to their files.
+- The 11 role packages: they hold roles only, which have role templates without a change to their files.
 - Signing was not touched. The packages in this repository are packed unsigned and signed at release. The 64 packages that changed have their version raised by one patch and their manifest digests recomputed, which `npm run build` re-checks; the 8 packages that carry the former gaps (11 steps) were raised by one more patch with their digests recomputed.
 
 ## How to add one

@@ -1,20 +1,20 @@
 # Localization
 
-The Aive ships in English only, but its user-facing UI text lives in string resources so another language can be added without touching Kotlin.
+The Aive ships in English only. Most of its user-facing UI text lives in string resources so another language can be added without touching Kotlin; the exceptions are listed under "Not yet localized".
 
 ## Where strings live
 
 | Code | Resource file | Accessed with |
 | --- | --- | --- |
 | Shared Compose UI (`shared/src/commonMain`) — Android, desktop and web | `shared/src/commonMain/composeResources/values/strings.xml` | `stringResource(Res.string.key)` in composables, `getString(Res.string.key)` in coroutines, `pluralStringResource(Res.plurals.key, count, count)` for counts |
-| Android-only screens (`androidApp/src/main`) | `androidApp/src/main/res/values/strings.xml` | `androidx.compose.ui.res.stringResource(R.string.key)` |
-| GitHub-flavor Android screens (`androidApp/src/github`) | `androidApp/src/github/res/values/strings.xml` | same as above |
+| Android-only UI (`androidApp/src/main`) | `androidApp/src/main/res/values/strings.xml` | `androidx.compose.ui.res.stringResource(R.string.key)` |
+| GitHub-flavor Android UI (`androidApp/src/github`) | `androidApp/src/github/res/values/strings.xml` | same as above |
 
 `Res` is generated in `com.hereliesaz.geministrator.resources` (`compose.resources { packageOfResClass = ... }` in `shared/build.gradle.kts`). Each key is imported individually, e.g. `import com.hereliesaz.geministrator.resources.settings_save_role`.
 
 ## Key naming
 
-`<screen>_<words of the English text>`, lowercase with underscores, for example `memory_forget_everything` or `settings_crash_reports`. The screen prefix is the file's area: `overview`, `runs`, `inbox`, `library`, `swarm`, `artifacts`, `repositories`, `compute`, `memory`, `settings`, `store`, `inspector`, `lineage`, `nav`, `app`, `addons`, `hall_monitor`, `provider_credential`, `repository_credential`, `repository_progress`, `terrarium`, `azphalt`. Text used by three or more screens uses `common_`. A numeric suffix (`_2`) separates different texts that would otherwise share a key.
+`<area>_<words of the English text>`, lowercase with underscores, for example `hud_place_work` or `mcp_consent_allow_run`. The area prefix is where the text is drawn in the world: `hud` (the HUD and its places), `world` (the log, prompts and the Work and Train panels), `hive`, `queen`, `mcp` (the consent and input asks), `compute`, `memory`, `repository`, `settings`, `tour`, `app`. Text used by three or more places uses `common_`. A numeric suffix (`_2`) separates different texts that would otherwise share a key.
 
 Rules:
 
@@ -22,6 +22,7 @@ Rules:
 - Use `<plurals>` when text depends on a count.
 - Compose resources process only `\n`, `\t`, `\uXXXX` and `\\` escapes; apostrophes and quotes are written literally. Android `res/values` files still need `\'` and `\"`.
 - Keep wording identical when moving a string; tests and screenshots depend on it.
+- Many keys belong to screens removed in the consolidation (`runs_`, `inbox_`, `library_`, `swarm_`, `store_`, `keeper_`, `overview_` and others) and have no caller; roughly two thirds of `strings.xml` is in that state. They are not removed yet, so do not translate a key before checking that something reads it.
 
 ## Adding a language
 
@@ -31,17 +32,20 @@ Rules:
 
 ## Vocabulary
 
-The app's own words (Story, Source, Messages, Nanny, Orphan, Memory, Breed) are fixed in every language; [Vocabulary](Vocabulary.md) maps them to the code's terms. Translate them consistently, and do not reintroduce the English words they replaced (Timeline, Provider, Inbox, Hall Monitor, Drifter): `VocabularyInStringsTest` scans the English resources for them.
+The app's own words (Source, Rest, Wake, Nanny, Orphan, Memory, Breed) are fixed in every language; [Vocabulary](Vocabulary.md) maps them to the code's terms. Translate them consistently, and do not reintroduce the English words they replaced (Timeline, Provider, Inbox, Hall Monitor, Drifter): `VocabularyInStringsTest` scans the English resources for them.
+
+## Not yet localized
+
+The HUD panels added by the consolidation (0.91) draw some English as literals, not resources: the Settings panel's caption and the Sources, This device, Other devices and Repositories sections (`SettingsPanel.kt`, `SourcesPanel.kt`, `DeviceSection.kt`, `ComputeSection.kt`, `RepositoriesSection.kt`), the creature card (`CreatureCard.kt`: tab names, Capabilities, measure names, Needs you, Run again from here, the Role tab) and a few verbs of the prompts and the Work panel (Merge, Done, Lift the spend stop, Sources). The Tools section, the Asks and most of the HUD read resources. Moving them is open work, and it comes before a second language ships.
 
 ## Intentionally not localized
 
-- Prompts, system prompts and objectives sent to models, workflow/role definitions and demo workflow data (e.g. `TerrariumPreview`), the `⟦memory⟧` marker and memory-clerk text.
+- Prompts, system prompts and objectives sent to models, workflow/role definitions and demo workflow data, the `⟦memory⟧` marker and memory-clerk text.
 - Log messages (`platformDebugLog`), exception messages from `error(...)`/`require(...)`, protocol strings, metadata keys, IDs, file names, animation labels and composable seeds.
 - Catalog display names that are data (`ProviderCatalog`, `RepositoryServiceCatalog`, Azphalt package metadata), the theme ground names (`Mustard`, `Navy`, ...; also used as a persisted key), and the app name `The Aive` in the desktop window title.
-- Enum labels (`ControlRoomDestination`, store/library filters, `LaunchLineageMode`), mascot activity labels (covered by exact-text unit tests), and status messages set from plain click handlers (e.g. "Loaded …", validation messages in MindMap/RunLineage launch forms). These still need a follow-up to move to resources.
+- Enum labels (`HudPlace` reads resources, but `SettingsSection` titles and `CardTab` titles are literals) and mascot activity labels (covered by exact-text unit tests).
 - Workflow engine text shown in the UI but produced outside the UI layer (task/artifact labels, run step messages in `workflow/` and `ApplicationRuntime*`).
-- Unused legacy screens in `ControlRoomScreens.kt` / `ProviderManagementScreens.kt` (`CompanyScreen`, `WorkflowTemplateScreen`, `ArtifactFileManagerScreen`; `CompanyProviderScreen` is deleted).
 
 ## Locale-sensitive formatting
 
-Byte sizes (`formatByteSize` in `AzphaltStoreScreen`, MiB/GiB in `ComputeDelegationScreen`) and other numbers use fixed English units and `toString()`; there are no hardcoded date patterns in the UI. Revisit these when a non-English locale ships.
+Byte sizes and other numbers use fixed English units and `toString()`; there are no hardcoded date patterns in the UI. Revisit these when a non-English locale ships.

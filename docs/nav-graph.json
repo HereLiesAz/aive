@@ -30,12 +30,14 @@
    "files": [
     "SpatialWorld.kt",
     "SpatialHiveScreen.kt",
-    "SpatialHiveField.kt"
+    "SpatialHiveField.kt",
+    "WorldHud.kt"
    ],
    "symbols": [
     "SpatialWorld",
     "SpatialHiveScreen",
-    "SpatialHiveField"
+    "SpatialHiveField",
+    "WorldHud"
    ],
    "edits": [],
    "canonical_for": [],
@@ -56,6 +58,44 @@
      "id": "world.marks",
      "symbol": "SpatialHiveScene",
      "what": "marks, knots, attacked tissue and the Antagonist's form"
+    },
+    {
+     "id": "world.bell",
+     "symbol": "HudBell",
+     "what": "the bell: who waits on the keeper; a name goes to that creature"
+    },
+    {
+     "id": "world.view",
+     "symbol": "PointerSchemes",
+     "what": "the camera's controls on request, and the keeper's hand, Mouse or Trackpad"
+    }
+   ]
+  },
+  {
+   "id": "world.rail",
+   "kind": "rail",
+   "area": "World",
+   "label": "The rail of places along the bottom edge",
+   "source": "WorldHud.kt",
+   "reachable_via": "drawn on every layout whenever there is somewhere else to go",
+   "files": [
+    "WorldHud.kt",
+    "WorldPlaces.kt"
+   ],
+   "symbols": [
+    "HudRail",
+    "HudPlace",
+    "WorldPlaceState"
+   ],
+   "edits": [],
+   "canonical_for": [],
+   "inplace_editor": false,
+   "back_to": "",
+   "capabilities": [
+    {
+     "id": "rail.places",
+     "symbol": "HudRail",
+     "what": "Colony, Train, Work, Memory and Evolve, only those with something to do"
     }
    ]
   },
@@ -63,14 +103,16 @@
    "id": "world.creature",
    "kind": "panel",
    "area": "World",
-   "label": "A creature, in the world",
-   "source": "SpatialHiveField.kt",
+   "label": "A creature's card",
+   "source": "CreatureCard.kt",
    "reachable_via": "tap a creature",
    "files": [
+    "CreatureCard.kt",
     "SpatialHiveField.kt",
     "SpatialHiveControls.kt"
    ],
    "symbols": [
+    "CreatureCardBody",
     "creatureActionsFor",
     "SpatialCreatureActions"
    ],
@@ -82,7 +124,22 @@
     {
      "id": "creature.actions",
      "symbol": "creatureActionsFor",
-     "what": "approve, send the plan back, retry or stop, beside the creature"
+     "what": "approve, send the plan back, retry or stop, in the card's Needs you"
+    },
+    {
+     "id": "creature.measures",
+     "symbol": "creatureCardFacts",
+     "what": "Overview and Steps: the run's real measures, the role's lines, attempts, tokens and artifacts"
+    },
+    {
+     "id": "creature.role",
+     "symbol": "RoleEditor",
+     "what": "Role: the keeper's standing instructions and preferred Source"
+    },
+    {
+     "id": "creature.rerun",
+     "symbol": "rerunFromTask",
+     "what": "Run again from here, in a finished run"
     }
    ]
   },
@@ -90,9 +147,9 @@
    "id": "world.memory",
    "kind": "panel",
    "area": "World",
-   "label": "Memory: the spore network",
+   "label": "Memory: the spore network and a note",
    "source": "SpatialHiveField.kt",
-   "reachable_via": "the Memory button, or entering the north pole",
+   "reachable_via": "the Memory place, or entering the north pole",
    "files": [
     "SpatialHiveField.kt",
     "MemoryWebViewLogic.kt"
@@ -108,7 +165,139 @@
     {
      "id": "memory.note",
      "symbol": "NotePanel",
-     "what": "a memory's note, opened from its spore"
+     "what": "a memory's note with its links and backlinks, opened from its spore"
+    }
+   ]
+  },
+  {
+   "id": "world.work",
+   "kind": "panel",
+   "area": "World",
+   "label": "Work: the hives the keeper has run",
+   "source": "WorldPlaces.kt",
+   "reachable_via": "the Work place",
+   "files": [
+    "WorldPlaces.kt"
+   ],
+   "symbols": [
+    "WorkPanel",
+    "WorldPlaceActions"
+   ],
+   "edits": [],
+   "canonical_for": [],
+   "inplace_editor": false,
+   "back_to": "",
+   "capabilities": [
+    {
+     "id": "work.open",
+     "symbol": "WorkPanel",
+     "what": "list the kept runs and open one"
+    },
+    {
+     "id": "work.search",
+     "symbol": "filterRuns",
+     "what": "search the runs once there are more than four"
+    },
+    {
+     "id": "work.merge",
+     "symbol": "WorldPlaceActions",
+     "what": "pick two or more runs and continue from all of them"
+    }
+   ]
+  },
+  {
+   "id": "world.train",
+   "kind": "panel",
+   "area": "World",
+   "label": "Train the selected creature's role",
+   "source": "WorldPlaces.kt",
+   "reachable_via": "the Train place, while an agent creature is selected",
+   "files": [
+    "WorldPlaces.kt"
+   ],
+   "symbols": [
+    "TrainPanel",
+    "TrainTarget"
+   ],
+   "edits": [],
+   "canonical_for": [],
+   "inplace_editor": false,
+   "back_to": "",
+   "capabilities": [
+    {
+     "id": "train.start",
+     "symbol": "TrainPanel",
+     "what": "start a training swarm for the role"
+    }
+   ]
+  },
+  {
+   "id": "world.evolve",
+   "kind": "panel",
+   "area": "World",
+   "label": "Evolve and Breed (planned, one panel)",
+   "source": "WorldHud.kt",
+   "reachable_via": "the Evolve place; nothing makes it available yet",
+   "files": [
+    "WorldHud.kt"
+   ],
+   "symbols": [
+    "HudPlace"
+   ],
+   "edits": [],
+   "canonical_for": [],
+   "inplace_editor": false,
+   "back_to": "",
+   "capabilities": []
+  },
+  {
+   "id": "world.settings",
+   "kind": "panel",
+   "area": "World",
+   "label": "Settings: sections behind the gear",
+   "source": "SettingsPanel.kt",
+   "reachable_via": "the gear in the header",
+   "files": [
+    "SettingsPanel.kt",
+    "SourcesPanel.kt",
+    "ToolsSection.kt",
+    "RepositoriesSection.kt",
+    "DeviceSection.kt",
+    "ComputeSection.kt"
+   ],
+   "symbols": [
+    "SettingsPanel",
+    "SettingsSection"
+   ],
+   "edits": [],
+   "canonical_for": [],
+   "inplace_editor": false,
+   "back_to": "",
+   "capabilities": [
+    {
+     "id": "settings.sources",
+     "symbol": "SourcesList",
+     "what": "Sources: providers, and the spend caps per run and per hour"
+    },
+    {
+     "id": "settings.tools",
+     "symbol": "ToolsSection",
+     "what": "Tools: MCP servers, the script sandbox, the research switches"
+    },
+    {
+     "id": "settings.repositories",
+     "symbol": "RepositoriesSection",
+     "what": "Repositories: the token for repository services"
+    },
+    {
+     "id": "settings.device",
+     "symbol": "DeviceSection",
+     "what": "This device: local planner, agent server, remote access, crash reports, platform limits"
+    },
+    {
+     "id": "settings.compute",
+     "symbol": "ComputeSection",
+     "what": "Other devices: the compute pool"
     }
    ]
   },
@@ -118,7 +307,7 @@
    "area": "World",
    "label": "What the keeper is asked",
    "source": "WorldPrompts.kt",
-   "reachable_via": "drawn under the world",
+   "reachable_via": "drawn above the rail",
    "files": [
     "WorldPrompts.kt"
    ],
@@ -148,30 +337,72 @@
     {
      "id": "prompts.rest",
      "symbol": "WorldPrompts",
-     "what": "rest, wake or stop the swarm"
+     "what": "rest, wake or stop the swarm, and lift the spend stop"
     }
    ]
   },
   {
-   "id": "world.consent",
-   "kind": "dialog",
+   "id": "world.asks",
+   "kind": "panel",
    "area": "World",
-   "label": "An agent asks to use a tool",
-   "source": "McpConsentDialog.kt",
-   "reachable_via": "when a tool needs the keeper's consent",
+   "label": "Asks: cards that wait on an answer",
+   "source": "WorldAsks.kt",
+   "reachable_via": "an MCP server asks, or the platform has a notice",
    "files": [
-    "McpConsentDialog.kt",
-    "McpElicitationDialog.kt"
+    "WorldAsks.kt"
    ],
    "symbols": [
-    "McpConsentDialog",
-    "McpElicitationDialog"
+    "WorldAskCards",
+    "WorldAsks",
+    "PlatformAsk"
    ],
    "edits": [],
    "canonical_for": [],
    "inplace_editor": false,
    "back_to": "",
-   "capabilities": []
+   "capabilities": [
+    {
+     "id": "asks.consent",
+     "symbol": "WorldAskCards",
+     "what": "an MCP server asks to call a tool: allow for this swarm, don't allow, always allow"
+    },
+    {
+     "id": "asks.elicitation",
+     "symbol": "FormAsk",
+     "what": "an MCP server asks for input: a form or a link"
+    },
+    {
+     "id": "asks.platform",
+     "symbol": "PlatformAsk",
+     "what": "the Android update and crash notices"
+    }
+   ]
+  },
+  {
+   "id": "world.log",
+   "kind": "panel",
+   "area": "World",
+   "label": "The log: what the hive said",
+   "source": "WorldLog.kt",
+   "reachable_via": "drawn over the water above the prompts",
+   "files": [
+    "WorldLog.kt"
+   ],
+   "symbols": [
+    "WorldLog",
+    "WorldLogView"
+   ],
+   "edits": [],
+   "canonical_for": [],
+   "inplace_editor": false,
+   "back_to": "",
+   "capabilities": [
+    {
+     "id": "log.lines",
+     "symbol": "WorldLogView",
+     "what": "the keeper's prompts, what the agents say, what the app reports"
+    }
+   ]
   }
  ],
  "edges": [
@@ -207,8 +438,18 @@
   },
   {
    "from": "world.hive",
+   "to": "world.rail",
+   "trigger": "a place with something to do",
+   "callback": "",
+   "source": "",
+   "kind": "user",
+   "status": "present",
+   "auto": false
+  },
+  {
+   "from": "world.rail",
    "to": "world.memory",
-   "trigger": "the Memory button",
+   "trigger": "the Memory place",
    "callback": "",
    "source": "",
    "kind": "user",
@@ -218,7 +459,47 @@
   {
    "from": "world.memory",
    "to": "world.hive",
-   "trigger": "the Colony button",
+   "trigger": "the Colony place",
+   "callback": "",
+   "source": "",
+   "kind": "user",
+   "status": "present",
+   "auto": false
+  },
+  {
+   "from": "world.rail",
+   "to": "world.work",
+   "trigger": "the Work place",
+   "callback": "",
+   "source": "",
+   "kind": "user",
+   "status": "present",
+   "auto": false
+  },
+  {
+   "from": "world.rail",
+   "to": "world.train",
+   "trigger": "the Train place",
+   "callback": "",
+   "source": "",
+   "kind": "user",
+   "status": "present",
+   "auto": false
+  },
+  {
+   "from": "world.rail",
+   "to": "world.evolve",
+   "trigger": "the Evolve place",
+   "callback": "",
+   "source": "",
+   "kind": "user",
+   "status": "planned",
+   "auto": false
+  },
+  {
+   "from": "world.hive",
+   "to": "world.settings",
+   "trigger": "the gear",
    "callback": "",
    "source": "",
    "kind": "user",
@@ -237,8 +518,18 @@
   },
   {
    "from": "world.hive",
-   "to": "world.consent",
-   "trigger": "a tool needs consent",
+   "to": "world.asks",
+   "trigger": "a tool needs consent, or the platform has a notice",
+   "callback": "",
+   "source": "",
+   "kind": "user",
+   "status": "present",
+   "auto": false
+  },
+  {
+   "from": "world.hive",
+   "to": "world.log",
+   "trigger": "the hive speaks",
    "callback": "",
    "source": "",
    "kind": "user",
@@ -270,11 +561,37 @@
    "edge_status": [
     "present"
    ]
+  },
+  {
+   "n": 3,
+   "name": "Open a kept run",
+   "steps": [
+    "world.hive",
+    "world.rail",
+    "world.work"
+   ],
+   "edge_status": [
+    "present",
+    "present"
+   ]
+  },
+  {
+   "n": 4,
+   "name": "Connect a Source",
+   "steps": [
+    "world.hive",
+    "world.settings"
+   ],
+   "edge_status": [
+    "present"
+   ]
   }
  ],
  "meta": {
   "source": "Navigation-Map.md",
   "generated_by": "by hand: the world is the only screen",
-  "exempt": {}
+  "exempt": {
+   "world.evolve": "planned: Evolve and Breed are one panel (consolidation C6); the place exists and nothing makes it available yet"
+  }
  }
 }

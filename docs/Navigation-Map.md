@@ -1,14 +1,22 @@
 # Navigation map
 
-The Aive is one screen, the 3D world. There is nothing to navigate between: no rail, no places, no back stack. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared.
+The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the bell, the gear), a rail of places along the bottom edge on every layout, and, over the world, the creature's card, one place panel at a time, the Settings panel behind the gear, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
 
 | Node | What it is | Reached by |
 | --- | --- | --- |
 | `app.start` | App launch: `App` draws the world and nothing around it | process start |
-| `world.hive` | The hive: creatures, tissue, the memory network, the tardigrade clerks, the marks | launch |
-| `world.creature` | A creature, with what it waits on beside it | tapping it; bare ground lets it go |
-| `world.memory` | The memory network and a spore's note | the Memory button; the Colony button returns |
-| `world.prompts` | What the keeper is asked: feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest and stop | drawn under the world |
-| `world.consent` | An agent asks to use a tool | when a tool needs the keeper's consent |
+| `world.hive` | The hive: creatures, tissue, the memory network, the tardigrade clerks, the marks; the HUD's header, bell and camera controls | launch |
+| `world.rail` | The rail of places: Colony, Train, Work, Memory, Evolve, only those with something to do | drawn whenever there is somewhere else to go |
+| `world.creature` | A creature's card: Overview, Steps and Role tabs, Run again from here, Needs you | tapping a creature; bare ground lets it go |
+| `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
+| `world.work` | The kept runs: open one, search (more than four runs), Merge | the Work place |
+| `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
+| `world.evolve` | Evolve and Breed as one panel: planned, not built | the Evolve place, which nothing makes available yet |
+| `world.settings` | Sources, Tools, Repositories, This device, Other devices (only what the platform offers) | the gear |
+| `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
+| `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
+| `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |
 
-The old shell's 110 nodes (the rail's places, the Keeper's room, the swarm library, the flowchart, the store) are gone with it. A feature that returns inside the world joins this map with a node and a capability naming the symbol that declares it.
+The bell is not a node of its own: it lists the creatures that wait on the keeper, and a name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. Also planned and not in the map: the hive-authored first-run tutorial, the Azphalt store as a world panel, an Orchestrate line in Work, a Memory tab on the creature's card, and attaching a repository to a goal.
+
+A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.
