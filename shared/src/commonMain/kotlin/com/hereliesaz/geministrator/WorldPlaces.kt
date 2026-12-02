@@ -36,6 +36,7 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
+import com.hereliesaz.geministrator.resources.world_evolve_use
 import com.hereliesaz.geministrator.resources.world_evolve_dismiss
 import com.hereliesaz.geministrator.resources.world_evolve_revert
 import com.hereliesaz.geministrator.resources.world_evolve_seen
@@ -101,9 +102,9 @@ internal fun hatchingWords(hatching: Hatching, catalog: BreedCatalog): String {
 }
 
 /** One proposal as Evolve lists it. [adopted] ones offer to be put back; the others to be adopted or dismissed. */
-internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean)
+internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean, /** An adopted new generation of a template, still a candidate beside its parent: it can be put in use. */ val candidate: Boolean = false)
 
-internal enum class ProposalVerb { Adopt, Dismiss, Revert }
+internal enum class ProposalVerb { Adopt, Dismiss, Revert, Use }
 
 /** What an adoption's result says to the keeper, in a few words; null when it simply went. */
 internal fun AdoptionResult.keeperWords(): String? = when (this) {
@@ -380,9 +381,9 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
                 Text(p.kind.uppercase() + if (p.adopted) "  ·  ADOPTED" else "", style = hudCaps(9), maxLines = 1)
                 if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val verbs = if (p.adopted) listOf(ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
+                    val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
                     for (verb in verbs) HudAction(
-                        when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert) },
+                        when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
                         {
                             scope.launch {
                                 said = try {

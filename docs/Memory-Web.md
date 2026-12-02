@@ -31,7 +31,7 @@ A note's size is its weight: salience, plus a little for each time it was recall
 
 ## Not built
 
-- **The 2D map and the Notes list**, with fit, filter, zoom buttons and a heaviest-first list of every memory. The 3D network and the note panel replace them; there is no search of notes yet (the Memory panel in [tasks/consolidation-plan.md](../tasks/consolidation-plan.md) is planned to have one).
+- **The 2D map and the Notes list**, with fit, filter, zoom buttons and a heaviest-first list of every memory. The 3D network and the note panel replace them; in the Memory place a search line finds notes by their words (a title before a body, the weightier first) and opens one like a tapped note.
 - **Writing a memory.** `MemoryLayerController.bankKeeperMemory` banks the keeper's own text into the selected bank through the same queue and consolidation as an agent's deliberate note, so it becomes an ordinary memory (recalled, linked and condensed like any other; memories stay add-only). Nothing in the world calls it.
 - **Open in Obsidian.** `MemoryWebExport` (over `MemoryWeb.notes` and `MemoryWeb.markdown`) writes the web as a folder of markdown notes: one `<title>.md` per memory with front matter (id, group, kind, size, sources), `[[links]]` and backlinks, into a new subfolder `Memory Web <UTC date and time>` of a folder chosen once (the artifact-folder service, kept under the key `memory-web`). It is a read-only copy: the bank stays the source of truth. It is tested (`MemoryWebExportTest`) and not offered anywhere; it is also not offered on the web, which has no folder service.
 

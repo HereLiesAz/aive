@@ -4,7 +4,7 @@ A project's artifacts can be saved to a folder the keeper picks. Off until a fol
 
 ## Where
 
-Status: the saving is built; the world has no control for it. The folder row on the hive's "What it made" (**Choose a folder**, **Save all**, **Save automatically**, each artifact's **Save**) went with the old shell, and no panel in the world replaces it yet. A folder already chosen on this device is still honoured, and `ApplicationRuntime.saveArtifactsAsMade` still saves as artifacts are made when automatic saving was on. Choosing, changing and stopping from the world is not built.
+Status: built, with a control. Settings › **Artifacts** (offered where the platform has a folder picker, for the project that is open) chooses, changes and stops the folder, and switches **Save as they are made** on and off. A folder already chosen on this device is honoured, and `ApplicationRuntime.saveArtifactsAsMade` saves as artifacts are made when that is on. The per-artifact **Save** and **Save all** on the hive's "What it made" went with the old shell and are not back; the web has no folder picker, so there is no section there.
 
 ## What is written
 

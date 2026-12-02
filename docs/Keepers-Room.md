@@ -48,10 +48,10 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 
 ## Place panels
 
-- **Work** (`WorkPanel`): the hives this keeper has run (the twelve newest), with how each stands; tap one to open it. A search line appears once there are more than four. **Merge** (with two or more runs): pick runs, say what the merged hive should do, and it starts in the first run's project continuing from all of them. **Orchestrate**: the hives that come with the app (the coding suite) and the ones the keeper saved, by name; pick one, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator, as any goal is).
+- **Work** (`WorkPanel`): the hives this keeper has run (the twelve newest), with how each stands; tap one to open it. A search line appears once there are more than four. In the Memory place a search line finds notes by their words and opens one. **Merge** (with two or more runs): pick runs, say what the merged hive should do, and it starts in the first run's project continuing from all of them. **Orchestrate**: the hives that come with the app (the coding suite, and the short film where the desktop can run it) and the ones the keeper saved, by name; pick one, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator, as any goal is).
 - **Train** (`TrainPanel`): while an agent creature is selected, one line for what it should get good at, and a training swarm for its role starts.
 - **Memory.** A note floats over the world in the HUD's glass (at the right of a desktop window, a sheet over the rail elsewhere, at most 460dp tall), with its links and backlinks as rows.
-- **Evolve** (Breed is inside it: adopting a child is the breeding act): offered on the rail only while a child that a finished run hatched waits unadopted (a disabled role with parents). Each child shows its name, who it came of (`Of Queen · Product Manager`), its description and what it holds (authority, tool limits), and one verb, **Adopt**: it is enabled (`saveRole(child.copy(enabled = true))`) and joins the roster for the runs that start after. The panel closes with the last child. It also lists the improvement proposals the ledger holds (the loop's, the role history's, the habits layer's; the queen's are Ask cards): each with its summary, its kind and what it expects, and **Adopt** / **Dismiss**, or **Put back** once adopted (`ImprovementAdoption`); a refusal is said in a few words. It opens with what the stable hatched when a run cleared (`Generation 3: Sentinel and Weaver hatched a Weaver.`, with a stranger if one came) until the keeper marks it **Seen**. Not in it yet: a starter picker and assigning a breed to an agent, and a new template generation's **Use this generation**.
+- **Evolve** (Breed is inside it: adopting a child is the breeding act): offered on the rail only while a child that a finished run hatched waits unadopted (a disabled role with parents). Each child shows its name, who it came of (`Of Queen · Product Manager`), its description and what it holds (authority, tool limits), and one verb, **Adopt**: it is enabled (`saveRole(child.copy(enabled = true))`) and joins the roster for the runs that start after. The panel closes with the last child. It also lists the improvement proposals the ledger holds (the loop's, the role history's, the habits layer's; the queen's are Ask cards): each with its summary, its kind and what it expects, and **Adopt** / **Dismiss**, or **Put back** once adopted (`ImprovementAdoption`); a refusal is said in a few words. It opens with what the stable hatched when a run cleared (`Generation 3: Sentinel and Weaver hatched a Weaver.`, with a stranger if one came) until the keeper marks it **Seen**. An adopted new template generation that is still a candidate shows **Use this generation** beside **Put back**. Not in it yet: a starter picker and assigning a breed to an agent.
 
 ## Settings (the gear, `SettingsPanel.kt`)
 
@@ -63,7 +63,16 @@ One panel of collapsible sections, each drawn only where the platform offers it;
 - **This device:** the local planner, local orchestration specialists, on-device small tasks, the agent server (A2A, with a token and a LAN allowlist), remote access, crash reports, and one line for each limit this platform has.
 - **Other devices:** the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool.
 - **The queen:** how much she says while a swarm runs: **Quiet** (what needs you, why a swarm stopped, what she and the Nanny noticed, her suggestions, one note at the end) or **Helpful** (also one living line on progress and a digest of what waits). Kept on this device; applies at her next note.
-- **Store:** the Azphalt packages (workflow, role and model): search, read who signed a package and what it asks for, install (see [Workflow add-ons](architecture/ADDONS.md)). Offered where the app has a store service; a package file the system hands over opens the panel on it.
+- **Schedules:** hives set to run by themselves: a list with on/off, **Run now** and **Remove**, and **Schedule a hive** (a hive, what it should work on, hourly / daily / weekly and the hour). New ones are off; turning one on re-reads the hive and says why if it may not be scheduled. The ticker runs while the app is open.
+- **Remote agents:** let a remote A2A agent in by address (and token): its card is read first.
+- **Chat bots:** Telegram and Discord on the desktop: token, Listen, the pairing code, Unpair, Forget token.
+- **Memory:** **Remember** and **Pause consolidation**.
+- **Artifacts:** a folder for the open project's artifacts, and saving them as they are made (where the platform has a folder picker).
+- **Traces:** the OpenTelemetry collector (address, headers), **Send traces** and **Include what was said**; off until given an address.
+- **Entire:** the `entire` command's version, sign in, **Record runs** (desktop).
+- **Local agents:** the vendors' command-line agents this computer can drive: Install, switch, Test, key variable, project settings.
+- **Store:** the Azphalt packages (workflow, role, model and language model): search, read who signed a package and what it asks for, install, and remove a workflow or role package (its hives go, its roles stay) or a model (see [Workflow add-ons](architecture/ADDONS.md)). A language model says who runs it and what they do with prompts before it is added, and takes its key under Sources. Offered where the app has a store service; a package file the system hands over opens the panel on it.
+- **Setup file:** export your sources, hives, roles and settings to one file sealed under a passphrase, or import one (a wrong passphrase changes nothing; a held pairing move waits for a tap).
 
 ## Memory and the tardigrades
 
@@ -71,9 +80,8 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built yet
 
-- Language-model packages that need a key, and an uninstall of a workflow package, in Settings › Store.
-- A starter picker and breed assignment (the stable), and a new template generation's "Use this generation" in Evolve.
-- Drawing an agent's declarative question (`docs/Agent-UI.md`).
+- A starter picker and breed assignment (the stable). A breed is a 2D body that nothing in the 3D world draws, so a control for it would change nothing the keeper can see; it waits on a decision about how a breed shows in the world.
+- The offsets and triggers of a schedule, the engine and retention choices of the memory layer, Entire's Clone, and a swarm card's share and import.
 
 ## HUD concept plates
 

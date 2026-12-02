@@ -12,6 +12,9 @@ object DeviceTemplates {
     /** The store; replaced in tests. Null reads the one on this device. */
     internal var store: TemplateStore? = null
 
+    /** The store this device keeps its revisions in: the one the catalog reads, so a selection is seen by the next launch. */
+    internal fun current(): TemplateStore? = store ?: device
+
     private val device: TemplateStore? by lazy { runCatching { SettingsTemplateStore() }.getOrNull() }
 
     /** The catalog of the built-in templates and the keeper's revisions; the built-ins alone when the store cannot be read. */

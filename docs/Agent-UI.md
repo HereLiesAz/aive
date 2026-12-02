@@ -2,7 +2,7 @@
 
 An agent can ask the keeper for more than text: a choice, a confirmation, a short value, with a table to decide from. It sends a declarative request shaped like [A2UI](https://a2ui.org) v0.8 (a flat list of components that refer to each other by id), and the host draws it only from its own fixed catalog of Azphalt controls. The request is data: nothing in it is executed, fetched, or rendered as HTML, a link or an image.
 
-Status: the request, the validation, the wait and the answer path are built. The world does not yet draw the form: `AgentQuestionPanel` was removed with the old shell (consolidation phase C1, 0.91). Today the question's first line reaches the log, the creature waits on the keeper (the bell lists it), and no control in the world sends the answer. Drawing the form as an Ask card is planned.
+Status: built. An agent's question is a card in the world's Asks stack (`AgentQuestionCards.kt`): its lead prose, then the form drawn from the host's own components, **Send** (the host's own, when it names no button) answering through `answerKeeperQuestion`; a question that is only words gets a line to answer in. The creature waits on the keeper meanwhile (the bell lists it), and the card goes when the answer is taken (a stale one is refused in words). `AgentQuestionPanel` is not back.
 
 Source: `shared/.../agentui/AgentUi.kt` (parsing, validation, answers, the prompt), `ApplicationRuntimeMessaging.kt` (`answerKeeperQuestion`), `ProviderBackedManagedSessionGateway` and `WorkflowEngine.reconcile` (the wait).
 

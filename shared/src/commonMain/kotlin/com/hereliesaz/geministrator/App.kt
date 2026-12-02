@@ -919,7 +919,7 @@ fun App(
     }
     val improvementAdoption = remember(libraryHost, runtime) {
         ImprovementAdoption(
-            store = improvementStore, host = libraryHost,
+            store = improvementStore, host = libraryHost, templates = com.hereliesaz.geministrator.template.DeviceTemplates.current(),
             saveRole = { roleId, instructions ->
                 val active = runtime ?: error("Runtime is unavailable")
                 val role = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId)) ?: error("No role $roleId")
@@ -1009,16 +1009,19 @@ fun App(
                                 dismissHatching = { stableHost.dismissHatching() },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
                                 proposals = {
+                                    val candidates = com.hereliesaz.geministrator.template.DeviceTemplates.revisions()
+                                        .filter { it.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate }.mapNotNull { it.proposalId }.toSet()
                                     improvementStore.state().proposals
                                         .filter { it.source != com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Queen && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
                                         .sortedByDescending { it.createdAtEpochMillis }
-                                        .map { ProposalRow(it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
+                                        .map { ProposalRow(it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted, candidate = it.id in candidates) }
                                 },
                                 decide = { id, verb ->
                                     when (verb) {
                                         ProposalVerb.Adopt -> improvementAdoption.adopt(id)
                                         ProposalVerb.Dismiss -> improvementAdoption.dismiss(id)
                                         ProposalVerb.Revert -> improvementAdoption.revert(id)
+                                        ProposalVerb.Use -> improvementAdoption.select(id)
                                     }.keeperWords()
                                 },
                                 adopt = { roleId ->

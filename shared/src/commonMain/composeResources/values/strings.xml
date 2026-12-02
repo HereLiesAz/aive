@@ -363,6 +363,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="world_evolve_adopt">Adopt</string>
     <string name="world_evolve_dismiss">Dismiss</string>
     <string name="world_evolve_revert">Put back</string>
+    <string name="world_evolve_use">Use this generation</string>
     <string name="world_evolve_seen">Seen</string>
     <string name="tutorial_offer_title">New here?</string>
     <string name="tutorial_offer_text">The hive can show you how this works: a swarm that teaches you, one step ahead of you, with a ring round the real controls. It is asked once.</string>

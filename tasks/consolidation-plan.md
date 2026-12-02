@@ -8,7 +8,7 @@ The old shell is already gone (commit 707c23e, 90 files). Settings, library, inb
 
 Two kinds of leftovers matter:
 
-- **Features with logic and no screen.** `App(...)` still takes about twenty parameters that nothing draws: Azphalt store, repository services and search, local-folder picker, distributed compute, crash reporting, remote access, a2a server, local planner, on-device small tasks, platform limits, code execution, setup secrets. Each platform still builds them. Nothing in the UI can add, edit or remove an MCP server.
+- **Features with logic and no screen** (the problem the plan began with; every one now has a control in Settings, the Asks stack or a place). `App(...)` took about twenty parameters that nothing drew: Azphalt store, repository services and search, local-folder picker, distributed compute, crash reporting, remote access, a2a server, local planner, on-device small tasks, platform limits, code execution, setup secrets. Each platform still builds them.
 - **Surfaces that are not in the world.** `McpConsentDialog` and `McpElicitationDialog` are Material `AlertDialog`s; the Android update and crash notices are `AlertDialog`s; the tour overlay (`TourOverlayHost`) is composed nowhere in production, though `App.kt` still starts a tutorial that draws nothing.
 
 So consolidation is about where the returning features go, and about three dialog families that are not yet in the world.
@@ -55,11 +55,11 @@ C1 and C2 touch no feature and can start now. C3 to C6 each need the data they s
 | C2 Asks absorb the dialogs | Done (#1146). MCP consent, MCP elicitation, spend-stop lift, Android update and crash notices are cards. |
 | C3 Settings sections | Done (#1147, #1148). Sources (with the global spend caps), Tools, Repositories, This device, Other devices. The Azphalt store moved to C8. |
 | C4 the card | Done (#1147, #1148). Tabs Overview / Steps / Role, real measures only, phone sheet, role editing (instructions, preferred Source). Train stays a panel on the rail. The Memory tab (notes the creature wrote or was given) is in. The sheet has the mockup's drag handle (a peek; a drag or tap opens it). |
-| C5 Work grows | Done but for Search over the Memory panel. Search, Merge, Orchestrate (the coding suite and the keeper's saved hives, by name) and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). |
+| C5 Work grows | Done. Search (runs; in the Memory place, notes), Merge, Orchestrate (the coding suite, the short film where the desktop can run it, and the keeper's saved hives, by name) and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). |
 | Bottom rail | Done (#1149). Places run along the bottom edge on every layout. The camera bar is behind a button; Mouse / Trackpad schemes (#1148). |
-| C6 Evolve + Breed | Done but for the stable's starter picker and breed assignment. Evolve is on the rail while a hatched child or a proposal waits; **Adopt** enables a child, and a proposal is adopted, dismissed or put back through `ImprovementAdoption` (with a `WorkflowLibraryHost` that `App.kt` builds). |
+| C6 Evolve + Breed | Done but for the stable's starter picker and breed assignment (a breed is a 2D body the world does not draw). Evolve is on the rail while a hatched child or a proposal waits; **Adopt** enables a child, a proposal is adopted, dismissed, put back, or (a new template generation) put in use through `ImprovementAdoption`. |
 | C7 hive-authored tutorial | Done. The first run offers, once, an Ask card ("New here?"); "Show me" feeds the swarm the goal of teaching the app, the tutorial layer the queen's hive writes starts as for any goal that asks to be taught, and `TourOverlayHost` is now composed in the world (it was composed nowhere), so the ring and card are drawn. |
-| C8 the store | Done but for language-model packages that need a key, and a workflow package's uninstall. A **Store** section of Settings (search workflow, role and model packages, read who signed one and what it asks, install; a package file the system hands over is prepared the same way; an installed model has a Remove). |
+| C8 the store | Done. A **Store** section of Settings (search workflow, role, model and language-model packages, read who signed one and what it asks, install; a package file the system hands over is prepared the same way; remove a workflow, role or model package, or a language model). |
 | Repositories on a goal | Done. The **Repository** line under a first goal's field: search the connected services, or choose a folder. |
 
 ## Decisions (the keeper, 2026-12-02)

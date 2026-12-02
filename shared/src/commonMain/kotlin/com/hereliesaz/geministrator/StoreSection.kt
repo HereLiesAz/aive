@@ -57,6 +57,7 @@ internal fun StoreSection(store: StoreActions) {
     var query by remember { mutableStateOf("") }
     var prepared by remember { mutableStateOf<AzphaltPreparedInstall?>(null) }
     var preparedModel by remember { mutableStateOf<AzphaltPreparedModelInstall?>(null) }
+    var preparedLlm by remember { mutableStateOf<com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -65,14 +66,15 @@ internal fun StoreSection(store: StoreActions) {
         value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
+    val installedLlms by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledStoreLlm>>(emptyList(), reload) { value = store.service.installedLlms() }
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
     val results by produceState<List<AzphaltPackageSummary>?>(null, query) {
         delay(if (query.isEmpty()) 0 else 300)
         value = try {
-            // Workflow and role packages, and models (an `asset` of the model domain); a language model that needs a key is not offered here.
-            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || (it.kind == "asset" && "model" in it.mediaDomains) }
+            // Workflow and role packages, models (an `asset` of the model domain) and language models the app can call directly (kind llm).
+            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || (it.kind == "asset" && "model" in it.mediaDomains) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -97,7 +99,23 @@ internal fun StoreSection(store: StoreActions) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val ready = prepared
         val readyModel = preparedModel
-        if (readyModel != null) PreparedModel(readyModel, busy, onCancel = { preparedModel = null }) { untrusted, publisherChanged ->
+        val readyLlm = preparedLlm
+        if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }) { inputs, untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    val done = store.service.installLlm(readyLlm, store.now(), inputs, allowUntrustedSigner = untrusted, allowPublisherChange = publisherChanged)
+                    preparedLlm = null
+                    reload++
+                    "Added ${done.name} to your sources." + if (done.keyOptional) " It works without a key." else " Give it a key under Sources."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    "It was not added: ${failure.message ?: failure::class.simpleName}"
+                }
+                busy = false
+            }
+        } else if (readyModel != null) PreparedModel(readyModel, busy, onCancel = { preparedModel = null }) { untrusted, publisherChanged ->
             scope.launch {
                 busy = true
                 said = try {
@@ -135,7 +153,8 @@ internal fun StoreSection(store: StoreActions) {
                         scope.launch {
                             busy = true; said = null
                             try {
-                                if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
+                                if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
+                                else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
                                 else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
@@ -152,7 +171,7 @@ internal fun StoreSection(store: StoreActions) {
                 }
                 if (results != null && results.orEmpty().isEmpty()) Text("Nothing found.", style = storeDim)
             }
-            if (installed.isNotEmpty() || installedModels.isNotEmpty()) {
+            if (installed.isNotEmpty() || installedModels.isNotEmpty() || installedLlms.isNotEmpty()) {
                 HudCaption("Installed")
                 installed.forEach { (id, version) ->
                     Column(Modifier.fillMaxWidth()) {
@@ -176,6 +195,12 @@ internal fun StoreSection(store: StoreActions) {
                                 HudAction("Keep it", { confirmRemove = null }, tag = "store-remove-package-keep-$id")
                             }
                         }
+                    }
+                }
+                installedLlms.forEach { llm ->
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
+                        HudAction("Remove", { store.service.removeLlm(llm.packageId); reload++ }, tag = "store-remove-llm-${llm.packageId}")
                     }
                 }
                 installedModels.forEach { (id, version) ->
@@ -259,6 +284,44 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
             else -> "Install" to { onInstall(false, false) }
         }
         if (!busy) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-model")
+        HudAction("Not now", onCancel, tag = "store-cancel")
+    }
+}
+
+/** A language model package prepared: who runs it and what they do with prompts, who signed it, and the verbs that add it or let it go. */
+@Composable
+private fun PreparedLlm(
+    prepared: com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall, busy: Boolean, onCancel: () -> Unit,
+    onInstall: (inputs: Map<String, String>, untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit,
+) {
+    val trust = prepared.verification
+    val handling = prepared.llm.dataHandling
+    var address by remember { mutableStateOf("") }
+    val addressInput = prepared.endpointUrlInput
+    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Text("LANGUAGE MODEL", style = hudCaps(9))
+    Text(
+        when {
+            !trust.packageContents.signed -> "Not signed. ${trust.trustReason}"
+            trust.trusted -> "Signed by a publisher this app trusts."
+            else -> "Signed, but not by a publisher this app trusts. ${trust.trustReason}"
+        },
+        style = storeDim,
+    )
+    if (trust.publisherChanged) Text("The publisher is not the one this package had before. Add it only if you meant to change who you trust.", style = storeDim)
+    Text("Your prompts go to ${addressInput?.let { "the address you give" } ?: prepared.endpoint.baseUrl.orEmpty()}.", style = storeDim)
+    handling?.let { Text(com.hereliesaz.geministrator.azphalt.describePromptHandling(it.operator, it.prompts, it.modelPinned), style = storeDim) }
+    handling?.terms?.takeIf { it.isNotBlank() }?.let { Text("Terms: $it", style = storeDim) }
+    if (addressInput != null) HudField(address, { address = it }, addressInput.description ?: "Address (https)", "Language model address")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val inputs = addressInput?.let { mapOf(it.id to address) }.orEmpty()
+        val ready = !busy && (addressInput == null || addressInput.optional || address.isNotBlank())
+        val install = when {
+            !trust.trusted -> "Add anyway" to { onInstall(inputs, true, trust.publisherChanged) }
+            trust.publisherChanged -> "Accept the new publisher" to { onInstall(inputs, false, true) }
+            else -> "Add" to { onInstall(inputs, false, false) }
+        }
+        if (ready) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-llm")
         HudAction("Not now", onCancel, tag = "store-cancel")
     }
 }
