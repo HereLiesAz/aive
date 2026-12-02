@@ -4,9 +4,9 @@ An objective becomes a short film made of **still frames**: a concept, a storybo
 
 **This swarm needs the desktop app.** The frames step needs an OpenAI connection and the assemble step runs ffmpeg on your computer. On Android and the web the two steps have no executor, and the engine blocks them as "not available in this runtime" instead of waiting for them. It also **spends money** (one image per shot), so it runs only when you start it: it has no suggested schedule and is not part of the coding suite.
 
-It is never run on a schedule: it spends money, so a schedule refuses a swarm with the frames or assemble step (the schedule is turned off with a note saying so), and **Add the coding suite** never gives it one.
+It is never run on a schedule: it spends money, so a schedule refuses a swarm with the frames or assemble step (`ScheduleVetting`), and the coding suite never includes it.
 
-Put it on the device with **Keeper's room › Schedules › Add the short-film swarm (desktop)**. It arrives as a swarm you authored and can edit (`ShortFilmHive`, `workflow/ShortFilmWorkflow.kt`); one already on the device is left alone, so your edits survive. Then launch it like any swarm and type the objective: *a film about a lighthouse keeper who finds a letter*.
+**Status: nothing in the world starts it today.** The swarm is defined (`ShortFilmHive`, `CreativeWorkflowSuite` in `workflow/ShortFilmWorkflow.kt`) and the two film steps are registered on the desktop (`desktopApp/…/Main.kt`), but the button that installed it (Keeper's room › Schedules) went with the old shell, and `CreativeWorkflowSuite` has no caller. How the keeper starts it from the world is not settled: the Work panel's planned Orchestrate line (a built-in or saved hive) or the store panel (C8) are the candidates. Once it can be started, the objective is typed like any other: *a film about a lighthouse keeper who finds a letter*.
 
 ## The steps
 
@@ -68,7 +68,7 @@ Frames are filed by the **film**, not by the run: `~/.aive/film/frames/film-<16 
 
 1. shots with no picture (a failed shot, a deleted file),
 2. shots the **frame review** sent back, and
-3. shots named in the frames step's own objective, if you edited it: a line `regenerate-shots: s03, s07` and **Run again from here** on the frames step. The line stays in the swarm's text, so it is acted on **once per run** (the same set of shots is not drawn again after a restart or a repeated check by the engine); name a different set, or send the shots back from the frame review, to draw them again.
+3. shots named in the frames step's own objective, if you edited it: a line `regenerate-shots: s03, s07` and **Run again from here** on the frames step's card. (The world has no way to edit a step's objective yet, so today the frame review is the way to send shots back.) The line stays in the swarm's text, so it is acted on **once per run** (the same set of shots is not drawn again after a restart or a repeated check by the engine); name a different set, or send the shots back from the frame review, to draw them again.
 
 The reviewer states its result as a JSON object (or a line `regenerate-shots: s03, s07`); `FilmFrameReview.parse` reads it and keeps only valid ids:
 
@@ -127,4 +127,4 @@ Each is a default chosen to keep moving. **Wrong if** says what would show it is
 - **Films and frames are not cleaned up.** `~/.aive/film` grows by a few megabytes per frame. Wrong if disk space matters: delete old folders by hand.
 - **No creative roles.** The swarm reuses Product Manager, UX Designer and Adversarial Reviewer. Wrong if you want a storyboard artist or an art director: add the roles to your copy of the swarm.
 - **OpenAI only.** The frames step uses the image tool the node-character pipeline already uses. Wrong if you want another image source: implement `FilmImageApi`.
-- **Its own install button.** It is not in the coding suite, since it needs a desktop and spends money. Wrong if you would rather have it appear with the other suites.
+- **Its own way to start.** It is not in the coding suite, since it needs a desktop and spends money. Wrong if you would rather have it appear with the other suites. Today it has no way to start at all (see Status above).

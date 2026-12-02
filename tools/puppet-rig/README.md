@@ -1,17 +1,16 @@
 # Puppet rig (PWA)
 
 `tools/puppet-rig` is a small installable web app for cutting, rigging and animating 2D node-creature puppets for aive.
-It exports an `aive-puppet-rig` JSON file and a packed atlas. aive loads both directly
-(`docs/architecture/PUPPET_RIG_FORMAT.md`).
+It exports an `aive-puppet-rig` JSON file and a packed atlas, in the format described in `docs/architecture/PUPPET_RIG_FORMAT.md`. The app's loader (`CreatureRigCache`, `CreatureRigs.kt`) reads both, but **the app does not draw rigs today**: the 3D world generates its creatures, and the rigged-creature composable was removed in consolidation C1. The rigs are the creature art library and the stable's breed art.
 
 It is built with vanilla JS and Canvas 2D, and has no dependencies or build step. It works offline once loaded (service worker), with mouse or touch.
 
 ## Run locally
 
-```sh
+~~~sh
 python3 -m http.server 8765 --directory tools/puppet-rig
 # open http://localhost:8765/
-```
+~~~
 
 Opening `index.html` from `file://` does not work. ES modules and the service worker need http(s), and `localhost` counts.
 
@@ -48,12 +47,7 @@ Work is autosaved to IndexedDB. Use **New** to start over. Pan with Shift-drag, 
 
 ## Using an export in aive
 
-Copy both files into `shared/src/commonMain/composeResources/files/rigs/` and use them as follows:
-
-```kotlin
-val loaded = rememberCreatureRig("ux-designer")
-if (loaded != null) RiggedCreatureSurface(loaded, state, { motionPhase }, Modifier.size(96.dp))
-```
+Copy both files into `shared/src/commonMain/composeResources/files/rigs/`. `CreatureRigCache.get(slug)` loads a rig (`rememberCreatureRig(slug)` from Compose) and `CompiledPuppetRig` evaluates it. Map a role to it in `CreatureRigs.kt` (see `docs/swarm-terrarium/README.md`, How to add a creature). No composable draws a loaded rig in the app today.
 
 ## Files
 
@@ -72,15 +66,15 @@ The dependency-free core regression is run by the GitHub Pages deployment job,
 alongside JavaScript syntax checks. The browser smoke test additionally exercises
 the UI, exports and importing a shipped rig.
 
-```sh
+~~~sh
 node tools/puppet-rig/test/rig-core.mjs
-```
+~~~
 
-```sh
+~~~sh
 python3 -m http.server 8765 --directory tools/puppet-rig &
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers NODE_PATH="$(npm root -g)" \
   node tools/puppet-rig/test/smoke.cjs http://localhost:8765/ /tmp/puppet-rig.png
-```
+~~~
 
 The test:
 - imports a generated sheet, cuts two parts by dragging, and renames them;
@@ -102,6 +96,7 @@ require the Android, Desktop, JavaScript, or Wasm builds to finish. Its service 
 manifest use paths relative to the Pages project root (`/aive/`), so the editor remains
 installable and works offline once its shell is cached.
 
-The published artifact also retains `/aive/privacy/`, which the Android application
-manifest references. The full Aive JS/Wasm web app continues to build in CI but is **not**
-included in the Pages artifact until it is connected later.
+The same Pages site carries the privacy page the Android manifest references (`/aive/privacy/`),
+an apps page at `/aive/apps/` (source: `site/apps/`) that links the newest installers from GitHub
+Releases, and the full Aive web app under `/aive/app/` when the web build succeeded. The root stays
+the puppet-rig editor.
