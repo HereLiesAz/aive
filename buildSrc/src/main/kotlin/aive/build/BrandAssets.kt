@@ -23,10 +23,39 @@ object BrandAssets {
         "ic10" to 1024,
     )
 
+    /** The window and taskbar sizes the desktop app hands the OS, so none has to scale one big picture down. */
+    val windowIconSizes = listOf(16, 24, 32, 48, 64, 128, 256, 512)
+
+    /**
+     * The creature on its black plate (the same black the Android launcher icons sit on), as a rounded square: [inset] of the
+     * canvas is left clear on every side (macOS icons keep about a tenth), and [rounded] is false for a full-bleed square.
+     */
+    fun plate(source: BufferedImage, size: Int, inset: Double = 0.0, rounded: Boolean = true): BufferedImage {
+        val output = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+        val graphics = output.createGraphics()
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            val edge = size * (1.0 - 2 * inset)
+            val origin = size * inset
+            val radius = if (rounded) edge * 0.2237 else 0.0
+            val shape = java.awt.geom.RoundRectangle2D.Double(origin, origin, edge, edge, radius * 2, radius * 2)
+            graphics.color = java.awt.Color.BLACK
+            graphics.fill(shape)
+            graphics.clip = shape
+            val art = scaleSmooth(source, edge.roundToInt().coerceAtLeast(1))
+            graphics.drawImage(art, origin.roundToInt(), origin.roundToInt(), null)
+        } finally {
+            graphics.dispose()
+        }
+        return output
+    }
+
     fun generateDesktop(source: File, outputDir: File) {
         val image = readSource(source)
         outputDir.mkdirs()
-        writePng(resize(image, 512), outputDir.resolve("aive-icon-color.png"))
+        writePng(plate(image, 512), outputDir.resolve("aive-icon-color.png"))
+        windowIconSizes.forEach { size -> writePng(plate(image, size), outputDir.resolve("aive-icon-$size.png")) }
         writeIco(image, outputDir.resolve("aive-icon.ico"))
         writeIcns(image, outputDir.resolve("aive-icon.icns"))
     }
@@ -34,8 +63,10 @@ object BrandAssets {
     fun generateWeb(source: File, outputDir: File) {
         val image = readSource(source)
         outputDir.mkdirs()
-        listOf(64, 192, 512).forEach { size ->
-            writePng(resize(image, size), outputDir.resolve("aive-icon-$size.png"))
+        // The tab's icon is a rounded plate; the installed app's icons are full-bleed squares the launcher masks (manifest purpose "maskable").
+        writePng(plate(image, 64), outputDir.resolve("aive-icon-64.png"))
+        listOf(192, 512).forEach { size ->
+            writePng(plate(image, size, rounded = false), outputDir.resolve("aive-icon-$size.png"))
         }
     }
 
@@ -83,6 +114,15 @@ object BrandAssets {
 
     private fun resize(source: BufferedImage, size: Int): BufferedImage = fitIntoCanvas(source, size, size)
 
+    /** Halves the picture until one step from [size], then fits it: a big source scaled to 16 px in one go aliases. */
+    private fun scaleSmooth(source: BufferedImage, size: Int): BufferedImage {
+        var current = source
+        while (current.width / 2 >= size && current.height / 2 >= size) {
+            current = resize(current, current.width / 2, current.height / 2)
+        }
+        return fitIntoCanvas(current, size, size)
+    }
+
     private fun resize(source: BufferedImage, width: Int, height: Int): BufferedImage {
         val output = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
         val graphics = output.createGraphics()
@@ -109,7 +149,7 @@ object BrandAssets {
     }
 
     private fun writeIco(source: BufferedImage, output: File) {
-        val images = icoSizes.map { size -> size to pngBytes(resize(source, size)) }
+        val images = icoSizes.map { size -> size to pngBytes(plate(source, size)) }
         output.parentFile?.mkdirs()
         FileOutputStream(output).use { stream ->
             stream.writeLe16(0)
@@ -133,7 +173,7 @@ object BrandAssets {
     }
 
     private fun writeIcns(source: BufferedImage, output: File) {
-        val entries = icnsSizes.map { (type, size) -> type to pngBytes(resize(source, size)) }
+        val entries = icnsSizes.map { (type, size) -> type to pngBytes(plate(source, size, inset = 0.098)) }
         val totalLength = 8 + entries.sumOf { (_, bytes) -> 8 + bytes.size }
         output.parentFile?.mkdirs()
         DataOutputStream(FileOutputStream(output)).use { stream ->

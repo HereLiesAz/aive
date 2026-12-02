@@ -274,13 +274,17 @@ fun main() {
     )
     val filmAssemble = FilmAssembleExecutorIntegration(filmFrameStore)
 
+    DesktopIcons.applyToTaskbar()
     try {
         application {
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "The Aive",
+                icon = DesktopIcons.painter,
                 state = rememberWindowState(width = 1180.dp, height = 760.dp),
             ) {
+                // Every size, so the title bar, the taskbar and alt-tab each take the one that suits them.
+                LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
                 var credentials by remember { mutableStateOf(initialProviderCredentials) }
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
                 var suppressedEnvironmentRepositoryServiceIds by remember { mutableStateOf(emptySet<String>()) }

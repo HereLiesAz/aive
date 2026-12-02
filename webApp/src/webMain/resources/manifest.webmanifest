@@ -4,10 +4,20 @@
   "description": "A governed workflow control room for people, agents, and automated executors.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#1E1A17",
+  "background_color": "#000000",
   "theme_color": "#1E1A17",
   "icons": [
-    { "src": "aive-icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "aive-icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "aive-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "aive-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
