@@ -45,7 +45,6 @@ import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
 import com.hereliesaz.geministrator.resources.spatial_action_retry
 import com.hereliesaz.geministrator.resources.spatial_action_stop
-import com.hereliesaz.geministrator.resources.spatial_colony_view
 import com.hereliesaz.geministrator.resources.spatial_memory_view
 import com.hereliesaz.geministrator.resources.spatial_quality_balanced
 import com.hereliesaz.geministrator.resources.spatial_quality_cinematic

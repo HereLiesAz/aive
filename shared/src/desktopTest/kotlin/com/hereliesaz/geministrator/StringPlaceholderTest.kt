@@ -39,7 +39,7 @@ class StringPlaceholderTest {
                     }
                 }
         }
-        assertTrue(checked > 100, "expected to find the app's formatted strings, found $checked")
+        assertTrue(checked > 50, "expected to find the app's formatted strings, found $checked")
         assertTrue(broken.isEmpty(), "strings that skip a placeholder number:\n" + broken.joinToString("\n"))
     }
 }

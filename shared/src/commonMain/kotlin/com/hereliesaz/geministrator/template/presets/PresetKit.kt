@@ -10,7 +10,7 @@ internal object PresetKit {
     fun out(name: String, kind: ArtifactKind, media: String, schema: String, validator: String) =
         OutputSpec(name, kind, media, schema, validator)
 
-    /** [id]'s title key is `step_template_p_<id>` with hyphens as underscores (shared/.../values/strings_templates.xml). */
+    /** [id]'s title key is `step_template_p_<id>` with hyphens as underscores (no string carries it now: the step templates have no screen). */
     fun make(
         base: StepTemplate,
         id: String,

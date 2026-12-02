@@ -22,19 +22,6 @@ import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalLed
 import com.hereliesaz.geministrator.memory.procedural.RoleObservation
 import com.hereliesaz.geministrator.memory.procedural.RoleObservationKind
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.mind_proposal_approve
-import com.hereliesaz.geministrator.resources.mind_proposal_diff
-import com.hereliesaz.geministrator.resources.mind_proposal_dismiss
-import com.hereliesaz.geministrator.resources.mind_proposal_evidence
-import com.hereliesaz.geministrator.resources.mind_proposal_evidence_failure
-import com.hereliesaz.geministrator.resources.mind_proposal_evidence_fix
-import com.hereliesaz.geministrator.resources.mind_proposal_evidence_keeper
-import com.hereliesaz.geministrator.resources.mind_proposal_kind_failures_then_fix
-import com.hereliesaz.geministrator.resources.mind_proposal_kind_keeper_correction
-import com.hereliesaz.geministrator.resources.mind_proposal_kind_repeated_failure
-import com.hereliesaz.geministrator.resources.mind_proposal_stale
-import com.hereliesaz.geministrator.resources.mind_proposals_hint
-import com.hereliesaz.geministrator.resources.mind_proposals_title
 import org.jetbrains.compose.resources.stringResource
 
 /** The app's one queue of proposed role-instruction edits, kept with the other durable UI state. */

@@ -22,7 +22,7 @@ Rules:
 - Use `<plurals>` when text depends on a count.
 - Compose resources process only `\n`, `\t`, `\uXXXX` and `\\` escapes; apostrophes and quotes are written literally. Android `res/values` files still need `\'` and `\"`.
 - Keep wording identical when moving a string; tests and screenshots depend on it.
-- Many keys belong to screens removed in the consolidation (`runs_`, `inbox_`, `library_`, `swarm_`, `store_`, `keeper_`, `overview_` and others) and have no caller; roughly two thirds of `strings.xml` is in that state. They are not removed yet, so do not translate a key before checking that something reads it.
+- The keys of the screens removed in the consolidation (`runs_`, `inbox_`, `library_`, `swarm_`, `store_`, `keeper_`, `overview_` and others) are gone: 2,337 of the shared module's 2,744 string keys had no caller and were removed, and `strings_templates.xml` with them. Every key left has a caller; check that before adding one back for a returning feature, which brings its own strings.
 
 ## Adding a language
 

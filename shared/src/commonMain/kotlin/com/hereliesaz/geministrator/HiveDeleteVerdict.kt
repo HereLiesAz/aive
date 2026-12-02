@@ -19,17 +19,6 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.hive_delete
-import com.hereliesaz.geministrator.resources.hive_delete_body
-import com.hereliesaz.geministrator.resources.hive_delete_failed
-import com.hereliesaz.geministrator.resources.hive_delete_keep
-import com.hereliesaz.geministrator.resources.hive_delete_open_store
-import com.hereliesaz.geministrator.resources.hive_delete_refused_circuit
-import com.hereliesaz.geministrator.resources.hive_delete_refused_live
-import com.hereliesaz.geministrator.resources.hive_delete_refused_package
-import com.hereliesaz.geministrator.resources.hive_delete_refused_unknown
-import com.hereliesaz.geministrator.resources.hive_delete_title
-import com.hereliesaz.geministrator.resources.hive_delete_understood
 import com.hereliesaz.geministrator.workflow.withoutPlacement
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString

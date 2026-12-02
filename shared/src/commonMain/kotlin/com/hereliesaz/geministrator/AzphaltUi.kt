@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.azrienoch_vf
 import org.jetbrains.compose.resources.Font
-import com.hereliesaz.geministrator.resources.tab_position
 import org.jetbrains.compose.resources.stringResource
 
 /**

@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.hereliesaz.conveyance.Weight
 import com.hereliesaz.conveyance.compose.Motion
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.steps_starting_run
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

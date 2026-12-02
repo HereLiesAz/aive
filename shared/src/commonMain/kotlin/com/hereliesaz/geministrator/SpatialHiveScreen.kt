@@ -38,11 +38,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import com.hereliesaz.geministrator.resources.hive_menu_options
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.withTimeoutOrNull
-import com.hereliesaz.geministrator.resources.hive_new_empty
-import com.hereliesaz.geministrator.resources.terrarium_could_not_stage_workflow_edit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn

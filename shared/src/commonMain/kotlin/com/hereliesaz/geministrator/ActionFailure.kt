@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.common_dismiss
 import org.jetbrains.compose.resources.stringResource
 
 /**
