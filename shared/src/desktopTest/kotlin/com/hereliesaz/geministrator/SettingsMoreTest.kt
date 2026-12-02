@@ -24,6 +24,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
+import com.hereliesaz.geministrator.workflow.schedule.HiveVetting
+import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
+import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,8 +42,8 @@ class SettingsMoreTest {
     fun eachSectionIsOfferedOnlyWhereThereIsSomethingToSet() {
         assertEquals(emptyList(), SettingsActions().sections)
         assertEquals(
-            listOf(SettingsSection.Agents, SettingsSection.Chat, SettingsSection.Memory, SettingsSection.Telemetry),
-            SettingsActions(memory = memory, telemetry = telemetry, agents = agents, chat = true).sections,
+            listOf(SettingsSection.Schedules, SettingsSection.Agents, SettingsSection.Chat, SettingsSection.Memory, SettingsSection.Telemetry),
+            SettingsActions(memory = memory, telemetry = telemetry, agents = agents, chat = true, schedules = schedules(null)).sections,
         )
     }
 
@@ -68,5 +72,39 @@ class SettingsMoreTest {
             assertTrue(bytes.isNotEmpty())
             System.getenv("AIVE_SHOTS")?.let { File(it, "settings-$name.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
         }
+    }
+
+    private fun schedules(vetting: HiveVetting?) = SchedulesActions(
+        InMemoryWorkflowScheduleStore(), hives = { listOf(HiveChoice("hive", "Nightly review", "")) }, vet = { vetting },
+    )
+
+    private fun due() = WorkflowSchedule("s", "hive", "Nightly review", "Look at what changed", ScheduleCadence.daily(7), createdAtEpochMillis = 1)
+
+    @Test
+    fun aCadenceIsSaidInWordsOnTheDevicesClock() {
+        assertEquals("Every hour", scheduleCadenceWords(ScheduleCadence.everyHours(1)))
+        assertEquals("Every 6 hours", scheduleCadenceWords(ScheduleCadence.everyHours(6)))
+        assertEquals("Every day at 07:00", scheduleCadenceWords(ScheduleCadence.daily(7)))
+        assertEquals("Fridays at 18:00", scheduleCadenceWords(ScheduleCadence.weekly(5, 18)))
+    }
+
+    @Test
+    fun aScheduleTurnsOnBoundToTheHiveAsItIsAndAHiveThatSpendsMoneyIsRefused() = runBlocking {
+        val ok = schedules(HiveVetting("abc"))
+        ok.store.put(due())
+        assertEquals(null, setScheduleOn(ok, due(), true))
+        assertEquals(true, ok.store.all().single().enabled)
+        assertEquals("abc", ok.store.all().single().definitionFingerprint)
+        assertEquals(null, setScheduleOn(ok, due(), false))
+        assertEquals(false, ok.store.all().single().enabled)
+
+        val refused = schedules(HiveVetting("abc", refusal = "It spends money."))
+        refused.store.put(due())
+        assertEquals("It spends money.", setScheduleOn(refused, due(), true))
+        assertEquals(false, refused.store.all().single().enabled)
+
+        val gone = schedules(null)
+        gone.store.put(due())
+        assertEquals("That hive is gone.", setScheduleOn(gone, due(), true))
     }
 }

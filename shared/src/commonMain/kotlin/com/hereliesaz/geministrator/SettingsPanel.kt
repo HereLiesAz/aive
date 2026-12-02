@@ -37,6 +37,7 @@ internal class SettingsActions(
     val agents: AgentsActions? = null,
     val chat: Boolean = false,
     val entire: EntireActions? = null,
+    val schedules: SchedulesActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -49,6 +50,7 @@ internal class SettingsActions(
             SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
             SettingsSection.Compute.takeIf { compute != null },
+            SettingsSection.Schedules.takeIf { schedules != null },
             SettingsSection.Agents.takeIf { agents != null },
             SettingsSection.Chat.takeIf { chat },
             SettingsSection.Memory.takeIf { memory != null },
@@ -60,7 +62,7 @@ internal class SettingsActions(
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -91,6 +93,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
+                    SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
                     SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
                     SettingsSection.Chat -> ChatBotsSection()
                     SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }

@@ -40,6 +40,7 @@ import com.hereliesaz.geministrator.workflow.improvement.SettingsImprovementStor
 import com.hereliesaz.geministrator.workflow.improvement.SwarmEvidence
 import com.hereliesaz.geministrator.workflow.schedule.ScheduleTicker
 import com.hereliesaz.geministrator.workflow.schedule.objectiveProvenance
+import com.hereliesaz.geministrator.workflow.schedule.objectiveProvenance
 import com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.Project
@@ -755,6 +756,36 @@ fun App(
     }
 
     LaunchedEffect(runtimeState) { onRuntimeStateChanged(runtimeState) }
+
+    // Schedules (docs/Scheduled-Workflows.md): the keeper's saved schedules, and the ticker that starts what is due while the app is open.
+    val scheduleStore = remember { SettingsWorkflowScheduleStore() }
+    suspend fun vetScheduledHive(activeRuntime: ApplicationRuntime, hiveId: String): com.hereliesaz.geministrator.workflow.schedule.HiveVetting? {
+        val hives = startableHives(activeRuntime)
+        val hive = hives.firstOrNull { it.id.value == hiveId } ?: return null
+        return com.hereliesaz.geministrator.workflow.schedule.ScheduleVetting.vet(hive, hives.associateBy { it.id })
+    }
+    LaunchedEffect(runtime) {
+        val activeRuntime = runtime ?: return@LaunchedEffect
+        ScheduleTicker(
+            store = scheduleStore,
+            now = ::currentEpochMillis,
+            runActive = { activeRuntime.hasUnfinishedActiveRun() },
+            // As drawn, with no keeper at the screen: a hive that holds an Orchestrator is not planned, and nothing is approved here.
+            start = { due ->
+                val hive = startableHives(activeRuntime).firstOrNull { it.id.value == due.workflowId } ?: error("The hive is gone")
+                val started = guardedSavedWorkflowLaunch { launchRuntime, project ->
+                    launchRuntime.launchSavedWorkflow(
+                        definition = hive, existingProject = project, objective = due.objective,
+                        objectiveProvenance = due.objectiveProvenance(),
+                    )
+                }
+                if (!started) error("A launch was in progress")
+            },
+            log = { appLog("AiveSchedule", it) },
+            vet = { due -> vetScheduledHive(activeRuntime, due.workflowId) },
+            deviceUtcOffsetMinutes = { deviceUtcOffsetMinutes() },
+        ).run()
+    }
     LaunchedEffect(runtimeState, runtime, onRunTimelineChanged) {
         val observer = onRunTimelineChanged ?: return@LaunchedEffect
         val activeRuntime = runtime ?: return@LaunchedEffect
@@ -1147,6 +1178,13 @@ fun App(
                         agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
                         entire = entire?.let { EntireActions(it) },
+                        schedules = runtime?.let { activeRuntime ->
+                            SchedulesActions(
+                                scheduleStore,
+                                hives = { startableHives(activeRuntime).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
+                                vet = { id -> vetScheduledHive(activeRuntime, id) },
+                            )
+                        },
                         store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
