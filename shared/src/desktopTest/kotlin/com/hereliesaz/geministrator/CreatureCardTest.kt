@@ -107,4 +107,35 @@ class CreatureCardTest {
         assertTrue(bytes.isNotEmpty())
         System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
+
+    @Test
+    fun theRoleTabIsOfferedOnlyWhereTheRoleCanBeEdited() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        assertEquals(engineer.id.value, facts.edit?.roleId)
+        assertEquals(listOf(CardTab.Overview), cardTabs(facts), "no editor, no tab")
+        assertEquals(listOf(CardTab.Overview, CardTab.Role), cardTabs(facts, canEdit = true))
+        assertEquals(listOf(CardTab.Overview), cardTabs(CreatureCardFacts(), canEdit = true), "a creature with no role of its own has nothing to edit")
+    }
+
+    @Test
+    fun theRoleTabIsDrawnInTheHudLanguage() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        val card = HudCard(id = "build", facts = facts, title = "Analyst", subtitle = "Build it", description = "", state = "Working", stateColor = Color(0xFF6FD3A5), focus = "", linked = 0, actions = emptyList())
+        val editor = RoleEditActions(listOf("anthropic" to "Claude", "openai" to "OpenAI / Codex")) { _, _, _ -> true }
+        val bytes = ImageComposeScene(width = 440, height = 640, density = Density(1f)) {
+            LoadAzphaltFonts()
+            androidx.compose.runtime.CompositionLocalProvider(LocalRoleEditor provides editor) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                    androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
+                        CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}), startOn = CardTab.Role)
+                    }
+                }
+            }
+        }.use { scene ->
+            scene.render(0L); scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("creature card role", bytes, 440, 640)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card-role.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
 }

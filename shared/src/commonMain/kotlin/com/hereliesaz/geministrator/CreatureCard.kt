@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -43,7 +45,20 @@ internal data class CreatureCardFacts(
     val measures: List<CardMeasure> = emptyList(),
     val roleLines: List<Pair<String, String>> = emptyList(),
     val stepLines: List<Pair<String, String>> = emptyList(),
+    /** What the keeper may change about the role behind this creature; null when the creature has no role of its own. */
+    val edit: RoleEditFacts? = null,
 )
+
+/** The role's fields the keeper may set: its standing instructions and the Source it prefers (null: any). */
+internal data class RoleEditFacts(val roleId: String, val keeperInstructions: String, val preferredProviderId: String?)
+
+/** What editing a role needs from the app: the Sources there are to choose from, and the save (false when it could not be kept). */
+internal class RoleEditActions(
+    val providers: List<Pair<String, String>>,
+    val save: suspend (roleId: String, keeperInstructions: String, preferredProviderId: String?) -> Boolean,
+)
+
+internal val LocalRoleEditor = androidx.compose.runtime.staticCompositionLocalOf<RoleEditActions?> { null }
 
 internal fun creatureCardFacts(
     run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
@@ -72,22 +87,25 @@ internal fun creatureCardFacts(
         needs?.tokensSpent?.let { "Tokens" to it.toString() },
         taskRun?.artifacts?.size?.takeIf { it > 0 }?.let { "Made" to "$it artifact${if (it == 1) "" else "s"}" },
     )
-    return CreatureCardFacts(measures, roleLines, stepLines)
+    val edit = role?.takeIf { it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
+        ?.let { RoleEditFacts(it.id.value, it.keeperInstructions, it.preferredProviderId?.value) }
+    return CreatureCardFacts(measures, roleLines, stepLines, edit)
 }
 
-/** The card's tabs: Overview always; Steps only once the step has something to say. */
-internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps") }
+/** The card's tabs: Overview always; Steps only once the step has something to say; Role only where the role can be edited. */
+internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps"), Role("Role") }
 
-internal fun cardTabs(facts: CreatureCardFacts): List<CardTab> =
-    listOfNotNull(CardTab.Overview, CardTab.Steps.takeIf { facts.stepLines.isNotEmpty() })
+internal fun cardTabs(facts: CreatureCardFacts, canEdit: Boolean = false): List<CardTab> =
+    listOfNotNull(CardTab.Overview, CardTab.Steps.takeIf { facts.stepLines.isNotEmpty() }, CardTab.Role.takeIf { canEdit && facts.edit != null })
 
 private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk)
 
 /** The tabs row and the open tab's content, under the card's header. The actions waiting on the keeper stay below on every tab. */
 @Composable
-internal fun CreatureCardBody(card: HudCard, c: HudCommands) {
-    val tabs = cardTabs(card.facts)
-    var tab by remember(card.id) { mutableStateOf(CardTab.Overview) }
+internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = CardTab.Overview) {
+    val editor = LocalRoleEditor.current
+    val tabs = cardTabs(card.facts, canEdit = editor != null)
+    var tab by remember(card.id) { mutableStateOf(startOn) }
     val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
     if (tabs.size > 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         for (t in tabs) Column(Modifier.clickable { tab = t }) {
@@ -119,6 +137,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands) {
             }
         }
         CardTab.Steps -> card.facts.stepLines.forEach { (label, text) -> CardLine(label) { Text(text, style = cardSerif) } }
+        CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
     }
     if (card.actions.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
@@ -150,4 +169,34 @@ private fun Measure(m: CardMeasure) {
         Text(m.value.toString(), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk), modifier = Modifier.width(46.dp).padding(start = 8.dp), maxLines = 1, softWrap = false)
     }
     if (m.word.isNotBlank()) Text(m.word.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ").uppercase(), style = hudCaps(9), modifier = Modifier.padding(bottom = 2.dp))
+}
+
+/** The role's two settings: the keeper's standing instructions and the Source it prefers. Keep is drawn once something differs. */
+@Composable
+private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
+    var text by remember(edit) { mutableStateOf(edit.keeperInstructions) }
+    var provider by remember(edit) { mutableStateOf(edit.preferredProviderId) }
+    var outcome by remember(edit) { mutableStateOf<Boolean?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val changed = text.trim() != edit.keeperInstructions || provider != edit.preferredProviderId
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text("Your instructions", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, "How this role should work", "Your instructions for this role")
+        Text("Works with", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+        (listOf<Pair<String?, String>>(null to "Any Source") + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (provider == id) HudInk else HudDim), modifier = Modifier.weight(1f))
+                if (provider == id) Glyph(HudGlyph.Check, 16.dp)
+            }
+        }
+        Text("Applies to runs that start after this.", style = hudCaps(9), modifier = Modifier.padding(top = 6.dp))
+        if (changed) HudAction("Keep", {
+            scope.launch { outcome = runCatching { editor.save(edit.roleId, text.trim(), provider) }.getOrDefault(false) }
+        }, glyph = HudGlyph.Check, tag = "role-keep")
+        when (outcome) {
+            true -> Text("Kept", style = hudCaps(9))
+            false -> Text("Could not be kept", style = hudCaps(9))
+            null -> Unit
+        }
+    }
 }

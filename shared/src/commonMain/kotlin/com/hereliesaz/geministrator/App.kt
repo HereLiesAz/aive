@@ -869,6 +869,19 @@ fun App(
     GeministratorTheme {
         CompositionLocalProvider(
             LocalStableHost provides stableHost,
+            LocalRoleEditor provides runtime?.let { active ->
+                RoleEditActions(
+                    providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },
+                    save = { roleId, instructions, providerId ->
+                        val role = active.persistence.roles.all().firstOrNull { it.id.value == roleId }
+                            ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
+                        if (role == null) false else {
+                            active.saveRole(role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) }))
+                            true
+                        }
+                    },
+                )
+            },
             LocalCreatureRig provides { label ->
                 if (label in programmaticRoles) CreatureRigMapping.PROGRAMMATIC_RIG else stableHost.rigFor(rolesByName[label])
             },
