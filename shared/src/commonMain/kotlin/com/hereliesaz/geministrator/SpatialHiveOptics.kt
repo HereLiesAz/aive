@@ -157,6 +157,13 @@ void main(){
         resolved=mix(resolved,foreground/foregroundWeight,coverage);
     }
     resolved+=glow/max(1.,glowWeight)*.64;
+    // Colour is pushed hard: chroma about the pixel's own luminance is multiplied, less for what is already vivid, so the dull
+    // greys and browns of the water turn teal, violet and coral while the pops of colour stay clear of white.
+    float lum=dot(resolved,vec3(.2126,.7152,.0722));
+    vec3 chroma=resolved-vec3(lum);
+    float vivid=length(chroma);
+    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid));
+    resolved=max(vec3(0.),vec3(lum)+chroma*boost);
     // The prototype's vignette: the corners fall away toward the deep water.
     float vignette=1.-.36*smoothstep(.55,1.45,length(uv*2.-1.));
     frag=vec4(resolved*vignette,1.);
