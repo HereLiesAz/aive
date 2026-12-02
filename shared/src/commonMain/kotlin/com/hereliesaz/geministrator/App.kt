@@ -667,7 +667,11 @@ fun App(
 
     /** The hives that can be started by name: those that come with the app, then those the keeper saved. */
     suspend fun startableHives(activeRuntime: ApplicationRuntime): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> {
-        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions()
+        // The creative hives come only where the steps that make them can run (the short film: the desktop, with its frames and ffmpeg steps).
+        val creative = com.hereliesaz.geministrator.workflow.CreativeWorkflowSuite.definitions().filter { hive ->
+            hive.tasks.all { task -> val executor = task.executor; executor !is com.hereliesaz.geministrator.domain.TaskExecutor.ExternalService || executorIntegrations.isAvailable(executor) }
+        }
+        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions() + creative
         val saved = activeRuntime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
         return builtIn + saved.sortedBy { it.name.lowercase() }
     }

@@ -318,6 +318,9 @@ class AzphaltStoreService(
         return installed
     }
 
+    /** Lets an installed workflow or role package go: its hives are deleted, its roles stay; the number of hives deleted. */
+    suspend fun uninstall(packageId: String): Int = installer.uninstall(packageId)
+
     suspend fun removeModel(packageId: String) {
         requireNotNull(modelInstaller) { "Model installation is unavailable on this host" }.remove(packageId)
     }

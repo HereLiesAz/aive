@@ -292,6 +292,26 @@ class AzphaltWorkflowPackageInstallerTest {
         )
     }
 
+    @Test
+    fun uninstallDeletesItsHivesKeepsItsRolesAndRefusesWhileAnotherPackageNeedsIt() = runBlocking {
+        val persistence = InMemoryWorkflowPersistence()
+        val store = SettingsAzphaltInstallStore(MapSettings())
+        val installer = AzphaltWorkflowPackageInstaller(persistence, store, SettingsAzphaltPublisherPinStore(MapSettings()))
+        persistence.definitions.put(workflow())
+        persistence.roles.put(role())
+        store.put(InstalledAzphaltWorkflowPackage("base", version = "1.0.0", repositoryUrl = "https://example.test", workflowDefinitionIds = listOf("release"), roles = listOf(role()), installedAtEpochMillis = 1))
+        store.put(InstalledAzphaltWorkflowPackage("addon", version = "1.0.0", repositoryUrl = "https://example.test", dependencies = listOf(AzphaltWorkflowDependency("base")), installedAtEpochMillis = 1))
+
+        assertFailsWith<IllegalArgumentException> { installer.uninstall("base") }
+        assertNotNull(persistence.definitions.get(WorkflowDefinitionId("release")))
+
+        assertEquals(0, installer.uninstall("addon"))
+        assertEquals(1, installer.uninstall("base"))
+        assertNull(persistence.definitions.get(WorkflowDefinitionId("release")))
+        assertNotNull(persistence.roles.get(RoleDefinitionId("builder")))
+        assertNull(store.get("base"))
+    }
+
     private fun role() = RoleDefinition(
         id = RoleDefinitionId("builder"),
         name = "Builder",

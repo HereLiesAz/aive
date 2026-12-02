@@ -61,9 +61,10 @@ internal fun StoreSection(store: StoreActions) {
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val installed by produceState<List<String>>(emptyList(), reload) {
-        value = runCatching { store.service.installed().map { "${it.packageId} ${it.version}" } }.getOrDefault(emptyList())
+    val installed by produceState<List<Pair<String, String>>>(emptyList(), reload) {
+        value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
+    var confirmRemove by remember { mutableStateOf<String?>(null) }
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
@@ -153,7 +154,30 @@ internal fun StoreSection(store: StoreActions) {
             }
             if (installed.isNotEmpty() || installedModels.isNotEmpty()) {
                 HudCaption("Installed")
-                installed.forEach { Text(it, style = storeDim) }
+                installed.forEach { (id, version) ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                            if (confirmRemove != id) HudAction("Remove", { confirmRemove = id }, tag = "store-remove-package-$id")
+                        }
+                        if (confirmRemove == id) {
+                            Text("Its hives are deleted; its roles stay.", style = storeDim)
+                            Row {
+                                HudAction("Remove it", {
+                                    scope.launch {
+                                        said = try {
+                                            val hives = store.service.uninstall(id)
+                                            "Removed $id ($hives ${if (hives == 1) "hive" else "hives"})."
+                                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { "It could not be removed: ${failure.message ?: failure::class.simpleName}" }
+                                        confirmRemove = null
+                                        reload++
+                                    }
+                                }, tag = "store-remove-package-confirm-$id")
+                                HudAction("Keep it", { confirmRemove = null }, tag = "store-remove-package-keep-$id")
+                            }
+                        }
+                    }
+                }
                 installedModels.forEach { (id, version) ->
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
