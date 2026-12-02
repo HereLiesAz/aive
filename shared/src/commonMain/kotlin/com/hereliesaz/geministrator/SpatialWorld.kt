@@ -143,6 +143,8 @@ internal class WorldPlanPrompt(val decision: com.hereliesaz.geministrator.orches
  */
 @Composable
 internal fun SpatialWorld(
+    /** What an MCP server asks of the keeper mid-call (consent, input): cards in the world's Asks stack. */
+    asks: WorldAsks?,
     runtimeState: ApplicationRuntimeState,
     memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
     onLaunchWorkflow: (String, String, RepositoryRef?, List<WorkflowRunId>, Boolean) -> Unit,
@@ -343,9 +345,7 @@ internal fun SpatialWorld(
         // The HUD's gear opens the Sources, where the platform gives a way to keep them.
         LocalSourcesOpener provides (if (sources != null) ({ sourcesOpen = true }) else null),
     ) {
-        // What is asked of the keeper floats over the bottom of the world as frosted glass, where Compose can draw over the world (the
-        // desktop's rendered picture, Android's view in the tree). Where the world is a separate web canvas, it sits below instead.
-        val overlay = composeDrawsOverSpatialSurface()
+        // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
         var promptsHeight by remember { mutableStateOf(0.dp) }
         val world: @Composable () -> Unit = {
@@ -370,41 +370,30 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                sources = sources, sourcesOpen = sourcesOpen, onSourcesOpen = { sourcesOpen = it },
+                sources = sources, sourcesOpen = sourcesOpen, onSourcesOpen = { sourcesOpen = it }, asks = asks,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
         }
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        if (overlay) {
-            CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
-                // Where the world is a canvas behind Compose's, nothing here may paint over it.
-                Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
-                    Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
-                    // Before the first feeding the HUD is its chrome: the name, where the keeper is, the gear, and the view's own globe.
-                    if (liveWorkflow == null) IdleHud(
-                        HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
-                        { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),
-                    )
-                    // The open place's panel floats above the places and the prompts.
-                    val open = placeState.open
-                    if (open != null && places != null) WorldPlacePanel(
-                        open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 88.dp).widthIn(max = 440.dp),
-                    )
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
-                        prompts(Modifier.align(Alignment.BottomCenter))
-                    }
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
+            // Where the world is a canvas behind Compose's, nothing here may paint over it.
+            Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
+                Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
+                // Before the first feeding the HUD is its chrome: the name, where the keeper is, the gear, and the view's own globe.
+                if (liveWorkflow == null) IdleHud(
+                    HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
+                    { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),
+                )
+                // The open place's panel floats above the places and the prompts.
+                val open = placeState.open
+                if (open != null && places != null) WorldPlacePanel(
+                    open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 88.dp).widthIn(max = 440.dp),
+                )
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
+                    prompts(Modifier.align(Alignment.BottomCenter))
                 }
-            }
-        } else {
-            Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
-                // Where the world is a separate canvas the HUD is not drawn over it, so the gear is here.
-                if (sources != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                    HudIconButton(HudGlyph.Gear, "Sources", { sourcesOpen = true }, tag = "world-sources")
-                }
-                Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF103B45)).tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
-                prompts(Modifier.align(Alignment.CenterHorizontally))
             }
         }
     }

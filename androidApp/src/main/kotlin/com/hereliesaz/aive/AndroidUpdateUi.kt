@@ -2,7 +2,8 @@ package com.hereliesaz.aive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.hereliesaz.geministrator.AzphaltAlertDialog
+import com.hereliesaz.geministrator.PlatformAsk
+import com.hereliesaz.geministrator.PlatformAskAction
 
 internal sealed interface AndroidUpdateState {
     data object Idle : AndroidUpdateState
@@ -14,51 +15,52 @@ internal sealed interface AndroidUpdateState {
     data class Error(val message: String) : AndroidUpdateState
 }
 
+/** The update prompt as an ask in the world's stack: what is available, where it is, and a way to put it off. Empty when there is nothing to say. */
 @Composable
-internal fun AndroidUpdatePrompt(
+internal fun androidUpdateAsks(
     state: AndroidUpdateState,
     onOpenGithubRelease: () -> Unit,
     onOpenPlayStore: () -> Unit,
     onDismiss: () -> Unit,
-) {
-    when (state) {
-        is AndroidUpdateState.GithubUpdateAvailable -> AzphaltAlertDialog(
-            title = stringResource(R.string.update_github_title, state.version),
-            text = stringResource(R.string.update_github_body),
-            confirmLabel = stringResource(R.string.update_open_github),
-            onConfirm = onOpenGithubRelease,
-            onDismissRequest = onDismiss,
-            dismissLabel = stringResource(R.string.update_later),
-        )
+): List<PlatformAsk> = when (state) {
+    is AndroidUpdateState.GithubUpdateAvailable -> listOf(
+        PlatformAsk(
+            "update", stringResource(R.string.update_github_title, state.version), stringResource(R.string.update_github_body),
+            listOf(
+                PlatformAskAction(stringResource(R.string.update_open_github), onOpenGithubRelease),
+                PlatformAskAction(stringResource(R.string.update_later), onDismiss),
+            ),
+        ),
+    )
 
-        AndroidUpdateState.PlayUpdateAvailable -> AzphaltAlertDialog(
-            title = stringResource(R.string.update_play_title),
-            text = stringResource(R.string.update_play_body),
-            confirmLabel = stringResource(R.string.update_open_play_store),
-            onConfirm = onOpenPlayStore,
-            onDismissRequest = onDismiss,
-            dismissLabel = stringResource(R.string.update_later),
-        )
+    AndroidUpdateState.PlayUpdateAvailable -> listOf(
+        PlatformAsk(
+            "update", stringResource(R.string.update_play_title), stringResource(R.string.update_play_body),
+            listOf(
+                PlatformAskAction(stringResource(R.string.update_open_play_store), onOpenPlayStore),
+                PlatformAskAction(stringResource(R.string.update_later), onDismiss),
+            ),
+        ),
+    )
 
-        AndroidUpdateState.GithubBlockedByPlay -> AzphaltAlertDialog(
-            title = stringResource(R.string.update_blocked_title),
-            text = stringResource(R.string.update_blocked_body),
-            confirmLabel = stringResource(R.string.update_open_play_store),
-            onConfirm = onOpenPlayStore,
-            onDismissRequest = onDismiss,
-            dismissLabel = stringResource(R.string.update_dismiss),
-        )
+    AndroidUpdateState.GithubBlockedByPlay -> listOf(
+        PlatformAsk(
+            "update", stringResource(R.string.update_blocked_title), stringResource(R.string.update_blocked_body),
+            listOf(
+                PlatformAskAction(stringResource(R.string.update_open_play_store), onOpenPlayStore),
+                PlatformAskAction(stringResource(R.string.update_dismiss), onDismiss),
+            ),
+        ),
+    )
 
-        is AndroidUpdateState.Error -> AzphaltAlertDialog(
-            title = stringResource(R.string.update_error_title),
-            text = stringResource(R.string.update_error_body),
-            confirmLabel = stringResource(R.string.update_dismiss),
-            onConfirm = onDismiss,
-            onDismissRequest = onDismiss,
-        )
+    is AndroidUpdateState.Error -> listOf(
+        PlatformAsk(
+            "update", stringResource(R.string.update_error_title), stringResource(R.string.update_error_body),
+            listOf(PlatformAskAction(stringResource(R.string.update_dismiss), onDismiss)),
+        ),
+    )
 
-        else -> Unit
-    }
+    else -> emptyList()
 }
 
 /**

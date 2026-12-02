@@ -64,6 +64,8 @@ internal fun WorldPrompts(
     sources: SourcesActions? = null,
     sourcesOpen: Boolean = false,
     onSourcesOpen: (Boolean) -> Unit = {},
+    /** What an MCP server asks mid-call: consent and input, a card each in the stack. */
+    asks: WorldAsks? = null,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
@@ -88,6 +90,7 @@ internal fun WorldPrompts(
         if (sources != null && sourcesOpen) {
             HudCard { SourcesPanel(sources, onClose = { onSourcesOpen(false) }) }
         }
+        WorldAskCards(asks)
         if (plan != null) {
             HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })

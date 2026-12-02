@@ -222,35 +222,6 @@ internal fun SpatialHiveField(
             }
         }
         Column(modifier.fillMaxSize()) {
-            // Where Compose cannot be drawn over the 3D surface (the web), the controls and the name are in the layout, above it.
-            if (!composeDrawsOverSpatialSurface()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AzphaltPill(stringResource(Res.string.spatial_colony_view), "spatial-colony-view", onClick = { memoryId = null; camera = camera.colony() })
-                AzphaltPill(stringResource(Res.string.spatial_memory_view), "spatial-memory-view", onClick = { camera = camera.memory(frame.spores.map { it.position }) }, modifier = Modifier.tourTarget(TourTargetId.MEMORY_BUTTON))
-                // The world's build level: balanced keeps a phone smooth; cinematic adds motes, tendrils and detail.
-                AzphaltPill(
-                    stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
-                    "spatial-quality",
-                    onClick = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
-                )
-            }
-            // Who is selected, and what it is doing: in the layout, so it is seen on every surface.
-            val captioned = marked ?: scene.nucleus
-            Text(
-                listOfNotNull(captioned.label.takeIf { it.isNotBlank() }, captioned.taskLabel?.takeIf { it.isNotBlank() }, captioned.state.name).joinToString(" · "),
-                color = androidx.compose.ui.graphics.Color(0xFFE9F1EF), maxLines = 1,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
-            )
-            // Where Compose cannot be drawn over the 3D surface (the desktop, the web), what the selected creature waits on the keeper
-            // for is a row here instead of floating beside it.
-            val actionsHere = LocalSpatialCreatureActions.current
-            val waitingHere = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
-            if (!composeDrawsOverSpatialSurface() && actionsHere != null && marked != null && waitingHere.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CreatureActionPills(waitingHere, actionsHere, marked.id)
-                }
-            }
-            }
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -300,7 +271,7 @@ internal fun SpatialHiveField(
                 }
             }
             // The HUD, over the world: names on the creatures, the selected creature's card, the camera's controls, the places.
-            if (composeDrawsOverSpatialSurface() && surfaceSize.height > 0) {
+            if (surfaceSize.height > 0) {
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val everyone = listOf(scene.nucleus) + scene.creatures
                 val labels = everyone.mapNotNull { creature ->
@@ -377,30 +348,6 @@ internal fun SpatialHiveField(
                 }
             }
         }
-    }
-}
-
-/** What a creature waits on the keeper for, as pills: Approve, Send the plan back, Retry or Stop. */
-@Composable
-private fun CreatureActionPills(waitingOn: List<CreatureAction>, creatureActions: SpatialCreatureActions, id: String) {
-    waitingOn.forEach { action ->
-        AzphaltPill(
-            stringResource(when (action) {
-                CreatureAction.Approve -> Res.string.spatial_action_approve
-                CreatureAction.RejectPlan -> Res.string.spatial_action_reject_plan
-                CreatureAction.Retry -> Res.string.spatial_action_retry
-                CreatureAction.Stop -> Res.string.spatial_action_stop
-            }),
-            "spatial-action-${action.name}-$id",
-            onClick = {
-                when (action) {
-                    CreatureAction.Approve -> creatureActions.approve(id)
-                    CreatureAction.RejectPlan -> creatureActions.rejectPlan(id)
-                    CreatureAction.Retry -> creatureActions.resolveEscalation(id, true)
-                    CreatureAction.Stop -> creatureActions.resolveEscalation(id, false)
-                }
-            },
-        )
     }
 }
 

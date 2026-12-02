@@ -302,51 +302,6 @@ internal fun creatureRigPhase(motionPhase: Float, seed: String): Float =
     motionPhase + CreatureRigMapping.phaseOffset(seed)
 
 /**
- * Draws a loaded creature rig in a node box. Evaluation is allocation-free per frame
- * ([CompiledPuppetRig.evaluate] into a remembered buffer).
- */
-@Composable
-internal fun RiggedCreatureSurface(
-    loaded: LoadedCreatureRig,
-    state: H2g2WorkflowState,
-    /** Read inside the draw scope, so a ticking clock invalidates drawing only, not composition. */
-    phase: () -> Float,
-    modifier: Modifier = Modifier,
-    /**
-     * Points, in this box's px, the creature's tendrils reach for: one tendril each, the one already
-     * facing that way. Read in the draw scope.
-     */
-    reach: () -> List<TendrilReach> = { emptyList() },
-    /** A bred creature's limbs inherited from other parents: their tendrils, their tail. */
-    tendrilsFrom: LoadedCreatureRig? = null,
-    tailFrom: LoadedCreatureRig? = null,
-) {
-    val compiled = loaded.compiled
-    val donor = remember(compiled, tendrilsFrom, tailFrom) { inheritedLimbs(compiled, tendrilsFrom, tailFrom) }
-    val buffer = remember(compiled) { compiled.newBuffer() }
-    val matrix = remember { Matrix() }
-    val stateIndex = remember(compiled, state) { compiled.stateIndex(state.name) }
-    Canvas(modifier) {
-        val fit = PuppetFit.of(compiled.rig.canvas, size.width, size.height, CREATURE_RIG_CONTENT_SCALE)
-        buffer.clearReach()
-        compiled.evaluate(stateIndex, phase(), buffer)
-        val targets = reach()
-        val parts = if (targets.isNotEmpty() && compiled.tendrilParts.isNotEmpty()) {
-            assignTendrils(compiled, buffer, targets.map { Offset((it.at.x - fit.offsetX) / fit.scale, (it.at.y - fit.offsetY) / fit.scale) })
-                .also { compiled.evaluate(stateIndex, phase(), buffer) }
-        } else {
-            emptyList()
-        }
-        compiled.draw(this, loaded.atlas, buffer, fit, matrix, donor?.let { map -> { i -> map[i] } })
-        targets.forEachIndexed { k, target ->
-            val part = parts.getOrNull(k) ?: return@forEachIndexed
-            val pulse = target.pulse ?: return@forEachIndexed
-            compiled.drawPulse(this, loaded.atlas, buffer, fit, matrix, part, pulse, target.pulseColor, donor?.get(part))
-        }
-    }
-}
-
-/**
  * Which of [host]'s parts wear another rig's sprite: its tendrils from [tendrils], its tail from
  * [tail], slot for slot (cycling when the donor has fewer). Null when nothing is inherited.
  */

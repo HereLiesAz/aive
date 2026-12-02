@@ -90,7 +90,7 @@ enum class TourTargetId(
     ),
     MEMORY_BUTTON(
         labelKey = "spatial_memory_view",
-        place = "above the world; it swings the camera over the memory network",
+        place = "the Memory place among the places; it opens the memory panel",
     ),
     HIVE_CREATURES(
         labelKey = "tour_target_creatures",

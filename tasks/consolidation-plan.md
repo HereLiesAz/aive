@@ -27,31 +27,34 @@ A feature joins in the same change as its surface, and appears only where it app
 
 | Surface | Absorbs |
 |---|---|
-| **Colony: the creature card** | Inspector (done), the Overview, Memory (the role's lessons) and Steps (its tasks) sections, Condition bars, **Train** and **Assign work** as verbs on the card (they act on the selected creature). One card instead of Train panel + inspector + task views. |
+| **Colony: the creature card** | Inspector (done), the Overview, Memory (the role's lessons) and Steps (its tasks) sections, Condition bars, **Train** and **Assign work** as verbs on the card, role editing and the role's spend cap in its editing tab (they act on the selected creature). One card instead of Train panel + inspector + task views. |
 | **Work panel** | Kept runs (done), plus per-run Continue, Re-run from a step, and Merge (the lineage picker and its two panels, today dead), plus **Orchestrate** (start a built-in or saved hive) and **Search** (a filter over runs, creatures and notes) as the panel's first line. Four proposed screens become one. |
 | **Memory panel** | The note panel (live today) plus the bank choice and the habits that used to be three screens. Search finds notes. |
 | **Evolve panel** | Lineage, improvement proposals and the hatched, unadopted children with their parents. **Breed** is folded in: adopting a child is the breeding act. One panel, not two places. |
-| **Settings: behind the gear** | Sources (done) and, as sections of the same panel, in this order: **Tools** (MCP servers, the script sandbox, repository services and search, code execution), **Limits** (spend caps, platform limits), **This device** (local planner, on-device tasks, distributed compute, remote access, a2a server, crash reporting), **Store** (Azphalt packages and add-ons). A section is drawn only when the platform offers it. This takes the twenty parameters home. |
+| **Settings: behind the gear** | Sources (done) and, as sections of the same panel, in this order: **Tools** (MCP servers, the script sandbox, repository services and search, code execution), **Limits** (platform limits), **This device** (local planner, on-device tasks, distributed compute, remote access, a2a server, crash reporting), **Store** (Azphalt packages and add-ons). A section is drawn only when the platform offers it. This takes the twenty parameters home. |
 | **Asks** | Plan decision, queen takeover and suggestions (live), plus **MCP consent**, **MCP elicitation**, the spend-stop lift and the Android update and crash notices. Same card form, same stack. `AzphaltAlertDialog` goes. |
 
 ## Phases (each one a PR, each with its tests)
 
-- **C1. Delete the dead.** The orphans, none called in production: `CreatureEgg`, `BirthTransition`, `RunScars`, `RoamSite`, `RiggedCreatureSurface`, `AzphaltConfirm`, `FailureNotice`, `FailureText`, `PackedFailureText`, the dead `composeDrawsOverSpatialSurface` branches (it is true on every platform), `CreatureActionPills`, the unused `AzphaltTabs` family, the unused `ModalBottomSheet` imports, and the Gemini-bridge disclosure stubs. Smallest, safest, first. Lines out, no behaviour change.
-- **C2. Asks absorb the dialogs.** MCP consent and elicitation become cards in the stack; the Android update prompt and crash notice become an ask (update) and a log line (crash). Then `AzphaltDialog.kt` has no callers and goes. Risk: the consent dialog blocks a tool call until answered, so the card must hold the run the same way and survive a layout change.
+- **C1. Delete the dead (done 2026-12-02).** The orphans, none called in production: `CreatureEgg`, `BirthTransition`, `RunScars`, `RoamSite`, `RiggedCreatureSurface`, `AzphaltConfirm`, `FailureNotice`, `FailureText`, `PackedFailureText`, the dead `composeDrawsOverSpatialSurface` branches (it is true on every platform), `CreatureActionPills`, the unused `AzphaltTabs` family, the unused `ModalBottomSheet` imports, and the Gemini-bridge disclosure stubs. Smallest, safest, first. Lines out, no behaviour change.
+- **C2. Asks absorb the dialogs (done 2026-12-02).** MCP consent and elicitation become cards in the stack; the Android update prompt and the crash notice become asks (`PlatformAsk`; the crash notice stays an ask because it is acknowledged and remembered). Then `AzphaltDialog.kt` has no callers and goes. Risk: the consent dialog blocks a tool call until answered, so the card must hold the run the same way and survive a layout change.
 - **C3. Settings grows sections.** Tools first (it restores the missing MCP server management, the biggest functional hole), then Limits, This device, Store. Each section reuses the HUD controls (`HudSwitch`, `HudField`, `HudAction`); no new widgets.
-- **C4. The card.** Memory and Steps sections, Condition bars, Train and Assign as card verbs; the phone's bottom sheet. Train stays on the bar, and opens the card's verb, so the keeper's bar is unchanged.
+- **C4. The card.** Tabs Overview / Train / Memory / Tasks as in the mockup, role editing and the per-role spend cap, Capabilities bars, Train and Assign as card verbs; the phone's bottom sheet. Train stays on the bar, and opens the card's verb, so the keeper's bar is unchanged.
 - **C5. Work grows.** Continue, Re-run, Merge on a run row; Orchestrate and Search at the top. Search also filters the Memory panel.
 - **C6. Evolve, with Breed inside it.** Needs a `WorkflowLibraryHost` wired in `App.kt` (it is built nowhere in production).
-- **C7. The tour.** Decision below.
+- **C7. The tour, hive-authored.** First run hands the swarm the objective to teach the keeper; its run is drawn in the world, the ring over real controls.
+- **C8. The store, redesigned.** In the world; form to settle with the keeper.
 
 C1 and C2 touch no feature and can start now. C3 to C6 each need the data they show to be real before they are drawn.
 
-## Decisions I need from the keeper
+## Decisions (the keeper, 2026-12-02)
 
-1. **The tour.** It starts and draws nothing. Bring it back (its ring and card in the world, over the Asks stack), or delete the tour and the tutorial it launches?
-2. **Which deleted features return.** Settings, MCP servers and spend caps are assumed. Still open: add-ons and the Azphalt store, other devices and compute delegation, company customization, chat bots, repository services. Each is a section in Settings or nothing; say which to drop.
-3. **Where agent editing lives.** The hive and role editor were deleted with the shell. Authoring is now one line (the feed) plus the swarm drafted from it. Is that the intended end state, or does editing a role return, and as a card section?
-4. **Evolve and Breed as one panel** (proposed), or two.
+1. **The tour is not deleted and is not a fixed script.** The hive designs it, as the keeper's first run: the tutorial is a run the swarm authors for the keeper. So the ring-and-card overlay is the *presentation* of a hive-written tutorial, and the first-run launch (`App.kt`) must hand the swarm the objective "teach this keeper the app" and draw what it returns in the world. C7 becomes: first-run objective + a tutorial run drawn as Asks/log + the ring over real controls. The static `TourOverlayHost` is kept only as the ring/card renderer.
+2. **Spend caps live on the creature card**, in its details/editing/role dialog (the mockup: header, `OVERVIEW / TRAIN / MEMORY / TASKS` tabs, State/Focus/Collaboration rows, Capabilities bars, Assign Work). Not in Settings. The card's editing tab is where a role is edited, so **role editing returns, as a card section**, and the per-role cap sits beside it. `Limits` leaves Settings except platform limits.
+3. **Evolve and Breed are one panel.**
+4. **The Azphalt store is included and redesigned**, in the world, not as a screen. Its form is not decided (see below).
+
+Not answered yet and therefore not planned: other devices/compute, company customization, chat bots, repository services.
 
 ## Not decided here
 
