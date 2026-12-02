@@ -113,10 +113,13 @@ internal fun projectSpatialHive(
     run: WorkflowRun,
     layout: SpatialHiveLayoutStore,
     memory: SpatialMemoryProjection,
+    persistLayout: Boolean = true,
 ): SpatialHiveScene {
     val queen = projection.subjects.single { it.identityKind == H2g2SwarmIdentityKind.Orchestrator }
     // The Antagonist keeps a site of its own in the layout, but its body is not in the world until the run records it at work on the connecting tissue.
-    val positions = layout.resolve(run.workflowDefinitionId, projection.subjects.map { it.node.id } + SPATIAL_ANTAGONIST_ID, queen.node.id)
+    val sites = projection.subjects.map { it.node.id } + SPATIAL_ANTAGONIST_ID
+    val positions = if (persistLayout) layout.resolve(run.workflowDefinitionId, sites, queen.node.id)
+        else spatialCreaturePositions(run.workflowDefinitionId.value, sites, queen.node.id)
     val nucleus = SpatialCreature(queen.node.id, queen.node.label, queen.node.subtitle, SpatialPoint.Origin,
         spatialSeed(queen.identitySeed), queen.node.state, SpatialForm.Nucleus)
     val creatures = projection.subjects.mapNotNull { subject ->

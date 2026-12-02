@@ -266,6 +266,25 @@ class WorkflowLibraryHost(
         return saved
     }
 
+    /**
+     * Copy-only authoring. Keep the exact validated step graph and do not notify the live-definition
+     * edit hook or the launch callback. New IDs cannot overwrite the source or a pre-existing copy.
+     */
+    internal suspend fun forkAuthored(definition: WorkflowDefinition, name: String): WorkflowDefinition {
+        require(name.isNotBlank()) { "Workflow name is required" }
+        var id: WorkflowDefinitionId
+        do {
+            val suffix = kotlin.random.Random.nextBytes(16).joinToString("") {
+                (it.toInt() and 0xff).toString(16).padStart(2, '0')
+            }
+            id = WorkflowDefinitionId("hive-copy-$suffix")
+        } while (id == definition.id || persistence.definitions.get(id) != null)
+        val saved = composition.saveAs(definition, id, name.trim())
+        authoredStore.add(saved.id)
+        onWorkflowCreated(saved)
+        return saved
+    }
+
     suspend fun removeAuthored(id: WorkflowDefinitionId) {
         authoredStore.remove(id)
     }

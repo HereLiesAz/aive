@@ -1,0 +1,233 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
+import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.TaskCondition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.effectiveExecutor
+import com.hereliesaz.geministrator.workflow.humanReadable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+internal data class HiveEditorSeed(val definition: WorkflowDefinition, val roles: List<RoleDefinition>)
+
+internal class HiveEditorActions(
+    val load: suspend (String) -> HiveEditorSeed?,
+    val save: suspend (WorkflowDefinition, String) -> Unit,
+)
+
+/** Show direct editable edges, not the live projection's transitive/approval-shortcut tethers. */
+internal fun draftStrands(definition: WorkflowDefinition, visible: Set<String>): List<H2g2TerrariumRelationship> =
+    definition.tasks.filter { it.id.value in visible }.flatMap { task ->
+        task.dependsOn.filter { it.value in visible }.map { prerequisite ->
+            H2g2TerrariumRelationship(
+                from = prerequisite.value, to = task.id.value,
+                kind = H2g2TerrariumRelationshipKind.Dependency, active = false,
+            )
+        }
+    }
+
+@Composable
+internal fun HiveDependencyEditor(
+    seed: HiveEditorSeed,
+    actions: HiveEditorActions,
+    onCancel: () -> Unit,
+    onSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val draft = remember(seed) { HiveDependencyDraft(seed.definition) }
+    val definition = draft.definition
+    val eligible = remember(seed) { seed.definition.tasks.filter { it.effectiveExecutor().isTerrariumCreature() } }
+    val tasks = remember(seed) { seed.definition.tasks.associateBy { it.id } }
+    val duplicateNames = remember(seed) { seed.definition.tasks.groupingBy { it.name }.eachCount() }
+    fun name(id: TaskDefinitionId): String = tasks[id]?.let {
+        if ((duplicateNames[it.name] ?: 0) > 1) "${it.name} (${id.value})" else it.name
+    } ?: id.value
+
+    var selected by remember(seed) { mutableStateOf<TaskDefinitionId?>(null) }
+    var picking by remember(seed) { mutableStateOf(false) }
+    var pending by remember(seed) { mutableStateOf<TaskDefinitionId?>(null) }
+    var strandPicked by remember(seed) { mutableStateOf<TaskDefinitionId?>(null) }
+    var listOpen by remember(seed) { mutableStateOf(false) }
+    var name by remember(seed) { mutableStateOf("${seed.definition.name} copy") }
+    var feedback by remember(seed) { mutableStateOf<String?>(null) }
+    var saving by remember(seed) { mutableStateOf(false) }
+    var renderFailed by remember(seed) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val downstream = definition.tasks.firstOrNull { it.id == selected }
+
+    fun pick(id: TaskDefinitionId) {
+        if (saving || eligible.none { it.id == id }) return
+        feedback = null
+        if (picking) {
+            val target = selected ?: return
+            pending = when (val test = draft.preview(target, id, add = true)) {
+                is HiveStrandChange.Valid -> id
+                is HiveStrandChange.Invalid -> { feedback = test.error.humanReadable(); null }
+                HiveStrandChange.Unavailable -> { feedback = "That step is already a prerequisite."; null }
+            }
+        } else {
+            selected = id
+            strandPicked = null
+            pending = null
+            listOpen = false
+        }
+    }
+
+    fun change(target: TaskDefinitionId, prerequisite: TaskDefinitionId, add: Boolean) {
+        feedback = when (val result = draft.apply(target, prerequisite, add)) {
+            is HiveStrandChange.Valid -> null
+            is HiveStrandChange.Invalid -> result.error.humanReadable()
+            HiveStrandChange.Unavailable -> "That strand cannot be edited."
+        }
+        strandPicked = null
+        pending = null
+        picking = false
+        listOpen = false
+    }
+
+    val preview = remember(definition, selected, pending) {
+        val from = pending
+        val to = selected
+        if (from != null && to != null) (draft.preview(to, from, add = true) as? HiveStrandChange.Valid)?.definition ?: definition
+        else definition
+    }
+    // Renderer-only input. No runtime ever sees this record, and authoring mode disables memory
+    // reads, spatial persistence and live HUD actions in SpatialHiveField.
+    val display = remember(seed) {
+        WorkflowRun(
+            id = WorkflowRunId("draft:${seed.definition.id.value}"),
+            projectId = ProjectId("draft"), workflowDefinitionId = seed.definition.id, objective = "",
+            status = WorkflowRunStatus.Created, taskRuns = emptyMap(), createdAtEpochMillis = 0, updatedAtEpochMillis = 0,
+        )
+    }
+    val projection = remember(seed, display) { projectWorkflowTerrarium(seed.definition, display, seed.roles) }
+    val visible = remember(projection) { projection.subjects.mapTo(mutableSetOf()) { it.node.id } }
+    val strands = remember(preview, visible) { draftStrands(preview, visible) }
+    val tissue = remember { TissueScene(emptyList(), emptyMap(), null) }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        if (spatialHiveSupported && !renderFailed) {
+            SpatialHiveField(
+                projection, strands, tissue, display, selected?.value,
+                onAgent = { pick(TaskDefinitionId(it)) },
+                onEmpty = { if (!picking && !saving) { selected = null; strandPicked = null } },
+                onFailure = { renderFailed = true },
+                editingCopy = true,
+                previewStrand = pending?.let { from -> selected?.let { to -> from.value to to.value } },
+                onStrand = if (picking || saving) null else { from: String ->
+                    strandPicked = TaskDefinitionId(from); feedback = null
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        val seeList = listOpen || renderFailed || !spatialHiveSupported
+        val wide = maxWidth >= 840.dp
+        HudCard(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).safeDrawingPadding().imePadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = if (wide) 380.dp else 460.dp)) {
+            Column(Modifier.heightIn(max = maxHeight * 0.53f).verticalScroll(rememberScrollState())) {
+                HudCaption("Editing copy")
+                if (downstream == null) {
+                    Text("Pick which step should wait.", color = HudInk)
+                } else if (picking) {
+                    val from = pending
+                    if (from == null) Text("Pick what ${name(downstream.id)} should wait for.", color = HudInk)
+                    else {
+                        Text("${name(downstream.id)} waits for ${name(from)}.", color = HudInk)
+                        HudAction("Add strand", { change(downstream.id, from, add = true) }, enabled = !saving)
+                    }
+                    HudAction("Back to ${name(downstream.id)}", {
+                        picking = false; pending = null; listOpen = false; feedback = null
+                    }, enabled = !saving)
+                } else {
+                    Text("${name(downstream.id)} waits for", color = HudInk)
+                    val condition = downstream.condition
+                    val conditionWords = when (condition) {
+                        TaskCondition.Always -> null
+                        is TaskCondition.OnAnyOutcome -> "Any outcome from ${name(condition.ofTask)} (kept)"
+                        is TaskCondition.OnFailure -> "Failure of ${name(condition.ofTask)} (kept)"
+                    }
+                    if (conditionWords != null) Text(conditionWords, color = HudDim)
+                    if (downstream.dependsOn.isEmpty() && conditionWords == null) Text("No prerequisites", color = HudDim)
+                    for (from in downstream.dependsOn) {
+                        if (eligible.any { it.id == from }) {
+                            HudAction(name(from), { strandPicked = from; feedback = null }, enabled = !saving,
+                                tag = "hive-edit-strand-${from.value}")
+                            if (strandPicked == from) {
+                                HudAction("Remove strand from ${name(from)}", { change(downstream.id, from, add = false) },
+                                    enabled = !saving, tag = "hive-edit-remove-${from.value}")
+                            }
+                        } else {
+                            Text("${name(from)} (kept)", color = HudDim)
+                        }
+                    }
+                    HudAction("Add prerequisite", { picking = true; strandPicked = null; feedback = null }, enabled = !saving, tag = "hive-edit-prerequisite")
+                }
+                if (spatialHiveSupported && !renderFailed) {
+                    HudAction(if (listOpen) "Hide step list" else "Pick from step list", { listOpen = !listOpen }, enabled = !saving)
+                }
+                if (seeList) {
+                    for (task in eligible) {
+                        if (!picking || (task.id != selected && task.id !in downstream?.dependsOn.orEmpty())) {
+                            HudAction(name(task.id), { pick(task.id) }, enabled = !saving, tag = "hive-edit-pick-${task.id.value}")
+                        }
+                    }
+                }
+                feedback?.let { Text(it, color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                HudField(name, { if (!saving) name = it }, "New hive name", "New hive name")
+                Row {
+                    HudAction("Cancel", onCancel, enabled = !saving)
+                    HudAction("Undo", { draft.undo(); strandPicked = null; pending = null; picking = false; feedback = null }, enabled = !saving && draft.canUndo)
+                }
+                HudAction(if (saving) "Saving…" else "Save as new hive", {
+                    if (!saving) {
+                        saving = true
+                        feedback = null
+                        scope.launch {
+                            try {
+                                actions.save(definition, name.trim())
+                                onSaved()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                feedback = "Couldn't save the new hive. The original is unchanged."
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                }, enabled = !saving && definition != seed.definition && name.isNotBlank() && !picking, tag = "hive-edit-save")
+            }
+        }
+    }
+}

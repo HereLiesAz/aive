@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import com.hereliesaz.geministrator.tour.TourTargetId
 import com.hereliesaz.geministrator.tour.tourTarget
 import androidx.compose.ui.unit.dp
@@ -85,8 +87,11 @@ internal fun SpatialHiveField(
     onWidest: () -> Unit = {},
     /** The hive is being set up (a launch is planning and making the swarm): the queen beats though the run is not under way yet. */
     settingUp: Boolean = false,
+    editingCopy: Boolean = false,
+    previewStrand: Pair<String, String>? = null,
+    onStrand: ((String) -> Unit)? = null,
 ) {
-    val controller = LocalSpatialHiveMemory.current
+    val controller = LocalSpatialHiveMemory.current.takeUnless { editingCopy }
     key(run.id, controller) {
         val revision = controller?.webRevision?.collectAsState()?.value ?: 0L
         val memory by produceState<SpatialMemoryRead?>(null, controller, revision) {
@@ -111,10 +116,11 @@ internal fun SpatialHiveField(
         val store = remember(settings) { SpatialTissueStore(settings) }
         val emptyMemory = remember { SpatialMemoryProjection(emptyList(), emptyList()) }
         val scene = remember(projection, relationships, tissue, run, memory) {
-            projectSpatialHive(projection, relationships, tissue, run, layout, memory?.geometry ?: emptyMemory)
+            projectSpatialHive(projection, relationships, tissue, run, layout, memory?.geometry ?: emptyMemory, persistLayout = !editingCopy)
         }
         var journal by remember { mutableStateOf(SpatialTissueJournal(run.id.value)) }
         LaunchedEffect(scene.runId, scene.creatures.map { it.id }) {
+            if (editingCopy) return@LaunchedEffect
             try {
                 // The persisted sequence distinguishes actual openings and newly visible sites.
                 val previous = store.load(scene.runId)
@@ -158,20 +164,20 @@ internal fun SpatialHiveField(
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
             blueSpores(clock, sporeUses, memory?.geometry?.spores.orEmpty().map { it.id }.toSet()),
         )) + listOfNotNull(marker ?: sporeMarker)
-        val frame = remember(scene, journal, movers, quality) { scene.renderFrame(journal, movers, quality) }
+        val frame = remember(scene, journal, movers, quality, previewStrand) { scene.renderFrame(journal, movers, quality, previewStrand) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
         val beatRates = remember(run, frame, reducedMotion, parsing, settingUp) {
-            if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
+            if (reducedMotion || editingCopy) emptyMap() else frame.bodies.mapNotNull { body ->
                 pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it }
             }.toMap() + listOfNotNull(queenPulseRateHz(run, settingUp)?.let { scene.nucleus.id to it })
         }
         // A sender that has finished still sends at the top rate it reached when its pulses were delivered.
         val pulseRates = remember(run, frame, reducedMotion, parsing) {
-            if (reducedMotion) emptyMap() else frame.bodies.mapNotNull { body ->
+            if (reducedMotion || editingCopy) emptyMap() else frame.bodies.mapNotNull { body ->
                 val task = run.taskRuns[TaskDefinitionId(body.id)]
                 (pulseRateHz(task, task?.let { parsing[it.taskDefinitionId] }) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it }
             }.toMap()
@@ -260,7 +266,7 @@ internal fun SpatialHiveField(
                 }
             }, modifier = Modifier.fillMaxSize())
             // The tour rings the creature the hive just acted on. Its bounds are where the creature is on this surface, in the window.
-            val spotlight = com.hereliesaz.geministrator.tour.CreatureSpots.focus
+            val spotlight = if (editingCopy) null else com.hereliesaz.geministrator.tour.CreatureSpots.focus
             val spotRect = spotlight?.let { id ->
                 frame.bodies.firstOrNull { it.id == id }?.let { renderCamera.spotRect(it.position, it.radius, surfaceSize.width.toFloat(), surfaceSize.height.toFloat()) }
             }
@@ -277,7 +283,9 @@ internal fun SpatialHiveField(
                 val everyone = listOf(scene.nucleus) + scene.creatures
                 val labels = everyone.mapNotNull { creature ->
                     renderCamera.screenOf(creature.position, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) ->
-                        HudLabel(creature.id, x, y, creature.label.ifBlank { creature.id }, creature.state.name, selected = creature.id == marked?.id)
+                        HudLabel(creature.id, x, y,
+                            if (editingCopy) creature.taskLabel.orEmpty().ifBlank { creature.label } else creature.label.ifBlank { creature.id },
+                            if (editingCopy) "" else creature.state.name, selected = creature.id == marked?.id)
                     }
                 }.toMutableList()
                 val sporeSpots = frame.spores.map { it.position }
@@ -287,7 +295,7 @@ internal fun SpatialHiveField(
                     renderCamera.screenOf(centre, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) -> labels += HudLabel("memory", x, y, memoryTitle, memorySubtitle) }
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
-                val card = marked?.let { cr ->
+                val card = marked?.takeUnless { editingCopy }?.let { cr ->
                     val facts = creatureFacts(run, cr.id)
                     // Where its task stands, in words; a creature the run holds no task for falls back to what the scene knows.
                     val stateWord = facts.status?.label() ?: cr.state.name
@@ -308,12 +316,12 @@ internal fun SpatialHiveField(
                     )
                 }
                 val distance = camera.pose.distance.coerceIn(HUD_NEAR, HUD_FAR)
-                val creatureActionsNow = LocalSpatialCreatureActions.current
+                val creatureActionsNow = LocalSpatialCreatureActions.current.takeUnless { editingCopy }
                 val worldPlace = LocalWorldPlace.current
                 WorldHud(
                     HudModel(
                         place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
-                        places = worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
+                        places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
                         qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
@@ -357,6 +365,25 @@ internal fun SpatialHiveField(
                     ),
                     workspace = isDesktopApp(),
                 )
+            }
+            // The draft uses a small pick target on the actual curve, above the render surface.
+            if (editingCopy && onStrand != null && selected != null && surfaceSize.height > 0) {
+                val aspect = surfaceSize.width.toFloat() / surfaceSize.height
+                val positions = frame.bodies.associate { it.id to it.position }
+                for (link in scene.connections.filter { it.to == selected }) {
+                    val from = positions[link.from] ?: continue
+                    val to = positions[link.to] ?: continue
+                    val points = spatialHyphaPoints("link:" + link.from + ":" + link.to, from, to)
+                    val (x, y) = renderCamera.screenOf(points[points.size / 2], aspect) ?: continue
+                    if (x !in .04f..0.96f || y !in .04f..0.96f) continue
+                    val fromName = (scene.creatures + scene.nucleus).firstOrNull { it.id == link.from }?.taskLabel ?: link.from
+                    HudIconButton(HudGlyph.Link, "Inspect strand from $fromName", { onStrand(link.from) },
+                        Modifier.offset {
+                            IntOffset((x * surfaceSize.width).roundToInt() - 20.dp.roundToPx(),
+                                (y * surfaceSize.height).roundToInt() - 20.dp.roundToPx())
+                        },
+                    )
+                }
             }
             // A note, read: floats over the world in the HUD's own glass (at the right on a desktop window, a sheet over the bar elsewhere),
             // so the world keeps its whole window and what the hive says below is never drawn through it.

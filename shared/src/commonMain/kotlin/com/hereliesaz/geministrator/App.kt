@@ -998,13 +998,21 @@ fun App(
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
                     memoryLayer = memoryLayer,
-                    places = remember(runtime) {
+                    places = remember(runtime, libraryHost) {
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
                                 hives = { startableHives(active).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
+                                editor = HiveEditorActions(
+                                    load = { id ->
+                                        startableHives(active).firstOrNull { it.id.value == id }?.let { definition ->
+                                            HiveEditorSeed(definition, resolveRoleCollection(active.persistence.roles.all()).toList())
+                                        }
+                                    },
+                                    save = { definition, name -> libraryHost.forkAuthored(definition, name) },
+                                ),
                                 orchestrate = { hiveId, objective ->
                                     scope.launch {
                                         val definition = startableHives(active).firstOrNull { it.id.value == hiveId } ?: return@launch
