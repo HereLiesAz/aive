@@ -244,7 +244,7 @@ Selecting a creature opens its card: a header and the tabs **Overview**, **Steps
 
 ### Settings
 
-The gear opens one panel of sections, each present only where the platform offers it: **Sources** (providers, and the global spend caps per run and per hour), **Tools** (MCP servers, the script sandbox, research switches), **Repositories** (the token for repository services), **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) and **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool).
+The gear opens one panel of sections, each present only where the platform offers it: **Sources** (providers, and the global spend caps per run and per hour), **Tools** (MCP servers, the script sandbox, research switches), **Repositories** (the token for repository services), **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) and **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool) and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install).
 
 ### Camera
 
@@ -252,7 +252,7 @@ Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mo
 
 ### Planned, not built
 
-The stable's starter picker and breed assignment, model packages in Settings › Store, and an uninstall there. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
+The stable's starter picker and breed assignment, language-model packages that need a key in Settings › Store. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
 
 ## Persistence compatibility
 

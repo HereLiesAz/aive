@@ -59,7 +59,7 @@ C1 and C2 touch no feature and can start now. C3 to C6 each need the data they s
 | Bottom rail | Done (#1149). Places run along the bottom edge on every layout. The camera bar is behind a button; Mouse / Trackpad schemes (#1148). |
 | C6 Evolve + Breed | Done but for the stable's starter picker and breed assignment. Evolve is on the rail while a hatched child or a proposal waits; **Adopt** enables a child, and a proposal is adopted, dismissed or put back through `ImprovementAdoption` (with a `WorkflowLibraryHost` that `App.kt` builds). |
 | C7 hive-authored tutorial | Done. The first run offers, once, an Ask card ("New here?"); "Show me" feeds the swarm the goal of teaching the app, the tutorial layer the queen's hive writes starts as for any goal that asks to be taught, and `TourOverlayHost` is now composed in the world (it was composed nowhere), so the ring and card are drawn. |
-| C8 the store | Done in part. A **Store** section of Settings (search workflow and role packages, read who signed one and what it asks, install; a package file the system hands over is prepared the same way). Not done: model and language-model packages, an uninstall. |
+| C8 the store | Done but for language-model packages that need a key, and a workflow package's uninstall. A **Store** section of Settings (search workflow, role and model packages, read who signed one and what it asks, install; a package file the system hands over is prepared the same way; an installed model has a Remove). |
 | Repositories on a goal | Done. The **Repository** line under a first goal's field: search the connected services, or choose a folder. |
 
 ## Decisions (the keeper, 2026-12-02)

@@ -60,7 +60,7 @@ the workflow packages (unsigned; signing is central). The installer (Android) ac
 `litertlm-android`; the install pill waits for the keeper to accept a licence that is not freely commercial.
 
 Not done here: publishing the packages to `azphalt.store` (the Shop list is remote, outside this repository, and signing is
-central), and installing on a device. **The world installs workflow and role packages from Settings › Store, but has no row for a model package yet:** the Azphalt store screen, with its install pill and licence step, is gone, and `StoreSection` does not yet offer `prepareModelInstall`. The installer and what it registers remain, and are the part described below. The installer change is Android-only and could not be compiled here (no Android SDK);
+central), and installing on a device. **The world installs workflow, role and model packages from Settings › Store:** the Azphalt store screen, with its install pill and licence step, is gone; `StoreSection` prepares a model package (`prepareModelInstall`) and installs it on the keeper's word. The installer and what it registers remain, and are the part described below. The installer change is Android-only and could not be compiled here (no Android SDK);
 CI compiles it.
 
 ## A creature's mind (built)
