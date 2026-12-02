@@ -165,11 +165,11 @@ internal fun HttpClientConfig<*>.configureLlmClient() {
     expectSuccess = false
     followRedirects = false
     install(HttpTimeout) {
-        requestTimeoutMillis = 90_000L
+        requestTimeoutMillis = 300_000L
         connectTimeoutMillis = 15_000L
         // Unset, OkHttp (the Android engine) keeps its own 10 s read timeout, and a free model that thinks before its first byte is
-        // cut off as "took too long". The request timeout above is the real limit; the socket may be quiet that long.
-        socketTimeoutMillis = 90_000L
+        // cut off as "took too long". Free and reasoning models can take minutes before the first byte, so both limits are five minutes; the request timeout is the real limit.
+        socketTimeoutMillis = 300_000L
     }
     install(ContentNegotiation) {
         json(

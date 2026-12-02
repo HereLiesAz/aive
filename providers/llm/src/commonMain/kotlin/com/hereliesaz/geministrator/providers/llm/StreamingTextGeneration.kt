@@ -112,7 +112,7 @@ internal fun requireStreamTerminated(terminated: Boolean, providerName: String) 
 internal const val STREAM_TIMEOUT_MILLIS = 15L * 60 * 1000
 
 /** How long a stream may go without a byte before it is given up on (a reasoning model can be silent a long while). */
-internal const val STREAM_SOCKET_TIMEOUT_MILLIS = 5L * 60 * 1000
+internal const val STREAM_SOCKET_TIMEOUT_MILLIS = 15L * 60 * 1000
 
 /**
  * Splits `<think>…</think>` spans out of streamed answer text (DeepSeek-R1, Qwen and other open

@@ -33,7 +33,7 @@ class SharedHttpClientTest {
         }
         HttpClient(engine) { configureLlmClient() }.use { it.get("https://example.test/v1/chat/completions").bodyAsText() }
         val socket = assertNotNull(seen?.socketTimeoutMillis, "unset, OkHttp cuts a slow free model off after its own 10 s")
-        assertTrue(socket >= 60_000L, "socket timeout was $socket ms")
+        assertTrue(socket >= 300_000L, "socket timeout was $socket ms")
     }
 
     @Test
@@ -47,6 +47,6 @@ class SharedHttpClientTest {
             client.postServerSentEvents("https://example.test/v1/chat/completions", "stream", configure = {}, onEvent = { _, _ -> })
         }
         val socket = assertNotNull(seen?.socketTimeoutMillis, "a stream's socket timeout must be set explicitly")
-        assertTrue(socket >= 60_000L, "socket timeout was $socket ms")
+        assertTrue(socket >= 300_000L, "socket timeout was $socket ms")
     }
 }
