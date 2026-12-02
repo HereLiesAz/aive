@@ -14,7 +14,7 @@ The product that exists is one 3D world with a HUD over it (`Keepers-Room.md`, `
 | Build mode: tethers, the tide, clusters, Duplicate, Add creature, Rehearse | Not in the world; the authoring functions remain (`WorkflowTerrariumAuthoring.kt`) |
 | Semantic zoom and the tabs it replaces; combs and sediment for runs; the lineage view | Not built. Runs are the Work panel's list; the camera zooms and nothing else changes with distance |
 | Care tools (Review, Raise budget, Consolidate, Move, Detach) and Hold output as controls | Not built as controls |
-| The Store and Connections as drifters; capillaries for Settings | Not built; Settings is a panel behind the gear, and the Azphalt store as a world panel is planned |
+| The Store and Connections as drifters; capillaries for Settings | Not built as drifters; Settings is a panel behind the gear, and the Azphalt store is its Store section |
 
 The rules of that world are `Node-Creature-Genome.md`. The binding rule is `Ecology-and-the-Swarm.md`: nothing happens to a creature unless something happened in a run. Swarm OS is that world made into the app.
 

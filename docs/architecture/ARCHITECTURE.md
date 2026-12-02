@@ -252,7 +252,7 @@ Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mo
 
 ### Planned, not built
 
-The Azphalt store as a world panel (C8), and the stable's starter picker and breed assignment. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
+The stable's starter picker and breed assignment, model packages in Settings › Store, and an uninstall there. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
 
 ## Persistence compatibility
 

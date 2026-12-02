@@ -30,6 +30,7 @@ internal class SettingsActions(
     val device: DeviceActions? = null,
     val compute: ComputeActions? = null,
     val repositories: RepositoryActions? = null,
+    val store: StoreActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -42,18 +43,21 @@ internal class SettingsActions(
             SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
             SettingsSection.Compute.takeIf { compute != null },
+            SettingsSection.Store.takeIf { store != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Store("Store") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
     val sections = settings.sections
-    // Opens on what needs mending: the Sources when they failed, otherwise the first section.
-    var open by remember(sections) { mutableStateOf(startOn ?: if (settings.problem) SettingsSection.Sources else sections.firstOrNull()) }
+    // Opens on what needs attention: a package file waiting to be read (Store), the Sources when they failed, otherwise the first section.
+    var open by remember(sections) {
+        mutableStateOf(startOn ?: if (settings.store?.pendingImport != null) SettingsSection.Store else if (settings.problem) SettingsSection.Sources else sections.firstOrNull())
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HudCaption("Settings", Modifier.weight(1f))
@@ -75,6 +79,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
+                    SettingsSection.Store -> settings.store?.let { StoreSection(it) }
                 }
             }
         }

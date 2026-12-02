@@ -1,0 +1,180 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageSummary
+import com.hereliesaz.geministrator.azphalt.AzphaltPreparedInstall
+import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The Azphalt store, as a section of Settings: workflow and role packages a keeper can search, read the terms of and install. Nothing is
+ * installed on a tap of the package: it is *prepared* (downloaded, verified, read) and the keeper reads who signed it, what it asks the
+ * host for and what it needs first, and only then installs. A package that is not from a trusted publisher, or whose publisher changed,
+ * needs a second, plainly worded tap. A package file the platform hands over (opened with the app) is prepared as soon as the section opens.
+ */
+internal class StoreActions(
+    val service: AzphaltStoreService,
+    val now: () -> Long = ::currentEpochMillis,
+    /** A package file the platform handed over, to prepare as the section opens; null when none waits. */
+    val pendingImport: AzphaltPackageImportRequest? = null,
+    /** Told the id of an import once it has been taken up, so the platform does not hand it over again. */
+    val importHandled: (Long) -> Unit = {},
+)
+
+/** The host permissions the keeper approves by installing: what the package asks for that this app can grant. */
+internal fun approvedPermissions(prepared: AzphaltPreparedInstall): Set<String> =
+    prepared.plan.requestedHostPermissions - prepared.plan.unsupportedHostPermissions
+
+@Composable
+internal fun StoreSection(store: StoreActions) {
+    var query by remember { mutableStateOf("") }
+    var prepared by remember { mutableStateOf<AzphaltPreparedInstall?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val installed by produceState<List<String>>(emptyList(), reload) {
+        value = runCatching { store.service.installed().map { "${it.packageId} ${it.version}" } }.getOrDefault(emptyList())
+    }
+    val results by produceState<List<AzphaltPackageSummary>?>(null, query) {
+        delay(if (query.isEmpty()) 0 else 300)
+        value = try {
+            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    // A package file handed to the app: read, verified and set before the keeper to approve, like any other.
+    LaunchedEffect(store.pendingImport?.requestId) {
+        val request = store.pendingImport ?: return@LaunchedEffect
+        busy = true
+        prepared = try {
+            store.service.prepareLocalInstall(request.bytes)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            said = "The package could not be read: ${failure.message ?: "it is not a package"}"
+            null
+        }
+        busy = false
+        store.importHandled(request.requestId)
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val ready = prepared
+        if (ready != null) PreparedInstall(ready, busy, onCancel = { prepared = null }, onInstall = { untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    val done = store.service.install(ready, approvedPermissions(ready), store.now(), allowUntrustedSigner = untrusted, allowPublisherChange = publisherChanged)
+                    prepared = null
+                    reload++
+                    "Installed ${done.packageId} ${done.version}."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    "It was not installed: ${failure.message ?: failure::class.simpleName}"
+                }
+                busy = false
+            }
+        }) else {
+            HudField(query, { query = it }, "Search the store", "Search the store")
+            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                for (pkg in results.orEmpty()) Column(
+                    Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                        scope.launch {
+                            busy = true; said = null
+                            prepared = try {
+                                store.service.prepareInstall(pkg.id, pkg.latest)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                said = "${pkg.name} could not be prepared: ${failure.message ?: failure::class.simpleName}"
+                                null
+                            }
+                            busy = false
+                        }
+                    }.padding(vertical = 7.dp),
+                ) {
+                    Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(pkg.kind, pkg.author, pkg.priceStatus.takeIf { it != "free" }).joinToString("  ·  ").uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+                if (results != null && results.orEmpty().isEmpty()) Text("Nothing found.", style = storeDim)
+            }
+            if (installed.isNotEmpty()) {
+                HudCaption("Installed")
+                installed.forEach { Text(it, style = storeDim) }
+            }
+        }
+        if (busy) Text("Working…", style = hudCaps(9))
+        said?.let { Text(it, style = storeDim) }
+    }
+}
+
+private val storeDim: TextStyle
+    @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+
+/** What a prepared package says, and the verbs that install it or let it go. */
+@Composable
+private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+    val plan = prepared.plan
+    Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Text(plan.packageKind.uppercase() + if (prepared.localImport) "  ·  FROM A FILE" else "", style = hudCaps(9))
+    Text(
+        when {
+            !plan.signed -> "Not signed. ${plan.trustReason}"
+            plan.trusted -> "Signed by a publisher this app trusts."
+            else -> "Signed, but not by a publisher this app trusts. ${plan.trustReason}"
+        },
+        style = storeDim,
+    )
+    if (plan.publisherChanged) Text("The publisher is not the one this package had before. Install it only if you meant to change who you trust.", style = storeDim)
+    val contents = listOfNotNull(
+        plan.definitions.size.takeIf { it > 0 }?.let { "$it hive${if (it == 1) "" else "s"}" },
+        plan.roles.size.takeIf { it > 0 }?.let { "$it role${if (it == 1) "" else "s"}" },
+        plan.fragments.size.takeIf { it > 0 }?.let { "$it fragment${if (it == 1) "" else "s"}" },
+    )
+    if (contents.isNotEmpty()) Text("It adds: ${contents.joinToString(", ")}.", style = storeDim)
+    val asks = approvedPermissions(prepared)
+    if (asks.isNotEmpty()) Text("Installing lets it use: ${asks.sorted().joinToString(", ")}.", style = storeDim)
+    if (plan.unsupportedHostPermissions.isNotEmpty()) Text("It also asks for ${plan.unsupportedHostPermissions.sorted().joinToString(", ")}, which this app does not grant.", style = storeDim)
+    prepared.blockingDependencies.forEach { Text("Needs ${it.dependency.id} first (${it.status.name.lowercase()}).", style = storeDim) }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val blocked = prepared.blockingDependencies.isNotEmpty() || busy
+        val install = when {
+            !plan.trusted -> "Install anyway" to { onInstall(true, plan.publisherChanged) }
+            plan.publisherChanged -> "Accept the new publisher" to { onInstall(false, true) }
+            else -> "Install" to { onInstall(false, false) }
+        }
+        if (!blocked) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install")
+        HudAction("Not now", onCancel, tag = "store-cancel")
+    }
+}

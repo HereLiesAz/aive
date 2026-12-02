@@ -5,7 +5,7 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 ## The world's interface (consolidation; see the plan for the table of phases)
 - [ ] C5: Search, Merge, "Run again from here" and Orchestrate are done. Open: Search also filtering the Memory panel.
 - [ ] C6 (nearly done): Evolve lists hatched children (**Adopt**) and the ledger's proposals (Adopt / Dismiss / Put back). Plus what the stable hatched, until Seen. Open: a starter picker and breed assignment, and a new template generation's "Use this generation" (`ImprovementAdoption.select`).
-- [ ] C8: **The Azphalt store as a world panel.** `App(...)` still takes `azphaltStoreService` and the package-import request and uses neither. Form not decided with the keeper.
+- [ ] C8 (part done): the Store is a Settings section for workflow and role packages. Open: model and language-model packages (`prepareModelInstall`, `prepareLlmInstall`), and an uninstall row.
 - [ ] **Assign work** to the selected creature (`messageTask` exists, no verb on the card).
 - [ ] **Search** over creatures and notes (the Work search filters runs only).
 - [ ] The **log** is not kept across restarts (the run stores no per-message history) and a long agent reply is cut at 360 characters (`WorldLog.kt`); a place to read the whole message is open.

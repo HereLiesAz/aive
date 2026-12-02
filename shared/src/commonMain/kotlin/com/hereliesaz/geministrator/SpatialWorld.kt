@@ -271,6 +271,8 @@ internal fun SpatialWorld(
     val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    // A package file handed to the app opens Settings on the Store, where it is read and the keeper decides.
+    LaunchedEffect(settings?.store?.pendingImport?.requestId) { if (settings?.store?.pendingImport != null) settingsOpen = true }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     // The places beyond the colony: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }

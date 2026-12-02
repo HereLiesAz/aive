@@ -62,6 +62,7 @@ One panel of collapsible sections, each drawn only where the platform offers it;
 - **Repositories:** the token for repository services.
 - **This device:** the local planner, local orchestration specialists, on-device small tasks, the agent server (A2A, with a token and a LAN allowlist), remote access, crash reports, and one line for each limit this platform has.
 - **Other devices:** the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool.
+- **Store:** the Azphalt packages (workflow and role): search, read who signed a package and what it asks for, install (see [Workflow add-ons](architecture/ADDONS.md)). Offered where the app has a store service; a package file the system hands over opens the panel on it.
 
 ## Memory and the tardigrades
 
@@ -69,7 +70,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built yet
 
-- The Azphalt store as a world panel (C8).
+- Model and language-model packages, and an uninstall, in Settings › Store.
 - A starter picker and breed assignment (the stable), and a new template generation's "Use this generation" in Evolve.
 - Drawing an agent's declarative question (`docs/Agent-UI.md`).
 

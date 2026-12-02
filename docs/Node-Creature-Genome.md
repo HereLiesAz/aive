@@ -103,7 +103,7 @@ A creature's breed is the keeper's, not its role's: any agent can wear any breed
 - **Sources.** Some breeds are sold and never hatch (their parts are never passed on); some hatch and are never sold.
 - **Hidden.** The keeper sees only names, rarity, how many they own, and prices. Mutation, pairing, pace and odds are never shown.
 - **On screen: the Evolve place.** The screens that showed the stable (the starter picker, the stable, a creature's breed chooser, the Store's Breeds tab) went with the old shell. The logic still runs in production (`StableHost`, started from `App.kt`): every cleared run counts toward the next generation and hatches its child (`hatchWithEcho`, saved disabled), and paid breeds are claimed. Evolve says what the stable hatched (`hatchingWords`: the generation, who it came of, what hatched, a stranger if one came) until the keeper marks it **Seen**, and lists the child roles waiting to be **Adopt**ed. Nothing yet lets the keeper pick a starter or assign a breed's body to an agent.
-- **Buying.** Android buys through Google Play (`PlayBreedPurchases`, behind `BreedPurchases`); a purchase made earlier is claimed into the stable at launch, once the catalog has loaded. There is no store to buy from in the world today: the Azphalt store returns as a world panel (planned, C8).
+- **Buying.** Android buys through Google Play (`PlayBreedPurchases`, behind `BreedPurchases`); a purchase made earlier is claimed into the stable at launch, once the catalog has loaded. Settings › Store installs workflow and role packages; it has no breeds to buy yet.
 
 ## The rules of life
 
