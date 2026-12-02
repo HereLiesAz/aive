@@ -2,7 +2,7 @@
 
 The Aive speaks Google's [Agent2Agent protocol](https://a2a-protocol.org) over its JSON-RPC binding, in both directions:
 
-- **Client:** a role can delegate its task to a remote A2A agent. The protocol work is built; the way to connect an agent has no surface in the world today (see below).
+- **Client:** a role can delegate its task to a remote A2A agent. Settings › **Remote agents** lets one in: give its address (and a token if it asks for one); the Agent Card is read first, and only a card that can be spoken to is kept (see below).
 - **Server (desktop only, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the gear) under **This device**, as **Agent server**.
 
 The Aive writes the current specification (1.0): `SendMessage`/`GetTask`/`CancelTask`, ProtoJSON enums such as `TASK_STATE_COMPLETED`, and parts without `kind`. It reads both 1.0 and the widely deployed 0.3 (`message/send`, `tasks/get`, `tasks/cancel`, lowercase states, `kind` members). The codec is `shared/.../a2a/A2aProtocol.kt`.
@@ -11,7 +11,7 @@ The existing duplex MCP channel ([DUPLEX_MCP](architecture/DUPLEX_MCP.md)) is se
 
 ## Client: remote agents as sources
 
-**Status: no way to connect one from the world yet.** The old form (Keeper's room, Connections, **Connect remote agent**), the public directory search, the suggested agents and the connected-agent rows went with the old screens (0.91). The code is still here and tested, but nothing calls `A2aAgentConnections.add`, so a connection can only exist if one was stored earlier. A stored connection still shows up as a Source (`ProviderCatalog`), and the role card's **Role** tab lists it under **Works with** when its provider is registered. Where connecting returns to the world is not decided.
+**Status: connect from Settings › Remote agents.** Give the agent's address (a bare address reads `/.well-known/agent-card.json`) and, if it asks for one, a token. The card is read first, with no token and no redirects (`A2aDrifters.read`); a card that cannot be spoken to is refused in words (no card, not reachable, not a card, no JSON-RPC) and nothing is kept. A good one is stored (`A2aAgentConnections.add`), linked as a Source (with the token, or with none) and appears under **Works with** on the role card's **Role** tab; **Remove** forgets it and its token. The public directory search, the suggested agents and the rows with their own rename and ANS claim went with the old screens (0.91) and are not back.
 
 **What the code does when a connection is made** (`A2aAgentConnections`, `A2aDrifters`):
 
@@ -117,7 +117,7 @@ The card can also say which sources the swarm can use, so another agent can see 
 
 ## Swarm cards (code only, no surface)
 
-A swarm card is a portable record of one swarm: which role each creature has and which source it runs on, plus its strands. It needs no server and works on every platform in code (`a2a/A2aHiveCard.kt`, tested), but **nothing in the world shares or imports one today**: **Share swarm card** and **Import swarm card** lived on the deleted swarm screens (0.91). Where they return is not decided. The format is kept.
+A swarm card is a portable record of one swarm: which role each creature has and which source it runs on, plus its strands. It needs no server and works on every platform in code (`a2a/A2aHiveCard.kt`, tested), but **nothing in the world shares or imports one today** (it stays code): **Share swarm card** and **Import swarm card** lived on the deleted swarm screens (0.91). Where they return is not decided. The format is kept.
 
 It is an A2A 1.0 Agent Card (`A2aCodec.encodeCard`) whose skills are the creatures (`creature:<id>`, tagged `role:<id>` and `provider:<id>` or `provider:auto`), with the record itself in one `capabilities.extensions` entry, URI `urn:aive:a2a:ext:hive-card:v1`, `required: false`. It describes a swarm and serves nothing, so it lists no interface.
 

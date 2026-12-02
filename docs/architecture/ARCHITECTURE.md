@@ -240,11 +240,11 @@ Selecting a creature opens its card: a header and the tabs **Overview**, **Steps
 - **Work:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
 - **Train:** a line naming what the selected creature's role should get good at; it starts a training swarm.
 - **Memory:** the note panel floats over the world, with a note's links and backlinks as rows.
-- **Evolve (Breed inside it):** a panel of the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. The place is on the rail only while one waits. Improvement proposals and the stable's hatching card are not in it: `WorkflowLibraryHost` and `ImprovementAdoption` are built only in tests.
+- **Evolve (Breed inside it):** a panel of the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. The place is on the rail only while one waits. It also lists the ledger's improvement proposals (not the queen's, which are Ask cards) with Adopt / Dismiss / Put back, through `ImprovementAdoption` and a `WorkflowLibraryHost` that `App.kt` builds. It opens with what the stable hatched until the keeper marks it Seen.
 
 ### Settings
 
-The gear opens one panel of sections, each present only where the platform offers it: **Sources** (providers, and the global spend caps per run and per hour), **Tools** (MCP servers, the script sandbox, research switches), **Repositories** (the token for repository services), **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) and **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool).
+The gear opens one panel of sections, each present only where the platform offers it: **Sources** (providers, and the global spend caps per run and per hour), **Tools** (MCP servers, the script sandbox, research switches), **Repositories** (the token for repository services), **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) and **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool) and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install).
 
 ### Camera
 
@@ -252,7 +252,7 @@ Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mo
 
 ### Planned, not built
 
-A hive-authored first-run tutorial (C7), the Azphalt store as a world panel (C8), improvement proposals and the stable's hatching in the Evolve panel, an Orchestrate line in Work, and attaching a repository to a goal from the world. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import, the local-folder picker, repository search).
+The stable's starter picker and breed assignment, language-model packages that need a key in Settings › Store. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
 
 ## Persistence compatibility
 

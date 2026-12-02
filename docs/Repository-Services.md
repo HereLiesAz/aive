@@ -1,6 +1,6 @@
 # Repository services
 
-The Aive treats repository services separately from AI providers. A project links to a repository source; repository-service credentials authorize host operations for that source. The world launches a swarm with no repository today, so attaching one to a goal is planned (see [Repository search and role customization](REPOSITORY_AND_COMPANY_CUSTOMIZATION.md)); the operations below are what a linked repository supports.
+The Aive treats repository services separately from AI providers. A project links to a repository source; repository-service credentials authorize host operations for that source. A first goal in the world can carry a repository (the **Repository** line under the goal field: a search of the connected account, or a local folder; see [Repository search and role customization](REPOSITORY_AND_COMPANY_CUSTOMIZATION.md)); the operations below are what a linked repository supports.
 
 ## Sources
 

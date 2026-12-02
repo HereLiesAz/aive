@@ -113,6 +113,8 @@ internal fun SpatialWorld(
     onRejectPlan: (String) -> Unit,
     onResolveEscalation: (String, Boolean) -> Unit,
     onRerunFromTask: ((runId: WorkflowRunId, taskId: String) -> Unit)? = null,
+    /** Choosing a repository for a first goal; null where there is nothing to choose from. */
+    repositories: RepositoryPicker? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
     onLiftSpendStop: () -> Unit,
@@ -269,22 +271,15 @@ internal fun SpatialWorld(
     val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    // A package file handed to the app opens Settings on the Store, where it is read and the keeper decides.
+    LaunchedEffect(settings?.store?.pendingImport?.requestId) { if (settings?.store?.pendingImport != null) settingsOpen = true }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     // The places beyond the colony: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }
-    val keptRuns by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status) {
-        value = try {
-            places?.runs?.invoke().orEmpty().sumOf { it.second.size }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            0
-        }
-    }
     // Children hatched and not yet adopted: what Evolve offers.
     val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
         value = try {
-            places?.children?.invoke().orEmpty().size
+            places?.children?.invoke().orEmpty().size + places?.proposals?.invoke().orEmpty().size
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -292,12 +287,15 @@ internal fun SpatialWorld(
         }
     }
     val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
+    // What the stable hatched and the keeper has not seen (read here so the rail follows the stable, which is state).
+    val hatchingNow = places?.hatching?.invoke()
     val availablePlaces = buildSet {
         add(HudPlace.Colony)
         if (liveWorkflow != null) add(HudPlace.Memory)
-        if (places != null && keptRuns > 0) add(HudPlace.Work)
+        // Work always has something to do: the hives that come with the app can be started by name (Orchestrate), and what was run can be opened.
+        if (places != null) add(HudPlace.Work)
         if (places != null && trainTarget != null) add(HudPlace.Train)
-        if (places != null && unadopted > 0) add(HudPlace.Evolve)
+        if (places != null && (unadopted > 0 || hatchingNow != null)) add(HudPlace.Evolve)
     }
     SideEffect {
         placeState.available = availablePlaces
@@ -341,14 +339,14 @@ internal fun SpatialWorld(
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
-                onLaunch = { objective, continues ->
+                onLaunch = { objective, continues, repository ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
-                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, null, continues, false)
+                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, false)
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, asks = asks,
+                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, asks = asks, repositories = repositories,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
@@ -375,6 +373,8 @@ internal fun SpatialWorld(
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }.padding(bottom = if (railShown) HUD_RAIL_HEIGHT else 0.dp)) {
                     prompts(Modifier.align(Alignment.BottomCenter))
                 }
+                // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
+                TourOverlayHost()
             }
         }
     }

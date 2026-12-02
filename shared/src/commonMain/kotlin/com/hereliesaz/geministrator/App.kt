@@ -40,6 +40,7 @@ import com.hereliesaz.geministrator.workflow.improvement.SettingsImprovementStor
 import com.hereliesaz.geministrator.workflow.improvement.SwarmEvidence
 import com.hereliesaz.geministrator.workflow.schedule.ScheduleTicker
 import com.hereliesaz.geministrator.workflow.schedule.objectiveProvenance
+import com.hereliesaz.geministrator.workflow.schedule.objectiveProvenance
 import com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.Project
@@ -72,6 +73,10 @@ import kotlinx.coroutines.withContext
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.app_approval_failed
 import com.hereliesaz.geministrator.resources.app_done_approved
+import com.hereliesaz.geministrator.resources.tutorial_offer_no
+import com.hereliesaz.geministrator.resources.tutorial_offer_text
+import com.hereliesaz.geministrator.resources.tutorial_offer_title
+import com.hereliesaz.geministrator.resources.tutorial_offer_yes
 import com.hereliesaz.geministrator.resources.app_done_paused
 import com.hereliesaz.geministrator.resources.app_done_resumed
 import com.hereliesaz.geministrator.resources.app_done_spend_stop_lifted
@@ -647,6 +652,30 @@ fun App(
      * [onFinished] receives null once the workflow started, or the failure; it is not called
      * when the launch is cancelled.
      */
+    /** Starts the hive [definition] on [objective] (a hive that holds an Orchestrator is planned and reviewed first, as any goal is). */
+    fun launchHive(definition: com.hereliesaz.geministrator.domain.WorkflowDefinition, objective: String, existingProject: Project?) = runLaunch { activeRuntime ->
+        activeRuntime.launchSavedWorkflow(
+            definition = definition,
+            existingProject = existingProject,
+            objective = objective,
+            planner = orchestrationRuntime,
+            planReviewer = planReviewer,
+            confirmPlan = askKeeper,
+            planStore = planStore,
+        )
+    }
+
+    /** The hives that can be started by name: those that come with the app, then those the keeper saved. */
+    suspend fun startableHives(activeRuntime: ApplicationRuntime): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> {
+        // The creative hives come only where the steps that make them can run (the short film: the desktop, with its frames and ffmpeg steps).
+        val creative = com.hereliesaz.geministrator.workflow.CreativeWorkflowSuite.definitions().filter { hive ->
+            hive.tasks.all { task -> val executor = task.executor; executor !is com.hereliesaz.geministrator.domain.TaskExecutor.ExternalService || executorIntegrations.isAvailable(executor) }
+        }
+        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions() + creative
+        val saved = activeRuntime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
+        return builtIn + saved.sortedBy { it.name.lowercase() }
+    }
+
     fun launchObjective(
         projectName: String,
         objective: String,
@@ -731,6 +760,36 @@ fun App(
     }
 
     LaunchedEffect(runtimeState) { onRuntimeStateChanged(runtimeState) }
+
+    // Schedules (docs/Scheduled-Workflows.md): the keeper's saved schedules, and the ticker that starts what is due while the app is open.
+    val scheduleStore = remember { SettingsWorkflowScheduleStore() }
+    suspend fun vetScheduledHive(activeRuntime: ApplicationRuntime, hiveId: String): com.hereliesaz.geministrator.workflow.schedule.HiveVetting? {
+        val hives = startableHives(activeRuntime)
+        val hive = hives.firstOrNull { it.id.value == hiveId } ?: return null
+        return com.hereliesaz.geministrator.workflow.schedule.ScheduleVetting.vet(hive, hives.associateBy { it.id })
+    }
+    LaunchedEffect(runtime) {
+        val activeRuntime = runtime ?: return@LaunchedEffect
+        ScheduleTicker(
+            store = scheduleStore,
+            now = ::currentEpochMillis,
+            runActive = { activeRuntime.hasUnfinishedActiveRun() },
+            // As drawn, with no keeper at the screen: a hive that holds an Orchestrator is not planned, and nothing is approved here.
+            start = { due ->
+                val hive = startableHives(activeRuntime).firstOrNull { it.id.value == due.workflowId } ?: error("The hive is gone")
+                val started = guardedSavedWorkflowLaunch { launchRuntime, project ->
+                    launchRuntime.launchSavedWorkflow(
+                        definition = hive, existingProject = project, objective = due.objective,
+                        objectiveProvenance = due.objectiveProvenance(),
+                    )
+                }
+                if (!started) error("A launch was in progress")
+            },
+            log = { appLog("AiveSchedule", it) },
+            vet = { due -> vetScheduledHive(activeRuntime, due.workflowId) },
+            deviceUtcOffsetMinutes = { deviceUtcOffsetMinutes() },
+        ).run()
+    }
     LaunchedEffect(runtimeState, runtime, onRunTimelineChanged) {
         val observer = onRunTimelineChanged ?: return@LaunchedEffect
         val activeRuntime = runtime ?: return@LaunchedEffect
@@ -850,6 +909,45 @@ fun App(
     val programmaticRoles = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
         .filter { it.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         .flatMapTo(hashSetOf()) { listOf(it.name, it.keeperName()) }
+    // What the improvement loop proposes is adopted, dismissed and put back through one decider; its hives and roles are read from the library.
+    val libraryHost = remember(workflowPersistence, runtime) {
+        WorkflowLibraryHost(
+            persistence = workflowPersistence, storeService = azphaltStoreService,
+            launchWorkflow = { definition, _, objective, _ -> launchHive(definition, objective ?: definition.name, null) },
+            onPackagesChanged = {},
+        )
+    }
+    val improvementAdoption = remember(libraryHost, runtime) {
+        ImprovementAdoption(
+            store = improvementStore, host = libraryHost, templates = com.hereliesaz.geministrator.template.DeviceTemplates.current(),
+            saveRole = { roleId, instructions ->
+                val active = runtime ?: error("Runtime is unavailable")
+                val role = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId)) ?: error("No role $roleId")
+                active.saveRole(role.copy(instructions = instructions))
+            },
+        )
+    }
+    // A first run: the hive offers to teach the keeper how this works, once. A "show me" feeds the swarm the goal of teaching the app
+    // (the tutorial layer starts as for any goal that asks to be taught); either answer is remembered and the offer is not made again.
+    val tutorialOfferSettings = remember { com.russhwolf.settings.Settings() }
+    var tutorialOffered by remember { mutableStateOf(tutorialOfferSettings.getBoolean(TUTORIAL_OFFERED_KEY, false)) }
+    val firstRun by produceState(false, runtime) {
+        value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.getOrDefault(false) } ?: false
+    }
+    val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
+        val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
+        PlatformAsk(
+            id = "tutorial-offer", title = stringResource(Res.string.tutorial_offer_title), text = stringResource(Res.string.tutorial_offer_text),
+            actions = listOf(
+                PlatformAskAction(stringResource(Res.string.tutorial_offer_yes)) {
+                    answered()
+                    val goal = TUTORIAL_GOAL
+                    launchObjective(worldProjectName(goal), goal, null, emptyList(), null)
+                },
+                PlatformAskAction(stringResource(Res.string.tutorial_offer_no)) { answered() },
+            ),
+        )
+    } else null
     GeministratorTheme {
         CompositionLocalProvider(
             LocalStableHost provides stableHost,
@@ -872,7 +970,25 @@ fun App(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
-                    asks = WorldAsks(mcpConsent, mcpElicitation, platformAsks),
+                    asks = WorldAsks(
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer),
+                        answerQuestion = { taskId, questionKey, answer ->
+                            val activeRuntime = runtime
+                            if (activeRuntime == null) "The app is not ready."
+                            else try {
+                                when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
+                                    com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted -> null
+                                    is com.hereliesaz.geministrator.providers.ProviderActionResult.Rejected -> result.reason
+                                }
+                            } catch (failure: CancellationException) {
+                                throw failure
+                            } catch (failure: Exception) {
+                                failure.message ?: "It could not be sent."
+                            }
+                        },
+                    ),
+                    repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
+                        .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
                     memoryLayer = memoryLayer,
                     places = remember(runtime) {
@@ -881,7 +997,33 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                                hives = { startableHives(active).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
+                                orchestrate = { hiveId, objective ->
+                                    scope.launch {
+                                        val definition = startableHives(active).firstOrNull { it.id.value == hiveId } ?: return@launch
+                                        val existing = (runtimeState as? ApplicationRuntimeState.NoRun)?.project
+                                        launchHive(definition, objective, existing)
+                                    }
+                                },
+                                hatching = { stableHost.stable.lastHatching?.let { hatchingWords(it, stableHost.catalog) } },
+                                dismissHatching = { stableHost.dismissHatching() },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
+                                proposals = {
+                                    val candidates = com.hereliesaz.geministrator.template.DeviceTemplates.revisions()
+                                        .filter { it.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate }.mapNotNull { it.proposalId }.toSet()
+                                    improvementStore.state().proposals
+                                        .filter { it.source != com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Queen && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
+                                        .sortedByDescending { it.createdAtEpochMillis }
+                                        .map { ProposalRow(it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted, candidate = it.id in candidates) }
+                                },
+                                decide = { id, verb ->
+                                    when (verb) {
+                                        ProposalVerb.Adopt -> improvementAdoption.adopt(id)
+                                        ProposalVerb.Dismiss -> improvementAdoption.dismiss(id)
+                                        ProposalVerb.Revert -> improvementAdoption.revert(id)
+                                        ProposalVerb.Use -> improvementAdoption.select(id)
+                                    }.keeperWords()
+                                },
                                 adopt = { roleId ->
                                     val child = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId))
                                     if (child == null) false else {
@@ -1053,6 +1195,61 @@ fun App(
                             spend = spendCapStore,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
+                        queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings) { change -> scope.launch { layer.updateSettings(change) } } },
+                        telemetry = TelemetryActions(com.hereliesaz.geministrator.telemetry.WorkflowTraceExport.durable.store),
+                        agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
+                        chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
+                        entire = entire?.let { EntireActions(it) },
+                        localAgents = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current != null,
+                        setup = projectFileService?.let { files ->
+                            runtime?.let { activeRuntime ->
+                                SetupActions(
+                                    export = { passphrase ->
+                                        try {
+                                            val sealed = exportSetupFile(activeRuntime.persistence, setupSecretStore, crashReportingSetting?.enabled, passphrase)
+                                            files.saveSetupFileAs("The Aive setup$SETUP_FILE_EXTENSION", sealed)?.let { "Saved to ${it.displayName}." } ?: "Nothing was saved."
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            "It could not be exported."
+                                        }
+                                    },
+                                    import = { passphrase ->
+                                        try {
+                                            val read = files.chooseAndReadSetupFile()
+                                            if (read == null) SetupImportResult("Nothing was chosen.")
+                                            else {
+                                                val summary = importSetupFile(activeRuntime.persistence, setupSecretStore, read.content, passphrase, crashReportingSetting?.onEnabledChange, memoryLayer)
+                                                SetupImportResult(setupSummaryWords(summary), summary.held)
+                                            }
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: SetupFileException) {
+                                            SetupImportResult(setupFailureWords(failure.failure))
+                                        } catch (failure: Exception) {
+                                            SetupImportResult("It could not be imported.")
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                        artifacts = ArtifactFolderHost.service?.let { folders ->
+                            val open = when (val state = runtimeState) {
+                                is ApplicationRuntimeState.NoRun -> state.project
+                                is ApplicationRuntimeState.Live -> state.presentation.project
+                                else -> null
+                            }
+                            open?.let { ArtifactsActions(folders, it.id.value, it.name) }
+                        },
+                        schedules = runtime?.let { activeRuntime ->
+                            SchedulesActions(
+                                scheduleStore,
+                                hives = { startableHives(activeRuntime).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
+                                vet = { id -> vetScheduledHive(activeRuntime, id) },
+                            )
+                        },
+                        store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
                             a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,
@@ -1124,3 +1321,8 @@ private object NoPressIndication : androidx.compose.foundation.IndicationNodeFac
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = -1
 }
+
+private const val TUTORIAL_OFFERED_KEY = "aive.tutorial.offered.v1"
+
+/** The goal a first-run "show me" feeds the swarm; [com.hereliesaz.geministrator.intro.TutorialRouter] reads it as asking to be taught the whole app. */
+internal const val TUTORIAL_GOAL = "Show me how to use this app"

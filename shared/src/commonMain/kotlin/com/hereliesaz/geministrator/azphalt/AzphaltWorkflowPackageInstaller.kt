@@ -123,6 +123,19 @@ class AzphaltWorkflowPackageInstaller(
     private val publisherPins: AzphaltPublisherPinStore = SettingsAzphaltPublisherPinStore(),
     private val json: Json = SettingsWorkflowPersistence.defaultJson,
 ) {
+    /**
+     * Lets an installed workflow or role package go: its hives are deleted and its record dropped. Its roles stay (hives the keeper
+     * made may already use them). Refused, in words, while another installed package needs it. The number of hives deleted.
+     */
+    suspend fun uninstall(packageId: String): Int {
+        val record = installStore.get(packageId) ?: return 0
+        val needing = installStore.all().filter { other -> other.packageId != packageId && other.dependencies.any { it.id == packageId } }
+        require(needing.isEmpty()) { "${needing.joinToString { it.packageId }} needs it." }
+        record.workflowDefinitionIds.forEach { persistence.definitions.delete(com.hereliesaz.geministrator.domain.WorkflowDefinitionId(it)) }
+        installStore.remove(packageId)
+        return record.workflowDefinitionIds.size
+    }
+
     /** Validate all Aive-facing semantics and decode every referenced payload before mutation. */
     fun inspect(verification: AzphaltPackageVerification): AzphaltWorkflowInstallPlan {
         val pkg = verification.packageContents

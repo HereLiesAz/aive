@@ -357,6 +357,18 @@ internal fun SpatialHiveField(
             }
             // A note, read: floats over the world in the HUD's own glass (at the right on a desktop window, a sheet over the bar elsewhere),
             // so the world keeps its whole window and what the hive says below is never drawn through it.
+            // In the Memory place a line finds notes by their words; what it finds opens like a tapped one.
+            if (camera.mode == SpatialCameraMode.Memory && memory?.notes?.isNotEmpty() == true) {
+                MemorySearchCard(
+                    memory?.notes?.values.orEmpty(),
+                    onPick = { id ->
+                        memoryId = id
+                        frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                    },
+                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(top = 92.dp, start = 24.dp).width(300.dp)
+                    else Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 72.dp),
+                )
+            }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
                 NotePanel(
                     note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id }, onClose = { memoryId = null },

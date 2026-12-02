@@ -211,9 +211,7 @@ runs as an instrumented test (`connectedAndroidDeviceTest`, above).
 
 ### GitHub dispatch, through the app
 
-**Blocked from the app today.** Gear → Repositories keeps the token for a repository service, but
-there is no way yet to attach a repository to a goal from the world (planned), so a run cannot be
-started on the test repository through the app. The steps are the flow to verify once it can.
+**From the app.** Gear → Repositories keeps the token for a repository service; the **Repository** line under the goal field attaches the test repository to the first goal (search, then pick it), so a run can be started on it through the app. These steps are the flow to verify.
 
 With a GitHub token that can push to and run workflows on a test repository (`HereLiesAz/test`):
 

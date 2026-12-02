@@ -37,7 +37,7 @@ internal class DeviceActions(
             crash != null || limits.remote != null
 }
 
-private val deviceDim: TextStyle
+internal val deviceDim: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
 
 @Composable
@@ -63,7 +63,7 @@ internal fun DeviceSection(device: DeviceActions) {
 }
 
 @Composable
-private fun DeviceSwitch(name: String, on: Boolean, tag: String, detail: String? = null, onChange: (Boolean) -> Unit) {
+internal fun DeviceSwitch(name: String, on: Boolean, tag: String, detail: String? = null, onChange: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))

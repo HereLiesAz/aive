@@ -458,10 +458,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             if (wide) Column(
                 Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(320.dp)
                     .frosted(RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(22.dp),
-            ) { body() } else Column(
-                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth().heightIn(max = 380.dp)
-                    .frosted(RoundedCornerShape(14.dp)).verticalScroll(rememberScrollState()).padding(16.dp),
-            ) { body() }
+            ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }
         if (wide) {
             Row(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {

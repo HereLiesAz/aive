@@ -37,10 +37,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,5 +144,33 @@ private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.
             Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(link.relation.uppercase(), style = hudCaps(9))
         }
+    }
+}
+
+/** The notes that hold [query] (title first, then text), at most [limit]; none for a blank query. */
+internal fun memoryMatches(notes: Collection<WebNote>, query: String, limit: Int = 8): List<WebNote> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    val (inTitle, inText) = notes.filter { it.node.title.contains(q, ignoreCase = true) || it.node.text.contains(q, ignoreCase = true) }
+        .partition { it.node.title.contains(q, ignoreCase = true) }
+    return (inTitle.sortedByDescending { it.node.size } + inText.sortedByDescending { it.node.size }).take(limit)
+}
+
+/** A line to search the memory network by, in the HUD's glass: what it finds opens as a note. */
+@Composable
+internal fun MemorySearchCard(notes: Collection<WebNote>, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    var query by remember { mutableStateOf("") }
+    val found = remember(notes, query) { memoryMatches(notes, query) }
+    HudCard(modifier) {
+        HudCaption("Memory · ${notes.size}")
+        HudField(query, { query = it }, "Search the notes", "Search the memory notes")
+        found.forEach { match ->
+            Text(
+                match.node.title,
+                style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(match.node.id) }.padding(vertical = 8.dp).testTag("memory-match-${match.node.id}"),
+            )
+        }
+        if (query.isNotBlank() && found.isEmpty()) Text("Nothing found.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))
     }
 }

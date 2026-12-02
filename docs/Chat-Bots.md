@@ -14,7 +14,7 @@ The desktop app, and `aive serve` (the headless engine). Not on Android: a phone
 
 Both connections are **outbound only**. There is no open port and no webhook.
 
-**Status.** The part is built and tested, but the world has no control for it. The Keeper's room's **Chat bots** section (token, switch, pairing code, unpair, counts) went with the old shell, and Settings has no section for it yet (planned). On the desktop `ChatBotManager` is created but nothing in the world saves a token, turns a bot on or pairs it, so there it stays off. `aive serve` works as described below, from the environment.
+**Status.** Built, with a control on the desktop: Settings › **Chat bots** shows each platform (Telegram, Discord): paste the bot token (kept in the system keychain, never shown again), turn **Listen** on, read the link's state (connecting, listening, failed, token refused) and the one-time pairing code to send in the chat, **Unpair**, **Forget token**. Where the keys come from the environment the section says so and offers no token field. Android and the web have no bot host, so no section. `aive serve` works as described below, from the environment.
 
 | | Telegram | Discord |
 |---|---|---|
@@ -72,7 +72,7 @@ The handler holds only the control host. It has no member that approves, rejects
 
 ## Notifications
 
-Reuse the queen's level (`QueenLevelStore`; nothing in the world changes it yet, so it is Quiet). Every sentence comes from a closed set plus a short run id; no text from a run is ever sent, and none holds a link.
+Reuse the queen's level (`QueenLevelStore`; Settings › The queen changes it, Quiet by default). Every sentence comes from a closed set plus a short run id; no text from a run is ever sent, and none holds a link.
 
 - **Quiet** (the default): "N things need you. Open The Aive to approve.", and "Run x finished.", "failed." or "was stopped."
 - **Helpful**: the same, plus "Run x started."
@@ -93,6 +93,6 @@ A hive can carry two creatures for it (`TerrariumNewcomer.PostToChat`, offered o
 - No approval from chat, by design.
 - No group chats, no channels, no Discord slash commands or buttons, no attachments.
 - No Android and no web.
-- No control for it in the world yet (see Status).
+- The control is Settings › Chat bots on the desktop only (see Status).
 - The paired account is kept in the user's per-user preferences, not in the keychain: it identifies the keeper to the bot, and it is not a secret.
 - The Discord Gateway and the Telegram long poll are written from the vendors' documentation and were not run against the live services in the session that wrote them; see the change log.

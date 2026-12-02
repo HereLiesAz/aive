@@ -15,7 +15,6 @@ Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old
 - [ ] **Apple Developer ID and notarization** for the .dmg. Gatekeeper blocks an unsigned .dmg. Needs your certificate and Apple secrets in CI.
 - [ ] **Windows code signing** for the .msi (SmartScreen "unknown publisher"). Needs a certificate or Azure Trusted Signing.
 - [ ] **Play production track.** The central workflow only reaches the internal track (`publish_play`, default false). Confirm it can promote, or plan a manual promotion in the Play Console. The Data safety form is drafted in `store-assets/google-play/DATA_SAFETY.md`.
-- [ ] **How a repository is attached to a goal from the world.** The world launches with `repository = null`; the repository search and local-folder pickers have no surface (consolidation plan, "Repositories on a goal").
 
 ## Blockers
 Release

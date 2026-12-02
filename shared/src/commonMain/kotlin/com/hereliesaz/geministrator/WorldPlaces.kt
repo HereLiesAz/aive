@@ -36,6 +36,16 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
+import com.hereliesaz.geministrator.resources.world_evolve_use
+import com.hereliesaz.geministrator.resources.world_evolve_dismiss
+import com.hereliesaz.geministrator.resources.world_evolve_revert
+import com.hereliesaz.geministrator.resources.world_evolve_seen
+import com.hereliesaz.geministrator.resources.world_merge_placeholder
+import com.hereliesaz.geministrator.resources.world_orchestrate_placeholder
+import com.hereliesaz.geministrator.resources.world_work_done
+import com.hereliesaz.geministrator.resources.world_work_merge
+import com.hereliesaz.geministrator.resources.world_work_orchestrate
+import com.hereliesaz.geministrator.resources.world_work_search
 import com.hereliesaz.geministrator.resources.world_evolve_of
 import com.hereliesaz.geministrator.resources.world_run_awaiting
 import com.hereliesaz.geministrator.resources.world_run_cancelled
@@ -65,10 +75,52 @@ internal class WorldPlaceActions(
     /** Feed the hive in [project] with [objective], continuing from every run in [continues] (two or more merge their lines of work). */
     val launchFrom: (project: Project, objective: String, continues: List<WorkflowRunId>) -> Unit = { _, _, _ -> },
     /** The children a finished run hatched that the keeper has not adopted: born disabled, they join the roster only when adopted. */
+    /** The hives that can be started by name: the ones that come with the app and the ones the keeper saved. */
+    val hives: suspend () -> List<HiveChoice> = { emptyList() },
+    /** Starts the hive [hiveId] on [objective]. A hive that holds an Orchestrator is planned and reviewed first, as any goal is. */
+    val orchestrate: (hiveId: String, objective: String) -> Unit = { _, _ -> },
     val children: suspend () -> List<EvolveChild> = { emptyList() },
+    /** What the stable hatched when a run cleared and the keeper has not yet seen, in words; null when nothing waits. Read in composition (the stable is state). */
+    val hatching: () -> String? = { null },
+    /** The keeper has seen it. */
+    val dismissHatching: () -> Unit = {},
+    /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
+    val proposals: suspend () -> List<ProposalRow> = { emptyList() },
+    /** Decides a proposal: adopt, dismiss or put an adopted one back. Null when it went; else a few words on why it did not. */
+    val decide: suspend (id: String, verb: ProposalVerb) -> String? = { _, _ -> null },
     /** Adopts the child [roleId]: it is enabled and joins the roster for the runs that start after. False when it could not be. */
     val adopt: suspend (roleId: String) -> Boolean = { false },
 )
+
+/** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
+internal fun hatchingWords(hatching: Hatching, catalog: BreedCatalog): String {
+    fun name(key: String): String = catalog[key]?.name ?: "a bred creature"
+    val parents = hatching.parents.joinToString(" and ") { name(it) }.ifBlank { "the colony" }
+    val child = hatching.child?.let { if (catalog[it] != null) "a ${name(it)}" else "a new kind of creature" } ?: "nothing"
+    val stranger = hatching.stranger?.let { ", and a stranger came: ${name(it)}" }.orEmpty()
+    return "Generation ${hatching.generation}: $parents hatched $child$stranger."
+}
+
+/** One proposal as Evolve lists it. [adopted] ones offer to be put back; the others to be adopted or dismissed. */
+internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean, /** An adopted new generation of a template, still a candidate beside its parent: it can be put in use. */ val candidate: Boolean = false)
+
+internal enum class ProposalVerb { Adopt, Dismiss, Revert, Use }
+
+/** What an adoption's result says to the keeper, in a few words; null when it simply went. */
+internal fun AdoptionResult.keeperWords(): String? = when (this) {
+    AdoptionResult.Done -> null
+    AdoptionResult.Noted -> "Noted: the app does not apply this kind by itself; it is yours to do by hand."
+    AdoptionResult.Stale -> "The role changed since this was drafted, so it was set aside."
+    AdoptionResult.AlreadyDecided -> "It was already decided."
+    is AdoptionResult.Cannot -> "It cannot be applied as written: $why"
+    is AdoptionResult.BreaksLoop -> "It would break the loop's own rules, so it was not applied."
+    AdoptionResult.RevertConflict -> "It cannot be put back: the text is no longer what it was when adopted."
+    is AdoptionResult.SaveFailed -> "It could not be saved: $reason"
+    AdoptionResult.NotRecorded -> "It was applied, but is no longer on record as waiting."
+}
+
+/** A hive to start by name: what it is called and what it does. */
+internal data class HiveChoice(val id: String, val name: String, val description: String)
 
 /** A child role a finished run hatched: the name the keeper would know it by, who it came of, and what it is made of (only what it has). */
 internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<String, String>>)
@@ -135,6 +187,18 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             emptyList()
         }
     }
+    val hives by produceState<List<HiveChoice>>(emptyList()) {
+        value = try {
+            actions.hives()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    var orchestrating by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<HiveChoice?>(null) }
+    var hiveObjective by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
@@ -143,9 +207,27 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
     HudCard(modifier) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
             HudCaption(stringResource(Res.string.hud_place_work), Modifier.weight(1f))
-            if (kept.size >= 2) HudAction(if (merging) "Done" else "Merge", { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
+            if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
+            if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
         }
-        if (kept.size > SEARCH_FROM) HudField(query, { query = it }, "Search the hives", "Search the hives")
+        // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
+        if (orchestrating) {
+            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                for (hive in hives) Column(Modifier.fillMaxWidth().clickable { chosen = hive }.padding(vertical = 6.dp)) {
+                    Text(hive.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (chosen?.id == hive.id) HudInk else HudInk.copy(alpha = .8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            chosen?.let { hive ->
+                val send = stringResource(Res.string.world_train_send)
+                val go = { if (hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
+                HudField(
+                    hiveObjective, { hiveObjective = it }, stringResource(Res.string.world_orchestrate_placeholder, hive.name), send, onSend = go,
+                    trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
+                )
+            }
+        }
+        if (kept.size > SEARCH_FROM) HudField(query, { query = it }, stringResource(Res.string.world_work_search), stringResource(Res.string.world_work_search))
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             for ((project, run) in shown) {
                 val isPicked = run.id in picked
@@ -172,7 +254,7 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             val send = stringResource(Res.string.world_train_send)
             val submit = { if (objective.isNotBlank()) { actions.launchFrom(first, objective.trim(), picked); onClose() } }
             HudField(
-                objective, { objective = it }, "What the merged hive should do", send, onSend = submit,
+                objective, { objective = it }, stringResource(Res.string.world_merge_placeholder), send, onSend = submit,
                 trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
             )
         }
@@ -251,9 +333,27 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
             emptyList()
         }
     }
+    val proposals by produceState<List<ProposalRow>>(emptyList(), reload) {
+        value = try {
+            actions.proposals()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val hatched = actions.hatching()
     HudCard(modifier) {
         HudCaption(stringResource(Res.string.hud_place_evolve))
+        // What the stable hatched when a run cleared: said once, then seen.
+        hatched?.let { words ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+            }
+        }
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             for (child in children) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -276,8 +376,34 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
                     }
                 }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
             }
+            for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(p.kind.uppercase() + if (p.adopted) "  ·  ADOPTED" else "", style = hudCaps(9), maxLines = 1)
+                if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
+                    for (verb in verbs) HudAction(
+                        when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
+                        {
+                            scope.launch {
+                                said = try {
+                                    actions.decide(p.id, verb)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    "It could not be decided."
+                                }
+                                reload++
+                                state?.let { it.revision++ }
+                            }
+                        },
+                        tag = "evolve-${verb.name.lowercase()}-${p.id}",
+                    )
+                }
+            }
         }
+        said?.let { Text(it, style = hudCaps(9)) }
     }
-    // The last child adopted: there is nothing left here.
-    if (children.isEmpty() && reload > 0) onClose()
+    // Nothing left here after a decision.
+    if (children.isEmpty() && proposals.isEmpty() && hatched == null && reload > 0) onClose()
 }

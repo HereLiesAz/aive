@@ -1,0 +1,327 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageSummary
+import com.hereliesaz.geministrator.azphalt.AzphaltPreparedModelInstall
+import com.hereliesaz.geministrator.azphalt.AzphaltPreparedInstall
+import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The Azphalt store, as a section of Settings: workflow and role packages a keeper can search, read the terms of and install. Nothing is
+ * installed on a tap of the package: it is *prepared* (downloaded, verified, read) and the keeper reads who signed it, what it asks the
+ * host for and what it needs first, and only then installs. A package that is not from a trusted publisher, or whose publisher changed,
+ * needs a second, plainly worded tap. A package file the platform hands over (opened with the app) is prepared as soon as the section opens.
+ */
+internal class StoreActions(
+    val service: AzphaltStoreService,
+    val now: () -> Long = ::currentEpochMillis,
+    /** A package file the platform handed over, to prepare as the section opens; null when none waits. */
+    val pendingImport: AzphaltPackageImportRequest? = null,
+    /** Told the id of an import once it has been taken up, so the platform does not hand it over again. */
+    val importHandled: (Long) -> Unit = {},
+)
+
+/** The host permissions the keeper approves by installing: what the package asks for that this app can grant. */
+internal fun approvedPermissions(prepared: AzphaltPreparedInstall): Set<String> =
+    prepared.plan.requestedHostPermissions - prepared.plan.unsupportedHostPermissions
+
+@Composable
+internal fun StoreSection(store: StoreActions) {
+    var query by remember { mutableStateOf("") }
+    var prepared by remember { mutableStateOf<AzphaltPreparedInstall?>(null) }
+    var preparedModel by remember { mutableStateOf<AzphaltPreparedModelInstall?>(null) }
+    var preparedLlm by remember { mutableStateOf<com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val installed by produceState<List<Pair<String, String>>>(emptyList(), reload) {
+        value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
+    }
+    var confirmRemove by remember { mutableStateOf<String?>(null) }
+    val installedLlms by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledStoreLlm>>(emptyList(), reload) { value = store.service.installedLlms() }
+    val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
+        value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
+    }
+    val results by produceState<List<AzphaltPackageSummary>?>(null, query) {
+        delay(if (query.isEmpty()) 0 else 300)
+        value = try {
+            // Workflow and role packages, models (an `asset` of the model domain) and language models the app can call directly (kind llm).
+            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || (it.kind == "asset" && "model" in it.mediaDomains) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    // A package file handed to the app: read, verified and set before the keeper to approve, like any other.
+    LaunchedEffect(store.pendingImport?.requestId) {
+        val request = store.pendingImport ?: return@LaunchedEffect
+        busy = true
+        prepared = try {
+            store.service.prepareLocalInstall(request.bytes)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            said = "The package could not be read: ${failure.message ?: "it is not a package"}"
+            null
+        }
+        busy = false
+        store.importHandled(request.requestId)
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val ready = prepared
+        val readyModel = preparedModel
+        val readyLlm = preparedLlm
+        if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }) { inputs, untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    val done = store.service.installLlm(readyLlm, store.now(), inputs, allowUntrustedSigner = untrusted, allowPublisherChange = publisherChanged)
+                    preparedLlm = null
+                    reload++
+                    "Added ${done.name} to your sources." + if (done.keyOptional) " It works without a key." else " Give it a key under Sources."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    "It was not added: ${failure.message ?: failure::class.simpleName}"
+                }
+                busy = false
+            }
+        } else if (readyModel != null) PreparedModel(readyModel, busy, onCancel = { preparedModel = null }) { untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    val done = store.service.installModel(readyModel, store.now(), allowUntrustedSigner = untrusted, allowPublisherChange = publisherChanged)
+                    preparedModel = null
+                    reload++
+                    "Installed ${done.packageId} ${done.version}."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    "It was not installed: ${failure.message ?: failure::class.simpleName}"
+                }
+                busy = false
+            }
+        } else if (ready != null) PreparedInstall(ready, busy, onCancel = { prepared = null }, onInstall = { untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    val done = store.service.install(ready, approvedPermissions(ready), store.now(), allowUntrustedSigner = untrusted, allowPublisherChange = publisherChanged)
+                    prepared = null
+                    reload++
+                    "Installed ${done.packageId} ${done.version}."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    "It was not installed: ${failure.message ?: failure::class.simpleName}"
+                }
+                busy = false
+            }
+        }) else {
+            HudField(query, { query = it }, "Search the store", "Search the store")
+            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                for (pkg in results.orEmpty()) Column(
+                    Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                        scope.launch {
+                            busy = true; said = null
+                            try {
+                                if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
+                                else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
+                                else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                said = "${pkg.name} could not be prepared: ${failure.message ?: failure::class.simpleName}"
+                            }
+                            busy = false
+                        }
+                    }.padding(vertical = 7.dp),
+                ) {
+                    Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(pkg.kind, pkg.author, pkg.priceStatus.takeIf { it != "free" }).joinToString("  ·  ").uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+                if (results != null && results.orEmpty().isEmpty()) Text("Nothing found.", style = storeDim)
+            }
+            if (installed.isNotEmpty() || installedModels.isNotEmpty() || installedLlms.isNotEmpty()) {
+                HudCaption("Installed")
+                installed.forEach { (id, version) ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                            if (confirmRemove != id) HudAction("Remove", { confirmRemove = id }, tag = "store-remove-package-$id")
+                        }
+                        if (confirmRemove == id) {
+                            Text("Its hives are deleted; its roles stay.", style = storeDim)
+                            Row {
+                                HudAction("Remove it", {
+                                    scope.launch {
+                                        said = try {
+                                            val hives = store.service.uninstall(id)
+                                            "Removed $id ($hives ${if (hives == 1) "hive" else "hives"})."
+                                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { "It could not be removed: ${failure.message ?: failure::class.simpleName}" }
+                                        confirmRemove = null
+                                        reload++
+                                    }
+                                }, tag = "store-remove-package-confirm-$id")
+                                HudAction("Keep it", { confirmRemove = null }, tag = "store-remove-package-keep-$id")
+                            }
+                        }
+                    }
+                }
+                installedLlms.forEach { llm ->
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
+                        HudAction("Remove", { store.service.removeLlm(llm.packageId); reload++ }, tag = "store-remove-llm-${llm.packageId}")
+                    }
+                }
+                installedModels.forEach { (id, version) ->
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                        HudAction("Remove", {
+                            scope.launch {
+                                said = try { store.service.removeModel(id); reload++; "Removed $id." } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { "It could not be removed: ${failure.message ?: failure::class.simpleName}" }
+                            }
+                        }, tag = "store-remove-$id")
+                    }
+                }
+            }
+        }
+        if (busy) Text("Working…", style = hudCaps(9))
+        said?.let { Text(it, style = storeDim) }
+    }
+}
+
+private val storeDim: TextStyle
+    @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+
+/** What a prepared package says, and the verbs that install it or let it go. */
+@Composable
+private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+    val plan = prepared.plan
+    Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Text(plan.packageKind.uppercase() + if (prepared.localImport) "  ·  FROM A FILE" else "", style = hudCaps(9))
+    Text(
+        when {
+            !plan.signed -> "Not signed. ${plan.trustReason}"
+            plan.trusted -> "Signed by a publisher this app trusts."
+            else -> "Signed, but not by a publisher this app trusts. ${plan.trustReason}"
+        },
+        style = storeDim,
+    )
+    if (plan.publisherChanged) Text("The publisher is not the one this package had before. Install it only if you meant to change who you trust.", style = storeDim)
+    val contents = listOfNotNull(
+        plan.definitions.size.takeIf { it > 0 }?.let { "$it hive${if (it == 1) "" else "s"}" },
+        plan.roles.size.takeIf { it > 0 }?.let { "$it role${if (it == 1) "" else "s"}" },
+        plan.fragments.size.takeIf { it > 0 }?.let { "$it fragment${if (it == 1) "" else "s"}" },
+    )
+    if (contents.isNotEmpty()) Text("It adds: ${contents.joinToString(", ")}.", style = storeDim)
+    val asks = approvedPermissions(prepared)
+    if (asks.isNotEmpty()) Text("Installing lets it use: ${asks.sorted().joinToString(", ")}.", style = storeDim)
+    if (plan.unsupportedHostPermissions.isNotEmpty()) Text("It also asks for ${plan.unsupportedHostPermissions.sorted().joinToString(", ")}, which this app does not grant.", style = storeDim)
+    prepared.blockingDependencies.forEach { Text("Needs ${it.dependency.id} first (${it.status.name.lowercase()}).", style = storeDim) }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val blocked = prepared.blockingDependencies.isNotEmpty() || busy
+        val install = when {
+            !plan.trusted -> "Install anyway" to { onInstall(true, plan.publisherChanged) }
+            plan.publisherChanged -> "Accept the new publisher" to { onInstall(false, true) }
+            else -> "Install" to { onInstall(false, false) }
+        }
+        if (!blocked) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install")
+        HudAction("Not now", onCancel, tag = "store-cancel")
+    }
+}
+
+/** A model package prepared: who signed it, what it brings and how big, and the verbs that install it or let it go. */
+@Composable
+private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+    val trust = prepared.verification
+    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Text("MODEL" + if (prepared.localImport) "  ·  FROM A FILE" else "", style = hudCaps(9))
+    Text(
+        when {
+            !trust.packageContents.signed -> "Not signed. ${trust.trustReason}"
+            trust.trusted -> "Signed by a publisher this app trusts."
+            else -> "Signed, but not by a publisher this app trusts. ${trust.trustReason}"
+        },
+        style = storeDim,
+    )
+    if (trust.publisherChanged) Text("The publisher is not the one this package had before. Install it only if you meant to change who you trust.", style = storeDim)
+    val size = prepared.assets.sumOf { it.byteSize ?: 0L }
+    Text("It brings ${prepared.assets.size} file${if (prepared.assets.size == 1) "" else "s"}" + if (size > 0) ", about ${size / 1_000_000} MB." else ".", style = storeDim)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val install = when {
+            !trust.trusted -> "Install anyway" to { onInstall(true, trust.publisherChanged) }
+            trust.publisherChanged -> "Accept the new publisher" to { onInstall(false, true) }
+            else -> "Install" to { onInstall(false, false) }
+        }
+        if (!busy) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-model")
+        HudAction("Not now", onCancel, tag = "store-cancel")
+    }
+}
+
+/** A language model package prepared: who runs it and what they do with prompts, who signed it, and the verbs that add it or let it go. */
+@Composable
+private fun PreparedLlm(
+    prepared: com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall, busy: Boolean, onCancel: () -> Unit,
+    onInstall: (inputs: Map<String, String>, untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit,
+) {
+    val trust = prepared.verification
+    val handling = prepared.llm.dataHandling
+    var address by remember { mutableStateOf("") }
+    val addressInput = prepared.endpointUrlInput
+    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Text("LANGUAGE MODEL", style = hudCaps(9))
+    Text(
+        when {
+            !trust.packageContents.signed -> "Not signed. ${trust.trustReason}"
+            trust.trusted -> "Signed by a publisher this app trusts."
+            else -> "Signed, but not by a publisher this app trusts. ${trust.trustReason}"
+        },
+        style = storeDim,
+    )
+    if (trust.publisherChanged) Text("The publisher is not the one this package had before. Add it only if you meant to change who you trust.", style = storeDim)
+    Text("Your prompts go to ${addressInput?.let { "the address you give" } ?: prepared.endpoint.baseUrl.orEmpty()}.", style = storeDim)
+    handling?.let { Text(com.hereliesaz.geministrator.azphalt.describePromptHandling(it.operator, it.prompts, it.modelPinned), style = storeDim) }
+    handling?.terms?.takeIf { it.isNotBlank() }?.let { Text("Terms: $it", style = storeDim) }
+    if (addressInput != null) HudField(address, { address = it }, addressInput.description ?: "Address (https)", "Language model address")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val inputs = addressInput?.let { mapOf(it.id to address) }.orEmpty()
+        val ready = !busy && (addressInput == null || addressInput.optional || address.isNotBlank())
+        val install = when {
+            !trust.trusted -> "Add anyway" to { onInstall(inputs, true, trust.publisherChanged) }
+            trust.publisherChanged -> "Accept the new publisher" to { onInstall(inputs, false, true) }
+            else -> "Add" to { onInstall(inputs, false, false) }
+        }
+        if (ready) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-llm")
+        HudAction("Not now", onCancel, tag = "store-cancel")
+    }
+}

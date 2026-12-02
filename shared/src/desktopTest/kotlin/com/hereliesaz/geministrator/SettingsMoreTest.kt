@@ -1,0 +1,129 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.use
+import com.hereliesaz.geministrator.a2a.DrifterTrouble
+import com.hereliesaz.geministrator.telemetry.TraceExportSettingsStore
+import com.russhwolf.settings.MapSettings
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import com.hereliesaz.geministrator.workflow.schedule.HiveVetting
+import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
+import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Memory, traces, remote agents, chat bots and Entire are sections of Settings, each offered only where the platform has it. */
+class SettingsMoreTest {
+    private val memory = MemoryActions(MutableStateFlow(com.hereliesaz.geministrator.memory.MemoryLayerSettings())) {}
+    private val telemetry = TelemetryActions(TraceExportSettingsStore(MapSettings()))
+    private val agents = AgentsActions({}, { _, _ -> true }, {})
+
+    @Test
+    fun eachSectionIsOfferedOnlyWhereThereIsSomethingToSet() {
+        assertEquals(emptyList(), SettingsActions().sections)
+        assertEquals(
+            listOf(SettingsSection.Schedules, SettingsSection.Agents, SettingsSection.Chat, SettingsSection.Memory, SettingsSection.Telemetry),
+            SettingsActions(memory = memory, telemetry = telemetry, agents = agents, chat = true, schedules = schedules(null)).sections,
+        )
+    }
+
+    @Test
+    fun anAddressThatIsNotOneIsSaidSoAndNothingIsKept() = runBlocking {
+        val said = connectAgent(agents, "not an address", "", HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }))
+        assertEquals(agentTroubleWords(DrifterTrouble.BadAddress, null), said)
+    }
+
+    @Test
+    fun theSectionsAreDrawnInTheHudLanguage() {
+        val settings = SettingsActions(memory = memory, telemetry = telemetry, agents = agents)
+        for ((section, name) in listOf(SettingsSection.Memory to "memory", SettingsSection.Telemetry to "traces", SettingsSection.Agents to "agents")) {
+            val bytes = ImageComposeScene(width = 440, height = 340, density = Density(1f)) {
+                LoadAzphaltFonts()
+                Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                    Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
+                        SettingsPanel(settings, onClose = {}, startOn = section)
+                    }
+                }
+            }.use { scene ->
+                scene.render(0L); scene.render(100_000_000L); scene.render(500_000_000L)
+                requireNotNull(scene.render(900_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+            }
+            ScreenshotChecks.check("settings $name", bytes, 440, 340)
+            assertTrue(bytes.isNotEmpty())
+            System.getenv("AIVE_SHOTS")?.let { File(it, "settings-$name.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+        }
+    }
+
+    private fun schedules(vetting: HiveVetting?) = SchedulesActions(
+        InMemoryWorkflowScheduleStore(), hives = { listOf(HiveChoice("hive", "Nightly review", "")) }, vet = { vetting },
+    )
+
+    private fun due() = WorkflowSchedule("s", "hive", "Nightly review", "Look at what changed", ScheduleCadence.daily(7), createdAtEpochMillis = 1)
+
+    @Test
+    fun aCadenceIsSaidInWordsOnTheDevicesClock() {
+        assertEquals("Every hour", scheduleCadenceWords(ScheduleCadence.everyHours(1)))
+        assertEquals("Every 6 hours", scheduleCadenceWords(ScheduleCadence.everyHours(6)))
+        assertEquals("Every day at 07:00", scheduleCadenceWords(ScheduleCadence.daily(7)))
+        assertEquals("Fridays at 18:00", scheduleCadenceWords(ScheduleCadence.weekly(5, 18)))
+    }
+
+    @Test
+    fun aScheduleTurnsOnBoundToTheHiveAsItIsAndAHiveThatSpendsMoneyIsRefused() = runBlocking {
+        val ok = schedules(HiveVetting("abc"))
+        ok.store.put(due())
+        assertEquals(null, setScheduleOn(ok, due(), true))
+        assertEquals(true, ok.store.all().single().enabled)
+        assertEquals("abc", ok.store.all().single().definitionFingerprint)
+        assertEquals(null, setScheduleOn(ok, due(), false))
+        assertEquals(false, ok.store.all().single().enabled)
+
+        val refused = schedules(HiveVetting("abc", refusal = "It spends money."))
+        refused.store.put(due())
+        assertEquals("It spends money.", setScheduleOn(refused, due(), true))
+        assertEquals(false, refused.store.all().single().enabled)
+
+        val gone = schedules(null)
+        gone.store.put(due())
+        assertEquals("That hive is gone.", setScheduleOn(gone, due(), true))
+    }
+
+    @Test
+    fun aSetupImportIsSummedUpInWordsAndEachFailureHasItsOwn() {
+        assertEquals("Nothing new was in it.", setupSummaryWords(SetupImportSummary(0, 0, 0, 0, 0, 0, false, false)))
+        assertEquals(
+            "Brought in 1 project, 3 hives, 2 source keys.\nLeft out: a path from another device",
+            setupSummaryWords(SetupImportSummary(1, 3, 0, 0, 2, 0, false, false, skipped = listOf("a path from another device"))),
+        )
+        for (failure in SetupFileFailure.entries) assertTrue(setupFailureWords(failure).isNotBlank())
+    }
+
+    @Test
+    fun theLocalAgentsAndSetupAreSectionsOfTheirOwn() {
+        val setup = SetupActions({ "" }, { SetupImportResult("") })
+        assertEquals(
+            listOf(SettingsSection.LocalAgents, SettingsSection.Setup),
+            SettingsActions(localAgents = true, setup = setup).sections,
+        )
+    }
+}

@@ -577,9 +577,10 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings has no memory section.** `MemoryLayerSettings` (`enabled`, `consolidationPaused`, the
-  engine per stage, the consolidation `policy`, raw retention) is kept on the device and travels in the
-  setup file (`SetupFileTransfer`), which can replace it; nothing else changes it. Defaults: on,
+- **Settings › Memory** has two switches: **Remember** (`enabled`) and **Pause consolidation**
+  (`consolidationPaused`); a change rebuilds the layer. The engine per stage, the consolidation `policy` and
+  raw retention have no control; `MemoryLayerSettings` is kept on the device and travels in the
+  setup file (`SetupFileTransfer`), which can replace it. Defaults: on,
   programmatic clerks, keep all raw history.
 
 **Operations with no surface today.** The controller still offers them, tested, and no production code

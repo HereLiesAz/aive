@@ -3,17 +3,14 @@
 Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for the interface is `tasks/consolidation-plan.md`; the picture and the keeper's rulings on the world are in `tasks/hive-redesign.md`; release work is in `tasks/v1-readiness.md`; the product roadmap is `TODO.md`. This file holds only what is open. The earlier contents (eggs and birth, roaming creatures, the Log tab, the district and hive menu, the colony-prototype stages, the HUD phases P0 to P8, retiring the old shell) were built, replaced or deleted with the old UI and were removed.
 
 ## The world's interface (consolidation; see the plan for the table of phases)
-- [ ] C5: **Orchestrate** line in Work (start a built-in or saved hive; `CodingWorkflowSuite`, `launchSavedWorkflow`). Search, Merge and "Run again from here" are done. Search also filtering the Memory panel is open.
-- [ ] C6 (part done): **Evolve + Breed as one panel.** Done: Evolve lists the hatched, unadopted children with **Adopt**. Open: improvement proposals in it (`WorkflowLibraryHost` and `ImprovementAdoption` are built nowhere in production, tests only) and the stable's hatching card.
-- [ ] C7: **Hive-authored first-run tutorial.** `App.kt` still starts a tutorial for a tutorial goal, but `TourOverlayHost` is composed nowhere, so nothing is drawn. The ring and card become the presentation of a tutorial run the swarm writes.
-- [ ] C8: **The Azphalt store as a world panel.** `App(...)` still takes `azphaltStoreService` and the package-import request and uses neither. Form not decided with the keeper.
-- [ ] The mockup's drag-handle sheet for the selected creature.
-- [ ] **Attach a repository to a goal from the world.** The world launches with `repository = null`; the repository search and local-folder pickers have no surface.
+- [ ] C5: Search, Merge, "Run again from here" and Orchestrate are done. Open: Search also filtering the Memory panel.
+- [ ] C6 (nearly done): Evolve lists hatched children (**Adopt**) and the ledger's proposals (Adopt / Dismiss / Put back). Plus what the stable hatched, until Seen. Open: a starter picker and breed assignment, and a new template generation's "Use this generation" (`ImprovementAdoption.select`).
+- [ ] C8 (nearly done): the Store is a Settings section for workflow, role and model packages. Open: language-model packages that need a key (`prepareLlmInstall`), and a workflow package's uninstall (removing its record would leave its hives and roles behind).
 - [ ] **Assign work** to the selected creature (`messageTask` exists, no verb on the card).
-- [ ] **Search** over creatures and notes (the Work search filters runs only).
+- [x] **Search**: Work filters runs; the Memory place finds notes by their words. Creatures are found by tapping them.
 - [ ] The **log** is not kept across restarts (the run stores no per-message history) and a long agent reply is cut at 360 characters (`WorldLog.kt`); a place to read the whole message is open.
 - [ ] Creatures toward the concept art (V1): round bodies with a large eye, bumps and a fringe of filaments, long stalks into the nucleus, a glowing nucleus with translucent tendrils, heavy foreground blur.
-- [ ] Controls with logic and no surface yet: chat bots (`LocalChatBotHost`), local CLI agents (`LocalCliAgentHost`), schedules, the workspace agent's read-only mode, trace export, setup files, the memory export and "write a memory" (`MemoryWebExport.kt`, `bankKeeperMemory`), the memory bank choice and the habits switches, delegations. Each needs the keeper to say where it lives (the plan lists chat bots and company customization as unanswered).
+- [x] Controls with logic and no surface: chat bots, local CLI agents, schedules (and the ticker), trace export, setup files, memory on/off, remote agents, Entire, artifact folders, an agent's question, the short film (Orchestrate) now have controls. Still without one: the workspace agent's read-only mode, the memory export and "write a memory" (`MemoryWebExport.kt`, `bankKeeperMemory`), the memory bank choice and the habits switches, delegations, a starter picker and breed assignment (a breed is not drawn in the world).
 
 ## Runtime
 - [ ] **Plan review, run-time orchestration.** The launch-time reviewer is built (`orchestration/PlanReview.kt`) and a started run can be amended (`workflow/RunAmend.kt`, `ApplicationRuntime.amendRun`). Not built: a run-owned copy of its workflow, and the trigger that applies the Orchestrator's plan through the amend call, reviewer first. Each step needs its own design approval.

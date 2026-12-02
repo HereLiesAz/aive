@@ -30,6 +30,17 @@ internal class SettingsActions(
     val device: DeviceActions? = null,
     val compute: ComputeActions? = null,
     val repositories: RepositoryActions? = null,
+    val store: StoreActions? = null,
+    val queen: QueenActions? = null,
+    val memory: MemoryActions? = null,
+    val telemetry: TelemetryActions? = null,
+    val agents: AgentsActions? = null,
+    val chat: Boolean = false,
+    val entire: EntireActions? = null,
+    val schedules: SchedulesActions? = null,
+    val artifacts: ArtifactsActions? = null,
+    val localAgents: Boolean = false,
+    val setup: SetupActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -41,19 +52,32 @@ internal class SettingsActions(
             SettingsSection.Tools.takeIf { tools != null },
             SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
+            SettingsSection.LocalAgents.takeIf { localAgents },
             SettingsSection.Compute.takeIf { compute != null },
+            SettingsSection.Schedules.takeIf { schedules != null },
+            SettingsSection.Agents.takeIf { agents != null },
+            SettingsSection.Chat.takeIf { chat },
+            SettingsSection.Memory.takeIf { memory != null },
+            SettingsSection.Artifacts.takeIf { artifacts != null },
+            SettingsSection.Telemetry.takeIf { telemetry != null },
+            SettingsSection.Entire.takeIf { entire != null },
+            SettingsSection.Queen.takeIf { queen != null },
+            SettingsSection.Store.takeIf { store != null },
+            SettingsSection.Setup.takeIf { setup != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), LocalAgents("Local agents"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store"), Setup("Setup file") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
     val sections = settings.sections
-    // Opens on what needs mending: the Sources when they failed, otherwise the first section.
-    var open by remember(sections) { mutableStateOf(startOn ?: if (settings.problem) SettingsSection.Sources else sections.firstOrNull()) }
+    // Opens on what needs attention: a package file waiting to be read (Store), the Sources when they failed, otherwise the first section.
+    var open by remember(sections) {
+        mutableStateOf(startOn ?: if (settings.store?.pendingImport != null) SettingsSection.Store else if (settings.problem) SettingsSection.Sources else sections.firstOrNull())
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HudCaption("Settings", Modifier.weight(1f))
@@ -74,7 +98,18 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
                     SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
+                    SettingsSection.LocalAgents -> LocalAgentsSection()
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
+                    SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
+                    SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
+                    SettingsSection.Chat -> ChatBotsSection()
+                    SettingsSection.Artifacts -> settings.artifacts?.let { ArtifactsSection(it) }
+                    SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
+                    SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
+                    SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
+                    SettingsSection.Queen -> settings.queen?.let { QueenSection(it) }
+                    SettingsSection.Store -> settings.store?.let { StoreSection(it) }
+                    SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
                 }
             }
         }

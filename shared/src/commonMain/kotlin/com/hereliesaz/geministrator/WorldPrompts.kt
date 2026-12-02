@@ -54,7 +54,7 @@ internal fun WorldPrompts(
     /** The world's log, kept by the world so it survives the layout changing under it. */
     log: WorldLog,
     onDismissNotice: () -> Unit,
-    onLaunch: (objective: String, continues: List<WorkflowRunId>) -> Unit,
+    onLaunch: (objective: String, continues: List<WorkflowRunId>, repository: com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
     onLiftSpendStop: () -> Unit,
@@ -66,6 +66,8 @@ internal fun WorldPrompts(
     onSettingsOpen: (Boolean) -> Unit = {},
     /** What an MCP server asks mid-call: consent and input, a card each in the stack. */
     asks: WorldAsks? = null,
+    /** Choosing a repository for a goal; null where there is no source to choose from. */
+    repositories: RepositoryPicker? = null,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
@@ -91,6 +93,7 @@ internal fun WorldPrompts(
             HudCard { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
         WorldAskCards(asks)
+        AgentQuestionCards(liveWorkflow, asks)
         if (plan != null) {
             HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })
@@ -127,6 +130,7 @@ internal fun WorldPrompts(
         } else if (plan == null) {
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
             var objective by remember(run?.id) { mutableStateOf("") }
+            var repository by remember(run?.id) { mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null) }
             val field = stringResource(Res.string.hive_feed_title)
             val placeholder = stringResource(Res.string.hive_feed_placeholder)
             val send = stringResource(Res.string.hive_feed_launch)
@@ -134,7 +138,7 @@ internal fun WorldPrompts(
                 val clean = objective.trim()
                 if (clean.isNotEmpty()) {
                     log.keeperSaid(clean)
-                    onLaunch(clean, listOfNotNull(run?.id))
+                    onLaunch(clean, listOfNotNull(run?.id), repository)
                     objective = ""
                 }
             }
@@ -149,6 +153,8 @@ internal fun WorldPrompts(
                         }
                     },
                 )
+                // A finished swarm's feed continues it, in its own project and repository; a first feeding may carry one.
+                if (repositories != null && run == null) RepositoryChooser(repositories, repository) { repository = it }
             }
         }
     }
