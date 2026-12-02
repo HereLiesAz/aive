@@ -876,6 +876,15 @@ fun App(
                 SpatialWorld(
                     runtimeState = runtimeState,
                     memoryLayer = memoryLayer,
+                    places = remember(runtime) {
+                        runtime?.let { active ->
+                            WorldPlaceActions(
+                                runs = { active.loadRunHistory() },
+                                openRun = { id -> scope.launch { active.switchToRun(id) } },
+                                train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                            )
+                        }
+                    },
                 onLaunchWorkflow = { projectName, objective, repository, continuesWorkflowRunIds, requireReview ->
                     val existingProject = when (val state = runtimeState) {
                         is ApplicationRuntimeState.NoRun -> state.project

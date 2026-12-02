@@ -1,0 +1,160 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hud_place_work
+import com.hereliesaz.geministrator.resources.world_run_awaiting
+import com.hereliesaz.geministrator.resources.world_run_cancelled
+import com.hereliesaz.geministrator.resources.world_run_completed
+import com.hereliesaz.geministrator.resources.world_run_created
+import com.hereliesaz.geministrator.resources.world_run_failed
+import com.hereliesaz.geministrator.resources.world_run_running
+import com.hereliesaz.geministrator.resources.world_train_caption
+import com.hereliesaz.geministrator.resources.world_train_failed
+import com.hereliesaz.geministrator.resources.world_train_placeholder
+import com.hereliesaz.geministrator.resources.world_train_send
+import com.hereliesaz.geministrator.resources.world_train_started
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The HUD's places beyond the colony and the memory. Each is drawn only while there is something to do in it, and each does what it
+ * says: Work lists the hives this keeper has run and opens one; Train starts a training swarm for the selected creature's role.
+ */
+internal class WorldPlaceActions(
+    /** Every project with its runs, newest first. */
+    val runs: suspend () -> List<Pair<Project, List<WorkflowRun>>>,
+    val openRun: (WorkflowRunId) -> Unit,
+    /** Start a training swarm for the role and the few words naming what to get good at; false when it cannot start. */
+    val train: suspend (roleId: String, domain: String) -> Boolean,
+)
+
+/** The creature the Train place would train: its role's id and the name the keeper knows it by. */
+internal data class TrainTarget(val roleId: String, val name: String)
+
+/** Which place's panel is open over the world, and which places there is something to do in right now. */
+internal class WorldPlaceState {
+    var open by mutableStateOf<HudPlace?>(null)
+    var available by mutableStateOf(setOf(HudPlace.Colony))
+
+    fun toggle(place: HudPlace) { open = if (open == place) null else place }
+}
+
+internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null }
+
+/** The panel of the open place, over the world. Nothing for the colony and the memory, which are the world itself. */
+@Composable
+internal fun WorldPlacePanel(
+    place: HudPlace, actions: WorldPlaceActions, liveRunId: WorkflowRunId?, trainTarget: TrainTarget?,
+    onClose: () -> Unit, modifier: Modifier = Modifier,
+) {
+    when (place) {
+        HudPlace.Work -> WorkPanel(actions, liveRunId, onClose, modifier)
+        HudPlace.Train -> if (trainTarget != null) TrainPanel(actions, trainTarget, modifier)
+        else -> Unit
+    }
+}
+
+@Composable
+private fun runStatusWord(status: WorkflowRunStatus): String = stringResource(when (status) {
+    WorkflowRunStatus.Created -> Res.string.world_run_created
+    WorkflowRunStatus.Running -> Res.string.world_run_running
+    WorkflowRunStatus.AwaitingHuman -> Res.string.world_run_awaiting
+    WorkflowRunStatus.Completed -> Res.string.world_run_completed
+    WorkflowRunStatus.Failed -> Res.string.world_run_failed
+    WorkflowRunStatus.Cancelled -> Res.string.world_run_cancelled
+})
+
+/** The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. */
+@Composable
+private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit, modifier: Modifier) {
+    val kept by produceState<List<Pair<Project, WorkflowRun>>>(emptyList(), liveRunId) {
+        value = try {
+            actions.runs().flatMap { (project, runs) -> runs.map { project to it } }.sortedByDescending { it.second.updatedAtEpochMillis }.take(MAX_RUNS_SHOWN)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    HudCard(modifier) {
+        HudCaption(stringResource(Res.string.hud_place_work))
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+            for ((project, run) in kept) Column(
+                Modifier.fillMaxWidth().clickable { actions.openRun(run.id); onClose() }.padding(vertical = 8.dp),
+            ) {
+                Text(
+                    project.name,
+                    style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (run.id == liveRunId) HudInk else HudInk.copy(alpha = .8f)),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private const val MAX_RUNS_SHOWN = 12
+
+/** Train the selected creature's role: one line for what it should get good at, sent with the send glyph. */
+@Composable
+private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, modifier: Modifier) {
+    var domain by remember(target.roleId) { mutableStateOf("") }
+    var outcome by remember(target.roleId) { mutableStateOf<Boolean?>(null) }
+    val scope = rememberCoroutineScope()
+    val send = stringResource(Res.string.world_train_send)
+    val submit = {
+        val clean = domain.trim()
+        if (clean.isNotEmpty()) scope.launch {
+            outcome = try {
+                actions.train(target.roleId, clean)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (outcome == true) domain = ""
+        }
+    }
+    HudCard(modifier) {
+        HudCaption(stringResource(Res.string.world_train_caption, target.name))
+        HudField(
+            domain, { domain = it; outcome = null }, stringResource(Res.string.world_train_placeholder), send, onSend = submit,
+            trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (domain.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-train-send") } },
+        )
+        when (outcome) {
+            true -> Text(stringResource(Res.string.world_train_started), style = hudCaps(9))
+            false -> Text(stringResource(Res.string.world_train_failed), style = hudCaps(9))
+            null -> Unit
+        }
+    }
+}

@@ -324,9 +324,11 @@ internal fun SpatialHiveField(
                 }
                 val distance = camera.pose.distance.coerceIn(HUD_NEAR, HUD_FAR)
                 val creatureActionsNow = LocalSpatialCreatureActions.current
+                val worldPlace = LocalWorldPlace.current
                 WorldHud(
                     HudModel(
-                        place = if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
+                        place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
+                        places = worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
                         qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
@@ -337,9 +339,10 @@ internal fun SpatialHiveField(
                     HudCommands(
                         place = { place ->
                             when (place) {
-                                HudPlace.Colony -> { memoryId = null; camera = camera.colony() }
-                                HudPlace.Memory -> camera = camera.memory(frame.spores.map { it.position })
-                                else -> Unit
+                                HudPlace.Colony -> { worldPlace?.open = null; memoryId = null; camera = camera.colony() }
+                                HudPlace.Memory -> { worldPlace?.open = null; camera = camera.memory(frame.spores.map { it.position }) }
+                                // Work and Train are panels over the world; the same button closes the one it opened.
+                                else -> worldPlace?.toggle(place)
                             }
                         },
                         fit = { memoryId = null; camera = camera.colony() },

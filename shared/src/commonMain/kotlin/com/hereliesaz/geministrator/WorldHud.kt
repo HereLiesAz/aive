@@ -96,7 +96,25 @@ import kotlin.math.sin
  * web get the immersive one (breadcrumb, an arc of round buttons, the creature's own card beside it, a bar of places). Only what has
  * something behind it works; the rest is drawn dimmed and does nothing. It draws no data of its own: everything shown is passed in.
  */
-internal enum class HudPlace { Colony, Memory, Work, Evolve }
+internal enum class HudPlace { Colony, Train, Work, Memory, Evolve }
+
+/** The line glyph a place wears in the navigation. */
+internal fun HudPlace.glyph(): HudGlyph = when (this) {
+    HudPlace.Colony -> HudGlyph.Graph
+    HudPlace.Train -> HudGlyph.Layers
+    HudPlace.Work -> HudGlyph.Tree
+    HudPlace.Memory -> HudGlyph.Database
+    HudPlace.Evolve -> HudGlyph.Hourglass
+}
+
+@Composable
+internal fun HudPlace.label(): String = stringResource(when (this) {
+    HudPlace.Colony -> Res.string.hud_place_colony
+    HudPlace.Train -> Res.string.hud_place_train
+    HudPlace.Work -> Res.string.hud_place_work
+    HudPlace.Memory -> Res.string.hud_place_memory
+    HudPlace.Evolve -> Res.string.hud_place_evolve
+})
 
 /** What a drag on the world does. */
 internal enum class HudDrag { Orbit, Pan }
@@ -126,6 +144,8 @@ internal class HudModel(
     val anchor: Pair<Float, Float>?,
     /** Everyone waiting on the keeper; the bell lists them, and carries a dot while there are any. */
     val waiting: List<HudWaiting> = emptyList(),
+    /** The places there is something to do in right now, in navigation order; only these are drawn. */
+    val places: List<HudPlace> = listOf(HudPlace.Colony, HudPlace.Memory),
 )
 
 internal class HudCommands(
@@ -304,9 +324,9 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.width(22.dp)); Box(Modifier.width(1.dp).height(26.dp).background(GlassLine)); Spacer(Modifier.width(24.dp))
             // Only the places that exist.
-            for ((place, label) in listOf(HudPlace.Colony to Res.string.hud_place_colony, HudPlace.Memory to Res.string.hud_place_memory)) {
+            for (place in model.places) {
                 Column(Modifier.padding(end = 30.dp).clickable { c.place(place) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(label).uppercase(), style = capsStyle(13, if (model.place == place) Ink else Dim))
+                    Text(place.label().uppercase(), style = capsStyle(13, if (model.place == place) Ink else Dim))
                     Spacer(Modifier.height(5.dp))
                     Box(Modifier.width(64.dp).height(1.dp).background(if (model.place == place) Ink else Color.Transparent))
                 }
@@ -431,8 +451,9 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                     drawPath(path, Ink.copy(alpha = .3f), style = Stroke(1f))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.offset(x = 0.dp)) { IconButton(HudGlyph.Logo, true, 26.dp, selected = model.place == HudPlace.Colony) { c.place(HudPlace.Colony) } }
-                    Box(Modifier.offset(x = (-4).dp)) { IconButton(HudGlyph.Layers, true, 22.dp, selected = model.place == HudPlace.Memory) { c.place(HudPlace.Memory) } }
+                    for ((i, place) in model.places.withIndex()) Box(Modifier.offset(x = if (i == 0) 0.dp else (-4).dp)) {
+                        IconButton(place.glyph(), true, if (i == 0) 26.dp else 22.dp, selected = model.place == place) { c.place(place) }
+                    }
                 }
             }
         }
@@ -458,15 +479,19 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             }
         } else {
             Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
-            // A bar of the places that exist.
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for ((glyph, label, place) in listOf(
-                    Triple(HudGlyph.Logo, Res.string.hud_place_colony, HudPlace.Colony), Triple(HudGlyph.Layers, Res.string.hud_place_memory, HudPlace.Memory),
-                )) Column(Modifier.clickable { c.place(place) }.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Glyph(glyph, 22.dp, if (model.place == place) Ink else Dim); Spacer(Modifier.height(6.dp))
-                    Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = if (model.place == place) Ink else Dim))
-                }
-            }
+            PlaceBar(model.places, model.place, c.place, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+/** The bar of places along the bottom: a line glyph over a word each, the one you are in in full ink. Only places with something to do. */
+@Composable
+internal fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        for (place in places) Column(Modifier.clickable { onPlace(place) }.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
+            Text(place.label().uppercase(), style = capsStyle(11, if (active == place) Ink else Dim))
+            Box(Modifier.padding(top = 5.dp).width(40.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
         }
     }
 }
@@ -495,7 +520,7 @@ private fun CrumbTrail(parts: List<String>) {
  * can be turned by hand. Everything else waits for something to act on.
  */
 @Composable
-internal fun IdleHud(modifier: Modifier = Modifier) {
+internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
@@ -509,8 +534,10 @@ internal fun IdleHud(modifier: Modifier = Modifier) {
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
             Text(
                 stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (places.size > 1) 104.dp else 30.dp),
             )
+            // Only when there is somewhere else to go.
+            if (places.size > 1) PlaceBar(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
