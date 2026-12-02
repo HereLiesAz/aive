@@ -58,7 +58,7 @@ C1 and C2 touch no feature and can start now. C3 to C6 each need the data they s
 | C5 Work grows | Done but for Search over the Memory panel. Search, Merge, Orchestrate (the coding suite and the keeper's saved hives, by name) and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). |
 | Bottom rail | Done (#1149). Places run along the bottom edge on every layout. The camera bar is behind a button; Mouse / Trackpad schemes (#1148). |
 | C6 Evolve + Breed | Partly done. Evolve is on the rail while a hatched child waits unadopted, and **Adopt** enables it. Not done: improvement proposals in it (`WorkflowLibraryHost` and `ImprovementAdoption` are built nowhere in production) and the stable's hatching card. |
-| C7 hive-authored tutorial | Not started. |
+| C7 hive-authored tutorial | Done. The first run offers, once, an Ask card ("New here?"); "Show me" feeds the swarm the goal of teaching the app, the tutorial layer the queen's hive writes starts as for any goal that asks to be taught, and `TourOverlayHost` is now composed in the world (it was composed nowhere), so the ring and card are drawn. |
 | C8 the store | Not started. |
 | Repositories on a goal | Done. The **Repository** line under a first goal's field: search the connected services, or choose a folder. |
 

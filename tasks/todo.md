@@ -5,7 +5,6 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 ## The world's interface (consolidation; see the plan for the table of phases)
 - [ ] C5: Search, Merge, "Run again from here" and Orchestrate are done. Open: Search also filtering the Memory panel.
 - [ ] C6 (part done): **Evolve + Breed as one panel.** Done: Evolve lists the hatched, unadopted children with **Adopt**. Open: improvement proposals in it (`WorkflowLibraryHost` and `ImprovementAdoption` are built nowhere in production, tests only) and the stable's hatching card.
-- [ ] C7: **Hive-authored first-run tutorial.** `App.kt` still starts a tutorial for a tutorial goal, but `TourOverlayHost` is composed nowhere, so nothing is drawn. The ring and card become the presentation of a tutorial run the swarm writes.
 - [ ] C8: **The Azphalt store as a world panel.** `App(...)` still takes `azphaltStoreService` and the package-import request and uses neither. Form not decided with the keeper.
 - [ ] The mockup's drag-handle sheet for the selected creature.
 - [ ] **Assign work** to the selected creature (`messageTask` exists, no verb on the card).

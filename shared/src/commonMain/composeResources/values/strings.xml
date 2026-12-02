@@ -361,6 +361,10 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_place_work">Work</string>
     <string name="hud_place_evolve">Evolve</string>
     <string name="world_evolve_adopt">Adopt</string>
+    <string name="tutorial_offer_title">New here?</string>
+    <string name="tutorial_offer_text">The hive can show you how this works: a swarm that teaches you, one step ahead of you, with a ring round the real controls. It is asked once.</string>
+    <string name="tutorial_offer_yes">Show me</string>
+    <string name="tutorial_offer_no">No, thanks</string>
     <string name="world_work_orchestrate">Orchestrate</string>
     <string name="world_work_merge">Merge</string>
     <string name="world_work_done">Done</string>

@@ -17,6 +17,6 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |
 
-The bell is not a node of its own: it lists the creatures that wait on the keeper, and a name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. Also planned and not in the map: the hive-authored first-run tutorial, and the Azphalt store as a world panel.
+The bell is not a node of its own: it lists the creatures that wait on the keeper, and a name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. Also planned and not in the map: the Azphalt store as a world panel. The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
 
 A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.

@@ -44,6 +44,7 @@ Drawn above the rail, only when there is something to decide, a card each:
 - **The platform asks.** An Android update to install, a crash report that was sent (`PlatformAsk`).
 
 An agent's own question (a choice, a confirmation, a short value) makes its creature wait on the keeper, but the card that would draw it is not built (`docs/Agent-UI.md`).
+- **First run.** On a first run (nothing kept yet, not offered before) an Ask card, **New here?**, offers to teach the keeper. **Show me** feeds the swarm the goal "Show me how to use this app"; the tutorial layer the queen's hive writes then starts as for any goal that asks to be taught, and `TourOverlayHost` draws it over the world: a ring round the real control and a card beside it. **No, thanks** is remembered. The offer is made once.
 
 ## Place panels
 
@@ -68,7 +69,6 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built yet
 
-- The first-run tutorial, authored by the hive (C7). `App.kt` starts one, but the ring and card overlay is composed nowhere in production.
 - The Azphalt store as a world panel (C8).
 - Improvement proposals and the stable's hatching in Evolve.
 - Drawing an agent's declarative question (`docs/Agent-UI.md`).

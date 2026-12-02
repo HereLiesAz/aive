@@ -72,6 +72,10 @@ import kotlinx.coroutines.withContext
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.app_approval_failed
 import com.hereliesaz.geministrator.resources.app_done_approved
+import com.hereliesaz.geministrator.resources.tutorial_offer_no
+import com.hereliesaz.geministrator.resources.tutorial_offer_text
+import com.hereliesaz.geministrator.resources.tutorial_offer_title
+import com.hereliesaz.geministrator.resources.tutorial_offer_yes
 import com.hereliesaz.geministrator.resources.app_done_paused
 import com.hereliesaz.geministrator.resources.app_done_resumed
 import com.hereliesaz.geministrator.resources.app_done_spend_stop_lifted
@@ -870,6 +874,27 @@ fun App(
     val programmaticRoles = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
         .filter { it.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         .flatMapTo(hashSetOf()) { listOf(it.name, it.keeperName()) }
+    // A first run: the hive offers to teach the keeper how this works, once. A "show me" feeds the swarm the goal of teaching the app
+    // (the tutorial layer starts as for any goal that asks to be taught); either answer is remembered and the offer is not made again.
+    val tutorialOfferSettings = remember { com.russhwolf.settings.Settings() }
+    var tutorialOffered by remember { mutableStateOf(tutorialOfferSettings.getBoolean(TUTORIAL_OFFERED_KEY, false)) }
+    val firstRun by produceState(false, runtime) {
+        value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.getOrDefault(false) } ?: false
+    }
+    val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
+        val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
+        PlatformAsk(
+            id = "tutorial-offer", title = stringResource(Res.string.tutorial_offer_title), text = stringResource(Res.string.tutorial_offer_text),
+            actions = listOf(
+                PlatformAskAction(stringResource(Res.string.tutorial_offer_yes)) {
+                    answered()
+                    val goal = TUTORIAL_GOAL
+                    launchObjective(worldProjectName(goal), goal, null, emptyList(), null)
+                },
+                PlatformAskAction(stringResource(Res.string.tutorial_offer_no)) { answered() },
+            ),
+        )
+    } else null
     GeministratorTheme {
         CompositionLocalProvider(
             LocalStableHost provides stableHost,
@@ -892,7 +917,7 @@ fun App(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
-                    asks = WorldAsks(mcpConsent, mcpElicitation, platformAsks),
+                    asks = WorldAsks(mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer)),
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
@@ -1154,3 +1179,8 @@ private object NoPressIndication : androidx.compose.foundation.IndicationNodeFac
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = -1
 }
+
+private const val TUTORIAL_OFFERED_KEY = "aive.tutorial.offered.v1"
+
+/** The goal a first-run "show me" feeds the swarm; [com.hereliesaz.geministrator.intro.TutorialRouter] reads it as asking to be taught the whole app. */
+internal const val TUTORIAL_GOAL = "Show me how to use this app"

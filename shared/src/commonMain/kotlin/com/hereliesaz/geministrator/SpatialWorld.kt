@@ -369,6 +369,8 @@ internal fun SpatialWorld(
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }.padding(bottom = if (railShown) HUD_RAIL_HEIGHT else 0.dp)) {
                     prompts(Modifier.align(Alignment.BottomCenter))
                 }
+                // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
+                TourOverlayHost()
             }
         }
     }
