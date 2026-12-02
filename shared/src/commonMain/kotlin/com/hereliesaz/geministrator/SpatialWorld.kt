@@ -143,6 +143,8 @@ internal class WorldPlanPrompt(val decision: com.hereliesaz.geministrator.orches
  */
 @Composable
 internal fun SpatialWorld(
+    /** What an MCP server asks of the keeper mid-call (consent, input): cards in the world's Asks stack. */
+    asks: WorldAsks?,
     runtimeState: ApplicationRuntimeState,
     memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
     onLaunchWorkflow: (String, String, RepositoryRef?, List<WorkflowRunId>, Boolean) -> Unit,
@@ -368,7 +370,7 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                sources = sources, sourcesOpen = sourcesOpen, onSourcesOpen = { sourcesOpen = it },
+                sources = sources, sourcesOpen = sourcesOpen, onSourcesOpen = { sourcesOpen = it }, asks = asks,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )

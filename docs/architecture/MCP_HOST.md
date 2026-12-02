@@ -14,7 +14,7 @@ All in `shared/.../mcp/` unless noted.
 | `McpServerConfig`, `McpServerStore` | The keeper's servers, as JSON in general settings (no secrets) |
 | `McpCredentialVault` | Bearer tokens, per platform: `AndroidMcpCredentialStore` (Keystore), `DesktopMcpCredentialStore` (Keychain, Secret Service, DPAPI), the web credential vault |
 | `McpConsentGate`, `PromptingMcpConsentGate` | The approval gate |
-| `McpElicitationRequest`, `McpElicitationGate`, `PromptingMcpElicitationGate` | A server's request for the keeper's input, its form fields and validation, and the dialog's queue (`McpElicitationDialog` in the shared UI) |
+| `McpElicitationRequest`, `McpElicitationGate`, `PromptingMcpElicitationGate` | A server's request for the keeper's input, its form fields and validation, and the queue behind its card (`WorldAsks.kt` in the shared UI) |
 | `McpHost` (`McpToolSource`) | Servers, clients, consent; hands a run its `McpToolbox` of `McpToolOffer`s |
 | `ToolCallingTextGenerationApi`, `McpToolLoop` (`providers/llm`) | The tool-use loop |
 | `CodeExecutionToolSource`, `CodeExecutionSettings`, `ScriptSandboxRuntime` | Code execution: the `run_script` tool over the host's tools, the keeper's opt-in, the sandbox contract |

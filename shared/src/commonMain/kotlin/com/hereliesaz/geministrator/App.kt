@@ -105,6 +105,8 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun App(
+    /** What the platform asks of the keeper (an update to install, a crash report sent): cards in the world's Asks stack. */
+    platformAsks: List<PlatformAsk> = emptyList(),
     /** Buying breeds from the platform store; null where there is none (prices show, Buy doesn't). */
     breedPurchases: BreedPurchases? = null,
     /** Entire on the desktop (docs/Entire.md); null elsewhere. */
@@ -871,9 +873,8 @@ fun App(
             },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                mcpConsent?.let { McpConsentDialog(gate = it, hidden = false, onOpenServer = {}) }
-                mcpElicitation?.let { McpElicitationDialog(it) }
                 SpatialWorld(
+                    asks = WorldAsks(mcpConsent, mcpElicitation, platformAsks),
                     runtimeState = runtimeState,
                     memoryLayer = memoryLayer,
                     places = remember(runtime) {

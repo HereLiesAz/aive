@@ -29,7 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.App
-import com.hereliesaz.geministrator.AzphaltAlertDialog
+import com.hereliesaz.geministrator.PlatformAsk
+import com.hereliesaz.geministrator.PlatformAskAction
 import com.hereliesaz.geministrator.AzphaltMotion
 import com.hereliesaz.geministrator.shouldReduceMotion
 import com.hereliesaz.geministrator.CrashReportingSetting
@@ -528,10 +529,33 @@ class MainActivity : ComponentActivity() {
                     configuredAndroidRepositoryDiscovery(repositoryCredentials, repositoryHttpClient)
                 }
 
+                // What the platform asks of the keeper is cards in the world's Asks stack: an update to take, a crash report that was sent.
+                val crashSentAsk = if (crashReportNoticeVisible) {
+                    val seen = {
+                        CrashReporting.markFirstReportNoticeShown(this)
+                        crashReportNoticeVisible = false
+                    }
+                    listOf(
+                        PlatformAsk(
+                            "crash-report", stringResource(R.string.crash_report_sent_title), stringResource(R.string.crash_report_sent_body),
+                            listOf(PlatformAskAction(stringResource(R.string.common_ok), seen)),
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+                val platformAsks = androidUpdateAsks(
+                    state = updateCoordinator.state,
+                    onOpenGithubRelease = updateCoordinator::openGithubRelease,
+                    onOpenPlayStore = updateCoordinator::openPlayStore,
+                    onDismiss = updateCoordinator::dismiss,
+                ) + crashSentAsk
+
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                     ) {
                     App(
+                        platformAsks = platformAsks,
                         breedPurchases = breedPurchases,
                         mcpHost = mcpHost,
                         mcpConsent = mcpConsent,
@@ -723,31 +747,6 @@ class MainActivity : ComponentActivity() {
                     )
                     }
                 
-            }
-
-            if (crashReportNoticeVisible) {
-                AzphaltAlertDialog(
-                    title = stringResource(R.string.crash_report_sent_title),
-                    text = stringResource(R.string.crash_report_sent_body),
-                    confirmLabel = stringResource(R.string.common_ok),
-                    onConfirm = {
-                        CrashReporting.markFirstReportNoticeShown(this)
-                        crashReportNoticeVisible = false
-                    },
-                    onDismissRequest = {
-                        CrashReporting.markFirstReportNoticeShown(this)
-                        crashReportNoticeVisible = false
-                    },
-                )
-            }
-
-            if (startupReady) {
-                AndroidUpdatePrompt(
-                    state = updateCoordinator.state,
-                    onOpenGithubRelease = updateCoordinator::openGithubRelease,
-                    onOpenPlayStore = updateCoordinator::openPlayStore,
-                    onDismiss = updateCoordinator::dismiss,
-                )
             }
         }
     }
