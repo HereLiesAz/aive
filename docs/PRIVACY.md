@@ -177,7 +177,7 @@ The Aive app never talks to the Claude connector. If you add the connector in Cl
 
 ## Source repositories
 
-In the current world a goal is launched with no repository attached (attaching one is planned), so the repository-backed work described above (the workspace agents, GitHub Actions and the OpenCode agent) is not started from the interface today; Settings › Repositories keeps the GitHub and GitLab tokens for when it returns. Repository-backed work may require an external provider to access a repository or a source already connected to that provider. The Aive should request and transmit only the repository/context needed for the selected task.
+In the world a first goal carries a repository only if the keeper chooses one under the goal field (a search of the connected GitHub or GitLab account, or a local folder); with none chosen no repository-backed work starts. Settings › Repositories keeps the GitHub and GitLab tokens. Repository-backed work may require an external provider to access a repository or a source already connected to that provider. The Aive should request and transmit only the repository/context needed for the selected task.
 
 The Aive itself is not intended to upload an entire repository to a separate analytics or data-collection service.
 

@@ -2,7 +2,7 @@
 
 On Desktop, The Aive can link a local Git working tree and execute bounded repository operations through `TaskExecutor.RepositoryOperation`.
 
-**Status: the engine is built; the world cannot link a repository yet.** The folder picker and the repository search went with the old launch form (0.91), and a goal fed in the world launches with `repository = null` (`SpatialWorld.kt`). Attaching a repository to a goal from the world is planned; how is the keeper's to decide. Until then nothing in the app's own UI gives a run a Local Git repository, and the operations below run only where a project already carries one. Settings › Repositories holds only the GitHub and GitLab tokens, not a local folder.
+**Status: built, and a first goal can carry a Local Git folder.** The **Repository** line under the goal field in the world (`RepositoryChooser`) offers **Choose a folder** where the platform has a folder picker (Desktop; Android through its import), and the chosen folder becomes the goal's repository (`parseRepositoryRef`). Settings › Repositories holds only the GitHub and GitLab tokens, not a folder.
 
 Supported operation strings:
 

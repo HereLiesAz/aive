@@ -252,7 +252,7 @@ Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mo
 
 ### Planned, not built
 
-A hive-authored first-run tutorial (C7), the Azphalt store as a world panel (C8), improvement proposals and the stable's hatching in the Evolve panel, an Orchestrate line in Work, and attaching a repository to a goal from the world. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import, the local-folder picker, repository search).
+A hive-authored first-run tutorial (C7), the Azphalt store as a world panel (C8), and improvement proposals and the stable's hatching in the Evolve panel. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
 
 ## Persistence compatibility
 

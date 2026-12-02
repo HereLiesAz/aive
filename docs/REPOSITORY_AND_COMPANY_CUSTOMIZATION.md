@@ -4,7 +4,7 @@ Both halves are engine features that lost their screens in the consolidation int
 
 ## Connected repository selection
 
-`RemoteRepositoryDiscoveryClient` (`RepositoryDiscovery.kt`) searches the connected GitHub or GitLab account and returns `RepositorySuggestion`s, owned repositories first, with the default branch. `App` still takes the search (`onSearchRepositories`) and the platforms still build it, but nothing in the world calls it: the world launches a swarm with no repository, and the locator field, its search dropdown and the local-folder picker went with the launch form. Attaching a repository to a goal from the world is planned and waits on the keeper's answer on how it should be done (`tasks/consolidation-plan.md`, "Repositories on a goal").
+`RemoteRepositoryDiscoveryClient` (`RepositoryDiscovery.kt`) searches the connected GitHub or GitLab account and returns `RepositorySuggestion`s, owned repositories first, with the default branch. The world calls it: the **Repository** line under a first goal's field (`RepositoryChooser`, `RepositoryPickerPanel.kt`) offers a source tab for each service that is connected and a local folder where the platform can pick one; the search runs as the keeper types (two letters or more), and a result becomes the goal's repository. The platforms' `onSearchRepositories` and `onPickLocalRepository` feed it.
 
 What is in the world: Settings > **Repositories** keeps the token for repository services (`RepositoriesSection.kt`; see [Repository services](Repository-Services.md)).
 

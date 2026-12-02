@@ -361,6 +361,12 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_place_work">Work</string>
     <string name="hud_place_evolve">Evolve</string>
     <string name="world_evolve_adopt">Adopt</string>
+    <string name="world_work_orchestrate">Orchestrate</string>
+    <string name="world_work_merge">Merge</string>
+    <string name="world_work_done">Done</string>
+    <string name="world_work_search">Search the hives</string>
+    <string name="world_orchestrate_placeholder">What should %1$s do?</string>
+    <string name="world_merge_placeholder">What the merged hive should do</string>
     <string name="world_evolve_of">Of %1$s</string>
     <string name="hud_place_train">Train</string>
     <string name="hud_needs_you">Needs you</string>

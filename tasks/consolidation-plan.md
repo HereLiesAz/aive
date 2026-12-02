@@ -55,12 +55,12 @@ C1 and C2 touch no feature and can start now. C3 to C6 each need the data they s
 | C2 Asks absorb the dialogs | Done (#1146). MCP consent, MCP elicitation, spend-stop lift, Android update and crash notices are cards. |
 | C3 Settings sections | Done (#1147, #1148). Sources (with the global spend caps), Tools, Repositories, This device, Other devices. The Azphalt store moved to C8. |
 | C4 the card | Done (#1147, #1148). Tabs Overview / Steps / Role, real measures only, phone sheet, role editing (instructions, preferred Source). Train stays a panel on the rail. The Memory tab (notes the creature wrote or was given) is in. Not done: the mockup's drag-handle sheet. |
-| C5 Work grows | Partly done (#1149). Search, Merge, and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). Not done: Orchestrate. |
+| C5 Work grows | Done but for Search over the Memory panel. Search, Merge, Orchestrate (the coding suite and the keeper's saved hives, by name) and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). |
 | Bottom rail | Done (#1149). Places run along the bottom edge on every layout. The camera bar is behind a button; Mouse / Trackpad schemes (#1148). |
 | C6 Evolve + Breed | Partly done. Evolve is on the rail while a hatched child waits unadopted, and **Adopt** enables it. Not done: improvement proposals in it (`WorkflowLibraryHost` and `ImprovementAdoption` are built nowhere in production) and the stable's hatching card. |
 | C7 hive-authored tutorial | Not started. |
 | C8 the store | Not started. |
-| Repositories on a goal | Open: the world launches with `repository = null`; the search and local-folder pickers have no surface. Needs the keeper's answer on how a repository is attached to a goal. |
+| Repositories on a goal | Done. The **Repository** line under a first goal's field: search the connected services, or choose a folder. |
 
 ## Decisions (the keeper, 2026-12-02)
 

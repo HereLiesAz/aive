@@ -647,6 +647,26 @@ fun App(
      * [onFinished] receives null once the workflow started, or the failure; it is not called
      * when the launch is cancelled.
      */
+    /** Starts the hive [definition] on [objective] (a hive that holds an Orchestrator is planned and reviewed first, as any goal is). */
+    fun launchHive(definition: com.hereliesaz.geministrator.domain.WorkflowDefinition, objective: String, existingProject: Project?) = runLaunch { activeRuntime ->
+        activeRuntime.launchSavedWorkflow(
+            definition = definition,
+            existingProject = existingProject,
+            objective = objective,
+            planner = orchestrationRuntime,
+            planReviewer = planReviewer,
+            confirmPlan = askKeeper,
+            planStore = planStore,
+        )
+    }
+
+    /** The hives that can be started by name: those that come with the app, then those the keeper saved. */
+    suspend fun startableHives(activeRuntime: ApplicationRuntime): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> {
+        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions()
+        val saved = activeRuntime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
+        return builtIn + saved.sortedBy { it.name.lowercase() }
+    }
+
     fun launchObjective(
         projectName: String,
         objective: String,
@@ -873,6 +893,8 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(mcpConsent, mcpElicitation, platformAsks),
+                    repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
+                        .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
                     memoryLayer = memoryLayer,
                     places = remember(runtime) {
@@ -881,6 +903,14 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                                hives = { startableHives(active).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
+                                orchestrate = { hiveId, objective ->
+                                    scope.launch {
+                                        val definition = startableHives(active).firstOrNull { it.id.value == hiveId } ?: return@launch
+                                        val existing = (runtimeState as? ApplicationRuntimeState.NoRun)?.project
+                                        launchHive(definition, objective, existing)
+                                    }
+                                },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
                                 adopt = { roleId ->
                                     val child = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId))

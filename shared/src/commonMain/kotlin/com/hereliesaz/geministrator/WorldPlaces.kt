@@ -36,6 +36,12 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
+import com.hereliesaz.geministrator.resources.world_merge_placeholder
+import com.hereliesaz.geministrator.resources.world_orchestrate_placeholder
+import com.hereliesaz.geministrator.resources.world_work_done
+import com.hereliesaz.geministrator.resources.world_work_merge
+import com.hereliesaz.geministrator.resources.world_work_orchestrate
+import com.hereliesaz.geministrator.resources.world_work_search
 import com.hereliesaz.geministrator.resources.world_evolve_of
 import com.hereliesaz.geministrator.resources.world_run_awaiting
 import com.hereliesaz.geministrator.resources.world_run_cancelled
@@ -65,10 +71,17 @@ internal class WorldPlaceActions(
     /** Feed the hive in [project] with [objective], continuing from every run in [continues] (two or more merge their lines of work). */
     val launchFrom: (project: Project, objective: String, continues: List<WorkflowRunId>) -> Unit = { _, _, _ -> },
     /** The children a finished run hatched that the keeper has not adopted: born disabled, they join the roster only when adopted. */
+    /** The hives that can be started by name: the ones that come with the app and the ones the keeper saved. */
+    val hives: suspend () -> List<HiveChoice> = { emptyList() },
+    /** Starts the hive [hiveId] on [objective]. A hive that holds an Orchestrator is planned and reviewed first, as any goal is. */
+    val orchestrate: (hiveId: String, objective: String) -> Unit = { _, _ -> },
     val children: suspend () -> List<EvolveChild> = { emptyList() },
     /** Adopts the child [roleId]: it is enabled and joins the roster for the runs that start after. False when it could not be. */
     val adopt: suspend (roleId: String) -> Boolean = { false },
 )
+
+/** A hive to start by name: what it is called and what it does. */
+internal data class HiveChoice(val id: String, val name: String, val description: String)
 
 /** A child role a finished run hatched: the name the keeper would know it by, who it came of, and what it is made of (only what it has). */
 internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<String, String>>)
@@ -135,6 +148,18 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             emptyList()
         }
     }
+    val hives by produceState<List<HiveChoice>>(emptyList()) {
+        value = try {
+            actions.hives()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    var orchestrating by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<HiveChoice?>(null) }
+    var hiveObjective by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
@@ -143,9 +168,27 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
     HudCard(modifier) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
             HudCaption(stringResource(Res.string.hud_place_work), Modifier.weight(1f))
-            if (kept.size >= 2) HudAction(if (merging) "Done" else "Merge", { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
+            if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
+            if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
         }
-        if (kept.size > SEARCH_FROM) HudField(query, { query = it }, "Search the hives", "Search the hives")
+        // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
+        if (orchestrating) {
+            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                for (hive in hives) Column(Modifier.fillMaxWidth().clickable { chosen = hive }.padding(vertical = 6.dp)) {
+                    Text(hive.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (chosen?.id == hive.id) HudInk else HudInk.copy(alpha = .8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            chosen?.let { hive ->
+                val send = stringResource(Res.string.world_train_send)
+                val go = { if (hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
+                HudField(
+                    hiveObjective, { hiveObjective = it }, stringResource(Res.string.world_orchestrate_placeholder, hive.name), send, onSend = go,
+                    trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
+                )
+            }
+        }
+        if (kept.size > SEARCH_FROM) HudField(query, { query = it }, stringResource(Res.string.world_work_search), stringResource(Res.string.world_work_search))
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             for ((project, run) in shown) {
                 val isPicked = run.id in picked
@@ -172,7 +215,7 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             val send = stringResource(Res.string.world_train_send)
             val submit = { if (objective.isNotBlank()) { actions.launchFrom(first, objective.trim(), picked); onClose() } }
             HudField(
-                objective, { objective = it }, "What the merged hive should do", send, onSend = submit,
+                objective, { objective = it }, stringResource(Res.string.world_merge_placeholder), send, onSend = submit,
                 trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
             )
         }
