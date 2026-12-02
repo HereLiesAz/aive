@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import androidx.compose.foundation.layout.Arrangement
@@ -291,6 +292,11 @@ internal fun SpatialHiveField(
                     // Where its task stands, in words; a creature the run holds no task for falls back to what the scene knows.
                     val stateWord = facts.status?.label() ?: cr.state.name
                     HudCard(
+                        id = cr.id,
+                        facts = creatureCardFacts(
+                            run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
+                            LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
+                        ),
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty(),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.
                         description = facts.about, state = stateWord,

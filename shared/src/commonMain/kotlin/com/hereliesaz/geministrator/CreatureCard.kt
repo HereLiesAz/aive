@@ -1,0 +1,153 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+
+/** One measured thing about a creature, 0 to 100, with the word the app already uses for where that puts it. */
+internal data class CardMeasure(val label: String, val value: Int, val word: String)
+
+/**
+ * What the selected creature's card says beyond its state, every part from the run and nothing invented ([creatureNeeds]; the
+ * Swarm OS rule): a measure the run has not reported is left out, never shown as zero. [roleLines] is what the role is made of; [stepLines]
+ * is what its step has done.
+ */
+internal data class CreatureCardFacts(
+    val measures: List<CardMeasure> = emptyList(),
+    val roleLines: List<Pair<String, String>> = emptyList(),
+    val stepLines: List<Pair<String, String>> = emptyList(),
+)
+
+internal fun creatureCardFacts(
+    run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
+    echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
+): CreatureCardFacts {
+    val definition = run.definitionSnapshot ?: return CreatureCardFacts()
+    val id = TaskDefinitionId(taskId)
+    val needs = creatureNeeds(id, definition, run, roles, reports, echo, trophic, traits)
+    val taskRun = run.taskRuns[id]
+    val roleId = taskRun?.assignedRoleId ?: definition.tasks.firstOrNull { it.id == id }?.roleId
+    val role = roleId?.let { r -> run.roleSnapshot.firstOrNull { it.id == r } ?: BuiltInRoles.all.firstOrNull { it.id == r } }
+    val measures = listOfNotNull(
+        needs?.let { CardMeasure("Integrity", it.integrity, "") },
+        needs?.echoHundredths?.let { CardMeasure("Echo", (it / 100).coerceIn(0, 100), echoStateOf(it / 100).name) },
+        needs?.trophicHundredths?.let { CardMeasure("Reserve", (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
+        needs?.budget?.let { CardMeasure("Budget left", it.coerceIn(0, 100), "") },
+    )
+    val roleLines = listOfNotNull(
+        role?.authorities?.takeIf { it.isNotEmpty() }?.let { "Authority" to it.map { a -> a.name }.sorted().joinToString(", ") },
+        role?.capabilitiesRequired?.takeIf { it.isNotEmpty() }?.let { "Needs" to it.map { c -> c.name }.sorted().joinToString(", ") },
+        role?.toolCeiling?.takeIf { it.isNotEmpty() }?.let { "Tools" to it.sorted().joinToString(", ") },
+        role?.preferredProviderId?.let { "Prefers" to it.value },
+    )
+    val stepLines = listOfNotNull(
+        taskRun?.attempt?.takeIf { it > 1 }?.let { "Attempt" to it.toString() },
+        needs?.tokensSpent?.let { "Tokens" to it.toString() },
+        taskRun?.artifacts?.size?.takeIf { it > 0 }?.let { "Made" to "$it artifact${if (it == 1) "" else "s"}" },
+    )
+    return CreatureCardFacts(measures, roleLines, stepLines)
+}
+
+/** The card's tabs: Overview always; Steps only once the step has something to say. */
+internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps") }
+
+internal fun cardTabs(facts: CreatureCardFacts): List<CardTab> =
+    listOfNotNull(CardTab.Overview, CardTab.Steps.takeIf { facts.stepLines.isNotEmpty() })
+
+private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk)
+
+/** The tabs row and the open tab's content, under the card's header. The actions waiting on the keeper stay below on every tab. */
+@Composable
+internal fun CreatureCardBody(card: HudCard, c: HudCommands) {
+    val tabs = cardTabs(card.facts)
+    var tab by remember(card.id) { mutableStateOf(CardTab.Overview) }
+    val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
+    if (tabs.size > 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        for (t in tabs) Column(Modifier.clickable { tab = t }) {
+            Text(t.title.uppercase(), style = hudCaps(10, if (t == shown) HudInk else HudDim))
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.width(40.dp).height(1.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
+        }
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(HudLine))
+    when (shown) {
+        CardTab.Overview -> {
+            if (card.description.isNotBlank()) Text(card.description, style = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, color = HudInk.copy(alpha = .9f)), modifier = Modifier.padding(vertical = 14.dp))
+            CardLine("State") {
+                Box(Modifier.width(7.dp).height(7.dp).background(card.stateColor, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
+                Text(card.state, style = cardSerif)
+            }
+            if (card.focus.isNotBlank()) CardLine("Focus") { Text(card.focus, style = cardSerif, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            CardLine("Collaboration") { Text("${card.linked} linked", style = cardSerif) }
+            if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
+                Text("Capabilities", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                card.facts.measures.forEach { Measure(it) }
+                // What the role is made of runs long, so its line stacks: the name over the text, not squeezed beside it.
+                card.facts.roleLines.forEach { (label, text) ->
+                    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
+                        Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim))
+                        Text(text.replace(Regex("(?<=[a-z])(?=[A-Z])"), " "), style = cardSerif)
+                    }
+                }
+            }
+        }
+        CardTab.Steps -> card.facts.stepLines.forEach { (label, text) -> CardLine(label) { Text(text, style = cardSerif) } }
+    }
+    if (card.actions.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        Text("Needs you", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
+    }
+}
+
+@Composable
+private fun CardLine(label: String, content: @Composable () -> Unit) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
+        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
+            content()
+        }
+    }
+}
+
+/** A name, a thin bar to its value out of 100, the value, and (where the app has one) the word for where it sits. */
+@Composable
+private fun Measure(m: CardMeasure) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(m.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
+        Box(Modifier.width(92.dp).height(3.dp).background(HudLine)) {
+            Box(Modifier.width((92 * m.value.coerceIn(0, 100) / 100f).dp).height(3.dp).background(HudInk))
+        }
+        Text(m.value.toString(), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk), modifier = Modifier.width(46.dp).padding(start = 8.dp), maxLines = 1, softWrap = false)
+    }
+    if (m.word.isNotBlank()) Text(m.word.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ").uppercase(), style = hudCaps(9), modifier = Modifier.padding(bottom = 2.dp))
+}

@@ -126,6 +126,7 @@ internal data class HudLabel(val id: String, val x: Float, val y: Float, val tit
 
 /** The selected creature, as the inspector and the card beside it show it. */
 internal data class HudCard(
+    val id: String = "", val facts: CreatureCardFacts = CreatureCardFacts(),
     val title: String, val subtitle: String, val description: String, val state: String, val stateColor: Color,
     val focus: String, val linked: Int, val actions: List<CreatureAction>,
 )
@@ -344,21 +345,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             ) {
                 Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(GlassLine))
-                if (card.description.isNotBlank()) Text(card.description, style = TextStyle(fontFamily = serif(FontWeight.Normal, italic = true), fontSize = 17.sp, color = Ink.copy(alpha = .9f)), modifier = Modifier.padding(vertical = 14.dp))
-                CardRow(stringResource(Res.string.hud_row_state)) {
-                    Box(Modifier.size(7.dp).background(card.stateColor, CircleShape)); Spacer(Modifier.width(8.dp))
-                    Text(card.state, style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Ink))
-                }
-                if (card.focus.isNotBlank()) CardRow(stringResource(Res.string.hud_row_focus)) { Text(card.focus, style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                CardRow(stringResource(Res.string.hud_row_links)) { Text(stringResource(Res.string.hud_links_n, card.linked), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Ink)) }
-                if (card.actions.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(stringResource(Res.string.hud_needs_you), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 20.sp, color = Ink))
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
-                }
+                CreatureCardBody(card, c)
             }
         }
         // Bottom: the toolbar.
@@ -378,7 +365,7 @@ private fun CardRow(label: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ActionButton(action: CreatureAction, c: HudCommands) {
+internal fun ActionButton(action: CreatureAction, c: HudCommands) {
     Row(
         Modifier.fillMaxWidth().background(Color(0x22FFFFFF), RoundedCornerShape(6.dp)).border(BorderStroke(1.dp, GlassLine), RoundedCornerShape(6.dp))
             .clickable { c.act(action) }.padding(horizontal = 16.dp, vertical = 12.dp),
