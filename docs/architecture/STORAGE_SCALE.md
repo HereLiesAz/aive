@@ -48,8 +48,7 @@ The `WorkflowPersistence` interface and `InMemoryWorkflowPersistence` / platform
 implementations use the same contract. A SQL or IndexedDB backend implements the same
 interface. No runtime code changes outside the persistence layer.
 
-For Android: Room (SQLite); for Desktop: SQLite via JDBC; for JS/Wasm: IndexedDB via the
-Web Storage API. All three share the same serialization format; only the storage call
+For Android and Desktop: SQLite through SQLDelight (built); for JS/Wasm: SQLite over the browser worker driver, or IndexedDB. All three share the same serialization format; only the storage call
 sites differ.
 
 ## Decision

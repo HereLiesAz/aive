@@ -4,6 +4,8 @@ A puppet rig describes one 2D node creature as cut-out parts in a sprite atlas, 
 transform hierarchy and animated per workflow state. It is produced by the rig editor PWA
 (`tools/puppet-rig/`) and loaded directly by aive (`com.hereliesaz.geministrator.puppet`).
 
+> **Status.** The format, parser, evaluator, compiled drawer and rig cache are live code with tests. No screen draws a rig today: the world shows each creature as a genome-built 3D organism, and the 2D rigged-creature composables were removed in consolidation C1 (0.91). Rigs stay as the creature family's 2D reference and for a future 2D use. Where the text below says an app surface draws a creature from its rig, read it as what the removed surface did.
+
 A rig ships as two files:
 
 - `<role>.rig.json`: this document.
@@ -28,7 +30,7 @@ centers it (`PuppetFit` does this), so a rig can be authored at any resolution. 
 
 ## Document
 
-```json
+~~~json
 {
   "format": "aive-puppet-rig",
   "version": 1,
@@ -40,7 +42,7 @@ centers it (`PuppetFit` does this), so a rig can be authored at any resolution. 
   "states": { "Active": { "parts": { ... } }, ... },
   "fallbackState": "Pending"
 }
-```
+~~~
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -58,7 +60,7 @@ Readers ignore unknown fields.
 
 ## Parts
 
-```json
+~~~json
 {
   "id": "tendril.0",
   "parent": "body",
@@ -68,7 +70,7 @@ Readers ignore unknown fields.
   "pivot": { "x": 0.5, "y": 0.88 },
   "rest": { "x": -42, "y": 5.4, "rotation": -55, "scaleX": 1, "scaleY": 1, "alpha": 1 }
 }
-```
+~~~
 
 - `id`: unique, non-empty. Dotted names (`lid.upper.left`) are conventional.
 - `parent`: another part's id or `null`. Parents must exist and must not form a cycle.
@@ -90,13 +92,14 @@ Readers ignore unknown fields.
 - `connectTo`: optional **attachment id on the immediate parent**. The parent's attachment
   offset (relative to its pivot, evaluated using its stretched size) is added before the
   child's `rest.x/y`. A child with no `connectTo` uses the parent's pivot as before.
-  The editor snaps the child's pivot to the chosen socket (rest x/y = 0); clearing the\nconnection preserves its current placement.
+  The editor snaps the child's pivot to the chosen socket (rest x/y = 0); clearing the
+  connection preserves its current placement.
 
 ### Transform composition
 
 For each part, with channel values `dx, dy, dθ, kx, ky, ka` from the current state (below):
 
-```
+~~~
 f = 1 − rigidity
 effective dx/dy/dθ = (dx/dy/dθ) · f
 effective kx/ky = 1 + (kx/ky − 1) · f
@@ -106,7 +109,7 @@ local = T(anchor.x + rest.x + effective dx, anchor.y + rest.y + effective dy)
       · S(rest.scaleX · effective kx, rest.scaleY · effective ky)
 world = world(parent) · local                 (root: world = local)
 alpha = clamp(alpha(parent) · rest.alpha · ka, 0, 1)
-```
+~~~
 
 The part's box is drawn in its local frame at `(-pivot.x · w, -pivot.y · h)` with size `(w, h)` =
 `size`. So the pivot is the local origin, and rotation and scale happen around it. Alpha is inherited.
@@ -132,9 +135,9 @@ A **limb** is a part of kind `tendril` or `tail`, or, in rigs from before `kind`
 
 ## Attachment points
 
-```json
+~~~json
 { "id": "arm.socket.a", "part": "soma", "x": 0.02, "y": 0.62, "kind": "arm-socket" }
-```
+~~~
 
 An attachment point is a named point on a part, normalized to the part's box like `pivot`. It follows the part's
 world transform. Its world position is `world(part) · ((x − pivot.x)·w, (y − pivot.y)·h)`.
@@ -157,7 +160,7 @@ must be unique; missing parent-point references are invalid.
 `states` keys are **exactly** the `H2g2WorkflowState` enum names: `Pending`, `Ready`, `Active`,
 `Gate`, `Blocked`, `Complete`, `Failed`. Lookup is `states[state]`. If that is missing, `states[fallbackState]` is used. If that is also missing, every channel takes its identity value and the rig shows its rest pose.
 
-```json
+~~~json
 "Active": {
   "parts": {
     "lid.upper.left": {
@@ -166,7 +169,7 @@ must be unique; missing parent-point references are invalid.
     }
   }
 }
-```
+~~~
 
 ### Channels
 
@@ -228,16 +231,15 @@ The editor packs parts with a 2 px gap using shelf packing. Any packing is valid
 - Model + parser: `PuppetRig.parse(text)` (kotlinx.serialization, validates ids, parents and cycles).
 - Evaluator: `PuppetRigEvaluator.evaluate(rig, state.name, phase)` returns a `PuppetPose`. It holds per-part world
   affine transforms and alpha in draw order, plus attachment positions in artboard px. It is pure common code.
-- Rendering: `RiggedCreatureSurface(loaded, state, phase, modifier)` draws a rig loaded by
-  `rememberCreatureRig("<role>")`, through `CompiledPuppetRig.draw`.
+- Rendering: `CompiledPuppetRig.draw` draws a pose into a Compose `DrawScope` from a rig loaded by `rememberCreatureRig("<role>")`. `RiggedCreatureSurface`, which wrapped it for a node, no longer exists, and nothing calls `draw` now.
 - Resources: put `<role>.rig.json` and its atlas in `shared/src/commonMain/composeResources/files/rigs/`.
   Then `rememberCreatureRig("<role>")` (composable) or `PuppetRigResources.load("<role>")` (suspend) reads
   `files/rigs/<role>.rig.json` and decodes `files/rigs/<atlas.image>`.
 - Node creatures: `CreatureRigMapping.slugFor(label)` picks the rig, `CreatureRigCache` loads each rig once and shares it, and
   `CompiledPuppetRig` evaluates a pose into a reusable buffer each frame (it matches `PuppetRigEvaluator`). `arm-socket`
-  attachments are where the terrarium's connection links attach. See `docs/swarm-terrarium/README.md`.
+  attachments were where the old terrarium's connection links attached. See `docs/swarm-terrarium/README.md`.
 
-Every node creature in the app is drawn from a rig in this directory; see `docs/swarm-terrarium/README.md` for how a label picks its rig and how to add a creature.
+Every node creature has a rig in this directory; see `docs/swarm-terrarium/README.md` for how a label picks its rig and how to add a creature.
 
 ## Validation
 

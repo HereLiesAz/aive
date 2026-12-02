@@ -4,7 +4,7 @@
 
 # Procedural Memory: implementation and integration plan
 
-Status: **Foundation, opt-in execution receipts, and durable procedural sidecars implemented; no macro execution or validation is enabled.** Companion design: [PROCEDURAL_MEMORY.md](PROCEDURAL_MEMORY.md). Scope: Aive's four memory pillars (recollection, consolidation, reflexes, habits) and its agent-neutral duplex MCP transport.
+Status: **Milestones 0 to 3 are built (trace collector, durable sidecar store, candidate extraction); milestones 4 to 8 are retired or superseded (see the end of this file). The macro validator, invoker and duplex procedure exchange were never built and will not be. Habit replay ([HABITS_AS_MEMORY.md](HABITS_AS_MEMORY.md), [PROCEDURAL_MEMORY.md](PROCEDURAL_MEMORY.md) section 11) is wired, but the world has no panel to approve a habit, so none replays today.** Companion design: [PROCEDURAL_MEMORY.md](PROCEDURAL_MEMORY.md). Scope: Aive's four memory pillars (recollection, consolidation, reflexes, habits) and its agent-neutral duplex MCP transport.
 
 ## Principles and decisions to lock first
 
@@ -16,29 +16,7 @@ Status: **Foundation, opt-in execution receipts, and durable procedural sidecars
 6. **Persistence:** Use a dedicated per-workflow `ProcedureStore` interface (in-memory test backend, durable SQLDelight-backed platform adapters). Do not add executable free text to `MemorySnapshot` or put large script bodies in general Settings.
 7. **Compatibility:** Android, Desktop and Wasm retain the common data model; platform-specific executor coverage is explicit rather than assumed.
 
-## Dependency graph
-
-```mermaid
-flowchart TD
-  A[0. Contract and trace inventory] --> B[1. Typed tracing and privacy]
-  A --> C[2. Procedural store and provenance]
-  B --> D[3. Candidate extraction and generalization]
-  C --> D
-  D --> E[4. Verification and promotion]
-  C --> F[5. Contextual recall and catalog]
-  E --> F
-  E --> G[6. Reflex invocation through executors]
-  F --> G
-  G --> H[7. Habit orchestration and resume]
-  C --> I[8. Duplex event protocol and durable journal]
-  E --> I
-  G --> I
-  I --> J[9. Multi-agent acceptance]
-  H --> J
-  J --> K[10. UI, telemetry and rollout]
-```
-
-The duplex protocol design can proceed in parallel with local reflex execution, but **must not ship remote invocation before the local authorization and journal layers pass**.
+The milestones below were drawn as a chain (0 contract, 1 tracing, 2 store, 3 candidates, then 4 to 9). Only 0 to 3 were built.
 
 ## Milestone 0 — contracts, instrumentation and baseline
 
@@ -65,7 +43,7 @@ The duplex protocol design can proceed in parallel with local reflex execution, 
 
 ## Milestone 1 — typed execution-trace collector
 
-**Proposed files:** `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/procedural/ProcedureTrace.kt`, `ProceduralTraceObserver.kt`, `ProceduralTraceRedactor.kt`. Update `workflow/TaskExecutorIntegration.kt` and the approved concrete integrations.
+**Files (built):** `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/procedural/ProcedureTrace.kt` and `ProcedureTraceRedactor.kt`, with the decorator described under the execution tracing slice. A separate `ProceduralTraceObserver` was proposed and not built.
 
 - Record exact operation identity, typed inputs and result, tool version, platform capability, task/run/role and evidence IDs.
 - Redact secrets/PII before persistence or model exposure; impose input/output byte limits and allowlisted metadata.
@@ -79,7 +57,7 @@ The duplex protocol design can proceed in parallel with local reflex execution, 
 
 ## Milestone 2 — procedural library and lineage-aware storage
 
-**Proposed files:** `ProcedureModels.kt`, `ProcedureStore.kt`, `InMemoryProcedureStore.kt`, `SqlProcedureStore.kt`, SQLDelight schema/query additions and platform adapters, `ProcedureProvenance.kt`, `ProcedureIndex.kt`.
+**Files (built):** `ProcedureModels.kt`, `ProcedureStore.kt` (with `InMemoryProcedureStore`), `SqlProcedureStore.kt`, SQLDelight schema/query additions and platform adapters. `ProcedureProvenance.kt` and `ProcedureIndex.kt` were proposed and not built.
 
 - Versioned `ProcedureDefinition`, `ProcedureStep`, `ProcedureEvidence`, `ProcedureVersionEvent`, `ProcedureInvocation`, `ProcedureReference`.
 - Canonical JSON serialization with schema version, integrity digests, bounded field lengths and strict import validation. Store script/recipe artifacts by immutable digest.
@@ -112,7 +90,7 @@ Individual `forgetEpisode` performs revision-checked physical deletion of depend
 
 ## Milestone 3 — candidate discovery and generalization
 
-**Proposed files:** `ProcedureCandidateExtractor.kt`, `ProcedureParameterizer.kt`, `ProcedureCompatibility.kt`.
+**Files (built):** `ProcedureCandidateExtractor.kt`, `ProcedureParameterizer.kt` (which holds `ProcedureCompatibility`), `ProcedureCandidateProposalService.kt`.
 
 - Build simple reflex candidates from one structured successful operation, not transcript text alone.
 - Generalize repeat candidates into declarative parameter schemas from multiple evidence-bearing traces; retain environment and precondition constraints.
@@ -136,141 +114,15 @@ A **habit pattern** can be suggested only when the bank contains 2–8 different
 
 **Not included here:** capturing provider-internal tool calls that lack a typed adapter, validated causal dependency graphs, independent verification, approval/promotion policies, macro invocation, dynamic replay or duplex MCP dispatch. These remain gated by the later milestones.
 
-## Milestone 4 — verification, approval and promotion
+## Retired and superseded milestones
 
-**Proposed files:** `ProcedureValidator.kt`, `ProcedurePromotionPolicy.kt`, `ProcedureLifecycle.kt`, `ProcedureApprovalEvidence.kt`.
+The keeper's ruling N13 (2026-11-20) made habits memory ([HABITS_AS_MEMORY.md](HABITS_AS_MEMORY.md)). Nothing below exists in code, and the names it proposed never shipped.
 
-- Validate schema, digests, tool availability, parameter bounds, pre/postconditions, side-effect classification, provenance and current grants.
-- Run available dry-run/sandbox/tests through the existing executors; record actual verification receipts and independent reviewer/approval decisions where required.
-- Promote only a pinned immutable version. Failures quarantine; new improved bodies create candidate versions instead of editing an active one.
-- Support explicit disable/rollback/expiration and environment-drift-triggered revalidation.
+- **Milestone 4, verification, approval and promotion** (`ProcedureValidator`, `ProcedurePromotionPolicy`, `ProcedureLifecycle`): retired. A habit is approved by the keeper at its current version and quarantined on a turned-back result.
+- **Milestone 5, compact recall** (`ProceduralRecallProvider`, `ProcedureMatcher`): superseded. Recall of habits is the `Habits` prompt block (`HabitOffers`), not a tool; an agent may write `/habit <ref>`.
+- **Milestone 6, governed reflex execution** (`invokeProcedure` and its API): retired.
+- **Milestone 7, a habit DAG runner** (`ProcedureHabitPlanner`): superseded. An approved habit becomes ordinary workflow steps, each behind a human-approval task.
+- **Milestone 8, duplex procedure exchange** (`aive.procedure.v1`, `duplex/Procedure*`): retired. The duplex link stays a message channel ([DUPLEX_MCP.md](DUPLEX_MCP.md)).
+- **Milestone 9, the procedure library UI and token dashboard**: not built. The world has no procedure library; a panel for habits is planned in the Memory panel (`tasks/consolidation-plan.md`). Trace capture (`MemoryLayerSettings.proceduralTraceCaptureEnabled`) is set by no control today and stays off.
 
-**Tests:** Forged "verified" claim, untrusted review, stale tool version, missing approval, unknown environment, actual test failure, revoked grant, compare-and-swap promotion race.
-
-**Gate:** No candidate can become active by model confidence, frequency, or peer assertion alone.
-
-## Milestone 5 — compact recall and agent affordances
-
-**Proposed files:** `ProceduralRecallProvider.kt`, `ProcedureMatcher.kt`, `ProcedureCatalogRenderer.kt`; integrate with `memory/MemoryRuntimeBridge.kt`, `memory/MemoryLayerController.kt`, `workflow/ProviderBackedManagedSessionGateway.kt` and the Context Packer.
-
-- Use the same objective/code symbols/cue scopes and provenance available to contextual GRIP; preserve contextual memory's Attention Deficit Dial.
-- Rank only *eligible active* versions with comparable verification evidence and measured reuse data. Enforce cross-bank visibility before ranking.
-- Return a short `proc:<id>@<version>` offer, precondition and input schema, not the full script or raw output.
-- Limit candidate count and estimated context budget; retain ordinary contextual memory when it is more relevant.
-- No implicit invocation on recall; the agent can decline or request full review.
-
-**Tests:** Matching/false positives; unavailable executor; revoked or read-only version; budget cap; prompt cache behavior; contradiction in contextual memories; disabled memory.
-
-**Gate:** Selecting no procedure leaves ordinary provider session behavior unchanged; measured prompt footprint stays under its configured cap.
-
-## Milestone 6 — governed reflex execution
-
-**Proposed files:** `ProcedureInvocationService.kt`, `ProcedureExecutorAdapter.kt`, `ProcedureRunJournal.kt`, `ProcedureArgumentBinder.kt`.
-
-- Public API: `offerProcedures(context)`, `inspectProcedure(ref)`, `invokeProcedure(ref, params, taskContext)`, `getProcedureRun(id)`, `cancelProcedureRun(id)`.
-- Resolve version/digest and structured arguments; recheck executor, role, environment and approval *at invocation*; log a durable idempotency key before side effects.
-- Dispatch through existing `TaskExecutorIntegration` and `TaskExecutorContext` rather than adding an unrestricted shell/HTTP executor.
-- Return structured success, failure, unknown or needs-human/agent decisions; produce ordinary `ArtifactRef` evidence and contextual episode.
-- Enforce timeouts, retry policy and explicit no-replay rules for non-idempotent actions.
-
-**Tests:** Success, no-op, failure, timeout, cancellation, denied approval, duplicate invocation, stale digest, runtime permission removal, failed journal write.
-
-**Gate:** A single verified reflex can be invoked by reference with no re-expansion into model context, and no bypass of ordinary task permissions.
-
-## Milestone 7 — habits, checkpoints and fallback
-
-**Proposed files:** `ProcedureHabitPlanner.kt` (deterministic DAG runner), `ProcedureCheckpoint.kt`, `ProcedureRecoveryPolicy.kt`.
-
-- Compose reflex IDs and typed executor operations into a bounded DAG; require explicit conditions, outputs, expected environment and finite retry limits.
-- Persist step receipts before advancing; recover idempotent steps and return non-idempotent uncertain steps for human/agent judgment.
-- Keep workflow coordinator authoritative; no hidden nested workflow launch or self-approval.
-- On unexpected output/changed environment, hand the task back to an agent with summary, prior verified checkpoint, and unresolved evidence.
-- Capture successful recovery as new experience but do not mutate active recipes.
-
-**Tests:** Multi-step branches; crash at each checkpoint; parallel independent steps; cycle/depth/budget rejection; partial side effects; compensation; cancelled workflow.
-
-**Gate:** Restart cannot silently repeat an irreversible action or mark unverified work complete.
-
-## Milestone 8 — duplex MCP procedural exchange
-
-**Proposed Aive files:** `duplex/ProcedureDuplexProtocol.kt`, `duplex/ProcedureDuplexInbox.kt`, `duplex/ProcedureDuplexOutbox.kt`, `duplex/ProcedureDuplexCoordinator.kt`; hook via existing `DuplexMcpPeer` and `DuplexTaskSessionAttachment`.
-**Proposed MCPServed files:** `mcp/src/duplex-server.ts` / `duplex-server.test.ts` only if transport changes prove necessary; do not put procedure semantics inside a neutral broker.
-
-- Add `aive.procedure.v1` typed payload routing before the existing chat-message bridge. Unknown schema/type fails closed without provider dispatch.
-- Use `duplex_send` for short candidate/review/proposal/result messages, `duplex_receive` + ack after durable local ingest, SSE as a wakeup only.
-- Log idempotency and correlation in Aive so broker restart/duplicate delivery cannot replay execution; add bounded send/backpressure/retry handling and cancellation separation.
-- Use content-addressed refs for scripts larger than the broker's 32-KiB body limit, with authenticated, scope-limited fetch and digest verification. Start with metadata-only proposals; remote artifact transfer requires separate authorization.
-- Allow either peer to independently ask the other for procedure applicability review, verify a trace, propose an alternative or report a failure. Receiving an invocation proposal never starts execution without local authorization.
-- Keep pairing tokens private and scope/role associations host-owned. Explicitly deny inheriting MCPServed phone-control/ADB privileges.
-
-**Tests:** Two simultaneous agents; independent reviews; opposite-side request/response; event correlation after request TTL; broker crash/restart; replay; partial failure; backpressure; oversized body; crossed credentials; malicious macro; unknown type; cancel; no remote auto-execution.
-
-**Gate:** Aive ↔ MCPServed real cross-process acceptance passes with two distinct agents, both directions, restart/replay and local approval checks.
-
-## Milestone 9 — observability, user controls and gradual rollout
-
-**Proposed:** Memory screen four-pillar navigation and procedural library, procedure details/versions, traces/evidence, approval/disable/forget, learned reflex/habit suggestions, run history, token dashboard, explicit pairing state and reviewer feedback.
-
-- Feature flags by platform and mode: `capture`, `suggest`, `invoke`, `duplex-share`, `low-risk-auto-invoke` (default off).
-- Explicit safe defaults and import provenance; show executor availability and which steps require human approval.
-- Metrics: verified reuse rate, failures, fallbacks, quarantined procedures, prompt input/output tokens, retrieval overhead, recovery cost, actual net token savings, run latency/cost, policy denials, remote replay counts.
-- Evaluations compare same task/model/environment with and without procedural memory; success and authority preservation are **hard gates**. A token gain does not excuse safety, weaker verification, or hidden irreversible side effects.
-- Platform matrix for Android (JS sandbox), Desktop, JS/Wasm, Actions, distributed nodes and MCP peers. Expose unsupported execution types as inspection-only.
-
-**Gate:** User can inspect, disable, forget, export/import, and audit every proposed or active procedure and see measured savings.
-
-## Proposed acceptance matrix
-
-| Property | Acceptance criterion |
-| --- | --- |
-| Recall integrity | Prior contextual GRIP and consolidation tests pass unchanged; procedural offer is separate and small. |
-| Evidence | No successful macro without structured step + independent verification receipt. |
-| Authority | Attempted unapproved mutation fails; remote peer never inherits local grants. |
-| Durable recovery | Restart recovers approved versions and run journal; duplicate events cannot repeat side effects. |
-| Scope | Workflow bank writes local; ancestor and other-project access obey existing lineage/read-only rules. |
-| Privacy/forget | Secrets never bank; erased source invalidates dependent executable variants. |
-| Duplex | Both peers initiate simultaneously; events and acknowledgements work; broker outage does not fail local workflows. |
-| Cost | Measured net tokens saved with equivalent outcomes; otherwise procedure is not ranked as a saving. |
-| Fallback | Unknown preconditions/unsupported provider tools return control to agent. |
-| Compatibility | Common/KMP tests and supported-platform integration checks pass before rollout. |
-
-## Initial implementation batches
-
-1. **Foundation PR:** typed models, sidecar store interface, journal schema and in-memory tests, no execution.
-2. **Trace PR:** executor capture + privacy + linked contextual evidence, no promotion.
-3. **Promotion PR:** candidate extraction and validation/approval state machine.
-4. **Recall PR:** compact catalog via Memory Runtime Bridge and Context Packer.
-5. **Reflex PR:** governed single-step invocation and token benchmark.
-6. **Duplex PR:** application protocol, typed routing, durable receipts, adversarial and cross-process tests.
-7. **Habit PR:** bounded DAG execution, crash recovery, fallback.
-8. **Product PR:** four-pillar UI, control surfaces, telemetry and measured rollout.
-
-Each batch is independently shippable behind flags, is accompanied by test evidence, and should not turn on a later capability until its own gate passes.
-
-## Repository and verification hooks
-
-Current source boundaries to edit:
-
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/MemorySessionObserver.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/MemoryLayerController.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/MemoryRuntimeBridge.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/MemoryBanks.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/SqlMemoryStore.kt` (or separate procedure SQLDelight store)
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/workflow/TaskExecutorIntegration.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/workflow/ProviderBackedManagedSessionGateway.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/duplex/DuplexMcpPeer.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/duplex/DuplexTaskSessionAttachment.kt`
-- `androidApp/src/main/kotlin/com/hereliesaz/aive/AndroidJavaScriptExecutorIntegration.kt`
-- `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/workflow/GitHubActionsExecutorIntegration.kt`
-- `shared/src/commonTest/kotlin/com/hereliesaz/geministrator/memory/` and `.../duplex/`
-- `mcp/src/duplex-server.test.ts` in HereLiesAz/MCPserved.
-
-Focused test targets should be discovered from the current Gradle test task listing; `./gradlew :shared:desktopTest` is the existing KMP desktop test convention. MCPServed currently documents `cd mcp && npm test`. Do not claim verification without executing tests or inspecting completed CI evidence.
-
-## Deferred design decisions (resolved before implementation, not delegated to clerks)
-
-- Exact persistence layout for immutable scripts/content blobs across KMP platforms and exported `.ive` bundles.
-- First supported executor set and whether mutating reflexes remain permanently manual.
-- Definition of objective success from acceptance criteria vs explicit reviewer attestation.
-- Any cross-device artifact fetch/signature/attestation protocol beyond metadata-only MCP.
-- Local eligibility ranking formula, benchmark target thresholds and retention periods.
+What stays true of the principles at the top: the clerks never judge or promote, the workflow engine is the only task authority, and a remembered procedure is never an instruction or a permission. The tests to run are the memory and procedural ones under `shared/src/commonTest/.../memory/`; run them (`./gradlew :shared:desktopTest`) before claiming verification.

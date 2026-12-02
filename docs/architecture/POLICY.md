@@ -34,7 +34,8 @@ Each rule reproduces the check it replaced, outcome and message. `PolicyDecision
 | `UseHostCapability` | Allowed when the add-on was granted the `HostPermission`. Otherwise denied: `Add-on <id> lacks permission <p>`. | `AiveAddonMediator.checkPermission` |
 | `ExerciseAuthority` | Allowed when the role holds the `RoleAuthority`. | Verifier selection in the MoA, Skeleton-of-Thought and resource-aware expanders |
 | `ReasonOnly` | Denied when the role holds `Implement` (checked first) or requires `RepositoryWrite`. | Proposer and skeleton stages in the same expanders |
-| `CallTool`, `Delegate` | Hooks, see below. | Not called yet |
+| `CallTool` with `stepEffect` | Invariant 4a. A step whose contract declares an effect that changes something (`mutating`) needs a person's approval: its own plan gate, or an approval step before it, declared (when the graph is validated) or granted (at run time). With neither, `RequireApproval` (`STEP_EFFECT_WITHOUT_APPROVAL`). | `WorkflowGraphValidator` (declared, via `decideStepEffect`), `WorkflowRunFactory.refreshReadiness` (granted) |
+| `CallTool` otherwise, `Delegate` | Hooks, see below. | Not called yet |
 
 The eligibility filters that pick a role for a stage (for example `authority in role.authorities` in `StarterWorkflowFactory`) choose among candidates. They do not refuse anything, so they stay outside the PDP.
 
@@ -45,6 +46,7 @@ Deny and require-approval decisions made with a workflow run in their context ar
 - a gate decider refused (`ApprovalGateCoordinator.requireDecider`);
 - a plan gate opened (`RequireApproval`, alongside the existing `ApprovalRequired`);
 - a repository mutation cancelled for want of a granted approval (`WorkflowEngine.refreshReadiness`, used by the engine and the runtime coordinator; plan repair records the same event itself).
+- a step that declares an effect, held for want of a granted approval (`WorkflowRunFactory.refreshReadiness`, `STEP_EFFECT_WITHOUT_APPROVAL`).
 
 Decisions with no run in their context return their reason to the caller and are not recorded. These are graph validation, add-on calls, workflow preparation and a remote worker's lease refusal, which returns the reason in the lease result.
 
@@ -52,8 +54,8 @@ Decisions with no run in their context return their reason to the caller and are
 
 New checks should call the same PDP rather than add another inline condition:
 
-- **MCP tool calls**: `PolicyAction.CallTool(tool, mutating)` with `PolicyResource(type = "tool", tool = ...)`. A mutating call proposed from non-local context needs a person.
-- **Context taint**: set `PolicyContext.provenance = PolicyProvenance.Untrusted` when the action was proposed from unlabelled artifacts, repository files or research output (THREAT_MODEL open item on injection scanning).
+- **MCP tool calls**: the `McpConsentGate` (per server, per swarm: [MCP_HOST.md](MCP_HOST.md)) decides them, not the PDP. `PolicyAction.CallTool(tool, mutating)` with `PolicyResource(type = "tool", tool = ...)` is the hook for a call proposed from non-local context (`mutating` needs a person); no MCP call routes through it yet. Only the `stepEffect` form above is called.
+- **Context taint**: today the taint rule is its own code (`workflow/ContextTaint.kt`: a step that can change something and takes external content waits at a gate), not a PDP rule. `PolicyProvenance.Untrusted` is the hook for moving it here; nothing sets it yet (only `RemoteLease` is set, by the distributed worker).
 - **Delegation**: `PolicyAction.Delegate(target)`. Delegation proposed from non-local context needs a person.
 
 Hook rules only ever add a gate. A new rule must not turn an existing `Deny` or `RequireApproval` into `Allow`, and must keep every THREAT_MODEL invariant. `PolicyDecisionPoint` is a `fun interface`, so a stricter implementation can be passed where a call site accepts one (for example `ApprovalGateCoordinator.requireDecider(policy = ...)`).

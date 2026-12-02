@@ -152,24 +152,24 @@ Repeated supporting associations should strengthen memory indefinitely in the se
 
 For independent association weights `w1 ... wn`, The Aive uses complementary exponential accumulation:
 
-```text
+~~~text
 combined = 1 - Π(1 - wi)
-```
+~~~
 
 For repeated equal evidence `w`, this becomes:
 
-```text
+~~~text
 combined(n) = 1 - (1 - w)^n
-```
+~~~
 
 For example, repeated `0.50` evidence produces:
 
-```text
+~~~text
 1 association  -> 0.500
 2 associations -> 0.750
 3 associations -> 0.875
 4 associations -> 0.9375
-```
+~~~
 
 The first reinforcement is large and later reinforcements become progressively smaller. Mathematically the ideal curve approaches `1.0` without linear runaway or reaching it at any finite number of sub-unit inputs; production floating-point arithmetic may round sufficiently close values to `1.0`, so `1.0` is treated as saturation rather than as a claim of certainty.
 
@@ -185,13 +185,13 @@ Some append-only edges are later representations of the same underlying evidence
 
 Therefore temporal co-bucket edges belong to one evidence family with a **latest-representation** policy:
 
-```text
+~~~text
 old temporal:FifteenMinutes 0.88
 new temporal:Week           0.50
 
 current temporal evidence  = 0.50
 not                        = 1 - (1 - 0.88)(1 - 0.50) = 0.94
-```
+~~~
 
 This preserves the intended loss of temporal specificity as memories age. Historical edges remain stored because the memory layer is non-destructive; retrieval simply recognizes that correlated historical representations are one evidence family and uses the current representation once.
 
@@ -211,14 +211,14 @@ The generalized memory therefore receives direct `AssociatedWith` support for ex
 
 Conceptually:
 
-```text
+~~~text
 memory A --0.50--> target X
 memory B --0.50--> target X
 
 A + B -> generalized memory G
 
 G --effective 0.75--> target X
-```
+~~~
 
 If a third independently condensed source also carries `0.50` support for `X`, the generalized effective association becomes `0.875`, not `1.25` and not a simple clamped `1.0`.
 
@@ -251,11 +251,11 @@ The learned/embedding association layer is reserved for relationships that canno
 
 The ordering principle is:
 
-```text
+~~~text
 exact bookkeeping relationship?
     yes -> programmatic AssociatedWith edge
     no  -> semantic association may evaluate proximity
-```
+~~~
 
 Programmatic association must never emit epistemic relations such as contradiction, truth, correction, preference, or reconciliation.
 
@@ -265,12 +265,12 @@ Temporal buckets and deterministic associations enrich the graph behind GRIP; th
 
 The normal surfacing path remains:
 
-```text
+~~~text
 current thought
     -> related entity/action/category cues
     -> recognition
     -> GRIP drill-down only if needed
-```
+~~~
 
 Edge weights determine how strongly a graph neighborhood participates in that surfacing. The Attention Deficit Dial controls how readily sufficiently related cues enter active context; it does not erase the distinction between strong and weak associations.
 

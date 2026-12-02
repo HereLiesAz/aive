@@ -33,14 +33,7 @@ Writes are guarded so the engine has a coherent restart-safe baseline. Failure-e
 
 ## Durable user-entered state
 
-Workflow truth is not the only state that must survive process death. The application also writes
-non-secret user drafts and presentation choices through `DurableUiStateStore` as they change.
-This includes project/run creation drafts, repository fields, in-screen navigation state, appearance,
-workflow composition drafts, custom-swarm/role editing, artifact browsing state, agent-message drafts,
-compute-configuration drafts, and Store navigation.
-
-The top-level destination is intentionally chosen fresh on each app startup: Settings only when no
-provider is configured, otherwise Overview.
+Workflow truth is not the only state that must survive process death. `DurableUiStateStore` (`aive.ui-state.v1`, synchronous Settings writes) keeps non-secret choices and drafts that are not workflow truth, as they change: prompt history, the tutorial's progress and comfort record, which providers the keeper switched on or off, raised disputes, role-instruction proposals and the habits panel's state. The camera scheme (`aive.view.pointer-scheme.v1`), the world's layouts (`SpatialHiveLayoutStore`) and the stable (`StableHost`) keep their own entries. "Where I was" keys are forgotten when the running build's major.minor differs from the one that last wrote the store (`UiStateVersionGate`); drafts and applied-once markers stay.
 
 Saved secrets are intentionally different: provider API keys, repository tokens, and relay tokens
 remain in their platform credential stores. On Android their writes are synchronous before the UI
@@ -48,6 +41,8 @@ reports the value as saved. Unsaved password/token text is never copied into the
 store.
 
 ## Provider account authorization
+
+> **Not reachable from the world today.** `AndroidOpenRouterAccountAuthorization` and `AndroidProviderDeviceAuthorization` are still constructed in `MainActivity`, but no panel calls them since the Keeper's room was removed (0.91); the Sources panel takes keys only. What follows is the contract those classes keep.
 
 Android OpenRouter account authorization uses OpenRouter's headless browser PKCE S256 flow.
 The app generates a fresh one-time code verifier with SecureRandom, opens the provider's
@@ -69,7 +64,7 @@ Register public OAuth clients owned by Aive, and supply their **public** client 
 Gradle properties `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`.
 For Hugging Face, register a public (no client secret) app with the `inference-api` permission.
 For Pollinations, register an App Key (`pk_`) with account spending and expiry constraints.
-Android exposes the account sign-in action only when the corresponding client ID is configured.
+The sign-in action was offered only when the corresponding client ID is configured.
 The user opens the provider's verification page and enters the displayed device code. Aive
 checks the provider's token endpoint only on explicit user request, and persists only a
 successfully returned user authorization token through the platform's credential store.
@@ -95,11 +90,7 @@ the project.
 
 Credentials and tokens are never embedded in a `.ive` file.
 
-Android and Desktop expose two load paths:
-
-- a detected list containing files in the normal Aive project directory plus previously selected
-  external project files;
-- an unrestricted platform file picker for a `.ive` file stored somewhere that was not detected.
+The world offers no import or export action today. One path is live: when the app starts with no project, `App` takes the first project file found in the platform's normal Aive project directory (or remembered earlier) that imports (`ProjectFileService.detected`, `ApplicationRuntime.importProjectFile`). `exportCurrentProjectFile` and the unrestricted file picker (`chooseAndRead`) exist in the code but nothing calls them yet.
 
 Import merges the project into local durable storage rather than clearing unrelated projects. The
 runtime is then rebuilt so imported role definitions and workflows are active before the imported
@@ -167,7 +158,7 @@ The Android artifact downloader keeps a sibling `.download` file when a transfer
 6. verifies the complete SHA-256 before an archive can be installed.
 
 A timeout or interrupted mobile connection therefore does not require discarding hundreds of
-megabytes that were already received. `Retry Runtime` can resume the retained part. Corrupt,
+megabytes that were already received. A retry can resume the retained part. Corrupt,
 oversized, or digest-mismatched completed data is never promoted into the install directory.
 
 These partial files follow normal application-private-storage lifecycle rules. Clearing app data
