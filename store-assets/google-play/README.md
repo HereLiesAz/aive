@@ -23,11 +23,11 @@ Current Google Play requirements verified by the generator:
 
 The output directory also includes `validation-report.json`, which records the validated adaptive-icon contract, themed preview dimensions, Play icon/feature graphic dimensions, and the exact dimensions and color mode of all four production screenshots.
 
-Screenshot captures use the real Compose Web application and the production `TerrariumVisualProofScreen`, not mock marketing UI.
+Screenshot captures use the real app (the Android build, or the Compose Web app under `/app/`), showing the 3D world with its HUD, not mock marketing UI.
 
 Suggested alt text:
-- Overview: "The Aive workflow control room showing project and orchestration controls."
-- Terrarium: "The Aive live workflow terrarium visualizing active agent nodes and execution state."
-- Overview landscape: "The Aive control room in a wide layout with workflow navigation and controls."
-- Terrarium landscape: "The Aive workflow terrarium in a wide layout with live agent-node visualization."
+- World: "The Aive's 3D world: a colony of agent creatures around the queen's nucleus, with a rail of places along the bottom edge."
+- Creature card: "A selected creature in the Aive's world, with its card showing state, focus and measures."
+- World landscape: "The Aive's 3D world in a wide layout, with the creature card at the right and the places rail at the bottom."
+- Asks: "A plan decision card over the Aive's world, asking the keeper to approve or send back a plan."
 - Feature graphic: "The Aive network mark beside the words The Aive and Agentic workflow orchestration."

@@ -1,10 +1,12 @@
 # The hive is the product: a living hive, not a flowchart
 
+**Status (2026-12-02).** The keeper's ruling of 2026-11-26 is built: the 3D world is the only interface. The shell, the 2D editor and the flowchart were deleted on 2026-11-30 ("absolutely nothing about the old UI should survive"), and the screens that came back were folded into the HUD (rail of places, creature card, Asks, log, Settings; see `tasks/consolidation-plan.md`). What stays in force from this file: the picture (a living hive, not cards and lines), the "Keeper ruling" below, the rule that nothing in the world is evidence of execution unless it is read from real data, and the acceptance gates (updated below). The sections before the ruling are the founding history and describe a shell that no longer exists. The checkpoints after the gates are the build log, kept as written; each describes the state at its date.
+
 The keeper's founding picture (restated 2026-11-19, after I had drifted from it): **a living flowchart that does not look like a flowchart.** It must not be cards and lines. It must look like a living hive.
 
 My drift: I spent the 1.0 audit on installers, CI and error handling, and put the keeper's picture in a panel with a form under it. The tests passed and the screens did not look like a hive.
 
-## What the screens show now (from `shared/build/hive-screens`, desktop, 2026-11-19)
+## What the screens showed (history; from `shared/build/hive-screens`, desktop, 2026-11-19; those screens are deleted)
 - The swarm view already has the right ingredients: drawn creatures, capillary tissue, flow pulses, a provider "blood" ring (`1-hive-live.png`, `25-shell-hive.png`).
 - But it is a dark rectangle in the middle of a page: a row of coloured pill buttons above it, a Live/Edit switch and a Setup/Swarm switch inside it, zoom buttons in the corner, then a long form below.
 - A creature's settings (`2-hive-build.png`) are a long form of pills and fields under the screen: objective, approval, retries, time allowed, runs on, feed it from.
@@ -16,10 +18,10 @@ My drift: I spent the 1.0 audit on installers, CI and error handling, and put th
 2. **Setup is reshaped as the hive's structure.** The same information (what depends on what) drawn as organic tissue and growth, not cards and lines, in the one hive view.
 3. **A creature's settings live inside the creature.** Tap it and it swells open in place; its settings are parts of its body you touch. No form below the screen.
 
-## Constraint: ALL functionality stays
+## Constraint: ALL functionality stays (superseded by the ruling of 2026-11-26 and the retirement of the shell; what returns is decided in `tasks/consolidation-plan.md`)
 The keeper: the redesign MUST have ALL functionality available. Every control and view that exists today stays reachable. The look changes; nothing is lost. Each step lists what it moved and where it now lives (step 1: the Setup/Swarm switch is now the round "show every creature at once" button on the hive controls bar).
 
-## Proposed approach (needs the keeper's approval; nothing is built)
+## Proposed approach (2026-11-19; superseded by the ruling of 2026-11-26 and not built as written)
 Work in this order, one PR per step, each looked at in the running desktop app, with before and after screenshots in the PR.
 
 1. **One hive view.** Remove the Setup/Swarm and Live/Edit switches as navigation. One organism. Edit is a state of the organism (a hand-reach, a different light), not a separate screen. Move Pause, Stop, Story, Share and More editing into a thin strip or into the organism's own controls.
@@ -28,7 +30,7 @@ Work in this order, one PR per step, each looked at in the running desktop app, 
 4. **Labels.** Names and roles sit on the creature or fade in near it, never collide, never sit on a chip over the creature.
 5. **Fit.** Phones and wide screens use the same organism, sized to the space.
 
-## Unknowns to settle first
+## Unknowns to settle first (history)
 - Does the "Setup" screen the keeper means look like cards and lines in the build they use? I need a current screenshot or the keeper's description.
 - Which settings are essential on a creature, and which can live behind a deeper touch.
 - How much of the existing creature art and tissue code can carry this, and how much is replaced (`TissueProjection`, `MascotNodeTerrarium`, `WorkflowTerrarium`).
@@ -60,21 +62,23 @@ Animation: searching head sweeps and probing; targeting alignment and maw openin
 
 ### Keeper rulings (2026-11-30)
 
+Later the same day the keeper retired the whole shell, the 2D editor and flowchart included (CHANGELOG 0.91, "The old UI is gone"). The first three bullets below describe the editing surface that existed that morning and no longer apply: there is no hive editor in the world at present (a role's instructions and preferred Source are edited on the creature card's Role tab), and rehearsal has no surface. The "No 3D" bullet still holds in spirit: a device that cannot draw the world gets a plain message (`spatial_unavailable`), never a planar hive.
+
 - **Editing does not need a 3D environment** (corrected 2026-11-30; an earlier answer of "Edit is a state of the world" was wrong). Editing stays in the existing editor, the old 2D renderer, as the editing surface and not as a fallback. Nothing about editing is rebuilt in 3D, and that renderer is not removed.
 - **No 3D (headless desktop, no WebGL2, no OpenGL ES 3):** a plain message and the same controls. No planar hive. Built for the live hive (`spatial_unavailable`); editing, rehearsal and hives at rest use the existing editor, which is not a fallback.
 - **Rehearsal:** in the flowchart only. It does not play in the 3D world, so the flowchart's rehearsal view stays; only the rest of the flowchart/Setup role is replaced by the world's own structure.
 - **Old extras (Echo, held outputs, creatures at the surface, conditional links and knots, capillary names):** each gets a spatial form. None is dropped.
 
-### Acceptance gates (outstanding)
+### Acceptance gates (status 2026-12-02)
 
-- [ ] Live Compose frontend and one persistent 3D world, Queen/nucleus, equatorial and north-pole camera modes.
-- [ ] Independent species behaviors, flexible tissue, persistent workflow placement and unique cumulative run growth.
+- [x] Live Compose frontend and one persistent 3D world, Queen/nucleus, equatorial and north-pole camera modes. (The world is the only UI.)
+- [ ] Independent species behaviors, flexible tissue, persistent workflow placement and unique cumulative run growth. (Built in part: ambient motion, the tissue journal and persisted sites; not verified on devices.)
 - [x] Real memory spores, hyphae and tardigrade collection/maintenance (two local animations: collecting, patrolling).
-- [ ] Verified reuse of the GLEE prompt, continuous antagonist infiltration and actual role takeover with no duplicate work or authority bypass.
-- [ ] Contextual controls wired to actual runtime; phone and wide visual verification; build, regression and cold independent GLEE review.
-- [ ] Legacy cleanup only after the new UI is completely wired.
+- [ ] Verified reuse of the GLEE prompt, continuous antagonist infiltration and actual role takeover with no duplicate work or authority bypass. (The review, plea, takeover and its budget are driven through the real runtime in `AntagonistRuntimeFlowTest`; not seen in a running swarm.)
+- [ ] Contextual controls wired to actual runtime; phone and wide visual verification; build, regression and cold independent GLEE review. (Wired: the rail of places, the creature card, Asks, the log and Settings. Not verified on a phone or a GPU desktop; Android not built in the sandbox that wrote the last changes.)
+- [x] Legacy cleanup after the new UI is wired. (Done 2026-11-30 for the shell and 2026-12-02 for the dead composables, consolidation C1.)
 
-This is a documentation checkpoint. The new spatial and infestation invariants are not yet enforced. Existing runtime and security invariants are unchanged. No implementation checklist item is being marked complete.
+The checkpoints below are the build log. They were written while the legacy UI still existed, so phrases such as "legacy UI remains", "migration fallback" and "not yet wired" describe their own date, not the present.
 
 ### Spatial implementation checkpoint
 
