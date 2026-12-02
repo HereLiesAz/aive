@@ -40,6 +40,30 @@ class WorldLogTest {
     }
 
     @Test
+    fun aSourcesRawJsonFailureIsSaidPlainlyAndKeepsItsWholeText() {
+        val raw = "LLM7: Unable to stream compatible chat response: HTTP 429: {\"error\":{\"message\":\"Your free token allowance has been reached. Please retry in 3600 seconds.\",\"type\":\"insufficient_quota\",\"retry_after\":3600}}"
+        val plain = plainFailure(raw)
+        assertTrue("{" !in plain && "free token allowance" in plain && plain.startsWith("LLM7"), plain)
+        assertTrue("Try again later" in plain)
+        val log = WorldLog()
+        log.add(LogVoice.Agent, raw, "Writer")
+        assertEquals(raw, log.lines.single().whole, "the raw text is kept to be opened")
+        assertEquals("plain words are left as they are", plainFailure("plain words are left as they are"))
+        val parser = "Field 'steps' is required for type with serial name 'com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep', but it was missing at path: \$.steps[0]"
+        assertTrue("serial name" !in plainFailure(parser) && "Try again" in plainFailure(parser))
+        assertEquals("HTTP 500: not json {", plainFailure("HTTP 500: not json {"))
+    }
+
+    @Test
+    fun aLivingStatusLineTakesThePlaceOfTheLastOne() {
+        val log = WorldLog()
+        log.add(LogVoice.App, "Done so far: 1 of 8.", living = "queen-status")
+        log.add(LogVoice.App, "A step moved to another Source.")
+        log.add(LogVoice.App, "Done so far: 2 of 8.", living = "queen-status")
+        assertEquals(listOf("A step moved to another Source.", "Done so far: 2 of 8."), log.lines.map { it.text })
+    }
+
+    @Test
     fun nothingIsLoggedTwiceInARow() {
         val log = WorldLog()
         log.add(LogVoice.App, "Kilo Gateway took too long")

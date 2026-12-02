@@ -56,7 +56,7 @@ internal fun PlanDecisionContent(
 ) {
     val outcome = decision.outcome
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(stringResource(Res.string.plan_decision_title), style = AzphaltType.eyebrow, color = azphaltOnSurface())
+        Text(stringResource(Res.string.plan_decision_title), style = AzphaltType.eyebrow, color = HudInk)
         val rounds = outcome.rounds.size
         val status = when {
             outcome.problem != null -> outcome.problem
@@ -64,7 +64,7 @@ internal fun PlanDecisionContent(
             outcome.approved -> stringResource(Res.string.plan_decision_approved_after, decision.reviewerName, rounds)
             else -> stringResource(Res.string.plan_decision_not_approved, decision.reviewerName, rounds)
         }
-        Text(status, style = AzphaltType.lead, color = azphaltOnSurface())
+        Text(status, style = AzphaltType.lead, color = HudInk)
         decision.size?.let { size ->
             val reason = when (size.reason) {
                 SwarmReason.NeedsApproval -> stringResource(Res.string.plan_size_reason_approval)
@@ -76,9 +76,9 @@ internal fun PlanDecisionContent(
             Text(
                 if (size.single) stringResource(Res.string.plan_size_one) else stringResource(Res.string.plan_size_many, size.creatures, reason),
                 style = AzphaltType.body,
-                color = azphaltOnSurface(),
+                color = HudInk,
             )
-            if (size.bigForSmallGoal) Text(stringResource(Res.string.plan_size_big), style = AzphaltType.body, color = azphaltOnSurface())
+            if (size.bigForSmallGoal) Text(stringResource(Res.string.plan_size_big), style = AzphaltType.body, color = HudInk)
         }
         Column(
             modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -86,7 +86,7 @@ internal fun PlanDecisionContent(
         ) {
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(Res.string.plan_decision_plan_heading), style = AzphaltType.eyebrow, color = azphaltOnSurface())
+                    Text(stringResource(Res.string.plan_decision_plan_heading), style = AzphaltType.eyebrow, color = HudInk)
                     outcome.plan.steps.forEach { step ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val role = decision.roleNames[step.roleId] ?: step.roleId
@@ -94,11 +94,11 @@ internal fun PlanDecisionContent(
                                 stringResource(Res.string.plan_decision_step, step.name, role) +
                                     if (step.requiresHumanApproval) " · " + stringResource(Res.string.plan_decision_needs_approval) else "",
                                 style = AzphaltType.body,
-                                color = azphaltOnSurface(),
+                                color = HudInk,
                             )
-                            Text(step.objective, style = AzphaltType.endCap, color = azphaltOnSurface())
+                            Text(step.objective, style = AzphaltType.endCap, color = HudDim)
                             outcome.plan.worksFromLine(step)?.let { works ->
-                                Text(works, style = AzphaltType.endCap, color = azphaltOnSurface())
+                                Text(works, style = AzphaltType.endCap, color = HudDim)
                             }
                         }
                     }
@@ -106,7 +106,7 @@ internal fun PlanDecisionContent(
                         Text(
                             stringResource(Res.string.plan_decision_said_heading),
                             style = AzphaltType.eyebrow,
-                            color = azphaltOnSurface(),
+                            color = HudInk,
                             modifier = Modifier.padding(top = 6.dp),
                         )
                         outcome.rounds.forEachIndexed { index, round ->
@@ -114,9 +114,9 @@ internal fun PlanDecisionContent(
                                 is PlanVerdict.Approve -> Res.string.plan_decision_round_approved
                                 is PlanVerdict.Reject -> Res.string.plan_decision_round_changes
                             }
-                            Text(stringResource(heading, index + 1), style = AzphaltType.eyebrow, color = azphaltOnSurface())
+                            Text(stringResource(heading, index + 1), style = AzphaltType.eyebrow, color = HudInk)
                             if (round.verdict.reasons.isNotBlank()) {
-                                Text(round.verdict.reasons, style = AzphaltType.body, color = azphaltOnSurface())
+                                Text(round.verdict.reasons, style = AzphaltType.body, color = HudInk)
                             }
                         }
                     }

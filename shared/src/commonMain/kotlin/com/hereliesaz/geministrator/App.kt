@@ -1211,6 +1211,7 @@ fun App(
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,
+                    launchStatus = if (launching && planDecision == null) launchStepRows.lastOrNull { !it.exiting }?.text ?: "Reading your objective…" else null,
                     settings = SettingsActions(
                         sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,

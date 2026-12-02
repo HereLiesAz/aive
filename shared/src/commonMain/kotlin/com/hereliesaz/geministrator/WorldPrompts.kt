@@ -68,6 +68,8 @@ internal fun WorldPrompts(
     asks: WorldAsks? = null,
     /** Choosing a repository for a goal; null where there is no source to choose from. */
     repositories: RepositoryPicker? = null,
+    /** What the queen is doing while the hive is set up; the feed gives way to it, so a goal sent is never met with silence. */
+    launchStatus: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
@@ -79,9 +81,13 @@ internal fun WorldPrompts(
         }
     }
     // The queen's own words that ask nothing of the keeper; the ones that do stay as the prompts below.
-    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null && it.suggestion == null }.map { it.id to queenSentence(it) }
-    LaunchedEffect(said) { said.forEach { (id, sentence) -> if (log.queenHeard.add(id)) log.add(LogVoice.App, sentence) } }
+    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null && it.suggestion == null }.map { Triple(it.id, queenSentence(it), it.voice.isStatus()) }
+    // Her "done so far" line is one living status: each new one takes the place of the last.
+    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.App, sentence, living = if (status) "queen-status" else null) } }
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
+    // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
+    val spendReason = liveWorkflow?.run?.spendPause?.reason
+    LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WorldLogView(log, Modifier.fillMaxWidth())
@@ -125,7 +131,13 @@ internal fun WorldPrompts(
                     modifier = Modifier.tourTarget(TourTargetId.HIVE_PAUSE), tag = "world-rest",
                 )
                 HudAction(stringResource(Res.string.hive_stop_run), { onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
-                if (run.status == WorkflowRunStatus.AwaitingHuman) HudAction("Lift the spend stop", onLiftSpendStop, tag = "world-lift-spend-stop")
+                if (run.spendPause != null) HudAction("Lift the spend stop", onLiftSpendStop, tag = "world-lift-spend-stop")
+            }
+        } else if (plan == null && launchStatus != null) {
+            // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
+            HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
+                HudCaption("The queen is working")
+                Text(launchStatus, style = noticeStyle)
             }
         } else if (plan == null) {
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
@@ -162,3 +174,9 @@ internal fun WorldPrompts(
 
 private val noticeStyle: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk)
+
+/** The queen's progress line, which is redone at every step: only the newest is worth the log's room. */
+private fun com.hereliesaz.geministrator.queen.QueenVoice.isStatus(): Boolean = this in setOf(
+    com.hereliesaz.geministrator.queen.QueenVoice.StatusWorking, com.hereliesaz.geministrator.queen.QueenVoice.StatusWorkingClear,
+    com.hereliesaz.geministrator.queen.QueenVoice.StatusIdle, com.hereliesaz.geministrator.queen.QueenVoice.StatusIdleClear,
+)

@@ -132,6 +132,8 @@ internal fun SpatialWorld(
     onDismissNotice: () -> Unit,
     /** The hive is being set up: the queen beats while the objective is planned and the swarm made, before any run shows it. */
     settingUp: Boolean = false,
+    /** What the queen is doing right now while the hive is set up (reading, researching, asking the planner); null when she is not. */
+    launchStatus: String? = null,
     /** What the keeper can set, behind the gear; null where the platform offers nothing to set. */
     settings: SettingsActions? = null,
     /** What the HUD's Work and Train places do; null where the app gives none (they are then not drawn). */
@@ -352,6 +354,7 @@ internal fun SpatialWorld(
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
                 settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, asks = asks, repositories = repositories,
+                launchStatus = launchStatus,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )

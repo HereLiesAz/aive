@@ -31,7 +31,30 @@ import com.hereliesaz.geministrator.domain.keeperName
 internal enum class LogVoice { Keeper, Agent, App }
 
 /** One line of the log. [speaker] names an agent; the keeper and the app need none. [whole] is the full message when [text] was cut: tap the line to read it. */
-internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String, val whole: String? = null)
+internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String, val whole: String? = null, /** A line that is one living status: a newer line of the same kind takes its place, so the log is not a column of the same sentence. */ val living: String? = null)
+
+/**
+ * A failure a Source sent back with its answer as raw JSON ("HTTP 429: {"error":{"message":...}}") said plainly: the words before it and the
+ * Source's own message, and, for a quota or rate limit, that the swarm can be tried again later. The whole raw text stays for the line's tap to open.
+ */
+internal fun plainFailure(raw: String): String {
+    // A model's answer that was not the plan's shape comes back as the parser's own words: said as what it means.
+    if (Regex("""is required for type with serial name|JsonDecodingException|Unexpected JSON token""").containsMatchIn(raw)) {
+        return "The answer was not in a shape the app could use. Try again, or turn another Source on."
+    }
+    val brace = raw.indexOf('{')
+    if (brace < 0 || !Regex("""HTTP \d{3}:?\s*\{""").containsMatchIn(raw)) return raw
+    val message = runCatching {
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(brace).trim())
+        val error = (root as? kotlinx.serialization.json.JsonObject)?.get("error")
+        (((error as? kotlinx.serialization.json.JsonObject)?.get("message")) ?: error)
+            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: return raw
+    val head = raw.substring(0, brace).trim().trimEnd(':').replace(Regex("""\s*HTTP \d{3}\s*$"""), "").trimEnd(':', ' ')
+    val limited = Regex("""HTTP (429|402)""").containsMatchIn(raw) || message.contains("quota", true) || message.contains("allowance", true)
+    val short = if (message.length > 140) message.take(140).substringBeforeLast(' ') + "…" else message
+    return (if (head.isBlank()) "" else "$head: ") + short + if (limited) " Try again later, or turn another Source on." else ""
+}
 
 /** The most lines kept; the oldest go first. */
 private const val LOG_KEEPS = 60
@@ -67,11 +90,14 @@ internal class WorldLog {
     val queenHeard = mutableSetOf<String>()
 
     /** Adds a line, unless it is empty or says exactly what the last line said. */
-    fun add(voice: LogVoice, text: String, speaker: String? = null) {
-        val clean = logText(text)
+    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null) {
+        val plain = plainFailure(text)
+        val clean = logText(plain)
         if (clean.isEmpty()) return
-        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean })
+        // Where the failure was said plainly, tapping the line opens the Source's own words.
+        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living)
         if (lines.lastOrNull() == line) return
+        if (living != null) lines.removeAll { it.living == living }
         lines += line
         while (lines.size > LOG_KEEPS) lines.removeAt(0)
     }
@@ -119,7 +145,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: I
     ) {
         visible.forEachIndexed { index, line ->
             // Newest at the bottom, full strength; each step back is dimmer.
-            val fade = .38f + .62f * ((index + 1).toFloat() / visible.size)
+            val fade = .6f + .4f * ((index + 1).toFloat() / visible.size)
             Column(Modifier.alpha(fade)) {
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { Text(it.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
                 val whole = line.whole
@@ -136,7 +162,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: I
 /** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
 private val LOG_MAX_HEIGHT = 200.dp
 
-private val readable = Shadow(Color(0xCC000000), Offset(0f, 1f), 6f)
+private val readable = Shadow(Color(0xF2000000), Offset(0f, 1f), 12f)
 
 @Composable
 private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {

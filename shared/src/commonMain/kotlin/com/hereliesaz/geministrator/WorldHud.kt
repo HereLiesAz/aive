@@ -279,7 +279,10 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         val wide = maxWidth >= 600.dp
         HudLabels(model.labels, maxWidth, maxHeight, hideSelectedLine = !workspace)
         // The names float over the world, where the creatures are; the controls keep clear of the system bars, the camera cutout and the keyboard.
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
+        // The prompts stand in the middle of the bottom; on a window wide enough that the desktop's card at the right cannot meet them, the card
+        // keeps its whole height instead of being squeezed to what the log leaves.
+        val roomBesideThePrompts = workspace && maxWidth >= 1340.dp
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (roomBesideThePrompts) 0.dp else LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
         if (model.places.size > 1 || LocalSourcesOpener.current != null) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
@@ -331,7 +334,8 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             HudBell(model.waiting, c)
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 24.dp).width(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The rail runs along the bottom edge, so the card stops above it.
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (viewOpen) ViewPanel(model, c)
         model.card?.let { card ->
             Column(
