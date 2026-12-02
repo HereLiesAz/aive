@@ -4,10 +4,13 @@ The current Aive mark is defined by the source assets in `branding/`.
 
 ## Canonical assets
 
-- `branding/aive_logo.png` — current color logo, icon source
-- `branding/aive_monochrome.png` — monochrome logo source
+- `branding/aive_logo.png` — current color logo, icon source: the creature (a rose starburst round a ringed red pupil, with small lavender rings drifting round it), on transparency. The pupil's centre is the exact centre of the canvas.
+- `branding/aive_monochrome.png` — the same shape in white on transparency (the Android 13+ themed layer, the remote-access notification icon, and the puppet-rig editor's app icons come from it)
+- `branding/aive_logo_source.png` — the keeper's original art, 336 x 672, from which both were cut (background noise cleared, the creature lifted out of its black, the pupil located at 171.6, 231.7). Re-cut from this file, not from the logo.
 
 Desktop `.png`, `.ico`, and `.icns` package icons and Web favicon/PWA sizes are generated deterministically from `aive_logo.png` during the build. Stale checked-in Desktop/Web icon derivatives are not retained.
+
+Android's launcher icons are checked in, because the build does not generate them: the legacy and round icons (`mipmap-*/ic_launcher.webp`, `ic_launcher_round.webp`: the creature on black, the pupil at the centre, the longest spike's tip about 0.485 of the canvas from it) and the adaptive layers (`ic_launcher_foreground.webp`, `ic_launcher_monochrome.webp`: 108dp canvases, the pupil at the centre, the tip at 0.38, so the body is inside Android's 66dp safe circle and only a thin spike tip may be cut by a mask). The background layer is black. `ic_launcher-playstore.png`, `drawable/aive_logo.png`, `drawable/aive_monochrome.png` and `site/apps/aive.png` are cut the same way. `tools/play_store_assets.py` checks the launcher resources (sizes, that the layers stay in the safe circle, that the themed layer is one colour) and builds the Play listing icon and feature graphic from `aive_logo.png`.
 
 The app has no custom splash screen on any platform: Desktop opens its window, the web page shows the app, and Android draws nothing of its own until startup is ready.
 
