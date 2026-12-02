@@ -150,7 +150,7 @@ class ProviderFailoverTest {
         val key = ProviderFailover.failureOf("anthropic", "Claude", "HTTP 401")
         val all = ProviderFailover.allFailedMessage(listOf(credit, key))
         assertTrue("OpenAI is out of credit" in all && "Add credit" in all, all)
-        assertTrue("Claude rejected its key" in all && "Reconnect" in all, all)
+        assertTrue("Claude rejected its key" in all && "Replace its key under Sources" in all, all)
         val pinned = ProviderFailover.pinnedMessage(credit)
         assertTrue("did not switch" in pinned && "choose another source" in pinned, pinned)
     }
