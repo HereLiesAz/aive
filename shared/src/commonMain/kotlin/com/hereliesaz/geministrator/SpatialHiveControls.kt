@@ -1,7 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkflowRun
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** What the hive controls bar asks of the spatial camera: the same three buttons it has always had. */
@@ -93,4 +95,26 @@ internal fun SpatialRenderCamera.spotRect(point: SpatialPoint, radius: Float, wi
     val cx = centre.first * width
     val cy = centre.second * height
     return androidx.compose.ui.geometry.Rect(cx - half, cy - half, cx + half, cy + half)
+}
+
+/** What the inspector says about a creature, from the run's own record: never a word of its own. */
+internal data class CreatureFacts(
+    /** What the creature's role is for (its description), or blank when it has no role (a programmatic step). */
+    val about: String,
+    /** What it is doing now, in its own words (its last progress message), or blank. */
+    val focus: String,
+    /** Where its task stands, or null when the run holds no record of it. */
+    val status: TaskRunStatus?,
+)
+
+/** The creature [taskId]'s role description, current focus and status, read from [run] (its role snapshot first, then the built-in roles). */
+internal fun creatureFacts(run: WorkflowRun, taskId: String): CreatureFacts {
+    val taskRun = run.taskRuns.entries.firstOrNull { it.key.value == taskId }?.value
+    val roleId = taskRun?.assignedRoleId ?: run.definitionSnapshot?.tasks?.firstOrNull { it.id.value == taskId }?.roleId
+    val role = roleId?.let { id -> run.roleSnapshot.firstOrNull { it.id == id } ?: BuiltInRoles.all.firstOrNull { it.id == id } }
+    return CreatureFacts(
+        about = role?.description.orEmpty().trim(),
+        focus = taskRun?.progressMessage.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim(),
+        status = taskRun?.status,
+    )
 }
