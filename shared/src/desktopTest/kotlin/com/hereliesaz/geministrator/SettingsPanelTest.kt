@@ -72,6 +72,24 @@ class SettingsPanelTest {
     }
 
     @Test
+    fun aTypedCapIsAPositiveNumberOrBlankToClear() {
+        assertEquals(null, parseCap("").getOrNull())
+        assertEquals(null, parseCap("  ").getOrNull())
+        assertEquals(2.5, parseCap("$2.50").getOrNull())
+        assertEquals(10.0, parseCap("10").getOrNull())
+        for (bad in listOf("0", "-1", "abc", "NaN", "Infinity")) assertTrue(parseCap(bad).isFailure, bad)
+    }
+
+    @Test
+    fun theSpendCapsAreKeptFromTheSourcesSection() {
+        val store = SpendCapStore(MapSettings())
+        store.setRunCostCap(5.0)
+        val sources = SourcesActions(emptySet(), emptyMap(), problem = false, saveKey = null, connectFree = null, disconnect = {}, spend = store)
+        assertEquals(false, sources.listed, "with no way to link a Source there are no rows, and the caps stay")
+        draw("settings-sources-spend", SettingsActions(sources = sources), SettingsSection.Sources, 520)
+    }
+
+    @Test
     fun repositoryServicesAreDrawn() {
         val repos = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.GitLab), setOf("gitlab"), { _, _ -> }, {})
         draw("settings-repositories", SettingsActions(repositories = repos), SettingsSection.Repositories, 760)

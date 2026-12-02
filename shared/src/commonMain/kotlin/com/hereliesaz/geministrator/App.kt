@@ -1027,9 +1027,10 @@ fun App(
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,
                     settings = SettingsActions(
-                        sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
+                        sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
+                            spend = spendCapStore,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         device = DeviceActions(
