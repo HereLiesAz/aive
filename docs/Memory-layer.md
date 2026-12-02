@@ -140,8 +140,8 @@ the same for every clerk engine, and none of it judges which memory is right.
   records age (the memory's record time, its episode times and, when the text states an ISO date, that
   event date), context (sessions, project, workflow run, task run, role), subject (the frame's words
   before the first slot) and source episodes; a variant's occurrence count is its distinct source
-  episodes. It is add-only and keyed by content, so writing it twice is a no-op. Read it with
-  `MemorySnapshot.variantRegister()`. Nothing in it is ranked as correct.
+  episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`
+  (`MemoryVariantRegister`). Nothing in it is ranked as correct.
 - **Recall unit**: every recall result with an unresolved divergence carries its divergent partners
   (`MemoryRecallHit.conflicts`, from `Diverges`) and any deliberations about
   them, including partners that are superseded, out of the query's scope or did not match. Ranking, the result budget, the
@@ -206,15 +206,9 @@ Recall then returns the resolved memory as a single memory, not a divergence uni
 re-adjudicate it on every recall. Its contradiction history (`MemoryRecallHit.resolution`: the
 deliberation and the not-chosen side) is attached, and how much of it is rendered decays with access.
 Recall used to append one access event (`Recalled`, from the resolving deliberation to the memory) per
-delivery, and the note below faded with their count. Recall no longer writes it (surfacing changes no
-stored memory); the injected rendering says only "settled since", and the table describes the full
-rendering `divergenceLines`, which no injection uses now:
-
-| Recalls so far | Rendered under the memory |
-|---|---|
-| fewer than `RESOLVED_NOTE_RECALLS` (2) | "resolved, previously contested; not chosen: …" and a history link |
-| fewer than `RESOLVED_LINK_RECALLS` (5) | the history link only |
-| more | nothing |
+delivery, and a note under the memory faded with their count. Recall no longer writes it (surfacing
+changes no stored memory), and the fading note and its thresholds are gone with it: an injected
+resolved memory carries only "settled since; an earlier view was set aside" (`MemoryGist.kt`).
 
 The history is always retrievable explicitly (`MemoryLayerController.history`,
 `MemorySnapshot.historyOf`). It surfaces as a live divergence again only when new contrasting evidence
@@ -249,8 +243,9 @@ curator and keeps the thinker away from memory: the inverse of this layer.
 
 The one place run history can change how an agent is instructed is outside this layer and its clerks:
 deterministic heuristics over failures, fixes and the keeper's corrections propose an edit of a role's
-instructions, shown as current and proposed text with its evidence on the creature's Mind tab, and
-applied only when the keeper approves it ([Procedural memory §10](architecture/PROCEDURAL_MEMORY.md)).
+instructions, with its evidence, and applied only when the keeper approves it ([Procedural memory
+§10](architecture/PROCEDURAL_MEMORY.md)). The proposals are recorded (`RoleInstructionProposalLedger`),
+but no panel in the world shows them yet, so none can be approved today (planned).
 Memories themselves are never rewritten.
 
 ## Workflow banks and lineage
@@ -300,13 +295,15 @@ A launch naming a run that is not stored is refused. `ProviderTaskRequestFactory
 `HallMonitorGovernanceService` copy the run's parents into
 `AgentOrchestrationContext.parentWorkflowRunIds`, and memory registers them in `MemoryLineage` when the
 run's first session starts; a second parent makes the run a merge and its contrasts are marked then.
-In the app, the launch form's **Lineage** choice sets them: **New** (none), **Continue a run** (pick
-one earlier run) or **Combine runs** (pick two or more, in the order picked; the first is primary).
-The run list shows each run's swarm, date, status and project (`loadLaunchableRuns`,
-`LaunchLineageState`). A finished run's hive also offers **Give it more work**, which asks what next and
-launches a continuation in the same project (`ContinueRunPanel`).
+In the world, lineage is set from the Work place and the prompt line: a finished swarm's next feed
+continues it (the feed passes that run as `continuesWorkflowRunIds` and stays in its project), the
+Work panel's **Merge** picks two or more kept runs and asks what the merged hive should do (the runs
+are passed in the order picked; the first is primary), and a finished run's creature card offers
+**Run again from here** (`rerunFromTask`). `LaunchLineageState`, `loadLaunchableRuns` and
+`ContinueRunPanel` (`RunLineageLaunch.kt`) remain as code with no screen drawing them. A plain feed
+with no finished swarm on screen starts a new root.
 
-```mermaid
+~~~mermaid
 flowchart LR
   subgraph P["Project P (expanded to incorporate Q)"]
     A["run A (root)"] --> B["run B (continues A)"]
@@ -323,7 +320,7 @@ flowchart LR
   S -. "read-only, labelled" .-> M
   X -. "read-only, labelled" .-> M
   Z -. "never accessible" .-x M
-```
+~~~
 
 ### Provenance
 
@@ -426,7 +423,7 @@ embedding signal. Without it, recall is unchanged: current memories only.
 Raw history (the full context and chat of every agent session: episode chunks and prompts) is kept
 by default, with no automatic pruning. The user may set a retention (`MemoryLayerSettings.rawRetention`,
 or per project `rawRetentionByProject`): keep all, cap by size (newest characters kept), or cap by age.
-The Memory screen shows how much raw history is held. When a cap applies, raw history beyond it is
+The controller reports how much raw history is held (`rawUsage`). When a cap applies, raw history beyond it is
 purged as the single audited exception to add-only: the episode's chunks and prompt are removed, and
 the episode keeps a tombstone (`MemoryEpisode.purged`: what, when, why, and whose setting). Episodes
 still waiting for consolidation are never purged. Consolidated and current memories, their time
@@ -568,44 +565,36 @@ the complementary rule. Model calls, embedding calls, per-engine counts and time
 `MemorySummaryMetrics` (`AgentMemoryLayer.summaryMetrics`). The algorithms are specified in
 [Deterministic-first memory semantics](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md#summary-tree-pair-summaries-and-the-summarizer-chain).
 
-### Memory screen
+### Memory in the world
 
-The **Memory** destination (every platform) is the whole layer in one place, driven by the shared
-`MemoryLayerController`:
+The memory layer has no screen of its own (the Memory screen and its Setup / Swarm views were deleted
+in consolidation C1). All the keeper sees of it is in the 3D world, and the controller
+(`MemoryLayerController`) is shared by every platform:
 
-- **Terrarium:** an intake plus one creature per stage, in pipeline order. A creature is active while
-  its stage processes a packet, ready while entries wait for it, blocked when entries are parked
-  there, and complete once it has produced memories; the link into the working stage carries.
-- **Engines:** tap a creature to choose Programmatic, Local model or Hosted (with source and model)
-  for each of its clerks; fallbacks and their reasons are shown.
-- **Queue:** waiting and parked counts; retry or discard parked entries.
-- **Tuning:** attempts before parking, packet size, similarity needed to condense, batch size.
-- **On-device models:** install or remove each clerk's model where the platform has them (Android).
-- **Swarm memory bank:** pick the swarm whose bank the screen shows. Counts, forget one episode
-  (and what came only from it), export/import JSON and clear act on that swarm's own records only;
-  its ancestors' and other swarms' banks are untouched, and an import holding another swarm's
-  episode is refused. Memory can be switched off or its consolidation paused.
-- **Raw history:** how much raw session context is held, and the retention setting (keep all, cap by
-  size, cap by age).
-- **Summaries:** the summarizer's cost for the selected bank (`MemorySummaryMetrics`: summaries, tree
-  nodes, pair summaries, model and embedding calls with failures, time, use by engine, and pair-summary
-  violations, a link recalled before its summary existed), counted since the bank's layer was last
-  built. Choose a memory to see its summary-tree levels (root first), every link with its pair
-  summary (or that it is still pending), and its explicit history (`MemoryLayerController.history`:
-  what it replaced and was condensed from). Each stored episode can open its whole summary tree,
-  indented by level.
-- **Memory Web:** every memory the layer holds as a mind map (size by weight, line width by link strength, colour by kind) and as linked notes with backlinks; the keeper may write a memory of their own. See [Memory-Web.md](Memory-Web.md).
-- **Projects:** every project with swarm banks, its expansions, a control to expand it to include
-  another project (`MemoryLayerController.expandProject`, a reason is required; add-only), and its own
-  raw retention (`rawRetentionByProject`: global, keep all, cap by size, cap by age).
+- **The Memory place** on the rail (offered while a hive is on screen) flies the camera to the
+  memory network of the shown run. The network is the run's bank read through its lineage
+  (`webSourceForRun`, `MemoryWeb.graph`): faint yellow strands between the strongest 1,200 notes
+  (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
+  collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
+  note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
+- **Settings has no memory section.** `MemoryLayerSettings` (`enabled`, `consolidationPaused`, the
+  engine per stage, the consolidation `policy`, raw retention) is kept on the device and travels in the
+  setup file (`SetupFileTransfer`), which can replace it; nothing else changes it. Defaults: on,
+  programmatic clerks, keep all raw history.
 
-Every platform stores each workflow's bank in its own SQLite database through `SqlMemoryStore`. On
-the web each bank is its own database in the Origin Private File System, opened in its own worker
-(`shared/memory-worker/`, named `bank-<stem>`, with its own `opfs-sahpool` pool so banks never share a
-lock; the official SQLite WebAssembly build needs no COOP/COEP headers). `openWebMemoryBanks` creates
-or migrates each schema through `PRAGMA user_version`. A browser without OPFS keeps each bank under its
-own browser-storage keys. A second tab cannot open a database while the first holds it; it gets
-memory that lasts only for the session rather than a second copy that would diverge.
+**Operations with no surface today.** The controller still offers them, tested, and no production code
+outside it calls them: choosing a stage's engine (Programmatic, Local model, Hosted), the queue (retry,
+discard parked entries), tuning (attempts, packet size, similarity to condense, batch size),
+installing or removing a clerk's on-device model, choosing a bank, forgetting an episode, JSON
+export, import and clear, raw-history usage and retention (global and per project), the summarizer's
+cost (`MemorySummaryMetrics`), the summary-tree, link and history inspection (`history`), expanding a
+project (`expandProject`), consolidating now (`consolidateNow`), writing a memory of the keeper's own
+(`bankKeeperMemory`), importing chat history, reviewing habits and procedures, and the memory
+terrarium of stages (`MemoryTerrariumProjection`). Consolidation itself runs by itself after a
+session is banked. A Memory panel for the bank choice and the habits is planned
+([tasks/consolidation-plan.md](../tasks/consolidation-plan.md)); until it is built, treat the
+descriptions of these operations elsewhere in this document as the contract of the controller, not of
+a screen.
 
 ### Engines
 
@@ -615,57 +604,13 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Engine | What runs | Notes |
 |---|---|---|
 | Programmatic (default) | `ProgrammaticMemoryClerks` | Deterministic, nothing downloaded |
-| Local model | The platform's installed on-device clerk | Android and desktop; only clerks released in `MemoryClerkCatalog` (`tools/memory_training`) and the epoch-8 Association Linker |
+| Local model | The platform's installed on-device clerk | Android and desktop; only clerks released in `MemoryClerkCatalog` (`tools/memory_training`; none is released today, its `RELEASED` list is empty) and the epoch-8 Association Linker; a world panel to install either is planned, none exists |
 | Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Not for AssociationLinker (embeddings) |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
 programmatically and the reason is reported. Settings also carry `enabled` (off: nothing banked or
 recalled, stored memory kept), `consolidationPaused` (banking continues, consolidation waits) and the
 consolidation `policy`. Changes apply between packets.
-
-The Memory swarm opens with a status line just above the on/off and running/paused switches:
-when consolidation last did work (a stage applied, an entry completed, pair summaries written or a
-condensation declined; an idle pass or a failure does not count), how many queue entries wait in the
-selected bank, how many role-instruction proposals wait across every role (each is reviewed on its
-creature's Mind tab), and **Consolidate now** (`MemoryLayerController.consolidateNow`), which starts a
-drain of every workflow's queue. The time is kept in memory only
-(`MemoryActivity.lastConsolidatedAtEpochMillis`), so it reads "since this start": nothing durable
-records when a queue entry finished (entries carry only `createdAtEpochMillis`), and the settings
-store holds choices, not activity. While memory is off or consolidation is paused, the button gives
-way to the reason and points at the switch below; nothing is consolidated (`consolidateNowState`).
-
-### Setup and Swarm views
-
-The Memory swarm has two views, switched by **SETUP / SWARM** beside its lead (`SetupSwarmSwitch`, shared
-with the hive) and remembered on this device (`MemoryView`, durable UI state key `memory.view`).
-**Setup** (`MemoryView.Simple`, the memory flowchart kept simple) is the default; **Swarm**
-(`MemoryView.Technical`, every control) is the page described above, unchanged. The code and this
-section's later words still call them Simple and Technical. The switch applies at every width; the Simple layout adapts
-(stages along one strand from 700dp of field width, two by two below; figures and notes stack under
-560dp).
-
-Simple shows the memory field (`MemorySimpleScreen.kt`, figures from `memorySimpleField`) for the
-selected bank, naming the bank only when there is more than one. Its four stages are a reading of
-the real pipeline, not new stages (`MemorySimpleStage`):
-
-| Simple stage | Real work | Figure |
-|---|---|---|
-| Observe | The intake: a finished session is banked as an episode and queued. No clerk runs | Sessions banked (episodes) |
-| Section | The Sectioning stage | Sections |
-| Consolidate | The other seven stages: Salience, Tags, Phrases, Summaries, Categories, Associations, Condensation | Memories (nodes of every kind, as Technical counts them) and links (edges, leaving out `Recalled`) |
-| Recall | Not a consolidation stage: agents reading memory back at task start | Recalls (`Recalled` access links) |
-
-The card of the stage a packet is in now says so. Under the stages: when consolidation last did
-work (since this start, as above), what waits in this bank's queue, the instruction proposals waiting
-across all roles, and **Consolidate now** (`MemoryLayerController.consolidateNow`, which starts
-`drainSoon` only when memory is on and consolidation running; otherwise the reason shows and points
-at Technical). Two notes follow: **Latest memory**, the newest summary, category or phrase that
-nothing supersedes, with how many sessions it was drawn from; and a keeper note that one bank serves
-every creature of a run and each run reads through the runs it came from.
-
-The design this follows also has a "memory tone" line, a "dominant voice" figure and a "useful"
-percentage for Recall. The app has no data for them (episodes do not record a model family, and
-nothing measures usefulness), so Simple leaves them out.
 
 ### Storage
 
@@ -680,6 +625,13 @@ edge endpoints and relation, episode) for querying. A commit is one transaction 
 own rows. Queries are generated as suspend functions so the same store runs on the browser's
 asynchronous worker driver. `SettingsMemoryStore` remains for browsers without OPFS and as the source
 of the one-time import.
+
+On the web each bank is its own database in the Origin Private File System, opened in its own worker
+(`shared/memory-worker/`, named `bank-<stem>`, with its own `opfs-sahpool` pool so banks never share a
+lock; the official SQLite WebAssembly build needs no COOP/COEP headers). `openWebMemoryBanks` creates
+or migrates each schema through `PRAGMA user_version`. A browser without OPFS keeps each bank under its
+own browser-storage keys. A second tab cannot open a database while the first holds it; it gets
+memory that lasts only for the session rather than a second copy that would diverge.
 
 ### Failure and output contract
 
@@ -894,11 +846,11 @@ Use portable ONNX artifacts where supported by the current deployment manifests.
 
 ### On-device runtimes for small text tasks
 
-Small tasks on this device (`OnDeviceTextAgentProvider`) run behind the `OnDeviceTextGenerator` seam on one of two runtimes. `SelectingOnDeviceTextGenerator` prefers **LiteRT-LM** (Google, Apache-2.0; Android `litertlm-android` 0.19.1, desktop `litertlm-jvm` 0.19.1, CPU backend) over the ONNX Runtime generator when both are installed, falls back to ONNX when LiteRT-LM cannot load (no native library for the ABI, a model the engine rejects, a task too long for its 1,280-token context), and shows the active one in Keeper's room > This device ("Runs on LiteRT-LM."). LiteRT-LM runs the stock Qwen2.5-0.5B-Instruct (q8, a `.task` bundle from `litert-community`, 547 MB, no adapters), installed from the Memory swarm's On-device models list like a clerk; it is not bundled. The file is pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`); nothing is trust-on-first-use. Generation is serialised, cancellable, stopped after 120 s or the answer limit, never logs prompts, and its output goes through `sanitizeOnDeviceText`. The model is not loaded below 2 GiB of free memory, the loaded engine (about 1.4 GB resident) is released after two idle minutes, and a hot device (Android thermal status moderate or worse, or a hot battery) declines new generations on every runtime. LiteRT-LM's routing limit is 640 tokens of task text (ONNX: 1,500). A corpus, verifiers and release gates for one planned adapter that makes this model follow the app's prompt layout, use memory lines and habit offers correctly and never claim an action are in `tools/app_integration_training` (nothing trained or measured yet; `renderTask` passes recall but not habit blocks to this provider). There is no web build: LiteRT-LM's JavaScript API is an early preview and ORT Web has not run in a browser yet. Planner capability ids: `android-litert-lm`, `desktop-litert-lm` (`LiteRtLmRuntime`).
+Small tasks on this device (`OnDeviceTextAgentProvider`) run behind the `OnDeviceTextGenerator` seam on one of two runtimes. `SelectingOnDeviceTextGenerator` prefers **LiteRT-LM** (Google, Apache-2.0; Android `litertlm-android` 0.20.0, desktop `litertlm-jvm` 0.20.0, CPU backend) over the ONNX Runtime generator when both are installed, falls back to ONNX when LiteRT-LM cannot load (no native library for the ABI, a model the engine rejects, a task too long for its 1,280-token context), and names the active one on the Small tasks on this device switch under Settings > This device (`OnDeviceSmallTaskSetting.runtimeLabel`, "Runs on LiteRT-LM."). LiteRT-LM runs the stock Qwen2.5-0.5B-Instruct (q8, a `.task` bundle from `litert-community`, 547 MB, no adapters), installed like a clerk model (`MemoryLocalModelStatus`, `install`); no panel in the world offers that install today (the Store, planned as consolidation C8, would), and the switch is drawn only once a model is installed. It is not bundled. The file is pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`); nothing is trust-on-first-use. Generation is serialised, cancellable, stopped after 120 s or the answer limit, never logs prompts, and its output goes through `sanitizeOnDeviceText`. The model is not loaded below 2 GiB of free memory, the loaded engine (about 1.4 GB resident) is released after two idle minutes, and a hot device (Android thermal status moderate or worse, or a hot battery) declines new generations on every runtime. LiteRT-LM's routing limit is 640 tokens of task text (ONNX: 1,500). A corpus, verifiers and release gates for one planned adapter that makes this model follow the app's prompt layout, use memory lines and habit offers correctly and never claim an action are in `tools/app_integration_training` (nothing trained or measured yet; `renderTask` passes recall but not habit blocks to this provider). There is no web build: LiteRT-LM's JavaScript API is an early preview and ORT Web has not run in a browser yet. Planner capability ids: `android-litert-lm`, `desktop-litert-lm` (`LiteRtLmRuntime`).
 
 **Recall on the device.** `renderTask` renders the `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` in the dynamic part, after the acceptance criteria and before the artifacts, each led by the untrusted-recall note (added when a block lacks it) and capped at 2,400 characters in all (cut at a line boundary, first blocks win), so a small model is not flooded and the stable prefix never changes with recall. The `Memory protocol` block (found in the stable prefix or dynamic context) is rendered as `MEMORY PROTOCOL\n<text>\n\n` into the stable part right after the ROLE block: constant text, so the cached head stays byte-identical while memory is on, and both prefix caches (keyed on the head text) re-prime when it changes; it is counted by `estimateRequestTokens`, exempt from the recall cap and the recall drop, and dropped only as a last resort when the prompt still exceeds `maxInputTokens`; absent (memory off), nothing is rendered. `Habits` and every other dynamic block are not passed (habits are being redesigned as programmatic replay). Routing cannot see recall before dispatch (it is drawn after the provider is chosen), so `estimateTaskInputTokens` counts the part that cannot be dropped, `OnDeviceTextAgentProvider.estimateRequestTokens` estimates a built request with recall, and at render time recall is dropped first (before criteria or artifacts) when the prompt would exceed the runtime's `maxInputTokens`.
 
-**Prompt-prefix reuse (LiteRT-LM).** Each task's prompt starts with the role's own instructions, which repeat for every task of that role. `OnDeviceTextAgentProvider.renderTaskParts` cuts the task text into a stable part (exactly the leading `ROLE\n<role>\n\n` block, empty without a role) and a dynamic part (everything from `TASK` on, plan-only or not); `renderTask` is still their concatenation, byte for byte. The cut sits on a blank line with a letter after it, because Qwen's pre-tokenizer isolates a run of newlines, so the two halves tokenize the same as the whole. `OnDeviceTextGenerator.generate(system, stablePrefix, dynamic, maxNewTokens)` carries the split (its default joins the parts and calls the old method, so ONNX generators and fakes are unchanged); `LiteRtLmTextGenerator` builds the chat prompt as a head (system block, user marker, stable part) and a tail (dynamic part, end of turn, assistant marker), and `head + tail` equals the unsplit `QwenChatPrompt.format` text. `LiteRtLmPrefixReuse` (its stats, key and off-switch types, `PromptPrefixStats`, `PromptPrefixKey` and `PromptPrefixSwitch`, are shared with the ONNX path) keeps one primed base `Session` for the latest head: `engine.createSession(...)` then `runPrefill(head)` once, and each call runs `base.clone().generateContentStream(tail)`, so only the tail is read. The clone (copy-on-write key/value state) is what the completion frees; the base is closed with the model, on idle release, and when a different head arrives. The cache key is the adapter id (`none` for the plain base) plus the head, so a base primed under one adapter is never reused under another; adapter loading is not built yet. A head under 64 estimated tokens, and any call with no stable part, use the plain path. If priming, cloning or starting the stream throws, that call runs the whole prompt and the cache is switched off for the process (never a failed task); a stream that fails after it started is reported as an ordinary generation failure. `LiteRtLmTextGenerator.prefixStats()` reports hits, misses, fallbacks and the estimated prefix size; Keeper's room > This device shows it (see below). The context-length guard still applies to the whole prompt. Whether a cloned session answers exactly as the unsplit prompt does has not been run on a device.
+**Prompt-prefix reuse (LiteRT-LM).** Each task's prompt starts with the role's own instructions, which repeat for every task of that role. `OnDeviceTextAgentProvider.renderTaskParts` cuts the task text into a stable part (exactly the leading `ROLE\n<role>\n\n` block, empty without a role) and a dynamic part (everything from `TASK` on, plan-only or not); `renderTask` is still their concatenation, byte for byte. The cut sits on a blank line with a letter after it, because Qwen's pre-tokenizer isolates a run of newlines, so the two halves tokenize the same as the whole. `OnDeviceTextGenerator.generate(system, stablePrefix, dynamic, maxNewTokens)` carries the split (its default joins the parts and calls the old method, so ONNX generators and fakes are unchanged); `LiteRtLmTextGenerator` builds the chat prompt as a head (system block, user marker, stable part) and a tail (dynamic part, end of turn, assistant marker), and `head + tail` equals the unsplit `QwenChatPrompt.format` text. `LiteRtLmPrefixReuse` (its stats, key and off-switch types, `PromptPrefixStats`, `PromptPrefixKey` and `PromptPrefixSwitch`, are shared with the ONNX path) keeps one primed base `Session` for the latest head: `engine.createSession(...)` then `runPrefill(head)` once, and each call runs `base.clone().generateContentStream(tail)`, so only the tail is read. The clone (copy-on-write key/value state) is what the completion frees; the base is closed with the model, on idle release, and when a different head arrives. The cache key is the adapter id (`none` for the plain base) plus the head, so a base primed under one adapter is never reused under another; adapter loading is not built yet. A head under 64 estimated tokens, and any call with no stable part, use the plain path. If priming, cloning or starting the stream throws, that call runs the whole prompt and the cache is switched off for the process (never a failed task); a stream that fails after it started is reported as an ordinary generation failure. `LiteRtLmTextGenerator.prefixStats()` reports hits, misses, fallbacks and the estimated prefix size (see below). The context-length guard still applies to the whole prompt. Whether a cloned session answers exactly as the unsplit prompt does has not been run on a device.
 
 **Prompt-prefix reuse (ONNX Runtime).** The small-task generators on Android (`AndroidOnDeviceTextGenerator`) and desktop (`DesktopOnDeviceTextGenerator`) now reuse the head too. The decision logic is one commonMain class, `OrtPrefixReuse`, beside `LiteRtLmPrefixReuse`, behind a tensor-free seam (`OrtPrefixBackend`: encode, prime, whole-prompt run; `OrtPrimedHead`: run a tail, close). It keeps one primed head for the latest head text, keyed by adapter id plus head (the generators pass the model file path as the adapter id when they run the zero adapter, and the released app-integration adapter's id plus SHA-256 plus the base's file path when they run it, so a different model or a new adapter release never reuses another's head), and it applies the same rules as the LiteRT-LM path: a head under 64 estimated tokens uses the plain path, a different head or adapter primes anew and frees the old one, and any throw while priming or running the tail runs that call plain, switches reuse off for the process and frees the held head. It also tokenises head and tail separately and compares them with the whole prompt's tokens; if head tokens plus tail tokens are not the whole prompt's tokens (a merge across the cut), that call runs plain and counts a fallback, without switching reuse off. Calls are serialised.
 
@@ -908,9 +860,9 @@ Multi-token tails on the cache branch: the desktop loop already runs every prefi
 
 Not covered: the orchestration specialists and the memory clerks use the same Android loop but run unrelated, short, one-off prompts, so they do not pass a held head and are unchanged. The browser (Kotlin/Wasm) has no `OnDeviceTextGenerator` at all (`BrowserOrtRuntime` is a memory-layer runtime that nothing registers for small tasks), so there is nothing to reuse there; the shared class is Wasm-safe, so a web generator could use it later. Whether a call on a held head answers exactly as the unsplit prompt does has not been run on a device.
 
-**The app-integration adapter on the ONNX path, and a merged model on LiteRT-LM.** The adapter the Kaggle notebook releases (`tools/app_integration_training`) is a catalog entry of its own, `appIntegration` in `OrchestrationSpecialistCatalog.RELEASED` (id `app-integration:assistant`, the base it was trained on, the adapter file's URL, size and SHA-256, and the gate scores); the orchestration id check is not loosened, and `register_catalog.py` writes the entry to that field. It installs with the specialists in Settings > Local orchestration (the same resumable, SHA-256 and size pinned download as the decision model, base first), and is used once installed, with no switch of its own, as the decision model is. When it and the shared base it names are both installed, `AndroidOnDeviceTextGenerator` and `DesktopOnDeviceTextGenerator` run that base (not the memory clerk's) and feed the adapter's real tensors, read by the loader the orchestration specialists already use (`AndroidLoraAdapter`, `DesktopLoraAdapter`), instead of zeros. The decision is one commonMain class, `AppIntegrationAdapterSelector`: it returns zeros (today's behaviour) when nothing is released or installed, and, with a plain line in the status under Small tasks on this device ("The app-integration adapter was trained for ..., not ..., so small tasks run on the plain model."), when the base is missing, the file cannot be read, the file names a different base, or it lacks inputs the graph needs. A rejected adapter is remembered by SHA-256, so it is not parsed on every call. The system prompt stays the app's constant. LiteRT-LM has no adapter-as-input path: `LiteRtLmModelCatalog.adapterModel` pins the notebook's merged full model (the `app-integration-v1` release asset, by SHA-256 and size; no device trial yet), and `LiteRtLmModelSelection` runs it instead of the stock model only when it is pinned and installed. None of this has run on a device.
+**The app-integration adapter on the ONNX path, and a merged model on LiteRT-LM.** The adapter the Kaggle notebook releases (`tools/app_integration_training`) is a catalog entry of its own, `appIntegration` in `OrchestrationSpecialistCatalog.RELEASED` (id `app-integration:assistant`, the base it was trained on, the adapter file's URL, size and SHA-256, and the gate scores); the orchestration id check is not loosened, and `register_catalog.py` writes the entry to that field. It installs with the specialists under Settings > This device > Local orchestration (the same resumable, SHA-256 and size pinned download as the decision model, base first), and is used once installed, with no switch of its own, as the decision model is. When it and the shared base it names are both installed, `AndroidOnDeviceTextGenerator` and `DesktopOnDeviceTextGenerator` run that base (not the memory clerk's) and feed the adapter's real tensors, read by the loader the orchestration specialists already use (`AndroidLoraAdapter`, `DesktopLoraAdapter`), instead of zeros. The decision is one commonMain class, `AppIntegrationAdapterSelector`: it returns zeros (today's behaviour) when nothing is released or installed, and, with a plain line in the status under Small tasks on this device ("The app-integration adapter was trained for ..., not ..., so small tasks run on the plain model."), when the base is missing, the file cannot be read, the file names a different base, or it lacks inputs the graph needs. A rejected adapter is remembered by SHA-256, so it is not parsed on every call. The system prompt stays the app's constant. LiteRT-LM has no adapter-as-input path: `LiteRtLmModelCatalog.adapterModel` pins the notebook's merged full model (the `app-integration-v1` release asset, by SHA-256 and size; no device trial yet), and `LiteRtLmModelSelection` runs it instead of the stock model only when it is pinned and installed. None of this has run on a device.
 
-**Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch to the existing line under Keeper's room > This device > Small tasks on this device. It reads "Runs on LiteRT-LM. Prompt reuse on, 12 of 14 tasks." (hits of the tasks whose head was long enough to try), "Prompt reuse on, no tasks yet.", or "Prompt reuse is off after an error." It is part of the existing status text, not a new panel, and it refreshes whenever the screen redraws.
+**Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
 
 Web requires WASM fallback. WebGPU is an optimization.
 
@@ -999,4 +951,4 @@ THEY DO NOT DECIDE WHAT SHOULD BE THOUGHT.
 
 ### Import external chat history
 
-Memory → Import chat history appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. Desktop and Android also accept ZIP exports through the file picker. The paste interface is available on all platforms. Review the selected provider history before confirming: all imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Selecting and importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. An exact document retry skips retained utterances; a deliberately forgotten source can be re-imported only through another explicit import. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; retrying the same document continues without duplicating retained records. No existing graph is replaced.
+The chat-history import (`MemoryLayerController.importChatArchives`) has no surface in the world today (the Memory screen's Import chat history was deleted; planned with the Memory panel). It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. An exact document retry skips retained utterances; a deliberately forgotten source can be re-imported only through another explicit import. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; retrying the same document continues without duplicating retained records. No existing graph is replaced.
