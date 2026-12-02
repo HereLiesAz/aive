@@ -90,6 +90,11 @@ internal class WorldPlaceActions(
     val decide: suspend (id: String, verb: ProposalVerb) -> String? = { _, _ -> null },
     /** Adopts the child [roleId]: it is enabled and joins the roster for the runs that start after. False when it could not be. */
     val adopt: suspend (roleId: String) -> Boolean = { false },
+    /** What the live hive still needs, as the run stands; the keeper can add to it and settle each. */
+    val blockers: suspend (WorkflowRunId) -> List<com.hereliesaz.geministrator.queen.Blocker> = { emptyList() },
+    val addBlocker: suspend (WorkflowRunId, String) -> Boolean = { _, _ -> false },
+    /** Marks a blocker Done or Dropped. */
+    val settleBlocker: suspend (WorkflowRunId, String, com.hereliesaz.geministrator.queen.BlockerState) -> Boolean = { _, _, _ -> false },
 )
 
 /** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
@@ -227,6 +232,7 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
                 )
             }
         }
+        if (liveRunId != null) StillMissing(actions, liveRunId)
         if (kept.size > SEARCH_FROM) HudField(query, { query = it }, stringResource(Res.string.world_work_search), stringResource(Res.string.world_work_search))
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             for ((project, run) in shown) {
@@ -258,6 +264,57 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
                 trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
             )
         }
+    }
+}
+
+/**
+ * What the live hive still needs (its blockers): each unmet one with **Done** and **Drop**, and a line to name another. The queen and the
+ * Nanny add them as they find them; this is where the keeper settles them or adds their own. Drawn only for the hive on show.
+ */
+@Composable
+private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
+    var revision by remember { mutableIntStateOf(0) }
+    val blockers by produceState<List<com.hereliesaz.geministrator.queen.Blocker>>(emptyList(), runId, revision) {
+        value = try {
+            actions.blockers(runId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    val scope = rememberCoroutineScope()
+    var line by remember(runId) { mutableStateOf("") }
+    var outcome by remember(runId) { mutableStateOf<Boolean?>(null) }
+    val send = stringResource(Res.string.world_train_send)
+    val add = {
+        val clean = line.trim()
+        if (clean.isNotEmpty()) scope.launch {
+            outcome = try { actions.addBlocker(runId, clean) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+            if (outcome == true) { line = ""; revision++ }
+        }
+    }
+    fun settle(id: String, state: com.hereliesaz.geministrator.queen.BlockerState) {
+        scope.launch {
+            try { actions.settleBlocker(runId, id, state) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+            revision++
+        }
+    }
+    val unmet = blockers.filter { it.unmet }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        if (unmet.isNotEmpty()) HudCaption("Still missing")
+        for (blocker in unmet) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(blocker.sentence, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                HudAction("Done", { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Done) }, glyph = HudGlyph.Check, tag = "blocker-done-${blocker.id}")
+                HudAction("Drop", { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Dropped) }, tag = "blocker-drop-${blocker.id}")
+            }
+        }
+        HudField(
+            line, { line = it; outcome = null }, "Something this hive still needs", "Name something this hive still needs", onSend = add,
+            trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
+        )
+        if (outcome == false) Text("NOT ADDED: IT IS ALREADY THERE, OR THE LIST IS FULL", style = hudCaps(9))
     }
 }
 

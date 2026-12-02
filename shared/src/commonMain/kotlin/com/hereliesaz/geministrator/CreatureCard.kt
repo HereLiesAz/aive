@@ -181,6 +181,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         Spacer(Modifier.height(12.dp))
         HudAction("Run again from here", { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
     }
+    if (card.canMessage && c.message != null) AssignWork(c.message)
     if (card.actions.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text("Needs you", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
@@ -188,6 +189,23 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
     }
 }
+
+/** Words for a working creature: what to do next, sent to its live session. Kept in the field only until sent, and not sent empty. */
+@Composable
+private fun AssignWork(send: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    fun go() { val words = text.trim(); if (words.isNotEmpty()) { send(words); text = ""; sent = true } }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text("Assign work", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        HudField(text, { text = it.take(MAX_ASSIGN_CHARS); sent = false }, "What it should do next", "Tell this creature what to do next", onSend = ::go)
+        if (text.isNotBlank()) HudAction("Send", ::go, glyph = HudGlyph.Arrow, tag = "card-assign")
+        if (sent) Text("SENT", style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** The longest message sent to a creature at once. */
+internal const val MAX_ASSIGN_CHARS = 4_000
 
 /**
  * The card on a phone, tablet or the web, as in the keeper's mockup: a sheet over the rail with a drag handle. Shut it is a peek (the name,

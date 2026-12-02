@@ -1587,6 +1587,37 @@ class ApplicationRuntime private constructor(
         null
     }
 
+    /** The blockers of [runId] as the run stands: what the keeper sees in Work and may settle. Empty for a run that has none. */
+    suspend fun blockersOf(runId: WorkflowRunId): List<com.hereliesaz.geministrator.queen.Blocker> = runtimeMutex.withLock {
+        loadBlockerBook()
+        val snapshot = current
+        if (snapshot != null && snapshot.state.run.id == runId) refreshBlockers(snapshot.definition, snapshot.state.run) else blockerBook[runId.value].orEmpty()
+    }
+
+    /** The keeper names something this hive still needs. False when there is no such live run, the sentence is blank or already there, or the list is full. */
+    suspend fun addKeeperBlocker(runId: WorkflowRunId, sentence: String): Boolean = runtimeMutex.withLock {
+        val snapshot = current ?: return@withLock false
+        if (snapshot.state.run.id != runId) return@withLock false
+        loadBlockerBook()
+        val before = blockerBook[runId.value].orEmpty()
+        val after = com.hereliesaz.geministrator.queen.Blockers.add(before, "", sentence, null, null, byKeeper = true)
+        if (after == before) return@withLock false
+        storeBlockers(runId.value, after)
+        publishCurrent()
+        true
+    }
+
+    /** The keeper marks a blocker Done (it is met) or Dropped (it is not needed); the mark holds. False when there is no such blocker. */
+    suspend fun settleBlocker(runId: WorkflowRunId, blockerId: String, state: com.hereliesaz.geministrator.queen.BlockerState): Boolean = runtimeMutex.withLock {
+        loadBlockerBook()
+        val before = blockerBook[runId.value].orEmpty()
+        val after = com.hereliesaz.geministrator.queen.Blockers.keeperMark(before, blockerId, state)
+        if (after == before) return@withLock false
+        storeBlockers(runId.value, after)
+        if (current?.state?.run?.id == runId) publishCurrent()
+        true
+    }
+
     private val habitFiring by lazy {
         com.hereliesaz.geministrator.workflow.HabitLiveFiring(
             events = RepositoryWorkflowEventSink(persistence.events),

@@ -1023,6 +1023,9 @@ fun App(
                                         .sortedByDescending { it.createdAtEpochMillis }
                                         .map { ProposalRow(it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted, candidate = it.id in candidates) }
                                 },
+                                blockers = { runId -> active.blockersOf(runId) },
+                                addBlocker = { runId, sentence -> active.addKeeperBlocker(runId, sentence) },
+                                settleBlocker = { runId, id, state -> active.settleBlocker(runId, id, state) },
                                 decide = { id, verb ->
                                     when (verb) {
                                         ProposalVerb.Adopt -> improvementAdoption.adopt(id)
@@ -1109,6 +1112,19 @@ fun App(
                             throw failure
                         } catch (failure: Exception) {
                             actionFailure = actionFailureOf(getString(Res.string.app_stop_run_failed), failure)
+                        }
+                    }
+                },
+                onMessageTask = { taskId, text ->
+                    scope.launch {
+                        try {
+                            val activeRuntime = runtime ?: error("Runtime is unavailable")
+                            val result = activeRuntime.messageTask(TaskDefinitionId(taskId), text)
+                            if (result is ProviderActionResult.Rejected) actionFailure = actionFailureOf("The creature could not take your words", IllegalStateException(result.reason))
+                        } catch (failure: kotlinx.coroutines.CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf("The creature could not take your words", failure)
                         }
                     }
                 },

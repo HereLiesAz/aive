@@ -382,6 +382,8 @@ internal val sharedExternalDiscoveryClient: HttpClient by lazy {
         install(HttpTimeout) {
             requestTimeoutMillis = 15_000L
             connectTimeoutMillis = 8_000L
+            // OkHttp's own read timeout is 10 s unless set, which cut a slow answer off before the request timeout; they agree.
+            socketTimeoutMillis = 15_000L
         }
     }
 }
