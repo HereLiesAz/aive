@@ -354,8 +354,8 @@ internal fun SpatialHiveField(
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
                 NotePanel(
                     note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id }, onClose = { memoryId = null },
-                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 24.dp).then(Modifier.width(340.dp))
-                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = LocalHudBottomInset.current + 12.dp).then(Modifier.width(340.dp))
+                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = LocalHudBottomInset.current + 12.dp),
                 )
             }
             }

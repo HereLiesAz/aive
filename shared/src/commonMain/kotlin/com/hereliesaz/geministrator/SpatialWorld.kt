@@ -381,6 +381,8 @@ internal fun SpatialWorld(
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
         }
+        // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
+        val railShown = liveWorkflow != null || availablePlaces.size > 1
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
@@ -395,9 +397,10 @@ internal fun SpatialWorld(
                 val open = placeState.open
                 if (open != null && places != null) WorldPlacePanel(
                     open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 88.dp).widthIn(max = 440.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
                 )
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
+                // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }.padding(bottom = if (railShown) HUD_RAIL_HEIGHT else 0.dp)) {
                     prompts(Modifier.align(Alignment.BottomCenter))
                 }
             }
