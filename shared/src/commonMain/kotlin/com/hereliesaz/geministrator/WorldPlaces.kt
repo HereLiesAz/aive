@@ -38,6 +38,7 @@ import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
 import com.hereliesaz.geministrator.resources.world_evolve_dismiss
 import com.hereliesaz.geministrator.resources.world_evolve_revert
+import com.hereliesaz.geministrator.resources.world_evolve_seen
 import com.hereliesaz.geministrator.resources.world_merge_placeholder
 import com.hereliesaz.geministrator.resources.world_orchestrate_placeholder
 import com.hereliesaz.geministrator.resources.world_work_done
@@ -78,6 +79,10 @@ internal class WorldPlaceActions(
     /** Starts the hive [hiveId] on [objective]. A hive that holds an Orchestrator is planned and reviewed first, as any goal is. */
     val orchestrate: (hiveId: String, objective: String) -> Unit = { _, _ -> },
     val children: suspend () -> List<EvolveChild> = { emptyList() },
+    /** What the stable hatched when a run cleared and the keeper has not yet seen, in words; null when nothing waits. Read in composition (the stable is state). */
+    val hatching: () -> String? = { null },
+    /** The keeper has seen it. */
+    val dismissHatching: () -> Unit = {},
     /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
     val proposals: suspend () -> List<ProposalRow> = { emptyList() },
     /** Decides a proposal: adopt, dismiss or put an adopted one back. Null when it went; else a few words on why it did not. */
@@ -85,6 +90,15 @@ internal class WorldPlaceActions(
     /** Adopts the child [roleId]: it is enabled and joins the roster for the runs that start after. False when it could not be. */
     val adopt: suspend (roleId: String) -> Boolean = { false },
 )
+
+/** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
+internal fun hatchingWords(hatching: Hatching, catalog: BreedCatalog): String {
+    fun name(key: String): String = catalog[key]?.name ?: "a bred creature"
+    val parents = hatching.parents.joinToString(" and ") { name(it) }.ifBlank { "the colony" }
+    val child = hatching.child?.let { if (catalog[it] != null) "a ${name(it)}" else "a new kind of creature" } ?: "nothing"
+    val stranger = hatching.stranger?.let { ", and a stranger came: ${name(it)}" }.orEmpty()
+    return "Generation ${hatching.generation}: $parents hatched $child$stranger."
+}
 
 /** One proposal as Evolve lists it. [adopted] ones offer to be put back; the others to be adopted or dismissed. */
 internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean)
@@ -329,8 +343,16 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     }
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val hatched = actions.hatching()
     HudCard(modifier) {
         HudCaption(stringResource(Res.string.hud_place_evolve))
+        // What the stable hatched when a run cleared: said once, then seen.
+        hatched?.let { words ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+            }
+        }
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             for (child in children) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -382,5 +404,5 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         said?.let { Text(it, style = hudCaps(9)) }
     }
     // Nothing left here after a decision.
-    if (children.isEmpty() && proposals.isEmpty() && reload > 0) onClose()
+    if (children.isEmpty() && proposals.isEmpty() && hatched == null && reload > 0) onClose()
 }

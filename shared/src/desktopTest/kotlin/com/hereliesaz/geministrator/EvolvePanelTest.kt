@@ -86,6 +86,17 @@ class EvolvePanelTest {
         ScreenshotChecks.check("evolve proposals", bytes, 460, 460)
         System.getenv("AIVE_SHOTS")?.let { File(it, "evolve-proposals.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
+
+    @Test
+    fun aHatchingIsSaidInWords() {
+        val catalog = BreedCatalog(listOf(Breed("sentinel", "Sentinel", "orb", "common"), Breed("weaver", "Weaver", "web", "common"), Breed("kraken", "Kraken", "deep", "mythic")))
+        assertEquals("Generation 3: Sentinel and Weaver hatched a Weaver.", hatchingWords(Hatching(3, listOf("sentinel", "weaver"), "weaver"), catalog))
+        assertEquals(
+            "Generation 1: Sentinel hatched a new kind of creature, and a stranger came: Kraken.",
+            hatchingWords(Hatching(1, listOf("sentinel"), "bred-1", stranger = "kraken"), catalog),
+        )
+        assertEquals("Generation 2: the colony hatched nothing.", hatchingWords(Hatching(2, emptyList(), null), catalog))
+    }
 }
 
 private fun com.hereliesaz.geministrator.domain.RoleDefinition.keeperName2(): String = keeperName()

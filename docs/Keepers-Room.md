@@ -51,7 +51,7 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 - **Work** (`WorkPanel`): the hives this keeper has run (the twelve newest), with how each stands; tap one to open it. A search line appears once there are more than four. **Merge** (with two or more runs): pick runs, say what the merged hive should do, and it starts in the first run's project continuing from all of them. **Orchestrate**: the hives that come with the app (the coding suite) and the ones the keeper saved, by name; pick one, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator, as any goal is).
 - **Train** (`TrainPanel`): while an agent creature is selected, one line for what it should get good at, and a training swarm for its role starts.
 - **Memory.** A note floats over the world in the HUD's glass (at the right of a desktop window, a sheet over the rail elsewhere, at most 460dp tall), with its links and backlinks as rows.
-- **Evolve** (Breed is inside it: adopting a child is the breeding act): offered on the rail only while a child that a finished run hatched waits unadopted (a disabled role with parents). Each child shows its name, who it came of (`Of Queen · Product Manager`), its description and what it holds (authority, tool limits), and one verb, **Adopt**: it is enabled (`saveRole(child.copy(enabled = true))`) and joins the roster for the runs that start after. The panel closes with the last child. It also lists the improvement proposals the ledger holds (the loop's, the role history's, the habits layer's; the queen's are Ask cards): each with its summary, its kind and what it expects, and **Adopt** / **Dismiss**, or **Put back** once adopted (`ImprovementAdoption`); a refusal is said in a few words. Not in it yet: the stable's hatching card (the stable's art), and a new template generation's **Use this generation**.
+- **Evolve** (Breed is inside it: adopting a child is the breeding act): offered on the rail only while a child that a finished run hatched waits unadopted (a disabled role with parents). Each child shows its name, who it came of (`Of Queen · Product Manager`), its description and what it holds (authority, tool limits), and one verb, **Adopt**: it is enabled (`saveRole(child.copy(enabled = true))`) and joins the roster for the runs that start after. The panel closes with the last child. It also lists the improvement proposals the ledger holds (the loop's, the role history's, the habits layer's; the queen's are Ask cards): each with its summary, its kind and what it expects, and **Adopt** / **Dismiss**, or **Put back** once adopted (`ImprovementAdoption`); a refusal is said in a few words. It opens with what the stable hatched when a run cleared (`Generation 3: Sentinel and Weaver hatched a Weaver.`, with a stranger if one came) until the keeper marks it **Seen**. Not in it yet: a starter picker and assigning a breed to an agent, and a new template generation's **Use this generation**.
 
 ## Settings (the gear, `SettingsPanel.kt`)
 
@@ -70,7 +70,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 ## Not built yet
 
 - The Azphalt store as a world panel (C8).
-- Improvement proposals and the stable's hatching in Evolve.
+- A starter picker and breed assignment (the stable), and a new template generation's "Use this generation" in Evolve.
 - Drawing an agent's declarative question (`docs/Agent-UI.md`).
 
 ## HUD concept plates
