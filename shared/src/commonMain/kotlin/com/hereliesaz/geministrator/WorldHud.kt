@@ -121,8 +121,6 @@ internal class HudModel(
     val drag: HudDrag,
     /** Where the zoom slider sits, 0 (far) to 1 (near). */
     val zoom: Float,
-    val azimuth: Float,
-    val elevation: Float,
     val qualityLabel: String,
     /** Where the selected creature is in the world's box, for the card beside it. */
     val anchor: Pair<Float, Float>?,
@@ -217,9 +215,11 @@ private fun IconButton(g: HudGlyph, live: Boolean, size: Dp = 20.dp, selected: B
 @Composable
 private fun HudBell(waiting: List<HudWaiting>, c: HudCommands) {
     var open by remember { mutableStateOf(false) }
-    val live = waiting.isNotEmpty()
+    // Nothing waiting, nothing to ring for: the bell is not drawn at all.
+    if (waiting.isEmpty()) return
+    val live = true
     Box {
-        IconButton(HudGlyph.Bell, live, selected = open && live) { open = !open }
+        IconButton(HudGlyph.Bell, live, selected = open) { open = !open }
         if (live) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(7.dp).background(Ember, CircleShape))
         if (open && live) Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, 130), onDismissRequest = { open = false }) {
             Column(Modifier.width(240.dp).background(Glass, RoundedCornerShape(10.dp)).border(1.dp, GlassLine, RoundedCornerShape(10.dp)).padding(vertical = 6.dp)) {
@@ -236,8 +236,8 @@ private fun HudBell(waiting: List<HudWaiting>, c: HudCommands) {
 /** The gear: the Sources, when the platform gives a way to keep them; dimmed and inert otherwise. */
 @Composable
 private fun HudGearButton() {
-    val open = LocalSourcesOpener.current
-    IconButton(HudGlyph.Gear, open != null) { open?.invoke() }
+    val open = LocalSourcesOpener.current ?: return
+    IconButton(HudGlyph.Gear, true) { open() }
 }
 
 // What the world's other controls (WorldControls.kt) share with the HUD: the same cream, the same faces, the same hand-drawn line glyphs.
@@ -303,35 +303,16 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.width(22.dp)); Box(Modifier.width(1.dp).height(26.dp).background(GlassLine)); Spacer(Modifier.width(24.dp))
-            for ((place, label) in listOf(HudPlace.Colony to Res.string.hud_place_colony, HudPlace.Memory to Res.string.hud_place_memory, HudPlace.Work to Res.string.hud_place_work, HudPlace.Evolve to Res.string.hud_place_evolve)) {
-                val live = place == HudPlace.Colony || place == HudPlace.Memory
-                Column(Modifier.padding(end = 30.dp).alpha(if (live) 1f else .38f).then(if (live) Modifier.clickable { c.place(place) } else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Only the places that exist.
+            for ((place, label) in listOf(HudPlace.Colony to Res.string.hud_place_colony, HudPlace.Memory to Res.string.hud_place_memory)) {
+                Column(Modifier.padding(end = 30.dp).clickable { c.place(place) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(label).uppercase(), style = capsStyle(13, if (model.place == place) Ink else Dim))
                     Spacer(Modifier.height(5.dp))
                     Box(Modifier.width(64.dp).height(1.dp).background(if (model.place == place) Ink else Color.Transparent))
                 }
             }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Search, false); HudBell(model.waiting, c); HudGearButton()
-        }
-        // Left: the verbs.
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 14.dp, bottom = 60.dp)) {
-            for ((glyph, label, live) in listOf(
-                Triple(HudGlyph.Target, Res.string.hud_rail_explore, true), Triple(HudGlyph.Link, Res.string.hud_place_breed, false),
-                Triple(HudGlyph.Dumbbell, Res.string.hud_place_train, false), Triple(HudGlyph.Tree, Res.string.hud_rail_orchestrate, false),
-                Triple(HudGlyph.Layers, Res.string.hud_place_evolve, false),
-            )) {
-                val picked = live
-                Row(
-                    Modifier.padding(vertical = 3.dp).width(170.dp).alpha(if (live) 1f else .4f)
-                        .background(if (picked) Color(0x22FFFFFF) else Color.Transparent, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Glyph(glyph, 18.dp); Spacer(Modifier.width(14.dp))
-                    Text(stringResource(label), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 19.sp, color = Ink))
-                }
-            }
+            HudBell(model.waiting, c); HudGearButton()
         }
         // Right: the selected creature.
         model.card?.let { card ->
@@ -339,17 +320,9 @@ private fun Workspace(model: HudModel, c: HudCommands) {
                 Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp).width(320.dp)
                     .frosted(RoundedCornerShape(10.dp)).padding(22.dp),
             ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("···", style = capsStyle(16, Dim))
-                }
+                Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(16.dp))
-                Row {
-                    for ((i, label) in listOf(Res.string.hud_tab_overview, Res.string.hud_place_train, Res.string.hud_tab_memory, Res.string.hud_tab_tasks).withIndex()) {
-                        Text(stringResource(label).uppercase(), style = capsStyle(10, if (i == 0) Ink else Dim), modifier = Modifier.padding(end = 18.dp).alpha(if (i == 0) 1f else .45f))
-                    }
-                }
                 Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(GlassLine))
                 if (card.description.isNotBlank()) Text(card.description, style = TextStyle(fontFamily = serif(FontWeight.Normal, italic = true), fontSize = 17.sp, color = Ink.copy(alpha = .9f)), modifier = Modifier.padding(vertical = 14.dp))
                 CardRow(stringResource(Res.string.hud_row_state)) {
@@ -368,8 +341,6 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         }
         // Bottom: the toolbar.
         Toolbar(model, c, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
-        // Bottom left: where the view is looking from.
-        Gizmo(model.azimuth, model.elevation, rings = false, Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 22.dp).size(118.dp))
     }
 }
 
@@ -449,7 +420,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Graph, false); HudBell(model.waiting, c); HudGearButton()
+            HudBell(model.waiting, c); HudGearButton()
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
         if (wide) {
@@ -461,9 +432,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(Modifier.offset(x = 0.dp)) { IconButton(HudGlyph.Logo, true, 26.dp, selected = model.place == HudPlace.Colony) { c.place(HudPlace.Colony) } }
-                    Box(Modifier.offset(x = (-6).dp)) { IconButton(HudGlyph.Hourglass, false, 22.dp) }
                     Box(Modifier.offset(x = (-4).dp)) { IconButton(HudGlyph.Layers, true, 22.dp, selected = model.place == HudPlace.Memory) { c.place(HudPlace.Memory) } }
-                    Box(Modifier.offset(x = 6.dp)) { IconButton(HudGlyph.Waves, false, 22.dp) }
                 }
             }
         }
@@ -476,44 +445,26 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 10.dp))
                 card.actions.forEach { action -> Box(Modifier.padding(bottom = 6.dp)) { ActionButton(action, c) } }
-                for ((glyph, label, live) in listOf(
-                    Triple(HudGlyph.Play, Res.string.hud_menu_train, false), Triple(HudGlyph.Graph, Res.string.hud_menu_collaborate, false),
-                    Triple(HudGlyph.Dots, Res.string.hud_menu_evolve, false), Triple(HudGlyph.Layers, Res.string.hud_menu_memory, true),
-                )) Row(
-                    Modifier.padding(vertical = 7.dp).alpha(if (live) 1f else .42f).then(if (live) Modifier.clickable { c.place(HudPlace.Memory) } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { Glyph(glyph, 16.dp); Spacer(Modifier.width(14.dp)); Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink)) }
+                Row(Modifier.padding(vertical = 7.dp).clickable { c.place(HudPlace.Memory) }, verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(HudGlyph.Layers, 16.dp); Spacer(Modifier.width(14.dp)); Text(stringResource(Res.string.hud_menu_memory), style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink))
+                }
             }
         }
         if (wide) {
             Row(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Gizmo(model.azimuth, model.elevation, rings = true, Modifier.size(width = 120.dp, height = 70.dp).offset(y = (-34).dp))
-                Spacer(Modifier.width(18.dp))
                 for ((label, glyph) in listOf(Res.string.hud_hint_orbit to HudGlyph.Orbit, Res.string.hud_hint_pan to HudGlyph.Move, Res.string.hud_hint_zoom to HudGlyph.ZoomIn)) {
                     Row(Modifier.padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(glyph, 16.dp, Dim); Spacer(Modifier.width(8.dp)); Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim)) }
                 }
             }
-            // Breed, Train, Evolve: dimmed until there is something behind them.
-            Row(Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 24.dp).alpha(.42f), verticalAlignment = Alignment.Bottom) {
-                for (label in listOf(Res.string.hud_place_breed, Res.string.hud_place_train, Res.string.hud_place_evolve)) Column(Modifier.padding(start = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(8.dp).background(Ink, CircleShape)); Spacer(Modifier.height(8.dp)); Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Ink))
-                }
-            }
         } else {
-            Gizmo(model.azimuth, model.elevation, rings = true, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 96.dp).size(width = 100.dp, height = 56.dp))
             Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
-            // A bar of places.
+            // A bar of the places that exist.
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for ((glyph, label, place) in listOf(
-                    Triple(HudGlyph.Dots, Res.string.hud_place_breed, null), Triple(HudGlyph.Graph, Res.string.hud_place_train, null),
-                    Triple(HudGlyph.Arrow, Res.string.hud_place_evolve, null), Triple(HudGlyph.Layers, Res.string.hud_place_memory, HudPlace.Memory),
-                    Triple(HudGlyph.Check, Res.string.hud_place_tasks, null),
-                )) {
-                    val live = place != null
-                    Column(
-                        Modifier.alpha(if (live) 1f else .4f).then(if (live) Modifier.clickable { c.place(place!!) } else Modifier).padding(horizontal = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) { Glyph(glyph, 22.dp); Spacer(Modifier.height(6.dp)); Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Ink)) }
+                    Triple(HudGlyph.Logo, Res.string.hud_place_colony, HudPlace.Colony), Triple(HudGlyph.Layers, Res.string.hud_place_memory, HudPlace.Memory),
+                )) Column(Modifier.clickable { c.place(place) }.padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Glyph(glyph, 22.dp, if (model.place == place) Ink else Dim); Spacer(Modifier.height(6.dp))
+                    Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = if (model.place == place) Ink else Dim))
                 }
             }
         }
@@ -540,11 +491,11 @@ private fun CrumbTrail(parts: List<String>) {
 }
 
 /**
- * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is, the gear) and the view's own globe
- * with the hint that the world can be turned by hand. Everything else waits for something to act on.
+ * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is, the gear) and the hint that the world
+ * can be turned by hand. Everything else waits for something to act on.
  */
 @Composable
-internal fun IdleHud(azimuth: Float, elevation: Float, workspace: Boolean, modifier: Modifier = Modifier) {
+internal fun IdleHud(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
@@ -556,36 +507,11 @@ internal fun IdleHud(azimuth: Float, elevation: Float, workspace: Boolean, modif
                 HudGearButton()
             }
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
-            Gizmo(
-                azimuth, elevation, rings = !workspace,
-                Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 24.dp).size(width = 110.dp, height = 70.dp),
-            )
             Text(
                 stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp),
             )
         }
-    }
-}
-
-/** A wireframe of the view's orientation: a sphere (workspace) or a few rings (immersive), with a dot where the camera looks from. */
-@Composable
-private fun Gizmo(azimuth: Float, elevation: Float, rings: Boolean, modifier: Modifier) {
-    Canvas(modifier) {
-        val line = Ink.copy(alpha = .55f)
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = minOf(size.width, size.height) / 2f - 4.dp.toPx()
-        val e = elevation.coerceIn(-80f, 80f) * PI.toFloat() / 180f
-        val a = azimuth * PI.toFloat() / 180f
-        if (rings) {
-            for (k in 1..3) drawOval(line.copy(alpha = .3f + .1f * k), Offset(c.x - r * (k / 3f) * 1.5f, c.y - r * (k / 3f) * .5f), Size(r * (k / 3f) * 3f, r * (k / 3f)), style = Stroke(1f))
-        } else {
-            drawCircle(line, r, c, style = Stroke(1f))
-            drawOval(line, Offset(c.x - r, c.y - r * sin(e).coerceAtLeast(.08f)), Size(2f * r, 2f * r * sin(e).coerceAtLeast(.08f)), style = Stroke(1f))
-            drawOval(line, Offset(c.x - r * kotlin.math.abs(cos(a)).coerceAtLeast(.08f), c.y - r), Size(2f * r * kotlin.math.abs(cos(a)).coerceAtLeast(.08f), 2f * r), style = Stroke(1f))
-        }
-        val dot = Offset(c.x + sin(a) * cos(e) * r, c.y - sin(e) * r * (if (rings) .5f else 1f))
-        drawCircle(Ink, 3.5.dp.toPx(), dot)
     }
 }
 

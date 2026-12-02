@@ -329,7 +329,6 @@ internal fun SpatialHiveField(
                         place = if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
-                        azimuth = camera.pose.azimuth, elevation = camera.pose.elevation,
                         qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
                         waiting = scene.creatures.filter { cr -> run.taskRuns[TaskDefinitionId(cr.id)]?.let(::creatureNeedsYou) == true }
