@@ -85,6 +85,8 @@ import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
 import com.hereliesaz.geministrator.resources.spatial_action_retry
 import com.hereliesaz.geministrator.resources.spatial_action_stop
+import com.hereliesaz.geministrator.tour.TourTargetId
+import com.hereliesaz.geministrator.tour.tourTarget
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.cos
@@ -325,7 +327,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             Spacer(Modifier.width(22.dp)); Box(Modifier.width(1.dp).height(26.dp).background(GlassLine)); Spacer(Modifier.width(24.dp))
             // Only the places that exist.
             for (place in model.places) {
-                Column(Modifier.padding(end = 30.dp).clickable { c.place(place) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.padding(end = 30.dp).clickable { c.place(place) }.then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(place.label().uppercase(), style = capsStyle(13, if (model.place == place) Ink else Dim))
                     Spacer(Modifier.height(5.dp))
                     Box(Modifier.width(64.dp).height(1.dp).background(if (model.place == place) Ink else Color.Transparent))
@@ -484,11 +486,15 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
     }
 }
 
+/** The tutorial can point at the Memory place; the other places carry no target. */
+private fun placeTour(place: HudPlace): Modifier =
+    if (place == HudPlace.Memory) Modifier.tourTarget(TourTargetId.MEMORY_BUTTON) else Modifier
+
 /** The bar of places along the bottom: a line glyph over a word each, the one you are in in full ink. Only places with something to do. */
 @Composable
 internal fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        for (place in places) Column(Modifier.clickable { onPlace(place) }.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        for (place in places) Column(Modifier.clickable { onPlace(place) }.padding(horizontal = 14.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
             Text(place.label().uppercase(), style = capsStyle(11, if (active == place) Ink else Dim))
             Box(Modifier.padding(top = 5.dp).width(40.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))

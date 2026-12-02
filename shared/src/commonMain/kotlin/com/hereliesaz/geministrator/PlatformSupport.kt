@@ -20,12 +20,6 @@ internal expect fun deviceUtcOffsetMinutes(): Int
 internal expect fun isDesktopClassDevice(): Boolean
 
 /**
- * True where Compose draws above the 3D surface: Android's GL view sits in the Compose tree, the desktop draws the world offscreen and
- * shows it as an image, and the web lays its world canvas behind the transparent Compose canvas.
- */
-internal expect fun composeDrawsOverSpatialSurface(): Boolean
-
-/**
  * True where the world is its own canvas *behind* Compose's (the web): the world's area must then be left transparent in Compose, or it
  * would paint over the world, and the world's input is Compose's, since the Compose canvas receives every press.
  */

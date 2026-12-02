@@ -158,18 +158,6 @@ internal suspend fun plainFailureLineOutsideComposition(raw: String?): String =
 internal suspend fun friendlyErrorMessageOutsideComposition(raw: String?): String =
     getString(classifyError(raw).messageResource())
 
-/**
- * A failure said in one plain line, with the raw text behind Technical details when it is technical. The text
- * takes the surface it sits on.
- */
-@Composable
-internal fun FailureText(raw: String?, seed: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = AzphaltType.body) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(AzphaltSpacing.s)) {
-        Text(plainFailureLine(raw), style = style, color = azphaltOnSurface())
-        if (!isPlainReason(raw)) ErrorDetailsToggle(raw = raw, seed = seed)
-    }
-}
-
 private const val RAW_DETAIL_LIMIT = 300
 
 /** A plain [summary] and its [raw] text as one string: the summary is the first line, the raw text the rest. */
@@ -183,43 +171,4 @@ fun unpackFailureText(packed: String): Pair<String, String?> {
     val summary = packed.substringBefore('\n')
     val detail = packed.substringAfter('\n', "").trim()
     return summary to detail.ifEmpty { null }
-}
-
-/** A [packFailureText] string shown as its summary, with the raw text behind Technical details. */
-@Composable
-internal fun PackedFailureText(
-    packed: String,
-    seed: String,
-    modifier: Modifier = Modifier,
-    style: androidx.compose.ui.text.TextStyle = AzphaltType.body,
-) {
-    val (summary, raw) = unpackFailureText(packed)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(AzphaltSpacing.s)) {
-        Text(summary, style = style, color = azphaltOnSurface())
-        ErrorDetailsToggle(raw = raw, seed = seed)
-    }
-}
-
-/** A "Show details" toggle that reveals the raw technical text. Renders nothing when [raw] is blank. */
-@Composable
-internal fun ErrorDetailsToggle(raw: String?, seed: String, modifier: Modifier = Modifier) {
-    val text = raw?.trim().orEmpty()
-    if (text.isEmpty()) return
-    var open by remember(text) { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AzphaltSpacing.s)) {
-        AzphaltPill(
-            label = stringResource(if (open) Res.string.error_details_hide else Res.string.error_details_show),
-            seed = "error-details-$seed",
-            selected = open,
-            onClick = { open = !open },
-        )
-        // The raw error grows out of the pill that shows it (h2g2 nest clock).
-        AzphaltChildBand(visible = open) {
-            Text(
-                stringResource(Res.string.error_details_label) + ": " + text,
-                style = AzphaltType.body,
-                color = azphaltOnSurface(),
-            )
-        }
-    }
 }

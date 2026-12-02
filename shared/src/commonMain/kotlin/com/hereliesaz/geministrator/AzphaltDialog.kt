@@ -62,25 +62,3 @@ fun AzphaltAlertDialog(
         )
     }
 }
-
-/**
- * A plain sentence on what will happen and a verb button for it, with Cancel: the one confirm every
- * hard-to-undo action asks (Disconnect, Forget, Remove...).
- */
-@Composable
-internal fun AzphaltConfirm(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AzphaltAlertDialog(
-        title = title,
-        text = text,
-        confirmLabel = confirmLabel,
-        onConfirm = onConfirm,
-        onDismissRequest = onDismiss,
-        dismissLabel = stringResource(Res.string.confirm_cancel),
-    )
-}
