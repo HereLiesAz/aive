@@ -359,9 +359,10 @@ internal fun SpatialWorld(
                 EmptyHive(settingUp = settingUp)
             }
         }
+        val log = remember { WorldLog() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
-                liveWorkflow = liveWorkflow, plan = plan, notice = notice, onDismissNotice = onDismissNotice,
+                liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
                 onLaunch = { objective, continues ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }

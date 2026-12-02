@@ -1,0 +1,130 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.domain.keeperName
+
+/**
+ * The log: what has been said in the world, in the order it was said, as plain lines over the water. No card, no fill, no edge.
+ * Three voices speak in it: the keeper (their own prompts), the agents (what they say as they work), and the app (what it reports:
+ * a Source that failed, a run that ended, the queen's own words). The voice shows in the type, not in a box.
+ */
+internal enum class LogVoice { Keeper, Agent, App }
+
+/** One line of the log. [speaker] names an agent; the keeper and the app need none. */
+internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String)
+
+/** The most lines kept; the oldest go first. */
+private const val LOG_KEEPS = 60
+
+/** The longest a line is shown; a longer one is cut at a word and marked, never silently. */
+private const val LOG_LINE_CHARS = 360
+
+/** What a line is made of: control characters gone, runs of space folded, the length bounded. */
+internal fun logText(raw: String): String {
+    val clean = buildString(raw.length) {
+        for (c in raw) append(if (c == '\n' || c == '\t') ' ' else if (c.isISOControl()) "" else c.toString())
+    }.replace(Regex(" {2,}"), " ").trim()
+    if (clean.length <= LOG_LINE_CHARS) return clean
+    val cut = clean.take(LOG_LINE_CHARS)
+    return cut.substring(0, cut.lastIndexOf(' ').takeIf { it > LOG_LINE_CHARS / 2 } ?: cut.length).trimEnd() + "…"
+}
+
+internal class WorldLog {
+    val lines = mutableStateListOf<LogLine>()
+
+    /** What each agent last said, so a message is logged once however often the run is published. */
+    private val heard = mutableMapOf<String, String>()
+
+    /** The queen's notes already logged, by their stable id. */
+    val queenHeard = mutableSetOf<String>()
+
+    /** Adds a line, unless it is empty or says exactly what the last line said. */
+    fun add(voice: LogVoice, text: String, speaker: String? = null) {
+        val clean = logText(text)
+        if (clean.isEmpty()) return
+        val line = LogLine(voice, speaker, clean)
+        if (lines.lastOrNull() == line) return
+        lines += line
+        while (lines.size > LOG_KEEPS) lines.removeAt(0)
+    }
+
+    /** The keeper's prompt, once: a run that is opened later brings its own objective, which the launch already logged. */
+    fun keeperSaid(prompt: String) {
+        val clean = logText(prompt)
+        if (clean.isNotEmpty() && lines.none { it.voice == LogVoice.Keeper && it.text == clean }) add(LogVoice.Keeper, clean)
+    }
+
+    /** What the agents of [presentation] are saying now that they were not saying before: their progress and the questions they ask. */
+    fun agentsSaid(presentation: LiveWorkflowPresentation?) {
+        presentation ?: return
+        val roles = presentation.roles.associateBy { it.id }
+        for (task in presentation.definition.tasks) {
+            val taskRun = presentation.run.taskRuns[task.id] ?: continue
+            val speaker = (taskRun.assignedRoleId ?: task.roleId)?.let(roles::get)?.keeperName() ?: task.name
+            listOfNotNull(taskRun.progressMessage, taskRun.keeperQuestion?.let(::questionText)).forEachIndexed { slot, message ->
+                val key = "${presentation.run.id.value}/${task.id.value}/$slot"
+                val clean = logText(message)
+                if (clean.isNotEmpty() && heard[key] != clean) {
+                    heard[key] = clean
+                    add(LogVoice.Agent, clean, speaker)
+                }
+            }
+        }
+    }
+
+    /** The words of a question an agent asked the keeper: its first line, which is the question; the rest is markup for the card. */
+    private fun questionText(stored: String): String = stored.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+}
+
+/** The last [shown] lines, the older ones fading toward the top. Text only: where a line needs reading against the water, it carries its own shadow. */
+@Composable
+internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: Int = 7) {
+    val visible = log.lines.takeLast(shown)
+    if (visible.isEmpty()) return
+    // Bounded, so the controls below it always have room (a phone can hold only so many wrapped lines); it rests on the newest line
+    // and scrolls back to the older ones.
+    Column(
+        modifier.heightIn(max = LOG_MAX_HEIGHT).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        visible.forEachIndexed { index, line ->
+            // Newest at the bottom, full strength; each step back is dimmer.
+            val fade = .38f + .62f * ((index + 1).toFloat() / visible.size)
+            Column(Modifier.alpha(fade)) {
+                (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { Text(it.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
+                Text(line.text, style = lineStyle(line.voice))
+            }
+        }
+    }
+}
+
+/** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
+private val LOG_MAX_HEIGHT = 200.dp
+
+private val readable = Shadow(Color(0xCC000000), Offset(0f, 1f), 6f)
+
+@Composable
+private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {
+    // The keeper's own words: italic serif, as the prompt field sets them.
+    LogVoice.Keeper -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 17.sp, lineHeight = 24.sp, color = HudInk, shadow = readable)
+    LogVoice.Agent -> TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk, shadow = readable)
+    // The app speaks quietly: dim, set in the same serif as the HUD's labels.
+    LogVoice.App -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable)
+}

@@ -255,3 +255,8 @@ I made every iris an orange-red ring because every reference image shows one, an
 - I drew mockup elements that had no feature behind them, dimmed and inert (Search, Graph, Breed, Train, Evolve, tabs, a rail, "···"), and kept the orientation globe because the mockups had it. The keeper: nothing non-pertinent is ever shown, so everything that is pertinent is always available; and the globe-and-disk gizmo is the one thing in the mockups they do not like. Dimmed and inert is still shown: it is wrong. A mockup is the language and the layout, not a list of things to draw.
 - Check: before drawing a control, ask what it does now. Nothing: do not draw it, and add it with the feature. Something: it is on screen in every state where it applies, not only while a run is live.
 
+## "All the free providers fail" was the phone's HTTP engine, not the providers (2026-12-02)
+
+- I ran the planner end to end on the build machine, saw Kilo and BlockRun answer, and called the providers healthy. The keeper's phone still failed every one of them ("STILL"). The desktop uses CIO and the phone uses OkHttp, and a client with no socket timeout is unlimited on one and cut off at 10 s on the other. A run on the desktop proves the desktop.
+- Check: when a failure is reported from a device I cannot run, name which engine, runtime and network path differ from the one I tested, and read that path's code (the engine jar is in the Gradle cache) before declaring it healthy. Say what was not seen.
+

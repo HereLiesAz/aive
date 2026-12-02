@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,8 @@ internal fun WorldPrompts(
     liveWorkflow: LiveWorkflowPresentation?,
     plan: WorldPlanPrompt?,
     notice: String?,
+    /** The world's log, kept by the world so it survives the layout changing under it. */
+    log: WorldLog,
     onDismissNotice: () -> Unit,
     onLaunch: (objective: String, continues: List<WorkflowRunId>) -> Unit,
     onQueenSuggestion: (String, Boolean) -> Unit,
@@ -62,18 +66,24 @@ internal fun WorldPrompts(
     onSourcesOpen: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
+    val onNotice by rememberUpdatedState(onDismissNotice)
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            log.add(LogVoice.App, notice)
+            onNotice()
+        }
+    }
+    // The queen's own words that ask nothing of the keeper; the ones that do stay as the prompts below.
+    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null && it.suggestion == null }.map { it.id to queenSentence(it) }
+    LaunchedEffect(said) { said.forEach { (id, sentence) -> if (log.queenHeard.add(id)) log.add(LogVoice.App, sentence) } }
+    LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
+    LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        notice?.let { text ->
-            HudCard {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(text, style = noticeStyle, modifier = Modifier.weight(1f).padding(top = 8.dp))
-                    HudIconButton(HudGlyph.Close, "Dismiss", onDismissNotice, tag = "world-notice-dismiss")
-                }
-                // A failure of the Sources is the keeper's to mend, and this is where: never a notice with no way out.
-                if (sources != null && sources.problem && !sourcesOpen) {
-                    HudAction("Sources", { onSourcesOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
-                }
-            }
+        WorldLogView(log, Modifier.fillMaxWidth())
+        // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
+        if (sources != null && sources.problem && !sourcesOpen) {
+            HudAction("Sources", { onSourcesOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
         if (sources != null && sourcesOpen) {
             HudCard { SourcesPanel(sources, onClose = { onSourcesOpen(false) }) }
@@ -120,6 +130,7 @@ internal fun WorldPrompts(
             val submit = {
                 val clean = objective.trim()
                 if (clean.isNotEmpty()) {
+                    log.keeperSaid(clean)
                     onLaunch(clean, listOfNotNull(run?.id))
                     objective = ""
                 }

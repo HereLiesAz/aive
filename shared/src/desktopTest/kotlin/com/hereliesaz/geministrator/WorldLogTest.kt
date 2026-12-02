@@ -1,0 +1,92 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.use
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class WorldLogTest {
+    @Test
+    fun aLineIsCleanedAndBounded() {
+        assertEquals("one two", logText("  one\u0000   two \n"))
+        val long = logText("word ".repeat(200))
+        assertTrue(long.length <= 361 && long.endsWith("…"), "a long line is cut at a word and marked: ${long.length}")
+    }
+
+    @Test
+    fun nothingIsLoggedTwiceInARow() {
+        val log = WorldLog()
+        log.add(LogVoice.App, "Kilo Gateway took too long")
+        log.add(LogVoice.App, "Kilo Gateway took too long")
+        log.add(LogVoice.App, "   ")
+        assertEquals(1, log.lines.size)
+    }
+
+    @Test
+    fun theKeepersPromptIsLoggedOnceWhateverBringsItBack() {
+        val log = WorldLog()
+        log.keeperSaid("Make a hive for the mural")
+        log.add(LogVoice.Agent, "Sketching the wall", "Scout")
+        log.keeperSaid("Make a hive for the mural")
+        assertEquals(listOf(LogVoice.Keeper, LogVoice.Agent), log.lines.map { it.voice })
+    }
+
+    @Test
+    fun theLogKeepsOnlyTheMostRecent() {
+        val log = WorldLog()
+        repeat(100) { log.add(LogVoice.App, "line $it") }
+        assertEquals(60, log.lines.size)
+        assertEquals("line 99", log.lines.last().text)
+    }
+
+    /** Draws the log over a dark teal ground and saves it where the keeper can look: no card, no edge, just lines. */
+    @Test
+    fun theLogIsDrawnAsLinesWithNoRectangle() {
+        val log = WorldLog().apply {
+            keeperSaid("Plan the mural wall for the Frenchmen Street alley")
+            add(LogVoice.Agent, "Measuring the brick: about 4.2 m by 2.8 m, two windows, one drainpipe to paint around.", "Scout")
+            add(LogVoice.Agent, "Sketching three palettes. The third is the one that looks like a funeral.", "Painter")
+            add(LogVoice.App, "Every connected source failed: Kilo Gateway took too long to answer. Open Sources to fix it.")
+        }
+        val bytes = ImageComposeScene(width = 720, height = 420, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(20.dp), contentAlignment = Alignment.BottomStart) {
+                WorldLogView(log)
+            }
+        }.use { scene ->
+            scene.render(0L)
+            scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("world log", bytes, 720, 420)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "world-log.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    /** Seven long lines on a narrow screen must not stand taller than the cap, or the controls under the log lose their room. */
+    @Test
+    fun theLogNeverStandsTallerThanItsCap() {
+        val log = WorldLog()
+        repeat(7) { log.add(LogVoice.Agent, "word ".repeat(70) + it, "Scout") }
+        var height = 0
+        ImageComposeScene(width = 360, height = 900, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.onSizeChanged { height = it.height }) { WorldLogView(log) }
+            }
+        }.use { it.render(0L); it.render(100_000_000L) }
+        assertTrue(height in 1..200, "the log stood $height px")
+    }
+}

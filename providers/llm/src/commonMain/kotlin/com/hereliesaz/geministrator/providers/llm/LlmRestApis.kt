@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.domain.PromptReusePolicy
 import com.hereliesaz.geministrator.providers.PromptCacheCapabilities
 import com.hereliesaz.geministrator.providers.PromptCacheMode
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -157,22 +158,26 @@ internal suspend fun <T> withReasoningFallback(
  */
 internal fun sharedLlmHttpClient(): HttpClient = sharedClient
 
-private val sharedClient: HttpClient by lazy {
-    HttpClient {
-        expectSuccess = false
-        followRedirects = false
-        install(HttpTimeout) {
-            requestTimeoutMillis = 90_000L
-            connectTimeoutMillis = 15_000L
-        }
-        install(ContentNegotiation) {
-            json(
-                Json {
-                    ignoreUnknownKeys = true
-                    explicitNulls = false
-                },
-            )
-        }
+private val sharedClient: HttpClient by lazy { HttpClient { configureLlmClient() } }
+
+/** How the shared client behaves; a function so a test can put the same settings on an engine of its own. */
+internal fun HttpClientConfig<*>.configureLlmClient() {
+    expectSuccess = false
+    followRedirects = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 300_000L
+        connectTimeoutMillis = 15_000L
+        // Unset, OkHttp (the Android engine) keeps its own 10 s read timeout, and a free model that thinks before its first byte is
+        // cut off as "took too long". Free and reasoning models can take minutes before the first byte, so both limits are five minutes; the request timeout is the real limit.
+        socketTimeoutMillis = 300_000L
+    }
+    install(ContentNegotiation) {
+        json(
+            Json {
+                ignoreUnknownKeys = true
+                explicitNulls = false
+            },
+        )
     }
 }
 
