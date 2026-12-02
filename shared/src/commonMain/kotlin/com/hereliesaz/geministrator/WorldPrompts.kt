@@ -61,9 +61,9 @@ internal fun WorldPrompts(
     onPauseRun: (Boolean) -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
     /** Connecting, re-keying and switching Sources from within the world; null where the platform gives no way to. */
-    sources: SourcesActions? = null,
-    sourcesOpen: Boolean = false,
-    onSourcesOpen: (Boolean) -> Unit = {},
+    settings: SettingsActions? = null,
+    settingsOpen: Boolean = false,
+    onSettingsOpen: (Boolean) -> Unit = {},
     /** What an MCP server asks mid-call: consent and input, a card each in the stack. */
     asks: WorldAsks? = null,
     modifier: Modifier = Modifier,
@@ -84,11 +84,11 @@ internal fun WorldPrompts(
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WorldLogView(log, Modifier.fillMaxWidth())
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
-        if (sources != null && sources.problem && !sourcesOpen) {
-            HudAction("Sources", { onSourcesOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
+        if (settings != null && settings.problem && !settingsOpen) {
+            HudAction("Sources", { onSettingsOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
-        if (sources != null && sourcesOpen) {
-            HudCard { SourcesPanel(sources, onClose = { onSourcesOpen(false) }) }
+        if (settings != null && settingsOpen) {
+            HudCard { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
         WorldAskCards(asks)
         if (plan != null) {

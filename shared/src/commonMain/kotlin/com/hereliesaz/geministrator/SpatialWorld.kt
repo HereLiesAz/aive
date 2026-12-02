@@ -166,7 +166,8 @@ internal fun SpatialWorld(
     onDismissNotice: () -> Unit,
     /** The hive is being set up: the queen beats while the objective is planned and the swarm made, before any run shows it. */
     settingUp: Boolean = false,
-    sources: SourcesActions? = null,
+    /** What the keeper can set, behind the gear; null where the platform offers nothing to set. */
+    settings: SettingsActions? = null,
     /** What the HUD's Work and Train places do; null where the app gives none (they are then not drawn). */
     places: WorldPlaceActions? = null,
     modifier: Modifier = Modifier,
@@ -305,7 +306,7 @@ internal fun SpatialWorld(
 
     val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
-    var sourcesOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     // The places beyond the colony: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }
@@ -343,7 +344,7 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens the Sources, where the platform gives a way to keep them.
-        LocalSourcesOpener provides (if (sources != null) ({ sourcesOpen = true }) else null),
+        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = true }) else null),
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -370,7 +371,7 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                sources = sources, sourcesOpen = sourcesOpen, onSourcesOpen = { sourcesOpen = it }, asks = asks,
+                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, asks = asks,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )

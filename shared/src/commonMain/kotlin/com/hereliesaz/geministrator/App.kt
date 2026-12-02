@@ -134,7 +134,8 @@ fun App(
     onPickLocalRepository: (suspend () -> String?)? = null,
     connectedRepositoryServiceIds: Set<String> = emptySet(),
     onSearchRepositories: suspend (RepositorySource, String) -> List<RepositorySuggestion> = { _, _ -> emptyList() },
-    onConfigureRepositoryService: (String) -> Unit = {},
+    /** Keeps the token the keeper typed for a repository service (github, gitlab); null where the platform cannot keep one. */
+    onSaveRepositoryCredential: ((String, String) -> Unit)? = null,
     onDisconnectRepositoryService: (String) -> Unit = {},
     onReconfigureProvider: (String) -> Unit = {},
     /** Links a keyless provider at once, with no key (the feed screen's one-tap free start). */
@@ -1025,10 +1026,25 @@ fun App(
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,
-                    sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
-                        linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
-                        saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
-                    ),
+                    settings = SettingsActions(
+                        sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
+                            linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
+                            saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
+                        ),
+                        tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
+                        device = DeviceActions(
+                            localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
+                            a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,
+                        ),
+                        repositories = onSaveRepositoryCredential?.let {
+                            RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService)
+                        }?.takeIf { it.services.isNotEmpty() },
+                        // A build that cannot have a pool still says why, in a line; one that has no word on it offers nothing.
+                        compute = ComputeActions(
+                            distributedComputeState, platformLimits.compute, onSaveDistributedCompute,
+                            onDisconnectDistributedCompute, onRevokeComputeNode,
+                        ).takeIf { distributedComputeAvailable || platformLimits.compute != null },
+                    ).takeIf { it.sections.isNotEmpty() },
                 )
             }
         }

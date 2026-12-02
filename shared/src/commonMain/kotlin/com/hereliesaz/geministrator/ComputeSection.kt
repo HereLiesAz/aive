@@ -1,0 +1,109 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration
+import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
+
+/**
+ * Other devices that lend their compute: the pool this device belongs to, whether this one takes work, and which devices are enrolled. Where
+ * the build cannot have a pool it says why in one line ([PlatformLimits]) and offers nothing.
+ */
+internal class ComputeActions(
+    val state: DistributedComputeUiState,
+    val limit: PlatformLimit?,
+    val onSave: (DistributedComputeConfiguration, String?) -> Unit,
+    val onDisconnect: () -> Unit,
+    val onRevoke: (String) -> Unit,
+)
+
+@Composable
+internal fun ComputeSection(compute: ComputeActions) {
+    val dim = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        compute.limit?.let { Text(platformLimitText(it, remote = false), style = dim); return@Column }
+        val state = compute.state
+        val config = state.configuration
+        Text(
+            when {
+                state.revoked -> "This device was removed from the pool by another member."
+                state.connected -> "${state.onlineNodes.size} online in the pool."
+                state.ready -> "Set up, offline."
+                else -> "Not set up. A relay, a pool, a name for this device and a token join it to a pool."
+            },
+            style = dim,
+        )
+        state.lastError?.let { Text(it, style = dim) }
+        var relay by remember(config.relayUrl) { mutableStateOf(config.relayUrl) }
+        var pool by remember(config.poolId) { mutableStateOf(config.poolId) }
+        var name by remember(config.displayName) { mutableStateOf(config.displayName) }
+        var token by remember { mutableStateOf("") }
+        HudField(relay, { relay = it }, "Relay address", "Relay address")
+        HudField(pool, { pool = it }, "Pool", "Pool")
+        HudField(name, { name = it }, "Name of this device", "Name of this device")
+        HudField(token, { token = it }, if (state.tokenConfigured) "Token kept; type to replace" else "Pool token", "Pool token", hidden = true)
+        // The pool owner's token (Android keeps it in the app): it revokes other devices and re-enrols a revoked one.
+        var owner by remember { mutableStateOf("") }
+        if (state.ownerTokenSettable) {
+            HudField(owner, { owner = it }, if (state.ownerTokenConfigured) "Owner token kept; type to replace" else "Owner token", "Owner token", hidden = true)
+        }
+        val changed = relay != config.relayUrl || pool != config.poolId || name != config.displayName || token.isNotBlank() || owner.isNotBlank()
+        val complete = relay.isNotBlank() && pool.isNotBlank() && name.isNotBlank() && (token.isNotBlank() || state.tokenConfigured)
+        // Saving is offered only when there is something to save and it is whole; a half-filled form shows no dead verb.
+        if (changed && complete) {
+            HudAction("Save", {
+                val nodeId = config.nodeId.ifBlank { name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }
+                compute.onSave(config.copy(relayUrl = relay.trim(), poolId = pool.trim(), displayName = name.trim(), nodeId = nodeId), token.trim().ifBlank { null })
+                owner.trim().takeIf(String::isNotEmpty)?.let(state.onSaveOwnerToken)
+                token = ""
+                owner = ""
+            }, glyph = HudGlyph.Check, tag = "compute-save")
+        }
+        if (state.ready) {
+            ComputeSwitch("Take work from the pool", config.sharingEnabled, "compute-sharing") { compute.onSave(config.copy(sharingEnabled = it), null) }
+            if (config.sharingEnabled) {
+                ComputeSwitch("Even on a metered network", config.allowMeteredNetwork, "compute-metered") { compute.onSave(config.copy(allowMeteredNetwork = it), null) }
+                ComputeSwitch("Only on external power", config.requireExternalPower, "compute-power") { compute.onSave(config.copy(requireExternalPower = it), null) }
+            }
+        }
+        state.enrolledNodes.filterNot { it.revoked }.forEach { node ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(node.displayName + if (node.nodeId == config.nodeId) " (this device)" else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+                if (node.nodeId != config.nodeId) HudAction("Remove", { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
+            }
+        }
+        if (state.tokenConfigured) {
+            var confirming by remember { mutableStateOf(false) }
+            if (!confirming) HudAction("Leave the pool", { confirming = true }, tag = "compute-leave")
+            else {
+                Text("This device forgets the pool token and stops taking work.", style = dim)
+                Row {
+                    HudAction("Leave", { confirming = false; compute.onDisconnect() }, tag = "compute-leave-confirm")
+                    HudAction("Stay", { confirming = false }, tag = "compute-leave-cancel")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComputeSwitch(name: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+        HudSwitch(on, onChange, name, tag = tag)
+    }
+}

@@ -1,0 +1,124 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.use
+import com.hereliesaz.geministrator.domain.RepositorySource
+import com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration
+import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
+import com.hereliesaz.geministrator.mcp.InMemoryMcpCredentialVault
+import com.hereliesaz.geministrator.mcp.McpConsentDecision
+import com.hereliesaz.geministrator.mcp.McpHost
+import com.hereliesaz.geministrator.mcp.McpServerStore
+import com.hereliesaz.geministrator.mcp.McpTransportFactory
+import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The gear opens one panel of sections; a section is there only when the platform offers it. */
+class SettingsPanelTest {
+    private fun host() = McpHost(
+        store = McpServerStore(MapSettings()), vault = InMemoryMcpCredentialVault(),
+        transports = McpTransportFactory { _, _ -> error("no connection is made to draw the panel") },
+        consent = { McpConsentDecision.Deny }, stdioSupported = true,
+    )
+
+    @Test
+    fun onlyTheSectionsThePlatformOffersAreThere() {
+        assertEquals(emptyList(), SettingsActions().sections)
+        assertEquals(listOf(SettingsSection.Tools), SettingsActions(tools = ToolsActions(host())).sections)
+        val sources = SourcesActions(emptySet(), emptyMap(), problem = true, saveKey = null, connectFree = null, disconnect = {})
+        assertEquals(listOf(SettingsSection.Sources, SettingsSection.Tools), SettingsActions(sources, ToolsActions(host())).sections)
+        assertTrue(SettingsActions(sources).problem)
+    }
+
+    private fun device() = DeviceActions(
+        planner = LocalPlannerSetting(LocalPlannerStatus.NotInstalled, "3.6 GB", {}, {}),
+        smallTasks = OnDeviceSmallTaskSetting(enabled = false, modelInstalled = false, onEnabledChange = {}),
+        agentServer = A2aServerSetting(true, "http://127.0.0.1:8123/.well-known/agent-card.json", A2aServerStatus.Listening("127.0.0.1:8123"), onEnabledChange = {}, onCopyToken = {}, onResetToken = {}),
+        crash = CrashReportingSetting(false, {}),
+    )
+
+    @Test
+    fun thisDeviceIsOfferedOnlyWithSomethingToSet() {
+        assertEquals(false, DeviceActions().offered)
+        // A switch for a model that is not on the device is not drawn, so it alone is nothing to offer.
+        assertEquals(false, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = false, onEnabledChange = {})).offered)
+        assertEquals(true, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = true, onEnabledChange = {})).offered)
+        assertEquals(true, DeviceActions(limits = PlatformLimits(remote = PlatformLimit.Browser)).offered)
+        assertEquals(listOf(SettingsSection.Device), SettingsActions(device = device()).sections)
+        assertEquals(emptyList(), SettingsActions(device = DeviceActions()).sections)
+    }
+
+    @Test
+    fun repositoryServicesAreListedOnlyWhereThePlatformOffersThem() {
+        val none = RepositoryActions(emptySet(), emptySet(), { _, _ -> }, {})
+        assertEquals(emptyList(), none.services)
+        val github = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.Local), emptySet(), { _, _ -> }, {})
+        assertEquals(listOf("github"), github.services.map { it.id })
+        assertEquals(listOf(SettingsSection.Repositories), SettingsActions(repositories = github).sections)
+    }
+
+    @Test
+    fun repositoryServicesAreDrawn() {
+        val repos = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.GitLab), setOf("gitlab"), { _, _ -> }, {})
+        draw("settings-repositories", SettingsActions(repositories = repos), SettingsSection.Repositories, 760)
+    }
+
+    private fun draw(name: String, settings: SettingsActions, open: SettingsSection, height: Int = 640): ByteArray {
+        val bytes = ImageComposeScene(width = 720, height = height, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                HudCard { SettingsPanel(settings, onClose = {}, startOn = open) }
+            }
+        }.use { scene ->
+            scene.render(0L)
+            scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check(name, bytes, 720, height)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "$name.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+        return bytes
+    }
+
+    @Test
+    fun thisDeviceAndTheComputePoolAreDrawn() {
+        draw("settings-device", SettingsActions(device = device()), SettingsSection.Device, 760)
+        val compute = ComputeActions(
+            DistributedComputeUiState(DistributedComputeConfiguration(relayUrl = "https://relay.example", poolId = "studio", nodeId = "desk", displayName = "Desk", sharingEnabled = true), tokenConfigured = true, connected = true),
+            limit = null, onSave = { _, _ -> }, onDisconnect = {}, onRevoke = {},
+        )
+        draw("settings-compute", SettingsActions(compute = compute), SettingsSection.Compute, 760)
+        draw("settings-compute-limit", SettingsActions(compute = ComputeActions(DistributedComputeUiState(), PlatformLimit.Browser, { _, _ -> }, {}, {})), SettingsSection.Compute, 400)
+    }
+
+    @Test
+    fun theToolsSectionIsDrawnWithItsServers() {
+        val mcp = host()
+        runBlocking { mcp.addHttpServer("Notes", "https://notes.example/mcp", bearerToken = null) }
+        val bytes = ImageComposeScene(width = 720, height = 640, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                HudCard { SettingsPanel(SettingsActions(tools = ToolsActions(mcp)), onClose = {}) }
+            }
+        }.use { scene ->
+            scene.render(0L)
+            scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("settings tools", bytes, 720, 640)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "settings-tools.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+}

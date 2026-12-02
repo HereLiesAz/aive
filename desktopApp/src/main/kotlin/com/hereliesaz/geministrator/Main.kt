@@ -285,7 +285,6 @@ fun main() {
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
                 var suppressedEnvironmentRepositoryServiceIds by remember { mutableStateOf(emptySet<String>()) }
                 var configuringProviderId by remember { mutableStateOf<String?>(null) }
-                var configuringRepositoryServiceId by remember { mutableStateOf<String?>(null) }
                 var computeConfiguration by remember { mutableStateOf(initialComputeConfiguration) }
                 var computeToken by remember { mutableStateOf(initialComputeToken) }
                 var relayOwnerToken by remember { mutableStateOf(readRelayOwnerToken()) }
@@ -608,7 +607,14 @@ fun main() {
                         connectedRepositoryServiceIds = repositoryCredentials.keys,
                         contextChunkSources = contextChunkSources,
                         onSearchRepositories = repositoryDiscovery::search,
-                        onConfigureRepositoryService = { configuringRepositoryServiceId = it },
+                        onSaveRepositoryCredential = { serviceId, credential ->
+                            repositoryCredentialStore.write(serviceId, credential)
+                            suppressedEnvironmentRepositoryServiceIds -= serviceId
+                            repositoryCredentials = readDesktopRepositoryCredentials(
+                                repositoryCredentialStore,
+                                suppressedEnvironmentRepositoryServiceIds,
+                            )
+                        },
                         onDisconnectRepositoryService = { serviceId ->
                             repositoryCredentialStore.clear(serviceId)
                             suppressedEnvironmentRepositoryServiceIds += serviceId
