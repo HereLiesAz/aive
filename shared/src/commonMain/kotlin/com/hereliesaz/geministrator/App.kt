@@ -1025,10 +1025,13 @@ fun App(
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,
-                    sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
-                        linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
-                        saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
-                    ),
+                    settings = SettingsActions(
+                        sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
+                            linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
+                            saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
+                        ),
+                        tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
+                    ).takeIf { it.sections.isNotEmpty() },
                 )
             }
         }

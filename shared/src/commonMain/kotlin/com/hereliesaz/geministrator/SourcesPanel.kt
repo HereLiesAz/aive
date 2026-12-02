@@ -72,23 +72,14 @@ internal fun failureLabel(kind: ErrorKind): String = when (kind) {
 /** Whether the Source can take a key the keeper types (it has a label for one, and is not a CLI, local or browser Source). */
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
 
-/** The panel: one row per Source. */
+/** One row per Source, failed ones first. */
 @Composable
-internal fun SourcesPanel(actions: SourcesActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
     val entries = remember(actions.linked, actions.failed) {
         orderedSources(ProviderCatalog.entries, actions.linked, actions.failed.keys)
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HudCaption("Sources", Modifier.weight(1f))
-            HudIconButton(HudGlyph.Close, "Close Sources", onClose, tag = "sources-close")
-        }
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            entries.forEach { entry -> SourceRow(entry, actions) }
-        }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        entries.forEach { entry -> SourceRow(entry, actions) }
     }
 }
 
