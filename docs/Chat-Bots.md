@@ -2,7 +2,7 @@
 
 The keeper can reach The Aive from a direct message to a Telegram bot or a Discord bot. There are three uses, and one thing that is never offered.
 
-1. **Notifications.** What needs the keeper (the Messages items that wait on them) and how a run ended are sent to the keeper's paired chat as short plain text.
+1. **Notifications.** What needs the keeper (the creatures that wait on them, the ones the bell lists) and how a run ended are sent to the keeper's paired chat as short plain text.
 2. **Status and control.** `/status`, `/hives`, `/runs`, `/run <hive> <objective>`, `/stop` then `/stop confirm`, `/help`.
 3. **A creature that talks to chat.** The step **Post to my chat** sends a bounded, scrubbed text from an earlier step to the paired chat, after the keeper allows it in the app.
 
@@ -13,6 +13,8 @@ The keeper can reach The Aive from a direct message to a Telegram bot or a Disco
 The desktop app, and `aive serve` (the headless engine). Not on Android: a phone cannot hold the connection open, so the part is not shown there and nothing starts. Not on the web. See [Platform parity](Platform-Parity.md).
 
 Both connections are **outbound only**. There is no open port and no webhook.
+
+**Status.** The part is built and tested, but the world has no control for it. The Keeper's room's **Chat bots** section (token, switch, pairing code, unpair, counts) went with the old shell, and Settings has no section for it yet (planned). On the desktop `ChatBotManager` is created but nothing in the world saves a token, turns a bot on or pairs it, so there it stays off. `aive serve` works as described below, from the environment.
 
 | | Telegram | Discord |
 |---|---|---|
@@ -27,8 +29,8 @@ Groups, supergroups, channels and servers are ignored. Slash commands (Discord i
 ## Setting up
 
 1. Make a bot with the platform (Telegram: BotFather; Discord: the Developer Portal, then turn on direct messages for the app's installation). Keep its token.
-2. Keeper's room, **Chat bots**: paste the token under the platform, **Save token**, then turn it **On**. The token goes to the place the app keeps its other keys (macOS Keychain, the Secret Service on Linux, DPAPI on Windows). If none is available it is refused; it is never written to a settings file. It is never shown again, never logged and never printed; the one redactor (`ControlRedaction`) knows the shapes of both tokens.
-3. Pair: send `/pair` to the bot in a direct message. The app shows a **one-time six-digit code** under that platform. Type the code into the same chat within 5 minutes. Only then is that account the keeper.
+2. Desktop (needs the planned Settings section; not reachable today): paste the token under the platform, **Save token**, then turn it **On**. The token goes to the place the app keeps its other keys (macOS Keychain, the Secret Service on Linux, DPAPI on Windows). If none is available it is refused; it is never written to a settings file. It is never shown again, never logged and never printed; the one redactor (`ControlRedaction`) knows the shapes of both tokens.
+3. Pair: send `/pair` to the bot in a direct message. The app shows a **one-time six-digit code** under that platform (the daemon prints it). Type the code into the same chat within 5 minutes. Only then is that account the keeper.
 
 Everything is **off by default**; each platform has its own switch.
 
@@ -36,11 +38,11 @@ Everything is **off by default**; each platform has its own switch.
 
 `aive serve` reads the tokens and the switches from the environment, never from a file:
 
-```sh
+~~~sh
 export AIVE_TELEGRAM_BOT_TOKEN=...   AIVE_CHAT_TELEGRAM=on
 export AIVE_DISCORD_BOT_TOKEN=...    AIVE_CHAT_DISCORD=on
 aive serve
-```
+~~~
 
 The pairing code is printed on the daemon's own output (the headless counterpart of the code the app shows). The paired account is kept in the same per-user preferences the desktop app uses, so run only one of the two per bot token (Telegram refuses two pollers on one bot).
 
@@ -48,9 +50,9 @@ The pairing code is printed on the daemon's own output (the headless counterpart
 
 - `/pair` starts a challenge for **that chat only**. A second chat cannot replace a waiting challenge or use its code, and while paired nobody can start another.
 - The code works once, ends after 5 minutes, and ends after three wrong tries. A replayed code does nothing.
-- Once paired, a message from any other account, any group or channel, or any bot gets **no reply at all**. It is counted (Keeper's room shows "Ignored messages from others" and "Held back by the rate limit") and rate limited.
+- Once paired, a message from any other account, any group or channel, or any bot gets **no reply at all**. It is counted ("Ignored messages from others" and "Held back by the rate limit") and rate limited.
 - The keeper's own messages are rate limited too (20 a minute).
-- **Unpair** in the Keeper's room forgets the keeper. Removing or replacing a token also unpairs.
+- **Unpair** forgets the keeper. Removing or replacing a token also unpairs.
 
 ## Commands
 
@@ -70,7 +72,7 @@ The handler holds only the control host. It has no member that approves, rejects
 
 ## Notifications
 
-Reuse the queen's level (Keeper's room, This device). Every sentence comes from a closed set plus a short run id; no text from a run is ever sent, and none holds a link.
+Reuse the queen's level (`QueenLevelStore`; nothing in the world changes it yet, so it is Quiet). Every sentence comes from a closed set plus a short run id; no text from a run is ever sent, and none holds a link.
 
 - **Quiet** (the default): "N things need you. Open The Aive to approve.", and "Run x finished.", "failed." or "was stopped."
 - **Helpful**: the same, plus "Run x started."
@@ -79,7 +81,7 @@ Pacing: at Quiet at least 60 seconds between messages and six an hour; at Helpfu
 
 ## Post to my chat
 
-In Edit, **Add creature**, **A step, run as it is**, **Post to my chat** (shown only where a chat bot can run) adds two creatures: **Allow posting to my chat?** (a human-approval gate, the keeper's consent for this run, asked in the app like any outward step) and **Post to my chat**, which waits for it. Wire the creature that writes the text to the post step.
+A hive can carry two creatures for it (`TerrariumNewcomer.PostToChat`, offered only where a chat bot can run; nothing in the world adds them since the hive editor was removed): **Allow posting to my chat?** (a human-approval gate, the keeper's consent for this run, asked in the app like any outward step) and **Post to my chat**, which waits for it. Wire the creature that writes the text to the post step.
 
 - It sends the text of the creatures it waits for, scrubbed, with links removed, at most 3,000 characters, to the paired chat of each platform that is on, and to no other chat.
 - The graph validator refuses a post step with no unconditional approval before it, and the executor refuses to send unless that gate was approved in this run.
@@ -91,5 +93,6 @@ In Edit, **Add creature**, **A step, run as it is**, **Post to my chat** (shown 
 - No approval from chat, by design.
 - No group chats, no channels, no Discord slash commands or buttons, no attachments.
 - No Android and no web.
+- No control for it in the world yet (see Status).
 - The paired account is kept in the user's per-user preferences, not in the keychain: it identifies the keeper to the bot, and it is not a secret.
 - The Discord Gateway and the Telegram long poll are written from the vendors' documentation and were not run against the live services in the session that wrote them; see the change log.

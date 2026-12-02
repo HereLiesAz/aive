@@ -2,11 +2,13 @@
 
 [Entire](https://entire.com) keeps agent sessions in git: each commit an agent made carries an `Entire-Checkpoint` trailer naming a checkpoint, which holds the session's prompts, transcript and files touched. The Aive supports it on Desktop, through the `entire` command ([install](https://docs.entire.com/cli/installation)). Nothing here runs on Android or the web.
 
+**Status: the engine is built; its switches have no surface in the world.** The Repositories › Entire card (status, **Log in to Entire**, **Record swarms as checkpoints**, **Clone**) went with the old screens (0.91), and the composition local that carried `DesktopEntire` to it (`LocalEntire`) is provided nowhere. Settings › Repositories now holds only the GitHub and GitLab tokens. Recording is off until the preference `recordRuns` (Java preferences node `com/hereliesaz/aive/entire`) is set; nothing in the app sets it. The context reading below needs no switch. The Entire operations in repository-operation tasks work wherever a Local Git project exists, which the world cannot link yet ([Local Git operations](Local-Git-Repository-Operations.md)). Where an Entire panel returns is not decided.
+
 The Aive finds `entire` on `PATH` (absolute entries only) or where its installers put it (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/go/bin`, …). It always runs it with a fixed argument list, never through a shell.
 
 ## The Aive as an Entire agent
 
-With **Record swarms as checkpoints** on (Repositories → Entire), each Local Git coding task in a repository where Entire is set up (`entire enable`) becomes a checkpoint, one per DAG node that changed the repository (`Local-Git-Repository-Operations.md`, "A checkpoint per task"); a task that changed nothing makes none:
+With recording on (`recordRuns`, above), each Local Git coding task in a repository where Entire is set up (`entire enable`) becomes a checkpoint, one per DAG node that changed the repository (`Local-Git-Repository-Operations.md`, "A checkpoint per task"); a task that changed nothing makes none:
 
 1. While the run works, The Aive writes its transcript to `~/.aive/entire/sessions/<session>.jsonl`: the task, the plan, the diff, the files changed and the tokens used. Transcripts not written for 30 days are deleted when the next run starts.
 2. It commits in its isolated worktree as before, with git hooks still disabled, so no repository code runs on the host.
@@ -23,10 +25,10 @@ Before a Local Git run plans, its drifter reads the recent checkpoints on the re
 
 ## Entire as a repository host
 
-From Repositories → Entire:
+What the integration offers as a repository host (no surface today):
 
 - **Log in to Entire** runs `entire login`, which finishes in the browser.
-- **Clone**, signed in, takes `/gh/<owner>/<repo>` (a GitHub mirror) or `/et/<project>/<repo>` (an Entire-native repository), asks for a folder, and runs `entire repo clone`. Link the clone to a project from the Overview screen as a Local Git repository.
+- **Clone**, signed in, takes `/gh/<owner>/<repo>` (a GitHub mirror) or `/et/<project>/<repo>` (an Entire-native repository), asks for a folder, and runs `entire repo clone`. Linking the clone to a project as a Local Git repository needs the attach-a-repository step the world does not have yet.
 
 Repository-operation tasks on a Local Git project add two operations (see `Local-Git-Repository-Operations.md`):
 

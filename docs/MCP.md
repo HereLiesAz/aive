@@ -76,19 +76,22 @@ The words are the app's: a **hive** is a workflow, a **creature** is one of its 
 | `aive_list_events` | `aive://runs/{id}/events` | the run's log, in order, paged with `after` |
 | `aive_list_approvals` | `aive://approvals` | what waits on a person. **Read-only**: the bridge offers no approve tool; only a control API call, and only where the owner set `AIVE_ALLOW_REMOTE_APPROVAL=1` on a headless engine, approves. |
 | `aive_list_providers` | `aive://providers` | each provider, whether it is connected, what it can do, and recent failover notes |
+| `aive_list_sources`, `aive_list_agents` | (tools only) | the Sources and whether each is switched on; the vendor command-line agents and whether each is installed and on. Read-only: nothing here connects, installs, switches or runs one ([CLI](CLI.md)) |
 | `aive_get_settings` | `aive://settings` | settings that hold no key |
 
 ### Author hives
 
 | Tool | |
 |---|---|
-| `aive_draft_hive` | Asks the linked planner (the same path as **New hive › Draft**) to propose creatures. Saves nothing, runs nothing. |
+| `aive_draft_hive` | Asks the linked planner to propose creatures. Saves nothing, runs nothing. |
 | `aive_create_hive` | Saves a hive of up to 24 creatures. Not run. |
 | `aive_update_hive` | Renames a hive or changes its description. |
 | `aive_add_creature`, `aive_update_creature` | Add a creature; change its name, objective, role, dependencies, criteria or label. |
-| `aive_set_role_provider` | Sets a role's `preferredProviderId` (or `null` to leave the choice to the app), with the same save as the provider picker in the Roster. Only to a linked provider. |
+| `aive_set_role_provider` | Sets a role's `preferredProviderId` (or `null` to leave the choice to the app), with the same save as **Works with** on the creature card's Role tab. Only to a linked provider. |
 | `aive_delete_hive` | **Destructive.** Deletes a hive; its past runs stay. |
 | `aive_remove_creature` | **Destructive.** Removes an agent creature and the strands touching it. |
+
+The world has no hive library (planned: an Orchestrate line in the Work panel), so a hive saved here is started with `aive_start_run`; its runs then show in Work like any other.
 
 Rules, each answered with a typed error:
 
@@ -132,7 +135,7 @@ A tool failure is a result with `isError: true` and a body of `{"error": "<code>
 ## Not done yet
 
 - Streamable HTTP transport for the bridge (stdio only).
-- A switch in the Keeper's room (the control API is turned on by environment variable or preference) and **New token** there.
+- A switch in Settings (the control API is turned on by environment variable or preference) and a **New token** action there. Settings › This device has none today.
 - Starting a run from a free-form objective with no saved hive (use A2A, or create a hive and start it).
 - Creating or editing roles, scripts and repository operations; pause and resume.
 

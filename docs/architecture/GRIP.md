@@ -30,13 +30,13 @@ An ambient memory pass should normally request `MemoryResolution.Tag`. In the me
 
 Conceptually:
 
-```text
+~~~text
 current thought
     -> GRIP
 related entity/action/category-subject cues
     -> recognition inside the active agent
     -> usually stop
-```
+~~~
 
 Only when those cues are insufficient should the active agent request phrases, summaries, context, or source evidence.
 
@@ -48,7 +48,7 @@ Semantic cues already present in the agent's CoTR are valid memory addresses. Th
 
 Example:
 
-```text
+~~~text
 CoTR tags: [Web Wasm, test, build verification]
 
 GRIP(tags, resolution = Tag)
@@ -56,7 +56,7 @@ GRIP(tags, resolution = Tag)
 
 GRIP(tags, resolution = Context)
     -> relevant retained context when deeper recall is actually needed
-```
+~~~
 
 The tag query begins from actual matching `NounTag`, `VerbTag`, and `Category` nodes and traverses the existing graph. It is not a second retrieval system and does not reduce category/subject cues to a prose search first.
 
@@ -88,9 +88,9 @@ Path scoring combines cumulative edge strength with the existing hop-distance at
 
 When several independent traversable edges connect the same pair of nodes, GRIP first accumulates their strength with the canonical complementary-exponential curve:
 
-```text
+~~~text
 combined = 1 - Π(1 - wi)
-```
+~~~
 
 Then path traversal multiplies the accumulated pair strengths across hops and applies the hop-distance penalty. This means repeated evidence can make a relationship easier to recall, while weak or indirect paths naturally fade.
 
@@ -128,7 +128,7 @@ A deliberately banked reminder resurfaces through the same associations as every
 
 For example:
 
-```text
+~~~text
 bank("After fixing the router, return to the failing Web Wasm test.")
 
     -> priority-next consolidation
@@ -139,7 +139,7 @@ later thought about a successful Wasm test
 
     -> related cues enter attention
     -> the agent often recollects the intended follow-up without reading the stored reminder
-```
+~~~
 
 There is no programmatic reminder engine for this behavior.
 
@@ -181,7 +181,7 @@ The hosted text providers (OpenAI, xAI, Claude, Gemini, OpenAI-compatible servic
 
 - **Reasoning is requested** everywhere it can be: Claude adaptive thinking with summarized display (a fixed 8,000-token budget for models that predate adaptive thinking), an OpenAI or xAI reasoning summary, Gemini `includeThoughts`. A model or account that refuses the option (an older model, an OpenAI organization that is not verified) is retried once without it, and not asked again. OpenAI-compatible services have no common switch, so their reasoning is read when it arrives (`reasoning_content`, `reasoning`, or inline `<think>` spans). Requested reasoning is billed as output tokens.
 - **Memory interrupts.** A `⟦memory⟧` reply sent while a generation streams is taken by the provider (any other message is still declined). At the next streamed piece the generation stops and starts again with the original prompt, the reasoning and answer so far, and what memory brought back, and the model continues with the memory in view. At most three times per run; only the last attempt's answer is kept, and usage covers that attempt only.
-- **Shown live, kept nowhere else.** The same pieces appear in the creature's panel under its Work, newest last, from a bounded in-memory feed (`SessionActivityFeeds`, `Keepers-Room.md`); they are not stored in workflow state and not sent to a duplex peer.
+- **Kept live, nowhere else.** The same pieces go to a bounded in-memory feed (`SessionActivityFeeds`); they are not stored in workflow state and not sent to a duplex peer. The creature panel that drew the feed (under its Work, newest last) was deleted in 0.91, and the world does not draw it yet: the card's Steps tab shows the attempt, tokens and artifacts only.
 - **Not streamed:** plan drafts, on-device models (their reasoning, if any, arrives with the answer), and OpenCode on GitHub Actions, which reports only its run summary.
 
 ## Durable rule

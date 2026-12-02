@@ -2,7 +2,7 @@
 
 The keeper: a number of screens can go, by putting them in the spatial UI as contextual dialogs, or by mixing their content with like content in other dialogs.
 
-## What is there now (traced, not assumed)
+## What was there at the start (traced, not assumed; 2026-12-02 morning)
 
 The old shell is already gone (commit 707c23e, 90 files). Settings, library, inbox, memory, store, roster and the Keeper's room are deleted from source. Production draws three things: the 3D world with its HUD, two MCP dialogs, and four Android dialogs.
 
@@ -19,7 +19,7 @@ One host, three forms. Nothing is a screen.
 
 1. **The log** (`WorldLog`): what was said. Lines only.
 2. **Asks** (the card stack in `WorldPrompts`): what is waiting on a decision, a card each. The bell lists them.
-3. **Place panels** (`WorldPlacePanel`): one panel at a time, opened from the bottom bar or the gear, drawn only when it has something to do.
+3. **Place panels** (`WorldPlacePanel`): one panel at a time, opened from the rail of places along the bottom edge or the gear, drawn only when it has something to do.
 
 A feature joins in the same change as its surface, and appears only where it applies (lessons.md: pertinent, always available).
 
@@ -46,6 +46,21 @@ A feature joins in the same change as its surface, and appears only where it app
 - **C8. The store, redesigned.** In the world; form to settle with the keeper.
 
 C1 and C2 touch no feature and can start now. C3 to C6 each need the data they show to be real before they are drawn.
+
+## Status (2026-12-02, end of day)
+
+| Phase | State |
+|---|---|
+| C1 delete the dead | Done (#1146). |
+| C2 Asks absorb the dialogs | Done (#1146). MCP consent, MCP elicitation, spend-stop lift, Android update and crash notices are cards. |
+| C3 Settings sections | Done (#1147, #1148). Sources (with the global spend caps), Tools, Repositories, This device, Other devices. The Azphalt store moved to C8. |
+| C4 the card | Done (#1147, #1148). Tabs Overview / Steps / Role, real measures only, phone sheet, role editing (instructions, preferred Source). Train stays a panel on the rail. Not done: a Memory tab on the card (only when there is real data), the mockup's drag-handle sheet. |
+| C5 Work grows | Partly done (#1149). Search, Merge, and "Run again from here" on a finished step's card. Continue is implicit (a finished swarm's next feed continues it). Not done: Orchestrate. |
+| Bottom rail | Done (#1149). Places run along the bottom edge on every layout. The camera bar is behind a button; Mouse / Trackpad schemes (#1148). |
+| C6 Evolve + Breed | Not started. `HudPlace.Evolve` exists and nothing makes it available. `WorkflowLibraryHost` and `ImprovementAdoption` are built nowhere in production. Hatched children are born disabled and nothing adopts them; adopting one would be `saveRole(child.copy(enabled = true))`. |
+| C7 hive-authored tutorial | Not started. |
+| C8 the store | Not started. |
+| Repositories on a goal | Open: the world launches with `repository = null`; the search and local-folder pickers have no surface. Needs the keeper's answer on how a repository is attached to a goal. |
 
 ## Decisions (the keeper, 2026-12-02)
 

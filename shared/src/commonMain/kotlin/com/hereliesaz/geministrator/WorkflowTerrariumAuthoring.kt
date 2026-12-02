@@ -98,7 +98,7 @@ internal data class TerrariumTide(
         if (!canRedo) this else TerrariumTide(past + present, future.first(), future.drop(1))
 }
 
-/** A tether's knot (docs/Bowl-OS.md): when the fed task runs, relative to this feeder. */
+/** A tether's knot (docs/Swarm-OS.md): when the fed task runs, relative to this feeder. */
 internal enum class TerrariumKnot { OnSuccess, OnAnyOutcome, OnFailure }
 
 /** The knot on the tether from [upstreamId] into [downstreamId], read from the task's condition. */

@@ -4,6 +4,8 @@
 
 Status: **Architecture proposed; non-executable procedure definitions, contextual provenance filtering, opt-in redacted executor receipts, durable per-workflow SQL storage (`SqlProcedureStore`, wired on Android, desktop and web, with an in-memory fallback in the browser) and keeper-gated role-instruction proposals (§10), and provenance-checked provisional reflex/habit candidate extraction with typed symbolic operation binding implemented.** Execution, promotion, automatic recall and duplex procedure exchange are not implemented. This design extends the normative [Memory-layer](../Memory-layer.md), [Memory Banking and Attention](MEMORY_BANKING_AND_ATTENTION.md), [GRIP](GRIP.md), [Role Execution Sources](ROLE_EXECUTION_SOURCES.md), and [Duplex MCP](DUPLEX_MCP.md) contracts. It does not change their existing authority boundaries.
 
+> **The world has no panel for this yet.** The Habits panel (Approve, Revoke, add to a hive) and the creature's Mind tab list of proposed role-instruction edits left with the old screens (consolidation C1, 0.91). The engine is wired: habits form, `HabitReplayHost.planner` is handed to the runtime, `/habit` lines are read, and `RoleInstructionProposalsHost.ledger` collects proposals from the live run (`App.kt`). But nothing in the world lets the keeper approve a habit or apply a proposal today, so no habit replays and no proposal is applied. Habits return in the Memory panel and proposals in the Evolve panel (both planned; `tasks/consolidation-plan.md`). Where the text below names those panels or tabs, read them as that planned form.
+
 > **Amended by section 11 (habit replay).** The default is no longer offer-only. A habit the keeper approved, at its current version, executes through the normal gates (text habits as a deterministic provider output, habits with effects as ordinary workflow steps), and the keeper can revoke it at any time. A habit nobody approved is still only offered. Every invariant in section 9 still holds.
 
 > **Amended by [HABITS_AS_MEMORY.md](HABITS_AS_MEMORY.md).** Habits form by consolidation, are corrected through contrast and deliberation, and are overcome by anticipation, instead of being proposed, validated and promoted (§5 and §6 below describe the earlier shape).
@@ -21,7 +23,7 @@ Reflexes and habits are both **procedural memory**. They are learned *from* epis
 
 ## 2. Target architecture
 
-```text
+~~~text
              Provider agents / workflow tasks / executors
                      |                  ^
        execution receipts + outcomes     | compact procedure references
@@ -48,7 +50,7 @@ Reflexes and habits are both **procedural memory**. They are learned *from* epis
                      ^
            Agent-neutral MCPserved broker
                  /mcp/a     /mcp/b
-```
+~~~
 
 The duplex server is a **two-party transport**, not a memory store, trainer, or delegated tool executor. Aive attaches one equal peer per explicitly configured pairing. Both peers may propose procedures, challenge assumptions, request independent verification, and share outcomes without making either peer a privileged controller.
 
@@ -86,7 +88,7 @@ Scope must mirror `MemoryBanks`/`MemoryLineage`: a workflow writes only its own 
 
 State machine:
 
-```text
+~~~text
 Captured trace(s) -> Candidate -> Structurally valid -> Tested -> Active
                                           |                |
                                           v                v
@@ -95,7 +97,7 @@ Captured trace(s) -> Candidate -> Structurally valid -> Tested -> Active
                                           +-- failure / drift / revoked authority
 Active --new evidence--> New version candidate (old version remains addressable)
 Active --owner decision--> Deprecated/Revoked
-```
+~~~
 
 A **reflex** is exactly one bounded typed operation, usually read-only or otherwise explicitly authorized. A **habit** is an acyclic or bounded-step directed plan composed of reflexes and other governed executor operations. It may branch on typed observable results, not on unconstrained natural-language commands. Unknown cases return control to an ordinary agent. No recursive/unbounded macros, undisclosed shell interpolation, unsandboxed eval, autonomous privilege expansion, or blind retries of mutating steps.
 
@@ -119,7 +121,7 @@ This is a **parallel recall lane**, not a replacement for the Attention Deficit 
 
 Reuse MCPServed's current `duplex_send/receive/ack/status` and SSE notifications via Aive's `DuplexMcpPeer` and task-scoped attachment. Treat `body` as a versioned **application payload**, never raw instructions implicitly handled by `DuplexManagedSessionBridge`:
 
-```json
+~~~json
 {
   "schema": "aive.procedure.v1",
   "type": "procedure.review.requested",
@@ -134,7 +136,7 @@ Reuse MCPServed's current `duplex_send/receive/ack/status` and SSE notifications
     "evidenceRefs": ["artifact:..."]
   }
 }
-```
+~~~
 
 Initial event types: `procedure.candidate.proposed`, `procedure.review.requested`, `procedure.review.result`, `procedure.invoke.proposed`, `procedure.run.started`, `procedure.run.checkpoint`, `procedure.run.finished`, `procedure.failure.reported`, `procedure.version.revoked`. Request/response is for **short-lived proposal acceptance**, not a promise a multi-step run finished. Completion and progress arrive as events with `conversationId`/`messageId` correlation. Both peers may initiate any proposal.
 
@@ -151,13 +153,13 @@ Remote procedure evidence is treated as untrusted until independently verified. 
 
 ## 8. Invocation and feedback
 
-```text
+~~~text
 GRIP + procedure match -> lightweight offer -> agent selection
  -> schema binding -> scope/authority/precondition gate
  -> idempotency journal -> existing task executor(s)
  -> step receipt/checkpoint -> verifier
  -> contextual episode + procedural feedback + optional duplex event
-```
+~~~
 
 The procedural scheduler owns step order, budget, bounded retry and resumption. The workflow engine remains the only owner of task status, approval, cancellation and artifacts. An invocation neither overwrites task state nor bypasses its executor adapter. On uncertainty, divergent environment, invalid verification or unavailable tool, pause/reject and return control to the agent.
 
@@ -192,7 +194,7 @@ What a habit stored before: a `FormedHabit` is a count of repeated executor oper
 
 **Failure.** A replayed result a reviewer turned back, or whose task failed or was sent back, quarantines the habit at once. It is never edited: new evidence does not revive it, only the keeper approving it again does. Forgetting an episode, clearing memory, or switching learning off erases every source run, template, approval and counter (invariant 7).
 
-**Habits with effects.** Habits with effects (GitHub Actions, deployments, repository operations, services, nested workflows) are never provider output. An executor habit or sequence that the keeper approved at its current version, with at least 3 uses a reviewing task approved, none turned back, no open contrast and no standing override, becomes the same proposal the Habits panel makes by hand (`HabitInvocation`). Launching a hive adds it after the hive's last task through `WorkflowCompositionService.addProposedTasks`, which puts a **human-approval task in front of every step**. Habit approval is not step approval: delegation (`DelegationPolicy`) only ever lets a keeper-trusted plan gate of a role that cannot write pass, and never a `HumanApproval` task, a repository operation, a deployment, an external service, a code-running executor or a step with an effect outside the app. So no effectful step runs without a fresh click on its approval task. What can run with no new click: a replayed text habit (no effect outside the app; a plan gate on it may be delegated only under the existing delegation rule). A failed or turned-back habit step quarantines its operation.
+**Habits with effects.** Habits with effects (GitHub Actions, deployments, repository operations, services, nested workflows) are never provider output. An executor habit or sequence that the keeper approved at its current version, with at least 3 uses a reviewing task approved, none turned back, no open contrast and no standing override, becomes the same proposal the Habits panel made by hand (`HabitInvocation`). Launching a hive adds it after the hive's last task through `WorkflowCompositionService.addProposedTasks`, which puts a **human-approval task in front of every step**. Habit approval is not step approval: delegation (`DelegationPolicy`) only ever lets a keeper-trusted plan gate of a role that cannot write pass, and never a `HumanApproval` task, a repository operation, a deployment, an external service, a code-running executor or a step with an effect outside the app. So no effectful step runs without a fresh click on its approval task. What can run with no new click: a replayed text habit (no effect outside the app; a plan gate on it may be delegated only under the existing delegation rule). A failed or turned-back habit step quarantines its operation.
 
 **The agent may choose an approved habit.** The `Habits` block also lists the keeper's approved habits as references (`proc:<id>@<version>`, a one-line summary). A model with no tool channel (the on-device one has none) writes `/habit <ref>` on a line of its own, parsed strictly (`HabitInvokeCommand`, modelled on `/remindme`). `HabitReplayObserver` accepts only a reference in the approved catalogue at its current version, from a task that read nothing untrusted; anything else is ignored and the run's story says so. An accepted choice that replay had not made is counted as a matcher miss on that habit.
 
@@ -215,13 +217,13 @@ Run history can propose a change to the responsible role's instructions; only th
 workflow events + executor receipts + keeper's messages
   -> RoleObservation (bounded, deduplicated, per role)
   -> deterministic heuristics -> RoleInstructionProposal (current -> proposed text + evidence)
-  -> creature's Mind tab: Approve (saved through the Mind's role save path) | Dismiss
+  -> the keeper: Approve (saved through the role save path) | Dismiss   [no panel yet]
 ~~~
 
-- **Sources.** `RoleInstructionObservations.fromRun` reads `VerificationFailed`/`TaskFailed` reasons, `TaskStarted` attempts and `TaskCompleted` from the run's event log, plus failure/completion receipts from the workflow's procedure bank (`MemoryRuntimeBridge.procedureTraceReader`, empty unless trace capture is on). A message the keeper sends to an agent (Work tab) is recorded when the provider accepts it. The role is the task's assigned or responsible role; only agent roles get proposals.
+- **Sources.** `RoleInstructionObservations.fromRun` reads `VerificationFailed`/`TaskFailed` reasons, `TaskStarted` attempts and `TaskCompleted` from the run's event log, plus failure/completion receipts from the workflow's procedure bank (`MemoryRuntimeBridge.procedureTraceReader`, empty unless trace capture is on). A message the keeper sends to an agent is recorded when the provider accepts it. The role is the task's assigned or responsible role; only agent roles get proposals.
 - **Heuristics.** The same failure (case, spacing and numbers ignored) at least twice for a role; a task that failed at least twice and then completed; at least two corrective keeper messages (don't, never, always, instead, should, must, ...). Each yields one line appended under `Learned from past work:`; failure text and keeper text are quoted and bounded to 200 characters. No model drafts the wording.
-- **Gate.** The ledger never writes a role. Approve applies a pending proposal only if the role's instructions still equal the text it was drafted against (otherwise it is superseded and redrafted), then saves the collection through the same `onSaveRoleCollection` path as the Mind's own form. Dismiss changes nothing, and dismissed or approved lines are not proposed again. The Mind tab shows the pending count; the diff is selectable for copying.
+- **Gate.** The ledger never writes a role. Approve applies a pending proposal only if the role's instructions still equal the text it was drafted against (otherwise it is superseded and redrafted), then saves the collection through the role save path (what `ImprovementAdoption`, itself dead in production, calls). Dismiss changes nothing, and dismissed or approved lines are not proposed again. The panel was to show the pending count and a diff selectable for copying.
 - **Storage.** One bounded JSON state (observations, proposals, decisions) in the durable UI settings store, key `procedural.role-instruction-proposals.v1`.
-- **Limits and follow-ups.** Roles are one catalog shared by every hive; the Fishbowl fork rule (copy a role used elsewhere into a hive-local one) is not implemented by the Mind's save path, so an approved edit changes the role everywhere and the panel says so. `AGENTS.md` in a linked repository is not proposed yet; when it is, it must be a copyable diff or a mutating repository operation behind a `HumanApproval` ancestor (THREAT_MODEL invariant 4). Evidence text can originate from an agent or external output, so it stays quoted data until the keeper approves it.
+- **Limits and follow-ups.** Roles are one catalog shared by every hive; the Fishbowl fork rule (copy a role used elsewhere into a hive-local one) is not implemented by the role save path, so an approved edit would change the role everywhere and the panel must say so. `AGENTS.md` in a linked repository is not proposed yet; when it is, it must be a copyable diff or a mutating repository operation behind a `HumanApproval` ancestor (THREAT_MODEL invariant 4). Evidence text can originate from an agent or external output, so it stays quoted data until the keeper approves it.
 
 See [Procedural Memory Implementation Plan](PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md) for tasks, exact code integration points, tests, rollout gates, and dependencies.

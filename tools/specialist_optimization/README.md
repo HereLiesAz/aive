@@ -15,15 +15,15 @@ A failed quality or adversarial gate returns exit code 2 and must not be publish
 
 Every JSONL row has these fields:
 
-```json
+~~~json
 {"id":"unique-id","input":"input text","expected":"expected output","split":"train","tags":["optional"]}
-```
+~~~
 
 `split` must be one of `train`, `validation`, `test`, or `adversarial`, and all four splits are mandatory. IDs must be unique. Test/adversarial examples are never passed to the optimizer.
 
 ## Config contract
 
-```json
+~~~json
 {
   "specialist_id": "orchestration:execution-state-summarizer",
   "foundation_model_id": "Qwen/Qwen2.5-0.5B-Instruct",
@@ -39,20 +39,20 @@ Every JSONL row has these fields:
     "min_adversarial_score": 0.75
   }
 }
-```
+~~~
 
 Supported metrics are `normalized_exact`, `json_exact`, and `contains_all`. Specialist-specific corpora should prefer structured outputs and `json_exact` where possible.
 
 ## Run
 
-```bash
+~~~bash
 python -m pip install -r tools/specialist_optimization/requirements.txt
 python tools/specialist_optimization/pipeline.py \
   --config path/to/specialist.json \
   --dataset path/to/evaluation.jsonl \
   --output-dir build/specialist-release
-```
+~~~
 
-CI validates the release contract without model credentials on every PR. The manual **Specialist Optimization** workflow performs the real optimization and uploads the gated release bundle. Provider credentials are supplied only to that offline job.
+CI validates the release contract without model keys: `multiplatform.yml` runs `test_pipeline.py` on every merge to main. No workflow in this repository performs the real optimization; run `pipeline.py` by hand with provider keys, offline from the app.
 
 DSPy is pinned to stable 3.3.1 so optimizer behavior cannot silently drift underneath an evaluation corpus.

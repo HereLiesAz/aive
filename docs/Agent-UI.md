@@ -2,7 +2,9 @@
 
 An agent can ask the keeper for more than text: a choice, a confirmation, a short value, with a table to decide from. It sends a declarative request shaped like [A2UI](https://a2ui.org) v0.8 (a flat list of components that refer to each other by id), and the host draws it only from its own fixed catalog of Azphalt controls. The request is data: nothing in it is executed, fetched, or rendered as HTML, a link or an image.
 
-Source: `shared/.../agentui/AgentUi.kt` (parsing, validation, answers, the prompt), `AgentQuestionPanel.kt` (drawing), `ProviderBackedManagedSessionGateway` and `WorkflowEngine.reconcile` (the wait).
+Status: the request, the validation, the wait and the answer path are built. The world does not yet draw the form: `AgentQuestionPanel` was removed with the old shell (consolidation phase C1, 0.91). Today the question's first line reaches the log, the creature waits on the keeper (the bell lists it), and no control in the world sends the answer. Drawing the form as an Ask card is planned.
+
+Source: `shared/.../agentui/AgentUi.kt` (parsing, validation, answers, the prompt), `ApplicationRuntimeMessaging.kt` (`answerKeeperQuestion`), `ProviderBackedManagedSessionGateway` and `WorkflowEngine.reconcile` (the wait).
 
 ## How an agent is told
 
@@ -49,11 +51,11 @@ Rejected, and then the message is shown as plain text with a plain answer field:
 
 ## The wait
 
-The gateway keeps an agent's latest question for its session; the engine copies it to the task (`TaskRun.keeperQuestion`). A running task with a question waits on you, under the same definition as a plan to approve, an escalation and a nested gate (`creatureNeedsYou`): the Inbox badge counts it (a new question is a new unread item), the hive's Owner attention card shows it, and the creature opens on **Needs**, where the question is drawn. A task that completes, fails or is retried drops its question.
+The gateway keeps an agent's latest question for its session; the engine copies it to the task (`TaskRun.keeperQuestion`). A running task with a question waits on you, under the same definition as a plan to approve, an escalation and a nested gate (`creatureNeedsYou`): the bell lists the creature, and the log carries the question's first line (`WorldLog.agentsSaid`). A task that completes, fails or is retried drops its question.
 
 ## The answer
 
-The keeper's answer goes back through the session's ordinary messaging (`answerKeeperQuestion`), as an A2UI `userAction`:
+The keeper's answer goes back through the session's ordinary messaging (`ApplicationRuntime.answerKeeperQuestion`), as an A2UI `userAction`. Nothing in the world calls it yet; tests do.
 
 ~~~text
 The keeper answered your question (A2UI userAction):

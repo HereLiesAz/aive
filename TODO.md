@@ -9,8 +9,8 @@ Tracking issue: #35
 Decided 2026-10-12. Items outside this scope stay on this list as post-1.0 work; they do not block the release.
 
 - **Platform:** Android first. Desktop and Wasm keep shipping preview builds and reach 1.0 in a later release.
-- **Local models:** 1.0 ships on the built-in rule-based orchestration and memory clerks plus the released Agent Router and Handoff Composer. The remaining orchestration roles, the trained memory clerks, BitNet and the optimization pipeline are post-1.0.
-- **Distributed compute:** not in the Google Play 1.0 build (the Compute destination is hidden there and This device says so). The Android GitHub build and desktop ship it; the web app cannot join a pool (browser limit). See [`docs/Platform-Parity.md`](docs/Platform-Parity.md).
+- **Local models:** 1.0 ships on the built-in rule-based orchestration and memory clerks. No local orchestration specialist is released (`OrchestrationSpecialistCatalog.RELEASED` is empty; the generative specialists were retired, see `tools/orchestration_training/README.md`). The trained memory clerks, BitNet and the optimization pipeline are post-1.0.
+- **Distributed compute:** not in the Google Play 1.0 build (the Other devices section of Settings is reduced to a one-line platform note there). The Android GitHub build and desktop ship it; the web app cannot join a pool (browser limit). See [`docs/Platform-Parity.md`](docs/Platform-Parity.md).
 
 Release blockers, in order:
 
@@ -28,6 +28,8 @@ A checked box means implemented and covered by automated tests. It does not mean
 ## Collective cognition — hive mind transition
 
 Normative target, phase dependencies, migration constraints and acceptance criteria: [Collective cognition](docs/architecture/COLLECTIVE_COGNITION.md).
+
+**Interface status (0.91).** The screens that carried the Keeper-facing parts of the items below (Ask The Aive in Keeper Projects, the evidence ledger's inspection and erasure, collaboration and consultation inspection, the recall-grant UI) were deleted with the old UI. The engine pieces remain and the world has no view of them yet; each needs a place in `tasks/consolidation-plan.md` before it is drawn. Where an item says "UI", "inspector" or "Keeper inspection", read it as engine-side only.
 
 The Aive is the intelligence; specialists are its cognitive organs. The persistent communicating collective, rather than a workflow, is the unit of intelligence. Workflows remain the governed execution machinery: dependencies, approvals, budget enforcement and recovery must remain intact.
 
@@ -71,7 +73,7 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [ ] Deliberation → experience → procedure → habit → reflex: test, version, approve, bound permissions, roll back and return to deliberation on failure.
 - [ ] Persistent specialist profiles and isolated execution/worktrees; reuse existing session search, context compression and scheduling mechanisms where applicable.
 - [ ] Idle consolidation and ongoing responsibilities: associative recall, scheduled review and maintenance within explicit budgets; respect existing memory banking and contradiction-preservation rules.
-- [ ] Real cognitive activity visualization: consultation queue and provider outcome metadata now appear in the existing creature activity panel and run log. Remaining: durable cognitive event stream, attention/recruitment/deliberation/dissent visualization, distinct cognitive links, conversation-level inspection and live acceptance; no fabricated thoughts or synthetic telemetry.
+- [ ] Real cognitive activity visualization: consultation queue and provider outcome metadata were shown in the creature activity panel and run log of the old UI; those are gone and the world's log carries only what agents say. Remaining: durable cognitive event stream, attention/recruitment/deliberation/dissent visualization, distinct cognitive links, conversation-level inspection and live acceptance; no fabricated thoughts or synthetic telemetry.
 - [ ] Unified messaging gateway and external agent integration using existing duplex interfaces; preserve origin and trust boundaries.
 - [ ] End-to-end acceptance: restart/recovery, concurrent sessions, delivery and privacy boundaries, cap enforcement, protected dissent, permission revocation, cancellation, verified work and unified response across supported platforms.
 
@@ -111,8 +113,8 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Preserve retry-attempt artifact identity and deduplicate replayed provider artifacts.
 - [x] Replace whole-snapshot event rewrites with append-only Settings event journaling.
 - [x] Preserve reconstructable workflow-created events and strict approval-gate identity.
-- [x] Build the Wasm output in CI (Wasm is the only web target). Pages currently serves the standalone puppet-rig editor.
-- [ ] Reconnect the full Aive Wasm PWA to GitHub Pages when ready.
+- [x] Build the Wasm output in CI (Wasm is the only web target). Pages serves the standalone puppet-rig editor at the root and the web app under `/app/` (`deploy-pages` in `multiplatform.yml`).
+- [x] Reconnect the full Aive Wasm app to GitHub Pages (`/app/`; the first real run is the next merge to main). Offline use and install (a service worker) are not built.
 - [x] Add regression coverage for concurrency, approvals, escalation atomicity, persistence, transitions, artifacts, and GitHub dispatch correlation.
 - [x] Complete explicit on-device/on-runtime verification of launch → provider approval → execution → failure escalation → restart/resume → terminal outcome using real integrations.
   - Centralized run [36508417915](https://github.com/HereLiesAz/workflows/actions/runs/36508417915) passed against Kilo Gateway (no key) on 2026-09-29; JS and Wasm passed locally against LLM7 (see [`LIVE_RUNTIME_ACCEPTANCE.md`](docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md)). No Android run is recorded yet.
@@ -132,8 +134,8 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Make task/data planning resource-aware and capable of choosing an implemented execution topology rather than only honoring the already-authorized strategy.
 - [x] Implement centralized mixture-of-agents as a governed proposer → genealogy gate → aggregator → verifier subgraph with bounded candidate and aggregation budgets.
 - [x] Generalize the Epoch-8 FP16/INT8/LoRA specialist assets into a reusable local model library with shared-base residency where supported and merged-model fallback where not.
-- [ ] Build the DSPy/GEPA/MIPRO-style offline optimization and release pipeline for small specialist/control models. Prompt/program optimization, held-out/adversarial gates, manifests, and bundles exist. The orchestration release pipeline has now produced and registered `orchestration-utilities-v1`; Agent Router and Handoff Composer are the currently passing/released roles. Remaining work here is improving/retraining the other orchestration roles and applying the same release discipline to the broader specialist/control-model family.
-- [ ] Finish the local orchestration utility family: Memory Query Composer, Context Packer, Agent Router, Tool Router, Handoff Composer, Escalation Gate, Completion Gate, Execution State Summarizer, and Verification Planner. Contracts, deterministic baselines, tests, production runtime wiring, and the injectable specialist-family seam exist. Desktop and Android execute released merged models and the shared-base + per-role adapter shape, and both expose explicit SHA-verified install/remove controls in Settings. Per-role notebooks (`tools/orchestration_training/notebooks`) train and publish one adapter each on a shared `orchestration-base-v4`; the all-roles Kaggle-linked notebook is synchronized with its source, runs `MODE="both"`, and with `UPLOAD = True` publishes immutable `orchestration-utilities-v3` assets so the next training run gates multitask and per-role adapters independently without invalidating the shipped v1 SHA pins; no v3 run has passed its gates yet. Agent Router and Handoff Composer are released; the remaining seven roles still need passing model releases.
+- [ ] Build the DSPy/GEPA/MIPRO-style offline optimization and release pipeline for small specialist/control models. Prompt/program optimization, held-out/adversarial gates, manifests, and bundles exist. The orchestration release pipeline once produced `orchestration-utilities-v1` (Agent Router and Handoff Composer); the generative specialists were then retired and the app's catalog lists none. What remains is the pipeline itself and applying its release discipline to any future specialist or control model.
+- [ ] Finish the local orchestration utility family: Memory Query Composer, Context Packer, Agent Router, Tool Router, Handoff Composer, Escalation Gate, Completion Gate, Execution State Summarizer, and Verification Planner. Contracts, deterministic baselines, tests, production runtime wiring, and the injectable specialist-family seam exist. Desktop and Android can execute released merged models and the shared-base + per-role adapter shape, and expose SHA-verified install/remove controls under Settings > This device > Local orchestration (nothing is released to install). Per-role notebooks (`tools/orchestration_training/notebooks`) train and publish one adapter each on a shared `orchestration-base-v4`; the all-roles Kaggle-linked notebook is synchronized with its source, runs `MODE="both"`, and with `UPLOAD = True` publishes immutable `orchestration-utilities-v3` assets so the next training run gates multitask and per-role adapters independently without invalidating the shipped v1 SHA pins; no v3 run has passed its gates yet, and no role is released.
 - [ ] Release trained local memory clerks. The epoch-8 generative releases cannot serve as local memory stages (their INT8 models do not load in ONNX Runtime and answer in their training schema), so they are no longer offered. Everything up to training is in place: `tools/memory_training` builds a contract-exact corpus from the current engine (`MemoryDatasetGenerator`; no label writes an engine-only relation, condense and keep-apart clusters are balanced in every split, and the Summary Synthesizer also learns the summary tree's and pair summaries' requests with their character limit), each clerk trains as its own LoRA adapter on one shared INT8 base (`tools/memory_training/notebooks`: `base.ipynb`, then `all.ipynb` or one notebook per clerk), and the gates score every row class separately and reject copy, empty and constant shortcuts, on the adapter and again on the shipped INT8 base plus fp16 adapter. Remaining: run `base.ipynb` and the clerk notebooks on Kaggle (publishing `memory-base-v1` and `memory-<clerk>-v1`), register the passing clerks (`register_catalog.py`), and verify a released clerk live (`DesktopMemoryLocalModelsLiveTest`). The embedding Association Linker is unaffected.
 - [ ] Benchmark BitNet b1.58-native specialist models against the existing Qwen/ONNX family before adopting them. The gate review is done and BitNet was not adopted (`docs/architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`); the same-machine quality/performance benchmark still requires task-equivalent BitNet specialists.
 - [x] Implement Skeleton-of-Thought as a governed skeleton → independence analysis → parallel expansion → aggregation → verification strategy after the inference fabric is established.
@@ -166,6 +168,8 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 
 ## P1 — Workflow authoring and governance
 
+Status (0.91): the template editor, role editor, executor and policy screens and the retry/escalation screens were deleted with the old UI. In the world: the plan decision, the queen's takeover and suggestions are Asks; Approve, Reject plan, Retry and Stop are "Needs you" actions on the creature card; a role's standing instructions and preferred Source are edited on the card's Role tab. Validation (`WorkflowGraphValidator`), bounded concurrency and the injected policy stay engine rules. The ticked items below record the engine work; the editing surfaces they name no longer exist.
+
 - [x] Build the workflow template editor around the DAG rather than a generic form.
 - [x] Add/create/edit role definitions and standing instructions.
 - [x] Add executor selection/policy per task or task class.
@@ -178,7 +182,7 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 ## P1 — Provider system
 
 - [x] Finish a reference provider implementation (Jules; removed in 0.9.6).
-- [x] Define provider configuration UI and secure credential handling per platform.
+- [x] Define provider configuration UI and secure credential handling per platform. (Now Settings > Sources: a key to paste, replace or remove, a switch per Source, and the global spend caps per run and per hour.)
 - [x] Add provider health/capability reporting.
 - [x] Add provider-neutral token/cost/latency telemetry where providers expose it.
 - [x] Implement prompt-reuse telemetry without making cache behavior part of workflow correctness.
@@ -192,10 +196,10 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 ## P1 — Persistence and recovery
 
 - [x] Memory lineage: set `WorkflowRun.parentWorkflowRunIds` when the app creates a run that continues or merges earlier runs (run creation in `ApplicationRuntime`/`ApplicationRuntimeOrchestration`; launches take `continuesWorkflowRunIds`; nested workflows and Hall Monitor trials continue their source run; repairs keep the run's parents; see Memory-layer.md). Memory reads it from `AgentOrchestrationContext.parentWorkflowRunIds` (`ProviderTaskRequestFactory`, `HallMonitorGovernanceService`).
-- [x] Launch UI to continue or merge earlier runs: the launch form's Lineage choice (New / Continue a run / Combine runs, with a run list of workflow, date, status and project) and "Continue this run" on a finished run's view pass `continuesWorkflowRunIds` to the launch functions (`RunLineageLaunch.kt`, `LaunchLineageStateTest`).
+- [x] Launch UI to continue or merge earlier runs: the launch form and its Lineage choice were deleted with the old UI. In the world, a finished swarm's next feed continues it, Work's **Merge** (pick two or more runs, say what the merged hive should do) starts a run that continues from all of them, and a finished step's card offers **Run again from here** (`rerunFromTask`); all pass `continuesWorkflowRunIds` to the launch functions (`RunLineageLaunch.kt` holds the state logic and the unwired panels, `LaunchLineageStateTest`).
 - [x] Memory: top-down summary tree per banked episode and a pair summary for every link (on-device summarizer chain: local model clerk, MiniLM centroid, LexRank with cue/position/heading signals, Luhn), bounded per consolidation pass with a recall-time safety net counted as a violation.
-- [x] Memory: show the summary tree and pair summaries on the Memory screen, and surface `MemorySummaryMetrics` (model calls, time, pair-summary violations) there.
-- [x] Memory: UI for project expansion (`MemoryLayerController.expandProject`), per-project raw retention (`rawRetentionByProject`), the explicit history query (`MemoryLayerController.history`) and agent access to `MemoryTool.deliberate(chosen = …)`.
+- [x] Memory: show the summary tree and pair summaries on the Memory screen, and surface `MemorySummaryMetrics` (model calls, time, pair-summary violations) there. (The Memory screen is gone; the world's Memory place is the note panel with links and backlinks as rows, and shows neither the tree nor the metrics.)
+- [x] Memory: UI for project expansion (`MemoryLayerController.expandProject`), per-project raw retention (`rawRetentionByProject`), the explicit history query (`MemoryLayerController.history`) and agent access to `MemoryTool.deliberate(chosen = …)`. (Only the agent access to `deliberate` survives; the expansion, retention and history controls had a screen that was deleted.)
 - [x] Memory: verify the per-bank web worker (`shared/memory-worker/memory.worker.js` named `bank-*`, one OPFS pool per bank) in a browser, and the one-time split of the old shared store on web. Verified 2026-10-05 in headless Chromium 141, JS and Wasm (`tools/web_memory_banks/verify.mjs`; record in `docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md`, "Browser memory banks").
 - [ ] Memory: verify the one-time split of the old shared store on Android and desktop (not yet run on a device or a desktop install).
 
@@ -205,9 +209,11 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Add run export/import for debugging and portability.
 - [x] Decide when Settings-backed storage has reached its scale limit (triggers documented in `docs/architecture/STORAGE_SCALE.md`).
 - [x] Implement a SQL backend behind the existing repository contracts once a documented trigger is hit. The trigger was hit (`StorageScaleMeasurementTest`: 10 runs already exceed the 500 KB snapshot limit); Android and desktop now use `SqlWorkflowPersistence`, with a one-time move from Settings. Web stays on Settings for 1.0.
-- [x] Add retention/deletion controls consistent with `docs/PRIVACY.md`.
+- [x] Add retention/deletion controls consistent with `docs/PRIVACY.md`. (The screens that held them were deleted; today deletion is Android's or the browser's clear-data, as `docs/PRIVACY.md` says.)
 
 ## P1 — H2G2 execution surface
+
+Status (0.91): the mindmap, terrarium and flowchart projections these items describe were replaced by the 3D world (`SpatialHive*`, `SpatialWorld.kt`); their screens are deleted. The ticked items record the work done on the retired 2D surface. The world's own rules (real data only, reduced motion, a plain message where there is no 3D) are in `tasks/hive-redesign.md`.
 
 - [x] Keep the mindmap as a projection of runtime truth; do not put execution state into renderer state.
 - [x] Add distinct visual identities for non-agent executor nodes without losing the shared H2G2 language.
@@ -218,14 +224,13 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Improve tiny-screen/mobile behavior without turning the product into a conventional dashboard.
 - [x] Accessibility pass: reduced motion, contrast, semantics, keyboard/focus, screen-reader labels.
 
-## P1 — Product shell
+## P1 — The world (the only interface)
 
-- [x] Replace placeholder screens for Company, Artifacts, and Inbox with live runtime data; Workflows remains static templates. (The Artifacts and Runs destinations were later retired into the hive and the creature panel; see the next lines.)
-- [x] Project chooser / recent projects.
-- [x] Run history and resumable active runs: the hive's run scars switch to a finished run, and its Timeline reads it. A cross-project "All runs" list on the hive's comb row is still to build.
-- [x] Artifacts with provenance, in surfaces that already exist (the Artifacts screen is gone): the hive's **What it made** lists every artifact of any finished run grouped by creature, with a filter, Show all, Copy and Open, each row opening that creature's Work; the Work tab's artifacts are selectable with Copy, type and Open; Messages artifact cards open the creature's Work (`ArtifactBrowse.kt`). Image preview for `image/*` is not built: no image loader is in the app, and no dependency was added.
-- [x] Inbox for approvals, failures, escalations, and requests for human attention.
-- [x] Settings shows connected providers; static fallback when none configured.
+- [x] The 3D world is the only UI (0.91). The old shell, the Keeper's room, the library, inbox, roster and store screens, the flowchart and the 2D terrarium were deleted.
+- [x] The HUD: header (wordmark, a view button for the camera controls, the bell, the gear) and a rail of places along the bottom edge on every layout: Colony, Train, Work, Memory, Evolve (only places with something to do are drawn; Evolve has no panel yet).
+- [x] Three forms: the log (what the hive says), Asks (plan decision, queen takeover, suggestions, MCP consent and elicitation, spend-stop lift, Android update and crash notices) and place panels, plus Settings behind the gear (Sources, Tools, Repositories, This device, Other devices).
+- [x] The creature card (Overview / Steps / Role) with real measures only; Work (kept runs, search, Merge, Run again from here); the Memory note panel; camera schemes Mouse and Trackpad.
+- [ ] Planned, not built: Orchestrate in Work, Evolve + Breed as one panel, a hive-authored first-run tutorial, the Azphalt store as a world panel, a Memory tab on the card, attaching a repository to a goal. See `tasks/consolidation-plan.md` (C5 to C8) and `tasks/todo.md`.
 - [x] Surface The Aive icon/brand consistently across Android, Desktop, and Web.
 
 ## P1 — Delivery
@@ -240,7 +245,7 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Add release notes/changelog generation from actual shipped changes.
 - [x] Centralize four-part build versioning and GitHub Release policy in `HereLiesAz/workflows`.
 - [x] Bring every local workflow under the `HereLiesAz/workflows` policy: CI declared with the central `ci-report` action, no locally duplicated version derivation.
-- [x] Group immutable `MAJOR.MINOR.PATCH.BUILD` artifacts under one `MAJOR.MINOR.PATCH` GitHub Release without moving exact-build tags.
+- [x] Group immutable `MAJOR.MINOR.PATCH.BUILD` artifacts under one `MAJOR.MINOR` GitHub Release without moving exact-build tags (docs/VERSIONING.md).
 - [x] Make large Android local-model downloads resumable and integrity-verified across transport failures.
 - [x] Recover Azphalt workflow/role discovery from incorrectly empty app-scoped catalog responses without broadening host compatibility.
 
@@ -249,13 +254,15 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Implement platform-secure credential storage; credentials must never enter workflow persistence.
 - [x] Audit provider payloads so users can see what context leaves the device before execution.
 - [x] Add optional redaction/exclusion rules for files/artifacts/context sent to providers.
-- [x] Add clear data deletion controls for local workflow state.
+- [x] Add clear data deletion controls for local workflow state. (No control in the world at present; clear the app's data.)
 - [x] Keep analytics/telemetry opt-in if product analytics are ever introduced; update the privacy policy before shipping any such collection. GitHub-release crash/ANR reporting is disclosed in `docs/PRIVACY.md`; Play builds have none.
 - [x] At the production release, make GitHub-release crash/ANR reporting opt-in: `CrashReportPolicy.DEFAULT_ENABLED = false`; `docs/PRIVACY.md` updated.
 - [x] Add dependency/security scanning without blocking development on noisy non-actionable findings.
 - [x] Threat-model repository write access, workflow injection, malicious artifacts, prompt injection, and compromised provider responses.
 
 ## P2 — Cost and observability
+
+Status (0.91): the timeline, event viewer, Log tab and diagnostic-bundle screens were deleted with the old UI. The engine records (timing, tokens, cost, cache, retries, the hash-chained event journal) remain; the world shows what agents say as the log, and no screen shows the rest. Trace export has code and no control.
 
 - [x] Per-run/provider/executor timing.
 - [x] Token and cost accounting where available.
@@ -283,6 +290,6 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 
 ## Definition of a useful alpha
 
-The Aive is ready to call an alpha when a user can open a project, give it an objective, approve the generated plan where required, watch a real mixed workflow execute in the H2G2 mindmap, leave/restart the app without losing the run, inspect evidence and failures, intervene at explicit gates, and reach a verified terminal outcome — without any non-agent executor pretending to be an AI employee.
+The Aive is ready to call an alpha when a user can open a project, give it an objective, approve the generated plan where required, watch a real mixed workflow execute in the 3D world, leave/restart the app without losing the run, inspect evidence and failures, intervene at explicit gates, and reach a verified terminal outcome — without any non-agent executor pretending to be an AI employee.
 
 **Memory follow-up:** Pre-run planning and draft replies enter collective recall via standalone provenance. Obsolete conversation recall-grant UI removed. Keeper-selected provider history is imported into the ordinary consolidation queue with provenance and no additional trust classification or grant. Live CI verification and large-corpus performance remain open.

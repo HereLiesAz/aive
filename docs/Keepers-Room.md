@@ -1,43 +1,83 @@
 # The keeper's decisions
 
-The Aive has one screen: the 3D world (`App.kt` draws `SpatialWorld` and nothing around it). There is no rail, no header, no pill toolbar, no settings room, no flowchart and no second view of the hive. The old shell is gone, by the keeper's ruling (2026-11-30): "absolutely nothing about the old UI should survive". What the keeper decides is asked in the world, beside what it is about.
+The Aive has one screen: the 3D world (`App.kt` draws `SpatialWorld`). There are no screens, tabs, dialogs or pages. The old shell (the Keeper's room, the swarm library, the flowchart, the store, the messages and memory screens, the launch form, the role editor) is gone, by the keeper's ruling (2026-11-30): "absolutely nothing about the old UI should survive". Everything the keeper decides or sets is asked in the world, in one of three forms (`tasks/consolidation-plan.md`):
+
+1. **The log** (`WorldLog.kt`): what the hive said. Plain lines over the water, no card.
+2. **Asks** (the card stack in `WorldPrompts.kt` and `WorldAsks.kt`): what waits on a decision, a card each. The bell lists the creatures that wait.
+3. **Place panels** (`WorldPlaces.kt`): one at a time, from the rail of places along the bottom edge or from the gear. A place is drawn only while there is something to do in it.
+
+The map of what can be reached is `docs/Navigation-Map.md`.
 
 ## The world
 
 A live swarm is the hive (`SpatialHiveScreen.kt`, `SpatialHiveField.kt`): creatures, the tissue between them, the memory network over the north pole, and, far out and out of focus, a biosphere of decorative cells with motes drifting between them. It is the colony prototype's look: teal water and fog, three coloured lights, axons with fibres and a web, and veins of light in the nucleus.
 
-**The HUD.** A thin layer over the world, from the concept art, in two layouts. The desktop window gets the **workspace**: the wordmark and the places (Colony, Memory) along the top, an inspector on the right for the selected creature (its state, what it is doing, how many are linked to it, and Approve, Send the plan back, Retry or Stop when it waits on you), and a toolbar at the bottom (fit the colony, pan, orbit, zoom out, zoom in, a zoom slider, and Balanced or Cinematic). A phone, a tablet and the web get the **immersive** layout: the wordmark, a breadcrumb (Hive › Colony › the selected creature), a run of round buttons down the left (Colony, Memory), the creature's own card beside it, a bar of places along the bottom on a phone, and hints for orbit, pan and zoom. Both name the creatures on the world and the memory (with its note count). Only what is pertinent is drawn: the bell appears while a creature waits on you, the gear where Sources can be kept, and nothing is drawn dimmed. There is no orientation globe. Before the first feeding the HUD is the name, the breadcrumb, the gear and a "Drag to orbit" hint. On the web, where the HUD cannot be drawn over the world, the earlier row of buttons above it is shown instead.
+**The HUD** (`WorldHud.kt`) is a thin layer over the world, in the keeper's concept art's language: Azrienoch serifs, small capitals, hairline edges, panels in a frosted "HUD glass" (`HudCard`, `HudAction`, `HudField`, `HudSwitch`, `hudSerif`, `hudCaps`). Only what has something behind it is drawn; nothing is drawn dimmed.
 
-**Controls.** Drag to orbit, the wheel to zoom, shift-drag (or right-drag) to pan; the toolbar's pan and orbit buttons choose what a plain drag does. On a touch screen, drag to orbit, pinch to zoom, two fingers to pan. With a keyboard: the arrow keys orbit, **+** and **-** zoom, **Tab** and **Shift+Tab** walk the creatures in turn, **Esc** lets go and hands the keyboard back. **Colony** and **Memory** swing the camera between the creatures and the memory. **Balanced** and **Cinematic** choose how much the world is built with: cinematic adds motes, tendrils and detail, for a device that can afford them. Tapping a creature rings it in yellow, brightens it (nothing else is dimmed) and opens its card; tapping bare ground lets it go. The memory is a thin, faintly glowing yellow cloud of strands and drifting specks that makes a web in the shape of the real notes and the links between them; no spore is drawn, except those a clerk is carrying to collect, and a note you tap is ringed where it lies. The tour rings the creature it is teaching about.
+- **Header.** The wordmark (and, on a wide window, the breadcrumb Hive › Colony › the selected creature), then at the right: the **view** button (the camera's controls, only when asked for; desktop window), the **bell** (drawn, with a dot, only while a creature waits on the keeper; it lists who, and a name goes to that creature) and the **gear** (Settings, where the platform offers any).
+- **The rail of places.** Along the bottom edge on every layout: a line glyph over a word for each place, the one you are in underlined. The places are **Colony**, **Train**, **Work**, **Memory** and **Evolve**, and only those with something to do are in it: Memory while a hive is on show, Work once a run has been kept, Train while an agent creature is selected, Evolve never yet (it has no panel). What the hive asks of the keeper and the open place's panel stand on the rail.
+- **The creature card.** Tapping a creature opens its card: at the right on a wide window, a sheet above the rail on a phone (it scrolls past 380dp). Header (name, the task it holds), then tabs **Overview** / **Steps** / **Role**. Overview: State (the run's own status in words), Focus (its last progress message, only while it has one), Collaboration (how many are linked), and **Capabilities**, the real measures only: Integrity, Echo, Reserve and Budget left, each shown only when the run reported it (a measure nobody took is left out, never shown as zero), then the role's Authority, Needs, Tools and Prefers lines. There is no level and there are no invented scores. Steps appears once the step has something to say: attempt, tokens, artifacts. Role appears for an agent role the keeper can edit: the keeper's standing instructions and the preferred Source (applies to runs that start after). Under the tabs: **Run again from here** on a completed or failed step in a finished run (`rerunFromTask`: a new run that keeps the other steps' results), and **Needs you** with Approve, Send the plan back, Retry or Stop when it waits on the keeper.
+- **Before the first feeding** the HUD is the wordmark, the breadcrumb, the gear and a "Drag to orbit" hint, and the rail if there is somewhere else to go.
+
+Both layouts name the creatures on the world and the memory (with its note count). There is no orientation globe.
+
+**Controls.** Dragging orbits; right-drag, middle-drag or shift-drag pans. The **view** button opens the camera bar: fit, what a plain drag does (pan or orbit), zoom out and in, a zoom slider, **Balanced** or **Cinematic** (how much the world is built with: cinematic adds motes, tendrils and detail, for a device that can afford them) and the keeper's hand, **Mouse** or **Trackpad** (kept on this device; a wheel and two fingers both arrive as scrolls, so the app cannot tell them apart). Mouse: the wheel zooms. Trackpad: two-finger scroll orbits, shift pans, ctrl or a pinch zooms. On a touch screen: drag to orbit, pinch to zoom, two fingers to pan. With a keyboard: the arrow keys orbit, **+** and **-** zoom, **Tab** and **Shift+Tab** walk the creatures in turn, **Esc** lets go and hands the keyboard back. Tapping a creature rings it in yellow, brightens it (nothing else is dimmed) and opens its card; tapping bare ground lets it go. The Memory place swings the camera to the memory, Colony back to the creatures. The memory is a thin, faintly glowing yellow cloud of strands and drifting specks that makes a web in the shape of the real notes and the links between them; no spore is drawn, except those a clerk is carrying to collect, and a note you tap is ringed where it lies.
 
 The hive's marks are drawn where they belong: a held output ringed in white, a fevered Echo wearing a dashed warm ring, a sick Echo's green glow on what it touches, and the Antagonist's case at the connecting tissue of the creature it attacks. The Antagonist is not in the world until the run records it at work: it appears at the connecting tissue it attacks, and has no tissue of its own, so nothing grows to it.
 
 Where the device cannot draw the world (a headless desktop, a browser without WebGL2) a live hive says so in a plain message. There is no flat alternative.
 
-## What the keeper is asked (`WorldPrompts.kt`)
+## The log
 
-Drawn under the world, only when there is something to decide:
+The newest line is at the bottom; older ones fade. Three voices: the keeper's own prompts (captioned YOU), what the agents say as they work (their progress text and the first line of a question they ask the keeper, captioned with their names), and what the app reports (a failed Source, the queen's words that ask nothing of the keeper). A failure is a line, with **Sources** beside it while Sources are the problem; there is no dismiss button.
 
-- **Feed the hive.** When no swarm is running, a field and **Work** start a swarm from a typed objective. Over a finished swarm it continues it.
+## What the keeper is asked (`WorldPrompts.kt`, `WorldAsks.kt`)
+
+Drawn above the rail, only when there is something to decide, a card each:
+
+- **Feed the hive.** When no swarm is running, a field and **Work** start a swarm from a typed objective. Over a finished swarm it continues it (a finished swarm's next feed continues it).
 - **The plan.** Before a swarm exists, the queen's plan and its review are shown with **Start** and **Decline**. The swarm does not exist until the keeper starts it.
 - **The queen's suggestions.** **Go ahead** or **No thanks**; nothing changes until one is tapped.
 - **The Antagonist's takeover.** When the Antagonist has argued that a role is incapable and asked to do its work for the rest of the swarm, the queen decides whether that is hers to grant or the keeper's. If it is the keeper's, it waits here: **Let it take over** or **No**. The gate cannot be delegated and is found again after a restart. One takeover per swarm, never carried to the next. The Antagonist then works within its own budget plus what is left of the role's.
-- **Rest and Stop.** **Rest** keeps anything new from starting (the pill then reads **Rested · Wake**); **Stop** ends the swarm.
-- **A tool asks for consent.** An agent that needs a tool the keeper has not allowed asks in a dialog (`McpConsentDialog.kt`, `McpElicitationDialog.kt`).
+- **Rest, Stop and the spend stop.** **Rest** keeps anything new from starting (the pill then reads **Rested · Wake**); **Stop** ends the swarm; **Lift the spend stop** appears when the run waits on a spend cap.
+- **An MCP server asks.** To call a tool: **Allow for this swarm**, **Don't allow** or **Always allow**. For input: a form or a link, with **Send**, **Decline** and **Cancel**. The call holds until the card is answered, and the gates hold the question, so a layout change loses nothing.
+- **The platform asks.** An Android update to install, a crash report that was sent (`PlatformAsk`).
 
-A creature waiting on the keeper (a plan or task to approve, an escalation) shows **Approve**, **Send the plan back**, **Retry** or **Stop** beside it.
+An agent's own question (a choice, a confirmation, a short value) makes its creature wait on the keeper, but the card that would draw it is not built (`docs/Agent-UI.md`).
+
+## Place panels
+
+- **Work** (`WorkPanel`): the hives this keeper has run (the twelve newest), with how each stands; tap one to open it. A search line appears once there are more than four. **Merge** (with two or more runs): pick runs, say what the merged hive should do, and it starts in the first run's project continuing from all of them. Planned: an Orchestrate line (start a built-in or saved hive).
+- **Train** (`TrainPanel`): while an agent creature is selected, one line for what it should get good at, and a training swarm for its role starts.
+- **Memory.** A note floats over the world in the HUD's glass (at the right of a desktop window, a sheet over the rail elsewhere, at most 460dp tall), with its links and backlinks as rows.
+- **Evolve** (with Breed inside it, one panel): planned, not built. `HudPlace.Evolve` exists and nothing makes it available. Hatched children are born disabled and nothing in the UI adopts them yet.
+
+## Settings (the gear, `SettingsPanel.kt`)
+
+One panel of collapsible sections, each drawn only where the platform offers it; it opens on Sources when a launch failed with them.
+
+- **Sources:** the providers (connect a free Source, paste or replace a key, switch one off and on, disconnect it), and the global spend caps per run and per hour. A Source that needs no key still starts a swarm.
+- **Tools:** MCP servers (add by registry search, address or command; check; always allow or ask each swarm; remove), the script sandbox and the research switches.
+- **Repositories:** the token for repository services.
+- **This device:** the local planner, local orchestration specialists, on-device small tasks, the agent server (A2A, with a token and a LAN allowlist), remote access, crash reports, and one line for each limit this platform has.
+- **Other devices:** the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool.
 
 ## Memory and the tardigrades
 
 Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they walk slowly up and down the strands, and fetch the spores of a creature that has just finished. The renderer plays both animations itself from the clock (`MemoryFlights.kt`). With reduced motion nothing animates.
 
-## What is not here yet
+## Not built yet
 
-The screens that carried these are removed with the shell, and come back, if they do, inside the world: connecting a repository, the spend limits and the queen's level, the swarm library and schedules, breeds and the store, the memory settings, the run's Story and log, the setup file, the Nanny's inbox and editing a swarm by hand. Sources are back: the **Sources** pill beside Work opens a panel in the world (`SourcesPanel.kt`) to connect a free Source, paste or replace a key, switch a Source off and on, or disconnect it, and a failed launch's notice offers it as **Fix Sources**. A Source that needs no key (the free ones) still starts a swarm.
+- The first-run tutorial, authored by the hive (C7). `App.kt` starts one, but the ring and card overlay is composed nowhere in production.
+- The Azphalt store as a world panel (C8).
+- The Evolve and Breed panel (C6), and an Orchestrate line in Work.
+- A Memory tab on the creature card.
+- Attaching a repository to a goal from the world: the world launches with no repository.
+- Drawing an agent's declarative question (`docs/Agent-UI.md`).
 
 ## HUD concept plates
 
-The keeper's ten HUD mockups, kept in `references/hud/` in two sets of five. Both show the same world with the same quiet, serif-and-small-caps chrome; they are *in addition to* each other. Set A is the immersive family, set B the workspace family. By screen size: immersive on phones, tablets and the web; workspace in the desktop window. Both are built (`WorldHud.kt`); what the plates show that is not built, and why, is noted under each.
+The keeper's ten HUD mockups, kept in `references/hud/` in two sets of five. Both show the same world with the same quiet, serif-and-small-caps chrome; they are *in addition to* each other. Set A is the immersive family, set B the workspace family. By screen size: immersive on phones, tablets and the web; workspace in the desktop window. Both are built (`WorldHud.kt`), with one departure from the plates: the places run along a bottom rail on every layout, not along the top or down the left. The plates are a record of the concept, not of the current screen; what they show that is not built is listed at the end.
 
 ### Set A: immersive
 
@@ -83,4 +123,4 @@ The keeper's ten HUD mockups, kept in `references/hud/` in two sets of five. Bot
 
 **hud-concept-b01** (phone, 863 × 1822). The workspace family on a phone. Top: `The Aive`, search, a bell with a dot, gear. The Analyst is ringed at upper centre with a leader line to its name (`LV 6 · SPECIALIZED`); Coordinator (`LV 7 · LEARNING`) and **Memory Node** (`SHARED · 3.2 GB`) on leaders. A "drag to orbit" hint with a hand glyph above a small orbit sphere at the right. A **bottom sheet** (a grabber, the creature's name and level, an italic description, a chevron). Bottom bar: **COLONY** (underlined), TRAIN, WORK, MEMORY, EVOLVE with line icons. The nucleus at the lower middle is a bright orange starburst from which translucent glass stalks run to every creature.
 
-**What the plates show that is not built, and why.** The Capabilities bars (92%, 87%, 76%, 68%) and the nucleus's size in GB are numbers nothing in the run records, so they are not drawn. Assign Work, the Focus drop-down, and the Breed/Train/Orchestrate/Evolve entries have no feature behind them yet, so they are not drawn. Window controls (minimise, maximise, close) belong to the operating system's own title bar. The nucleus is a small luminous starburst where the links converge, not a large body: the queen's size follows it.
+**What the plates show that is not built, and why.** The Capabilities bars (92%, 87%, 76%, 68%), the levels (`LV 6`) and the nucleus's size in GB are numbers nothing in the run records, so they are not drawn; the card's Capabilities are the real measures only. The card's Train…, Collaborate… and Evolve… entries, Assign Work, the Focus drop-down, the Breed / Train / Evolve slider, Orchestrate and Tasks have no feature behind them yet (Train is a place on the rail; Evolve and Breed are planned as one panel), so they are not drawn. Search, the graph button and the left rail of verbs are not drawn. Window controls (minimise, maximise, close) belong to the operating system's own title bar. The nucleus is a small luminous starburst where the links converge, not a large body: the queen's size follows it.

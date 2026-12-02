@@ -14,7 +14,7 @@ All in `shared/.../mcp/` unless noted.
 | `McpServerConfig`, `McpServerStore` | The keeper's servers, as JSON in general settings (no secrets) |
 | `McpCredentialVault` | Bearer tokens, per platform: `AndroidMcpCredentialStore` (Keystore), `DesktopMcpCredentialStore` (Keychain, Secret Service, DPAPI), the web credential vault |
 | `McpConsentGate`, `PromptingMcpConsentGate` | The approval gate |
-| `McpElicitationRequest`, `McpElicitationGate`, `PromptingMcpElicitationGate` | A server's request for the keeper's input, its form fields and validation, and the queue behind its card (`WorldAsks.kt` in the shared UI) |
+| `McpElicitationRequest`, `McpElicitationGate`, `PromptingMcpElicitationGate` | A server's request for the keeper's input, its form fields and validation, and the queue behind its card (an Ask in the world's stack; `WorldAsks.kt`) |
 | `McpHost` (`McpToolSource`) | Servers, clients, consent; hands a run its `McpToolbox` of `McpToolOffer`s |
 | `ToolCallingTextGenerationApi`, `McpToolLoop` (`providers/llm`) | The tool-use loop |
 | `CodeExecutionToolSource`, `CodeExecutionSettings`, `ScriptSandboxRuntime` | Code execution: the `run_script` tool over the host's tools, the keeper's opt-in, the sandbox contract |
@@ -53,7 +53,7 @@ A modern server may answer `tools/call` with `resultType: "task"` and a task (`t
 
 ## Configuration
 
-Keeper's room › Connections › **MCP servers** (`McpServerConnections`). A server is added by address and an optional bearer token on every platform, or by command on the desktop. Each row has **Check** (connect and count its tools), **Always allow** or **Ask each swarm**, and **Remove** (which deletes its token).
+Settings (the gear) › **Tools** (`ToolsSection.kt`). A server is added by address and an optional bearer token on every platform, or by command on the desktop (**Add an MCP server**). Each row has **Check** (connect and count its tools), **Always allow** or **Ask each swarm**, and **Remove** (which asks once in the row, then deletes its token). Tools also holds the **Script sandbox** switch (where a sandbox exists) and the queen's research switch.
 
 - An address must be `https://`, or `http://` to this device or a private network (`CleartextPolicy`), and may not embed a user name or password.
 - A command is split into a fixed argument list (`McpCommandLine`: quotes only; no variables, globs, pipes or redirection) and started directly in the home folder, never through a shell. Its stderr is discarded.
@@ -62,7 +62,7 @@ Keeper's room › Connections › **MCP servers** (`McpServerConnections`). A se
 
 ## Read-only MCP catalog discovery
 
-Keeper's room › Connections › **MCP servers › Add an MCP server** offers an
+Settings › Tools › **Add an MCP server** offers an
 explicit **Search catalog** action for public MCP servers. The query is sent
 only on keeper action (at least three characters), over HTTPS to
 `https://azphalt.store/api/mcp/servers?search=...`. The Store's adapter
@@ -123,7 +123,7 @@ runtime or privileged control plane for Aive.
 
 ## Authority
 
-- **Consent is per server, per swarm.** A server's tools run only if it is **Always allow**, or if the keeper answered the gate for it in this run (the workflow run id, or the task run id outside one). The first call asks. The question names the tool, the server and the arguments that would leave the device. The answers are **Allow for this run**, **Always allow** and **Don't allow**. An unanswered question is refused after 10 minutes. Platforms without a UI use `McpConsentGate.DenyUnasked`. A refusal reaches the model as an error result, and nothing is sent to the server.
+- **Consent is per server, per swarm.** A server's tools run only if it is **Always allow**, or if the keeper answered the gate for it in this run (the workflow run id, or the task run id outside one). The first call asks. The question names the tool, the server and the arguments that would leave the device. The question is an Ask card at the bottom of the world; the answers are **Allow for this swarm**, **Don't allow** and **Always allow**. An unanswered question is refused after 10 minutes. Platforms without a UI use `McpConsentGate.DenyUnasked`. A refusal reaches the model as an error result, and nothing is sent to the server.
 - Listing a server's tools is not consent: listing sends no task content.
 - **Elicitation is the keeper's own disclosure.** It reaches only calls the keeper already allowed. The Aive sends what the keeper types or picks to that server only, never to the model or into run artifacts (a result the server returns may repeat it, and is fenced like any other). A URL is opened only on the keeper's tap, in the system browser.
 - **Results are external content.** Each one is fenced (`⟦external tool result · MCP server "…" · tool "…"⟧ … ⟦end external tool result⟧`), so a server cannot close the fence early, and the model is told to treat it as data. The Aive never executes it (invariant 3).
@@ -134,7 +134,7 @@ runtime or privileged control plane for Aive.
 
 Instead of calling tools turn by turn, a model can write one short script that calls the run's tools as functions; only the script's final value goes back to it. Intermediate results (a long listing, a page of search hits) stay in the sandbox, which saves tokens and rounds.
 
-- **Opt-in.** Keeper's room › Connections › MCP servers › **Script sandbox**, off by default (`CodeExecutionSettings`, `aive.mcp.codeExecution.enabled.v1` in general settings). Shown only where a sandbox exists.
+- **Opt-in.** Settings › Tools › **Script sandbox**, off by default (`CodeExecutionSettings`, `aive.mcp.codeExecution.enabled.v1` in general settings). Shown only where a sandbox exists.
 - **Shape.** `CodeExecutionToolSource` wraps the `McpHost` and is what the desktop hands the text providers. When it is on and the run has at least one MCP tool, it adds `run_script` (first, within the 64-tool cap) with one string argument, `script`. Off, or with no MCP tools, the run sees exactly what the host offers.
 - **Script.** JavaScript, the body of a function: `return` the final value (a string, or anything `JSON.stringify` accepts). Each of the run's other offers is `tools.<offer name>(args)`, synchronous, returning that tool's text (`JSON.parse` it for JSON); a refused or failed call throws. `async`/`await` are not supported. The script cannot call `run_script`.
 - **Bridge, no new authority.** A bridged call is an ordinary `McpToolbox.call` on the host's toolbox for the same run, so the per-server, per-run consent applies unchanged: the first call to a server asks, and a refusal reaches the script as an error and nothing is sent. The script receives the tool's unfenced text (`McpToolOutcome.rawText`); the model never does.
@@ -155,5 +155,4 @@ Instead of calling tools turn by turn, a model can write one short script that c
 
 ## Verification
 
-`shared/src/commonTest/.../mcp/`: framing and header encoding (`McpJsonRpcTest`); the modern exchange with `_meta`, mirrored headers and SSE, the legacy fallback, and modern-error handling (`McpClientTest`); offers, the consent gate, Always allow persistence and fencing (`McpHostTest`). `providers/llm/.../McpToolLoopTest`: a round trip through `TextLlmProvider`, the bound, Anthropic over HTTP, and the OpenAI-compatible and Gemini wire formats. `CodeExecutionToolSourceTest`: off by default, the offer, result-only return and its fence, the bridged-call bound, recursion and unknown names refused, consent through a real `McpHost`, script and result size limits. `desktopTest/.../QuickJsScriptSandboxTest`: the real sandbox with a fake bridge (values, synchronous tool functions and thrown refusals, no network or process globals, the time limit, bridge waits not counted, the memory cap, script errors). A live server acceptance test remains to be done.
-`shared/src/commonTest/.../mcp/`: framing and header encoding (`McpJsonRpcTest`); the modern exchange with `_meta`, mirrored headers and SSE, the legacy fallback, and modern-error handling (`McpClientTest`); multi round-trip elicitation (answers, `requestState` echo, new ids, the round cap, refusing sampling), form parsing and validation, URL vetting, the prompting gate and the host's labelling (`McpElicitationTest`); task polling, `tasks/update` deduplication, `Mcp-Name` routing, backoff, failure, the cap, and `tasks/cancel` on cancellation (`McpTaskTest`); offers, the consent gate, Always allow persistence and fencing (`McpHostTest`). `providers/llm/.../McpToolLoopTest`: a round trip through `TextLlmProvider`, the bound, Anthropic over HTTP, and the OpenAI-compatible and Gemini wire formats. A live server acceptance test remains to be done.
+`shared/src/commonTest/.../mcp/`: framing and header encoding (`McpJsonRpcTest`); the modern exchange with `_meta`, mirrored headers and SSE, the legacy fallback, and modern-error handling (`McpClientTest`); multi round-trip elicitation (answers, `requestState` echo, new ids, the round cap, refusing sampling), form parsing and validation, URL vetting, the prompting gate and the host's labelling (`McpElicitationTest`); task polling, `tasks/update` deduplication, `Mcp-Name` routing, backoff, failure, the cap, and `tasks/cancel` on cancellation (`McpTaskTest`); offers, the consent gate, Always allow persistence and fencing (`McpHostTest`). `providers/llm/.../McpToolLoopTest`: a round trip through `TextLlmProvider`, the bound, Anthropic over HTTP, and the OpenAI-compatible and Gemini wire formats. `CodeExecutionToolSourceTest`: off by default, the offer, result-only return and its fence, the bridged-call bound, recursion and unknown names refused, consent through a real `McpHost`, script and result size limits. `desktopTest/.../QuickJsScriptSandboxTest`: the real sandbox with a fake bridge (values, synchronous tool functions and thrown refusals, no network or process globals, the time limit, bridge waits not counted, the memory cap, script errors). A live server acceptance test remains to be done.

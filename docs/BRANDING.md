@@ -4,10 +4,17 @@ The current Aive mark is defined by the source assets in `branding/`.
 
 ## Canonical assets
 
-- `branding/aive_logo.png` — current color logo, icon source
-- `branding/aive_monochrome.png` — monochrome logo source
+- `branding/aive_logo.png` — current color logo, icon source: the creature (a rose starburst round a ringed red pupil, with small lavender rings drifting round it), on transparency. The pupil's centre is the exact centre of the canvas.
+- `branding/aive_monochrome.png` — the same shape in white on transparency (the Android 13+ themed layer, the remote-access notification icon, and the puppet-rig editor's app icons come from it)
+- `branding/aive_logo_source.png` — the keeper's original art, 336 x 672, from which both were cut (background noise cleared, the creature lifted out of its black, the pupil located at 171.6, 231.7). Re-cut from this file, not from the logo.
 
-Desktop `.png`, `.ico`, and `.icns` package icons and Web favicon/PWA sizes are generated deterministically from `aive_logo.png` during the build. Stale checked-in Desktop/Web icon derivatives are not retained.
+Desktop `.png`, `.ico`, and `.icns` package icons and Web favicon/PWA sizes are generated deterministically from `aive_logo.png` during the build (`buildSrc/.../BrandAssets.kt`). Stale checked-in Desktop/Web icon derivatives are not retained. They are not the bare logo: the creature sits on the same black as Android's launcher icons, in a rounded square (`BrandAssets.plate`).
+
+- **Desktop:** `aive-icon-color.png` (512, the Linux package icon), `aive-icon.ico` (16 to 256, the Windows installer and executable), `aive-icon.icns` (16 to 1024, with the roughly one-tenth margin macOS icons keep), and `aive-icon-<size>.png` for 16, 24, 32, 48, 64, 128, 256 and 512. The app's window takes all of them (`DesktopIcons.kt`, set in `Main.kt`: `Window(icon = ...)` and `iconImages`), so the title bar, the taskbar and alt-tab each get the size that suits them, and the Dock or taskbar icon is set for a run that is not an installed app.
+- **Web:** `aive-icon-64.png` (the tab icon, a rounded square) and full-bleed `aive-icon-192.png` and `aive-icon-512.png` (the installed app's icons, declared `any maskable` in `manifest.webmanifest`, whose background is black to match). The privacy page carries its own tab icon inline, because it is served both at `/app/privacy/` and at the Pages root `/privacy/`, which share no icon path.
+- **Elsewhere:** the apps page (`site/apps/aive.png`) and the puppet-rig editor's app icons use the same plate.
+
+Android's launcher icons are checked in, because the build does not generate them: the legacy and round icons (`mipmap-*/ic_launcher.webp`, `ic_launcher_round.webp`: the creature on black, the pupil at the centre, the longest spike's tip about 0.485 of the canvas from it) and the adaptive layers (`ic_launcher_foreground.webp`, `ic_launcher_monochrome.webp`: 108dp canvases, the pupil at the centre, the tip at 0.38, so the body is inside Android's 66dp safe circle and only a thin spike tip may be cut by a mask). The background layer is black. `ic_launcher-playstore.png`, `drawable/aive_logo.png`, `drawable/aive_monochrome.png` and `site/apps/aive.png` are cut the same way. `tools/play_store_assets.py` checks the launcher resources (sizes, that the layers stay in the safe circle, that the themed layer is one colour) and builds the Play listing icon and feature graphic from `aive_logo.png` (the feature graphic's words in Azrienoch from `azrienoch_vf.ttf`: serif axis 100, weight 250, width 50 for the title; 300 and 55 for the line under it).
 
 The app has no custom splash screen on any platform: Desktop opens its window, the web page shows the app, and Android draws nothing of its own until startup is ready.
 
@@ -23,9 +30,9 @@ Android application ID and namespace: `com.hereliesaz.aive` (Google Play). The G
 
 ## Colour rule: content colour is derived from its surface
 
-Every piece of text, icon or glyph is drawn in the exact opposite of the surface it sits on: pure
+Scope: this is the rule for the Azphalt surfaces (`AzphaltUi.kt`, `AzphaltControls.kt`), which the plan decision draws inside the HUD's card and the tour overlay will (it is composed nowhere in production yet). The HUD is the exception: it draws on its own dark glass with a fixed ink (see "The HUD" below). Every piece of text, icon or glyph is drawn in the exact opposite of the surface it sits on: pure
 black on a light surface, pure white on a dark one, whichever has the higher WCAG contrast. That
-holds for every ground, pill, card, button, chip, well, sheet, dialog and text field, including
+holds for every ground, pill, card, button, chip, well, sheet and text field, including
 nested and translucent surfaces. Nothing hard-codes a text colour, and nothing relies on a theme
 default that might not match the surface it lands on.
 
@@ -47,32 +54,17 @@ default that might not match the surface it lands on.
 - `AzphaltContrastTest` enumerates every palette token (ground pages and folds, hues, caps, Ink,
   Yellow, White) and fails if any surface yields an on-colour below the thresholds.
 
-## Controls: colour means something
+## The HUD
 
-Hues belong to living things: creatures, hives and the tissue they live in. Controls and cards are
-calm, so colour on them always says something (`AzphaltUi.kt`):
+The world is the only screen, and its chrome is the HUD (`WorldHud.kt`, `WorldControls.kt`), from the keeper's concept art. It is a thin layer over the 3D world, not a surface with a ground.
 
-- **Pills** (`AzphaltPill`, `tone`): the shared `conveyance-h2g2` compact renderer draws an 18dp capsule, a 14dp end cap and 11sp text, with a separate 48dp minimum interactive target. Primary and secondary buttons, tabs and mode switches use it too; selection never enlarges the painted capsule.  `Quiet` (the default) is filled with a hue chosen by hashing its
-  seed (HG2Gui: a stack reads as a stack; the hue carries no meaning), with the hue's darker mate on its end cap;
-  `Primary`, the one main action in view (Launch, Connect), and any selected pill are filled
-  with the surface's strong colour (Ink, or Yellow on a dark surface); `Danger` is red, and only for
-  the final step of something irreversible (delete everything, reject, remove a role). A pill that
-  merely opens a confirmation stays `Quiet`; the confirmation is where it turns red.
-- **Cards** (`AzphaltRecord`, `AzphaltNote`, `ConnectionRow`) are Ink, lifted Ink on an Ink surface,
-  and Yellow outlined in the content colour when selected. Their wells are the other Ink.
-- Only red (and Ink for selected) means something on a control: a pill's hash is never allowed to land on red where a
-  neighbouring control is the danger one (`HiveControl`).
+- **One face.** Every word is Azrienoch with its serif axis (`SERF`) at 100 (`hudSerif`), with small spaced capitals for captions (`hudCaps`). There is no italic. Cormorant Garamond, Archivo Black and DM Sans are not used.
+- **Glass.** Panels are a frosted "HUD glass": the world behind them blurred (`Modifier.frosted`, `FrostedGlass.kt`) under a dark teal veil (`0xD9061A1C`) with a hairline edge (`0x33FFFFFF`). Cards are `HudCard`; a verb is a `HudAction`, a field a `HudField`, a switch a `HudSwitch`, a caption a `HudCaption`.
+- **Ink.** Text and glyphs are a fixed cream (`HudInk`, `0xFFE9F1EF`), de-emphasised text a dimmer sage (`HudDim`, `0xFF9DB3AF`). On the veil they are 15:1 and 7.8:1 over the world's teal water, and no worse than 10:1 and 5.2:1 over white, so the derived-colour rule above is not needed here.
+- **Glyphs.** Thin line glyphs drawn by hand in a 24 x 24 box (`HudGlyph`); no icon font and no filled shapes.
+- **Colour means something.** Hues belong to living things, the creatures and the tissue. Controls are cream line work with no fill; the one warm colour on the chrome is the Ember dot on the bell while a creature waits on the keeper. A creature's state colour (`hudStateColor`) appears only as the dot beside State.
+- **Touch targets.** The rail's places are 72dp tall; the round glyph buttons are 38 to 40dp (`IconButton`, `HudIconButton`), under the 48dp the Azphalt controls keep. Buttons carry roles and descriptions for a screen reader.
 
-## Ground and the shell header
+## Ground
 
-The page colour (the "ground": Mustard, Maroon, Navy, Cerulean, Teal, Pink) is chosen in
-**Keeper's room > Appearance > Ground**, on every platform, from six swatches: one radio group, each
-swatch filled with its ground and named under it, the current one ringed. It is persisted on the
-device. The header and sidebar carry no ground control.
-
-In its place the header (compact layout) and the top of the sidebar (wide layout) carry the inbox
-button. At zero unread it is only the inbox glyph on the page, drawn in the page's opposite colour.
-With unread items it is an Ink pill: white glyph and a Yellow count capsule with black text, capped
-at "99+". Its accessible name is "Inbox, N unread" and it is a live region. "Unread" means a
-pending plan approval, a failure escalation, or a Hall Monitor pause that the Inbox has not yet been
-open for; opening the Inbox marks what it lists as read (`InboxReadLog`, persisted per device).
+The "ground" (Mustard, Maroon, Navy, Cerulean, Teal, Pink) is the Azphalt surfaces' page colour. No control in the world chooses it any more: the Keeper's room's Appearance part went with the old shell. `Azphalt.currentGround` keeps its persisted value or its default, and the world's own background is the teal water of the 3D scene. A ground picker, if it returns, joins Settings.

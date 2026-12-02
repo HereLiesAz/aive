@@ -7,11 +7,11 @@ Open a rig in the editor (`tools/puppet-rig/`) to hand-tune it.
 Requirements: Python 3 with Pillow, numpy and scipy. `opencv-python-headless` is optional and only used for eye
 template matching against references.
 
-```sh
+~~~sh
 python3 tools/puppet-rig/slice/slice_parts.py        # stage 1: slice + classify (2-3 min)
 python3 tools/puppet-rig/slice/build_rigs.py         # stage 2: rigs, atlases and compare renders
 for f in shared/src/commonMain/composeResources/files/rigs/*.rig.json; do node tools/puppet-rig/validate-rig.mjs "$f"; done
-```
+~~~
 
 Both stages take `--only <substring>` (directory, sheet name or rig slug). `slice_parts.py --list` shows how every PNG was categorised.
 
@@ -53,3 +53,13 @@ Both stages take `--only <substring>` (directory, sheet name or rig slug). `slic
 ## Core roles without a parts sheet
 
 The core roles `001`-`004` and `006`-`015` have only one composed painting each and no parts sheet. Their rigs are not built here: `CreatureRigs.kt` maps them to creatures already rigged for other roles (table in `docs/swarm-terrarium/README.md`). Supply a parts sheet for a role and run the pipeline above to give it a creature of its own.
+
+## A creature drawn as one painting: `rig_painting.py`
+
+The neuron (`docs/swarm-terrarium/characters/000_neuron/neuron.png`, the body of all programmatic work) is one painting on a white ground, not a parts sheet. `rig_painting.py` keys the white out, finds the soma, cuts the limbs at it (the longest is the axon, the rest dendrites), rigs them with the house motion and writes `neuron.rig.json` and its atlas:
+
+~~~sh
+python3 tools/puppet-rig/slice/rig_painting.py [--source PATH] [--slug neuron]
+~~~
+
+The app does not draw these rigs today (see `tools/puppet-rig/README.md`); in the 3D world the neuron is `SpatialForm.ProgrammaticNeuron`.

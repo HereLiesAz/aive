@@ -13,7 +13,7 @@ AssociationLinker may emit `SimilarTo`/`AssociatedWith`. It must not infer contr
 
 ## Selection pipeline
 
-```text
+~~~text
 Memory micro-agent
   -> MemoryModelRequirements
   -> HardwareCapabilityDetector
@@ -21,7 +21,7 @@ Memory micro-agent
   -> MemoryComputeDevice / execution provider
   -> cached platform ONNX Runtime session
   -> model-specific tensor/tokenizer adapter
-```
+~~~
 
 `MemoryComputePreference` is `AUTO` by default:
 

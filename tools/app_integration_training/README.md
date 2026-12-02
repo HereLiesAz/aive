@@ -183,7 +183,7 @@ python3 -m unittest test_score                             # the scorer's tests 
 The Kaggle notebook (`make_notebook.py`, below) trains one LoRA adapter on Qwen2.5-0.5B-Instruct over this corpus
 (loss on the answer only), gates it with `score.py`, exports an INT8 base with LoRA weights as graph inputs and
 publishes an fp16 adapter with a catalog. **The app side now exists** (it has not been run on a device): the
-catalog is read as its own `appIntegration` entry, the adapter and its base install with Settings, Local
+catalog is read as its own `appIntegration` entry, the adapter and its base install with Settings › This device › Local
 orchestration, and the ONNX small-task generators on Android and desktop feed the adapter's tensors instead of
 zeros when both are installed (`AppIntegrationAdapterSelector`, over the loader the orchestration specialists use).
 The LiteRT-LM path still runs the stock model until the notebook's merged model is pinned by hand in
@@ -371,7 +371,7 @@ python3 tools/orchestration_training/register_catalog.py catalog.json
 
 `register_catalog.py` writes the `app-integration:assistant` entry to the app catalog's own `appIntegration` field
 (with its scores and the adapter's size); it accepts exactly that id outside `orchestration:*` and refuses any other,
-writing nothing. Commit the change; the app then offers the adapter in Settings, Local orchestration. The LiteRT-LM
+writing nothing. Commit the change; the app then offers the adapter in Settings › This device › Local orchestration. The LiteRT-LM
 file is pinned in `LiteRtLmModelCatalog.adapterModel` by hand (size and SHA-256 are in `results.json`) after it has
 been tried on a device; until then it is `null` and the stock model runs.
 

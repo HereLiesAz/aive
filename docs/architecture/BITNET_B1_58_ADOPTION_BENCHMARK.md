@@ -56,7 +56,7 @@ Do **not** adopt BitNet b1.58 as a production local specialist family yet.
 
 This is not a judgment that BitNet is slower or lower quality. The candidate fails earlier hard requirements: there is no Aive-trained BitNet specialist family, no production artifact catalog, and no verified Aive BitNet backend covering the current local deployment targets. A tokens/second shootout before those requirements are met would answer the wrong question.
 
-The existing Qwen/ONNX family remains authoritative.
+The existing Qwen/ONNX family remains authoritative. The runnable pre-adoption harness is `tools/bitnet_benchmark/` (its README says how it is run).
 
 ## Re-entry criteria
 
@@ -64,7 +64,7 @@ A future BitNet candidate may be reconsidered only after all of the following ex
 
 1. at least one task-equivalent BitNet specialist trained/evaluated with the same held-out and adversarial corpus as its Qwen counterpart;
 2. immutable release artifacts with SHA-256 identity and a `LocalModelArtifactDescriptor`;
-3. a runtime advertising explicit BitNet weight-encoding support rather than relying on format-name inference;
+3. a runtime advertising explicit BitNet weight-encoding support rather than relying on format-name inference (the planner side exists: `bitcos-v1` in `LocalModelLibrary`, see [BITCOS](BITCOS.md); the native runtime still provides only container and decode primitives, not the full transformer);
 4. Android and desktop execution verification;
 5. JS/Wasm execution support or an explicit product decision that those targets are allowed to fall back to Qwen/ONNX;
 6. same-machine measurements for task score, false-under-escalation/false-complete rate where applicable, first-token latency, generated-token throughput, peak RSS, artifact bytes, and energy when measurable.

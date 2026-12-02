@@ -1,12 +1,12 @@
 # Repository services
 
-The Aive treats repository services separately from AI providers. A project links to a repository source; repository-service credentials authorize host operations for that source.
+The Aive treats repository services separately from AI providers. A project links to a repository source; repository-service credentials authorize host operations for that source. The world launches a swarm with no repository today, so attaching one to a goal is planned (see [Repository search and role customization](REPOSITORY_AND_COMPANY_CUSTOMIZATION.md)); the operations below are what a linked repository supports.
 
 ## Sources
 
 ### GitHub
 
-Connect a GitHub access token from **Repositories** in the control room.
+Connect a GitHub access token in Settings > **Repositories**.
 
 Repository-operation tasks support:
 
@@ -22,9 +22,9 @@ The host commit consumes one `CodeChange` text artifact from the named completed
 
 The artifact must be strict JSON, for example:
 
-```json
+~~~json
 {"baseCommit":"0123456789012345678901234567890123456789","files":[{"path":"README.md","expectedBlob":null,"content":"# New file\n"}]}
-```
+~~~
 
 Replace the example SHA with the linked base's actual commit. `expectedBlob: null` creates a new file only; an existing regular file requires its exact blob SHA, and retains its mode. The host refuses a changed base, unsafe paths, duplicate or conflicting paths, truncated trees, symlinks, submodules, and replacements of directories. It prepares the tree and commit before creating a new `aive/` ref; it never updates a ref or opens or merges a PR. A failed final ref creation may leave unreachable Git objects, but never overwrites a branch. The bounds are 24 files, 120,000 UTF-8 bytes per file and 500,000 bytes total, inherited from the existing GitLab workspace action limits (enforced here in bytes rather than characters).
 
@@ -42,7 +42,7 @@ The same GitHub connection is also used by the GitHub Actions executor.
 
 ### GitLab
 
-Connect a GitLab personal access token from **Repositories** in the control room. The token must have permission to read the linked project and perform any requested write operation.
+Connect a GitLab personal access token in Settings > **Repositories**. The token must have permission to read the linked project and perform any requested write operation.
 
 Repository-operation tasks support:
 

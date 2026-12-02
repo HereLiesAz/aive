@@ -1,9 +1,11 @@
 # Workflow Add-Ons Architecture
 
+Status: the engine described here is built (repository client, package verification, installers, the model registry, the mediator). The Store has **no surface in the world today**: its screen was deleted in the consolidation (0.91). On Android, `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`), but nothing in the HUD draws or installs from them. The Store returns as a world panel (consolidation C8, planned, form not settled). Where this document says "the Store", it means that engine. See [`tasks/consolidation-plan.md`](../../tasks/consolidation-plan.md).
+
 The Aive consumes Azphalt `kind:"workflow"` and `kind:"role"` packages so workflows and reusable
 roles can be installed without exposing Aive internals to third-party packages. The Store also
 discovers `kind:"asset"` packages in Azphalt's `model` media domain so compatible ONNX, TFLite,
-LiteRT, task, and speech-model assets are visible from inside The Aive.
+LiteRT, task, and speech-model assets can be offered by The Aive.
 It also lists `kind:"llm"` packages that it can call directly (see **Language models from the
 Store** below).
 
@@ -42,13 +44,13 @@ listed because The Aive does not provision their GitHub sandbox.
   the adapter: `openai-chat` uses `TextLlmProvider`; `moyai-session` uses the native
   `MoyaiProvider`. Role routing, memory stages, planning, approvals, and workflow state remain
   provider-neutral. Built-in ids cannot be shadowed.
-- **Connect:** installing opens the usual credential screen. A key-optional package links with a blank
+- **Connect:** an installed package is linked like any other Source (Settings, Sources). A key-optional package links with a blank
   value stored as the `anonymous` credential. API keys and optional connection passwords live only
   in the platform credential store. Moyai's model/provider keys remain on the self-hosted Moyai
   server; Aive stores only its HTTPS endpoint and, when required, the Moyai workspace password.
 - **Remove:** disconnects the provider (deleting its key) and forgets the package.
 
-Only Android builds the Store today, so installs happen there.
+Only Android builds the Store service today, so installs can only happen there.
 On Android, The Aive currently accepts every model asset type defined by Azphalt:
 `onnx`, `tflite`, `litert`, `task`, `sherpa-bundle`, `vosk-bundle`, and generic `model`.
 Generic model packages are routed from their materialized contents when a known concrete format is
@@ -58,8 +60,8 @@ A LiteRT-LM model (`.litertlm`, the container the on-device runtime runs; it sta
 header) installs as a generic `model` asset that declares `requirements.runtime: "litert-lm"` (or whose file is named
 `*.litertlm`). The installer checks the container header and registers the backend `litertlm-android`. The asset's `params`
 tell the runtime how to talk to it: `chatFormat`, `toolFormat`, `contextTokens`, `modalities`. A model whose
-`modelLicense.commercialUse` is anything but `true` shows its licence terms and must be accepted before the install pill
-appears. The two LFM3 packages (`lfm3-1-7b`, `lfm3-vl-2b`, in `docs/azphalt-packages/`) are examples; see
+`modelLicense.commercialUse` is anything but `true` shows its licence terms and must be accepted before the install
+proceeds. The two LFM3 packages (`lfm3-1-7b`, `lfm3-vl-2b`, in `docs/azphalt-packages/`) are examples; see
 [`docs/Liquid-LFM3.md`](../Liquid-LFM3.md). Installing one does not yet make it run: nothing reads a store-installed model.
 
 Model installation:
@@ -72,22 +74,22 @@ Model installation:
   durable inference-model registry;
 - replaces updates transactionally with rollback to the previous files and registry entries on failure;
 - removes both files and registry entries on uninstall;
-- supports Android ACTION_VIEW/ACTION_SEND imports through the same trust/install path.
+- receives Android ACTION_VIEW/ACTION_SEND imports (the manifest declares them and `MainActivity` passes the request to `App`) for the same trust/install path; with no Store panel, nothing acts on them yet.
 
 Model-license metadata is surfaced in the install review before mutation. Model files remain owned by
 the Azphalt model installer; the inference registry stores identity and resolution metadata rather than
 duplicating weights.
 
 A failed repository request must surface as an error. A legitimately empty compatible catalog is
-reported separately from transport/server failure; the UI must not quietly translate a failed refresh
+reported separately from transport/server failure; whatever surface draws the Store must not quietly translate a failed refresh
 into "0 installed" or "no packages."
 
 Store failures are observable. `AzphaltStoreService.snapshot()` runs each phase (catalogue index, search,
 installed packages, updates, withdrawn-package check) under `storeStep`, which logs the exception class,
 message and stack through `platformDebugLog` and rethrows an `AzphaltStoreStepException` that names the
-phase and keeps the original cause. The Store screen shows a plain-language message that names the step
-and always offers a Details toggle (`ErrorDetailsToggle`) with the exception class, message and causes, so
-a failure with no message of its own is never shown as a bare generic. Cancellation is never reported as a
+phase and keeps the original cause. A surface for it should show a plain-language message that names the step
+and offer the exception class, message and causes as details, so
+a failure with no message of its own is never shown as a bare generic (`AzphaltStoreDiagnostics.kt`). Cancellation is never reported as a
 failure. The repository publishes package size as `bytes`; `AzphaltPackageSummary.sizeInBytes` reads
 `bytes` or the older `byteSize`.
 
@@ -118,5 +120,5 @@ repositories. The add-on does not receive direct access to those repositories.
 
 ## Native Declarative Screens
 
-Add-ons can provide declarative UI structures such as `AddonScreen`, which The Aive renders
-natively in Compose. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.
+Add-ons can provide declarative UI structures such as `AddonScreen` (`addons/AddonScreen.kt`), which The Aive is meant to render
+natively. Nothing in the world draws an `AddonScreen` today. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.

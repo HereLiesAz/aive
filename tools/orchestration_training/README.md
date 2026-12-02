@@ -138,8 +138,9 @@ and the adapter's size), and a newer release replaces it whole. Any other id out
 refused and nothing is written. The app installs that adapter and its base with the specialists above and feeds
 its tensors to the on-device small-task generators through the loader the specialists use (see
 `docs/Memory-layer.md`, On-device runtimes for small text tasks); this has not been run on a device.
-Android and desktop install released artifacts explicitly from **Settings → Local Orchestration**
-(SHA-256 verified; nothing downloads during inference) and use them once any is installed. Both
+Android and desktop install released artifacts explicitly from **Settings › This device › Local orchestration**
+(SHA-256 verified; nothing downloads during inference) and use them once any is installed. The catalog is empty today
+(`OrchestrationSpecialistCatalog.RELEASED` lists no specialist), so there is nothing to install. Both
 support merged INT8 models and the shared INT8 base + fp16 adapter shape, and prefer the adapter shape
 when the catalog offers both. The web keeps the deterministic utility family.
 ## Session time

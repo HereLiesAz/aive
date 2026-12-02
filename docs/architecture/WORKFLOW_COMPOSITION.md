@@ -2,6 +2,8 @@
 
 The Aive treats roles and workflows as points on the same composition continuum.
 
+> **Status (0.91).** The composition engine is live: `WorkflowComposer`, `WorkflowCompositionService` and nested runs are used by launching, habit steps and the control host. Its authoring surface is not. The Workflows screen and the Azphalt store screen were removed (consolidation C1), `WorkflowLibraryHost`, which fed the composition palette, is built nowhere in production, and the store returns as a world panel (C8, planned). The sections on package installation, the palette and the Workflows UI describe the contract for that surface, not something the keeper can use in the world today.
+
 ## Core rule
 
 A role is the smallest valid workflow: one role, one task, one output contract. A workflow is a directed task graph. Any role-task or workflow node may be replaced by another workflow graph, recursively.
@@ -48,7 +50,7 @@ Safeguards:
 
 - **Depth limit.** A child deeper than `WorkflowRunNestedWorkflowClient.DEFAULT_MAX_DEPTH` (4) is refused.
 - **Cycle refusal.** Before starting, the client walks the nesting graph from the child definition, including nodes wrapped in `TaskExecutor.Distributed`. It refuses the start if the graph reaches the parent definition or contains any cycle. Every ancestor reaches the parent through nesting, so this also covers cycles through ancestors further up.
-- **Approval gates.** `HumanApproval` tasks inside the child are ordinary gates and are never approved automatically. While one is pending, the parent node stays `Running` and its message names the gate; the inspector shows **Approve nested gate**, which approves that gate in the child (or grandchild) run. Plan approvals and failure escalations inside a child are named on the parent node but cannot yet be decided from it.
+- **Approval gates.** `HumanApproval` tasks inside the child are ordinary gates and are never approved automatically. While one is pending, the parent node stays `Running` and its message names the gate; the node's Approve action (`approveTask`) approves that gate in the child (or grandchild) run. Plan approvals and failure escalations inside a child are named on the parent node but cannot yet be decided from it.
 
 Refusals are not retried. Child artifacts stay on the child run and are not copied to the parent task.
 
@@ -103,9 +105,9 @@ without changing the surrounding workflow's contract.
 
 Generated project workflows are not mislabeled as installed Store workflows. They may still be edited or deliberately saved as reusable workflows through the authoring surface.
 
-## Required Workflows UI behavior
+## Required behavior of a composition surface
 
-The Workflows surface must:
+No such surface exists in the world today. When one returns, it must:
 
 - search and filter installed workflows separately from generated run history;
 - load an installed workflow as a base definition;

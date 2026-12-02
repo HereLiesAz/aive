@@ -3,7 +3,9 @@
 A role is the semantic identity and governance boundary. Its **execution source** is the mechanism
 which performs the role's task. They are deliberately separate.
 
-The Swarm role editor exposes:
+A role definition carries an execution source (`RoleDefinition.executionSource`) and its attached surfaces (`RoleDefinition.surfaces`). **No screen edits either today:** the role editor was removed with the old screens (consolidation C1, 0.91), and the creature card's Role tab edits only an agent role's standing instructions and preferred Source. The contract below is what the runtime still honours for a role definition that carries them (from the catalog, a setup file or an imported project). No replacement editor is planned yet.
+
+The execution sources are:
 
 - **Agent / provider** — the existing provider-selection path.
 - **GitHub Actions** — dispatches a selected workflow and supplies an Aive task envelope.
@@ -28,14 +30,14 @@ GitHub Actions defaults to the input name `aive_context`. Script runners additio
 - `aive_script` — the user's source text.
 - `aive_language` — `javascript` or `python`.
 
-All three input names can be changed in the role editor.
+All three input names are fields of the role's execution source.
 
 ## Local JavaScript contract
 
 Local JavaScript is executed through AndroidX JavaScriptEngine's isolated sandbox on Android and through the QuickJS WebAssembly sandbox on the desktop (`DesktopJavaScriptExecutorIntegration`; synchronous, so a returned promise fails the step). The script body
 receives a frozen `aive` object. It should return:
 
-```javascript
+~~~javascript
 return {
   status: "completed",
   message: "optional progress/result message",
@@ -50,7 +52,7 @@ return {
     }
   ]
 };
-```
+~~~
 
 `status: "failed"` or `"error"` fails the task. `output` becomes a normal `CommandOutput`
 artifact, and returned artifacts enter the normal workflow artifact/evidence path.
@@ -81,7 +83,7 @@ Execution source and attached surfaces are independent. A role may use an AI pro
 local JavaScript, or a GitHub-backed JavaScript/Python runner while simultaneously exposing any
 number of named data/logic surfaces.
 
-The Swarm editor currently supports:
+The surface kinds a role definition can carry:
 
 - **Spreadsheet** — CSV, TSV, or XLSX from an app-owned file, inline delimited data, a document URI,
   HTTPS, or a public Google Sheet. App-owned files and writable document URIs can accept controlled
@@ -93,7 +95,7 @@ The Swarm editor currently supports:
 
 Resolved surfaces appear in the executor envelope:
 
-```json
+~~~json
 {
   "surfaces": [
     {
@@ -126,7 +128,7 @@ Resolved surfaces appear in the executor envelope:
     }
   ]
 }
-```
+~~~
 
 JavaScript reads `aive.surfaces`; Python reads the same data from `aive["surfaces"]`. Provider-backed
 AI roles receive the same resolved surfaces in an `Attached role surfaces` prompt-context block, and
@@ -136,7 +138,7 @@ the same data is rebuilt during persisted-session reconnect.
 
 A successful script/Action may return `surfaceMutations` alongside ordinary output/artifacts:
 
-```json
+~~~json
 {
   "status": "completed",
   "surfaceMutations": [
@@ -152,7 +154,7 @@ A successful script/Action may return `surfaceMutations` alongside ordinary outp
     }
   ]
 }
-```
+~~~
 
 Spreadsheet operations are `AppendRows` and `ReplaceRows`. SQL accepts `ExecuteSql` only.
 Mutations are rejected unless the target surface is explicitly writable. HTTPS/inline spreadsheets,
@@ -186,7 +188,7 @@ validation failures rather than being passed to a browser renderer.
 
 Because the parsed graph is a normal role surface, a script can combine deterministic flow topology
 with spreadsheet/SQL data in the same execution. The graph is intentionally read-only at runtime;
-editing happens through the Swarm flowchart source field.
+editing happens in the surface's source text on the role definition.
 
 
 ## Surface extension point

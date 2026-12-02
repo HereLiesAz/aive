@@ -1,19 +1,27 @@
 # Vocabulary
 
-The words the app shows you are not always the words the code uses. This page maps one to the other, so a screen, a
+The words the app shows you are not always the words the code uses. This page maps one to the other, so the world, a
 doc and a source file can be matched. Change a word on the screen here first; code identifiers, persisted keys and
 protocol fields do not follow it.
 
 | The app says | The code and technical docs say | Where you meet it |
 | --- | --- | --- |
 | **Nanny** | Hall Monitor (`HallMonitorRole`, `HallMonitorGovernanceService`, the `hall-monitor` role id) | The role that watches the swarm's efficiency and can pause the hive for your review. |
-| **Swarm** | workflow (`WorkflowDefinition`, `WorkflowRun` for one execution; `workflow` in code, files and persisted keys) | The saved, editable plan: the queen, her creatures and the strands between them. The swarm library (the Workflows destination), **New swarm**, **Delete swarm**, **Swarm options**, **Share swarm card**, the Store's **Swarms** tab, Schedules. |
-| **Hive** | the goal (today `Project` and the objective; D17: the project becomes the hive and gains a goal) | What the keeper wants done: **Your first hive**, **Feed the hive**, the **Hive** place and the **Hives** rail chip (the district, which still lists swarms grouped by the hive they last served). A hive can have many runs, and a swarm can serve many hives. |
-| **Swarm** (one execution) | `WorkflowRun` (one execution of a swarm for a hive) | **Work**, **Stop swarm**, **Swarm log**, **SWARM n**, Past swarms. D3 (ruled): the noun for one execution is "swarm"; "run" is not a noun in user text. |
-| **Rest** / **Wake** | the keeper's pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the pill then reads **Rested · Wake**. D4 (ruled). The Nanny's freeze (Resume after her review), the tour's Pause, a paused consolidation and a spend stop are different things and keep their words. |
-| **Orphan** | drifter (`A2aDrifters`, `DrifterTrouble`, `drifter-` role ids) | A remote A2A agent you can bring in and connect. |
-| **Antagonist** | `AntagonistReview`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that reviews unasked and may plead to take over one role; its ask waits in **Messages**. |
+| **Swarm** | workflow (`WorkflowDefinition`, `WorkflowRun` for one execution; `workflow` in code, files and persisted keys) | The saved plan: the queen, her creatures and the strands between them. In the world it is the hive on show; the swarm library, **New swarm**, the Store's Swarms tab and Schedules are not in the world. |
+| **Hive** | the goal (today `Project` and the objective; D17: the project becomes the hive and gains a goal) | What the keeper wants done: the breadcrumb's **Hive**, **Feed the hive**. A hive can have many runs, and a swarm can serve many hives. |
+| **Swarm** (one execution) | `WorkflowRun` (one execution of a swarm for a hive) | **Work**, **Stop**, the Work panel's list of past swarms. D3 (ruled): the noun for one execution is "swarm"; "run" is not a noun in user text. |
+| **Rest** / **Wake** | the keeper's pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the pill then reads **Rested · Wake**. D4 (ruled). The Nanny's freeze (Resume after her review), a paused consolidation and a spend stop are different things and keep their words. |
+| **Orphan** | drifter (`A2aDrifters`, `DrifterTrouble`, `drifter-` role ids) | A remote A2A agent you can bring in and connect. No control for it in the world today. |
+| **Antagonist** | `AntagonistReview`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that reviews unasked and may plead to take over one role; its takeover ask is a card in Asks. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The pale water bears that walk the memory network and collect a finished creature's spores. |
+| **Work** | launch (`hive_feed_launch`, `onLaunchWorkflow`) | The one verb for starting a swarm (decision D4): the feed field's button, over a finished swarm it continues it. `hive_feed_queue` (**Add to queue**) is not drawn in the world today. |
+| **Queen** | the built-in orchestrator role (id and stored name `orchestrator` / "Orchestrator", `domain/Roles.kt`) | Her creature in the world, its card and the log's captions. One mapping (`roleDisplayName`, `keeperName()` in `domain/RoleDisplayName.kt`) turns the stored name into Queen at display; saved data and logic keep the stored id. |
+| **Integrity** | `needs.integrity` (`needs_integrity`) | A measure on the creature card's Capabilities, with **Echo**, **Reserve** and **Budget left**. Not HP, not Mood (D1). |
+| **Your instructions** | `RoleDefinition.keeperInstructions` | The keeper's own standing instructions on the creature card's **Role** tab (the queen's included), added to its prompt for every step of runs that start afterwards. Distinct from the role's own text, which the Nanny may propose changes to, and from Memory, which is read-only. Code names keep "keeper". |
+| **MCP servers** | MCP server (`mcp_*` keys) | Kept with its engineering name, not Tool (D7). Settings > Tools. |
+| **Sources** | provider (`ProviderCatalog`, the A2A `provider` field stays technical) | Settings > Sources: where an agent's answers come from. |
+
+Words with no surface in the world today (the screens that carried them were removed, consolidation C1): **Messages**, **Breeds**, **Nursery**, **Shop**, **Neighborhood** and **District**, **Practice run on a copy**, **Frozen**, and the hive states **Running / done / failed or stopped / not run yet**. Their code names (`ControlRoomDestination` is gone; `Project`, `HallMonitorTrial`, `globalPause`, `NeighbourhoodState`) keep working, and the rulings stand if the features return: a project is a neighborhood and anything above it the District (D2); a Nanny recommendation tried on a copy is a **Practice run on a copy**; a swarm the Nanny stopped for review is **Frozen**, and the keeper's Rest is a different thing.
 
 Kept as they are: **Memory**, **Breed**.
 
@@ -54,21 +62,11 @@ which other programs read.
 - A **source** is where an agent's answers come from (OpenAI, a local CLI, a remote A2A agent). Other uses of the
   word stay unambiguous: an *execution source* is how a role runs (AI, GitHub Actions, JavaScript); a *repository*
   is never called a source; "source file" and "source run" mean the code and the run a trial was copied from.
-- **Messages** are the things waiting on you. A message sent *to an agent* (Message agent, Send message) is a different
-  thing and keeps its name.
+- What waits on you is an **Ask**: a card in the world's stack, and a name in the bell's list. A message sent *to an
+  agent* (Message agent, Send message) is a different thing and keeps its name.
 - A **protocol term stays technical**: the A2A `provider` field, LLM provider ids, `ProviderCatalog` and the
   `provider:<id>` Agent Card skill tags are what other programs read. THREAT_MODEL, the architecture docs and
   PRIVACY's legal sense of "external provider" name the technical concept and keep the technical word.
 
 `VocabularyInStringsTest` fails if a user-visible string resource uses one of the old words; its allowlist lists each
 legitimate exception with the reason.
-| **Work** / **Add to queue** | launch (`hive_launch`, `hive_feed_launch`, `onLaunchWorkflow`), queue (`HiveFeedQueue`) | The one verb for starting a run (decision D4: Work; the five start controls say it): the feed bar, the first run, the plan decision. While a run is going the feed bar reads Add to queue. |
-| **Queen** | the built-in orchestrator role (id and stored name `orchestrator` / "Orchestrator", `domain/Roles.kt`) | Her creature on the terrarium, the creature sheet, Messages rows and role labels. One mapping (`roleDisplayName`, `keeperName()` in `domain/RoleDisplayName.kt`) turns the stored name into Queen at display; saved data and logic keep the stored id. |
-| **Integrity** | `needs.integrity` (`needs_integrity`); the budget meter reads **Budget** | The creature meter. Not HP, not Mood (D1). |
-| **Neighborhood** / **District** | `Project` (a project) / the district screen, rail place `rail_hive` | A project is a neighborhood; anything above a neighborhood is the District (D2). The keeper's goal stays **hive**. |
-| **Your instructions** | `RoleDefinition.keeperInstructions` | The keeper's own standing instructions on a creature's form in Breeds (the queen's included, on the Orchestrator entry), added to its prompt for every step. Distinct from **Standing instructions** (the role's own text, which the Nanny may propose changes to) and from Memory, which is read-only. Code names keep "keeper". |
-| **Breeds** / **Nursery** / **Shop** | Roster (`rail_roster`, `ControlRoomDestination.Company`) / Stable (`rail_stable`, `Stable`) / Azphalt Store (`rail_store`, `AddOns`) | The rail, page titles and breadcrumbs (D8). The Shop's tab of creatures for sale is **Species**, so it does not collide with the Breeds place; **Breed** stays the verb. |
-| **MCP servers** | MCP server (`mcp_*` keys) | Kept with its engineering name, not Tool (D7). |
-| **Practice run on a copy** | isolated counterfactual (`HallMonitorTrial`, the "Isolated Nanny counterfactual" description prefix, kept for saved trials) | A Nanny recommendation tried on a separate copy of the frozen swarm. |
-| **Frozen** | global pause (`globalPause`, `HallMonitorGlobalPause`) | A swarm the Nanny stopped for your review. Pause (yours) is a different thing: it lets what runs finish. |
-| **Running / done / failed or stopped / not run yet** | `NeighbourhoodState` Gestating / Hatched / Withered / Idle; comb labels Done / Stopped / Failed | A hive's state in the district and on its run combs. |

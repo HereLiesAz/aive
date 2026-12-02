@@ -1,46 +1,40 @@
 # The Memory Web
 
-The whole memory layer, drawn as a mind map and readable as linked notes, the way Obsidian reads a folder of markdown. It is the **Memory Web** pill beside the Setup / Swarm switch on the Memory destination. It reads the selected swarm's bank (its own and what it inherits); nothing in it is a second copy.
+The whole memory layer, drawn as a network in the 3D world and readable as linked notes, the way Obsidian reads a folder of markdown. It reads the shown run's bank (its own records and what it inherits); nothing in it is a second copy.
+
+The Memory Web used to be a screen: a 2D mind map with pan, zoom, Fit and a filter, a Notes list, a form to write a memory, and an Obsidian export. The screen was deleted with the rest of the old Memory destination (consolidation C1). What survives is below; what does not is under "Not built".
+
+## What the keeper sees
+
+- **The network in the world.** The Memory place on the rail (offered while a hive is on screen) flies the camera to the memory network. It is drawn as a thin, faintly glowing yellow web between the run's notes, drawn from the strongest 1,200 notes and the 3,000 strongest associations (`SPATIAL_MAX_SPORES`, `SPATIAL_MAX_ASSOCIATIONS`); a memory with more is drawn from its heaviest part, and every note is still in the bank. The shape comes from a deterministic force layout of the real associations (`MemoryWebLayout`, via `projectSpatialMemory`); no link is invented from proximity. Small memory clerks collect a finished creature's spores or patrol the strands. The picture is an indication of the memory, not a readout of it.
+- **A note, read.** Tapping a note rings it in the world and opens the note panel (`NotePanel`): floating in the HUD's glass at the right of a desktop window, a sheet over the rail elsewhere, at most 460dp tall, scrolling past that. It shows the note's family and kind, its title, its words, up to six lines of where it came from, then **Links** (what it points to, with the link's relation) and **Backlinks** (what points to it), each up to 24 rows. A row is a tap: it opens that note.
 
 ## What is in it
 
-Everything the layer holds, none held back:
+Everything the layer holds, none held back. The note panel names the family:
 
-| Colour family | What it is |
+| Family | What it is |
 | --- | --- |
-| Source (grey) | Episodes and their sections: where memories came from |
-| Context (blue) | Retained contexts |
-| Keyword (cyan) | Noun and verb tags |
-| Phrase (teal) | Phrases |
-| Summary (green) | Summaries, the summary tree's outlines and the pair summaries on links |
-| Category (gold) | Category and subject tags |
-| Generalization (orange) | A memory condensed from others (what it was `CondensedFrom` is its links) |
-| Contrast (red) | Frames, variants and deliberations |
-| Yours (magenta) | Memories the keeper wrote here, and the episodes they came from |
-| Habit (purple) | Habits and sequences the swarm's runs formed |
-| Procedure (violet) | Procedures |
+| Source | Episodes and their sections: where memories came from |
+| Context | Retained contexts |
+| Keyword | Noun and verb tags |
+| Phrase | Phrases |
+| Summary | Summaries, the summary tree's outlines and the pair summaries on links |
+| Category | Category and subject tags |
+| Generalization | A memory condensed from others (what it was `CondensedFrom` is its links) |
+| Contrast | Frames, variants and deliberations |
+| Keeper | Memories the keeper wrote, and the episodes they came from |
+| Habit | Habits and sequences the swarm's runs formed |
+| Procedure | Procedures |
 
-## How to read the map
+A note's size is its weight: salience, plus a little for each time it was recalled; for a habit, how often it was used. A link's width is its edge weight. A recall is not a link: it makes the memory bigger.
 
-- **Size** of a node is its weight: salience, plus a little for each time it was recalled; for a habit, how often it was used.
-- **Width** of a line is the strength of the link (its edge weight). A recall is not a line: it makes the memory bigger.
-- **Colour** is the family above.
-- Pan by dragging; zoom by pinch, the mouse wheel or the buttons; **Fit** puts it all back. Tap a node to open its note.
-- Level of detail follows the zoom: far out, a big web names only its weighty nodes (and never two names on top of each other) and draws only its strong links; closer in, everything. There is no cap on how many memories it shows.
-- The filter dims what does not match.
+## Not built
 
-## Notes
-
-The Notes view lists every memory (heaviest first), and a note reads like an Obsidian note: its words, where it came from, **Links** (what it points to, with the link's pair summary when it has one) and **Backlinks** (what points to it). A link is a tap.
-
-## Writing a memory
-
-The keeper may write a memory of their own. It is banked into the selected swarm's bank through `MemoryLayerController.bankKeeperMemory`, the same queue and consolidation as an agent's deliberate note, so afterwards it is an ordinary memory: recalled, linked and condensed like any other. It appears in the web (in the keeper's colour) once consolidated. Memories stay add-only: nothing is edited or deleted here.
+- **The 2D map and the Notes list**, with fit, filter, zoom buttons and a heaviest-first list of every memory. The 3D network and the note panel replace them; there is no search of notes yet (the Memory panel in [tasks/consolidation-plan.md](../tasks/consolidation-plan.md) is planned to have one).
+- **Writing a memory.** `MemoryLayerController.bankKeeperMemory` banks the keeper's own text into the selected bank through the same queue and consolidation as an agent's deliberate note, so it becomes an ordinary memory (recalled, linked and condensed like any other; memories stay add-only). Nothing in the world calls it.
+- **Open in Obsidian.** `MemoryWebExport` (over `MemoryWeb.notes` and `MemoryWeb.markdown`) writes the web as a folder of markdown notes: one `<title>.md` per memory with front matter (id, group, kind, size, sources), `[[links]]` and backlinks, into a new subfolder `Memory Web <UTC date and time>` of a folder chosen once (the artifact-folder service, kept under the key `memory-web`). It is a read-only copy: the bank stays the source of truth. It is tested (`MemoryWebExportTest`) and not offered anywhere; it is also not offered on the web, which has no folder service.
 
 ## Code
 
-`memory/MemoryWeb.kt` (the model: graph, notes, markdown, files), `memory/MemoryWebLayout.kt` (a deterministic force layout with grid-based repulsion), `MemoryWebView.kt` (the screen), `MemoryLayerController.webSource` and `bankKeeperMemory`.
-
-## Open in Obsidian
-
-The Memory Web's **Open in Obsidian** section exports the web as a folder of markdown notes: one `<title>.md` per memory, with front matter (id, group, kind, size, sources) and `[[links]]` and backlinks. Choose a folder once (the same folder picker as artifact folders, kept under its own key on this device); each **Export notes** writes into a new subfolder of it, `Memory Web <UTC date and time>`, so a later export never numbers a file and breaks the first one's links. Open the folder as a vault in Obsidian. It is a read-only copy: the bank stays the source of truth and changes made in Obsidian do not come back. Not offered on the web, which has no folder service. The code is `MemoryWebExport.kt` over `MemoryWeb.notes` / `MemoryWeb.markdown`.
+`memory/MemoryWeb.kt` (the model: graph, notes, markdown, files), `memory/MemoryWebLayout.kt` (a deterministic force layout with grid-based repulsion), `SpatialHiveScene.kt` (`projectSpatialMemory`) and `SpatialHiveField.kt` (reads `MemoryLayerController.webSourceForRun`, draws the Memory place and the note panel), `MemoryWebViewLogic.kt` (`NotePanel`, the family colours), `MemoryWebExport.kt`.

@@ -12,7 +12,7 @@ The Aive's memory is associative before it is explicit.
 
 The normal path is:
 
-```text
+~~~text
 current thought
     ↓
 related semantic cues become available
@@ -20,7 +20,7 @@ related semantic cues become available
 recognition / recollection inside the active agent
     ↓
 only if necessary: explicit memory drill-down
-```
+~~~
 
 The normal cues are semantic noun/entity tags, verb/action tags, and category/subject tags. The memory system should **not** begin by injecting full remembered passages into an agent's context. In many cases, a few related cues are enough to make the active model remember what it was doing, what else it intended to do, or which resources it has already used.
 
@@ -74,11 +74,11 @@ After banking, the deliberately deposited note is processed and retrieved like o
 
 The Aive should not need a separate programmatic reminder mechanism such as:
 
-```text
+~~~text
 reminder.fireWhen(...)
 reminder.triggerAt(...)
 reminder.markDone(...)
-```
+~~~
 
 for ordinary agent notes to self, minor plans, or follow-ups.
 
@@ -86,7 +86,7 @@ If the Memory Clerks are doing their jobs, the deliberately banked note will be 
 
 For example:
 
-```text
+~~~text
 "After fixing the router, return to the failing Web Wasm test."
 
         ↓ memory clerks
@@ -106,7 +106,7 @@ build verification
         ↓ associative overlap
 
 related semantic cues surface
-```
+~~~
 
 The system does **not** need to present a special notification saying that a reminder fired.
 
@@ -122,9 +122,9 @@ It should surface the same way as other related memory: **semantic cues first**.
 
 For the Wasm example, the active agent may receive something as small as:
 
-```text
+~~~text
 Related memory cues: Web Wasm, test, build verification
-```
+~~~
 
 Those cues may be noun/entity tags, verb/action tags, or broader category/subject tags. A category such as `build verification` is itself a valid cue and can be enough to reawaken the relevant memory neighborhood.
 
@@ -144,7 +144,7 @@ Memory retrieval should normally begin with the smallest useful abstraction.
 
 Conceptually:
 
-```text
+~~~text
 related noun/entity, verb/action, and category/subject tags
     ↓ only if needed
 short phrase
@@ -154,7 +154,7 @@ summary
 granular remembered context
     ↓ only if needed
 original episode / source
-```
+~~~
 
 This hierarchy serves two purposes:
 
@@ -183,11 +183,11 @@ Valid CoTR memory cues include:
 
 For example, an agent carrying:
 
-```text
+~~~text
 Web Wasm
 test
 build verification
-```
+~~~
 
 can use those tags directly as addresses into the memory graph. GRIP seeds traversal from matching semantic cue nodes and only returns deeper phrase, summary, context, or source material when the agent asks for that deeper resolution.
 
@@ -201,13 +201,13 @@ Cue-first surfacing applies equally to facts, work state, procedures, resources,
 
 An agent that has become narrowly focused may not need its entire previous plan injected. It may only need to see cues such as:
 
-```text
+~~~text
 GitHub
 open PRs
 review threads
 exact-head CI
 release verification
-```
+~~~
 
 Those cues may be enough for the agent to remember that it has GitHub tooling available, that PR comments still need attention, or that exact-head CI was part of the procedure it had already been following.
 
@@ -254,7 +254,7 @@ As the active agent continues consuming/producing tokens after attention has bee
 
 Conceptually:
 
-```text
+~~~text
 agent lowers ADD for focus
         ↓
 strong temporary suppression
@@ -264,7 +264,7 @@ more tokens consumed
 associative cue frequency gradually rises
         ↓
 normal cue surfacing returns
-```
+~~~
 
 Wall-clock idleness is not the primary measure. Token use is the better proxy for sustained cognitive effort in this architecture.
 
@@ -338,7 +338,7 @@ Representational condensation is not epistemic deletion.
 
 The architecture can be summarized as:
 
-```text
+~~~text
 AGENT EXPERIENCE
     │
     ├── automatic lifecycle bank
@@ -359,7 +359,7 @@ ACTIVE AGENT / CoTR
             ↓ only if needed
 GRIP
     tags/categories → phrase → summary → granular context → source
-```
+~~~
 
 The durable rule is:
 

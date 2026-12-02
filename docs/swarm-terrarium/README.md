@@ -1,5 +1,7 @@
 # Swarm Terrarium Design Brief
 
+**Status.** This is the original 2D design brief and the home of the painted creature library (`characters/`), the lineage data (`lineage.json`) and the manifests. The app no longer draws 2D puppet rigs: the 3D world is the only UI, and it generates each creature from its genome ([Node-Creatures.md](../Node-Creatures.md), [Creature-Art-Spec.md](../Creature-Art-Spec.md)). The rigs below are still built and mapped (`CreatureRigs.kt`, the stable's breeds), and the editor in `tools/puppet-rig/` still cuts them, but nothing in the app renders them (the rigged-creature composable was removed in consolidation C1). Read the role palettes and props as the art library's vocabulary; read the motion and rig sections as the 2D design that produced the rigs.
+
 The terrarium turns workflow execution into a living, teachable artificial-life system. The workflow nodes are **node creatures**: soft, glossy, expressive 2D creatures drawn from puppet rigs. Each creature tells you the role by its palette, its tendril silhouette and one carried prop, and tells you the state by how it moves.
 
 The creatures are not decoration placed on top of a flowchart. **They are the flowchart.** Role anatomy and props communicate responsibility, live motion communicates current activity/state, and labels confirm rather than establish meaning.
@@ -38,11 +40,11 @@ The other characters (`016`-`071`: data miner, knowledge keeper, simulator, guar
 - Blocked nodes visibly sag; failed nodes sag further, dim and tremble.
 - Complete nodes hop once and settle.
 - Connections between nodes start and end at the creatures' `arm-socket` attachment facing the partner node, drawn as a link line with a pulse when it is active. If no socket faces that way the silhouette edge is used.
-- Drag/drop workflow authoring, dependency adornments, persisted layout, and task selection are part of the production interaction model. GitHub Actions and external services are neurons in the flow, not visitors.
+- GitHub Actions and external services are neurons in the flow, not visitors. (Drag and drop workflow authoring was part of this brief's interaction model; it has no surface in the world today.)
 
 ## Rigs
 
-Every node creature is drawn from a puppet rig in `shared/src/commonMain/composeResources/files/rigs/` (format: `docs/architecture/PUPPET_RIG_FORMAT.md`). There is no other renderer. `CreatureRigMapping.slugFor` (`CreatureRigs.kt`) always names a rig for a label, in this order:
+Every node creature has a puppet rig in `shared/src/commonMain/composeResources/files/rigs/` (format: `docs/architecture/PUPPET_RIG_FORMAT.md`). `CreatureRigMapping.slugFor` (`CreatureRigs.kt`) always names a rig for a label, in this order:
 
 1. A label that is exactly a creature's name ("Orchestrator", "ML Engineer") gets that creature.
 2. A label that is a rig's own file name (`creature`, `idea-catalyst-1`) gets that rig.
@@ -51,7 +53,7 @@ Every node creature is drawn from a puppet rig in `shared/src/commonMain/compose
 5. Roles with no creature of their own use an explicit table: Data Engineer -> database administrator, Content Creator -> creative synthesizer, Technical Author -> documentation specialist, Bug Reporter -> test explorer, World Builder -> architect, Storyteller -> communicator, Pathfinder -> strategy scout. The deterministic executors map as Python/JavaScript -> process mapper, Test Runner -> test automation engineer, Deployment -> deployment pilot, Repository Operation -> build engineer, Nested Workflow -> flow director.
 6. Unknown or custom roles get one of `generic-01..06`, chosen by a stable hash of the label, so the same custom role always looks the same.
 
-Where a role has several sheets the newest wins. The rig is driven by the node's workflow state and the shared 2.4 s terrarium clock plus a stable per-node phase offset. Rigs load once per slug (`CreatureRigCache`, atlas decoded off the main thread) and are evaluated per frame without allocation (`CompiledPuppetRig`). While a rig loads the node shows a faint neutral blob; if it fails to load, the same blob outlined. The web build shows every creature in every state at `?creatureRigs=1`.
+Where a role has several sheets the newest wins. The rig is driven by the node's workflow state and the shared 2.4 s terrarium clock plus a stable per-node phase offset. Rigs load once per slug (`CreatureRigCache`, atlas decoded off the main thread) and are evaluated per frame without allocation (`CompiledPuppetRig`). `CreatureRigCache` loads and evaluates a rig; no composable calls it today, so the mapping is data the stable and the A2A drifters use (`A2aDrifters.kt`), not a drawn creature.
 
 How the rigs are made:
 
@@ -82,4 +84,4 @@ How the rigs are made:
 1. Put the creature's composed painting (transparent background) in `characters/<NNN_role>/`, with its `prompt.txt` and `metadata.json`.
 2. Make the rig. For a parts sheet, run `slice_parts.py` then `build_rigs.py`. Or cut and rig it by hand in `tools/puppet-rig/` and export `<role>.rig.json` plus its atlas into `files/rigs/`. Rig and atlas names are `<slug>.rig.json` and `<slug_underscored>_rig_atlas.png`.
 3. Check it: `node tools/puppet-rig/validate-rig.mjs <file>`, and look at it in the gallery.
-4. Map it: add the role kind to `bySlugKind` in `CreatureRigs.kt` (a new role kind also needs a classifier rule in `NodeCreatureRoleClassifier.kt`), or point a Store persona at it through its `rigKind` in `MascotCharacterCatalog.kt`. Add the expected row to `CreatureRigMappingTest`.
+4. Map it: add the role kind to `bySlugKind` in `CreatureRigs.kt` (a new role kind also needs a classifier rule in `NodeCreatureRoleClassifier.kt`), or point a Store persona at it through its `rigKind` in `MascotCharacterCatalog.kt`. Add the expected row to `MascotCharacterCatalogTest` if it is a persona.
