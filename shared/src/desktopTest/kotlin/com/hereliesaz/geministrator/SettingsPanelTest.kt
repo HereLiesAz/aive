@@ -129,7 +129,7 @@ class SettingsPanelTest {
         val bytes = ImageComposeScene(width = 720, height = 640, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                HudCard { SettingsPanel(SettingsActions(tools = ToolsActions(mcp)), onClose = {}) }
+                HudCard { SettingsPanel(SettingsActions(tools = ToolsActions(mcp)), onClose = {}, startOn = SettingsSection.Tools) }
             }
         }.use { scene ->
             scene.render(0L)

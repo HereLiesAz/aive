@@ -1,0 +1,58 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.use
+import com.hereliesaz.geministrator.providers.cli.CliAgentHost
+import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
+import com.hereliesaz.geministrator.providers.cli.CliAgentStatus
+import com.hereliesaz.geministrator.providers.cli.CliTestResult
+import com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** The Local agents section is in Settings wherever a host can run programs, and says what each CLI needs. */
+class LocalAgentsVisibleTest {
+    private val host = object : CliAgentHost {
+        override suspend fun statuses() = CliAgentSpecs.all.take(3).mapIndexed { i, spec ->
+            CliAgentStatus(spec, path = if (i == 0) "/usr/bin/${spec.binaries.first()}" else null, version = if (i == 0) "1.2.3" else null, enabled = i == 0, passKeys = false)
+        }
+        override fun setEnabled(id: String, enabled: Boolean) = Unit
+        override fun setPassKeys(id: String, passKeys: Boolean) = Unit
+        override suspend fun test(id: String) = CliTestResult(true, "OK", 0, 1)
+    }
+
+    @Test
+    fun theSectionIsListedAndDrawn() {
+        val settings = SettingsActions(localAgents = true)
+        assertTrue(SettingsSection.LocalAgents in settings.sections)
+        val bytes = ImageComposeScene(width = 440, height = 520, density = Density(1f)) {
+            LoadAzphaltFonts()
+            CompositionLocalProvider(LocalCliAgentHost provides host) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                    Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
+                        SettingsPanel(settings, onClose = {}, startOn = SettingsSection.LocalAgents)
+                    }
+                }
+            }
+        }.use { scene ->
+            repeat(6) { scene.render(it * 200_000_000L) }
+            requireNotNull(scene.render(1_500_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("local agents", bytes, 440, 520)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "local-agents.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+}
