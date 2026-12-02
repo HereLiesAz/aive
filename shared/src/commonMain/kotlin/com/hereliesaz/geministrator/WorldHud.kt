@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -446,19 +449,24 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
             }
         }
-        // The selected creature's own card, beside it.
-        val card = model.card; val at = model.anchor
-        if (card != null && at != null) BoxWithConstraints(Modifier.fillMaxSize()) {
-            val x = (at.first * maxWidth.value).coerceIn(8f, (maxWidth.value - 200f).coerceAtLeast(8f))
-            val y = (at.second * maxHeight.value - 130f).coerceIn(80f, (maxHeight.value - 230f).coerceAtLeast(80f))
-            Column(Modifier.offset(x = (x + 110f).dp.coerceAtMost(maxWidth - 200.dp), y = y.dp).width(176.dp).background(Color(0x66061A1C), RoundedCornerShape(10.dp)).padding(12.dp)) {
+        // The selected creature's own card: where the desktop has it (right) on a wide window, a sheet over the bar on a phone.
+        val card = model.card
+        if (card != null) {
+            val body: @Composable () -> Unit = {
                 Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 10.dp))
-                card.actions.forEach { action -> Box(Modifier.padding(bottom = 6.dp)) { ActionButton(action, c) } }
+                Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 6.dp))
+                CreatureCardBody(card, c)
                 Row(Modifier.padding(vertical = 7.dp).clickable { c.place(HudPlace.Memory) }, verticalAlignment = Alignment.CenterVertically) {
                     Glyph(HudGlyph.Layers, 16.dp); Spacer(Modifier.width(14.dp)); Text(stringResource(Res.string.hud_menu_memory), style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink))
                 }
             }
+            if (wide) Column(
+                Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(320.dp)
+                    .frosted(RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(22.dp),
+            ) { body() } else Column(
+                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp).fillMaxWidth().heightIn(max = 380.dp)
+                    .frosted(RoundedCornerShape(14.dp)).verticalScroll(rememberScrollState()).padding(16.dp),
+            ) { body() }
         }
         if (wide) {
             Row(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -467,7 +475,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
             }
         } else {
-            Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
+            if (model.card == null) Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
             PlaceBar(model.places, model.place, c.place, Modifier.align(Alignment.BottomCenter))
         }
     }
