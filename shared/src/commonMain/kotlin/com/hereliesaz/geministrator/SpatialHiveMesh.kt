@@ -662,9 +662,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val r = b.radius * 1.5f; val c = b.position
         val variant = (b.seed.toUInt() % 4u).toInt() // 0 pear, 1 saucer, 2 cluster, 3 twin-eyed
         val phase = (b.seed.toUInt() % 628u).toFloat() / 100f
-        val teal = rgb(.12f, .55f, .54f); val blue = rgb(.14f, .34f, .66f); val warm = rgb(.78f, .30f, .14f); val ember = rgb(.85f, .26f, .12f); val cyan = rgb(.30f, .78f, .92f)
-        val skin = mix(teal, blue, .25f + .5f * ((b.seed ushr 3) and 7) / 7f)
-        val belly = if (variant == 2) warm else mix(skin, warm, .5f)
+        // Colour is generated per creature (see agentColors): a skin from the family, a belly and hair that burn in pops of orange, red, magenta,
+        // gold or pink, and a cool pop of cyan, electric blue or violet, none of them the same from one creature to the next.
+        val colors = agentColors(b.seed)
+        val skin = colors.skin; val warm = colors.pop; val ember = colors.second; val cyan = colors.cool
+        val belly = if (variant == 2) warm else colors.belly
         val windAngle = rng.nextFloat() * 2f * pi
         val wind = SpatialPoint(cos(windAngle), .25f, sin(windAngle)).unit()
         surfaceMaterial = SpatialMaterials.Membrane
@@ -691,7 +693,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val sway = SpatialPoint(r * bendX * sin(s * pi * 1.7f) * s * 1.6f, 0f, r * bendZ * sin(s * pi * 1.2f) * s * 1.2f)
             spine += c + SpatialPoint(0f, bulbTop - bulbHeight - stalkLength * s, 0f) + sway
             radius += (neck * (1f - s).pow(1.7f) * (1f + .3f * sin(s * 11f + phase) * (1f - s)) + .012f * r)
-            tint += mix(belly, ember, ease(.15f, 1f, s) * .85f)
+            tint += mix(belly, ember, ease(.15f, 1f, s) * .95f)
         }
         tube(spine, 1f, skin, 22, SpatialMaterials.Membrane, { u -> tint[(u * (tint.size - 1)).toInt().coerceIn(0, tint.size - 1)] }) { u -> radius[(u * (radius.size - 1)).toInt().coerceIn(0, radius.size - 1)] }
         fun surfacePoint(angle: Float, w: Float): SpatialPoint {
@@ -707,11 +709,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         // Small bead swellings along the stalk, like drops strung on a thread.
         for (j in listOf(9, 19, 29)) {
             val i = bulbRings + j
-            sphere(spine[i], radius[i] * 1.9f + .01f * r, mix(belly, ember, .6f), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
+            sphere(spine[i], radius[i] * 1.9f + .01f * r, glowing(mix(belly, ember, .8f), 1.15f), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
         }
         // Veils: crinkled translucent wings, on every saucer and on about a third of the others.
         if (variant == 1 || (b.seed.toUInt() % 3u) == 0u) {
-            val violet = rgb(.55f, .28f, .68f); val aqua = rgb(.2f, .6f, .62f)
+            val violet = mix(colors.second, cyan, .5f); val aqua = mix(skin, cyan, .4f)
             for (k in listOf(-1f, 1f)) {
                 val a = face + k * (pi / 2f + .25f * (rng.nextFloat() - .5f))
                 val root = surfacePoint(a, if (variant == 1) .5f else .4f)
@@ -755,13 +757,14 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         fun hairColor(): SpatialPoint {
             val pick = arborRng.nextFloat()
             val c = when {
-                pigment != null && pick < .25f -> pigment
-                accent != null && pick < .5f -> accent
-                pick < .75f -> mix(ember, rgb(.98f, .55f, .3f), arborRng.nextFloat())
-                else -> mix(cyan, rgb(.55f, .55f, .95f), arborRng.nextFloat())
+                pigment != null && pick < .2f -> pigment
+                accent != null && pick < .4f -> accent
+                pick < .6f -> mix(warm, ember, arborRng.nextFloat())
+                pick < .8f -> mix(cyan, rgb(.55f, .55f, .95f), arborRng.nextFloat())
+                else -> mix(ember, cyan, arborRng.nextFloat() * .5f)
             }
-            // Fine hair catches the light, so it is lit a little brighter than the skin.
-            return if (c == pigment || c == accent) c else c * 1.3f
+            // Fine hair catches the light, so it is lit brighter than the skin, and a pop burns.
+            return if (c == pigment || c == accent) c else glowing(c, 1.25f)
         }
         repeat((if (variant == 1) 18 else 30) + arborRng.nextInt(0, 14)) {
             val a = arborRng.nextFloat() * 2f * pi
@@ -773,11 +776,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         if (variant == 1) {
             val rim = (0..96).map { j -> val t = 2f * pi * j / 96f; spine[(bulbRings * .5f).toInt()] + SpatialPoint(cos(t) * (bulbR * .99f), sin(t * 9f) * r * .05f, sin(t) * (bulbR * .99f)) }
-            tube(rim, r * .07f, mix(teal, cyan, .45f), 6, SpatialMaterials.Membrane)
+            tube(rim, r * .07f, mix(skin, cyan, .55f), 6, SpatialMaterials.Membrane)
             for (j in 0 until 40) { val t = 2f * pi * j / 40f; filament(rim[j * 2], SpatialPoint(cos(t), -.35f, sin(t)), r * .32f, .3f, wind, arborRng, hairWidth * .8f, if (j % 2 == 0) (accent ?: cyan) else (pigment ?: ember), fork = false) }
         }
         val tip = spine.last()
-        repeat(10) { val a = arborRng.nextFloat() * 2f * pi; filament(tip, SpatialPoint(cos(a) * .9f, -.5f, sin(a) * .9f), r * (.9f + .6f * arborRng.nextFloat()), .5f, wind, arborRng, hairWidth, mix(cyan, rgb(.4f, .55f, 1f), arborRng.nextFloat())) }
+        repeat(10) { val a = arborRng.nextFloat() * 2f * pi; filament(tip, SpatialPoint(cos(a) * .9f, -.5f, sin(a) * .9f), r * (.9f + .6f * arborRng.nextFloat()), .5f, wind, arborRng, hairWidth, glowing(mix(cyan, warm, arborRng.nextFloat() * .6f), 1.2f)) }
     }
 
     /** Three crossed rings about the origin, in the selection yellow; a mover sets them on the selected creature. */

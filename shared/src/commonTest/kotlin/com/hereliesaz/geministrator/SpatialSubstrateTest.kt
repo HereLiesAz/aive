@@ -128,4 +128,18 @@ class SpatialMemoryCapTest {
         for (c in BOKEH_COLORS) assertTrue(maxOf(c.x, c.y, c.z) >= .9f && minOf(c.x, c.y, c.z) <= .5f)
         for (c in cells.map { glowing(DEEP_HUES[it.hue], 3f) }) assertTrue(c.x <= 1f && c.y <= 1f && c.z <= 1f, "no channel past full")
     }
+
+    @Test
+    fun everyAgentIsColouredByItsSeedWithPopsThatBurn() {
+        val all = (0 until 200).map { agentColors(it * 7919 + 3) }
+        assertEquals(agentColors(42), agentColors(42))
+        assertTrue(all.map { it.skin }.toSet().size > 150, "skins differ")
+        assertTrue(all.map { it.pop }.toSet().size > 150, "pops differ")
+        assertTrue(all.count { it.pop != it.second } == all.size, "two different warm pops")
+        // Every creature has a pop at (or near) full on one channel, well past the pale of a body.
+        assertTrue(all.all { maxOf(it.pop.x, it.pop.y, it.pop.z) >= .95f && maxOf(it.cool.x, it.cool.y, it.cool.z) >= .9f })
+        assertTrue(all.all { listOf(it.skin, it.belly, it.pop, it.second, it.cool).all { c -> maxOf(c.x, c.y, c.z) <= 1f && minOf(c.x, c.y, c.z) >= 0f } })
+        // Still mostly the family's teal and blue: the skin's blue or green leads on most creatures.
+        assertTrue(all.count { it.skin.z >= it.skin.x || it.skin.y >= it.skin.x } > all.size * .7, "mostly cool bodies")
+    }
 }

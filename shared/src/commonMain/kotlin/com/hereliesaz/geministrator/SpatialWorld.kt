@@ -443,7 +443,7 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
         frame, camera,
         onInput = { input ->
             when (input.type) {
-                "orbit" -> { swing -= input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
+                "orbit" -> { swing += input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
                 "zoom" -> near = (near * input.x).coerceIn(.45f, 1.6f)
             }
         },

@@ -149,7 +149,7 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
                 val x = event.getX(0); val y = event.getY(0)
                 val dx = x-lastX; val dy = y-lastY
                 if (abs(x-downX)+abs(y-downY) > android.view.ViewConfiguration.get(context).scaledTouchSlop) moved = true
-                if (moved && !multi) input(SpatialRenderInput("orbit",x=-dx*.25f,y=dy*.25f))
+                if (moved && !multi) input(SpatialRenderInput("orbit",x=dx*.25f,y=dy*.25f))
                 lastX = x; lastY = y
             }
             MotionEvent.ACTION_UP -> {
