@@ -2,8 +2,9 @@
 
 Status: **SearchA2A-backed indexed semantic discovery and local federation implemented; publisher identity verification and cross-endpoint gateway failover are not implemented**. Semantic ranking depends on SearchA2A Workers AI availability; explicit keyword fallback is labeled.
 
-The Agent Directory lives under **Keeper's room › Connections › Connect remote agent**.
-It is not an Azphalt Store category or a second agent-adoption screen.
+The Agent Directory had its screen under **Keeper's room › Connections › Connect remote agent**. That screen was deleted in the consolidation (0.91). The engine below is built and tested, but `AgentDirectory` has no production caller and nothing in the world adds an A2A connection (`A2aAgentConnections.add` is called by tests only). A surface for it is not planned yet: remote agents and "other devices" are among the questions the keeper has not answered ([`tasks/consolidation-plan.md`](../../tasks/consolidation-plan.md)). Connections already stored still appear as Sources (`ProviderCatalog`). It is not an Azphalt Store category or a second agent-adoption screen.
+
+Where this document names a button or a screen (Search directory, Look, Connect..., the Roster's role form), it names the removed surface; read it as the step the engine expects a surface to offer.
 
 ## Purpose and boundaries
 
@@ -27,9 +28,8 @@ context-taint gates and repository permissions stay engine-owned.
 
 ## Discovering agents
 
-No external service is contacted on opening the page. **Look for orphans** (the Search directory button) under
-Keeper's room › Connections requires at least two typed characters and an explicit
-keeper action. Aive sends only those search terms to SearchA2A's public HTTPS
+No external service is contacted until the keeper searches. A search requires at least two typed characters and an explicit
+keeper action (formerly the **Look for orphans** / Search directory button). Aive sends only those search terms to SearchA2A's public HTTPS
 `GET https://searcha2a-api.hereliesaz.workers.dev/api/v1/directory?q=...`.
 SearchA2A is the discovery system shared with the Azphalt Store, avoiding an
 independently maintained registry parser and crawler inside Aive. The old direct
@@ -77,8 +77,8 @@ quota, governed by SearchA2A's public per-IP limiter.
    fetched card is for that address, the publisher's ANS name and explicit host are
    also saved as **unverified provenance**, not an authentication credential.
    The optional bearer credential follows the existing platform credential flow.
-3. In the Roster's role form the keeper explicitly assigns that connected
-   provider. No role is invented from registry text.
+3. The keeper explicitly assigns that connected
+   provider to a role (today, the preferred Source in the **Role** tab of the creature's card). No role is invented from registry text.
 4. When work is sent, `A2aClientApi.endpoint()` re-reads the card and checks
    the endpoint's scheme and same-origin restriction before forwarding approved
    context or the token. There is no silent substitute on provider failure.

@@ -43,14 +43,14 @@ Independence is evaluated over transitive evidence closure, not only direct refe
 
 For example:
 
-```text
+~~~text
 source S
    |
  invocation R
    |        |
    v        v
 candidate A candidate B
-```
+~~~
 
 A and B are not treated as independent simply because their direct input lists differ. Both inherit ancestry from R and ultimately from S.
 
@@ -85,13 +85,13 @@ Centralized MoA is the primary consumer of this governance layer.
 
 The implemented governed flow is:
 
-```text
+~~~text
 objective
    |
    +--> proposer A --+
    +--> proposer B --+--> genealogy check --> aggregator --> verifier
    +--> proposer C --+
-```
+~~~
 
 Before the aggregator is allowed to treat candidate agreement as independent support, it can request a governance report over the proposer invocation IDs.
 

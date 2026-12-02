@@ -14,7 +14,7 @@ Memory clerks therefore continue to organize, associate, condense, and retrieve 
 
 ## Target architecture
 
-```text
+~~~text
                          THE AIVE
                             |
                  CompoundInferenceFabric
@@ -45,7 +45,7 @@ Memory clerks therefore continue to organize, associate, condense, and retrieve 
                        Verification
                             |
                           Memory
-```
+~~~
 
 System executors remain executor-neutral workflow nodes. They may participate in provenance, data, evidence, and governance, but they do not masquerade as model agents.
 
@@ -186,11 +186,11 @@ The current subsystem is still intentionally bounded:
 
 Centralized MoA is implemented as an explicit governed workflow subgraph rather than an unstructured swarm or a hidden mini-orchestrator inside a provider call.
 
-```text
+~~~text
                          +--> proposer A --+
 original dependencies ---+--> proposer B --+--> genealogy gate --> aggregator --> verifier --> downstream
                          +--> proposer N --+
-```
+~~~
 
 `CompoundInferencePolicy.CentralizedMixtureOfAgents` authorizes a bounded set of proposer roles and one aggregator role. `CentralizedMixtureOfAgentsExpander` materializes the policy before execution into ordinary `TaskDefinition`s so persistence, concurrency, retries, escalation, artifacts, approvals, and runtime projection continue to use the normal workflow engine.
 
@@ -251,7 +251,7 @@ the concrete local runtime without weakening the descriptor's cryptographic iden
 
 The shared-base residency shape is therefore available to backends that can prove safe adapter switching:
 
-```text
+~~~text
 shared local base model
     +-- Sectioner adapter
     +-- Salience adapter
@@ -261,7 +261,7 @@ shared local base model
     +-- Summary adapter
     +-- Category adapter
     +-- Condensation adapter
-```
+~~~
 
 The same library contract is intended to serve future orchestration utilities:
 
@@ -283,7 +283,7 @@ Runtime artifact requirements remain versioned identity, cryptographic verificat
 
 DSPy belongs in the model-development pipeline, not in workflow correctness.
 
-```text
+~~~text
 The Aive task contract
     -> typed signature
     -> training/evaluation set
@@ -292,7 +292,7 @@ The Aive task contract
     -> optimized instructions/examples and/or adapter training data
     -> specialist model release
     -> runtime manifest
-```
+~~~
 
 Small models should be optimized against the exact structured function they perform. Optimization must preserve role authority boundaries. A Completion Gate may be optimized to demand explicit evidence; a memory clerk may not be optimized into deciding truth or contradiction.
 
@@ -310,14 +310,14 @@ Existing Qwen/ONNX paths remain the production default until a ternary model dem
 
 Skeleton-of-Thought is implemented as another governed workflow subgraph:
 
-```text
+~~~text
 objective
    -> skeleton
    -> branch independence review
    -> parallel branch expansion
    -> aggregation
    -> verification
-```
+~~~
 
 `CompoundInferencePolicy.SkeletonOfThought` names the skeleton role, independence reviewer, branch-expansion roles, and aggregator. `SkeletonOfThoughtExpander` materializes those stages into ordinary durable tasks before execution.
 
@@ -329,13 +329,13 @@ The strategy therefore reuses normal workflow concurrency, persistence, retries,
 
 The refinement ladder generalizes Skeleton-of-Thought from one skeleton level to N gated levels, worked coarse to fine:
 
-```text
+~~~text
 objective
    -> level 1 (coarsest) -> gate 1
    -> level 2            -> gate 2
    -> ...
    -> original task (finest) -> verification
-```
+~~~
 
 `CompoundInferencePolicy.RefinementLadder` names the ordered reasoning levels (each a role and a `focus`: what that level alone decides, such as "intent and responsibilities", then "decomposition and acceptance criteria", then "executor and parameter bindings"), one gate reviewer, and the final role. `RefinementLadderExpander` materializes the ladder into ordinary durable tasks before execution, after the Skeleton-of-Thought pass.
 

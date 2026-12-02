@@ -17,7 +17,7 @@ This layout is lossless for already-ternary weights. The Aive does not convert o
 
 ## Runtime architecture
 
-```text
+~~~text
 verified ternary checkpoint
         |
         v
@@ -48,7 +48,7 @@ LocalModelRuntimeCapabilities
         |
         v
 LocalModelLibrary.plan(...)
-```
+~~~
 
 The local-model planner requires explicit `bitcos-v1` support. A runtime that merely supports a model family or ternary precision cannot accidentally select a BITCOS artifact.
 
