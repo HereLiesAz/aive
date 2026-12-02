@@ -38,7 +38,12 @@ internal class SourcesActions(
     /** Links a keyless Source at once. */
     val connectFree: ((String) -> Unit)?,
     val disconnect: (String) -> Unit,
-)
+    /** The keeper's spend caps, shown under the Sources: they are about what these Sources cost. Null where there is nowhere to keep them. */
+    val spend: SpendCapStore? = null,
+) {
+    /** There is something to do about the Sources themselves (the caps do not need one). */
+    val listed: Boolean get() = saveKey != null || connectFree != null
+}
 
 /** What a Source's row offers to mend it. Only what applies to its state now; a healthy, connected Source offers none. */
 internal enum class SourceStep { Connect, AddKey, ReplaceKey, AddCredit }
@@ -79,7 +84,48 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
         orderedSources(ProviderCatalog.entries, actions.linked, actions.failed.keys)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        entries.forEach { entry -> SourceRow(entry, actions) }
+        if (actions.listed) entries.forEach { entry -> SourceRow(entry, actions) }
+        actions.spend?.let { SpendCapsRows(it) }
+    }
+}
+
+/** What a typed cap means: blank clears it, a positive number sets it, anything else is not a cap (null here, so it is never saved). */
+internal fun parseCap(text: String): Result<Double?> {
+    val t = text.trim().removePrefix("$").trim()
+    if (t.isEmpty()) return Result.success(null)
+    val v = t.toDoubleOrNull()
+    return if (v != null && v.isFinite() && v > 0.0) Result.success(v) else Result.failure(IllegalArgumentException("not a cap"))
+}
+
+private fun capText(usd: Double?): String = usd?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
+
+/** The two caps, in US dollars: a run stops when its known cost reaches the first, and no run starts or goes on once the last hour's spend reaches the second. */
+@Composable
+private fun SpendCapsRows(store: SpendCapStore) {
+    var saved by remember(store) { mutableStateOf(store.caps) }
+    var run by remember(store) { mutableStateOf(capText(saved.runCostCapUsd)) }
+    var hour by remember(store) { mutableStateOf(capText(saved.hourlySpendCapUsd)) }
+    val runCap = parseCap(run)
+    val hourCap = parseCap(hour)
+    val changed = run.trim() != capText(saved.runCostCapUsd) || hour.trim() != capText(saved.hourlySpendCapUsd)
+    Column(Modifier.fillMaxWidth()) {
+        HudCaption("Spend caps")
+        Text(
+            "A run stops when what it has cost reaches the cap. Sources that are free never count.",
+            style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim),
+        )
+        HudField(run, { run = it }, "Per run, dollars (none)", "Cap per run in dollars")
+        HudField(hour, { hour = it }, "Per hour, dollars (none)", "Cap per hour in dollars")
+        // Offered only for numbers that are caps (or blanks that clear one), and only once something changed.
+        if (changed && runCap.isSuccess && hourCap.isSuccess) {
+            HudAction("Keep", {
+                store.setRunCostCap(runCap.getOrNull())
+                store.setHourlySpendCap(hourCap.getOrNull())
+                saved = store.caps
+                run = capText(saved.runCostCapUsd)
+                hour = capText(saved.hourlySpendCapUsd)
+            }, glyph = HudGlyph.Check, tag = "spend-keep")
+        }
     }
 }
 

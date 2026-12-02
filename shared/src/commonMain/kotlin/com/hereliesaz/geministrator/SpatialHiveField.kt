@@ -1,7 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -250,7 +252,7 @@ internal fun SpatialHiveField(
                     "orbit" -> if (hudDrag == HudDrag.Pan) {
                         // The toolbar's pan: a drag moves the view, in the camera's own right and up.
                         val view = renderCamera.basis()
-                        val move = view.right * (input.x * .035f) + view.up * (input.y * .035f)
+                        val move = view.right * (-input.x * .035f) + view.up * (input.y * .035f)
                         camera = camera.pan(move)
                     } else camera = camera.orbit(input.x, input.y)
                     "pan" -> camera = camera.pan(SpatialPoint(input.x, input.y, input.z))
@@ -291,6 +293,11 @@ internal fun SpatialHiveField(
                     // Where its task stands, in words; a creature the run holds no task for falls back to what the scene knows.
                     val stateWord = facts.status?.label() ?: cr.state.name
                     HudCard(
+                        id = cr.id,
+                        facts = creatureCardFacts(
+                            run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
+                            LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
+                        ),
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty(),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.
                         description = facts.about, state = stateWord,
@@ -340,12 +347,15 @@ internal fun SpatialHiveField(
                     workspace = isDesktopApp(),
                 )
             }
-            }
+            // A note, read: floats over the world in the HUD's own glass (at the right on a desktop window, a sheet over the bar elsewhere),
+            // so the world keeps its whole window and what the hive says below is never drawn through it.
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
-                Column(Modifier.weight(.65f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
-                    NotePanel(note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id },
-                        onClose = { memoryId = null })
-                }
+                NotePanel(
+                    note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id }, onClose = { memoryId = null },
+                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 24.dp).then(Modifier.width(340.dp))
+                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+                )
+            }
             }
         }
     }

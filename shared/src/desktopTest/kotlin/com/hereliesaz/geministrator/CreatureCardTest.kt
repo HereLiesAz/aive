@@ -1,0 +1,141 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.use
+import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.ArtifactId
+import com.hereliesaz.geministrator.domain.ArtifactKind
+import com.hereliesaz.geministrator.domain.ArtifactRef
+import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TaskRun
+import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The creature's card says what the run measured of it and what its role is made of, and nothing it did not measure. */
+class CreatureCardTest {
+    private val engineer = BuiltInRoles.ImplementationEngineer
+    private val definition = WorkflowDefinition(
+        id = WorkflowDefinitionId("card"), name = "Card",
+        tasks = listOf(TaskDefinition(TaskDefinitionId("build"), "build", "Build it", engineer.id, executor = TaskExecutor.RoleAgent(engineer.id))),
+    )
+
+    private fun run(attempt: Int = 1, artifacts: Int = 0) = WorkflowRun(
+        id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = definition.id, objective = "o",
+        status = WorkflowRunStatus.Running, definitionSnapshot = definition, roleSnapshot = listOf(engineer),
+        taskRuns = mapOf(
+            TaskDefinitionId("build") to TaskRun(
+                TaskRunId("r"), TaskDefinitionId("build"), TaskRunStatus.Running, attempt = attempt, assignedRoleId = engineer.id,
+                assignedProviderId = AgentProviderId("a"),
+                artifacts = List(artifacts) { ArtifactRef(ArtifactId("x$it"), ArtifactKind.Research, TaskRunId("r"), "build", textContent = "w", createdAtEpochMillis = 1L) },
+            ),
+        ),
+        createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+    )
+
+    @Test
+    fun aMeasureTheRunDidNotReportIsLeftOut() {
+        val bare = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        // The built-in role carries a token budget, so that is real; the Echo and reserve have no history, so they are not drawn (and are not zero).
+        assertEquals(listOf("Integrity", "Budget left"), bare.measures.map { it.label })
+        val known = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), mapOf(engineer.id to 4_200), mapOf(engineer.id to 7_100), emptyMap())
+        assertEquals(listOf("Integrity", "Echo", "Reserve", "Budget left"), known.measures.map { it.label })
+        assertEquals(42, known.measures.first { it.label == "Echo" }.value)
+        assertEquals(71, known.measures.first { it.label == "Reserve" }.value)
+        assertEquals("Fed", known.measures.first { it.label == "Reserve" }.word)
+    }
+
+    @Test
+    fun aStepSaysOnlyWhatItDid() {
+        assertEquals(emptyList(), creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap()).stepLines)
+        val busy = creatureCardFacts(run(attempt = 3, artifacts = 2), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        assertEquals(listOf("Attempt" to "3", "Made" to "2 artifacts"), busy.stepLines)
+        assertEquals(listOf(CardTab.Overview, CardTab.Steps), cardTabs(busy))
+        assertEquals(listOf(CardTab.Overview), cardTabs(CreatureCardFacts()), "a tab with nothing in it is not offered")
+    }
+
+    @Test
+    fun aRunWithNoDefinitionSaysNothingMore() {
+        val none = creatureCardFacts(run().copy(definitionSnapshot = null), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        assertEquals(CreatureCardFacts(), none)
+        assertNull(none.measures.firstOrNull())
+    }
+
+    @Test
+    fun theCardIsDrawnInTheHudLanguage() {
+        val facts = creatureCardFacts(run(attempt = 2, artifacts = 1), "build", listOf(engineer), emptyList(), mapOf(engineer.id to 4_200), mapOf(engineer.id to 7_100), emptyMap())
+        val card = HudCard(
+            id = "build", facts = facts, title = "Analyst", subtitle = "Build it", description = "Patterns, correlations, and insight across your data and work.",
+            state = "Working", stateColor = Color(0xFF6FD3A5), focus = "Reading the notes", linked = 4, actions = listOf(CreatureAction.Approve),
+        )
+        val bytes = ImageComposeScene(width = 440, height = 760, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
+                    CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}))
+                }
+            }
+        }.use { scene ->
+            scene.render(0L); scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("creature card", bytes, 440, 760)
+        assertTrue(bytes.isNotEmpty())
+        System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    @Test
+    fun theRoleTabIsOfferedOnlyWhereTheRoleCanBeEdited() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        assertEquals(engineer.id.value, facts.edit?.roleId)
+        assertEquals(listOf(CardTab.Overview), cardTabs(facts), "no editor, no tab")
+        assertEquals(listOf(CardTab.Overview, CardTab.Role), cardTabs(facts, canEdit = true))
+        assertEquals(listOf(CardTab.Overview), cardTabs(CreatureCardFacts(), canEdit = true), "a creature with no role of its own has nothing to edit")
+    }
+
+    @Test
+    fun theRoleTabIsDrawnInTheHudLanguage() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        val card = HudCard(id = "build", facts = facts, title = "Analyst", subtitle = "Build it", description = "", state = "Working", stateColor = Color(0xFF6FD3A5), focus = "", linked = 0, actions = emptyList())
+        val editor = RoleEditActions(listOf("anthropic" to "Claude", "openai" to "OpenAI / Codex")) { _, _, _ -> true }
+        val bytes = ImageComposeScene(width = 440, height = 640, density = Density(1f)) {
+            LoadAzphaltFonts()
+            androidx.compose.runtime.CompositionLocalProvider(LocalRoleEditor provides editor) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                    androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
+                        CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}), startOn = CardTab.Role)
+                    }
+                }
+            }
+        }.use { scene ->
+            scene.render(0L); scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("creature card role", bytes, 440, 640)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card-role.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+}

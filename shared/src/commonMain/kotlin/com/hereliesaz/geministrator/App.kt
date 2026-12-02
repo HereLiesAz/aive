@@ -869,6 +869,19 @@ fun App(
     GeministratorTheme {
         CompositionLocalProvider(
             LocalStableHost provides stableHost,
+            LocalRoleEditor provides runtime?.let { active ->
+                RoleEditActions(
+                    providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },
+                    save = { roleId, instructions, providerId ->
+                        val role = active.persistence.roles.all().firstOrNull { it.id.value == roleId }
+                            ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
+                        if (role == null) false else {
+                            active.saveRole(role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) }))
+                            true
+                        }
+                    },
+                )
+            },
             LocalCreatureRig provides { label ->
                 if (label in programmaticRoles) CreatureRigMapping.PROGRAMMATIC_RIG else stableHost.rigFor(rolesByName[label])
             },
@@ -1027,9 +1040,10 @@ fun App(
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,
                     settings = SettingsActions(
-                        sources = if (onConnectFreeProvider == null && onSaveProviderKey == null) null else SourcesActions(
+                        sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
+                            spend = spendCapStore,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         device = DeviceActions(

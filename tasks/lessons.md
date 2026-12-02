@@ -260,3 +260,8 @@ I made every iris an orange-red ring because every reference image shows one, an
 - I ran the planner end to end on the build machine, saw Kilo and BlockRun answer, and called the providers healthy. The keeper's phone still failed every one of them ("STILL"). The desktop uses CIO and the phone uses OkHttp, and a client with no socket timeout is unlimited on one and cut off at 10 s on the other. A run on the desktop proves the desktop.
 - Check: when a failure is reported from a device I cannot run, name which engine, runtime and network path differ from the one I tested, and read that path's code (the engine jar is in the Gradle cache) before declaring it healthy. Say what was not seen.
 
+
+## 2026-12-02 — controls that are always on screen
+- A control that is not the keeper's current task does not sit on the screen. The camera bar was drawn all the time and the keeper called it "in the way". Put such controls behind a small button and show them only when asked for.
+- Input direction: drag right turns the view right. Check the sign of any new drag or scroll mapping against the hand, not against the keyboard arrows. A scroll's sign is the reverse of the finger's.
+- A wheel and a trackpad are both scrolls; offer a keeper's choice instead of guessing which is in use.
