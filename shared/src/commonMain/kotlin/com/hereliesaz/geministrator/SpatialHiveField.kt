@@ -316,9 +316,14 @@ internal fun SpatialHiveField(
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
                 val card = marked?.let { cr ->
+                    val facts = creatureFacts(run, cr.id)
+                    // Where its task stands, in words; a creature the run holds no task for falls back to what the scene knows.
+                    val stateWord = facts.status?.label() ?: cr.state.name
                     HudCard(
-                        title = cr.label.ifBlank { cr.id }, subtitle = cr.state.name, description = cr.taskLabel.orEmpty(), state = cr.state.name,
-                        stateColor = hudStateColor(cr.state.name), focus = "",
+                        title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty(),
+                        // The role's own description; a step with no role says nothing here rather than repeat its name.
+                        description = facts.about, state = stateWord,
+                        stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
                     )
                 }
