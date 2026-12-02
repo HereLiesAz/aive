@@ -39,8 +39,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -49,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.cormorant_garamond_italic_vf
-import com.hereliesaz.geministrator.resources.cormorant_garamond_vf
 import com.hereliesaz.geministrator.resources.hud_crumb_hive
 import com.hereliesaz.geministrator.resources.hud_drag_to_orbit
 import com.hereliesaz.geministrator.resources.hud_hint_orbit
@@ -84,7 +80,6 @@ import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
 import com.hereliesaz.geministrator.resources.spatial_action_retry
 import com.hereliesaz.geministrator.resources.spatial_action_stop
-import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.cos
@@ -141,12 +136,10 @@ private val Glass = Color(0xD9061A1C)
 private val GlassLine = Color(0x33FFFFFF)
 private val Ember = Color(0xFFF08A5D)
 
+/** The HUD's words: Azrienoch, serifs all the way up. It has no italic, so [italic] changes nothing. */
 @Composable
-private fun serif(weight: FontWeight = FontWeight.Medium, italic: Boolean = false): FontFamily =
-    FontFamily(
-        if (italic) Font(Res.font.cormorant_garamond_italic_vf, weight, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
-        else Font(Res.font.cormorant_garamond_vf, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))),
-    )
+@Suppress("UNUSED_PARAMETER")
+private fun serif(weight: FontWeight = FontWeight.Medium, italic: Boolean = false): FontFamily = FontFamily(azrienoch(weight))
 
 @Composable
 private fun capsStyle(size: Int = 10, color: Color = Dim) =

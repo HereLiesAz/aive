@@ -178,14 +178,18 @@ internal object AzphaltFonts {
     }
 }
 
+/** One weight of Azrienoch with its serif axis (`SERF`, 0-100) turned all the way up: the keeper's face for every word in the app. */
 @Composable
-private fun azrienoch(weight: FontWeight): androidx.compose.ui.text.font.Font =
-    Font(Res.font.azrienoch_vf, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+internal fun azrienoch(weight: FontWeight): androidx.compose.ui.text.font.Font =
+    Font(
+        Res.font.azrienoch_vf, weight,
+        variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), FontVariation.Setting("SERF", 100f)),
+    )
 
 /** Loads the bundled faces into [AzphaltFonts]. Call once near the root of each window. */
 @Composable
 internal fun LoadAzphaltFonts() {
-    // Azrienoch is one variable font (wght 100-900; width, serif and grade stay at their defaults), so each
+    // Azrienoch is one variable font (wght 100-900; serif is all the way up, width and grade stay at their defaults), so each
     // weight the type scale names is an instance of the same file rather than a separate face.
     val display = FontFamily(azrienoch(FontWeight.Black))
     val text = FontFamily(

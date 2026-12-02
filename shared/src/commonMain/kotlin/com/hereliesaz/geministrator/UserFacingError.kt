@@ -59,6 +59,11 @@ fun classifyError(raw: String?): ErrorKind {
         // The app's own deadline sentences (CLI, A2A, Moyai), before the codes: a session id in them ("ab400cd1") must not read as a status.
         "did not finish in time" in text || "timed out and was stopped" in text -> ErrorKind.TimedOut
 
+        // A free allowance that comes back by itself (LLM7: "Your free token allowance has been reached. Please retry in 3600 seconds",
+        // code quota_exceeded, type insufficient_quota): waiting fixes it, so it is no spent balance.
+        ("quota_exceeded" in text || "insufficient_quota" in text) && ("retry in" in text || "retry_after" in text) &&
+            "free" in text -> ErrorKind.RateLimited
+
         // What the provider said in its status and error codes decides first: a status or a code is a statement, a
         // word in a body is not (a message about a "billing_address" field is no billing failure). A spent balance
         // is named before the rest, since it often comes as a 429 that waiting will not fix.

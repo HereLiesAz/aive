@@ -43,20 +43,12 @@ any associated documentation shall at all times remain with
 Princeton University and LICENSEE agrees to preserve same.
 ~~~
 
-## Font: Cormorant Garamond
-
-Bundled as `shared/src/commonMain/composeResources/font/cormorant_garamond_vf.ttf` (SHA-256 `b20b7d9626dd956b2c5e558692ad328b1f19e3275e2782db4fa07670d83f35e0`) and
-`cormorant_garamond_italic_vf.ttf` (SHA-256 `0f48ea6abb2084537854f7174c470991a463b13036309e3b50a81511611c530d`), the unmodified variable builds from
-https://github.com/google/fonts (`ofl/cormorantgaramond`, fetched 2026-12-01), for the names and notes in the world's overlay. Copyright 2015
-The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant), licensed under the SIL Open Font License, Version 1.1, whose text is copied
-below under Azrienoch and at https://scripts.sil.org/OFL; the font is not sold on its own.
-
 ## Font: Azrienoch
 
 Bundled as `shared/src/commonMain/composeResources/font/azrienoch_vf.ttf`, the variable build from
 https://github.com/HereLiesAz/azrienoch (release `1.2`, version 1.2.0, commit `672a5575ff869e761597b32f0e35c73911c16ec1`,
 `fonts/variable/Azrienoch-VF.ttf`, unmodified; SHA-256 `1932c8156fb65aee5c0ca05cb229ec78ee4f487240034c84595b359fdb8f46b4`), for titles and
-everything else, mapped in `AzphaltType`. It is a Modified Version of Jost (with `c`, `e` and `s` derived from
+everything else, mapped in `AzphaltType`, with its serif axis (`SERF`) at 100 throughout. It is a Modified Version of Jost (with `c`, `e` and `s` derived from
 Arimo), licensed under the SIL Open Font License, Version 1.1; the font is not sold on its own.
 
 ~~~

@@ -72,6 +72,11 @@ class UserFacingErrorTest {
         assertEquals(ErrorKind.KeyRejected, classifyError("Unable to generate: HTTP 401: see your billing page for a new key"))
         // A code that says the balance is spent still wins over the 429 it rides on.
         assertEquals(ErrorKind.OutOfCredit, classifyError("HTTP 429: {\"code\":\"insufficient_quota\"}"))
+        // LLM7's free allowance returns by itself (seen live 2026-12-02): wait, not "add credits".
+        assertEquals(
+            ErrorKind.RateLimited,
+            classifyError("HTTP 429: {\"error\":{\"message\":\"Your free token allowance has been reached. Please retry in 3600 seconds. To continue with pay-as-you-go, add funds to your account\",\"type\":\"insufficient_quota\",\"code\":\"quota_exceeded\",\"retry_after\":3600}}"),
+        )
     }
 
     @Test
