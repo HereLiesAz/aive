@@ -6,25 +6,25 @@
 
 Requires JDK 21.
 
-```sh
+~~~sh
 ./gradlew :cliApp:test :cliApp:installDist
 # cliApp/build/install/aive/bin/aive
-```
+~~~
 
 ## Foreground execution
 
-```sh
+~~~sh
 export OPENAI_API_KEY=...           # or GEMINI_API_KEY, ANTHROPIC_API_KEY, XAI_API_KEY, etc.
 aive run --objective "Audit the documentation" --project Docs
 aive run --hive my-hive --objective "Prepare release notes"
 aive resume
-```
+~~~
 
 `run` plans a fresh objective with a connected LLM, or executes a saved hive. It stays alive while the coordinator dispatches agents, polls work, retries, verifies artifacts, and persists state. `resume` reopens the last run after interruption. Planning a new objective requires an attached interactive terminal; human decisions are confirmed there. Without a terminal, workflows waiting on a person remain pending and exit with code `4` rather than auto-approving.
 
 ## Long-running daemon and API
 
-```sh
+~~~sh
 aive serve                            # separate process; no desktop app
 # In a second shell:
 aive status --json
@@ -39,7 +39,7 @@ aive approvals                        # read only
 aive sources                          # read only: which Sources are on
 aive agents                           # read only: which vendor CLIs are installed and on
 aive runs stop <run-id> --yes
-```
+~~~
 
 `serve` uses the same authenticated loopback `ControlApi` and `RuntimeControlHost` as The Aive's desktop JVM runtime, with 23 commands and the same validation and context-taint checks. Its default port is 41243. Set `AIVE_HEADLESS_PORT` to change it. `AIVE_HEADLESS_CONTROL_URL` and `AIVE_HEADLESS_TOKEN_FILE` override discovery when needed; they never direct commands to the desktop app automatically. `--json` produces machine-readable responses; `--file -` reads JSON input from stdin; destructive actions require `--yes`. `aive --help` lists all commands.
 
@@ -49,16 +49,16 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 ## Local-only management of Sources and CLI agents
 
-```sh
+~~~sh
 aive agents install cli-claude      # one `npm install -g <package>`, for a CLI that has one
 aive agents enable|disable cli-claude
 aive agents test cli-claude         # runs the installed CLI read-only on a tiny prompt (uses your own quota)
 aive sources enable|disable openai
-```
+~~~
 
-These run **inside the CLI process** and are deliberately not control API commands: no HTTP route, MCP tool or token can install, switch on or run a vendor CLI. Each needs an attached interactive terminal (without one it exits `2` and changes nothing, even with `--yes`) and either `--yes` or the id typed back at the prompt. The only flags are `--yes` and `--json`; a key is never accepted as an argument. They edit the same durable stores as the desktop app (`CliAgentSettings` in the user's `java.util.prefs`, and `ProviderEnablement` in the durable UI state), so a switch made here shows in the desktop and the other way round. `aive agents` and `aive sources` alone remain the read-only listings.
+These run **inside the CLI process** and are deliberately not control API commands: no HTTP route, MCP tool or token can install, switch on or run a vendor CLI. Each needs an attached interactive terminal (without one it exits `2` and changes nothing, even with `--yes`) and either `--yes` or the id typed back at the prompt. The only flags are `--yes` and `--json`; a key is never accepted as an argument. They edit the same durable stores as the desktop app (`CliAgentSettings` in the user's `java.util.prefs`, and `ProviderEnablement` in the durable UI state), so a Source switched here shows switched in the desktop app's Settings › Sources, and the other way round. The desktop app's world has no switch for a vendor CLI today (the old Local agents screen is gone), so on a computer `aive agents install|enable|disable|test` is the way to turn one on. `aive agents` and `aive sources` alone remain the read-only listings.
 
-Follow-ups, not built: the headless engine does not yet use enabled CLI agents as providers (that needs `CliAgentProvider`, the worktree runner and its Git helpers moved out of `desktopApp`), does not yet honour the Source switches when it builds providers. Its `aive agents` and `aive sources` listings are real: `aive serve` answers from the same views as the desktop app (`ControlViews`).
+The headless engine uses the vendor CLIs you enabled as providers (`configuredCliProviders()`; they run only after a person-approved plan, [Local CLI agents](Local-CLI-Agents.md)). Follow-up, not built: it does not yet honour the Source switches (`ProviderEnablement`) when it builds providers; the desktop app does. Its `aive agents` and `aive sources` listings are real: `aive serve` answers from the same views as the desktop app (`ControlViews`).
 
 ## State, secrets, and isolation
 
@@ -74,7 +74,7 @@ CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on inv
 
 ## Tests
 
-```sh
+~~~sh
 ./gradlew :cliApp:test
 ./gradlew test
-```
+~~~

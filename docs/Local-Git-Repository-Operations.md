@@ -2,6 +2,8 @@
 
 On Desktop, The Aive can link a local Git working tree and execute bounded repository operations through `TaskExecutor.RepositoryOperation`.
 
+**Status: the engine is built; the world cannot link a repository yet.** The folder picker and the repository search went with the old launch form (0.91), and a goal fed in the world launches with `repository = null` (`SpatialWorld.kt`). Attaching a repository to a goal from the world is planned; how is the keeper's to decide. Until then nothing in the app's own UI gives a run a Local Git repository, and the operations below run only where a project already carries one. Settings › Repositories holds only the GitHub and GitLab tokens, not a local folder.
+
 Supported operation strings:
 
 - `status`
@@ -16,6 +18,7 @@ Supported operation strings:
 - `worktree-branch:<branch>[@<base>]` — creates the branch from `<base>` (HEAD when omitted) in a new worktree at `<repo>-worktrees/<branch>` beside the repository, leaving the user's checkout, branch and uncommitted changes untouched; the artifact's `worktreePath`, `branch` and `headCommit` describe the new worktree
 - `commit:<message>`
 - `push-set-upstream:<branch>`
+- `export[:<branch>]` — Android only: writes a branch's committed files (the current branch when omitted) back to the folder the repository was imported from, since an imported copy lives in app storage
 - `entire-trail:<title>` — publishes the current branch to Entire and opens a Trail for it (`entire trail create`); see `Entire.md`
 - `entire-mirror:</gh|et/owner/repo>` — mirrors a repository onto Entire (`entire repo mirror add --no-wait`); see `Entire.md`
 
@@ -46,7 +49,7 @@ Aive-Task-Run: <task run id>
 
 - The commit then lands on the run's branch, `aive/run-<run id>`: the first task's commit creates it, and each later task whose base is still that branch's tip fast-forwards it. A task that started elsewhere (a parallel sibling got there first), or a run branch checked out in some worktree, keeps the commit on the task's own `aive/<task run>-<id>` branch instead. Branches only ever move by compare-and-swap, with hooks disabled.
 - A task whose patch leaves the repository unchanged makes no commit and no checkpoint; its `CommandOutput` artifact carries the unchanged `headCommit`, so later tasks continue from it.
-- The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. The creature's **Work** tab shows it as **Checkpoint**: the short sha and its branch.
+- The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. No surface in the world shows the sha and branch today: the creature card's Steps tab lists only the attempt, the tokens and how many artifacts the step made.
 - With Entire recording on, each task's commit is attached as its own Entire checkpoint (`Entire.md`).
 
 Nothing is pushed. This is Desktop only: Android and the web have no Local Git and make no checkpoints, and other providers are unchanged.

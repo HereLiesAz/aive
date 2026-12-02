@@ -1,6 +1,8 @@
 # The coding suite
 
-Eighteen hives for working on code, shipped as plain definitions (`CodingWorkflowSuite`, `workflow/CodingWorkflowSuite.kt`). **Keeper's room › Schedules › Add the coding suite** puts them on the device as hives you authored and can edit; a hive already there is left alone, so your edits survive. They use only the built-in roles, agent steps and a person's approval: no provider, no repository operation, no executor that needs a desktop. They run on whatever you connected.
+Eighteen hives for working on code, shipped as plain definitions (`CodingWorkflowSuite`, `workflow/CodingWorkflowSuite.kt`). They use only the built-in roles, agent steps and a person's approval: no provider, no repository operation, no executor that needs a desktop. They run on whatever you connected.
+
+**Status: defined and tested, not offered in the world yet.** The installer that put them on a device as hives you authored (`WorkflowLibraryHost.installCodingSuite`, which left a hive already there alone and added the seven schedules, off) went with the old Schedules screen, and `WorkflowLibraryHost` is built only in tests. No panel lists the suite or starts one of its hives; the world has no hive library (planned: an Orchestrate line in the Work panel, which would start a built-in or saved hive). A hive saved by hand can be started with the MCP `aive_start_run` ([MCP](MCP.md)).
 
 Two rules shape all of them:
 
@@ -32,7 +34,7 @@ Two rules shape all of them:
 
 ## On a schedule: read, report, change nothing
 
-Each comes with a suggested schedule, off until you turn it on (see [Scheduled workflows](Scheduled-Workflows.md)). All times are UTC.
+Each comes with a suggested schedule, off until turned on (see [Scheduled workflows](Scheduled-Workflows.md), which is not running in the app today). All times are UTC.
 
 | Hive | Suggested |
 |---|---|
@@ -50,5 +52,5 @@ The self-improvement cycle is described in [Self-improvement](architecture/SELF_
 
 - **No test or lint runner step.** The desktop `TestRunner` executor needs a local repository and an approval ahead of it, and runs only on desktop; a hive using it would not run on a phone. Verification here is an agent that runs and reports. It is wrong if you want a command's exit code to decide: add a `TestRunner` step to your copy.
 - **No repository operations.** The hives do not branch, commit or open pull requests themselves; the implementing agent's provider does. Remote and local operation strings need branch names a template cannot know. It is wrong if you want a pull request opened by the hive: add an approved `RepositoryOperation` step.
-- **The report goes where the hive's artifacts go.** A scheduled hive's report is its final step's text, in the run's "What it made". Sending it elsewhere (a file, an issue, a message) is not built.
-- **The wording is a first draft.** Each step's objective is a few sentences. Which ones help, and which need your project's words, only use will show; edit your copy.
+- **The report goes where the hive's artifacts go.** A scheduled hive's report is its final step's text artifact, which the finished run keeps (the creature card's Steps tab lists a step's artifacts). Sending it elsewhere (a file, an issue, a message) is not built.
+- **The wording is a first draft.** Each step's objective is a few sentences. Which ones help, and which need your project's words, only use will show. There is no hive editor in the world; the MCP `aive_update_creature` changes a saved copy.

@@ -10,13 +10,13 @@ model cards and Liquid's API docs; nothing was run on a device.
 | `LiquidAI/LFM3-1.7B` | text, 16 languages | `litert-community/LFM3-1.7B-LiteRT`, `LFM3-1.7B_mixed_int4_ekv2048.litertlm` | 1,441,620,928 B | 2,048 (a 4,096 file exists) |
 | `LiquidAI/LFM3-VL-2B` | text + one image | `litert-community/LFM3-VL-2B-LiteRT`, `LFM3-VL-2B_int4.litertlm` | 2,071,658,496 B | 2,048 |
 
-Both need LiteRT-LM 0.19 or newer (the app is on 0.19.1) and are licensed under the LFM Open License v1.0, which does not allow
+Both need LiteRT-LM 0.19 or newer (the app is on 0.20.0, `gradle/libs.versions.toml`) and are licensed under the LFM Open License v1.0, which does not allow
 commercial use by an organisation with annual revenue of 10 million US dollars or more. Both think in a `<think>` block by
 default. Liquid says they are not meant for agentic coding or complex multi-step reasoning. Known runtime problems (from the
 cards): one `Engine` per conversation (LiteRT-LM issue 3165: a short-convolution state carries over), a failed oversize message
 poisons the conversation, and the mixed int4 text file sometimes writes a stray `</think>` even with thinking off.
 
-## The chat format (built: `providers/lfm`)
+## The chat format (built: `shared/.../providers/lfm`)
 
 ChatML-shaped, with the model's own tags:
 
@@ -60,7 +60,7 @@ the workflow packages (unsigned; signing is central). The installer (Android) ac
 `litertlm-android`; the install pill waits for the keeper to accept a licence that is not freely commercial.
 
 Not done here: publishing the packages to `azphalt.store` (the Shop list is remote, outside this repository, and signing is
-central), and installing on a device. The installer change is Android-only and could not be compiled here (no Android SDK);
+central), and installing on a device. **No surface in the world installs a package today:** the Azphalt store screen, with its install pill and licence step, is gone, and the store as a panel in the world is planned (C8). The installer and what it registers remain, and are the part described below. The installer change is Android-only and could not be compiled here (no Android SDK);
 CI compiles it.
 
 ## A creature's mind (built)
@@ -96,7 +96,6 @@ prompts. No keyless use. Whether the server turns the XML into `tool_calls` is u
 
 Built as a keyed `HostedLlmProviderSpec` (`liquid`, default `lfm3-1.7b`) over the shared OpenAI-compatible chat API, so tool calls
 go through the server's `tool_calls` if it produces them. It cannot read the XML itself, so if the server returns the model's raw
-`<tool_call>` text instead, that text reaches the creature unread (to be checked against a live key). Linked with a key from the
-provider screen, or `LIQUID_API_KEY` on desktop and headless. Its price is not on the price list (no price was read from Liquid's own
+`<tool_call>` text instead, that text reaches the creature unread (to be checked against a live key). Linked with a key pasted in Settings › Sources, or `LIQUID_API_KEY` on desktop and headless. Its price is not on the price list (no price was read from Liquid's own
 page this session), so a dollar cap stops a run that spends on it, as for every unpriced hosted model.
 
