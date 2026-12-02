@@ -57,9 +57,43 @@ class SpatialHiveMeshTest {
         }.toSet()
         assertTrue(Triple(.09f,.16f,0f) in neuronMaterials)
         // A creature glows only where its anatomy does (the iris, the catchlight, the dew on the hair), the same whatever it is doing.
-        assertTrue(neuronMaterials.all { it.third in setOf(0f,.35f,.55f,1.6f) })
+        assertTrue(neuronMaterials.all { it.third in setOf(0f,.35f,.55f,.83f,1.6f) })
+        assertTrue(Triple(.17f,.86f,0f) in neuronMaterials)
+        assertTrue(Triple(SPATIAL_HAIR_ROUGHNESS,0f,.83f) in neuronMaterials)
         val idle=SpatialRenderFrame(listOf(neuron.copy(state="Pending")),emptyList(),emptyList()).triangles()
         assertTrue((0 until idle.size step 16).all { idle[it+15]==neuronData[it+15] })
+    }
+
+    @Test fun portraitRosterBuildsForBothNeuronFormsInAnyHive() {
+        val models = listOf(
+            SpatialNeuronModel.Pear, SpatialNeuronModel.Saucer,
+            SpatialNeuronModel.Cluster, SpatialNeuronModel.TwinEye,
+        )
+        for ((slot, model) in models.withIndex()) {
+            assertEquals(model, SpatialNeuronModel.forSeed(slot))
+            assertEquals(model, SpatialNeuronModel.forSeed(Int.MIN_VALUE + slot))
+            val creature = body("agent", 0f, .5f, "Creature").copy(seed = slot)
+            val mesh = SpatialRenderFrame(listOf(creature), emptyList(), emptyList()).staticMesh()
+            val programmatic = creature.copy(id = "programmatic", form = "ProgrammaticNeuron")
+            val otherMesh = SpatialRenderFrame(listOf(programmatic), emptyList(), emptyList()).staticMesh()
+            assertTrue(mesh.vertices.isNotEmpty() && mesh.vertices.size % 48 == 0)
+            assertTrue(mesh.vertices.all(Float::isFinite))
+            assertTrue(mesh.vertices.contentEquals(otherMesh.vertices))
+            assertEquals(mesh.glassFloats, otherMesh.glassFloats)
+        }
+    }
+
+    @Test fun hiveCharactersCanBuildTogetherWithAnIndependentClerkPass() {
+        val queen = body("queen", 0f, .42f, "Nucleus")
+        val antagonist = body("antagonist", 3f, .5f, "Antagonist")
+        val clerk = body("clerk", 0f, .2f, TARDIGRADE_FORM).copy(state = ClerkState.Patrolling.name)
+        val frame = SpatialRenderFrame(listOf(queen, antagonist), emptyList(), emptyList(), listOf(clerk))
+        val world = frame.staticMesh()
+        val movers = frame.moverTriangles()
+        assertTrue(world.glassFloats in 1 until world.vertices.size)
+        assertTrue(movers.counts.size == 2 && movers.counts[0] > 0 && movers.counts[1] == 0)
+        assertEquals(movers.vertices.size, movers.counts.sum() * SPATIAL_VERTEX_FLOATS)
+        assertTrue((world.vertices + movers.vertices).all(Float::isFinite))
     }
 
     @Test fun onlyRecordedTransferCordReceivesTransferEmission() {
