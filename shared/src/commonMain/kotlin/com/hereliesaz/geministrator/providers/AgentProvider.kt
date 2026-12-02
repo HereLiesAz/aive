@@ -248,6 +248,13 @@ interface AgentProvider {
     val explicitOnly: Boolean get() = false
 
     /**
+     * True when this provider runs only after a person approved a plan (a vendor CLI, which runs as the keeper on their computer).
+     * The engine then holds its task at the plan gate whatever the step's own approval policy says, so the keeper sees what will
+     * run and approves it, and nothing has to be switched on first.
+     */
+    val requiresApprovedPlan: Boolean get() = false
+
+    /**
      * True when this provider answers with no key of the keeper's (a free keyless gateway). Automatic choice puts
      * such a provider behind every keyed one, and never moves a creature pinned to another provider onto it,
      * because what it is sent leaves the device for a service that may log it and that limits requests.

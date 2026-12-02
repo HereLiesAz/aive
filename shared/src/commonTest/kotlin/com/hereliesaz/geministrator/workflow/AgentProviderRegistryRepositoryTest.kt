@@ -212,6 +212,25 @@ class AgentProviderRegistryRepositoryTest {
     }
 
     @Test
+    fun aCreaturePinnedToAnExplicitProviderThatHasNoRepositoryToWorkInIsToldSoNotGivenToAnother() = runBlocking {
+        val explicitAgent = SourceAwareProvider(AgentProviderId("cli"), supportedSources = setOf(RepositorySource.Local), explicitOnly = true)
+        val automatic = SourceAwareProvider(AgentProviderId("automatic"), supportedSources = emptySet())
+        val registry = AgentProviderRegistry(listOf(explicitAgent, automatic), inferenceSettings = InMemorySettings())
+        val pinned = ProviderSelectionRequest(
+            preferredProviderId = explicitAgent.id,
+            requiredCapabilities = setOf(AgentCapability.RepositoryWrite),
+            repository = RepositoryRef(owner = "team", name = "project", source = RepositorySource.GitHub),
+        )
+
+        val failure = assertFailsWith<ManagedSessionFailure.ProviderUnavailable> { registry.select(pinned) }
+        assertTrue("Local Git folder" in failure.message.orEmpty(), failure.message)
+
+        // A step it could not take anyway (it limits tools) is not blamed on the pin: selection goes on as before.
+        assertFailsWith<IllegalStateException> { registry.select(pinned.copy(requiresToolFilter = true)) }
+        Unit
+    }
+
+    @Test
     fun explicitOnlyProviderYieldsToAutomaticProviders() = runBlocking {
         val explicitAgent = SourceAwareProvider(
             id = AgentProviderId("explicit-agent"),

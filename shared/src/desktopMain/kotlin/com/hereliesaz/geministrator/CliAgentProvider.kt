@@ -67,6 +67,9 @@ internal class CliAgentProvider(
     /** Mutating work on the keeper's computer is never routed here automatically. */
     override val explicitOnly: Boolean get() = true
 
+    /** Runs as the keeper: the engine holds every task for this provider at the plan gate, so nothing has to be switched on first. */
+    override val requiresApprovedPlan: Boolean get() = true
+
     private class Session(val request: AgentTaskRequest, var job: Job? = null)
 
     private val mutex = Mutex()
@@ -117,9 +120,9 @@ internal class CliAgentProvider(
         suspend fun fail(reason: String) = send(AgentEvent.Failed(runId, ControlRedaction.scrub(reason).take(MAX_REASON_CHARS)))
 
         val plan = request.approvedEnginePlan()
-            ?: return@channelFlow fail("${spec.displayName} runs on your computer, so it runs only after a person approves a plan: turn Approval on for this creature (Work › Approval).")
+            ?: return@channelFlow fail("${spec.displayName} runs on your computer, so it runs only after a person approves its plan.")
         val program = locate() ?: return@channelFlow fail("${spec.displayName} is not installed on this computer (looked for ${spec.binaries.joinToString()}).")
-        if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Keeper's room › Local agents.")
+        if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Settings › Local agents.")
         val root = request.repository?.takeIf { it.source == RepositorySource.Local }?.localPath?.let(::File)
             ?.takeIf { it.isDirectory } ?: return@channelFlow fail("${spec.displayName} needs a linked Local Git repository.")
 
@@ -141,7 +144,7 @@ internal class CliAgentProvider(
                 entries.firstOrNull { spec.isProjectConfig(it.path) }?.let {
                     return@channelFlow fail(
                         "This repository tracks ${spec.displayName} project settings (${it.path}), which can make ${spec.displayName} run commands, " +
-                            "so it was not started. Remove them from the repository, or allow project settings for ${spec.displayName} in Keeper's room › Local agents.",
+                            "so it was not started. Remove them from the repository, or allow project settings for ${spec.displayName} in Settings › Local agents.",
                     )
                 }
             }

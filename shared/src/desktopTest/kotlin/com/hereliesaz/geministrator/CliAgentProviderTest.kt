@@ -210,7 +210,7 @@ class CliAgentProviderTest {
         val cli = FakeCli()
         val result = events(provider(cli, tmp = tmp), request(root, approved = false))
         val failed = assertIs<AgentEvent.Failed>(result.single())
-        assertTrue("Approval" in failed.reason && "approves a plan" in failed.reason, failed.reason)
+        assertTrue("approves its plan" in failed.reason, failed.reason)
         assertEquals(emptyList(), cli.command, "the CLI was never started")
     }
 

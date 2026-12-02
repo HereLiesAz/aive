@@ -333,6 +333,23 @@ class AgentProviderRegistry(
             ?.let { pin -> eligibleProviders.firstOrNull { (provider, _) -> provider.id == pin } }
             ?.let { pinned -> return pinned.also { notePicked(it.first) }.first }
 
+        // A creature pinned to a provider that runs only where it is asked for (a vendor CLI) is not quietly given to another one when
+        // it could take the step but is off or has no repository to work in: the keeper chose it, so the task fails saying why. A step
+        // it cannot do at all (it limits tools, or needs a capability the provider lacks) still goes to another provider.
+        request.preferredProviderId?.let { providersById[it] }
+            ?.takeIf { pinned -> pinned.explicitOnly && eligibleProviders.none { (provider, _) -> provider.id == pinned.id } }
+            ?.takeIf { pinned -> !(request.requiresToolFilter && !pinned.enforcesToolFilter) }
+            ?.let { pinned ->
+                val supported = readableCapabilities(pinned)?.supported
+                val why = when {
+                    supported == null || supported.isEmpty() -> "it is off or not installed (Settings › Local agents)"
+                    supported.containsAll(required) && !pinned.supportsRepository(request.repository) ->
+                        "it needs a linked repository it can reach (a Local Git folder on a computer): choose a folder under Repository when you start the goal"
+                    else -> null
+                }
+                if (why != null) throw ManagedSessionFailure.ProviderUnavailable("${pinned.id.value} is this creature's chosen agent, but $why.")
+            }
+
         // A pin that cannot be met (its provider is not connected) is never met by a keyless Source: what a
         // keyless gateway is sent leaves the device, and the keeper chose another provider for this creature.
         if (request.preferredProviderId != null) eligibleProviders.removeAll { (provider, _) -> provider.keyless }

@@ -151,6 +151,9 @@ class ProviderBackedManagedSessionGateway(
             providerRegistry.specialistProfiles.managedIdentity(handle.specialistSessionKey())
         }.getOrNull()
 
+    override suspend fun requiresApprovedPlan(providerId: AgentProviderId): Boolean =
+        providerRegistry.provider(providerId)?.requiresApprovedPlan == true
+
     override suspend fun resolveProvider(selection: ProviderSelectionRequest): AgentProviderId =
         selectProvider(selection, "No registered provider can satisfy this task").id
 

@@ -59,6 +59,9 @@ internal class AndroidCliAgentProvider(
     /** Mutating work on the keeper's phone is never routed here automatically. */
     override val explicitOnly: Boolean get() = true
 
+    /** Runs as the keeper: the engine holds every task for this provider at the plan gate, so nothing has to be switched on first. */
+    override val requiresApprovedPlan: Boolean get() = true
+
     private class Session(val request: AgentTaskRequest, var job: Job? = null)
 
     private val mutex = Mutex()
@@ -109,9 +112,9 @@ internal class AndroidCliAgentProvider(
 
         try {
             val plan = request.approvedEnginePlan()
-                ?: return@channelFlow fail("${spec.displayName} runs on your phone, so it runs only after a person approves a plan: turn Approval on for this creature (Work › Approval).")
-            if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Keeper's room › Local agents.")
-            if (host.locate(spec) == null) return@channelFlow fail("${spec.displayName} is not installed in the Linux runtime: open Keeper's room › Local agents and press Install.")
+                ?: return@channelFlow fail("${spec.displayName} runs on your phone, so it runs only after a person approves its plan.")
+            if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Settings › Local agents.")
+            if (host.locate(spec) == null) return@channelFlow fail("${spec.displayName} is not installed in the Linux runtime: open Settings › Local agents and press Install.")
 
             val repository = request.repository
             val url = repository?.let { cloneAddress(it) }
