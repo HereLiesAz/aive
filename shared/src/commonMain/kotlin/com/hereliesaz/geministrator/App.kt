@@ -1141,6 +1141,7 @@ fun App(
                             spend = spendCapStore,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
+                        queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
                         store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,

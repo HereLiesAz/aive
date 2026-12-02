@@ -62,6 +62,7 @@ One panel of collapsible sections, each drawn only where the platform offers it;
 - **Repositories:** the token for repository services.
 - **This device:** the local planner, local orchestration specialists, on-device small tasks, the agent server (A2A, with a token and a LAN allowlist), remote access, crash reports, and one line for each limit this platform has.
 - **Other devices:** the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool.
+- **The queen:** how much she says while a swarm runs: **Quiet** (what needs you, why a swarm stopped, what she and the Nanny noticed, her suggestions, one note at the end) or **Helpful** (also one living line on progress and a digest of what waits). Kept on this device; applies at her next note.
 - **Store:** the Azphalt packages (workflow, role and model): search, read who signed a package and what it asks for, install (see [Workflow add-ons](architecture/ADDONS.md)). Offered where the app has a store service; a package file the system hands over opens the panel on it.
 
 ## Memory and the tardigrades

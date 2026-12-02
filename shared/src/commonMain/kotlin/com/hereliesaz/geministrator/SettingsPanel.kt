@@ -31,6 +31,7 @@ internal class SettingsActions(
     val compute: ComputeActions? = null,
     val repositories: RepositoryActions? = null,
     val store: StoreActions? = null,
+    val queen: QueenActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -43,12 +44,13 @@ internal class SettingsActions(
             SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
             SettingsSection.Compute.takeIf { compute != null },
+            SettingsSection.Queen.takeIf { queen != null },
             SettingsSection.Store.takeIf { store != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Store("Store") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Queen("The queen"), Store("Store") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -79,6 +81,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
+                    SettingsSection.Queen -> settings.queen?.let { QueenSection(it) }
                     SettingsSection.Store -> settings.store?.let { StoreSection(it) }
                 }
             }
