@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,13 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
@@ -42,9 +38,6 @@ import com.hereliesaz.geministrator.resources.queen_suggest_dismiss
 import com.hereliesaz.geministrator.resources.queen_takeover_approve
 import com.hereliesaz.geministrator.resources.queen_takeover_decline
 import org.jetbrains.compose.resources.stringResource
-
-private val OnPanel = Color(0xFFE9F1EF)
-private val MutedOnPanel = Color(0xFF9DB3AF)
 
 /**
  * What the keeper is asked, drawn over the world, near the bottom: a notice, the plan to approve, what the queen says that waits on
@@ -71,58 +64,59 @@ internal fun WorldPrompts(
 ) {
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         notice?.let { text ->
-            Card {
-                Text(text, color = OnPanel)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AzphaltPill("OK", "world-notice-dismiss", onClick = onDismissNotice)
-                    // A failure of the Sources is the keeper's to mend, and this is where: never a notice with no way out.
-                    if (sources != null && sources.problem && !sourcesOpen) {
-                        AzphaltPill("Fix Sources", "world-notice-fix-sources", onClick = { onSourcesOpen(true) })
-                    }
+            HudCard {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(text, style = noticeStyle, modifier = Modifier.weight(1f).padding(top = 8.dp))
+                    HudIconButton(HudGlyph.Close, "Dismiss", onDismissNotice, tag = "world-notice-dismiss")
+                }
+                // A failure of the Sources is the keeper's to mend, and this is where: never a notice with no way out.
+                if (sources != null && sources.problem && !sourcesOpen) {
+                    HudAction("Sources", { onSourcesOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
                 }
             }
         }
         if (sources != null && sourcesOpen) {
-            Card { SourcesPanel(sources, onClose = { onSourcesOpen(false) }) }
+            HudCard { SourcesPanel(sources, onClose = { onSourcesOpen(false) }) }
         }
         if (plan != null) {
-            Card(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })
             }
         }
         val run = liveWorkflow?.run
         // What the queen says that waits on the keeper: nothing changes until one of these is tapped.
         liveWorkflow?.queen?.filter { it.takeover != null || it.suggestion != null }?.forEach { note ->
-            Card {
-                Text(queenTitle(note), color = MutedOnPanel)
-                Text(queenSentence(note), color = OnPanel)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudCard {
+                HudCaption(queenTitle(note))
+                Text(queenSentence(note), style = noticeStyle)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     note.takeover?.let { takeover ->
-                        AzphaltPill(stringResource(Res.string.queen_takeover_approve), "queen-takeover-approve-${note.id}", onClick = { onQueenTakeover(takeover.runId, true) })
-                        AzphaltPill(stringResource(Res.string.queen_takeover_decline), "queen-takeover-decline-${note.id}", onClick = { onQueenTakeover(takeover.runId, false) })
+                        HudAction(stringResource(Res.string.queen_takeover_approve), { onQueenTakeover(takeover.runId, true) }, tag = "queen-takeover-approve-${note.id}")
+                        HudAction(stringResource(Res.string.queen_takeover_decline), { onQueenTakeover(takeover.runId, false) }, tag = "queen-takeover-decline-${note.id}")
                     }
                     note.suggestion?.let { suggestion ->
-                        AzphaltPill(stringResource(Res.string.queen_suggest_accept), "queen-suggest-accept-${note.id}", onClick = { onQueenSuggestion(suggestion.proposalId, true) })
-                        AzphaltPill(stringResource(Res.string.queen_suggest_dismiss), "queen-suggest-dismiss-${note.id}", onClick = { onQueenSuggestion(suggestion.proposalId, false) })
+                        HudAction(stringResource(Res.string.queen_suggest_accept), { onQueenSuggestion(suggestion.proposalId, true) }, tag = "queen-suggest-accept-${note.id}")
+                        HudAction(stringResource(Res.string.queen_suggest_dismiss), { onQueenSuggestion(suggestion.proposalId, false) }, tag = "queen-suggest-dismiss-${note.id}")
                     }
                 }
             }
         }
         if (run != null && run.status !in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val rested = run.keeperPause != null
-                AzphaltPill(
-                    stringResource(if (rested) Res.string.hive_resume_run else Res.string.hive_pause_run), "world-rest",
-                    onClick = { onPauseRun(!rested) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_PAUSE),
+                HudAction(
+                    stringResource(if (rested) Res.string.hive_resume_run else Res.string.hive_pause_run), { onPauseRun(!rested) },
+                    modifier = Modifier.tourTarget(TourTargetId.HIVE_PAUSE), tag = "world-rest",
                 )
-                AzphaltPill(stringResource(Res.string.hive_stop_run), "world-stop", onClick = { onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP))
-                if (run.status == WorkflowRunStatus.AwaitingHuman) AzphaltPill("Lift the spend stop", "world-lift-spend-stop", onClick = onLiftSpendStop)
+                HudAction(stringResource(Res.string.hive_stop_run), { onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
+                if (run.status == WorkflowRunStatus.AwaitingHuman) HudAction("Lift the spend stop", onLiftSpendStop, tag = "world-lift-spend-stop")
             }
         } else if (plan == null) {
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
             var objective by remember(run?.id) { mutableStateOf("") }
             val field = stringResource(Res.string.hive_feed_title)
             val placeholder = stringResource(Res.string.hive_feed_placeholder)
+            val send = stringResource(Res.string.hive_feed_launch)
             val submit = {
                 val clean = objective.trim()
                 if (clean.isNotEmpty()) {
@@ -130,25 +124,21 @@ internal fun WorldPrompts(
                     objective = ""
                 }
             }
-            Card {
-                BasicTextField(
-                    value = objective, onValueChange = { objective = it },
-                    textStyle = TextStyle(color = OnPanel), cursorBrush = SolidColor(OnPanel),
-                    modifier = Modifier.fillMaxWidth().tourTarget(TourTargetId.GOAL_FIELD).semantics { contentDescription = field },
-                    decorationBox = { inner -> if (objective.isEmpty()) Text(placeholder, color = MutedOnPanel); inner() },
+            HudCard {
+                HudField(
+                    objective, { objective = it }, placeholder, field, onSend = submit, underline = false,
+                    modifier = Modifier.tourTarget(TourTargetId.GOAL_FIELD),
+                    // Drawn once there is something to send; the slot it fills is always there, so the field does not shift.
+                    trailing = {
+                        Box(Modifier.size(40.dp).tourTarget(TourTargetId.FEED_IT_BUTTON), contentAlignment = Alignment.Center) {
+                            if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-feed-launch")
+                        }
+                    },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AzphaltPill(stringResource(Res.string.hive_feed_launch), "world-feed-launch", onClick = submit, modifier = Modifier.tourTarget(TourTargetId.FEED_IT_BUTTON))
-                    if (sources != null) AzphaltPill("Sources", "world-sources", selected = sourcesOpen, onClick = { onSourcesOpen(!sourcesOpen) })
-                }
             }
         }
     }
 }
 
-@Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().frosted(RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        content()
-    }
-}
+private val noticeStyle: TextStyle
+    @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk)

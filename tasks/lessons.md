@@ -242,3 +242,10 @@ Asked for clerks that "collect spores" and "walk up and down the mycelium", I bu
 ## The references show the family, not each individual (2026-12-01)
 
 I made every iris an orange-red ring because every reference image shows one, and the keeper undid it: "These creatures will need to be generatively created by the time we're done." The creatures come from genomes, and variation by seed (iris colour, body kind, eyes, hair colours, stalk, veils) is the point. Read a reference for the family: anatomy, materials, light, how it is drawn. Before narrowing a seeded choice to one value to match an image, ask whether it is meant to vary; if it varies by seed, leave it.
+
+## Every control in the world is drawn from `docs/references/hud/`, and only when it applies (2026-12-02)
+
+- I built the Sources panel and the prompt card out of the old pills (colourful, filled, one per state) and a "Work" button, and said nothing of the HUD concept art in `docs/references/hud/`. The keeper: the pills do not work in this UI, a line saying "not connected" beside a Connect button is waste, and the images are the specification. They are in the repo; look there first, before any control, panel or field (`hud-concept-b01` for the phone, `-b04` for the workspace).
+- The language: thin cream line glyphs, serif words with no fill ("Train…", glyph then text), spaced caps for captions, a hairline where a panel ends, no colour. State is shown by the control (a switch, a filled dot), never by a line of text beside it. A control is drawn only when it does something now: Send once there is text, Save once there is a key, "Add credit" only after credit ran out, "Replace key" only after a key was rejected.
+- Settings are the gear at the top right. A message that offers a way out names it as an action in the message, not as another permanent button.
+- Check: before writing a control, find it in the concept art; if it is not there, use the closest thing that is, and ask.

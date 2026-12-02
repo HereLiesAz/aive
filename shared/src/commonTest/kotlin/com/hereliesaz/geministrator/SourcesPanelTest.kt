@@ -54,4 +54,21 @@ class SourcesPanelTest {
     fun everyFailureHasAShortLabel() {
         ErrorKind.entries.forEach { assertTrue(failureLabel(it).isNotBlank()) }
     }
+
+    @Test
+    fun aRowOffersOnlyWhatItsStateCallsFor() {
+        val keyed = entries.first()
+        val free = keyed.copy(id = "free", keyOptional = true)
+        val site = keyed.copy(apiKeyUrl = "https://billing.test")
+        // Not connected: a way to connect, and nothing else.
+        assertEquals(listOf(SourceStep.Connect), sourceSteps(free, linked = false, failure = null, canSaveKey = true, canConnectFree = true))
+        assertEquals(listOf(SourceStep.AddKey), sourceSteps(keyed, linked = false, failure = null, canSaveKey = true, canConnectFree = true))
+        assertEquals(emptyList(), sourceSteps(keyed, linked = false, failure = null, canSaveKey = false, canConnectFree = true))
+        // Connected and well: nothing to offer (its switch is the state).
+        assertEquals(emptyList(), sourceSteps(keyed, linked = true, failure = null, canSaveKey = true, canConnectFree = true))
+        // Connected and failed: only the remedy for that failure.
+        assertEquals(listOf(SourceStep.ReplaceKey), sourceSteps(keyed, linked = true, failure = ErrorKind.KeyRejected, canSaveKey = true, canConnectFree = true))
+        assertEquals(listOf(SourceStep.AddCredit), sourceSteps(site, linked = true, failure = ErrorKind.OutOfCredit, canSaveKey = true, canConnectFree = true))
+        assertEquals(emptyList(), sourceSteps(keyed, linked = true, failure = ErrorKind.TimedOut, canSaveKey = true, canConnectFree = true))
+    }
 }
