@@ -1,6 +1,6 @@
 # Scheduled workflows
 
-A hive can start by itself, on a schedule (`workflow/schedule/`). The coding suite ([Coding workflows](Coding-Workflows.md)) holds seven, off.
+A hive can start by itself, on a schedule (`workflow/schedule/`). The coding suite ([Coding workflows](Coding-Workflows.md)) brings seven, off.
 
 **Status: built and tested, not running in the app today.** The schedule store, the ticker, the trigger rules and the vetting are code with tests (`ScheduleClockTest` and its neighbours), but the shell that ran them is gone (0.91): nothing starts `ScheduleTicker`, no surface in the world lists, adds, turns on or runs a schedule, and nothing puts the coding suite on a device (`WorkflowLibraryHost` is built only in tests). Everything below describes the rules the code keeps once something runs it; where schedules return to the world (as a panel, or in Work) is not decided.
 
