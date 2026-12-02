@@ -22,13 +22,14 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Everything the keeper can set, behind the gear, as sections of one panel. A section is only here when the platform offers it, and one
- * is open at a time. Sources is first; then Tools (the MCP servers), This device, and Other devices (the compute pool).
+ * is open at a time. Sources is first; then Tools (the MCP servers), Repositories (the services that act on them), This device, and Other devices (the compute pool).
  */
 internal class SettingsActions(
     val sources: SourcesActions? = null,
     val tools: ToolsActions? = null,
     val device: DeviceActions? = null,
     val compute: ComputeActions? = null,
+    val repositories: RepositoryActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -38,13 +39,14 @@ internal class SettingsActions(
         get() = listOfNotNull(
             SettingsSection.Sources.takeIf { sources != null },
             SettingsSection.Tools.takeIf { tools != null },
+            SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
             SettingsSection.Compute.takeIf { compute != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Device("This device"), Compute("Other devices") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -70,6 +72,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                 if (shown) when (section) {
                     SettingsSection.Sources -> settings.sources?.let { SourcesList(it) }
                     SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
+                    SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
                 }

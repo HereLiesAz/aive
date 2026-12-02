@@ -266,7 +266,6 @@ class MainActivity : ComponentActivity() {
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
                 var configuringProviderId by remember { mutableStateOf<String?>(null) }
                 var configuringGeminiApiKey by remember { mutableStateOf(false) }
-                var configuringRepositoryServiceId by remember { mutableStateOf<String?>(null) }
                 var computeConfiguration by remember { mutableStateOf(initialComputeConfiguration) }
                 var computeToken by remember { mutableStateOf(initialComputeToken) }
                 var relayOwnerToken by remember { mutableStateOf(relayOwnerStore.readToken()) }
@@ -622,7 +621,10 @@ class MainActivity : ComponentActivity() {
                         availableRepositorySources = com.hereliesaz.geministrator.domain.RepositorySource.entries.toSet(),
                         onPickLocalRepository = { localRepositoryPicker.pick() },
                         onSearchRepositories = repositoryDiscovery::search,
-                        onConfigureRepositoryService = { configuringRepositoryServiceId = it },
+                        onSaveRepositoryCredential = { serviceId, credential ->
+                            repositoryCredentialStore.write(serviceId, credential)
+                            repositoryCredentials = repositoryCredentialStore.readAll()
+                        },
                         onDisconnectRepositoryService = { serviceId ->
                             repositoryCredentialStore.clear(serviceId)
                             repositoryCredentials = repositoryCredentialStore.readAll()

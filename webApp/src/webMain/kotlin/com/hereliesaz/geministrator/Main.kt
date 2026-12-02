@@ -117,7 +117,6 @@ fun main() {
             }
         }
         var configuringProviderId by remember { mutableStateOf<String?>(null) }
-        var configuringRepositoryServiceId by remember { mutableStateOf<String?>(null) }
         val repositoryHttpClient = remember { HttpClient() }
         DisposableEffect(Unit) {
             onDispose { repositoryHttpClient.close() }
@@ -181,7 +180,12 @@ App(
                 executorIntegrations = executorIntegrations,
                 connectedRepositoryServiceIds = repositoryCredentials.keys,
                 onSearchRepositories = repositoryDiscovery::search,
-                onConfigureRepositoryService = { configuringRepositoryServiceId = it },
+                onSaveRepositoryCredential = { serviceId, credential ->
+                    scope.launch {
+                        WebCredentialStore.write(repositoryStorageKey(serviceId), credential)
+                        repositoryCredentials = repositoryCredentials + (serviceId to credential)
+                    }
+                },
                 onDisconnectRepositoryService = { serviceId ->
                     WebCredentialStore.remove(repositoryStorageKey(serviceId))
                     repositoryCredentials = repositoryCredentials - serviceId

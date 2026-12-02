@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
+import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
 import com.hereliesaz.geministrator.mcp.InMemoryMcpCredentialVault
@@ -59,6 +60,21 @@ class SettingsPanelTest {
         assertEquals(true, DeviceActions(limits = PlatformLimits(remote = PlatformLimit.Browser)).offered)
         assertEquals(listOf(SettingsSection.Device), SettingsActions(device = device()).sections)
         assertEquals(emptyList(), SettingsActions(device = DeviceActions()).sections)
+    }
+
+    @Test
+    fun repositoryServicesAreListedOnlyWhereThePlatformOffersThem() {
+        val none = RepositoryActions(emptySet(), emptySet(), { _, _ -> }, {})
+        assertEquals(emptyList(), none.services)
+        val github = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.Local), emptySet(), { _, _ -> }, {})
+        assertEquals(listOf("github"), github.services.map { it.id })
+        assertEquals(listOf(SettingsSection.Repositories), SettingsActions(repositories = github).sections)
+    }
+
+    @Test
+    fun repositoryServicesAreDrawn() {
+        val repos = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.GitLab), setOf("gitlab"), { _, _ -> }, {})
+        draw("settings-repositories", SettingsActions(repositories = repos), SettingsSection.Repositories, 760)
     }
 
     private fun draw(name: String, settings: SettingsActions, open: SettingsSection, height: Int = 640): ByteArray {
