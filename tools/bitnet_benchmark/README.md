@@ -17,5 +17,5 @@ container/decode primitives and does not execute the full tokenizer/transformer 
 Android energy, thermals, and sustained on-device throughput also remain separate physical-device
 acceptance gates.
 
-The GitHub Actions run uploads `bitnet-benchmark-report.json`. A measured rejection is a valid
-benchmark result; the workflow fails only when the benchmark itself cannot execute.
+`benchmark.py` writes the report to the path given by `--output` (it needs `--qwen-root`, `--bitnet-cli` and `--bitnet-model`). No workflow in this repository runs it: `multiplatform.yml` runs only its unit tests (`test_benchmark.py`). A measured rejection is a valid
+benchmark result; the run fails only when the benchmark itself cannot execute.

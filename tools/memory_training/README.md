@@ -4,7 +4,7 @@ Trains, gates and releases the eight generative memory clerks (Sectioner, Salien
 Verb Tagger, Phrase Synthesizer, Summary Synthesizer, Category Classifier, Condensation Rewriter). The
 Association Linker is an embedding model and stays on its epoch-8 release. Memory runs without any of
 them: every stage defaults to the programmatic clerks, and a stage set to a local model that is not
-released runs programmatically, with the reason shown on the Memory screen.
+released runs programmatically. (The Memory screen that showed the reason and chose engines is gone; no control in the world sets a stage's engine at present, so every stage runs programmatically.)
 
 | File | Purpose |
 |---|---|
@@ -152,7 +152,6 @@ python3 tools/memory_training/register_catalog.py catalog.json
 ~~~
 
 Run it on the combined `catalog.json`, or once per clerk's. It writes the clerk into `MemoryClerkCatalog.RELEASED` and keeps
-the clerks registered before; commit that change. Android and desktop then list those stages on the
-Memory screen for install. Installing a clerk downloads the shared base once (~640 MB) and the clerk's
+the clerks registered before; commit that change. The code to list those stages for install and to download a clerk exists on Android and desktop, but the Memory screen that offered it was removed and the world has no control for it yet, so no clerk can be installed from the app today. Installing a clerk would downloads the shared base once (~640 MB) and the clerk's
 adapter (~18 MB); the base is removed with the last clerk that uses it. A stage set to its local model
 runs on the base with that clerk's weights fed as graph inputs.

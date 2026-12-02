@@ -54,7 +54,7 @@ On Colab the work is kept in `MyDrive/aive-decisions`, so a rerun resumes. The r
 python3 tools/orchestration_training/register_catalog.py catalog.json
 ~~~
 
-The Android app installs it from Settings → Local orchestration (`AndroidOrchestrationDecisionModel`).
+The Android code that would install it is `AndroidOrchestrationDecisionModel`. No control in the world offers it today: Settings › This device lists the on-device planner, Local orchestration (the specialists) and small tasks only, and the release does not exist.
 
 ## Gates
 

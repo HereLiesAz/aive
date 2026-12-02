@@ -63,7 +63,7 @@ Presence and sign bits are LSB-first. A sign bit of `1` means negative. This mak
 
 A manifest names raw signed-i8 ternary tensor files:
 
-```json
+~~~json
 {
   "tensors": [
     {
@@ -75,11 +75,11 @@ A manifest names raw signed-i8 ternary tensor files:
     }
   ]
 }
-```
+~~~
 
 Each raw weight byte must be signed i8 `-1`, `0`, or `+1` (bytes `255`, `0`, `1`).
 
-```bash
+~~~bash
 cargo run --manifest-path native/bitcos/Cargo.toml -- \
   pack manifest.json model.bitcos
 
@@ -88,6 +88,6 @@ cargo run --manifest-path native/bitcos/Cargo.toml -- \
 
 cargo run --manifest-path native/bitcos/Cargo.toml -- \
   unpack model.bitcos unpacked/
-```
+~~~
 
 The converter does not quantize FP16/INT8 models into ternary weights. It only repacks an already-ternary checkpoint losslessly.
