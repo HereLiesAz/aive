@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The distance is blurred a lot.** What is far from the focus is defocused over a far wider disc than before (it grows with the screen's height: about 8.5% of it, up to 96 px, where the cap used to be 32 px), so the background cells read as soft water. Near blur and the glow keep their old reach; the sample spiral is turned per pixel so the wide blur is fine noise, not rings. Written without a GPU to look at: check it on a device.
 - **The glass is much clearer.** The HUD's panels, cards and rail are tinted far less (a fifth of the colour where the world can be blurred behind them, two fifths where it cannot, as on Android), so the world shows through; the bell's list is lighter too.
 - **Settings is on the rail.** The bottom rail ends with **Settings** and its gear, wherever the platform has settings to offer; it opens and shuts the panel and is lit while it is open. The rail's items share the width equally, so six fit a phone. The gear at the top is gone.
 - **A new icon for the store and GitHub.** The Play icon and the GitHub avatar (`branding/aive_icon.png`) are the creature, zoomed, pupil at the exact centre, on black with the banner's dark red glow. The app's launcher icons are unchanged.
