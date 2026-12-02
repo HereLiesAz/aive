@@ -55,7 +55,7 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 
 ## Settings (the gear, `SettingsPanel.kt`)
 
-One panel of collapsible sections, each drawn only where the platform offers it; it opens on Sources when a launch failed with them, and on Store when a package file waits; otherwise every section is shut, so all of them are in view.
+One panel of collapsible sections, opened from **Settings** (the gear) at the right end of the bottom rail, or from the gear at the top; each section is drawn only where the platform offers it; it opens on Sources when a launch failed with them, and on Store when a package file waits; otherwise every section is shut, so all of them are in view.
 
 - **Sources:** the providers (connect a free Source, paste or replace a key, switch one off and on, disconnect it), **Add my own endpoint** (a model you run or reach at an address: Ollama, LM Studio, a server on your network, any OpenAI-compatible service; a name, an address, the model, and a key if it asks), and the global spend caps per run and per hour. A Source that needs no key still starts a swarm.
 - **Tools:** MCP servers (add by registry search, address or command; check; always allow or ask each swarm; remove), the script sandbox and the research switches.

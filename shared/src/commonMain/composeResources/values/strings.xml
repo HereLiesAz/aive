@@ -359,6 +359,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_place_colony">Colony</string>
     <string name="hud_place_memory">Memory</string>
     <string name="hud_place_work">Work</string>
+    <string name="hud_settings">Settings</string>
     <string name="hud_place_evolve">Evolve</string>
     <string name="world_evolve_adopt">Adopt</string>
     <string name="world_evolve_dismiss">Dismiss</string>

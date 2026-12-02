@@ -320,7 +320,8 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens the Sources, where the platform gives a way to keep them.
-        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = true }) else null),
+        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen }) else null),
+        LocalSettingsOpen provides settingsOpen,
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -353,7 +354,7 @@ internal fun SpatialWorld(
             )
         }
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
-        val railShown = liveWorkflow != null || availablePlaces.size > 1
+        val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.

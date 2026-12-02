@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_memory
 import com.hereliesaz.geministrator.resources.hud_place_train
 import com.hereliesaz.geministrator.resources.hud_place_work
+import com.hereliesaz.geministrator.resources.hud_settings
 import com.hereliesaz.geministrator.resources.hud_wordmark
 import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
@@ -283,7 +285,7 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
-        if (model.places.size > 1) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
+        if (model.places.size > 1 || LocalSourcesOpener.current != null) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -491,13 +493,26 @@ internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     }
 }
 
+/** Whether Settings is open, so the rail can show its item as the one the keeper is in. */
+internal val LocalSettingsOpen = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-        for (place in places) Column(Modifier.clickable { onPlace(place) }.padding(horizontal = 14.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
+    val openSettings = LocalSourcesOpener.current
+    val settingsShown = LocalSettingsOpen.current
+    // Every item takes an equal share of the width, so six of them (five places and Settings) still fit a phone; the labels shrink a notch to match.
+    val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (place in places) Column(Modifier.weight(1f).clickable { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
-            Text(place.label().uppercase(), style = capsStyle(11, if (active == place) Ink else Dim))
-            Box(Modifier.padding(top = 5.dp).width(40.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
+            Text(place.label().uppercase(), style = capsStyle(labelSize, if (active == place) Ink else Dim), maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
+        }
+        // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
+        if (openSettings != null) Column(Modifier.weight(1f).clickable { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(HudGlyph.Gear, 22.dp, if (settingsShown) Ink else Dim); Spacer(Modifier.height(6.dp))
+            Text(stringResource(Res.string.hud_settings).uppercase(), style = capsStyle(labelSize, if (settingsShown) Ink else Dim), maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (settingsShown) Ink else Color.Transparent))
         }
     }
 }
@@ -544,7 +559,7 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             )
         }
         // Only when there is somewhere else to go.
-        if (places.size > 1) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
+        if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
     }
 }
 
