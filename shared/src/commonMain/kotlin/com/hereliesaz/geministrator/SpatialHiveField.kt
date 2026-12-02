@@ -303,6 +303,7 @@ internal fun SpatialHiveField(
                         description = facts.about, state = stateWord,
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
+                        canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )
                 }
                 val distance = camera.pose.distance.coerceIn(HUD_NEAR, HUD_FAR)
@@ -332,6 +333,7 @@ internal fun SpatialHiveField(
                         zoomBy = { camera = camera.zoom(it) },
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
                         drag = { hudDrag = it },
+                        rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         pick = ::selectAgent,
                         quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
                         act = { action ->
@@ -352,8 +354,8 @@ internal fun SpatialHiveField(
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
                 NotePanel(
                     note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id }, onClose = { memoryId = null },
-                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 24.dp).then(Modifier.width(340.dp))
-                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = LocalHudBottomInset.current + 12.dp).then(Modifier.width(340.dp))
+                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = LocalHudBottomInset.current + 12.dp),
                 )
             }
             }

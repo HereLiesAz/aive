@@ -56,6 +56,8 @@ internal class WorldPlaceActions(
     val openRun: (WorkflowRunId) -> Unit,
     /** Start a training swarm for the role and the few words naming what to get good at; false when it cannot start. */
     val train: suspend (roleId: String, domain: String) -> Boolean,
+    /** Feed the hive in [project] with [objective], continuing from every run in [continues] (two or more merge their lines of work). */
+    val launchFrom: (project: Project, objective: String, continues: List<WorkflowRunId>) -> Unit = { _, _, _ -> },
 )
 
 /** The creature the Train place would train: its role's id and the name the keeper knows it by. */
@@ -94,7 +96,17 @@ private fun runStatusWord(status: WorkflowRunStatus): String = stringResource(wh
     WorkflowRunStatus.Cancelled -> Res.string.world_run_cancelled
 })
 
-/** The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. */
+/** The runs whose project name or objective hold every word of [query] (blank keeps all). */
+internal fun filterRuns(runs: List<Pair<Project, WorkflowRun>>, query: String): List<Pair<Project, WorkflowRun>> {
+    val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return runs
+    return runs.filter { (project, run) -> val hay = (project.name + " " + run.objective).lowercase(); words.all { it in hay } }
+}
+
+/**
+ * The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. A search line appears once
+ * there are enough to look through; **Merge** (with two or more runs) picks runs to continue from together and asks what the merged hive should do.
+ */
 @Composable
 private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit, modifier: Modifier) {
     val kept by produceState<List<Pair<Project, WorkflowRun>>>(emptyList(), liveRunId) {
@@ -106,22 +118,51 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             emptyList()
         }
     }
+    var query by remember { mutableStateOf("") }
+    var merging by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
+    var objective by remember { mutableStateOf("") }
+    val shown = filterRuns(kept, query)
     HudCard(modifier) {
-        HudCaption(stringResource(Res.string.hud_place_work))
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            HudCaption(stringResource(Res.string.hud_place_work), Modifier.weight(1f))
+            if (kept.size >= 2) HudAction(if (merging) "Done" else "Merge", { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
+        }
+        if (kept.size > SEARCH_FROM) HudField(query, { query = it }, "Search the hives", "Search the hives")
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-            for ((project, run) in kept) Column(
-                Modifier.fillMaxWidth().clickable { actions.openRun(run.id); onClose() }.padding(vertical = 8.dp),
-            ) {
-                Text(
-                    project.name,
-                    style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (run.id == liveRunId) HudInk else HudInk.copy(alpha = .8f)),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            for ((project, run) in shown) {
+                val isPicked = run.id in picked
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clickable { if (merging) picked = if (isPicked) picked - run.id else picked + run.id else { actions.openRun(run.id); onClose() } }
+                        .padding(vertical = 8.dp),
+                ) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            project.name,
+                            style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (run.id == liveRunId || isPicked) HudInk else HudInk.copy(alpha = .8f)),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        if (isPicked) Glyph(HudGlyph.Check, 16.dp)
+                    }
+                    Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+        }
+        // Two or more runs picked: what the merged hive should do, sent with the send glyph.
+        val first = kept.firstOrNull { it.second.id == picked.firstOrNull() }?.first
+        if (merging && picked.size >= 2 && first != null) {
+            val send = stringResource(Res.string.world_train_send)
+            val submit = { if (objective.isNotBlank()) { actions.launchFrom(first, objective.trim(), picked); onClose() } }
+            HudField(
+                objective, { objective = it }, "What the merged hive should do", send, onSend = submit,
+                trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
+            )
         }
     }
 }
+
+private const val SEARCH_FROM = 4
 
 private const val MAX_RUNS_SHOWN = 12
 

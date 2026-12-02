@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -132,6 +134,8 @@ internal data class HudCard(
     val id: String = "", val facts: CreatureCardFacts = CreatureCardFacts(),
     val title: String, val subtitle: String, val description: String, val state: String, val stateColor: Color,
     val focus: String, val linked: Int, val actions: List<CreatureAction>,
+    /** The step is done in a finished run, so the card offers to run again from it. */
+    val canRerun: Boolean = false,
 )
 
 /** A creature waiting on the keeper, as the bell lists it. */
@@ -164,6 +168,8 @@ internal class HudCommands(
     val act: (CreatureAction) -> Unit,
     /** Select a creature by id (the bell's list takes the keeper to the one waiting). */
     val pick: (String) -> Unit = {},
+    /** Runs the finished run again from the selected creature's step; null where the world has no way to. */
+    val rerun: (() -> Unit)? = null,
 )
 
 private val Ink = Color(0xFFE9F1EF)
@@ -287,6 +293,7 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
+        if (model.places.size > 1) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -327,18 +334,9 @@ private fun Workspace(model: HudModel, c: HudCommands) {
     // The camera's hand controls are out of the way until the keeper asks for them.
     var viewOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        // Top: the wordmark, a divider and the places; the dimmed tools at the right.
+        // Top: the wordmark, and the view, bell and gear at the right. The places are the rail along the bottom.
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
-            Spacer(Modifier.width(22.dp)); Box(Modifier.width(1.dp).height(26.dp).background(GlassLine)); Spacer(Modifier.width(24.dp))
-            // Only the places that exist.
-            for (place in model.places) {
-                Column(Modifier.padding(end = 30.dp).clickable { c.place(place) }.then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(place.label().uppercase(), style = capsStyle(13, if (model.place == place) Ink else Dim))
-                    Spacer(Modifier.height(5.dp))
-                    Box(Modifier.width(64.dp).height(1.dp).background(if (model.place == place) Ink else Color.Transparent))
-                }
-            }
             Spacer(Modifier.weight(1f))
             IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
             HudBell(model.waiting, c); HudGearButton()
@@ -471,7 +469,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(320.dp)
                     .frosted(RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(22.dp),
             ) { body() } else Column(
-                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp).fillMaxWidth().heightIn(max = 380.dp)
+                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth().heightIn(max = 380.dp)
                     .frosted(RoundedCornerShape(14.dp)).verticalScroll(rememberScrollState()).padding(16.dp),
             ) { body() }
         }
@@ -482,8 +480,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
             }
         } else {
-            if (model.card == null) Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
-            PlaceBar(model.places, model.place, c.place, Modifier.align(Alignment.BottomCenter))
+            if (model.card == null) Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
         }
     }
 }
@@ -492,10 +489,24 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
 private fun placeTour(place: HudPlace): Modifier =
     if (place == HudPlace.Memory) Modifier.tourTarget(TourTargetId.MEMORY_BUTTON) else Modifier
 
-/** The bar of places along the bottom: a line glyph over a word each, the one you are in in full ink. Only places with something to do. */
+/** How tall the rail of places is above the system's bottom bar; what the world's prompts stand on. */
+internal val HUD_RAIL_HEIGHT = 72.dp
+
+/**
+ * The rail along the bottom edge, on every layout: a line glyph over a word for each place, the one you are in in full ink and underlined.
+ * Only places with something to do are in it. It sits under everything else the world says; the prompts and panels stand on it.
+ */
 @Composable
-internal fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().frosted(androidx.compose.ui.graphics.RectangleShape)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
+        PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
+    }
+}
+
+@Composable
+private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
         for (place in places) Column(Modifier.clickable { onPlace(place) }.padding(horizontal = 14.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
             Text(place.label().uppercase(), style = capsStyle(11, if (active == place) Ink else Dim))
@@ -542,11 +553,11 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
             Text(
                 stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (places.size > 1) 104.dp else 30.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             )
-            // Only when there is somewhere else to go.
-            if (places.size > 1) PlaceBar(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
         }
+        // Only when there is somewhere else to go.
+        if (places.size > 1) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
     }
 }
 

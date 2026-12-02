@@ -138,4 +138,25 @@ class CreatureCardTest {
         ScreenshotChecks.check("creature card role", bytes, 440, 640)
         System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card-role.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
+
+    @Test
+    fun theWorkPanelSearchKeepsTheRunsThatHoldEveryWord() {
+        val a = com.hereliesaz.geministrator.domain.Project(ProjectId("a"), "Mural plan", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L) to run().copy(objective = "Plan the wall")
+        val b = com.hereliesaz.geministrator.domain.Project(ProjectId("b"), "Garden", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L) to run().copy(objective = "Water the beds")
+        assertEquals(listOf(a, b), filterRuns(listOf(a, b), "  "))
+        assertEquals(listOf(a), filterRuns(listOf(a, b), "mural wall"))
+        assertEquals(emptyList(), filterRuns(listOf(a, b), "mural water"))
+    }
+
+    @Test
+    fun theCardOffersToRunAgainOnlyWhereTheWorldCan() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        val card = HudCard(id = "build", facts = facts, title = "Analyst", subtitle = "", description = "", state = "Done", stateColor = Color.Gray, focus = "", linked = 0, actions = emptyList(), canRerun = true)
+        var ran = 0
+        val c = HudCommands({}, {}, {}, {}, {}, {}, {}, rerun = { ran++ })
+        assertTrue(card.canRerun && c.rerun != null)
+        c.rerun?.invoke()
+        assertEquals(1, ran)
+        assertNull(HudCommands({}, {}, {}, {}, {}, {}, {}).rerun)
+    }
 }
