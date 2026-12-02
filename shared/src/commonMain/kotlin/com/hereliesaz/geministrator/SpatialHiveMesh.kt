@@ -63,7 +63,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     val builder = SpatialMeshBuilder(quality).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach(::organism)
-        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); motes() }
+        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes() }
     }
     val vertices = builder.finish()
     return SpatialWorldMesh(vertices, builder.glassFloats)
@@ -306,6 +306,34 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     }
 
     /**
+     * The deep field: far cells of every size and hue, with little detail (the optics blur them a great deal) and no fringe, a few embers
+     * in each, so the water behind the colony is layered with soft shapes. See [substrateDeepLayout].
+     */
+    fun deepSubstrate(cells: List<SubstrateCell>) {
+        opticalAnchor = null; opticalMultiplier = 1f
+        val detail = 6
+        for (cell in cells) {
+            val anatomy = substrateAnatomy(cell.id)
+            val body = deepHue(cell.id)
+            fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
+            fun dir(i: Int, j: Int): SpatialPoint {
+                val phi = pi * i / detail; val theta = pi * j / detail
+                return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
+            }
+            val rings = List(detail + 1) { i -> List(detail * 2) { j -> val d = dir(i, j); Sample(at(d), d, body) } }
+            for (i in 0 until detail) for (j in 0 until detail * 2) {
+                val k = (j + 1) % (detail * 2)
+                val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
+                triangle(a, b, c, body, SpatialMaterials.Membrane); triangle(a, c, d, body, SpatialMaterials.Membrane)
+            }
+            for (organ in anatomy.organs.take(3)) {
+                val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", 6, SpatialMaterials.Organelle)
+            }
+        }
+    }
+
+    /**
      * The water, after the keeper's references: suspended motes in three size bands, each a small glowing octahedron, the smallest sharp
      * (sparks), and the larger ones soft, round and out of focus (orange bokeh). Nothing is wrapped round anything: no bubbles, no shells.
      */
@@ -326,6 +354,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 triangle(top, a, b, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
                 triangle(bottom, b, a, if (mote.ember) ember else aqua, SpatialMaterials.Organelle)
             }
+        }
+        // Large soft discs of colour, far and wide: the bokeh that fills the references' backgrounds. The widest blur there is.
+        for (disc in substrateBokeh(quality)) {
+            opticalAnchor = disc.position; opticalMultiplier = 4f
+            sphere(disc.position, disc.radius, BOKEH_COLORS[disc.hue] * .7f, disc.hue * 31 + disc.position.x.toInt(), "Eye", 6, SpatialMaterials.Organelle)
         }
         glass = false
     }

@@ -60,4 +60,28 @@ class SpatialMemoryCapTest {
         val bare = SpatialRenderFrame(listOf(body), listOf(spore), emptyList()).staticMesh()
         assertEquals(0, bare.glassFloats)
     }
+
+    private val none = emptyList<SpatialPoint>()
+
+    @Test
+    fun theDeepFieldIsManyCellsOfEverySizeAndHueFarOut() {
+        val deep = substrateDeepLayout(none, 5)
+        assertTrue(deep.size in 100..120, "${deep.size} deep cells")
+        assertTrue(substrateDeepLayout(none, 5, SpatialQuality.Cinematic).size > deep.size)
+        assertEquals(deep, substrateDeepLayout(none, 5))
+        assertTrue(deep.all { it.position.length() >= 10f }, "all of it lies beyond the near biosphere")
+        assertTrue(deep.map { it.size }.let { it.max() > 3f * it.min() }, "sizes vary")
+        assertTrue(deep.map { deepHue(it.id) }.toSet().size >= 5, "hues vary")
+        val real = listOf(SpatialPoint(14f, 2f, 3f))
+        for (cell in substrateDeepLayout(real, 5)) assertTrue((real[0] - cell.position).length() >= 1.05f + cell.size)
+    }
+
+    @Test
+    fun theBokehIsManyLargeSoftDiscsOfSeveralColours() {
+        val discs = substrateBokeh()
+        assertTrue(discs.size >= 60)
+        assertTrue(discs.map { it.hue }.toSet().size >= 5)
+        assertTrue(discs.map { it.radius }.let { it.max() > 2f * it.min() })
+        assertEquals(discs, substrateBokeh())
+    }
 }

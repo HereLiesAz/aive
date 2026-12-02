@@ -10,7 +10,7 @@ The map of what can be reached is `docs/Navigation-Map.md`.
 
 ## The world
 
-A live swarm is the hive (`SpatialHiveScreen.kt`, `SpatialHiveField.kt`): creatures, the tissue between them, the memory network over the north pole, and, far out and out of focus, a biosphere of decorative cells with motes drifting between them. It is the colony prototype's look: teal water and fog, three coloured lights, axons with fibres and a web, and veins of light in the nucleus.
+A live swarm is the hive (`SpatialHiveScreen.kt`, `SpatialHiveField.kt`): creatures, the tissue between them, the memory network over the north pole, and, far out and out of focus, a biosphere of decorative cells with motes drifting between them, and behind it a deep field of far cells in six hues and large soft bokeh discs, all heavily blurred. It is the colony prototype's look: teal water and fog, three coloured lights, axons with fibres and a web, and veins of light in the nucleus.
 
 **The HUD** (`WorldHud.kt`) is a thin layer over the world, in the keeper's concept art's language: Azrienoch serifs, small capitals, hairline edges, panels in a frosted "HUD glass" (`HudCard`, `HudAction`, `HudField`, `HudSwitch`, `hudSerif`, `hudCaps`). Only what has something behind it is drawn; nothing is drawn dimmed.
 

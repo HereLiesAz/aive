@@ -144,3 +144,58 @@ internal fun substrateMotes(band: Int, quality: SpatialQuality = SpatialQuality.
         )
     }
 }
+
+/** The hues the far water is made of, after the keeper's references: teal, violet, rose, coral, deep blue and a green teal. */
+internal val DEEP_HUES = listOf(
+    SpatialPoint(.133f, .369f, .447f), SpatialPoint(.36f, .27f, .55f), SpatialPoint(.66f, .31f, .47f),
+    SpatialPoint(.81f, .44f, .36f), SpatialPoint(.20f, .38f, .62f), SpatialPoint(.15f, .52f, .45f),
+)
+
+/** The colour of one far cell, by its id. */
+internal fun deepHue(id: Int): SpatialPoint = DEEP_HUES[(substrateNoise(id * 53 + 17) * DEEP_HUES.size).toInt().coerceIn(0, DEEP_HUES.lastIndex)]
+
+/**
+ * The deep field: many more cells, far out, of every size and hue, at every depth beyond the near biosphere. They are drawn with little
+ * detail (the optics blur them a great deal, so detail would be wasted) and give the water the layers of soft shapes the keeper's
+ * references have behind their subject. Deterministic from the seed; ids start past the near cells' so their anatomy differs.
+ */
+internal fun substrateDeepLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateCell> {
+    val count = if (quality == SpatialQuality.Cinematic) 180 else 120
+    val salt = launchSeed and 0xFFFF
+    val cells = mutableListOf<SubstrateCell>()
+    for (i in 0 until count) {
+        val key = 1000 + i
+        val n = { k: Int -> substrateNoise(key * 7 + k + salt * 13) }
+        val y = 2f * n(1) - 1f
+        val theta = 2f * PI.toFloat() * n(2)
+        val r = 11f + 24f * n(3).pow(.8f)
+        val radial = sqrt(1f - y * y)
+        val position = SpatialPoint(radial * cos(theta) * r, y * r, radial * sin(theta) * r)
+        // Bigger with distance, so what is far still reads as a body and not a speck; a few very large ones, the way the references have.
+        val size = (.5f + 2.2f * n(4).pow(1.8f)) * (.7f + r / 28f)
+        if (exclusions.any { (it - position).length() < 1.05f + size }) continue
+        cells += SubstrateCell(key, position, size)
+    }
+    return cells
+}
+
+/** A soft round light out of focus: where it hangs, how big, and which hue. */
+internal data class SubstrateBokeh(val position: SpatialPoint, val radius: Float, val hue: Int)
+
+/** Large defocused discs of orange, rose, violet, teal and blue, spread wider than the motes: the bokeh that fills the references' backgrounds. */
+internal fun substrateBokeh(quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateBokeh> {
+    val count = if (quality == SpatialQuality.Cinematic) 110 else 70
+    return List(count) { i ->
+        val key = 7100 + i * 23
+        SubstrateBokeh(
+            SpatialPoint((substrateNoise(key) - .5f) * 56f, (substrateNoise(key + 1) - .5f) * 34f, (substrateNoise(key + 2) - .5f) * 56f),
+            .3f + .9f * substrateNoise(key + 3).pow(1.6f),
+            (substrateNoise(key + 4) * BOKEH_COLORS.size).toInt().coerceIn(0, BOKEH_COLORS.lastIndex),
+        )
+    }
+}
+
+internal val BOKEH_COLORS = listOf(
+    SpatialPoint(.93f, .58f, .43f), SpatialPoint(.90f, .36f, .62f), SpatialPoint(.50f, .34f, .78f),
+    SpatialPoint(.32f, .72f, .78f), SpatialPoint(.30f, .46f, .86f), SpatialPoint(.93f, .70f, .36f),
+)
