@@ -32,10 +32,10 @@ THEMES = {
 RES = "androidApp/src/main/res"
 
 
-def font(repo: Path, size: int, weight: int = 500) -> ImageFont.FreeTypeFont:
-    """Azrienoch, the app's one face, with its serif axis all the way up (the app's `SERF` 100), as the HUD sets it."""
+def font(repo: Path, size: int, weight: int = 500, width: int = 100) -> ImageFont.FreeTypeFont:
+    """Azrienoch, the app's one face, with its serif axis all the way up (the app's `SERF` 100), as the HUD sets it. Width runs 0 (narrowest) to 100."""
     face = ImageFont.truetype(str(repo / "shared/src/commonMain/composeResources/font/azrienoch_vf.ttf"), size)
-    face.set_variation_by_axes([weight, 100, 100, 0])  # Weight, Width, Serif, Grade
+    face.set_variation_by_axes([weight, width, 100, 0])  # Weight, Width, Serif, Grade
     return face
 
 
@@ -62,8 +62,8 @@ def generate_feature_graphic(repo: Path, output: Path) -> None:
     image = Image.new("RGBA", (1024, 500), BLACK + (255,))
     paste_mark(image, logo(repo), (270, 250), 400)
     draw = ImageDraw.Draw(image)
-    draw.text((515, 178), "The Aive", font=font(repo, 72, 500), fill=CREAM)
-    draw.text((519, 270), "Agentic workflow orchestration", font=font(repo, 28, 400), fill=(218, 211, 202))
+    draw.text((515, 170), "The Aive", font=font(repo, 84, 250, 50), fill=CREAM)
+    draw.text((519, 275), "Agentic workflow orchestration", font=font(repo, 30, 300, 55), fill=(218, 211, 202))
     image.convert("RGB").save(output, optimize=True)
 
 
