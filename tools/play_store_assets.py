@@ -52,10 +52,23 @@ def paste_mark(base: Image.Image, mark: Image.Image, center: tuple[int, int], he
     base.alpha_composite(art, (center[0] - width // 2, center[1] - height // 2))
 
 
+def paint_icon(repo: Path, size: int = 512) -> Image.Image:
+    """The icon: the creature, pupil at the centre, on black with the banner's dark red glow behind it. Opaque, so a store's own mask only trims corners."""
+    image = Image.new("RGBA", (size, size), BLACK + (255,))
+    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    centre = size / 2
+    for radius, alpha in ((size * 0.50, 30), (size * 0.34, 44), (size * 0.19, 62)):
+        gd.ellipse((centre - radius, centre - radius, centre + radius, centre + radius), fill=(150, 12, 40, alpha))
+    image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(size * 0.09)))
+    # The whole logo canvas, not its cropped artwork: the pupil is the canvas centre, and it must be the icon's centre.
+    canvas = round(size * 1.12)
+    image.alpha_composite(logo(repo).resize((canvas, canvas), Image.LANCZOS), ((size - canvas) // 2, (size - canvas) // 2))
+    return image
+
+
 def generate_play_icon(repo: Path, output: Path) -> None:
-    image = Image.new("RGBA", (512, 512), BLACK + (255,))
-    paste_mark(image, logo(repo), (256, 256), 410)
-    image.save(output, optimize=True)
+    paint_icon(repo, 512).save(output, optimize=True)
 
 
 def paint_banner(repo: Path, width: int, height: int) -> Image.Image:
