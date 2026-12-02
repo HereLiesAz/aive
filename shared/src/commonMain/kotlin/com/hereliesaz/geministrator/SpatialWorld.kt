@@ -280,6 +280,9 @@ internal fun SpatialWorld(
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     // The places beyond the colony: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }
+    var editorSeed by remember(places?.editor) { mutableStateOf<HiveEditorSeed?>(null) }
+    var returnToOrchestrate by remember { mutableStateOf(false) }
+    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Work) returnToOrchestrate = false }
     // Children hatched and not yet adopted: what Evolve offers.
     val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
         value = try {
@@ -305,6 +308,18 @@ internal fun SpatialWorld(
     SideEffect {
         placeState.available = availablePlaces
         if (placeState.open != null && placeState.open !in availablePlaces) placeState.open = null
+    }
+    val copy = editorSeed
+    val editor = places?.editor
+    if (copy != null && editor != null) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
+            HiveDependencyEditor(copy, editor,
+                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
+                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
+                modifier = modifier.background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45)),
+            )
+        }
+        return
     }
     val driver = remember { SpatialCameraDriver() }
     CompositionLocalProvider(
@@ -375,6 +390,8 @@ internal fun SpatialWorld(
                 val open = placeState.open
                 if (open != null && places != null) WorldPlacePanel(
                     open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                    onEditHive = { seed -> editorSeed = seed; placeState.open = null },
+                    startInOrchestrate = returnToOrchestrate,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
                 )
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.

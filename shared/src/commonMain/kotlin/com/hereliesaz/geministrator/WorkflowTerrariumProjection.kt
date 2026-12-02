@@ -293,7 +293,7 @@ private fun TaskExecutor.dependencyAdornmentManifestation(): H2g2DependencyManif
  * ([CreatureRigMapping.PROGRAMMATIC_RIG]) rather than an agent mascot. Only
  * [TaskExecutor.HumanApproval] stays worn (clothing): a person's sign-off is not a step the swarm runs.
  */
-private fun TaskExecutor.isTerrariumCreature(): Boolean = when (this) {
+internal fun TaskExecutor.isTerrariumCreature(): Boolean = when (this) {
     is TaskExecutor.RoleAgent,
     is TaskExecutor.Script,
     is TaskExecutor.TestRunner,
