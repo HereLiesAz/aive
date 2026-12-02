@@ -243,4 +243,17 @@ class BlockersTest {
         assertEquals(emptyMap<String, List<Blocker>>(), BlockerBook.decode(null))
         assertEquals(emptyMap<String, List<Blocker>>(), BlockerStore(InMemorySettings()).load())
     }
+
+    @Test
+    fun theKeeperMayMarkABlockerDoneOrDroppedAndNothingElse() {
+        val list = Blockers.add(emptyList(), "", "A comparison table", null, null, byKeeper = true)
+        val id = list.single().id
+        assertEquals(BlockerOrigin.Keeper, list.single().origin)
+        assertEquals(BlockerState.Done, Blockers.keeperMark(list, id, BlockerState.Done).single().state)
+        assertEquals(BlockerState.Dropped, Blockers.keeperMark(list, id, BlockerState.Dropped).single().state)
+        assertEquals(list, Blockers.keeperMark(list, id, BlockerState.InProgress), "the run decides In progress")
+        assertEquals(list, Blockers.keeperMark(list, id, BlockerState.Open))
+        assertEquals(list, Blockers.keeperMark(list, "nope", BlockerState.Done))
+        assertEquals(list, Blockers.add(list, "", "a comparison TABLE", null, null, byKeeper = true), "the same sentence is not added twice")
+    }
 }

@@ -63,7 +63,14 @@ internal class SpatialCreatureActions(
     val resolveEscalation: (taskId: String, retry: Boolean) -> Unit,
     /** Runs the finished run again from this step ([ApplicationRuntime.rerunFromTask]): a new run that keeps the others' results. Null where there is no way to. */
     val rerunFrom: ((taskId: String) -> Unit)? = null,
+    /** Sends the keeper's words to the live session behind this step ([ApplicationRuntime.messageTask]). Null where there is no way to. */
+    val message: ((taskId: String, text: String) -> Unit)? = null,
 )
+
+/** A step's session can be spoken to while the run is going and the step has a session: it is running, planning, verifying or retrying. */
+internal fun canMessageTask(task: TaskRun?, runFinished: Boolean): Boolean =
+    !runFinished && task != null && task.assignedProviderId != null && task.providerRunId != null &&
+        task.status in setOf(TaskRunStatus.Planning, TaskRunStatus.Running, TaskRunStatus.Verifying, TaskRunStatus.Retrying)
 
 internal val LocalSpatialCreatureActions = androidx.compose.runtime.staticCompositionLocalOf<SpatialCreatureActions?> { null }
 

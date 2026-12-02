@@ -303,6 +303,7 @@ internal fun SpatialHiveField(
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
                         notes = memory?.let { memoryNoteRefs(run, cr.id, reports, it.episodes, it.nodes, it.notes) }.orEmpty(),
+                        canMessage = canMessageTask(run.taskRuns[TaskDefinitionId(cr.id)], run.status.isFinished()),
                         canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )
                 }
@@ -334,6 +335,7 @@ internal fun SpatialHiveField(
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
                         drag = { hudDrag = it },
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
+                        message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
                         pick = ::selectAgent,
                         openNote = { id ->
                             if (memory?.notes?.containsKey(id) == true) {

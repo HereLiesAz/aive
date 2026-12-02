@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -8,7 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -27,8 +30,8 @@ import com.hereliesaz.geministrator.domain.keeperName
  */
 internal enum class LogVoice { Keeper, Agent, App }
 
-/** One line of the log. [speaker] names an agent; the keeper and the app need none. */
-internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String)
+/** One line of the log. [speaker] names an agent; the keeper and the app need none. [whole] is the full message when [text] was cut: tap the line to read it. */
+internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String, val whole: String? = null)
 
 /** The most lines kept; the oldest go first. */
 private const val LOG_KEEPS = 60
@@ -36,11 +39,19 @@ private const val LOG_KEEPS = 60
 /** The longest a line is shown; a longer one is cut at a word and marked, never silently. */
 private const val LOG_LINE_CHARS = 360
 
+/** The longest a message is kept whole, for the keeper to open; past it the end is cut and marked. */
+private const val LOG_WHOLE_CHARS = 8_000
+
+private fun cleaned(raw: String): String = buildString(raw.length) {
+    for (c in raw) append(if (c == '\n' || c == '\t') ' ' else if (c.isISOControl()) "" else c.toString())
+}.replace(Regex(" {2,}"), " ").trim()
+
+/** The whole of a message, cleaned as a line is, held to [LOG_WHOLE_CHARS]. */
+internal fun logWhole(raw: String): String = cleaned(raw).let { if (it.length <= LOG_WHOLE_CHARS) it else it.take(LOG_WHOLE_CHARS).trimEnd() + "…" }
+
 /** What a line is made of: control characters gone, runs of space folded, the length bounded. */
 internal fun logText(raw: String): String {
-    val clean = buildString(raw.length) {
-        for (c in raw) append(if (c == '\n' || c == '\t') ' ' else if (c.isISOControl()) "" else c.toString())
-    }.replace(Regex(" {2,}"), " ").trim()
+    val clean = cleaned(raw)
     if (clean.length <= LOG_LINE_CHARS) return clean
     val cut = clean.take(LOG_LINE_CHARS)
     return cut.substring(0, cut.lastIndexOf(' ').takeIf { it > LOG_LINE_CHARS / 2 } ?: cut.length).trimEnd() + "…"
@@ -59,7 +70,7 @@ internal class WorldLog {
     fun add(voice: LogVoice, text: String, speaker: String? = null) {
         val clean = logText(text)
         if (clean.isEmpty()) return
-        val line = LogLine(voice, speaker, clean)
+        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean })
         if (lines.lastOrNull() == line) return
         lines += line
         while (lines.size > LOG_KEEPS) lines.removeAt(0)
@@ -98,6 +109,8 @@ internal class WorldLog {
 internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: Int = 7) {
     val visible = log.lines.takeLast(shown)
     if (visible.isEmpty()) return
+    // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
     // Bounded, so the controls below it always have room (a phone can hold only so many wrapped lines); it rests on the newest line
     // and scrolls back to the older ones.
     Column(
@@ -109,7 +122,12 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: I
             val fade = .38f + .62f * ((index + 1).toFloat() / visible.size)
             Column(Modifier.alpha(fade)) {
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { Text(it.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
-                Text(line.text, style = lineStyle(line.voice))
+                val whole = line.whole
+                if (whole == null) Text(line.text, style = lineStyle(line.voice))
+                else Text(
+                    if (open == line) whole else line.text, style = lineStyle(line.voice),
+                    modifier = Modifier.clickable(onClickLabel = if (open == line) "Shorten this message" else "Read all of this message") { open = if (open == line) null else line },
+                )
             }
         }
     }

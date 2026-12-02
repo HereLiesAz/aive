@@ -106,6 +106,8 @@ class GitHubRestActionsClient(
         install(HttpTimeout) {
             requestTimeoutMillis = 30_000L
             connectTimeoutMillis = 10_000L
+            // OkHttp's own read timeout is 10 s unless set, which cut a slow answer off before the request timeout; they agree.
+            socketTimeoutMillis = 30_000L
         }
     },
     private val baseUrl: String = "https://api.github.com",

@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.queen.qTaskRun
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -54,6 +55,20 @@ class SpatialHiveControlsTest {
             assertEquals(emptyList(), creatureActionsFor(qTaskRun("a", it)), "$it waits on no one")
         }
         assertEquals(emptyList(), creatureActionsFor(null))
+    }
+
+    @Test
+    fun aCreatureCanBeSpokenToOnlyWhileItsSessionIsLive() {
+        val live = qTaskRun("a", TaskRunStatus.Running).copy(
+            assignedProviderId = com.hereliesaz.geministrator.domain.AgentProviderId("p"),
+            providerRunId = com.hereliesaz.geministrator.domain.ProviderRunId("r"),
+        )
+        assertTrue(canMessageTask(live, runFinished = false))
+        assertFalse(canMessageTask(live, runFinished = true), "a finished run has no session")
+        assertFalse(canMessageTask(live.copy(status = TaskRunStatus.Completed), runFinished = false))
+        assertFalse(canMessageTask(live.copy(providerRunId = null), runFinished = false), "no session to speak into")
+        assertFalse(canMessageTask(live.copy(assignedProviderId = null), runFinished = false))
+        assertFalse(canMessageTask(null, runFinished = false))
     }
 }
 

@@ -113,6 +113,8 @@ internal fun SpatialWorld(
     onRejectPlan: (String) -> Unit,
     onResolveEscalation: (String, Boolean) -> Unit,
     onRerunFromTask: ((runId: WorkflowRunId, taskId: String) -> Unit)? = null,
+    /** The keeper's words to a working creature's session; null where the runtime cannot take them. */
+    onMessageTask: ((taskId: String, text: String) -> Unit)? = null,
     /** Choosing a repository for a first goal; null where there is nothing to choose from. */
     repositories: RepositoryPicker? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
@@ -309,11 +311,12 @@ internal fun SpatialWorld(
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
-        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, liveWorkflow?.run?.id) {
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, liveWorkflow?.run?.id) {
             val liveRunId = liveWorkflow?.run?.id
             SpatialCreatureActions(
                 approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation,
                 rerunFrom = if (onRerunFromTask != null && liveRunId != null) { taskId -> onRerunFromTask(liveRunId, taskId) } else null,
+                message = onMessageTask,
             )
         },
         LocalCumulativeEcho provides cumulativeEcho,

@@ -27,6 +27,19 @@ class WorldLogTest {
     }
 
     @Test
+    fun aCutLineKeepsItsWholeMessageToBeRead() {
+        val message = "word ".repeat(300).trim()
+        val log = WorldLog()
+        log.add(LogVoice.Agent, message, "Scout")
+        val line = log.lines.single()
+        assertTrue(line.text.endsWith("…") && line.text.length < message.length)
+        assertEquals(message, line.whole, "the whole message is kept for the keeper to open")
+        log.add(LogVoice.App, "short")
+        assertEquals(null, log.lines.last().whole, "a line that was not cut has nothing more to read")
+        assertTrue(logWhole("x".repeat(20_000)).length <= 8_001, "even the whole is bounded")
+    }
+
+    @Test
     fun nothingIsLoggedTwiceInARow() {
         val log = WorldLog()
         log.add(LogVoice.App, "Kilo Gateway took too long")

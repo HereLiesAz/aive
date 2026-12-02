@@ -130,6 +130,10 @@ object Blockers {
         )
     }
 
+    /** The keeper's own mark on blocker [id]: only Done or Dropped (the other states follow the run); unchanged for anything else or for no such blocker. */
+    fun keeperMark(existing: List<Blocker>, id: String, state: BlockerState): List<Blocker> =
+        if (state == BlockerState.Done || state == BlockerState.Dropped) setState(existing, id, state) else existing
+
     /** [existing] with blocker [id] in [state]; unchanged when there is none. The keeper's mark (Done, Dropped) holds. */
     fun setState(existing: List<Blocker>, id: String, state: BlockerState): List<Blocker> =
         existing.map { if (it.id == id) it.copy(state = state) else it }
