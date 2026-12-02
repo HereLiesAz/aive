@@ -74,9 +74,9 @@ internal enum class SettingsSection(val title: String) { Sources("Sources"), Too
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
     val sections = settings.sections
-    // Opens on what needs attention: a package file waiting to be read (Store), the Sources when they failed, otherwise the first section.
+    // Opens on what needs attention: a package file waiting to be read (Store), the Sources when they failed; otherwise every section is shut, so all of them are in view.
     var open by remember(sections) {
-        mutableStateOf(startOn ?: if (settings.store?.pendingImport != null) SettingsSection.Store else if (settings.problem) SettingsSection.Sources else sections.firstOrNull())
+        mutableStateOf(startOn ?: if (settings.store?.pendingImport != null) SettingsSection.Store else if (settings.problem) SettingsSection.Sources else null)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
