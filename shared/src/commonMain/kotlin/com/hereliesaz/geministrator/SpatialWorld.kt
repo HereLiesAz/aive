@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -299,6 +300,8 @@ internal fun SpatialWorld(
     val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
     var sourcesOpen by remember { mutableStateOf(false) }
+    // Where the empty world is looked from, for the HUD's globe.
+    var idleView by remember { mutableStateOf(0f to 0f) }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     val driver = remember { SpatialCameraDriver() }
     CompositionLocalProvider(
@@ -328,7 +331,7 @@ internal fun SpatialWorld(
                     driver = driver, settingUp = settingUp,
                 )
             } else {
-                EmptyHive(settingUp = settingUp)
+                EmptyHive(settingUp = settingUp, onView = { az, el -> idleView = az to el })
             }
         }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
@@ -352,13 +355,8 @@ internal fun SpatialWorld(
                 // Where the world is a canvas behind Compose's, nothing here may paint over it.
                 Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
                     Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
-                    // Before the first feeding the world has no HUD, and the gear is still where the Sources are.
-                    if (liveWorkflow == null && sources != null) {
-                        HudIconButton(
-                            HudGlyph.Gear, "Sources", { sourcesOpen = true }, tag = "world-sources",
-                            modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
-                        )
-                    }
+                    // Before the first feeding the HUD is its chrome: the name, where the keeper is, the gear, and the view's own globe.
+                    if (liveWorkflow == null) IdleHud(idleView.first, idleView.second, workspace = isDesktopApp(), modifier = Modifier.fillMaxSize())
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
                         prompts(Modifier.align(Alignment.BottomCenter))
                     }
@@ -384,14 +382,21 @@ internal fun worldProjectName(objective: String): String {
     return line.ifEmpty { "New hive" }
 }
 
+private const val IDLE_DISTANCE = 7.2f
+private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)
+
 /** Before the first feeding there is no run to draw: the queen and the water, slowly turning, so the world is never a blank screen. */
 @Composable
-private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
+private fun EmptyHive(settingUp: Boolean, onView: (azimuth: Float, elevation: Float) -> Unit, modifier: Modifier = Modifier) {
     if (!spatialHiveSupported) return
     val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
     val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
     var turn by remember { mutableStateOf(0f) }
     var beat by remember { mutableStateOf(0f) }
+    // The keeper's own drag adds to the slow turn: left and right swing the view round the queen, up and down tilt it; a pinch or the wheel closes in.
+    var swing by remember { mutableStateOf(0f) }
+    var tilt by remember { mutableStateOf(IDLE_TILT) }
+    var near by remember { mutableStateOf(1f) }
     val still = AzphaltMotion.reduceMotion
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
@@ -412,6 +417,21 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     val lights = if (rate == null || still) emptyList() else listOf(
         SpatialLight(SpatialPoint.Origin, queen.radius * 3.2f, 1f, .72f, .35f, 1.4f * beatLight(beat)),
     )
-    val camera = SpatialRenderCamera(SpatialPoint(kotlin.math.sin(turn) * 7f, 1.8f, kotlin.math.cos(turn) * 7f), SpatialPoint.Origin, false, motionPhase = turn)
-    SpatialHiveSurface(frame, camera, onInput = {}, modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList())
+    val azimuth = turn + swing
+    val reach = IDLE_DISTANCE * near
+    val camera = SpatialRenderCamera(
+        SpatialPoint(kotlin.math.sin(azimuth) * kotlin.math.cos(tilt) * reach, kotlin.math.sin(tilt) * reach, kotlin.math.cos(azimuth) * kotlin.math.cos(tilt) * reach),
+        SpatialPoint.Origin, false, motionPhase = turn,
+    )
+    SideEffect { onView(azimuth * 180f / kotlin.math.PI.toFloat(), tilt * 180f / kotlin.math.PI.toFloat()) }
+    SpatialHiveSurface(
+        frame, camera,
+        onInput = { input ->
+            when (input.type) {
+                "orbit" -> { swing -= input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
+                "zoom" -> near = (near * input.x).coerceIn(.45f, 1.6f)
+            }
+        },
+        modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
+    )
 }

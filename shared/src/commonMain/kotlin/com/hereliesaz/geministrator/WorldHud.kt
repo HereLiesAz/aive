@@ -43,6 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
@@ -105,6 +110,9 @@ internal data class HudCard(
     val focus: String, val linked: Int, val actions: List<CreatureAction>,
 )
 
+/** A creature waiting on the keeper, as the bell lists it. */
+internal data class HudWaiting(val id: String, val title: String, val subtitle: String)
+
 internal class HudModel(
     val place: HudPlace,
     val crumb: String,
@@ -118,6 +126,8 @@ internal class HudModel(
     val qualityLabel: String,
     /** Where the selected creature is in the world's box, for the card beside it. */
     val anchor: Pair<Float, Float>?,
+    /** Everyone waiting on the keeper; the bell lists them, and carries a dot while there are any. */
+    val waiting: List<HudWaiting> = emptyList(),
 )
 
 internal class HudCommands(
@@ -128,6 +138,8 @@ internal class HudCommands(
     val drag: (HudDrag) -> Unit,
     val quality: () -> Unit,
     val act: (CreatureAction) -> Unit,
+    /** Select a creature by id (the bell's list takes the keeper to the one waiting). */
+    val pick: (String) -> Unit = {},
 )
 
 private val Ink = Color(0xFFE9F1EF)
@@ -199,6 +211,26 @@ private fun IconButton(g: HudGlyph, live: Boolean, size: Dp = 20.dp, selected: B
             .then(if (live) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
+}
+
+/** The bell: live while someone waits on the keeper, with a dot, and a list of who; tapping a name goes to that creature. */
+@Composable
+private fun HudBell(waiting: List<HudWaiting>, c: HudCommands) {
+    var open by remember { mutableStateOf(false) }
+    val live = waiting.isNotEmpty()
+    Box {
+        IconButton(HudGlyph.Bell, live, selected = open && live) { open = !open }
+        if (live) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(7.dp).background(Ember, CircleShape))
+        if (open && live) Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, 130), onDismissRequest = { open = false }) {
+            Column(Modifier.width(240.dp).background(Glass, RoundedCornerShape(10.dp)).border(1.dp, GlassLine, RoundedCornerShape(10.dp)).padding(vertical = 6.dp)) {
+                Text(stringResource(Res.string.hud_needs_you).uppercase(), style = capsStyle(9), modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                for (w in waiting) Column(Modifier.fillMaxWidth().clickable { open = false; c.pick(w.id) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text(w.title, style = TextStyle(fontFamily = serif(), fontSize = 18.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(w.subtitle.uppercase(), style = capsStyle(9))
+                }
+            }
+        }
+    }
 }
 
 /** The gear: the Sources, when the platform gives a way to keep them; dimmed and inert otherwise. */
@@ -280,7 +312,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Bell, false); HudGearButton()
+            IconButton(HudGlyph.Search, false); HudBell(model.waiting, c); HudGearButton()
         }
         // Left: the verbs.
         Column(Modifier.align(Alignment.CenterStart).padding(start = 14.dp, bottom = 60.dp)) {
@@ -417,7 +449,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Graph, false); IconButton(HudGlyph.Bell, false); HudGearButton()
+            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Graph, false); HudBell(model.waiting, c); HudGearButton()
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
         if (wide) {
@@ -489,14 +521,49 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
 }
 
 @Composable
-private fun Crumb(selected: String) {
+private fun Crumb(selected: String) =
+    CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony), selected))
+
+/** The trail of where the keeper is; the last part is the one underlined. */
+@Composable
+private fun CrumbTrail(parts: List<String>) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        for ((i, part) in listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony), selected).withIndex()) {
+        for ((i, part) in parts.withIndex()) {
+            val last = i == parts.lastIndex
             if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
             Column {
-                Text(part, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (i == 2) Ink else Dim), maxLines = 1)
-                if (i == 2) Box(Modifier.width(24.dp).height(1.dp).background(Ink))
+                Text(part, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim), maxLines = 1)
+                if (last) Box(Modifier.width(24.dp).height(1.dp).background(Ink))
             }
+        }
+    }
+}
+
+/**
+ * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is, the gear) and the view's own globe
+ * with the hint that the world can be turned by hand. Everything else waits for something to act on.
+ */
+@Composable
+internal fun IdleHud(azimuth: Float, elevation: Float, workspace: Boolean, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(HudGlyph.Logo, 24.dp); Spacer(Modifier.width(14.dp))
+                Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
+                if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
+                Spacer(Modifier.weight(1f))
+                HudGearButton()
+            }
+            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
+            Gizmo(
+                azimuth, elevation, rings = !workspace,
+                Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 24.dp).size(width = 110.dp, height = 70.dp),
+            )
+            Text(
+                stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp),
+            )
         }
     }
 }

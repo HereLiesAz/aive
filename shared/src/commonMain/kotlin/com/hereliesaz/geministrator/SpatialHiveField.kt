@@ -332,6 +332,8 @@ internal fun SpatialHiveField(
                         azimuth = camera.pose.azimuth, elevation = camera.pose.elevation,
                         qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
+                        waiting = scene.creatures.filter { cr -> run.taskRuns[TaskDefinitionId(cr.id)]?.let(::creatureNeedsYou) == true }
+                            .map { HudWaiting(it.id, it.label.ifBlank { it.id }, it.state.name) },
                     ),
                     HudCommands(
                         place = { place ->
@@ -345,6 +347,7 @@ internal fun SpatialHiveField(
                         zoomBy = { camera = camera.zoom(it) },
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
                         drag = { hudDrag = it },
+                        pick = ::selectAgent,
                         quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
                         act = { action ->
                             val id = marked?.id
