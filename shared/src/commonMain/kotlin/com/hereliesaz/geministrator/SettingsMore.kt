@@ -1,0 +1,230 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.a2a.A2aAgentConnection
+import com.hereliesaz.geministrator.a2a.A2aAgentConnections
+import com.hereliesaz.geministrator.a2a.A2aDrifters
+import com.hereliesaz.geministrator.a2a.DrifterTrouble
+import com.hereliesaz.geministrator.chat.ChatBotHost
+import com.hereliesaz.geministrator.chat.ChatLink
+import com.hereliesaz.geministrator.chat.ChatPlatform
+import com.hereliesaz.geministrator.chat.LocalChatBotHost
+import com.hereliesaz.geministrator.memory.MemoryLayerSettings
+import com.hereliesaz.geministrator.telemetry.TraceExportSettings
+import com.hereliesaz.geministrator.telemetry.TraceExportSettingsStore
+import com.hereliesaz.geministrator.telemetry.otlpTracesUrl
+import com.hereliesaz.geministrator.telemetry.parseOtlpHeaders
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/** Whether the memory layer runs and consolidates (docs/Memory-layer.md). A change rebuilds the layer; [unreadable] means it is held off. */
+internal class MemoryActions(
+    val settings: StateFlow<MemoryLayerSettings>,
+    val update: (transform: (MemoryLayerSettings) -> MemoryLayerSettings) -> Unit,
+)
+
+@Composable
+internal fun MemorySection(memory: MemoryActions) {
+    val now by memory.settings.collectAsState()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DeviceSwitch(
+            "Remember", now.enabled, "memory-enabled",
+            detail = if (now.enabled) "Runs are remembered and read back at the next task." else "Nothing is remembered or read back.",
+        ) { on -> memory.update { it.copy(enabled = on) } }
+        if (now.enabled) {
+            DeviceSwitch(
+                "Pause consolidation", now.consolidationPaused, "memory-paused",
+                detail = if (now.consolidationPaused) "What was learned waits; nothing is reworked." else "What was learned is reworked in the background.",
+            ) { on -> memory.update { it.copy(consolidationPaused = on) } }
+        }
+    }
+}
+
+/** Where run traces go, if anywhere (docs/PRIVACY.md): off until the keeper gives an endpoint and turns it on. */
+internal class TelemetryActions(val store: TraceExportSettingsStore, val now: () -> Long = ::currentEpochMillis)
+
+@Composable
+internal fun TelemetrySection(telemetry: TelemetryActions) {
+    var saved by remember { mutableStateOf(telemetry.store.load()) }
+    var endpoint by remember { mutableStateOf(saved.endpoint) }
+    var headers by remember { mutableStateOf(saved.headers) }
+    val endpointOk = endpoint.isBlank() || otlpTracesUrl(endpoint) != null
+    val headersOk = headers.isBlank() || parseOtlpHeaders(headers) != null
+    fun commit(change: (TraceExportSettings) -> TraceExportSettings) {
+        saved = change(telemetry.store.load()).also(telemetry.store::save)
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Finished runs, as OpenTelemetry traces, sent to a collector you name. Only runs that end after you turn it on.", style = deviceDim)
+        HudField(endpoint, { endpoint = it }, "https://collector.example.com", "Trace endpoint")
+        if (!endpointOk) Text("That is not an address the exporter will use: https, or a loopback address.", style = deviceDim)
+        HudField(headers, { headers = it }, "authorization=Bearer …", "Trace headers")
+        if (!headersOk) Text("Headers are name=value, separated by commas.", style = deviceDim)
+        val ready = endpoint.isNotBlank() && endpointOk && headersOk
+        if (endpoint != saved.endpoint || headers != saved.headers) {
+            HudAction("Save", { commit { it.copy(endpoint = endpoint.trim(), headers = headers.trim()) } }, enabled = endpointOk && headersOk, tag = "telemetry-save")
+        }
+        DeviceSwitch("Send traces", saved.enabled, "telemetry-enabled", detail = if (ready || saved.enabled) null else "Give an endpoint first.") { on ->
+            if (on && !ready) return@DeviceSwitch
+            commit { it.copy(enabled = on, endpoint = endpoint.trim(), headers = headers.trim(), enabledAtEpochMillis = if (on) telemetry.now() else it.enabledAtEpochMillis) }
+        }
+        DeviceSwitch("Include what was said", saved.includeContent, "telemetry-content", detail = "Off: only timings, steps and counts leave.") { on ->
+            commit { it.copy(includeContent = on) }
+        }
+    }
+}
+
+/** Entire's record of agent work (docs/Entire.md); offered where the host has the `entire` command. */
+internal class EntireActions(val entire: EntireIntegration)
+
+@Composable
+internal fun EntireSection(actions: EntireActions) {
+    var reload by remember { mutableStateOf(0) }
+    val status by produceState<EntireStatus?>(null, reload) { value = runCatching { actions.entire.status() }.getOrNull() }
+    val scope = rememberCoroutineScope()
+    var said by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val s = status
+        when {
+            s == null -> Text("Looking…", style = deviceDim)
+            !s.installed -> Text("The entire command is not installed. See $ENTIRE_INSTALL_URL", style = deviceDim)
+            else -> {
+                Text(s.version.orEmpty(), style = deviceDim)
+                if (s.account == null) HudAction("Sign in", { scope.launch { said = actions.entire.logIn(); reload++ } }, tag = "entire-login")
+                else Text("Signed in as ${s.account}", style = deviceDim)
+                DeviceSwitch("Record runs", s.recordRuns, "entire-record", detail = "Local Git runs become Entire checkpoints, where Entire is set up.") { on ->
+                    actions.entire.setRecordRuns(on); reload++
+                }
+            }
+        }
+        said?.let { Text(it, style = deviceDim) }
+    }
+}
+
+/** Remote agents the keeper lets in over A2A: the card is read first, and only a card that can be spoken to is kept. */
+internal class AgentsActions(
+    val connectFree: (String) -> Unit,
+    val saveKey: (String, String) -> Boolean,
+    val disconnect: (String) -> Unit,
+)
+
+@Composable
+internal fun AgentsSection(agents: AgentsActions) {
+    val connected by A2aAgentConnections.connections.collectAsState()
+    var address by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        connected.forEach { connection ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(connection.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+                    Text(connection.cardUrl, style = deviceDim)
+                }
+                HudIconButton(HudGlyph.Close, "Remove ${connection.name}", { agents.disconnect(connection.providerId); A2aAgentConnections.remove(connection.providerId) }, tag = "agent-remove-${connection.slug}")
+            }
+        }
+        HudField(address, { address = it; said = null }, "Agent address", "Remote agent address")
+        HudField(token, { token = it }, "Token, if it asks for one", "Remote agent token", hidden = true)
+        HudAction(
+            if (busy) "Reading its card…" else "Let it in",
+            {
+                busy = true
+                scope.launch {
+                    said = connectAgent(agents, address, token)
+                    if (said == null) { address = ""; token = "" }
+                    busy = false
+                }
+            },
+            enabled = address.isNotBlank() && !busy, tag = "agent-add",
+        )
+        said?.let { Text(it, style = deviceDim) }
+    }
+}
+
+/** Reads the card, keeps the connection and links it; the words for what went wrong, or null when it is in. */
+internal suspend fun connectAgent(agents: AgentsActions, address: String, token: String, client: io.ktor.client.HttpClient? = null): String? {
+    val drifter = if (client != null) A2aDrifters.read(address, client) else A2aDrifters.read(address)
+    drifter.trouble?.let { return agentTroubleWords(it, drifter.detail) }
+    val connection: A2aAgentConnection = try {
+        A2aAgentConnections.add(drifter.cardUrl)
+    } catch (failure: IllegalArgumentException) {
+        return failure.message ?: "That address is not one an agent can be let in from."
+    }
+    if (token.isNotBlank()) {
+        if (!agents.saveKey(connection.providerId, token.trim())) return "The token was not kept."
+    } else {
+        agents.connectFree(connection.providerId)
+    }
+    return null
+}
+
+internal fun agentTroubleWords(trouble: DrifterTrouble, detail: String?): String {
+    val extra = detail?.let { " ($it)" }.orEmpty()
+    return when (trouble) {
+        DrifterTrouble.BadAddress -> "That is not an address."
+        DrifterTrouble.NoCard -> "Nothing there is an agent: no card at that address$extra."
+        DrifterTrouble.Unreachable -> "It did not answer$extra."
+        DrifterTrouble.NotACard -> "What is there is not an agent's card."
+        DrifterTrouble.NoJsonRpc -> "That agent cannot be spoken to this way."
+        else -> "It cannot be let in$extra."
+    }
+}
+
+/** The chat bots (docs/Chat-Bots.md): where the host holds the connection; the host arrives as a composition local. */
+@Composable
+internal fun ChatBotsSection() {
+    val host = LocalChatBotHost.current ?: return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        host.platforms.forEach { ChatBotRow(host, it) }
+    }
+}
+
+@Composable
+private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
+    val status by host.status(platform).collectAsState()
+    var token by remember { mutableStateOf("") }
+    var refused by remember { mutableStateOf(false) }
+    val tag = platform.id
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(platform.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        if (!status.hasToken) {
+            if (host.canStoreTokens) {
+                HudField(token, { token = it; refused = false }, "Bot token", "${platform.displayName} bot token", hidden = true)
+                HudAction("Keep token", { refused = !host.setToken(platform, token.trim()); if (!refused) token = "" }, enabled = token.isNotBlank(), tag = "chat-token-$tag")
+                if (refused) Text("That does not look like a bot token.", style = deviceDim)
+            } else Text("The token comes from the environment; none is set.", style = deviceDim)
+        } else {
+            DeviceSwitch("Listen", status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
+            status.pairingCode?.let { Text("Send this in the chat to pair: $it", style = deviceDim) }
+            if (status.paired) HudAction("Unpair", { host.unpair(platform) }, tag = "chat-unpair-$tag")
+            if (host.canStoreTokens) HudAction("Forget token", { host.clearToken(platform) }, tag = "chat-forget-$tag")
+        }
+    }
+}
+
+internal fun chatLinkWords(link: ChatLink): String = when (link) {
+    ChatLink.Off -> "Not listening."
+    ChatLink.Connecting -> "Connecting…"
+    ChatLink.Connected -> "Listening."
+    ChatLink.Failed -> "Could not connect; it will try again."
+    ChatLink.TokenRefused -> "The token was refused."
+}

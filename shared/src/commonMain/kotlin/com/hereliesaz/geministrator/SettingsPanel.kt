@@ -32,6 +32,11 @@ internal class SettingsActions(
     val repositories: RepositoryActions? = null,
     val store: StoreActions? = null,
     val queen: QueenActions? = null,
+    val memory: MemoryActions? = null,
+    val telemetry: TelemetryActions? = null,
+    val agents: AgentsActions? = null,
+    val chat: Boolean = false,
+    val entire: EntireActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -44,13 +49,18 @@ internal class SettingsActions(
             SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
             SettingsSection.Compute.takeIf { compute != null },
+            SettingsSection.Agents.takeIf { agents != null },
+            SettingsSection.Chat.takeIf { chat },
+            SettingsSection.Memory.takeIf { memory != null },
+            SettingsSection.Telemetry.takeIf { telemetry != null },
+            SettingsSection.Entire.takeIf { entire != null },
             SettingsSection.Queen.takeIf { queen != null },
             SettingsSection.Store.takeIf { store != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Queen("The queen"), Store("Store") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -81,6 +91,11 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
+                    SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
+                    SettingsSection.Chat -> ChatBotsSection()
+                    SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
+                    SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
+                    SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
                     SettingsSection.Queen -> settings.queen?.let { QueenSection(it) }
                     SettingsSection.Store -> settings.store?.let { StoreSection(it) }
                 }

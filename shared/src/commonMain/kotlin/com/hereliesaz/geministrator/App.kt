@@ -1142,6 +1142,11 @@ fun App(
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings) { change -> scope.launch { layer.updateSettings(change) } } },
+                        telemetry = TelemetryActions(com.hereliesaz.geministrator.telemetry.WorkflowTraceExport.durable.store),
+                        agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
+                        chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
+                        entire = entire?.let { EntireActions(it) },
                         store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
