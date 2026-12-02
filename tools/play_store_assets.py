@@ -11,7 +11,7 @@ import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 BLACK = (0, 0, 0)
 CREAM = (245, 241, 232)
@@ -58,13 +58,101 @@ def generate_play_icon(repo: Path, output: Path) -> None:
     image.save(output, optimize=True)
 
 
-def generate_feature_graphic(repo: Path, output: Path) -> None:
-    image = Image.new("RGBA", (1024, 500), BLACK + (255,))
-    paste_mark(image, logo(repo), (270, 250), 400)
+def paint_banner(repo: Path, width: int, height: int) -> Image.Image:
+    """The banner: black, the creature large and cropped by the edge with a dark red glow behind its pupil, a faint hyphae network reaching
+    left from its spikes, and the name in Azrienoch. Only black, cream and the creature's own red: nothing else is drawn."""
+    import math
+    import random
+
+    scale = 2  # supersampled lines, then reduced
+    image = Image.new("RGBA", (width, height), BLACK + (255,))
+    mark = logo(repo)
+    # The pupil is the canvas centre of the logo; the spikes reach 0.44 of it. Zoomed so the creature bleeds off the right and bottom.
+    pupil = (round(width * 0.775), round(height * 0.47))
+    zoom = height * 1.55
+    art_size = round(zoom)
+    creature = mark.resize((art_size, art_size), Image.LANCZOS)
+    cx, cy = pupil
+
+    # Glow behind the creature: a wide, very dark red wash, brightest at the pupil.
+    glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for radius, alpha in ((height * 0.95, 26), (height * 0.62, 38), (height * 0.34, 54)):
+        gd.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(150, 12, 40, alpha))
+    image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(height * 0.16)))
+
+    # Hyphae: thin curved strands from points around the creature out across the left, with nodes, at a few percent of cream.
+    rng = random.Random(1031)
+    net = Image.new("RGBA", (width * scale, height * scale), (0, 0, 0, 0))
+    nd = ImageDraw.Draw(net)
+    nodes = []
+    for _ in range(34):
+        angle = rng.uniform(math.pi * 0.55, math.pi * 1.45)  # leftward fan
+        reach = rng.uniform(0.35, 1.05) * width * 0.78
+        sx = cx + math.cos(angle) * height * rng.uniform(0.26, 0.42)
+        sy = cy + math.sin(angle) * height * rng.uniform(0.26, 0.42)
+        ex = sx + math.cos(angle) * reach + rng.uniform(-40, 40)
+        ey = sy + math.sin(angle) * reach * 0.55 + rng.uniform(-60, 60)
+        mx = (sx + ex) / 2 + rng.uniform(-150, 150)
+        my = (sy + ey) / 2 + rng.uniform(-150, 150)
+        points = []
+        for i in range(41):
+            t = i / 40
+            x = (1 - t) ** 2 * sx + 2 * (1 - t) * t * mx + t ** 2 * ex
+            y = (1 - t) ** 2 * sy + 2 * (1 - t) * t * my + t ** 2 * ey
+            points.append((x * scale, y * scale))
+        fade = rng.uniform(0.5, 1.0)
+        for i in range(len(points) - 1):
+            # fading toward the far end
+            a = round(70 * fade * (1 - i / len(points)) ** 1.2)
+            nd.line([points[i], points[i + 1]], fill=CREAM + (a,), width=scale)
+        nodes.append((ex, ey, fade))
+    for ex, ey, fade in nodes:
+        r = rng.choice((2, 3, 3, 4)) * scale
+        nd.ellipse((ex * scale - r, ey * scale - r, ex * scale + r, ey * scale + r), outline=CREAM + (round(60 * fade),), width=scale)
+    image.alpha_composite(net.resize((width, height), Image.LANCZOS))
+
+    # The creature itself.
+    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    layer.alpha_composite(creature, (cx - art_size // 2, cy - art_size // 2)) if (cx - art_size // 2) >= 0 and (cy - art_size // 2) >= 0 else None
+    if (cx - art_size // 2) < 0 or (cy - art_size // 2) < 0:
+        canvas = Image.new("RGBA", (width + 2 * art_size, height + 2 * art_size), (0, 0, 0, 0))
+        canvas.alpha_composite(creature, (art_size + cx - art_size // 2, art_size + cy - art_size // 2))
+        layer = canvas.crop((art_size, art_size, art_size + width, art_size + height))
+    image.alpha_composite(layer)
+
+    # A veil that darkens the left so the name stays legible over the strands.
+    veil = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    vp = veil.load()
+    for x in range(width):
+        a = round(150 * max(0.0, 1 - x / (width * 0.62)) ** 1.5)
+        for y in range(height):
+            vp[x, y] = (0, 0, 0, a)
+    image.alpha_composite(veil)
+
     draw = ImageDraw.Draw(image)
-    draw.text((515, 170), "The Aive", font=font(repo, 84, 250, 50), fill=CREAM)
-    draw.text((519, 275), "Agentic workflow orchestration", font=font(repo, 30, 300, 55), fill=(218, 211, 202))
-    image.convert("RGB").save(output, optimize=True)
+    unit = height / 500.0
+    left = round(width * 0.075)
+    title = font(repo, round(112 * unit), 250, 50)
+    draw.text((left, round(height * 0.30)), "The Aive", font=title, fill=CREAM)
+    rule_y = round(height * 0.30 + 150 * unit)
+    draw.line([(left + 4, rule_y), (left + round(120 * unit), rule_y)], fill=(176, 36, 62), width=max(2, round(2 * unit)))
+    tag = font(repo, round(24 * unit), 300, 60)
+    spaced = " ".join("LIVING SWARM ORCHESTRATION".split(" "))
+    x = left + 4
+    for ch in spaced:
+        draw.text((x, rule_y + round(22 * unit)), ch, font=tag, fill=(214, 207, 196))
+        x += draw.textlength(ch, font=tag) + round(4.2 * unit)
+    return image.convert("RGB")
+
+
+def generate_feature_graphic(repo: Path, output: Path) -> None:
+    paint_banner(repo, 1024, 500).save(output, optimize=True)
+
+
+def generate_readme_banner(repo: Path, output: Path) -> None:
+    """The GitHub README banner: the same painting at 1600x500 (3.2:1), which GitHub scales to the page width."""
+    paint_banner(repo, 1600, 500).save(output, optimize=True)
 
 
 def monochrome_mask(repo: Path) -> Image.Image:
@@ -217,6 +305,7 @@ def main() -> int:
     validate_launcher_resources(args.repo)
     generate_play_icon(args.repo, output / "play-icon-512.png")
     generate_feature_graphic(args.repo, output / "feature-graphic-1024x500.png")
+    generate_readme_banner(args.repo, output / "readme-banner-1600x500.png")
     generate_themed_previews(args.repo, output)
 
     for index, source in enumerate(args.screenshot, start=1):
