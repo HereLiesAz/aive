@@ -264,4 +264,5 @@ I made every iris an orange-red ring because every reference image shows one, an
 ## 2026-12-02 — controls that are always on screen
 - A control that is not the keeper's current task does not sit on the screen. The camera bar was drawn all the time and the keeper called it "in the way". Put such controls behind a small button and show them only when asked for.
 - Input direction: drag right turns the view right. Check the sign of any new drag or scroll mapping against the hand, not against the keyboard arrows. A scroll's sign is the reverse of the finger's.
+- A drag has three paths (the desktop's Compose handler, the Android surface's touch handler, the empty hive's own camera) and each has its own sign: change one and the keeper still finds it backwards in the others. Check every path, and the empty state against the live world, when the direction is in question.
 - A wheel and a trackpad are both scrolls; offer a keeper's choice instead of guessing which is in use.

@@ -15,15 +15,19 @@ import kotlin.test.assertTrue
 
 /** The rail of places runs along the bottom edge on every layout. */
 class HudRailTest {
-    private fun shot(name: String, w: Int, h: Int, workspace: Boolean): ByteArray {
+    private fun shot(name: String, w: Int, h: Int, workspace: Boolean, settings: Boolean = true, settingsOpen: Boolean = false): ByteArray {
         val model = HudModel(
             place = HudPlace.Colony, crumb = "", labels = emptyList(), card = null, drag = HudDrag.Orbit, zoom = .5f, qualityLabel = "Balanced", anchor = null,
             places = listOf(HudPlace.Colony, HudPlace.Train, HudPlace.Work, HudPlace.Memory, HudPlace.Evolve),
         )
         return ImageComposeScene(width = w, height = h, density = Density(1f)) {
             LoadAzphaltFonts()
-            Box(Modifier.fillMaxSize().background(Color(0xFF103B45))) {
-                WorldHud(model, HudCommands({}, {}, {}, {}, {}, {}, {}), workspace)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalSourcesOpener provides (if (settings) ({}) else null), LocalSettingsOpen provides settingsOpen,
+            ) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF103B45))) {
+                    WorldHud(model, HudCommands({}, {}, {}, {}, {}, {}, {}), workspace)
+                }
             }
         }.use { scene ->
             scene.render(0L); scene.render(100_000_000L)
@@ -39,4 +43,13 @@ class HudRailTest {
 
     @Test
     fun theRailRunsAlongTheBottomOfAPhone() = assertTrue(shot("hud-rail-phone", 420, 800, workspace = false).isNotEmpty())
+
+    @Test
+    fun settingsIsAnItemOnTheRailAndLitWhileItIsOpen() {
+        val shut = shot("hud-rail-settings-shut", 420, 800, workspace = false)
+        val open = shot("hud-rail-settings-open", 420, 800, workspace = false, settingsOpen = true)
+        val without = shot("hud-rail-no-settings", 420, 800, workspace = false, settings = false)
+        assertTrue(!shut.contentEquals(without), "the rail holds one more item when the platform has settings")
+        assertTrue(!shut.contentEquals(open), "the Settings item is lit while it is open")
+    }
 }

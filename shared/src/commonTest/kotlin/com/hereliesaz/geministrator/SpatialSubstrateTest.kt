@@ -60,4 +60,86 @@ class SpatialMemoryCapTest {
         val bare = SpatialRenderFrame(listOf(body), listOf(spore), emptyList()).staticMesh()
         assertEquals(0, bare.glassFloats)
     }
+
+    private val none = emptyList<SpatialPoint>()
+
+    @Test
+    fun theDeepFieldIsManyCellsOfEverySizeAndHueFarOut() {
+        val deep = substrateDeepLayout(none, 5)
+        assertTrue(deep.size in 100..120, "${deep.size} deep cells")
+        assertTrue(substrateDeepLayout(none, 5, SpatialQuality.Cinematic).size > deep.size)
+        assertEquals(deep, substrateDeepLayout(none, 5))
+        assertTrue(deep.all { it.position.length() >= 10f }, "all of it lies beyond the near biosphere")
+        assertTrue(deep.map { it.size }.let { it.max() > 3f * it.min() }, "sizes vary")
+        assertTrue(deep.map { it.hue }.toSet().size >= 5, "hues vary")
+        assertTrue(deep.map { it.id }.toSet().size == deep.size, "ids are unique")
+        val real = listOf(SpatialPoint(14f, 2f, 3f))
+        for (cell in substrateDeepLayout(real, 5)) assertTrue((real[0] - cell.position).length() >= 1.05f + cell.size)
+    }
+
+    @Test
+    fun theDeepWaterIsMixedButHasPocketsOfTheSameFewThingsAndBigHollows() {
+        for (seed in listOf(5, 11, 40)) {
+            val field = deepField(seed)
+            val cells = substrateDeepLayout(none, seed)
+            assertTrue(field.voids.all { it.center.length() >= it.radius + 8f }, "a hollow never swallows the colony")
+            // A pocket: most of what is near its middle takes the pocket's own hues, in at least one pocket (and in several).
+            val dominated = field.pockets.count { pocket ->
+                val near = cells.filter { (it.position - pocket.center).length() < pocket.radius * .8f }
+                near.size >= 5 && near.count { it.hue in pocket.hues } >= near.size * .6f
+            }
+            assertTrue(dominated >= 3, "seed $seed: $dominated pockets are dominated by their own hues")
+            // A hollow: far fewer cells than the same volume of the rest of the shell.
+            val shell = 4f / 3f * 3.14159f * (38f * 38f * 38f - 10.5f * 10.5f * 10.5f)
+            for (hollow in field.voids) {
+                val inside = cells.count { (it.position - hollow.center).length() < hollow.radius }
+                val expected = cells.size * (4f / 3f * 3.14159f * hollow.radius * hollow.radius * hollow.radius) / shell
+                assertTrue(inside <= expected * .5f + 1f, "seed $seed: $inside cells in a hollow that would hold about $expected")
+            }
+            // Mixed overall: more than one body family and every hue shows somewhere.
+            assertTrue(cells.map { it.id % 4 }.toSet().size >= 3)
+            assertTrue(cells.map { it.hue }.toSet().size >= 5)
+        }
+    }
+
+    @Test
+    fun theBokehIsManyLargeSoftDiscsOfSeveralColoursKeepingOutOfTheHollows() {
+        val discs = substrateBokeh(SpatialQuality.Balanced, 5)
+        assertTrue(discs.size >= 60)
+        assertTrue(discs.map { it.hue }.toSet().size >= 5)
+        assertTrue(discs.map { it.radius }.let { it.max() > 2f * it.min() })
+        assertEquals(discs, substrateBokeh(SpatialQuality.Balanced, 5))
+        val field = deepField(5)
+        assertTrue(discs.count { field.inVoid(it.position) } <= discs.size / 10, "few discs hang in a hollow")
+    }
+
+    @Test
+    fun theFarColourVariesAndAFewLightsBurn() {
+        val cells = substrateDeepLayout(none, 5)
+        val bright = cells.map { deepBrightness(it.id) }
+        assertTrue(bright.max() > 2f * bright.min(), "brightness varies")
+        assertTrue(bright.count { it < .8f } > bright.size / 2, "most of the deep is dim")
+        assertTrue(bright.count { it > 1.1f } in 1..bright.size / 4, "a few bodies burn")
+        val discs = substrateBokeh(SpatialQuality.Balanced, 5)
+        assertTrue(discs.count { it.glow > 1.05f } in 3..discs.size / 3, "a few lights burn past their colour")
+        assertTrue(discs.count { it.glow < .8f } > discs.size / 3, "many are dim")
+        assertEquals(DEEP_HUES.size, BOKEH_COLORS.size)
+        // Saturated, like the references: every light has one channel at full or nearly, and one well below it.
+        for (c in BOKEH_COLORS) assertTrue(maxOf(c.x, c.y, c.z) >= .9f && minOf(c.x, c.y, c.z) <= .5f)
+        for (c in cells.map { glowing(DEEP_HUES[it.hue], 3f) }) assertTrue(c.x <= 1f && c.y <= 1f && c.z <= 1f, "no channel past full")
+    }
+
+    @Test
+    fun everyAgentIsColouredByItsSeedWithPopsThatBurn() {
+        val all = (0 until 200).map { agentColors(it * 7919 + 3) }
+        assertEquals(agentColors(42), agentColors(42))
+        assertTrue(all.map { it.skin }.toSet().size > 150, "skins differ")
+        assertTrue(all.map { it.pop }.toSet().size > 150, "pops differ")
+        assertTrue(all.count { it.pop != it.second } == all.size, "two different warm pops")
+        // Every creature has a pop at (or near) full on one channel, well past the pale of a body.
+        assertTrue(all.all { maxOf(it.pop.x, it.pop.y, it.pop.z) >= .95f && maxOf(it.cool.x, it.cool.y, it.cool.z) >= .9f })
+        assertTrue(all.all { listOf(it.skin, it.belly, it.pop, it.second, it.cool).all { c -> maxOf(c.x, c.y, c.z) <= 1f && minOf(c.x, c.y, c.z) >= 0f } })
+        // Still mostly the family's teal and blue: the skin's blue or green leads on most creatures.
+        assertTrue(all.count { it.skin.z >= it.skin.x || it.skin.y >= it.skin.x } > all.size * .7, "mostly cool bodies")
+    }
 }

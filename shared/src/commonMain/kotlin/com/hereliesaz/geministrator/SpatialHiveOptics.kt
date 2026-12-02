@@ -94,7 +94,12 @@ void main(){
     vec4 center=texelFetch(sceneColor,centerPixel,0);
     float centerZ=eyeDepth(centerPixel),centerCoc=signedCoc(center);
     float limit=clamp(size.y*.045,5.,32.);
-    float centerRadius=abs(centerCoc)*limit*(centerCoc>0.?1.15:1.);
+    // What is far away is blurred much more than what is near: a wide, soft defocus that grows with the screen, so the distance reads as water, not as small sharp things.
+    float farLimit=clamp(size.y*.085,8.,96.);
+    float reach=max(limit,farLimit);
+    float centerRadius=abs(centerCoc)*(centerCoc<0.?farLimit:limit*1.15);
+    // A per-pixel turn of the sample spiral turns its structure into fine noise, which a wide far blur would otherwise show as rings.
+    float turn=fract(sin(dot(vec2(centerPixel),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
     vec2 edge=uv*2.-1.;
     vec2 radial=length(edge)>.001?normalize(edge):vec2(1.,0.);
     float compression=1.-.35*smoothstep(.35,1.25,length(edge));
@@ -106,11 +111,15 @@ void main(){
     float glowWeight=0.;
     for(int i=0;i<32;i++){
         float q=(float(i)+.5)/32.;
-        float radius=limit*1.15*pow(q,1.5);
-        float angle=float(i)*2.39996323;
-        vec2 offset=vec2(cos(angle),sin(angle))*radius;
+        float radius=reach*1.15*pow(q,1.5);
+        float angle=float(i)*2.39996323+turn;
+        vec2 wide=vec2(cos(angle),sin(angle))*radius;
+        // Only the far gather reaches wide. The near gather and the glow keep their own, shorter reach (the same samples, drawn in).
+        float shorten=limit/reach;
+        vec2 offset=wide*shorten;
+        float nearRadius=radius*shorten;
         // Only the far gather uses cat-eye compression; near coverage keeps a circular footprint.
-        vec2 farOffset=offset-radial*dot(offset,radial)*(1.-compression);
+        vec2 farOffset=wide-radial*dot(wide,radial)*(1.-compression);
         vec2 baseOffset=centerCoc<0.?farOffset:offset;
         ivec2 p=clamp(ivec2(vec2(centerPixel)+.5+baseOffset),ivec2(0),extent-1);
         vec4 sampleColor=texelFetch(sceneColor,p,0);
@@ -118,7 +127,7 @@ void main(){
         // A sharp center never gathers background. A far center does not gather nearer surfaces.
         // A near center may reveal farther colors as its defocused silhouette softens.
         if(centerRadius>=.35 && (z>=centerZ-.12 || abs(z-centerZ)<.12)){
-            float w=diskWeight(radius,centerRadius);
+            float w=diskWeight(centerCoc<0.?radius:nearRadius,centerRadius);
             if(centerCoc<0. && sampleCoc>=0.)w=0.;
             base+=farHighlight(sampleColor.rgb,max(0.,-sampleCoc))*w;
             baseWeight+=w;
@@ -128,7 +137,7 @@ void main(){
         float nearCoc=signedCoc(nearColor),nearZ=eyeDepth(nearPixel);
         // Bloom is optical scatter: bright sources can illuminate adjacent image pixels even
         // when both are in focus. Use a bounded color excess, not the signed alpha channel.
-        float scatter=exp(-3.8*radius*radius/(limit*limit));
+        float scatter=exp(-3.8*nearRadius*nearRadius/(limit*limit));
         float brightness=max(nearColor.r,max(nearColor.g,nearColor.b));
         vec3 bright=nearColor.rgb*max(0.,brightness-.72);
         glow+=bright*scatter;
@@ -136,7 +145,7 @@ void main(){
         if(nearCoc>0. && nearZ<centerZ-.12){
             float footprint=nearCoc*limit*1.15;
             if(footprint>=.35){
-                float w=diskWeight(radius,footprint);
+                float w=diskWeight(nearRadius,footprint);
                 foreground+=nearColor.rgb*w;
                 foregroundWeight+=w;
             }

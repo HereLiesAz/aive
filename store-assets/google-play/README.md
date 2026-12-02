@@ -30,4 +30,4 @@ Suggested alt text:
 - Creature card: "A selected creature in the Aive's world, with its card showing state, focus and measures."
 - World landscape: "The Aive's 3D world in a wide layout, with the creature card at the right and the places rail at the bottom."
 - Asks: "A plan decision card over the Aive's world, asking the keeper to approve or send back a plan."
-- Feature graphic: "The Aive creature, a rose starburst round a red pupil, beside the words The Aive and Agentic workflow orchestration."
+- Feature graphic: "The Aive creature, a rose starburst round a red pupil, large against black with faint strands reaching left, beside the words The Aive and Living swarm orchestration."

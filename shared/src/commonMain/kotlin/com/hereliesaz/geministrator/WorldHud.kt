@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_memory
 import com.hereliesaz.geministrator.resources.hud_place_train
 import com.hereliesaz.geministrator.resources.hud_place_work
+import com.hereliesaz.geministrator.resources.hud_settings
 import com.hereliesaz.geministrator.resources.hud_wordmark
 import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
@@ -164,7 +166,7 @@ internal class HudCommands(
 
 private val Ink = Color(0xFFE9F1EF)
 private val Dim = Color(0xFF9DB3AF)
-private val Glass = Color(0xD9061A1C)
+private val Glass = Color(0xA6061A1C)
 private val GlassLine = Color(0x33FFFFFF)
 private val Ember = Color(0xFFF08A5D)
 
@@ -255,13 +257,6 @@ private fun HudBell(waiting: List<HudWaiting>, c: HudCommands) {
     }
 }
 
-/** The gear: the Sources, when the platform gives a way to keep them; dimmed and inert otherwise. */
-@Composable
-private fun HudGearButton() {
-    val open = LocalSourcesOpener.current ?: return
-    IconButton(HudGlyph.Gear, true) { open() }
-}
-
 // What the world's other controls (WorldControls.kt) share with the HUD: the same cream, the same faces, the same hand-drawn line glyphs.
 internal val HudInk = Ink
 internal val HudDim = Dim
@@ -283,7 +278,7 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
-        if (model.places.size > 1) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
+        if (model.places.size > 1 || LocalSourcesOpener.current != null) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -329,7 +324,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.weight(1f))
             IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
-            HudBell(model.waiting, c); HudGearButton()
+            HudBell(model.waiting, c)
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
         Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 24.dp).width(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -427,7 +422,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
-            HudBell(model.waiting, c); HudGearButton()
+            HudBell(model.waiting, c)
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
         if (wide) {
@@ -491,13 +486,26 @@ internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     }
 }
 
+/** Whether Settings is open, so the rail can show its item as the one the keeper is in. */
+internal val LocalSettingsOpen = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-        for (place in places) Column(Modifier.clickable { onPlace(place) }.padding(horizontal = 14.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
+    val openSettings = LocalSourcesOpener.current
+    val settingsShown = LocalSettingsOpen.current
+    // Every item takes an equal share of the width, so six of them (five places and Settings) still fit a phone; the labels shrink a notch to match.
+    val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (place in places) Column(Modifier.weight(1f).clickable { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
-            Text(place.label().uppercase(), style = capsStyle(11, if (active == place) Ink else Dim))
-            Box(Modifier.padding(top = 5.dp).width(40.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
+            Text(place.label().uppercase(), style = capsStyle(labelSize, if (active == place) Ink else Dim), maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
+        }
+        // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
+        if (openSettings != null) Column(Modifier.weight(1f).clickable { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(HudGlyph.Gear, 22.dp, if (settingsShown) Ink else Dim); Spacer(Modifier.height(6.dp))
+            Text(stringResource(Res.string.hud_settings).uppercase(), style = capsStyle(labelSize, if (settingsShown) Ink else Dim), maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (settingsShown) Ink else Color.Transparent))
         }
     }
 }
@@ -522,7 +530,7 @@ private fun CrumbTrail(parts: List<String>) {
 }
 
 /**
- * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is, the gear) and the hint that the world
+ * The HUD before the first feeding: the chrome that needs no run (the name, where the keeper is) and the hint that the world
  * can be turned by hand. Everything else waits for something to act on.
  */
 @Composable
@@ -535,7 +543,6 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
                 Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
                 if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
                 Spacer(Modifier.weight(1f))
-                HudGearButton()
             }
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
             Text(
@@ -544,7 +551,7 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             )
         }
         // Only when there is somewhere else to go.
-        if (places.size > 1) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
+        if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
     }
 }
 

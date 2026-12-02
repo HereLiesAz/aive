@@ -1,6 +1,6 @@
 # Navigation map
 
-The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the bell, the gear), a rail of places along the bottom edge on every layout, and, over the world, the creature's card, one place panel at a time, the Settings panel behind the gear, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
+The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the bell), a rail of places along the bottom edge on every layout, ending with Settings, and, over the world, the creature's card, one place panel at a time, the Settings panel behind the gear, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
 
 | Node | What it is | Reached by |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.work` | The kept runs: open one, search (more than four runs), Merge | the Work place |
 | `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
 | `world.evolve` | Evolve (Breed inside it): the children a finished run hatched, each with Adopt | the Evolve place, offered only while a hatched child waits unadopted |
-| `world.settings` | Sources, Tools, Repositories, This device, Other devices, The queen, Store (only what the platform offers) | the gear |
+| `world.settings` | Sources, Tools, Repositories, This device, Other devices, The queen, Store (only what the platform offers) | Settings on the rail |
 | `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |

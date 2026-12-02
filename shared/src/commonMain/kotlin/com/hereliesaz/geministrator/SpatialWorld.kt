@@ -320,7 +320,8 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens the Sources, where the platform gives a way to keep them.
-        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = true }) else null),
+        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen }) else null),
+        LocalSettingsOpen provides settingsOpen,
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -353,13 +354,13 @@ internal fun SpatialWorld(
             )
         }
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
-        val railShown = liveWorkflow != null || availablePlaces.size > 1
+        val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
-                // Before the first feeding the HUD is its chrome: the name, where the keeper is, the gear, and the view's own globe.
+                // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
                     HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
                     { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),
@@ -442,7 +443,7 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
         frame, camera,
         onInput = { input ->
             when (input.type) {
-                "orbit" -> { swing -= input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
+                "orbit" -> { swing += input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
                 "zoom" -> near = (near * input.x).coerceIn(.45f, 1.6f)
             }
         },
