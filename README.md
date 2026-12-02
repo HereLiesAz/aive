@@ -8,13 +8,13 @@ Come to find out, both are now entire markets of their own, with very valuable c
 
 ## What it is
 
-The Aive is an AI swarm orchestration manager featuring living swarms: an H2G2-inspired UI with an approachable, user-friendly fishbowl game-like interface for monitoring and managing roles and progress whose nodes represent real work and whose state comes from the runtime.
+The Aive is an AI swarm orchestration manager featuring living swarms: a 3D world of neuron creatures, one per node of real work, whose state comes from the runtime, and in which the keeper watches, is asked, and decides.
 
 Swarm nodes may be performed by AI sources such as specialized model agents, LLMs, coordinated sub-swarm roles, by people, or by systems like GitHub Actions, test runners, and deployment jobs. Progress belongs to the task run, not to a particular kind of worker.
 
 ## What you see
 
-One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Creatures.md)), drawn as a 3D world. There is no rail, no settings room, no flowchart and no second view; what the keeper decides is asked in the world, beside what it is about ([The keeper's decisions](docs/Keepers-Room.md)). Where the device cannot draw the world, a live hive says so in plain words.
+One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Creatures.md)), drawn as a 3D world. There are no other screens, and no flowchart. A HUD of frosted glass floats over the world: the wordmark, a button for the camera's controls, a bell for whoever is waiting on you, the gear, and a rail of places along the bottom edge (Colony, Train, Work, Memory; Evolve is planned). A place is on the rail only when there is something to do in it. What the keeper decides is asked in the world as a stack of cards, beside what it is about; the selected creature has a card of its own (its state, what it measured, its role, its steps); Settings (Sources and spend caps, Tools, Repositories, This device, Other devices) is behind the gear. See [The keeper's decisions](docs/Keepers-Room.md). Where the device cannot draw the world, a live hive says so in plain words.
 
 - **The Antagonist** is a required agent beside the queen. While a swarm is live it reviews each settled step unasked, arguing that a role is not capable until its work shows otherwise. It may plead for one takeover of a role per swarm; the queen decides whether the case is hers or yours, and if it is yours it waits under the world with **Let it take over** and **No**. The takeover lasts that swarm only. It is not drawn until it starts attacking a connecting tissue. See [The Antagonist](docs/Node-Creature-Genome.md#the-antagonist).
 - **Memory** is a network of spores and hyphae over the hive. Small tardigrade clerks tend it: they walk slowly up and down the strands, and fetch the spores of a creature that has just finished.
@@ -24,7 +24,7 @@ One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Cr
 - Android — application ID `com.hereliesaz.aive`, for both the Google Play and the GitHub-release builds.
 - Desktop JVM
 - Independent headless JVM (CLI and daemon)
-- Web — JavaScript and WebAssembly
+- Web — WebAssembly (`webApp/`)
 
 ## Repository map
 
@@ -35,13 +35,19 @@ One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Cr
 - `cliApp/` — independent The Aive headless engine and command-line interface (no desktop process)
 - `webApp/` — browser launcher (includes `mesh-crypto.js`, the Web Crypto AES-GCM backend for `MeshCrypto` on Wasm)
 - `computeRelay/` — Ktor WebSocket relay server for [distributed compute](docs/architecture/DISTRIBUTED_COMPUTE.md)
+- `mcpBridge/` — the standalone MCP bridge: an external agent reads and authors through the desktop control API ([MCP](docs/MCP.md))
+- `relay/` — Cloudflare Worker that forwards end-to-end-sealed frames between The Aive and its paired clients ([Remote API](docs/Remote-API.md#relay))
+- `connector/` — Cloudflare Worker: a read-only remote MCP server that lets Claude read a paired device's state ([Connector](docs/Connector.md))
+- `site/` — the static apps page
 - `buildSrc/` — Gradle build logic for generating and verifying brand assets
 - `native/` — Rust native code: `bitcos/` (BITCOS ternary-weight runtime) and `djl-tokenizer/` (16 KB-aligned Android build of DJL's tokenizer JNI library)
-- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, specialist optimization pipeline, Google Play asset generator
+- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the memory, orchestration, decision and refinement training pipelines, creature-genome and puppet-rig tools, the navigation check (`navigation/`), Google Play asset generator
+- `store-assets/` — Google Play listing assets and the data-safety answers
 - H2G2 and its Conveyance dependencies resolve from public JitPack without package credentials. The H2G2 version is in `gradle/libs.versions.toml`; Conveyance is its transitive dependency.
 - `docs/` — current product documentation and privacy policy
 - `docs/azphalt-packages/` — source for the Azphalt swarm/role packages packed by `tools/azp`
 - `docs/swarm-terrarium/` — terrarium node-creature design brief, character art and manifests
+- `tasks/` — working notes: `consolidation-plan.md` (the world's surfaces, phase by phase), `todo.md` (what is open), `lessons.md`
 - `memory_and_orchestration_layers.ipynb` — Colab/Kaggle notebook for training the memory-clerk specialist models
 - `branding/` — locked source brand and icon assets
 
@@ -72,6 +78,8 @@ The shared `HereLiesAz/workflows` actions (version, release and CI report) are s
 
 Start with [`docs/README.md`](docs/README.md).
 
+- [Every document, by subject](docs/README.md)
+- [The keeper's decisions: the world and its HUD](docs/Keepers-Room.md)
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Persistence](docs/architecture/PERSISTENCE.md)
 - [Distributed compute](docs/architecture/DISTRIBUTED_COMPUTE.md)
