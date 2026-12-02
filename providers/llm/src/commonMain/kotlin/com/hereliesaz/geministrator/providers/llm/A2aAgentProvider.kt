@@ -97,6 +97,9 @@ class A2aAgentProvider(
 
     override val explicitOnly: Boolean get() = true
 
+    override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.Unmetered
+
+
     override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(
         supported = setOf(
             AgentCapability.PlanGeneration,

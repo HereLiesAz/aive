@@ -341,6 +341,26 @@ object CliAgentSpecs {
         build = { _, _, _ -> listOf("-x") },
     )
 
+    /**
+     * Meta's Muse Code (`muse`). `muse exec <prompt>` runs once and prints the answer; the prompt is an argument (a stdin prompt is not
+     * documented). It is installed by Meta's own script (`curl -fsSL https://dev.meta.ai/install.sh | bash`, or `irm https://dev.meta.ai/install.ps1 | iex`
+     * on Windows), not from npm, and runs under the keeper's own Muse login or a Meta API key, so a Muse Code subscription covers the work. The app
+     * asks for `--approval-mode untrusted` (anything beyond its trusted reads needs approval, which a headless run cannot give) and bounds the model's
+     * steps, so it is declared for reading and planning only; it has no read-only flag, so the app never passes `--disable-approval`, `--yolo` or
+     * `--disable-sandbox`. Written from Meta's documentation (dev.meta.ai/docs/muse-code) and not run against a real install: the Test button shows
+     * what the installed version does with these flags.
+     */
+    val Muse = CliAgentSpec(
+        id = "cli-muse", displayName = "Muse Code", binaries = listOf("muse"),
+        promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
+        capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),
+        optionalKeyEnvironment = listOf("META_API_KEY"),
+        sandboxNote = "Run headless with approvals required for anything beyond its trusted reads, so it reads and answers but does not edit or run commands; " +
+            "its own sandbox stays on. The app never skips its approvals or sandbox. A repository that tracks Muse settings (hooks in .muse/) is refused unless you allow project settings.",
+        projectConfig = listOf(".muse/"),
+        build = { _, _, dir -> listOf("exec", "--approval-mode", "untrusted", "--max-model-steps", "40", "--workspace", dir) },
+    )
+
     /** Kilo Code CLI (`kilo run <prompt>`). Without `--auto` a request for a permission is rejected, so it reads and answers; the app never passes `--auto`. */
     val Kilo = CliAgentSpec(
         id = "cli-kilo", displayName = "Kilo Code", binaries = listOf("kilo"),
@@ -421,7 +441,7 @@ object CliAgentSpecs {
     )
 
     /** Every CLI the app knows how to drive. Adding one is adding a spec here. */
-    val all: List<CliAgentSpec> = listOf(Claude, Codex, Gemini, Qwen, Antigravity, Grok, Copilot, Cursor, Amp, Kilo, OpenCode, Aider, Goose, Crush)
+    val all: List<CliAgentSpec> = listOf(Claude, Codex, Gemini, Qwen, Antigravity, Grok, Copilot, Cursor, Amp, Muse, Kilo, OpenCode, Aider, Goose, Crush)
 
     fun byId(id: String): CliAgentSpec? = all.firstOrNull { it.id == id }
 }

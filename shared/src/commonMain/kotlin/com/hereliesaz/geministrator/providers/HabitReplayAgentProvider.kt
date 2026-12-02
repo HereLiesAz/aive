@@ -39,6 +39,9 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
     private val sessions = mutableMapOf<ProviderRunId, Session>()
     private var nextSequence = 1L
 
+    override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.Free
+
+
     override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(supported = HabitReplayPlanner.TEXT_SAFE)
 
     /** The replayed text as the plan, or null (and the engine then falls back) when this task cannot be replayed. */

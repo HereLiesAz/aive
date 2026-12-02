@@ -394,6 +394,7 @@ class WorkflowEngine(
                         excludedProviderIds = taskRun.failedProviders.toSet(),
                         failoverAllowed = isProviderAuto(role, task),
                         requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
+                        allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
                         habitReplay = replays,
                     )
                     val providerId = sessionGateway.resolveProvider(selection)
@@ -414,6 +415,12 @@ class WorkflowEngine(
                         correctiveContext = if (replays) emptyList() else correctiveContext,
                     )
                     val approvedPlan = taskRun.approvedEnginePlan()
+                    // A provider that runs as the keeper (a vendor CLI) is always held at the plan gate, so the keeper sees what will run.
+                    val gated = if (!builtRequest.requirePlanApproval && approvedPlan == null && sessionGateway.requiresApprovedPlan(providerId, builtRequest)) {
+                        builtRequest.copy(requirePlanApproval = true)
+                    } else {
+                        builtRequest
+                    }
                     val request = if (approvedPlan != null) {
                         // The engine already held this task at its gate; the run executes the approved plan.
                         builtRequest.copy(
@@ -424,7 +431,7 @@ class WorkflowEngine(
                             ),
                         )
                     } else {
-                        builtRequest
+                        gated
                     }
                     val dispatch = PendingAgentDispatch(
                         taskRun = taskRun,
@@ -1209,6 +1216,7 @@ class WorkflowEngine(
             excludedProviderIds = taskRun.failedProviders.toSet(),
             failoverAllowed = isProviderAuto(role, task),
             requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
+                        allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
         )
     }
 

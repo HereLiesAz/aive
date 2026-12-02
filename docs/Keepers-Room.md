@@ -57,7 +57,7 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 
 One panel of collapsible sections, each drawn only where the platform offers it; it opens on Sources when a launch failed with them, and on Store when a package file waits; otherwise every section is shut, so all of them are in view.
 
-- **Sources:** the providers (connect a free Source, paste or replace a key, switch one off and on, disconnect it), and the global spend caps per run and per hour. A Source that needs no key still starts a swarm.
+- **Sources:** the providers (connect a free Source, paste or replace a key, switch one off and on, disconnect it), **Add my own endpoint** (a model you run or reach at an address: Ollama, LM Studio, a server on your network, any OpenAI-compatible service; a name, an address, the model, and a key if it asks), and the global spend caps per run and per hour. A Source that needs no key still starts a swarm.
 - **Tools:** MCP servers (add by registry search, address or command; check; always allow or ask each swarm; remove), the script sandbox and the research switches.
 - **Repositories:** the token for repository services.
 - **This device:** the local planner, local orchestration specialists, on-device small tasks, the agent server (A2A, with a token and a LAN allowlist), remote access, crash reports, and one line for each limit this platform has.
@@ -70,7 +70,7 @@ One panel of collapsible sections, each drawn only where the platform offers it;
 - **Artifacts:** a folder for the open project's artifacts, and saving them as they are made (where the platform has a folder picker).
 - **Traces:** the OpenTelemetry collector (address, headers), **Send traces** and **Include what was said**; off until given an address.
 - **Entire:** the `entire` command's version, sign in, **Record runs** (desktop).
-- **Local agents:** the vendors' command-line agents this computer can drive: Install, switch, Test, key variable, project settings.
+- **Local agents:** **Use my subscriptions first** (work goes to the agents turned on here, then free Sources, before any key that bills every call) and **Allow Sources that bill every call**; then the vendors' command-line agents this computer can drive: Install, switch, Test, key variable, project settings.
 - **Store:** the Azphalt packages (workflow, role, model and language model): search, read who signed a package and what it asks for, install, and remove a workflow or role package (its hives go, its roles stay) or a model (see [Workflow add-ons](architecture/ADDONS.md)). A language model says who runs it and what they do with prompts before it is added, and takes its key under Sources. Offered where the app has a store service; a package file the system hands over opens the panel on it.
 - **Setup file:** export your sources, hives, roles and settings to one file sealed under a passphrase, or import one (a wrong passphrase changes nothing; a held pairing move waits for a tap).
 

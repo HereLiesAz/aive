@@ -205,12 +205,68 @@ class CliAgentProviderTest {
         withTimeout(60_000) { provider.observe(handle.providerRunId).toList() }
     }
 
+    private fun scratchRequest(write: Boolean = false) = AgentTaskRequest(
+        taskRunId = TaskRunId("tr-s"), objective = "Summarise the findings", roleInstructions = "Write plainly.", acceptanceCriteria = emptyList(),
+        contextArtifacts = emptyList(),
+        requiredCapabilities = if (write) setOf(AgentCapability.RepositoryWrite) else emptySet(),
+        repository = null,
+        promptContext = PromptContext(),
+    )
+
+    private fun <T> withSubscriptionsFirst(on: Boolean = true, body: () -> T): T {
+        com.hereliesaz.geministrator.providers.SourcePreferenceStore.override = com.hereliesaz.geministrator.providers.SourcePreference(subscriptionFirst = on)
+        try { return body() } finally { com.hereliesaz.geministrator.providers.SourcePreferenceStore.override = null }
+    }
+
+    @Test
+    fun withSubscriptionsFirstAStepWithNoRepositoryRunsReadOnlyInAnEmptyFolderWithNoApproval() = withRepo { _, tmp ->
+        withSubscriptionsFirst {
+            val cli = FakeCli()
+            val provider = provider(cli, tmp = tmp)
+            assertFalse(provider.explicitOnly)
+            assertEquals(com.hereliesaz.geministrator.providers.ProviderBilling.Subscription, provider.billing)
+            assertTrue(kotlinx.coroutines.runBlocking { provider.supportsRepository(null) })
+            assertFalse(kotlinx.coroutines.runBlocking { provider.requiresApprovedPlanFor(scratchRequest()) }, "nothing of the keeper's is exposed")
+            assertTrue(kotlinx.coroutines.runBlocking { provider.enforcesToolFilterFor(allowsNoTools = true) })
+            assertFalse(kotlinx.coroutines.runBlocking { provider.enforcesToolFilterFor(allowsNoTools = false) })
+
+            val result = events(provider, scratchRequest())
+            val artifact = result.filterIsInstance<AgentEvent.ArtifactProduced>().first().artifact
+            assertEquals("Done.", artifact.textContent)
+            assertEquals("cli-scratch", artifact.metadata["mode"])
+            assertIs<AgentEvent.Completed>(result.last())
+            assertTrue(cli.command.isNotEmpty())
+            assertFalse(cli.directory!!.exists(), "the folder is gone when it ends")
+            assertTrue(cli.directoryExistedWhileRunning)
+            assertTrue(tmp.listFiles().orEmpty().none { it.name.startsWith("aive-cli-scratch-") })
+        }
+    }
+
+    @Test
+    fun withoutThePreferenceTheCliStaysExplicitOnlyAndNeedsARepository() = withRepo { _, tmp ->
+        withSubscriptionsFirst(on = false) {
+            val provider = provider(FakeCli(), tmp = tmp)
+            assertTrue(provider.explicitOnly)
+            assertFalse(kotlinx.coroutines.runBlocking { provider.supportsRepository(null) })
+            assertFalse(kotlinx.coroutines.runBlocking { provider.enforcesToolFilterFor(allowsNoTools = true) })
+        }
+    }
+
+    @Test
+    fun aScratchStepThatWouldWriteIsNotRunInAnEmptyFolder() = withRepo { _, tmp ->
+        withSubscriptionsFirst {
+            val provider = provider(FakeCli(), tmp = tmp)
+            val failed = assertIs<AgentEvent.Failed>(events(provider, scratchRequest(write = true)).single())
+            assertTrue("approves its plan" in failed.reason, failed.reason)
+        }
+    }
+
     @Test
     fun itRunsOnlyAfterAPersonApprovedAPlanAndSaysHowToFixThat() = withRepo { root, tmp ->
         val cli = FakeCli()
         val result = events(provider(cli, tmp = tmp), request(root, approved = false))
         val failed = assertIs<AgentEvent.Failed>(result.single())
-        assertTrue("Approval" in failed.reason && "approves a plan" in failed.reason, failed.reason)
+        assertTrue("approves its plan" in failed.reason, failed.reason)
         assertEquals(emptyList(), cli.command, "the CLI was never started")
     }
 

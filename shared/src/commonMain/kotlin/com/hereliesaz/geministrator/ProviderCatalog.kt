@@ -42,6 +42,7 @@ object ProviderCatalog {
     const val LIQUID_ID = "liquid"
     const val OLLAMA_CLOUD_ID = "ollama-cloud"
     const val ZAI_ID = "zai"
+    const val META_ID = "meta"
     const val CLOUDFLARE_ID = "cloudflare"
     const val KILO_ID = "kilo"
     const val LLM7_ID = "llm7"
@@ -259,6 +260,14 @@ object ProviderCatalog {
             description = "GLM models. Needs an API key. GLM-4.7-Flash is free, one request at a time.",
         ),
         ProviderCatalogEntry(
+            id = META_ID,
+            displayName = "Meta Muse",
+            apiKeyUrl = "https://dev.meta.ai",
+            credentialLabel = "Meta Model API key",
+            description = "Meta's Muse models (Muse Spark; the default is muse-spark-1.3) over the Meta Model API. Needs an API key from the Model API dashboard, and bills every " +
+                "call by the token. Availability varies by country (the United States at its public preview). A Muse Code subscription is used through Settings › Local agents instead, with no per-call charge.",
+        ),
+        ProviderCatalogEntry(
             id = CLOUDFLARE_ID,
             displayName = "Cloudflare Workers AI",
             apiKeyUrl = "https://dash.cloudflare.com/profile/api-tokens",
@@ -309,7 +318,7 @@ object ProviderCatalog {
      * remote A2A agents connected by Agent Card (docs/A2A.md), which are never chosen automatically.
      */
     val entries: List<ProviderCatalogEntry>
-        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries()
+        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries()
 
     /** True for a remote A2A agent's id ([A2aAgentConnection.providerId]). */
     fun isA2aAgent(id: String): Boolean = id.startsWith(A2aAgentConnection.PROVIDER_ID_PREFIX)
@@ -366,6 +375,19 @@ object ProviderCatalog {
         description = "Runs on this device, installed from the Shop: no key, no network, nothing leaves the phone. " +
             "Small and slow next to a hosted model, and it needs about ${(model.profile.minRamMegabytes + 1023) / 1024} GB of free memory while it works. " +
             "Used only by roles that prefer it.",
+        keyOptional = true,
+    )
+
+    private fun endpointEntry(endpoint: com.hereliesaz.geministrator.providers.MyEndpoint) = ProviderCatalogEntry(
+        id = endpoint.providerId,
+        displayName = endpoint.name,
+        apiKeyUrl = endpoint.baseUrl,
+        credentialLabel = "API key (optional)",
+        description = if (endpoint.local) {
+            "Your own model at ${endpoint.baseUrl} (${endpoint.model}), on this computer or your network: nothing is billed per call and nothing leaves your network. Used first when you choose to use your subscriptions first."
+        } else {
+            "Your own endpoint at ${endpoint.baseUrl} (${endpoint.model}). What it is sent goes to that service, and it may bill you for every call."
+        },
         keyOptional = true,
     )
 

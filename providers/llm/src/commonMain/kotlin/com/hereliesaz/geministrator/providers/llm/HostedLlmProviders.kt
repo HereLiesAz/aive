@@ -49,6 +49,7 @@ object HostedLlmProviders {
     const val LIQUID_ID = ProviderCatalog.LIQUID_ID
     const val OLLAMA_CLOUD_ID = ProviderCatalog.OLLAMA_CLOUD_ID
     const val ZAI_ID = ProviderCatalog.ZAI_ID
+    const val META_ID = ProviderCatalog.META_ID
     const val CLOUDFLARE_ID = ProviderCatalog.CLOUDFLARE_ID
     const val KILO_ID = ProviderCatalog.KILO_ID
     const val LLM7_ID = ProviderCatalog.LLM7_ID
@@ -152,6 +153,13 @@ object HostedLlmProviders {
             defaultModel = "glm-4.7-flash",
         ),
         HostedLlmProviderSpec(
+            id = META_ID,
+            displayName = "Meta Muse",
+            baseUrl = "https://api.meta.ai/v1",
+            // Meta's recommended model for new work (dev.meta.ai/docs/models); 1.2 and 1.1 are also served.
+            defaultModel = "muse-spark-1.3",
+        ),
+        HostedLlmProviderSpec(
             id = CLOUDFLARE_ID,
             displayName = "Cloudflare Workers AI",
             baseUrl = "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_PLACEHOLDER/ai/v1",
@@ -204,10 +212,22 @@ object HostedLlmProviders {
      * last, after the keyless built-ins, for the same reason those do.
      */
     val entries: List<HostedLlmProviderSpec>
-        get() = builtInEntries + storeEntries() + localEntries() + a2aEntries() + browserEntries()
+        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries()
 
     fun entry(id: String): HostedLlmProviderSpec? =
-        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id }
+        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id }
+
+    /** The keeper's own OpenAI-compatible endpoints ([com.hereliesaz.geministrator.providers.MyEndpoints]). */
+    private fun endpointEntries(): List<HostedLlmProviderSpec> = com.hereliesaz.geministrator.providers.MyEndpoints.all().map { endpoint ->
+        HostedLlmProviderSpec(
+            id = endpoint.providerId,
+            displayName = endpoint.name,
+            baseUrl = endpoint.baseUrl,
+            defaultModel = endpoint.model,
+            protocols = listOf("openai-chat"),
+            keyOptional = true,
+        )
+    }
 
     /** Remote A2A agents connected by Agent Card; [baseUrl] is the card's URL (docs/A2A.md). */
     private fun a2aEntries(): List<HostedLlmProviderSpec> = A2aAgentConnections.all().map { agent ->
@@ -308,6 +328,10 @@ object HostedLlmProviders {
             displayName = spec.displayName,
             api = textApi(spec, credential, model),
             tools = tools,
+            // An endpoint on this computer or the keeper's own network costs nothing per call, so it counts as free, not as a gateway.
+            billingOverride = if (com.hereliesaz.geministrator.providers.MyEndpoints.isMyEndpoint(spec.id) &&
+                com.hereliesaz.geministrator.providers.MyEndpoints.isLocal(spec.baseUrl)
+            ) com.hereliesaz.geministrator.providers.ProviderBilling.Free else null,
         )
         else -> error("${spec.displayName} has no supported direct LLM protocol")
     }

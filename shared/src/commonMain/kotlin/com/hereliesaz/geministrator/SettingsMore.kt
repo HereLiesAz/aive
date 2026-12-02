@@ -263,7 +263,22 @@ internal fun LocalAgentsSection() {
         if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
     }
     val scope = rememberCoroutineScope()
+    var preference by remember { mutableStateOf(com.hereliesaz.geministrator.providers.SourcePreferenceStore.current) }
+    fun change(next: com.hereliesaz.geministrator.providers.SourcePreference) {
+        com.hereliesaz.geministrator.providers.SourcePreferenceStore.set(next)
+        preference = next
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DeviceSwitch(
+            "Use my subscriptions first", preference.subscriptionFirst, "sources-subscription-first",
+            detail = "Work the app places goes to the agents turned on below, then to free Sources, before any key that bills every call. A step in your repository still waits for your approval.",
+        ) { change(preference.copy(subscriptionFirst = it)) }
+        if (preference.subscriptionFirst) {
+            DeviceSwitch(
+                "Allow Sources that bill every call", preference.allowPerCall, "sources-allow-per-call",
+                detail = if (preference.allowPerCall) "Used only when nothing else can do the step." else "Off: a step nothing else can do fails, and says so, instead of spending.",
+            ) { change(preference.copy(allowPerCall = it)) }
+        }
         statuses.forEach { status ->
             val id = status.spec.id
             var testing by remember(id) { mutableStateOf(false) }
@@ -336,6 +351,53 @@ internal fun SetupSection(setup: SetupActions) {
         held?.let { change ->
             Text("The file would move your remote pairing to ${change.relayUrl}.", style = deviceDim)
             HudAction("Allow the move", { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")
+        }
+    }
+}
+
+/** Add, or remove, a model at an address of the keeper's own (docs/Local-CLI-Agents.md, Use my subscriptions first): Ollama, LM Studio, a server on the network. */
+@Composable
+internal fun MyEndpointsBlock(actions: SourcesActions) {
+    val endpoints by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        endpoints.forEach { endpoint ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${endpoint.name} · ${endpoint.baseUrl}", style = deviceDim, modifier = Modifier.weight(1f), maxLines = 2)
+                HudIconButton(HudGlyph.Close, "Remove ${endpoint.name}", {
+                    actions.disconnect(endpoint.providerId)
+                    com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
+                }, tag = "endpoint-remove-${endpoint.slug}")
+            }
+        }
+        if (!open) {
+            HudAction("Add my own endpoint", { open = true }, tag = "endpoint-new")
+        } else {
+            HudCaption("My own endpoint")
+            Text("A model you run or reach: Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), a server on your network, or any OpenAI-compatible service. On your own machine or network it costs nothing per call.", style = deviceDim)
+            HudField(name, { name = it; said = null }, "Name", "Endpoint name")
+            HudField(address, { address = it; said = null }, "Address", "Endpoint address")
+            HudField(model, { model = it; said = null }, "Model", "Model to ask for")
+            HudField(key, { key = it }, "Key, if it asks for one", "Endpoint key", hidden = true)
+            Row {
+                HudAction("Add", {
+                    said = try {
+                        val added = com.hereliesaz.geministrator.providers.MyEndpoints.add(name, address, model)
+                        if (key.isNotBlank()) actions.saveKey?.invoke(added.providerId, key.trim()) else actions.connectFree?.invoke(added.providerId)
+                        open = false; name = ""; address = ""; model = ""; key = ""
+                        null
+                    } catch (failure: IllegalArgumentException) {
+                        failure.message
+                    }
+                }, enabled = name.isNotBlank() && address.isNotBlank() && model.isNotBlank(), tag = "endpoint-add")
+                HudAction("Not now", { open = false }, tag = "endpoint-cancel")
+            }
+            said?.let { Text(it, style = deviceDim) }
         }
     }
 }

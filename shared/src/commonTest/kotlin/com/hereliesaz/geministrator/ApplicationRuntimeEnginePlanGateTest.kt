@@ -63,6 +63,37 @@ class ApplicationRuntimeEnginePlanGateTest {
         }
     }
 
+    @Test
+    fun aProviderThatRunsAsTheKeeperIsHeldAtThePlanGateOnEveryTask(): Unit = runBlocking {
+        suspend fun heldTasks(requires: Boolean): Set<TaskDefinitionId> {
+            val persistence = InMemoryWorkflowPersistence()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val provider = DraftingProvider(requiresApprovedPlan = requires)
+                val runtime = ApplicationRuntime.create(providers = listOf(provider), scope = scope, persistence = persistence)
+                runtime.launchStarterWorkflow(
+                    projectName = "Plan gate", objective = "Hold the plan",
+                    repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
+                )
+                // Something is held in both cases; give the engine a moment to hold every task it will.
+                waitFor {
+                    (runtime.state.value as? ApplicationRuntimeState.Live)?.presentation?.run?.taskRuns?.values
+                        ?.firstOrNull { it.isHeldAtEnginePlanGate() }
+                }
+                delay(600L)
+                return (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns
+                    .filterValues { it.isHeldAtEnginePlanGate() }.keys
+            } finally {
+                scope.cancel()
+            }
+        }
+        val ordinary = heldTasks(requires = false)
+        val asKeeper = heldTasks(requires = true)
+        // Without it only the step that asks for approval is held; as the keeper, the first step is held before any of that runs.
+        assertTrue(asKeeper.isNotEmpty() && (asKeeper intersect ordinary).isEmpty(), "held as the keeper: $asKeeper, ordinarily: $ordinary")
+        assertFalse(implementation in asKeeper)
+    }
+
     private suspend fun withHeldRuntime(
         provider: DraftingProvider,
         body: suspend (ApplicationRuntime, InMemoryWorkflowPersistence) -> Unit,
@@ -101,7 +132,7 @@ class ApplicationRuntimeEnginePlanGateTest {
     }
 }
 
-private class DraftingProvider : AgentProvider {
+private class DraftingProvider(override val requiresApprovedPlan: Boolean = false) : AgentProvider {
     override val id = AgentProviderId("drafting-provider")
     val started = mutableListOf<AgentTaskRequest>()
     var drafts = 0
