@@ -151,7 +151,12 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 Box(Modifier.width(7.dp).height(7.dp).background(card.stateColor, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
                 Text(card.state, style = cardSerif)
             }
-            if (card.focus.isNotBlank()) CardLine("Focus") { Text(card.focus, style = cardSerif, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            // What it last said runs long, so it stacks under its name: beside it, the name was squeezed to a letter a line.
+            if (card.focus.isNotBlank()) Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
+                Text("Focus", style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.padding(top = 9.dp))
+                Text(card.focus, style = cardSerif, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 9.dp))
+            }
             CardLine("Collaboration") { Text("${card.linked} linked", style = cardSerif) }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
                 Text("Capabilities", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))

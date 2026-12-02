@@ -1,6 +1,11 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,16 +83,49 @@ internal fun failureLabel(kind: ErrorKind): String = when (kind) {
 /** Whether the Source can take a key the keeper types (it has a label for one, and is not a CLI, local or browser Source). */
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
 
-/** One row per Source, failed ones first. */
+/** The Sources in three groups: the ones that are on, the ones kept but switched off, and the ones not yet set up. */
+internal enum class SourceTab(val title: String) { Enabled("Enabled"), Saved("Saved"), Available("Available") }
+
+/** Which group a Source is in: linked and on is Enabled, linked and switched off is Saved (its key or link is kept), and the rest are Available. */
+internal fun sourceTab(linked: Boolean, enabled: Boolean): SourceTab = when {
+    linked && enabled -> SourceTab.Enabled
+    linked -> SourceTab.Saved
+    else -> SourceTab.Available
+}
+
+/** What a group says when it is empty, and where to go. */
+private fun emptySourceTab(tab: SourceTab): String = when (tab) {
+    SourceTab.Enabled -> "Nothing is switched on. Connect one under Available, or switch a saved one on."
+    SourceTab.Saved -> "No Source is kept switched off. A Source you switch off, or one you removed with its key kept, waits here."
+    SourceTab.Available -> "Every Source is set up."
+}
+
+/** One row per Source, in three tabs (Enabled, Saved, Available), failed ones first in each. */
 @Composable
 internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
     val endpointsNow by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
     val entries = remember(actions.linked, actions.failed, endpointsNow) {
         orderedSources(ProviderCatalog.entries, actions.linked, actions.failed.keys)
     }
+    // Read in composition: switching a Source off moves it from Enabled to Saved at once.
+    val grouped = entries.groupBy { sourceTab(it.id in actions.linked, ProviderEnablement.isEnabled(it.id)) }
+    var chosen by remember { mutableStateOf<SourceTab?>(null) }
+    val shown = chosen ?: if (grouped[SourceTab.Enabled].orEmpty().isNotEmpty()) SourceTab.Enabled else SourceTab.Available
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (actions.listed) entries.forEach { entry -> SourceRow(entry, actions) }
-        if (actions.listed) MyEndpointsBlock(actions)
+        if (actions.listed) {
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                for (tab in SourceTab.entries) Column(Modifier.clickable { chosen = tab }.padding(vertical = 4.dp)) {
+                    Text((tab.title + " " + grouped[tab].orEmpty().size).uppercase(), style = hudCaps(10, if (tab == shown) HudInk else HudDim))
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.width(40.dp).height(1.dp).background(if (tab == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
+                }
+            }
+            val rows = grouped[shown].orEmpty()
+            if (rows.isEmpty()) Text(emptySourceTab(shown), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+            rows.forEach { entry -> SourceRow(entry, actions) }
+            // Adding one of your own is making a new Source available.
+            if (shown == SourceTab.Available) MyEndpointsBlock(actions)
+        }
         actions.spend?.let { SpendCapsRows(it) }
     }
 }

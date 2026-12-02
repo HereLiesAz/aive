@@ -297,7 +297,7 @@ internal fun SpatialHiveField(
                             run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
                             LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
                         ),
-                        title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty(),
+                        title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty().replace('_', ' '),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.
                         description = facts.about, state = stateWord,
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
@@ -319,7 +319,8 @@ internal fun SpatialHiveField(
                         qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
                         waiting = scene.creatures.filter { cr -> run.taskRuns[TaskDefinitionId(cr.id)]?.let(::creatureNeedsYou) == true }
-                            .map { HudWaiting(it.id, it.label.ifBlank { it.id }, it.state.name) },
+                            // Two creatures of one role are told apart by the step each holds.
+                            .map { HudWaiting(it.id, it.label.ifBlank { it.id }, it.taskLabel?.replace('_', ' ')?.takeIf(String::isNotBlank) ?: it.state.name) },
                     ),
                     HudCommands(
                         place = { place ->
