@@ -46,7 +46,7 @@ private val GlassEdge = Color(0x33FFFFFF)
 
 /**
  * Frosted glass: what is behind the panel, blurred, under a faint tint and a hairline edge. Where the world cannot be sampled the panel
- * is a denser tint instead, so its text stays readable. Put it where `background` and `border` would go, before the padding.
+ * is a slightly denser tint instead, so its text stays readable. Put it where `background` and `border` would go, before the padding.
  */
 @Composable
 internal fun Modifier.frosted(shape: Shape): Modifier {
@@ -66,8 +66,8 @@ internal fun Modifier.frosted(shape: Shape): Modifier {
                 layer.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
                 drawLayer(layer)
             }
-            // The tint: dark teal over the blur, with a little white at the top like light on the glass; denser when there is no blur.
-            drawRect(Color(if (sampled) 0x4D061A1C else 0xD9061A1C))
+            // The tint: dark teal over the blur, with a little white at the top like light on the glass; a little denser when there is no blur, but still mostly clear: the world shows through.
+            drawRect(Color(if (sampled) 0x33061A1C else 0x66061A1C))
             drawRect(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x08FFFFFF))))
             drawContent()
         }

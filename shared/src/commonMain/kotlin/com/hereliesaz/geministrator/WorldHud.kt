@@ -166,7 +166,7 @@ internal class HudCommands(
 
 private val Ink = Color(0xFFE9F1EF)
 private val Dim = Color(0xFF9DB3AF)
-private val Glass = Color(0xD9061A1C)
+private val Glass = Color(0xA6061A1C)
 private val GlassLine = Color(0x33FFFFFF)
 private val Ember = Color(0xFFF08A5D)
 
