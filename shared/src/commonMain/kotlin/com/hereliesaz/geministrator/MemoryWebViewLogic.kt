@@ -2,6 +2,11 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -133,39 +138,37 @@ private fun webGroupLabel(group: WebGroup): String = stringResource(
     },
 )
 
-/** One note, read: what it is, its words, where it came from, then what it links to and what links to it. */
-@OptIn(ExperimentalLayoutApi::class)
+/** One note, read, in the HUD's glass: what it is, its words, where it came from, then what it links to and what links to it. It scrolls past a bounded height. */
 @Composable
-internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () -> Unit) {
+internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val node = note.node
+    val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Azphalt.Ink).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.fillMaxWidth().heightIn(max = 460.dp).frosted(shape).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        androidx.compose.foundation.layout.Row(
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(webGroupColor(node.group)))
-            Text("${webGroupLabel(node.group)} · ${node.kind}".uppercase(), style = AzphaltType.eyebrow, color = Azphalt.White)
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(webGroupColor(node.group)))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            Text("${webGroupLabel(node.group)} · ${node.kind}".uppercase(), style = hudCaps(10), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            HudIconButton(HudGlyph.Close, stringResource(Res.string.memory_web_close), onClose, tag = "web-note-close")
         }
-        Text(node.title, style = AzphaltType.lead, color = Azphalt.White)
-        SelectionContainer { Text(node.text, style = AzphaltType.body, color = Azphalt.White) }
-        node.sources.take(6).forEach { Text(it, style = AzphaltType.eyebrow, color = Azphalt.White.copy(alpha = 0.6f)) }
+        Text(node.title, style = TextStyle(fontFamily = hudSerif(androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 22.sp, color = HudInk), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        SelectionContainer { Text(node.text, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, lineHeight = 22.sp, color = HudInk.copy(alpha = .9f))) }
+        node.sources.take(6).forEach { Text(it, style = hudCaps(9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
         LinkSection(stringResource(Res.string.memory_web_links), note.outgoing, onSelect)
         LinkSection(stringResource(Res.string.memory_web_backlinks), note.backlinks, onSelect)
-        AzphaltPill(stringResource(Res.string.memory_web_close), "web-note-close", onClick = onClose)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.memory.WebLink>, onSelect: (String) -> Unit) {
     if (links.isEmpty()) return
-    Text("$title (${links.size})".uppercase(), style = AzphaltType.eyebrow, color = Azphalt.White)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        links.take(LINKS_SHOWN).forEachIndexed { index, link ->
-            AzphaltPill(label = link.title.take(40), seed = "web-link-$title-$index", endCap = link.relation, onClick = { onSelect(link.target) })
+    Text("$title (${links.size})".uppercase(), style = hudCaps(10), modifier = Modifier.padding(top = 8.dp))
+    links.take(LINKS_SHOWN).forEach { link ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable { onSelect(link.target) }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(link.relation.uppercase(), style = hudCaps(9))
         }
     }
 }

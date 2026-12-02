@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -346,12 +347,15 @@ internal fun SpatialHiveField(
                     workspace = isDesktopApp(),
                 )
             }
-            }
+            // A note, read: floats over the world in the HUD's own glass (at the right on a desktop window, a sheet over the bar elsewhere),
+            // so the world keeps its whole window and what the hive says below is never drawn through it.
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
-                Column(Modifier.weight(.65f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
-                    NotePanel(note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id },
-                        onClose = { memoryId = null })
-                }
+                NotePanel(
+                    note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id }, onClose = { memoryId = null },
+                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 24.dp).then(Modifier.width(340.dp))
+                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+                )
+            }
             }
         }
     }
