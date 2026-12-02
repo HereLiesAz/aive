@@ -159,4 +159,32 @@ class CreatureCardTest {
         assertEquals(1, ran)
         assertNull(HudCommands({}, {}, {}, {}, {}, {}, {}).rerun)
     }
+
+    @Test
+    fun theMemoryTabIsOfferedOnlyWithNotesAndListsThem() {
+        val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
+        assertEquals(listOf(CardTab.Overview), cardTabs(facts))
+        assertEquals(listOf(CardTab.Overview, CardTab.Memory), cardTabs(facts, hasNotes = true))
+        val card = HudCard(
+            id = "build", facts = facts, title = "Analyst", subtitle = "", description = "", state = "Done", stateColor = Color.Gray, focus = "", linked = 0, actions = emptyList(),
+            notes = listOf(MemoryNoteRef("episode:1", "What the wall needs before paint", wrote = true), MemoryNoteRef("node:2", "The queen asked for plain words", wrote = false)),
+        )
+        var opened: String? = null
+        val c = HudCommands({}, {}, {}, {}, {}, {}, {}, openNote = { opened = it })
+        val bytes = ImageComposeScene(width = 440, height = 420, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
+                    CreatureCardBody(card, c, startOn = CardTab.Memory)
+                }
+            }
+        }.use { scene ->
+            scene.render(0L); scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("creature card memory", bytes, 440, 420)
+        c.openNote("node:2")
+        assertEquals("node:2", opened)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "creature-card-memory.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
 }
