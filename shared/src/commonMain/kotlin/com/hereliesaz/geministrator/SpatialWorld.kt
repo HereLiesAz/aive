@@ -312,6 +312,8 @@ internal fun SpatialWorld(
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
+        // The HUD's gear opens the Sources, where the platform gives a way to keep them.
+        LocalSourcesOpener provides (if (sources != null) ({ sourcesOpen = true }) else null),
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass, where Compose can draw over the world (the
         // desktop's rendered picture, Android's view in the tree). Where the world is a separate web canvas, it sits below instead.
@@ -350,6 +352,13 @@ internal fun SpatialWorld(
                 // Where the world is a canvas behind Compose's, nothing here may paint over it.
                 Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
                     Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
+                    // Before the first feeding the world has no HUD, and the gear is still where the Sources are.
+                    if (liveWorkflow == null && sources != null) {
+                        HudIconButton(
+                            HudGlyph.Gear, "Sources", { sourcesOpen = true }, tag = "world-sources",
+                            modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
+                        )
+                    }
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }) {
                         prompts(Modifier.align(Alignment.BottomCenter))
                     }
@@ -357,6 +366,10 @@ internal fun SpatialWorld(
             }
         } else {
             Column(modifier.fillMaxSize().background(Color(0xFF031414))) {
+                // Where the world is a separate canvas the HUD is not drawn over it, so the gear is here.
+                if (sources != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                    HudIconButton(HudGlyph.Gear, "Sources", { sourcesOpen = true }, tag = "world-sources")
+                }
                 Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF103B45)).tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 prompts(Modifier.align(Alignment.CenterHorizontally))
             }

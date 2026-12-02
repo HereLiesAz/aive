@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1E1A17" />
+    <meta name="description" content="The Aive for Android, Windows, macOS, Linux and the web." />
+    <title>The Aive: Get the apps</title>
+    <link rel="icon" href="aive.png" />
+    <style>
+        :root {
+            /* Azphalt tokens (AzphaltUi.kt): Ink, White, Yellow. Dim and surface derive from Ink;
+               --dim is at least 4.5:1 on both --ink and --surface. */
+            --ink: #1E1A17;
+            --white: #FFFFFF;
+            --yellow: #F0D42A;
+            --dim: #B5AEA6;
+            --surface: #2A2420;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--ink);
+            color: var(--white);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            padding: 0 16px;
+        }
+        .page { max-width: 720px; margin: 0 auto; padding: 56px 0 80px; }
+        .mark { width: 96px; height: 96px; display: block; margin-bottom: 28px; }
+        h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.015em; margin-bottom: 8px; }
+        .lede { color: var(--dim); max-width: 34em; margin-bottom: 44px; }
+        h2 {
+            font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+            color: var(--yellow); margin: 0 0 14px;
+        }
+        .grid { display: grid; gap: 12px; margin-bottom: 44px; }
+        .card {
+            display: flex; align-items: center; justify-content: space-between; gap: 16px;
+            background: var(--surface); border-left: 3px solid var(--yellow);
+            border-radius: 0 4px 4px 0; padding: 16px 20px;
+            color: var(--white); text-decoration: none;
+        }
+        .card:hover { background: #342d28; }
+        .card .name { font-weight: 700; }
+        .card .meta { color: var(--dim); font-size: 14px; }
+        .card .go {
+            color: var(--ink); background: var(--yellow); font-weight: 700; font-size: 14px;
+            padding: 8px 16px; border-radius: 999px; white-space: nowrap;
+        }
+        .card:hover .go { background: var(--white); }
+        .fine { color: var(--dim); font-size: 14px; margin-bottom: 10px; }
+        .fine a, footer a { color: var(--yellow); }
+        .fine a:hover, footer a:hover { color: var(--white); }
+        footer { margin-top: 48px; color: var(--dim); font-size: 13px; }
+        footer a { margin-right: 18px; }
+        a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; border-radius: 2px; }
+        @media (max-width: 480px) {
+            .card { flex-direction: column; align-items: flex-start; }
+            h1 { font-size: 28px; }
+        }
+    </style>
+</head>
+<body>
+<main class="page">
+    <img class="mark" src="aive.png" alt="The Aive" width="96" height="96" />
+    <h1>The Aive</h1>
+    <p class="lede">A hive that does the work. You say what you want; the queen sets the colony to it. Pick a way in.</p>
+
+    <h2>Open</h2>
+    <div class="grid">
+        <a class="card" href="../app/">
+            <span><span class="name">Web</span><br /><span class="meta">Runs in the browser. Nothing to install.</span></span>
+            <span class="go">Open</span>
+        </a>
+    </div>
+
+    <h2>Install</h2>
+    <div class="grid" id="installers">
+        <a class="card" data-kind="apk" href="https://github.com/HereLiesAz/aive/releases">
+            <span><span class="name">Android</span><br /><span class="meta">APK from GitHub Releases</span></span>
+            <span class="go">Download</span>
+        </a>
+        <a class="card" data-kind="msi" href="https://github.com/HereLiesAz/aive/releases">
+            <span><span class="name">Windows</span><br /><span class="meta">MSI installer</span></span>
+            <span class="go">Download</span>
+        </a>
+        <a class="card" data-kind="dmg" href="https://github.com/HereLiesAz/aive/releases">
+            <span><span class="name">macOS</span><br /><span class="meta">DMG</span></span>
+            <span class="go">Download</span>
+        </a>
+        <a class="card" data-kind="deb" href="https://github.com/HereLiesAz/aive/releases">
+            <span><span class="name">Linux</span><br /><span class="meta">DEB package</span></span>
+            <span class="go">Download</span>
+        </a>
+    </div>
+
+    <p class="fine">Installers are rebuilt on every merge. The links above go to the newest one; if they cannot be resolved they open the full <a href="https://github.com/HereLiesAz/aive/releases">release list</a>.</p>
+    <p class="fine">Re-running a newer Windows installer over an older one repairs or upgrades it in place.</p>
+
+    <footer>
+        <a href="https://github.com/HereLiesAz/aive">Source</a>
+        <a href="../privacy/">Privacy</a>
+        <a href="https://github.com/HereLiesAz/aive/releases">All releases</a>
+    </footer>
+</main>
+<script>
+    // Point each Install card at the newest installer, by version. Any failure leaves the release-list links.
+    (function () {
+        var pattern = /^TheAive-(\d+)\.(\d+)\.(\d+)\.(\d+)(-android)?\.(apk|msi|dmg|deb)$/;
+        var best = {};
+        function newer(a, b) {
+            for (var i = 0; i < 4; i++) if (a[i] !== b[i]) return a[i] > b[i];
+            return false;
+        }
+        function mb(bytes) { return (bytes / 1048576).toFixed(0) + " MB"; }
+        fetch("https://api.github.com/repos/HereLiesAz/aive/releases?per_page=10", { headers: { Accept: "application/vnd.github+json" } })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (releases) {
+                releases.forEach(function (rel) {
+                    (rel.assets || []).forEach(function (asset) {
+                        var m = pattern.exec(asset.name);
+                        if (!m) return;
+                        var version = m.slice(1, 5).map(Number);
+                        var kind = m[6];
+                        if (!best[kind] || newer(version, best[kind].version)) {
+                            best[kind] = { version: version, url: asset.browser_download_url, size: asset.size };
+                        }
+                    });
+                });
+                Object.keys(best).forEach(function (kind) {
+                    var card = document.querySelector('[data-kind="' + kind + '"]');
+                    if (!card) return;
+                    card.href = best[kind].url;
+                    var meta = card.querySelector(".meta");
+                    meta.textContent = meta.textContent + " · " + best[kind].version.join(".") + " · " + mb(best[kind].size);
+                });
+            })
+            .catch(function () { /* keep the release-list links */ });
+    })();
+</script>
+</body>
+</html>

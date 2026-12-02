@@ -571,6 +571,9 @@ fun App(
                 sourcesProblem = launchFailureIsSourceProblem(failure, raw)
                 launchError = if (raw == null) {
                     getString(Res.string.app_workflow_launch_failed)
+                } else if (raw.startsWith(com.hereliesaz.geministrator.workflow.ProviderFailover.ALL_FAILED_PREFIX)) {
+                    // Already said plainly, source by source: a summary on top of it would only say the same again, worse.
+                    raw
                 } else {
                     // Said plainly; the raw text rides behind it for Technical details (packFailureText).
                     packFailureText(plainFailureLineOutsideComposition(raw), raw.takeUnless(::isPlainReason))

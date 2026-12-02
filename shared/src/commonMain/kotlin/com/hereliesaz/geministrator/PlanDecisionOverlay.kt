@@ -123,29 +123,20 @@ internal fun PlanDecisionContent(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            AzphaltPill(
-                label = stringResource(Res.string.plan_decision_start),
-                seed = "plan-decision-start",
-                tone = PillTone.Primary,
-                onClick = onStart,
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            HudAction(stringResource(Res.string.plan_decision_start), onStart, glyph = HudGlyph.Play, tag = "plan-decision-start")
             val size = decision.size
             if (size != null && decision.resize != null) {
-                AzphaltPill(
-                    label = stringResource(if (size.single) Res.string.plan_size_use_swarm else Res.string.plan_size_use_one),
-                    seed = "plan-decision-resize",
-                    onClick = {
+                HudAction(
+                    stringResource(if (size.single) Res.string.plan_size_use_swarm else Res.string.plan_size_use_one),
+                    {
                         decision.resize.requested = true
                         onResize()
                     },
+                    tag = "plan-decision-resize",
                 )
             }
-            AzphaltPill(
-                label = stringResource(Res.string.plan_decision_decline),
-                seed = "plan-decision-decline",
-                onClick = onDecline,
-            )
+            HudAction(stringResource(Res.string.plan_decision_decline), onDecline, tag = "plan-decision-decline")
         }
     }
 }

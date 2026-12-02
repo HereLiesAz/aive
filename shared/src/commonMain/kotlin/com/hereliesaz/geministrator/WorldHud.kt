@@ -153,9 +153,9 @@ private fun capsStyle(size: Int = 10, color: Color = Dim) =
     TextStyle(fontFamily = AzphaltFonts.text, fontSize = size.sp, letterSpacing = (size * .16f).sp, color = color, fontWeight = FontWeight.Medium)
 
 /** The glyphs the HUD uses, drawn by hand as thin strokes in a 24 x 24 box scaled to the canvas. */
-internal enum class HudGlyph { Logo, Search, Graph, Bell, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots }
+internal enum class HudGlyph { Logo, Search, Graph, Bell, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close }
 
-private fun DrawScope.glyph(g: HudGlyph, color: Color) {
+internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
     val u = size.minDimension / 24f
     val st = Stroke(width = 1.5f * u, cap = StrokeCap.Round)
     fun p(x: Float, y: Float) = Offset(x * u, y * u)
@@ -186,12 +186,14 @@ private fun DrawScope.glyph(g: HudGlyph, color: Color) {
         HudGlyph.Link -> { ring(7f, 17f, 2.5f); ring(17f, 7f, 2.5f); line(8.8f, 15.2f, 15.2f, 8.8f) }
         HudGlyph.Dumbbell -> { line(7f, 12f, 17f, 12f); line(5f, 8f, 5f, 16f); line(8f, 6f, 8f, 18f); line(16f, 6f, 16f, 18f); line(19f, 8f, 19f, 16f) }
         HudGlyph.Tree -> { ring(12f, 5f, 2f); ring(6f, 19f, 2f); ring(18f, 19f, 2f); line(11f, 7f, 7f, 17f); line(13f, 7f, 17f, 17f) }
+        HudGlyph.Send -> { line(3f, 11f, 21f, 3f); line(21f, 3f, 14f, 21f); line(14f, 21f, 11f, 13f); line(11f, 13f, 3f, 11f); line(11f, 13f, 21f, 3f) }
+        HudGlyph.Close -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
         HudGlyph.Database -> { for (y in listOf(6f, 12f, 18f)) { drawOval(color, p(5f, y - 2.5f), Size(14f * u, 5f * u), style = st) } ; line(5f, 6f, 5f, 18f); line(19f, 6f, 19f, 18f) }
     }
 }
 
 @Composable
-private fun Glyph(g: HudGlyph, size: Dp = 20.dp, color: Color = Ink, modifier: Modifier = Modifier) {
+internal fun Glyph(g: HudGlyph, size: Dp = 20.dp, color: Color = Ink, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) { glyph(g, color) }
 }
 
@@ -205,6 +207,24 @@ private fun IconButton(g: HudGlyph, live: Boolean, size: Dp = 20.dp, selected: B
         contentAlignment = Alignment.Center,
     ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
 }
+
+/** The gear: the Sources, when the platform gives a way to keep them; dimmed and inert otherwise. */
+@Composable
+private fun HudGearButton() {
+    val open = LocalSourcesOpener.current
+    IconButton(HudGlyph.Gear, open != null) { open?.invoke() }
+}
+
+// What the world's other controls (WorldControls.kt) share with the HUD: the same cream, the same faces, the same hand-drawn line glyphs.
+internal val HudInk = Ink
+internal val HudDim = Dim
+internal val HudLine = GlassLine
+
+@Composable
+internal fun hudSerif(weight: FontWeight = FontWeight.Medium, italic: Boolean = false): FontFamily = serif(weight, italic)
+
+@Composable
+internal fun hudCaps(size: Int = 10, color: Color = Dim): TextStyle = capsStyle(size, color)
 
 /** The whole HUD over the world. [model] and [commands] are all it knows. */
 @Composable
@@ -267,7 +287,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Bell, false); IconButton(HudGlyph.Gear, false)
+            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Bell, false); HudGearButton()
         }
         // Left: the verbs.
         Column(Modifier.align(Alignment.CenterStart).padding(start = 14.dp, bottom = 60.dp)) {
@@ -404,7 +424,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Graph, false); IconButton(HudGlyph.Bell, false); IconButton(HudGlyph.Gear, false)
+            IconButton(HudGlyph.Search, false); IconButton(HudGlyph.Graph, false); IconButton(HudGlyph.Bell, false); HudGearButton()
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
         if (wide) {

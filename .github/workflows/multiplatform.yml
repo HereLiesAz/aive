@@ -702,7 +702,11 @@ jobs:
             "$RUNNER_TEMP/aive-pages/"
           # Keep the privacy URL required by the Android manifest reachable.
           cp -R webApp/src/webMain/resources/privacy "$RUNNER_TEMP/aive-pages/"
+          # The page that links the apps (site/apps/); the root stays the puppet-rig editor.
+          cp -R site/apps "$RUNNER_TEMP/aive-pages/apps"
           for staged in \
+            apps/index.html \
+            apps/aive.png \
             index.html \
             style.css \
             app.js \

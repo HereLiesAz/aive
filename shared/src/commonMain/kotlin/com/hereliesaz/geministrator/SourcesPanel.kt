@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,22 +15,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-
-private val OnPanel = Color(0xFFE9F1EF)
-private val MutedOnPanel = Color(0xFF9DB3AF)
+import androidx.compose.ui.unit.sp
 
 /**
  * What the keeper can do about their Sources from inside the world: which are connected and which just failed and why, a key to
- * paste or replace, a switch, a disconnect. Null parts are what the platform cannot do (the panel leaves those pills out).
+ * paste or replace, a switch, a disconnect. Null parts are what the platform cannot do (those controls are not drawn).
  */
 internal class SourcesActions(
     /** Ids of the Sources with a stored key or keyless link. */
@@ -45,6 +39,20 @@ internal class SourcesActions(
     val connectFree: ((String) -> Unit)?,
     val disconnect: (String) -> Unit,
 )
+
+/** What a Source's row offers to mend it. Only what applies to its state now; a healthy, connected Source offers none. */
+internal enum class SourceStep { Connect, AddKey, ReplaceKey, AddCredit }
+
+/** The steps that apply to a Source: a way to connect one that is not, and for a connected one only what its last failure calls for. */
+internal fun sourceSteps(
+    entry: ProviderCatalogEntry, linked: Boolean, failure: ErrorKind?, canSaveKey: Boolean, canConnectFree: Boolean,
+): List<SourceStep> = when {
+    !linked && entry.keyOptional && canConnectFree -> listOf(SourceStep.Connect)
+    !linked && takesKey(entry) && canSaveKey -> listOf(SourceStep.AddKey)
+    linked && failure == ErrorKind.KeyRejected && takesKey(entry) && canSaveKey -> listOf(SourceStep.ReplaceKey)
+    linked && failure == ErrorKind.OutOfCredit && entry.apiKeyUrl.startsWith("http") -> listOf(SourceStep.AddCredit)
+    else -> emptyList()
+}
 
 /** The Sources, failed ones first, then the connected, then the rest. */
 internal fun orderedSources(entries: List<ProviderCatalogEntry>, linked: Set<String>, failed: Set<String>): List<ProviderCatalogEntry> =
@@ -70,15 +78,17 @@ internal fun SourcesPanel(actions: SourcesActions, onClose: () -> Unit, modifier
     val entries = remember(actions.linked, actions.failed) {
         orderedSources(ProviderCatalog.entries, actions.linked, actions.failed.keys)
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Sources", color = MutedOnPanel)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HudCaption("Sources", Modifier.weight(1f))
+            HudIconButton(HudGlyph.Close, "Close Sources", onClose, tag = "sources-close")
+        }
         Column(
             Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             entries.forEach { entry -> SourceRow(entry, actions) }
         }
-        AzphaltPill("Done", "sources-close", onClick = onClose)
     }
 }
 
@@ -87,71 +97,66 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions) {
     val linked = entry.id in actions.linked
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
+    val steps = sourceSteps(entry, linked, failure, actions.saveKey != null, actions.connectFree != null)
     var editing by remember(entry.id) { mutableStateOf(false) }
+    var open by remember(entry.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
-    val status = when {
-        failure != null -> failureLabel(failure)
-        !linked -> "Not connected"
-        !enabled -> "Switched off"
-        else -> "Connected"
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(entry.displayName, color = OnPanel)
-        Text(status, color = MutedOnPanel)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!linked && entry.keyOptional && actions.connectFree != null) {
-                AzphaltPill("Connect", "source-connect-${entry.id}", onClick = { actions.connectFree.invoke(entry.id) })
+    val canKey = actions.saveKey != null && takesKey(entry)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).then(if (linked) Modifier.clickable { open = !open } else Modifier)) {
+                Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+                // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its button.
+                if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
             }
-            if (actions.saveKey != null && takesKey(entry)) {
-                AzphaltPill(
-                    if (linked) "Replace key" else "Add key", "source-key-${entry.id}",
-                    selected = editing, onClick = { editing = !editing },
-                )
+            if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            steps.forEach { step ->
+                when (step) {
+                    SourceStep.Connect -> HudAction("Connect", { actions.connectFree?.invoke(entry.id) }, glyph = HudGlyph.Link, tag = "source-connect-${entry.id}")
+                    SourceStep.AddKey -> HudAction("Add a key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
+                    SourceStep.ReplaceKey -> HudAction("Replace key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
+                    SourceStep.AddCredit -> HudAction("Add credit", { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-credit-${entry.id}")
+                }
             }
-            if (entry.apiKeyUrl.startsWith("http")) {
-                AzphaltPill(
-                    "Open its site", "source-site-${entry.id}",
-                    onClick = { runCatching { uri.openUri(entry.apiKeyUrl) } },
-                )
-            }
-            if (linked) {
-                AzphaltPill(
-                    if (enabled) "Switch off" else "Switch on", "source-switch-${entry.id}",
-                    onClick = { ProviderEnablement.set(entry.id, !enabled) },
-                )
-                AzphaltPill("Disconnect", "source-disconnect-${entry.id}", onClick = {
+            if (linked && open) {
+                if (canKey && SourceStep.ReplaceKey !in steps) HudAction("Replace key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
+                HudAction("Remove", {
                     ProviderEnablement.set(entry.id, true)
                     actions.disconnect(entry.id)
                     editing = false
-                })
+                    open = false
+                }, glyph = HudGlyph.Close, tag = "source-disconnect-${entry.id}")
             }
         }
         if (editing && actions.saveKey != null) KeyField(entry, actions.saveKey) { editing = false }
     }
 }
 
-/** A field for the key (hidden as it is typed, never kept past the row) and the pill that stores it. */
+/** A field for the key (hidden as it is typed, never kept past the row). Save is drawn once there is something to save. */
 @Composable
 private fun KeyField(entry: ProviderCatalogEntry, save: (String, String) -> Boolean, onSaved: () -> Unit) {
     var text by remember(entry.id) { mutableStateOf("") }
     var couldNotSave by remember(entry.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        BasicTextField(
-            value = text, onValueChange = { text = it; couldNotSave = false },
-            textStyle = TextStyle(color = OnPanel), cursorBrush = SolidColor(OnPanel), singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = entry.credentialLabel },
-            decorationBox = { inner -> if (text.isEmpty()) Text(entry.credentialLabel, color = MutedOnPanel); inner() },
-        )
-        if (couldNotSave) Text("This computer has no safe place to keep a key, so it was not saved.", color = MutedOnPanel)
-        AzphaltPill("Save key", "source-key-save-${entry.id}", enabled = text.isNotBlank(), onClick = {
+    val uri = LocalUriHandler.current
+    val submit = {
+        if (text.isNotBlank()) {
             if (save(entry.id, text.trim())) {
                 text = ""
                 onSaved()
             } else {
                 couldNotSave = true
             }
-        })
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        HudField(
+            text, { text = it; couldNotSave = false }, entry.credentialLabel, entry.credentialLabel, hidden = true, onSend = submit,
+            trailing = { if (text.isNotBlank()) HudIconButton(HudGlyph.Send, "Save key", submit, tag = "source-key-save-${entry.id}") },
+        )
+        if (couldNotSave) Text("This computer has no safe place to keep a key, so it was not saved.", style = hudCaps(10))
+        if (entry.apiKeyUrl.startsWith("http")) HudAction("Get a key", { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-site-${entry.id}")
     }
 }
 
