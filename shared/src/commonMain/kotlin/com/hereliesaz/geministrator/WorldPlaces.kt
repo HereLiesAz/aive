@@ -345,8 +345,20 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val hatched = actions.hatching()
+    val stableActions = LocalStable.current
+    val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     HudCard(modifier) {
         HudCaption(stringResource(Res.string.hud_place_evolve))
+        // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
+        if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Text("Choose your first creature", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+            Text("Every agent wears it until you give it another.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                for (choice in starterChoices(stableActions.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
+                    stableActions.chooseStarter(choice.key); state?.let { it.revision++ }
+                }
+            }
+        }
         // What the stable hatched when a run cleared: said once, then seen.
         hatched?.let { words ->
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -405,5 +417,5 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         said?.let { Text(it, style = hudCaps(9)) }
     }
     // Nothing left here after a decision.
-    if (children.isEmpty() && proposals.isEmpty() && hatched == null && reload > 0) onClose()
+    if (children.isEmpty() && proposals.isEmpty() && hatched == null && !choosingStarter && reload > 0) onClose()
 }

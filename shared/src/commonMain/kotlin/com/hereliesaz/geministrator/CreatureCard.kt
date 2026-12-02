@@ -270,6 +270,7 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
             }
         }
         Text("Applies to runs that start after this.", style = hudCaps(9), modifier = Modifier.padding(top = 6.dp))
+        BodyChooser(edit.roleId)
         if (changed) HudAction("Keep", {
             scope.launch { outcome = runCatching { editor.save(edit.roleId, text.trim(), provider) }.getOrDefault(false) }
         }, glyph = HudGlyph.Check, tag = "role-keep")
@@ -278,5 +279,19 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
             false -> Text("Could not be kept", style = hudCaps(9))
             null -> Unit
         }
+    }
+}
+
+/** Which creature this role's agents wear: the keeper's choice from the stable, never the role's own. Applies at once; nothing else is touched. */
+@Composable
+private fun BodyChooser(roleId: String) {
+    val stable = LocalStable.current ?: return
+    val role = RoleDefinitionId(roleId)
+    val state = stable.stable()
+    if (state.starter == null) return
+    val worn = state.creatureOf(role)
+    Text("Body", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+    heldCreatures(state, stable.catalog(), role).forEach { creature ->
+        StableCreatureRow(creature, chosen = creature.key == worn, enabled = creature.count != 0, tag = "body-${creature.key}") { stable.assign(roleId, creature.key) }
     }
 }
