@@ -63,7 +63,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     val builder = SpatialMeshBuilder(quality).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach(::organism)
-        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes() }
+        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
     }
     val vertices = builder.finish()
     return SpatialWorldMesh(vertices, builder.glassFloats)
@@ -314,7 +314,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val detail = 6
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
-            val body = deepHue(cell.id)
+            val body = deepHue(cell)
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
             fun dir(i: Int, j: Int): SpatialPoint {
                 val phi = pi * i / detail; val theta = pi * j / detail
@@ -337,7 +337,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      * The water, after the keeper's references: suspended motes in three size bands, each a small glowing octahedron, the smallest sharp
      * (sparks), and the larger ones soft, round and out of focus (orange bokeh). Nothing is wrapped round anything: no bubbles, no shells.
      */
-    fun motes() {
+    fun motes(seed: Int = 0) {
         opticalMultiplier = 1f; glass = true
         val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f); val violet = rgb(.30f,.18f,.50f)
         val radii = floatArrayOf(.03f, .07f, .14f)
@@ -356,9 +356,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
         }
         // Large soft discs of colour, far and wide: the bokeh that fills the references' backgrounds. The widest blur there is.
-        for (disc in substrateBokeh(quality)) {
+        for (disc in substrateBokeh(quality, seed)) {
             opticalAnchor = disc.position; opticalMultiplier = 4f
-            sphere(disc.position, disc.radius, BOKEH_COLORS[disc.hue] * .7f, disc.hue * 31 + disc.position.x.toInt(), "Eye", 6, SpatialMaterials.Organelle)
+            val colour = glowing(BOKEH_COLORS[disc.hue], disc.glow)
+            sphere(disc.position, disc.radius, colour, disc.hue * 31 + disc.position.x.toInt(), "Eye", 6, SpatialMaterials.Organelle)
+            // A light that burns has a hot heart, paler and smaller, as the orange discs of the references do.
+            if (disc.glow > 1.05f) sphere(disc.position, disc.radius * .5f, glowing(colour, 1.5f), disc.hue * 17 + disc.position.y.toInt(), "Eye", 6, SpatialMaterials.Organelle)
         }
         glass = false
     }

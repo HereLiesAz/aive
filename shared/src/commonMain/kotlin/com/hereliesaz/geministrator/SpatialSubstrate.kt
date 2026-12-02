@@ -20,7 +20,8 @@ internal fun substrateNoise(seed: Int): Float {
     return (x - floor(x)).toFloat()
 }
 
-internal data class SubstrateCell(val id: Int, val position: SpatialPoint, val size: Float)
+/** A cell of the biosphere. [hue] (an index into [DEEP_HUES]) is set only for the deep field; -1 leaves it to the cell's id. */
+internal data class SubstrateCell(val id: Int, val position: SpatialPoint, val size: Float, val hue: Int = -1)
 
 private val SUBSTRATE_ZONES = listOf(Triple(19, 2.0f, 4.8f), Triple(25, 4.8f, 7.1f), Triple(24, 7.1f, 10.5f))
 private const val GOLDEN_ANGLE = 2.399963f
@@ -145,57 +146,152 @@ internal fun substrateMotes(band: Int, quality: SpatialQuality = SpatialQuality.
     }
 }
 
-/** The hues the far water is made of, after the keeper's references: teal, violet, rose, coral, deep blue and a green teal. */
+/**
+ * The hues the far water is made of, after the keeper's references, and as saturated as theirs: deep teal, electric blue, violet, magenta,
+ * hot coral, amber, cyan, green teal, indigo and rose. [deepHue] darkens most of them and lets a few burn.
+ */
 internal val DEEP_HUES = listOf(
-    SpatialPoint(.133f, .369f, .447f), SpatialPoint(.36f, .27f, .55f), SpatialPoint(.66f, .31f, .47f),
-    SpatialPoint(.81f, .44f, .36f), SpatialPoint(.20f, .38f, .62f), SpatialPoint(.15f, .52f, .45f),
+    SpatialPoint(.10f, .42f, .46f), SpatialPoint(.14f, .34f, .86f), SpatialPoint(.46f, .24f, .76f),
+    SpatialPoint(.86f, .20f, .60f), SpatialPoint(.96f, .40f, .20f), SpatialPoint(.94f, .70f, .20f),
+    SpatialPoint(.16f, .78f, .86f), SpatialPoint(.14f, .62f, .40f), SpatialPoint(.30f, .20f, .66f),
+    SpatialPoint(.94f, .38f, .62f),
 )
 
-/** The colour of one far cell, by its id. */
-internal fun deepHue(id: Int): SpatialPoint = DEEP_HUES[(substrateNoise(id * 53 + 17) * DEEP_HUES.size).toInt().coerceIn(0, DEEP_HUES.lastIndex)]
+/** One cell's own brightness, from .42 (a dark body in the deep) to about 1.5 (a body that burns): mostly dim, a few brilliant. */
+internal fun deepBrightness(id: Int): Float = .42f + 1.1f * substrateNoise(id * 71 + 9).pow(2.4f)
+
+/** A colour with its brightness scaled and no channel past full: a bright one saturates toward its own hue and then toward white. */
+internal fun glowing(color: SpatialPoint, scale: Float): SpatialPoint {
+    val raw = color * scale
+    val over = max(0f, max(raw.x, max(raw.y, raw.z)) - 1f)
+    // What passes full is spread to the other channels, so a burning orange turns gold and then pale, not a flat clamp.
+    return SpatialPoint(min(1f, raw.x + over * .35f), min(1f, raw.y + over * .35f), min(1f, raw.z + over * .35f))
+}
+
+/** The colour of one far cell: the hue it was given (else one by its id), at the cell's own brightness. */
+internal fun deepHue(cell: SubstrateCell): SpatialPoint =
+    glowing(DEEP_HUES[if (cell.hue >= 0) cell.hue % DEEP_HUES.size else (substrateNoise(cell.id * 53 + 17) * DEEP_HUES.size).toInt().coerceIn(0, DEEP_HUES.lastIndex)], deepBrightness(cell.id))
+
+/** A place where most of what hangs is the same few things: a handful of hues and body families, of one size. */
+internal data class DeepPocket(val center: SpatialPoint, val radius: Float, val hues: List<Int>, val families: List<Int>, val sizeScale: Float)
+
+/** A great hollow where there is very little of anything. */
+internal data class DeepVoid(val center: SpatialPoint, val radius: Float)
+
+/** How the deep water is arranged: mixed overall, with pockets of the same few things and a few big voids. Deterministic from the seed. */
+internal data class DeepField(val pockets: List<DeepPocket>, val voids: List<DeepVoid>) {
+    fun inVoid(p: SpatialPoint): Boolean = voids.any { (it.center - p).length() < it.radius }
+}
+
+internal fun deepField(launchSeed: Int = 0): DeepField {
+    val salt = launchSeed and 0xFFFF
+    fun n(k: Int) = substrateNoise(k * 37 + salt * 11 + 5)
+    fun spot(k: Int, minR: Float, maxR: Float): SpatialPoint {
+        val y = 2f * n(k) - 1f
+        val theta = 2f * PI.toFloat() * n(k + 1)
+        val r = minR + (maxR - minR) * n(k + 2)
+        val radial = sqrt(1f - y * y)
+        return SpatialPoint(radial * cos(theta) * r, y * r, radial * sin(theta) * r)
+    }
+    val pockets = List(9) { i ->
+        val k = 100 + i * 10
+        val first = (n(k + 3) * DEEP_HUES.size).toInt().coerceIn(0, DEEP_HUES.lastIndex)
+        val second = (first + 1 + (n(k + 4) * (DEEP_HUES.size - 1)).toInt().coerceIn(0, DEEP_HUES.size - 2)) % DEEP_HUES.size
+        val family = (n(k + 5) * 4).toInt().coerceIn(0, 3)
+        DeepPocket(
+            spot(k, 13f, 32f), 4.5f + 5.5f * n(k + 6), listOf(first, second),
+            if (n(k + 7) < .4f) listOf(family, (family + 2) % 4) else listOf(family), .6f + 1.0f * n(k + 8),
+        )
+    }
+    val voids = List(3) { i ->
+        val k = 400 + i * 10
+        val radius = 9f + 6f * n(k + 3)
+        // Far enough out that the hollow never swallows the colony or the camera.
+        DeepVoid(spot(k, radius + 9f, 36f), radius)
+    }
+    return DeepField(pockets, voids)
+}
 
 /**
- * The deep field: many more cells, far out, of every size and hue, at every depth beyond the near biosphere. They are drawn with little
- * detail (the optics blur them a great deal, so detail would be wasted) and give the water the layers of soft shapes the keeper's
- * references have behind their subject. Deterministic from the seed; ids start past the near cells' so their anatomy differs.
+ * The deep field: many cells, far out, of every size and hue, with the arrangement of [deepField]: mixed overall, in pockets where most
+ * are the same few things, and around a few big hollows where there is almost nothing. They are drawn with little detail (the optics blur
+ * them a great deal), and give the water the layers of soft shapes the keeper's references have behind their subject. Deterministic from the
+ * seed; ids start past the near cells', and a pocket's body family is chosen through the id (the family is the id modulo four).
  */
 internal fun substrateDeepLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateCell> {
-    val count = if (quality == SpatialQuality.Cinematic) 180 else 120
+    val want = if (quality == SpatialQuality.Cinematic) 180 else 120
     val salt = launchSeed and 0xFFFF
+    val field = deepField(launchSeed)
     val cells = mutableListOf<SubstrateCell>()
-    for (i in 0 until count) {
-        val key = 1000 + i
-        val n = { k: Int -> substrateNoise(key * 7 + k + salt * 13) }
-        val y = 2f * n(1) - 1f
-        val theta = 2f * PI.toFloat() * n(2)
-        val r = 11f + 24f * n(3).pow(.8f)
-        val radial = sqrt(1f - y * y)
-        val position = SpatialPoint(radial * cos(theta) * r, y * r, radial * sin(theta) * r)
-        // Bigger with distance, so what is far still reads as a body and not a speck; a few very large ones, the way the references have.
-        val size = (.5f + 2.2f * n(4).pow(1.8f)) * (.7f + r / 28f)
+    var attempt = 0
+    while (cells.size < want && attempt < want * 6) {
+        val i = attempt++
+        val n = { k: Int -> substrateNoise((1000 + i) * 7 + k + salt * 13) }
+        val clustered = n(1) < .62f
+        val pocket = if (clustered) field.pockets[(n(2) * field.pockets.size).toInt().coerceIn(0, field.pockets.lastIndex)] else null
+        val position = if (pocket != null) {
+            // Three uniforms summed lean toward the middle of the pocket, so it is dense there and thins at the edge.
+            val dx = (n(3) + n(4) + n(5) - 1.5f) / 1.5f; val dy = (n(6) + n(7) + n(8) - 1.5f) / 1.5f; val dz = (n(9) + n(10) + n(11) - 1.5f) / 1.5f
+            pocket.center + SpatialPoint(dx, dy, dz) * pocket.radius
+        } else {
+            val y = 2f * n(12) - 1f
+            val theta = 2f * PI.toFloat() * n(13)
+            val r = 11f + 24f * n(14).pow(.8f)
+            val radial = sqrt(1f - y * y)
+            SpatialPoint(radial * cos(theta) * r, y * r, radial * sin(theta) * r)
+        }
+        val distance = position.length()
+        if (distance < 10.5f || distance > 38f) continue
+        if (field.inVoid(position) && n(15) < .93f) continue
+        val dialect = pocket != null && n(16) < .8f
+        val hue = if (dialect) pocket!!.hues[(n(17) * pocket.hues.size).toInt().coerceIn(0, pocket.hues.lastIndex)] else (n(18) * DEEP_HUES.size).toInt().coerceIn(0, DEEP_HUES.lastIndex)
+        val family = if (dialect) pocket!!.families[(n(19) * pocket.families.size).toInt().coerceIn(0, pocket.families.lastIndex)] else (n(20) * 4).toInt().coerceIn(0, 3)
+        val key = 1000 + i * 4 + family
+        // Bigger with distance, so what is far still reads as a body and not a speck; the ones in a pocket are alike in size.
+        val spread = (.5f + 2.2f * n(21).pow(1.8f)) * (.7f + distance / 28f)
+        val size = if (dialect) spread * (.3f + .7f * pocket!!.sizeScale) else spread
         if (exclusions.any { (it - position).length() < 1.05f + size }) continue
-        cells += SubstrateCell(key, position, size)
+        cells += SubstrateCell(key, position, size, hue)
     }
     return cells
 }
 
-/** A soft round light out of focus: where it hangs, how big, and which hue. */
-internal data class SubstrateBokeh(val position: SpatialPoint, val radius: Float, val hue: Int)
+/** A soft round light out of focus: where it hangs, how big, which hue, and how brightly it burns (1 is the hue as it is). */
+internal data class SubstrateBokeh(val position: SpatialPoint, val radius: Float, val hue: Int, val glow: Float = 1f)
 
-/** Large defocused discs of orange, rose, violet, teal and blue, spread wider than the motes: the bokeh that fills the references' backgrounds. */
-internal fun substrateBokeh(quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateBokeh> {
-    val count = if (quality == SpatialQuality.Cinematic) 110 else 70
-    return List(count) { i ->
-        val key = 7100 + i * 23
-        SubstrateBokeh(
-            SpatialPoint((substrateNoise(key) - .5f) * 56f, (substrateNoise(key + 1) - .5f) * 34f, (substrateNoise(key + 2) - .5f) * 56f),
-            .3f + .9f * substrateNoise(key + 3).pow(1.6f),
-            (substrateNoise(key + 4) * BOKEH_COLORS.size).toInt().coerceIn(0, BOKEH_COLORS.lastIndex),
-        )
+/**
+ * Large defocused discs of orange, rose, violet, teal, blue and gold, spread wider than the motes: the bokeh that fills the references'
+ * backgrounds. They gather in the same pockets as the cells (taking a pocket's own colours) and keep out of the same hollows.
+ */
+internal fun substrateBokeh(quality: SpatialQuality = SpatialQuality.Balanced, launchSeed: Int = 0): List<SubstrateBokeh> {
+    val want = if (quality == SpatialQuality.Cinematic) 110 else 70
+    val salt = launchSeed and 0xFFFF
+    val field = deepField(launchSeed)
+    val discs = mutableListOf<SubstrateBokeh>()
+    var attempt = 0
+    while (discs.size < want && attempt < want * 6) {
+        val i = attempt++
+        val key = 7100 + i * 23 + salt
+        val n = { k: Int -> substrateNoise(key + k) }
+        val pocket = if (n(5) < .55f) field.pockets[(n(6) * field.pockets.size).toInt().coerceIn(0, field.pockets.lastIndex)] else null
+        val position = if (pocket != null) {
+            pocket.center + SpatialPoint(n(7) + n(8) - 1f, n(9) + n(10) - 1f, n(11) + n(12) - 1f) * (pocket.radius * 1.3f)
+        } else {
+            SpatialPoint((n(0) - .5f) * 56f, (n(1) - .5f) * 34f, (n(2) - .5f) * 56f)
+        }
+        if (field.inVoid(position) && n(13) < .96f) continue
+        val hue = if (pocket != null && n(14) < .8f) pocket.hues[(n(15) * pocket.hues.size).toInt().coerceIn(0, pocket.hues.lastIndex)] % BOKEH_COLORS.size
+        else (n(4) * BOKEH_COLORS.size).toInt().coerceIn(0, BOKEH_COLORS.lastIndex)
+        // Most are dim, as the far lights of the references are; a few burn well past the colour they are.
+        discs += SubstrateBokeh(position, .3f + .9f * n(3).pow(1.6f), hue, .5f + 1.2f * n(16).pow(2.2f))
     }
+    return discs
 }
 
+/** The lights, saturated: orange, magenta, violet, cyan, electric blue, gold, hot red, lime teal, pink and a deep blue. One for each of [DEEP_HUES]. */
 internal val BOKEH_COLORS = listOf(
-    SpatialPoint(.93f, .58f, .43f), SpatialPoint(.90f, .36f, .62f), SpatialPoint(.50f, .34f, .78f),
-    SpatialPoint(.32f, .72f, .78f), SpatialPoint(.30f, .46f, .86f), SpatialPoint(.93f, .70f, .36f),
+    SpatialPoint(1f, .50f, .22f), SpatialPoint(.95f, .20f, .62f), SpatialPoint(.56f, .30f, .96f),
+    SpatialPoint(.14f, .86f, .94f), SpatialPoint(.16f, .40f, 1f), SpatialPoint(1f, .76f, .20f),
+    SpatialPoint(1f, .22f, .16f), SpatialPoint(.30f, .92f, .62f), SpatialPoint(1f, .46f, .74f),
+    SpatialPoint(.20f, .26f, .90f),
 )
