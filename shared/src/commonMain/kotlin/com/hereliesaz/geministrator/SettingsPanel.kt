@@ -38,6 +38,7 @@ internal class SettingsActions(
     val chat: Boolean = false,
     val entire: EntireActions? = null,
     val schedules: SchedulesActions? = null,
+    val artifacts: ArtifactsActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -54,6 +55,7 @@ internal class SettingsActions(
             SettingsSection.Agents.takeIf { agents != null },
             SettingsSection.Chat.takeIf { chat },
             SettingsSection.Memory.takeIf { memory != null },
+            SettingsSection.Artifacts.takeIf { artifacts != null },
             SettingsSection.Telemetry.takeIf { telemetry != null },
             SettingsSection.Entire.takeIf { entire != null },
             SettingsSection.Queen.takeIf { queen != null },
@@ -62,7 +64,7 @@ internal class SettingsActions(
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -96,6 +98,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
                     SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
                     SettingsSection.Chat -> ChatBotsSection()
+                    SettingsSection.Artifacts -> settings.artifacts?.let { ArtifactsSection(it) }
                     SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
                     SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
                     SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }

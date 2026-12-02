@@ -93,6 +93,7 @@ internal fun WorldPrompts(
             HudCard { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
         WorldAskCards(asks)
+        AgentQuestionCards(liveWorkflow, asks)
         if (plan != null) {
             HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })

@@ -1,0 +1,169 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.agentui.AgentUi
+import com.hereliesaz.geministrator.agentui.AgentUiComponent
+import com.hereliesaz.geministrator.agentui.AgentUiParse
+import com.hereliesaz.geministrator.agentui.AgentUiRequest
+import com.hereliesaz.geministrator.agentui.AgentUiTextStyle
+import com.hereliesaz.geministrator.agentui.AgentUiValue
+import com.hereliesaz.geministrator.agentui.awaitsKeeperAnswer
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+/**
+ * What an agent asked the keeper mid-task (docs/Agent-UI.md), as cards in the Asks stack: the form it described, drawn from the host's
+ * own few components (text, choices, short fields, buttons, a table), or its words with a line to answer in. [taskId] is the creature's
+ * step; [message] is the question as the agent sent it.
+ */
+internal class AgentQuestion(val taskId: String, val who: String, val message: String)
+
+/** The questions the live run's creatures are waiting on, oldest step first. */
+internal fun agentQuestionsOf(live: LiveWorkflowPresentation?): List<AgentQuestion> {
+    live ?: return emptyList()
+    return live.definition.tasks.mapNotNull { task ->
+        val run = live.run.taskRuns[task.id]?.takeIf { it.awaitsKeeperAnswer() } ?: return@mapNotNull null
+        AgentQuestion(task.id.value, task.name, run.keeperQuestion ?: return@mapNotNull null)
+    }
+}
+
+/** The host's own Send, for a question that names no button. */
+private val OwnSend = AgentUiComponent.Action("aive-send", "", AgentUiRequest.DEFAULT_ACTION, primary = true)
+
+/** The answer to [request] for [action] with what the keeper gave, ready to send; the words for what is wrong when it cannot be. */
+internal fun encodeAgentAnswer(request: AgentUiRequest, action: AgentUiComponent.Action, values: Map<String, AgentUiValue>): Result<String> =
+    runCatching { AgentUi.encodeAnswer(request, action, values, timestampNow()) }
+        .recoverCatching { failure -> throw IllegalArgumentException(agentAnswerProblem(failure.message.orEmpty()), failure) }
+
+internal fun agentAnswerProblem(raw: String): String = when {
+    "is not a number" in raw -> "A number was asked for."
+    "too long" in raw -> "That is too long."
+    "at most" in raw -> "Too many were chosen."
+    else -> "That cannot be sent as it is."
+}
+
+@OptIn(ExperimentalTime::class)
+private fun timestampNow(): String = Clock.System.now().toString()
+
+@Composable
+internal fun AgentQuestionCards(live: LiveWorkflowPresentation?, asks: WorldAsks?) {
+    val answer = asks?.answerQuestion ?: return
+    val gone = remember { mutableStateMapOf<String, Boolean>() }
+    agentQuestionsOf(live).forEach { question ->
+        val key = AgentUi.questionKey(question.message)
+        if (gone[key] == true) return@forEach
+        HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            AgentQuestionCard(question) { text -> answer(question.taskId, key, text).also { if (it == null) gone[key] = true } }
+        }
+    }
+}
+
+/** One question: [send] takes the answer's text and returns null once it was taken, else why not. */
+@Composable
+internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -> String?) {
+    val parsed = remember(question.message) { AgentUi.parseStored(question.message) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun submit(text: String) {
+        busy = true
+        scope.launch {
+            problem = send(text)
+            busy = false
+        }
+    }
+    HudCaption("${question.who} asks")
+    when (parsed) {
+        is AgentUiParse.Request -> {
+            val request = parsed.request.let { r -> if (r.actions().isEmpty()) r.copy(components = r.components + (OwnSend.id to OwnSend)) else r }
+            val values = remember(question.message) { mutableStateMapOf<String, AgentUiValue>() }
+            if (request.lead.isNotBlank()) Text(request.lead, style = askText)
+            AgentUiNode(request, request.rootId, values, enabled = !busy) { action ->
+                encodeAgentAnswer(request, action, values).fold({ submit(it) }, { problem = it.message })
+            }
+        }
+        is AgentUiParse.Invalid, AgentUiParse.None -> {
+            val text = (parsed as? AgentUiParse.Invalid)?.text ?: question.message
+            var typed by remember { mutableStateOf("") }
+            Text(text, style = askText)
+            HudField(typed, { typed = it }, "Your answer", "Answer to ${question.who}", onSend = { if (typed.isNotBlank() && !busy) submit(AgentUi.encodePlainAnswer(typed)) })
+            HudAction("Send answer", { submit(AgentUi.encodePlainAnswer(typed)) }, enabled = typed.isNotBlank() && !busy, tag = "agent-question-send")
+        }
+    }
+    problem?.let { Text(it, style = askText) }
+}
+
+@Composable
+private fun AgentUiNode(
+    request: AgentUiRequest, id: String, values: MutableMap<String, AgentUiValue>, enabled: Boolean, onAction: (AgentUiComponent.Action) -> Unit,
+) {
+    when (val component = request.components[id]) {
+        null -> Unit
+        is AgentUiComponent.Text -> Text(
+            component.text,
+            style = when (component.style) {
+                AgentUiTextStyle.Heading -> TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
+                AgentUiTextStyle.Body -> askText
+                AgentUiTextStyle.Caption -> hudCaps(10)
+            },
+        )
+        is AgentUiComponent.Column -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { component.children.forEach { AgentUiNode(request, it, values, enabled, onAction) } }
+        is AgentUiComponent.Row -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { component.children.forEach { AgentUiNode(request, it, values, enabled, onAction) } }
+        is AgentUiComponent.Choice -> {
+            val chosen = (values[component.id] as? AgentUiValue.Choices)?.values ?: component.initial
+            Column(Modifier.fillMaxWidth()) {
+                component.options.forEach { option ->
+                    val on = option.value in chosen
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = enabled) {
+                            values[component.id] = AgentUiValue.Choices(
+                                when {
+                                    component.maxSelections == 1 -> listOf(option.value)
+                                    on -> chosen - option.value
+                                    else -> (chosen + option.value).takeLast(component.maxSelections)
+                                },
+                            )
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(option.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (on) HudInk else HudDim), modifier = Modifier.weight(1f))
+                        if (on) Glyph(HudGlyph.Check, 16.dp)
+                    }
+                }
+            }
+        }
+        is AgentUiComponent.Field -> {
+            val text = (values[component.id] as? AgentUiValue.Text)?.text ?: component.initial
+            HudField(text, { values[component.id] = AgentUiValue.Text(it) }, component.label, component.label)
+        }
+        is AgentUiComponent.Action -> {
+            val label = (request.components[component.childId] as? AgentUiComponent.Text)?.text ?: "Send answer"
+            HudAction(label, { onAction(component) }, enabled = enabled, tag = "agent-question-${component.name}")
+        }
+        is AgentUiComponent.Table -> Column(Modifier.fillMaxWidth()) {
+            Text(component.columns.joinToString("   ") { it.uppercase() }, style = hudCaps(10))
+            component.rows.forEach { row -> Text(row.joinToString("   "), style = askText) }
+        }
+    }
+}

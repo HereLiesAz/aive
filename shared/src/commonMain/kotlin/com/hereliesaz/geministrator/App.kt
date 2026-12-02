@@ -966,7 +966,23 @@ fun App(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
-                    asks = WorldAsks(mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer)),
+                    asks = WorldAsks(
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer),
+                        answerQuestion = { taskId, questionKey, answer ->
+                            val activeRuntime = runtime
+                            if (activeRuntime == null) "The app is not ready."
+                            else try {
+                                when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
+                                    com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted -> null
+                                    is com.hereliesaz.geministrator.providers.ProviderActionResult.Rejected -> result.reason
+                                }
+                            } catch (failure: CancellationException) {
+                                throw failure
+                            } catch (failure: Exception) {
+                                failure.message ?: "It could not be sent."
+                            }
+                        },
+                    ),
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
@@ -1178,6 +1194,14 @@ fun App(
                         agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
                         entire = entire?.let { EntireActions(it) },
+                        artifacts = ArtifactFolderHost.service?.let { folders ->
+                            val open = when (val state = runtimeState) {
+                                is ApplicationRuntimeState.NoRun -> state.project
+                                is ApplicationRuntimeState.Live -> state.presentation.project
+                                else -> null
+                            }
+                            open?.let { ArtifactsActions(folders, it.id.value, it.name) }
+                        },
                         schedules = runtime?.let { activeRuntime ->
                             SchedulesActions(
                                 scheduleStore,

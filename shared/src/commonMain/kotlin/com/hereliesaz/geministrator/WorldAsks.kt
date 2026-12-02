@@ -87,6 +87,8 @@ internal class WorldAsks(
     val mcpConsent: PromptingMcpConsentGate? = null,
     val mcpElicitation: PromptingMcpElicitationGate? = null,
     val platform: List<PlatformAsk> = emptyList(),
+    /** Sends the keeper's answer to an agent's question: the step, the question's key, the answer text; null once it was taken, else why not. */
+    val answerQuestion: (suspend (taskId: String, questionKey: String, answer: String) -> String?)? = null,
 )
 
 /**
@@ -140,7 +142,7 @@ internal fun WorldAskCards(asks: WorldAsks?) {
 private val NoPendingConsent = kotlinx.coroutines.flow.MutableStateFlow<com.hereliesaz.geministrator.mcp.McpConsentRequest?>(null)
 private val NoPendingElicitation = kotlinx.coroutines.flow.MutableStateFlow<McpElicitationRequest?>(null)
 
-private val askText: TextStyle
+internal val askText: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk)
 
 private val askDim: TextStyle

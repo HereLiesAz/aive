@@ -228,3 +228,26 @@ internal fun chatLinkWords(link: ChatLink): String = when (link) {
     ChatLink.Failed -> "Could not connect; it will try again."
     ChatLink.TokenRefused -> "The token was refused."
 }
+
+/** A folder for the open project's artifacts (docs/Artifact-Folders.md): offered where the platform can write to a folder the keeper picks. */
+internal class ArtifactsActions(val service: ArtifactFolderService, val projectId: String, val projectName: String)
+
+@Composable
+internal fun ArtifactsSection(actions: ArtifactsActions) {
+    ArtifactFolderSettings.changes // read, so a change redraws this
+    val folder = ArtifactFolderSettings.folder(actions.projectId)
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(actions.projectName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(folder?.let { "Saved into ${it.displayName}, one folder per run." } ?: "No folder: nothing is saved outside the app.", style = deviceDim)
+        HudAction(if (folder == null) "Choose a folder" else "Choose another", {
+            scope.launch { actions.service.chooseFolder()?.let { ArtifactFolderSettings.setFolder(actions.projectId, it) } }
+        }, tag = "artifacts-choose")
+        if (folder != null) {
+            DeviceSwitch("Save as they are made", ArtifactFolderSettings.automatic(actions.projectId), "artifacts-auto", detail = "Each artifact is written once, nothing is overwritten.") {
+                ArtifactFolderSettings.setAutomatic(actions.projectId, it)
+            }
+            HudAction("Stop saving here", { ArtifactFolderSettings.setFolder(actions.projectId, null) }, tag = "artifacts-clear")
+        }
+    }
+}
