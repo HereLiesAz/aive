@@ -302,6 +302,7 @@ internal fun SpatialHiveField(
                         description = facts.about, state = stateWord,
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
+                        notes = memory?.let { memoryNoteRefs(run, cr.id, reports, it.episodes, it.nodes, it.notes) }.orEmpty(),
                         canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )
                 }
@@ -334,6 +335,12 @@ internal fun SpatialHiveField(
                         drag = { hudDrag = it },
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         pick = ::selectAgent,
+                        openNote = { id ->
+                            if (memory?.notes?.containsKey(id) == true) {
+                                memoryId = id
+                                frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                            }
+                        },
                         quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
                         act = { action ->
                             val id = marked?.id

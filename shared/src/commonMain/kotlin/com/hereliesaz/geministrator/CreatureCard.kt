@@ -92,11 +92,37 @@ internal fun creatureCardFacts(
     return CreatureCardFacts(measures, roleLines, stepLines, edit)
 }
 
-/** The card's tabs: Overview always; Steps only once the step has something to say; Role only where the role can be edited. */
-internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps"), Role("Role") }
+/** A memory note the creature is linked to: one it was given (Read) or one its finish produced (Wrote). */
+internal data class MemoryNoteRef(val id: String, val title: String, val wrote: Boolean)
 
-internal fun cardTabs(facts: CreatureCardFacts, canEdit: Boolean = false): List<CardTab> =
-    listOfNotNull(CardTab.Overview, CardTab.Steps.takeIf { facts.stepLines.isNotEmpty() }, CardTab.Role.takeIf { canEdit && facts.edit != null })
+/**
+ * The notes a creature is linked to by the run's own records (nothing inferred): the notes its finish released ([releasedSpores], through
+ * the episodes its task run made) and the notes the packer delivered to its model, as the provider reported them ([reportedMemoryReads]).
+ * A note it both wrote and was given counts once, as written. Only notes the memory network holds are listed.
+ */
+internal fun memoryNoteRefs(
+    run: WorkflowRun, taskId: String, reports: List<ProviderUsageRecorded>,
+    episodes: List<com.hereliesaz.geministrator.memory.MemoryEpisode>, nodes: List<com.hereliesaz.geministrator.memory.WebNode>,
+    notes: Map<String, com.hereliesaz.geministrator.memory.WebNote>,
+): List<MemoryNoteRef> {
+    val id = TaskDefinitionId(taskId)
+    val wrote = run.taskRuns[id]?.let { releasedSpores(it, episodes, nodes) }.orEmpty()
+    val read = reportedMemoryReads(run, reports)[id].orEmpty().mapNotNull(::sporeIdOfAddress).filter { it !in wrote }
+    return (wrote.sorted().map { it to true } + read.sorted().map { it to false })
+        .mapNotNull { (note, written) -> notes[note]?.let { MemoryNoteRef(note, it.node.title, written) } }
+        .distinctBy { it.id }
+}
+
+/** The card's tabs: Overview always; Steps only once the step has something to say; Role only where the role can be edited; Memory only with notes. */
+internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps"), Role("Role"), Memory("Memory") }
+
+internal fun cardTabs(facts: CreatureCardFacts, canEdit: Boolean = false, hasNotes: Boolean = false): List<CardTab> =
+    listOfNotNull(
+        CardTab.Overview, CardTab.Steps.takeIf { facts.stepLines.isNotEmpty() }, CardTab.Role.takeIf { canEdit && facts.edit != null },
+        CardTab.Memory.takeIf { hasNotes },
+    )
+
+private const val MAX_NOTES_SHOWN = 12
 
 private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk)
 
@@ -104,7 +130,7 @@ private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudS
 @Composable
 internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = CardTab.Overview) {
     val editor = LocalRoleEditor.current
-    val tabs = cardTabs(card.facts, canEdit = editor != null)
+    val tabs = cardTabs(card.facts, canEdit = editor != null, hasNotes = card.notes.isNotEmpty())
     var tab by remember(card.id) { mutableStateOf(startOn) }
     val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
     if (tabs.size > 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -138,6 +164,15 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         }
         CardTab.Steps -> card.facts.stepLines.forEach { (label, text) -> CardLine(label) { Text(text, style = cardSerif) } }
         CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
+        CardTab.Memory -> Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            card.notes.take(MAX_NOTES_SHOWN).forEach { note ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { c.openNote(note.id) }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(note.title, style = cardSerif, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(if (note.wrote) "WROTE" else "READ", style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+            if (card.notes.size > MAX_NOTES_SHOWN) Text("and ${card.notes.size - MAX_NOTES_SHOWN} more", style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
+        }
     }
     if (card.canRerun && c.rerun != null) {
         Spacer(Modifier.height(12.dp))

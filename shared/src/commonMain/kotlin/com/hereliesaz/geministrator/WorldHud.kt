@@ -122,6 +122,8 @@ internal data class HudCard(
     val focus: String, val linked: Int, val actions: List<CreatureAction>,
     /** The step is done in a finished run, so the card offers to run again from it. */
     val canRerun: Boolean = false,
+    /** The memory notes the creature is linked to; the card's Memory tab is there only when there are some. */
+    val notes: List<MemoryNoteRef> = emptyList(),
 )
 
 /** A creature waiting on the keeper, as the bell lists it. */
@@ -156,6 +158,8 @@ internal class HudCommands(
     val pick: (String) -> Unit = {},
     /** Runs the finished run again from the selected creature's step; null where the world has no way to. */
     val rerun: (() -> Unit)? = null,
+    /** Selects a memory note by its id in the world (the note panel opens and the camera goes to it). */
+    val openNote: (String) -> Unit = {},
 )
 
 private val Ink = Color(0xFFE9F1EF)

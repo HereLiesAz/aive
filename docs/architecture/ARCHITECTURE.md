@@ -233,7 +233,7 @@ Each creature is projected from real run state (`projectWorkflowTerrarium`, `pro
 
 ### The creature card
 
-Selecting a creature opens its card: a header and the tabs **Overview**, **Steps** and **Role**. Overview shows State, Focus, Collaboration and Capabilities. Capabilities are real measures only (Integrity, Echo, Reserve, Budget left, where the run reports them) plus the role's Authority, Needs, Tools and Prefers lines; there is no level and no invented score. Steps shows the attempt, tokens spent and artifacts made. Role holds the keeper's standing instructions and preferred Source. A creature that needs the keeper carries the verbs Approve, Reject plan, Retry and Stop, and, in a finished run, **Run again from here**. On a desktop window the card sits under the header at the right; on a phone, a tablet and the web it is a sheet above the rail.
+Selecting a creature opens its card: a header and the tabs **Overview**, **Steps**, **Role** and **Memory** (the notes the creature wrote or was given, `memoryNoteRefs`; only when there are some). Overview shows State, Focus, Collaboration and Capabilities. Capabilities are real measures only (Integrity, Echo, Reserve, Budget left, where the run reports them) plus the role's Authority, Needs, Tools and Prefers lines; there is no level and no invented score. Steps shows the attempt, tokens spent and artifacts made. Role holds the keeper's standing instructions and preferred Source. A creature that needs the keeper carries the verbs Approve, Reject plan, Retry and Stop, and, in a finished run, **Run again from here**. On a desktop window the card sits under the header at the right; on a phone, a tablet and the web it is a sheet above the rail.
 
 ### Places
 
@@ -252,7 +252,7 @@ Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mo
 
 ### Planned, not built
 
-A hive-authored first-run tutorial (C7), the Azphalt store as a world panel (C8), improvement proposals and the stable's hatching in the Evolve panel, an Orchestrate line in Work, a Memory tab on the card, and attaching a repository to a goal from the world. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import, the local-folder picker, repository search).
+A hive-authored first-run tutorial (C7), the Azphalt store as a world panel (C8), improvement proposals and the stable's hatching in the Evolve panel, an Orchestrate line in Work, and attaching a repository to a goal from the world. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import, the local-folder picker, repository search).
 
 ## Persistence compatibility
 
