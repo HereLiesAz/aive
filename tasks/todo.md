@@ -25,4 +25,4 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 
 ## Open with the keeper
 - The graph icon (what it opens; the button was removed with the old HUD) and window controls (the OS title bar owns them today); both are unchanged from this file's earlier list and the consolidation plan.
-- Where **hive editing** lives. The 2D editor and flowchart were deleted with the shell; a role's instructions and preferred Source are edited on the card's Role tab and nothing edits a hive's structure. Rename, duplicate and share-as-card for a hive have no surface either.
+- **Hive editing beyond dependencies.** Work › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. Step creation and removal, general rename/duplicate, and share-as-card are still open.

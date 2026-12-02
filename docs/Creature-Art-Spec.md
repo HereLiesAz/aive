@@ -4,18 +4,23 @@ Written from four sets of the keeper's images (2026-12-01). The keeper's words: 
 
 ## The agents (the creatures)
 
+For new creatures, review the rendered silhouette from several orbit angles and compare the lighting and materials side by side with the reference plates before merging.
+
+Translucent skin and veils are wet and iridescent. Their reflections shift with the view angle and keep a sharp glossy highlight. Opaque hair and skin markings carry clustered blacklight accents in saturated neon yellow, orange, red, green, blue, pink, purple, and teal.
+
 A small soft body on a long thin stalk, in deep water, never a spiked or crusted ball.
 
-- **Body.** One wet, glossy bulb, teal at the top shading to blue; soft creases and swellings, fine wrinkling in the skin. It is a pear, a saucer or cap with a frilled rim, or a lumpy cluster with several ring-lensed eye sockets on an orange body. The underside takes a warm orange-red.
-- **Eyes.** Large glassy spheres seated in a fleshy lid. The iris is an orange or red ring, the pupil dark (round or slit), and a bright cyan or white catchlight sits on it. A creature has one or two large eyes, sometimes a few small ones, and sometimes thin periscope stalks ending in a red bead.
+- **Body.** Push the proportions far enough to distinguish the models by their silhouettes from the front, side, and rear. The first has a compact walnut shape with an uneven seam and creases. The second is a wide, flat saucer with a frilled edge. The third is an asymmetrical stack of rounded lobes with many large eyes. The fourth has a broad-bottomed onion shape, a leaning pointed crown, and two eyes.
+- **Light.** Strong orange light washes under the bodies. Keep yellow at the brightest points, a broad orange middle range, and deeper reds in the lit transitions and nearby shadows. Retain wet, color-shifting highlights on the translucent tissue.
+- **Eyes.** Recess the lens inside a thick, wrinkled eyelid with a pointed, football-shaped opening. Keep the pupil small and the iris under twice its diameter. Add a small bright catchlight.
 - **Stalk.** One long, S-curved stalk. The skin runs on from the body without a seam, flaring like a funnel where it joins, and tapers to a thread, shading teal to orange along its length. It ends in a thread or runs into the next creature.
 - **Hair.** Sparse, hair-thin and curling, in orange-red and cyan. It branches like capillaries, forms a crest on top or a plume swept one way, and grows as dense blue root fuzz at the stalk's base. Some have a short fringe along a cap's edge.
 - **Details.** A small pink-purple horn on some. Tiny armoured hitchhikers on a stalk.
-- **Where it lands.** `agent()` in `SpatialHiveMesh.kt`, the body, stalk, eye and hair builder; the creature's seed chooses pear, saucer, cluster or twin-eye. Hair keeps the tip lag already in the shader.
+- **Where it lands.** `agent()` in `SpatialHiveMesh.kt`, the body, stalk, eye and hair builder; the creature's seed chooses walnut, saucer, cluster or onion. Hair keeps the tip lag already in the shader.
 
 ## The queen (the nucleus)
 
-The first sets showed a large cluster of glowing orange pockets under translucent skin. The keeper's workspace HUD mockups (last section) replace it with a small luminous starburst, which is what `queen()` in `SpatialHiveMesh.kt` draws.
+The first sets showed a large cluster of glowing orange pockets under translucent skin. The keeper's workspace HUD mockups (last section) replace it with a small starburst with a luminous amber core, purple-tipped rays, and a soft external halo, which `queen()` in `SpatialHiveMesh.kt` draws.
 
 ## The mycelium (the memory)
 
@@ -23,11 +28,11 @@ Thin, branching hyphae, not a mesh: a few thicker trunks with fine side branches
 
 ## The memory clerks (tardigrades)
 
-Translucent, ridged, pudgy bodies with the organs showing inside (a feeding tube, an orange gut, green granules), four pairs of stubby clawed legs, bristles along the back, a blunt snout with a small bristled mouth, rim-lit in teal and orange. Where it lands: `tardigrade()`, a glass shell with glowing internals, drawn in the translucent pass.
+A plump, six-legged gummy bear with a blunt muzzle, a head narrower than its neck, and six tapered legs ending in tiny claws. Its glossy hot-pink and hot-teal skin has slight subsurface color. Longer, densely packed near-yellow neon hairs cover its back, upper flanks, neck, and crown. The clerk is drawn by `tardigrade()`.
 
 ## The Antagonist
 
-A black, wet, glossy, tightly ribbed worm with a ring of long, curved, pale fangs in two rows, in mud. Where it lands: `antagonist()` in `SpatialHiveMesh.kt`: near-black glossy skin, fine ribs, a ringed maw. The body is in the world only once a run records its case or a takeover.
+A black, wet, glossy, tightly ribbed worm with a ring of long, thin, forward-angled pale fangs in three rows, in mud. Where it lands: `antagonist()` in `SpatialHiveMesh.kt`: near-black glossy skin, fine ribs, and three rows of forward-pointing fangs. The body is in the world only once a run records its case or a takeover.
 
 ## The water
 
@@ -110,7 +115,7 @@ Every image the keeper sent, kept in `references/creatures/`. Where an image con
 
 ![set3-02](references/creatures/set3-02.jpg)
 
-**set3-02.** A glossy black, wet, deeply ribbed worm coiled on grey rock. Its open round mouth is a ring of long, curved, pale fangs in two rows, growing smaller inward, over a black throat. There is no colour in it; only the fangs are pale.
+**set3-02.** A glossy black, wet, deeply ribbed worm coiled on grey rock. Its open round mouth is a ring of long, thin, forward-angled pale fangs in three rows, growing smaller inward, over a black throat. There is no colour in it; only the fangs are pale.
 
 ### The mycelium
 

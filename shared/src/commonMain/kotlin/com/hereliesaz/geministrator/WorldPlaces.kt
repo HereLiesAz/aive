@@ -79,6 +79,7 @@ internal class WorldPlaceActions(
     val hives: suspend () -> List<HiveChoice> = { emptyList() },
     /** Starts the hive [hiveId] on [objective]. A hive that holds an Orchestrator is planned and reviewed first, as any goal is. */
     val orchestrate: (hiveId: String, objective: String) -> Unit = { _, _ -> },
+    val editor: HiveEditorActions? = null,
     val children: suspend () -> List<EvolveChild> = { emptyList() },
     /** What the stable hatched when a run cleared and the keeper has not yet seen, in words; null when nothing waits. Read in composition (the stable is state). */
     val hatching: () -> String? = { null },
@@ -150,10 +151,10 @@ internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null
 @Composable
 internal fun WorldPlacePanel(
     place: HudPlace, actions: WorldPlaceActions, liveRunId: WorkflowRunId?, trainTarget: TrainTarget?,
-    onClose: () -> Unit, modifier: Modifier = Modifier,
+    onClose: () -> Unit, modifier: Modifier = Modifier, onEditHive: (HiveEditorSeed) -> Unit = {}, startInOrchestrate: Boolean = false,
 ) {
     when (place) {
-        HudPlace.Work -> WorkPanel(actions, liveRunId, onClose, modifier)
+        HudPlace.Work -> WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate)
         HudPlace.Train -> if (trainTarget != null) TrainPanel(actions, trainTarget, modifier)
         HudPlace.Evolve -> EvolvePanel(actions, onClose, modifier)
         else -> Unit
@@ -182,7 +183,10 @@ internal fun filterRuns(runs: List<Pair<Project, WorkflowRun>>, query: String): 
  * there are enough to look through; **Merge** (with two or more runs) picks runs to continue from together and asks what the merged hive should do.
  */
 @Composable
-private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit, modifier: Modifier) {
+private fun WorkPanel(
+    actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit,
+    modifier: Modifier, onEditHive: (HiveEditorSeed) -> Unit, startInOrchestrate: Boolean,
+) {
     val kept by produceState<List<Pair<Project, WorkflowRun>>>(emptyList(), liveRunId) {
         value = try {
             actions.runs().flatMap { (project, runs) -> runs.map { project to it } }.sortedByDescending { it.second.updatedAtEpochMillis }.take(MAX_RUNS_SHOWN)
@@ -192,7 +196,7 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             emptyList()
         }
     }
-    val hives by produceState<List<HiveChoice>>(emptyList()) {
+    val hives by produceState<List<HiveChoice>>(emptyList(), actions) {
         value = try {
             actions.hives()
         } catch (cancelled: CancellationException) {
@@ -201,9 +205,12 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
             emptyList()
         }
     }
-    var orchestrating by remember { mutableStateOf(false) }
+    var orchestrating by remember { mutableStateOf(startInOrchestrate) }
     var chosen by remember { mutableStateOf<HiveChoice?>(null) }
     var hiveObjective by remember { mutableStateOf("") }
+    var openingEditor by remember { mutableStateOf(false) }
+    var editorError by remember { mutableStateOf<String?>(null) }
+    val editorScope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
@@ -218,17 +225,40 @@ private fun WorkPanel(actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onC
         // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
         if (orchestrating) {
             Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                for (hive in hives) Column(Modifier.fillMaxWidth().clickable { chosen = hive }.padding(vertical = 6.dp)) {
+                for (hive in hives) Column(Modifier.fillMaxWidth().clickable { chosen = hive; editorError = null }.padding(vertical = 6.dp)) {
                     Text(hive.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (chosen?.id == hive.id) HudInk else HudInk.copy(alpha = .8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             chosen?.let { hive ->
+                val editor = actions.editor
+                if (editor != null) {
+                    HudAction("Edit a copy", {
+                        if (!openingEditor) {
+                            openingEditor = true
+                            editorError = null
+                            editorScope.launch {
+                                try {
+                                    val seed = editor.load(hive.id)
+                                    if (seed != null && chosen?.id == hive.id && orchestrating) onEditHive(seed)
+                                    else if (seed == null) editorError = "That hive isn't available to edit."
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    editorError = "Couldn't open that hive."
+                                } finally {
+                                    openingEditor = false
+                                }
+                            }
+                        }
+                    }, enabled = !openingEditor, tag = "work-edit-hive-copy")
+                    editorError?.let { Text(it, color = HudInk) }
+                }
                 val send = stringResource(Res.string.world_train_send)
-                val go = { if (hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
+                val go = { if (!openingEditor && hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
                 HudField(
                     hiveObjective, { hiveObjective = it }, stringResource(Res.string.world_orchestrate_placeholder, hive.name), send, onSend = go,
-                    trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
+                    trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (!openingEditor && hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
                 )
             }
         }

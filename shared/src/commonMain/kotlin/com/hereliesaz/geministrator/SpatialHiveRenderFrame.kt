@@ -50,7 +50,10 @@ internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: Spatial
 @Serializable
 internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
 
-internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(), quality: SpatialQuality = SpatialQuality.Balanced): SpatialRenderFrame {
+internal fun SpatialHiveScene.renderFrame(
+    journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
+    quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null,
+): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
         val radius = when (body.form) {
@@ -80,7 +83,8 @@ internal fun SpatialHiveScene.renderFrame(journal: SpatialTissueJournal, movers:
             val a = positions[link.from] ?: return@mapNotNull null
             val b = positions[link.to] ?: return@mapNotNull null
             val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
-            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b), .06f,
+            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b),
+                if (previewStrand == (link.from to link.to)) .095f else .06f,
                 when {
                     // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
                     tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
