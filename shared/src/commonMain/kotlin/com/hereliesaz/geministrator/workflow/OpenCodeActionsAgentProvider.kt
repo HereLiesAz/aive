@@ -70,6 +70,9 @@ class OpenCodeActionsAgentProvider(
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ProviderRunId, Session>()
 
+    override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.FreeGateway
+
+
     override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(
         supported = setOf(
             AgentCapability.RepositoryRead,

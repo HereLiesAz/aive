@@ -254,6 +254,19 @@ interface AgentProvider {
      */
     val requiresApprovedPlan: Boolean get() = false
 
+    /** [requiresApprovedPlan] for one request: a provider may run some steps (read-only, in an empty folder) without it. */
+    suspend fun requiresApprovedPlanFor(request: AgentTaskRequest): Boolean = requiresApprovedPlan
+
+    /** [enforcesToolFilter] for one step: a provider that cannot limit its tools in general may still do so for a step that allows none ([allowsNoTools]). */
+    suspend fun enforcesToolFilterFor(allowsNoTools: Boolean): Boolean = enforcesToolFilter
+
+    /**
+     * How using this provider is paid for, so "use my subscriptions first" can prefer what costs nothing more: [ProviderBilling.Subscription]
+     * for a vendor CLI running under the keeper's own login, [ProviderBilling.Free] for what answers on the keeper's own device or network,
+     * [ProviderBilling.PerCall] for an API key that bills every call. A keyless Source is a free gateway; everything else is per call unless it says otherwise.
+     */
+    val billing: ProviderBilling get() = if (keyless) ProviderBilling.FreeGateway else ProviderBilling.PerCall
+
     /**
      * True when this provider answers with no key of the keeper's (a free keyless gateway). Automatic choice puts
      * such a provider behind every keyed one, and never moves a creature pinned to another provider onto it,
@@ -336,3 +349,11 @@ interface AgentProvider {
 
     suspend fun cancel(runId: ProviderRunId): ProviderActionResult
 }
+
+/**
+ * How a provider's use is paid for (see [AgentProvider.billing]); the order is the order "use my subscriptions first" prefers.
+ * [Subscription] is a vendor CLI under the keeper's own login; [Free] answers on the keeper's own device or network at no charge;
+ * [Unmetered] is a remote agent whose billing the app cannot see; [PerCall] bills every call to an API key; [FreeGateway] is a keyless
+ * hosted gateway: free, but what it is sent leaves the device and may be logged, so it stays the last resort, as it always has.
+ */
+enum class ProviderBilling { Subscription, Free, Unmetered, PerCall, FreeGateway }

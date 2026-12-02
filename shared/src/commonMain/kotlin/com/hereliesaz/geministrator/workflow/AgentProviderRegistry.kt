@@ -22,6 +22,7 @@ import com.hereliesaz.geministrator.orchestration.LocalOrchestrationUtilityFamil
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentProvider
+import com.hereliesaz.geministrator.providers.ProviderBilling
 import com.hereliesaz.geministrator.providers.HabitReplayAgentProvider
 import com.hereliesaz.geministrator.providers.OnDeviceTextAgentProvider
 import com.russhwolf.settings.Settings
@@ -44,6 +45,8 @@ data class ProviderSelectionRequest(
     val excludedProviderIds: Set<AgentProviderId> = emptySet(),
     /** The task declares tools: only a provider that enforces the allowed set may be chosen. */
     val requiresToolFilter: Boolean = false,
+    /** The filter allows no tool at all (a step that only writes text): a provider that can run read-only in an empty folder keeps its word. */
+    val allowsNoTools: Boolean = false,
     /**
      * True when the keeper left the provider to the app (no creature pinned to one): a failover-worthy
      * failure then moves the work to another connected provider (ProviderFailover.kt). False for a
@@ -74,6 +77,8 @@ class AgentProviderRegistry(
     inferenceSettings: Settings? = null,
     /** Which providers are passed over for now after a failover-worthy failure. */
     private val bench: ProviderBench = ProviderBench(),
+    /** Which Sources the keeper wants first ("use my subscriptions first"); read at every selection, so a change applies at once. */
+    private val preference: () -> com.hereliesaz.geministrator.providers.SourcePreference = { com.hereliesaz.geministrator.providers.SourcePreferenceStore.current },
     /** Keeps keyless Sources inside the request limits their catalog text states. */
     private val keylessPacer: KeylessPacer = KeylessPacer(),
 ) {
@@ -260,7 +265,7 @@ class AgentProviderRegistry(
             if (!provider.capabilities().supported.containsAll(effectiveRequired)) {
                 error("Provider ${pinnedId.value} does not satisfy required capabilities $effectiveRequired")
             }
-            if (request.requiresToolFilter && !provider.enforcesToolFilter) {
+            if (request.requiresToolFilter && !provider.enforcesToolFilterFor(request.allowsNoTools)) {
                 error("Provider ${pinnedId.value} cannot limit a step to its allowed tools")
             }
             if (!provider.supportsRepository(request.repository)) {
@@ -312,7 +317,7 @@ class AgentProviderRegistry(
         val unreadable = mutableListOf<AgentProvider>()
         for (provider in ordered) {
             if (provider.id in request.excludedProviderIds) continue
-            if (request.requiresToolFilter && !provider.enforcesToolFilter) continue
+            if (request.requiresToolFilter && !provider.enforcesToolFilterFor(request.allowsNoTools)) continue
             val capabilities = readableCapabilities(provider)?.supported
             if (capabilities == null) {
                 unreadable += provider
@@ -338,7 +343,7 @@ class AgentProviderRegistry(
         // it cannot do at all (it limits tools, or needs a capability the provider lacks) still goes to another provider.
         request.preferredProviderId?.let { providersById[it] }
             ?.takeIf { pinned -> pinned.explicitOnly && eligibleProviders.none { (provider, _) -> provider.id == pinned.id } }
-            ?.takeIf { pinned -> !(request.requiresToolFilter && !pinned.enforcesToolFilter) }
+            ?.takeIf { pinned -> !(request.requiresToolFilter && !pinned.enforcesToolFilterFor(request.allowsNoTools)) }
             ?.let { pinned ->
                 val supported = readableCapabilities(pinned)?.supported
                 val why = when {
@@ -377,6 +382,16 @@ class AgentProviderRegistry(
             val spread = healthMutex.withLock { spreadAuto(eligibleProviders.toList(), autoRotation++) }
             eligibleProviders.clear()
             eligibleProviders.addAll(spread)
+        }
+
+        // "Use my subscriptions first": work the keeper left to the app goes to what costs nothing more before any key that bills every call,
+        // and, if the keeper said so, never to one that does. A creature pinned to a provider keeps it.
+        val sourcePreference = preference()
+        if (sourcePreference.subscriptionFirst && request.preferredProviderId == null && request.resolvedProviderId == null) {
+            if (!sourcePreference.allowPerCall) eligibleProviders.removeAll { (provider, _) -> provider.billing == ProviderBilling.PerCall }
+            val ranked = eligibleProviders.sortedBy { (provider, _) -> provider.billing.ordinal }
+            eligibleProviders.clear()
+            eligibleProviders.addAll(ranked)
         }
 
         if (eligibleProviders.isNotEmpty()) {
@@ -427,7 +442,12 @@ class AgentProviderRegistry(
             .takeIf { it.isNotEmpty() }
             ?.joinToString(prefix = ". Could not read the capabilities of: ") { it.id.value }
             .orEmpty()
-        error("No agent provider satisfies required capabilities $required$repositorySuffix$explicitOnlyHint$unreadableHint")
+        val perCallHint = preference().let { pref ->
+            if (pref.subscriptionFirst && !pref.allowPerCall && request.preferredProviderId == null &&
+                providersById.values.any { it.billing == ProviderBilling.PerCall }
+            ) ". Sources that bill every call are switched off (Settings › Local agents)" else ""
+        }
+        error("No agent provider satisfies required capabilities $required$repositorySuffix$explicitOnlyHint$unreadableHint$perCallHint")
     }
 }
 

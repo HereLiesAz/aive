@@ -88,7 +88,7 @@ interface ManagedSessionGateway {
     suspend fun resolveProvider(selection: ProviderSelectionRequest): AgentProviderId
 
     /** Whether [providerId] runs only after a person approved its plan ([com.hereliesaz.geministrator.providers.AgentProvider.requiresApprovedPlan]). */
-    suspend fun requiresApprovedPlan(providerId: AgentProviderId): Boolean = false
+    suspend fun requiresApprovedPlan(providerId: AgentProviderId, request: AgentTaskRequest): Boolean = false
 
     suspend fun createSession(request: ManagedSessionRequest): ManagedSessionHandle
 

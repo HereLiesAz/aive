@@ -84,6 +84,9 @@ class OnDeviceTextAgentProvider(
     /** Whether the model is installed now; a provider whose model was removed takes no work. */
     fun isAvailable(): Boolean = runCatching { generator.isReady() }.getOrDefault(false)
 
+    override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.Free
+
+
     override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(supported = emptySet())
 
     override suspend fun draftPlan(request: AgentTaskRequest): String =

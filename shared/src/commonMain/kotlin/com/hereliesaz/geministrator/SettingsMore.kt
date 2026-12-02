@@ -263,7 +263,22 @@ internal fun LocalAgentsSection() {
         if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
     }
     val scope = rememberCoroutineScope()
+    var preference by remember { mutableStateOf(com.hereliesaz.geministrator.providers.SourcePreferenceStore.current) }
+    fun change(next: com.hereliesaz.geministrator.providers.SourcePreference) {
+        com.hereliesaz.geministrator.providers.SourcePreferenceStore.set(next)
+        preference = next
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DeviceSwitch(
+            "Use my subscriptions first", preference.subscriptionFirst, "sources-subscription-first",
+            detail = "Work the app places goes to the agents turned on below, then to free Sources, before any key that bills every call. A step in your repository still waits for your approval.",
+        ) { change(preference.copy(subscriptionFirst = it)) }
+        if (preference.subscriptionFirst) {
+            DeviceSwitch(
+                "Allow Sources that bill every call", preference.allowPerCall, "sources-allow-per-call",
+                detail = if (preference.allowPerCall) "Used only when nothing else can do the step." else "Off: a step nothing else can do fails, and says so, instead of spending.",
+            ) { change(preference.copy(allowPerCall = it)) }
+        }
         statuses.forEach { status ->
             val id = status.spec.id
             var testing by remember(id) { mutableStateOf(false) }
