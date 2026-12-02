@@ -1194,6 +1194,39 @@ fun App(
                         agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
                         entire = entire?.let { EntireActions(it) },
+                        localAgents = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current != null,
+                        setup = projectFileService?.let { files ->
+                            runtime?.let { activeRuntime ->
+                                SetupActions(
+                                    export = { passphrase ->
+                                        try {
+                                            val sealed = exportSetupFile(activeRuntime.persistence, setupSecretStore, crashReportingSetting?.enabled, passphrase)
+                                            files.saveSetupFileAs("The Aive setup$SETUP_FILE_EXTENSION", sealed)?.let { "Saved to ${it.displayName}." } ?: "Nothing was saved."
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            "It could not be exported."
+                                        }
+                                    },
+                                    import = { passphrase ->
+                                        try {
+                                            val read = files.chooseAndReadSetupFile()
+                                            if (read == null) SetupImportResult("Nothing was chosen.")
+                                            else {
+                                                val summary = importSetupFile(activeRuntime.persistence, setupSecretStore, read.content, passphrase, crashReportingSetting?.onEnabledChange, memoryLayer)
+                                                SetupImportResult(setupSummaryWords(summary), summary.held)
+                                            }
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: SetupFileException) {
+                                            SetupImportResult(setupFailureWords(failure.failure))
+                                        } catch (failure: Exception) {
+                                            SetupImportResult("It could not be imported.")
+                                        }
+                                    },
+                                )
+                            }
+                        },
                         artifacts = ArtifactFolderHost.service?.let { folders ->
                             val open = when (val state = runtimeState) {
                                 is ApplicationRuntimeState.NoRun -> state.project

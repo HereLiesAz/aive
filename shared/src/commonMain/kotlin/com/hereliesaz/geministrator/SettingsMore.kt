@@ -251,3 +251,91 @@ internal fun ArtifactsSection(actions: ArtifactsActions) {
         }
     }
 }
+
+/** The vendors' command-line agents this computer can drive (docs/Local-CLI-Agents.md); the host arrives as a composition local. */
+@Composable
+internal fun LocalAgentsSection() {
+    val host = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current ?: return
+    var reload by remember { mutableStateOf(0) }
+    val statuses by produceState<List<com.hereliesaz.geministrator.providers.cli.CliAgentStatus>>(emptyList(), reload) { value = runCatching { host.statuses() }.getOrDefault(emptyList()) }
+    // The host is preparing something (an install, a download): ask again every couple of seconds until it is done.
+    androidx.compose.runtime.LaunchedEffect(statuses.any { it.busy }, reload) {
+        if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
+    }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        statuses.forEach { status ->
+            val id = status.spec.id
+            var testing by remember(id) { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (status.path == null) {
+                    Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+                    Text(status.note ?: "Not installed.", style = deviceDim)
+                    if (status.canInstall && !status.busy) HudAction("Install", { scope.launch { host.install(id); reload++ } }, tag = "cli-install-$id")
+                } else {
+                    DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload++ }
+                    if (status.enabled) {
+                        status.lastTest?.let { Text((if (it.ok) "Answered: " else "Did not answer: ") + it.summary, style = deviceDim) }
+                        if (!status.busy && !testing) HudAction("Test", { testing = true; scope.launch { host.test(id); testing = false; reload++ } }, tag = "cli-test-$id")
+                        if (testing) Text("Testing…", style = deviceDim)
+                        if (status.spec.optionalKeyEnvironment.isNotEmpty()) {
+                            DeviceSwitch("Pass its key variable", status.passKeys, "cli-keys-$id", detail = "Off: it uses its own login.") { host.setPassKeys(id, it); reload++ }
+                        }
+                        DeviceSwitch("Allow project settings", status.allowProjectConfig, "cli-config-$id", detail = "A repository that tracks this agent's own settings can make it run commands.") { host.setAllowProjectConfig(id, it); reload++ }
+                    }
+                }
+            }
+        }
+        host.removeRuntimeLabel?.let { label -> HudAction(label, { scope.launch { host.removeRuntime(); reload++ } }, tag = "cli-remove-runtime") }
+    }
+}
+
+/** What an import did, in words, and the pairing change it held back for the keeper to confirm. */
+internal class SetupImportResult(val message: String, val held: HeldSetupChange? = null)
+
+/** Carry the whole setup to another device (docs/PRIVACY.md, setup files): export seals the keys under a passphrase, import reads one back. */
+internal class SetupActions(
+    /** Builds the file under the passphrase and offers a place to save it; the words for what happened. */
+    val export: suspend (passphrase: String) -> String,
+    /** Offers a setup file to read, opens it under the passphrase and merges it in. */
+    val import: suspend (passphrase: String) -> SetupImportResult,
+)
+
+internal fun setupFailureWords(failure: SetupFileFailure): String = when (failure) {
+    SetupFileFailure.NotASetupFile -> "That is not a setup file."
+    SetupFileFailure.UnsupportedVersion -> "That setup file is from a newer version of the app."
+    SetupFileFailure.WrongPassphrase -> "Wrong passphrase, or the file is damaged. Nothing was changed."
+    SetupFileFailure.CryptoUnavailable -> "This device cannot open a sealed file."
+}
+
+internal fun setupSummaryWords(summary: SetupImportSummary): String {
+    fun count(n: Int, one: String, many: String) = if (n == 0) null else "$n ${if (n == 1) one else many}"
+    val parts = listOfNotNull(
+        count(summary.projects, "project", "projects"), count(summary.definitions, "hive", "hives"), count(summary.roles, "role", "roles"),
+        count(summary.settings, "setting", "settings"), count(summary.providers, "source key", "source keys"), count(summary.repositories, "repository key", "repository keys"),
+    )
+    val head = if (parts.isEmpty()) "Nothing new was in it." else "Brought in " + parts.joinToString(", ") + "."
+    return (listOf(head) + summary.destinationChanges.map { "Moved: $it" } + summary.skipped.map { "Left out: $it" }).joinToString("\n")
+}
+
+@Composable
+internal fun SetupSection(setup: SetupActions) {
+    var passphrase by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf<String?>(null) }
+    var held by remember { mutableStateOf<HeldSetupChange?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Your sources, hives, roles and settings, in one file. The keys inside are sealed under the passphrase; keep both.", style = deviceDim)
+        HudField(passphrase, { passphrase = it }, "Passphrase", "Setup file passphrase", hidden = true)
+        Row {
+            HudAction("Export", { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, enabled = passphrase.isNotEmpty() && !busy, tag = "setup-export")
+            HudAction("Import", { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; busy = false } }, enabled = passphrase.isNotEmpty() && !busy, tag = "setup-import")
+        }
+        said?.let { Text(it, style = deviceDim) }
+        held?.let { change ->
+            Text("The file would move your remote pairing to ${change.relayUrl}.", style = deviceDim)
+            HudAction("Allow the move", { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")
+        }
+    }
+}

@@ -39,6 +39,8 @@ internal class SettingsActions(
     val entire: EntireActions? = null,
     val schedules: SchedulesActions? = null,
     val artifacts: ArtifactsActions? = null,
+    val localAgents: Boolean = false,
+    val setup: SetupActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -50,6 +52,7 @@ internal class SettingsActions(
             SettingsSection.Tools.takeIf { tools != null },
             SettingsSection.Repositories.takeIf { repositories != null },
             SettingsSection.Device.takeIf { device?.offered == true },
+            SettingsSection.LocalAgents.takeIf { localAgents },
             SettingsSection.Compute.takeIf { compute != null },
             SettingsSection.Schedules.takeIf { schedules != null },
             SettingsSection.Agents.takeIf { agents != null },
@@ -60,11 +63,12 @@ internal class SettingsActions(
             SettingsSection.Entire.takeIf { entire != null },
             SettingsSection.Queen.takeIf { queen != null },
             SettingsSection.Store.takeIf { store != null },
+            SettingsSection.Setup.takeIf { setup != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), LocalAgents("Local agents"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store"), Setup("Setup file") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -94,6 +98,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
                     SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
                     SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
+                    SettingsSection.LocalAgents -> LocalAgentsSection()
                     SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
                     SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
                     SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
@@ -104,6 +109,7 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
                     SettingsSection.Queen -> settings.queen?.let { QueenSection(it) }
                     SettingsSection.Store -> settings.store?.let { StoreSection(it) }
+                    SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
                 }
             }
         }
