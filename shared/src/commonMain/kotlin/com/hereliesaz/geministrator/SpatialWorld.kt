@@ -277,7 +277,7 @@ internal fun SpatialWorld(
     // Children hatched and not yet adopted: what Evolve offers.
     val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
         value = try {
-            places?.children?.invoke().orEmpty().size
+            places?.children?.invoke().orEmpty().size + places?.proposals?.invoke().orEmpty().size
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {

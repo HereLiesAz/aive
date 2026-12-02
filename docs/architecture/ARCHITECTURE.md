@@ -240,7 +240,7 @@ Selecting a creature opens its card: a header and the tabs **Overview**, **Steps
 - **Work:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
 - **Train:** a line naming what the selected creature's role should get good at; it starts a training swarm.
 - **Memory:** the note panel floats over the world, with a note's links and backlinks as rows.
-- **Evolve (Breed inside it):** a panel of the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. The place is on the rail only while one waits. Improvement proposals and the stable's hatching card are not in it: `WorkflowLibraryHost` and `ImprovementAdoption` are built only in tests.
+- **Evolve (Breed inside it):** a panel of the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. The place is on the rail only while one waits. It also lists the ledger's improvement proposals (not the queen's, which are Ask cards) with Adopt / Dismiss / Put back, through `ImprovementAdoption` and a `WorkflowLibraryHost` that `App.kt` builds. The stable's hatching card is not in it.
 
 ### Settings
 

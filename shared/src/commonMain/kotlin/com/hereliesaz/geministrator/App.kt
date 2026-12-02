@@ -874,6 +874,24 @@ fun App(
     val programmaticRoles = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
         .filter { it.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         .flatMapTo(hashSetOf()) { listOf(it.name, it.keeperName()) }
+    // What the improvement loop proposes is adopted, dismissed and put back through one decider; its hives and roles are read from the library.
+    val libraryHost = remember(workflowPersistence, runtime) {
+        WorkflowLibraryHost(
+            persistence = workflowPersistence, storeService = azphaltStoreService,
+            launchWorkflow = { definition, _, objective, _ -> launchHive(definition, objective ?: definition.name, null) },
+            onPackagesChanged = {},
+        )
+    }
+    val improvementAdoption = remember(libraryHost, runtime) {
+        ImprovementAdoption(
+            store = improvementStore, host = libraryHost,
+            saveRole = { roleId, instructions ->
+                val active = runtime ?: error("Runtime is unavailable")
+                val role = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId)) ?: error("No role $roleId")
+                active.saveRole(role.copy(instructions = instructions))
+            },
+        )
+    }
     // A first run: the hive offers to teach the keeper how this works, once. A "show me" feeds the swarm the goal of teaching the app
     // (the tutorial layer starts as for any goal that asks to be taught); either answer is remembered and the offer is not made again.
     val tutorialOfferSettings = remember { com.russhwolf.settings.Settings() }
@@ -937,6 +955,19 @@ fun App(
                                     }
                                 },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
+                                proposals = {
+                                    improvementStore.state().proposals
+                                        .filter { it.source != com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Queen && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
+                                        .sortedByDescending { it.createdAtEpochMillis }
+                                        .map { ProposalRow(it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
+                                },
+                                decide = { id, verb ->
+                                    when (verb) {
+                                        ProposalVerb.Adopt -> improvementAdoption.adopt(id)
+                                        ProposalVerb.Dismiss -> improvementAdoption.dismiss(id)
+                                        ProposalVerb.Revert -> improvementAdoption.revert(id)
+                                    }.keeperWords()
+                                },
                                 adopt = { roleId ->
                                     val child = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId))
                                     if (child == null) false else {

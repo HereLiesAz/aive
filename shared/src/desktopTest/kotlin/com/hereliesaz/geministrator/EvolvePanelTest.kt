@@ -55,6 +55,37 @@ class EvolvePanelTest {
         assertTrue(bytes.isNotEmpty())
         System.getenv("AIVE_SHOTS")?.let { File(it, "evolve-panel.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
+
+    @Test
+    fun anAdoptionSaysWhyOnlyWhenItDidNotGo() {
+        assertEquals(null, AdoptionResult.Done.keeperWords())
+        assertTrue(AdoptionResult.Stale.keeperWords()!!.contains("changed"))
+        assertTrue(AdoptionResult.Cannot("no such hive").keeperWords()!!.contains("no such hive"))
+    }
+
+    @Test
+    fun proposalsAreListedWithTheVerbsThatFitThem() {
+        val actions = WorldPlaceActions(
+            runs = { emptyList() }, openRun = {}, train = { _, _ -> false },
+            proposals = {
+                listOf(
+                    ProposalRow("p1", "role-instruction", "Ask the reviewer to quote the line it objects to", "Fewer vague reviews.", adopted = false),
+                    ProposalRow("p2", "hive-shape", "Run the checks before the review", "", adopted = true),
+                )
+            },
+        )
+        val bytes = ImageComposeScene(width = 460, height = 460, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                WorldPlacePanel(HudPlace.Evolve, actions, null, null, onClose = {}, modifier = Modifier.width(400.dp))
+            }
+        }.use { scene ->
+            scene.render(0L); scene.render(100_000_000L)
+            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        ScreenshotChecks.check("evolve proposals", bytes, 460, 460)
+        System.getenv("AIVE_SHOTS")?.let { File(it, "evolve-proposals.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
 }
 
 private fun com.hereliesaz.geministrator.domain.RoleDefinition.keeperName2(): String = keeperName()

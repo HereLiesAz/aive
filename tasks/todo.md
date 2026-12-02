@@ -4,7 +4,7 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 
 ## The world's interface (consolidation; see the plan for the table of phases)
 - [ ] C5: Search, Merge, "Run again from here" and Orchestrate are done. Open: Search also filtering the Memory panel.
-- [ ] C6 (part done): **Evolve + Breed as one panel.** Done: Evolve lists the hatched, unadopted children with **Adopt**. Open: improvement proposals in it (`WorkflowLibraryHost` and `ImprovementAdoption` are built nowhere in production, tests only) and the stable's hatching card.
+- [ ] C6 (nearly done): Evolve lists hatched children (**Adopt**) and the ledger's proposals (Adopt / Dismiss / Put back). Open: the stable's hatching card, and a new template generation's "Use this generation" (`ImprovementAdoption.select`).
 - [ ] C8: **The Azphalt store as a world panel.** `App(...)` still takes `azphaltStoreService` and the package-import request and uses neither. Form not decided with the keeper.
 - [ ] The mockup's drag-handle sheet for the selected creature.
 - [ ] **Assign work** to the selected creature (`messageTask` exists, no verb on the card).

@@ -2,7 +2,7 @@
 
 The Aive treats roles and workflows as points on the same composition continuum.
 
-> **Status (0.91).** The composition engine is live: `WorkflowComposer`, `WorkflowCompositionService` and nested runs are used by launching, habit steps and the control host. Its authoring surface is not. The Workflows screen and the Azphalt store screen were removed (consolidation C1), `WorkflowLibraryHost`, which fed the composition palette, is built nowhere in production, and the store returns as a world panel (C8, planned). The sections on package installation, the palette and the Workflows UI describe the contract for that surface, not something the keeper can use in the world today.
+> **Status (0.91).** The composition engine is live: `WorkflowComposer`, `WorkflowCompositionService` and nested runs are used by launching, habit steps and the control host. Its authoring surface is not. The Workflows screen and the Azphalt store screen were removed (consolidation C1), `WorkflowLibraryHost`, which fed the composition palette, is built in `App.kt` only to read the library for Evolve's adoptions, and the store returns as a world panel (C8, planned). The sections on package installation, the palette and the Workflows UI describe the contract for that surface, not something the keeper can use in the world today.
 
 ## Core rule
 
