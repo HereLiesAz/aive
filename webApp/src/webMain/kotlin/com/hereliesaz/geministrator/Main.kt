@@ -69,6 +69,8 @@ private fun prefersReducedMotion(): Boolean =
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // The browser cannot call these two, so the Sources list does not show them as enabled.
+    ProviderCatalog.unreachableIds = BROWSER_BLOCKED_SOURCE_IDS
     AzphaltMotion.platformReduceMotion = shouldReduceMotion(animatorDurationScale = null, systemPrefersReduced = prefersReducedMotion())
     // Memory in SQLite persisted in OPFS (opened in a worker).
     // Programmatic stages by default; attached before App builds the runtime.

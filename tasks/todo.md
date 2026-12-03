@@ -25,8 +25,8 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 - [ ] Google AI Mode (a hidden WebView on Android, a headless browser on desktop) was not run in the build sandbox.
 - [x] The other HTTP clients (A2A, chat bots, repository services, GitLab, trace export, Moyai) now set a socket timeout equal to their request timeout, so OkHttp's 10 s read timeout no longer cuts a slow answer off.
 - [x] Web: the browser plans and calls the Sources that answer CORS (LLM7, OVHcloud; Kilo and BlockRun send no CORS headers and are left out). Seen in Chromium: the world and HUD draw, a first hive runs to Completed (models answered through a local relay, since the sandbox browser had no network).
-- [ ] Web: Kilo Gateway and BlockRun are listed as enabled in Settings › Sources although a browser cannot call them. The list should say so, or leave them out there.
-- [ ] Web: the wheel over a HUD panel scrolls the panel and also zooms the world behind it.
+- [x] Web: Kilo Gateway and BlockRun are no longer listed in Sources (`ProviderCatalog.unreachableIds`, set by the web build): a browser cannot call them.
+- [x] Web: the wheel over a HUD panel no longer also zooms the world (`keepWheelFromWorld` on every HUD card; the world ignores a consumed wheel). Compiled and unit-tested for the list only; the wheel itself was not exercised in a browser.
 
 ## Open with the keeper
 - The graph icon (what it opens; the button was removed with the old HUD) and window controls (the OS title bar owns them today); both are unchanged from this file's earlier list and the consolidation plan.

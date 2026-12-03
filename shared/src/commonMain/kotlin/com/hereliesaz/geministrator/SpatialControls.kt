@@ -98,7 +98,8 @@ internal fun Modifier.spatialControls(
                                 latestInput(hit?.let { SpatialRenderInput(if (it.form == "Spore") "memory" else "agent", it.id) } ?: SpatialRenderInput("empty"))
                             }
                         }
-                        PointerEventType.Scroll -> {
+                        PointerEventType.Scroll -> if (!change.isConsumed) {
+                            // A HUD panel under the pointer has already taken the wheel (keepWheelFromWorld): it never also zooms the world.
                             change.consume()
                             val d = change.scrollDelta
                             when (val move = scrollMove(PointerSchemes.current, d.x, d.y, event.keyboardModifiers.isPointerShiftPressed, event.keyboardModifiers.isCtrlPressed)) {

@@ -74,6 +74,16 @@ object ProviderCatalog {
     @kotlin.concurrent.Volatile
     var webSessionsAvailable: Boolean = false
 
+    /**
+     * Sources this platform cannot call, by id: the browser cannot reach Kilo or BlockRun (their servers refuse a cross-origin preflight), so the web
+     * build lists neither rather than show them as enabled. Set once at start-up by the platform; empty everywhere else.
+     */
+    @kotlin.concurrent.Volatile
+    var unreachableIds: Set<String> = emptySet()
+
+    /** [entries] without the Sources this platform cannot call: what a Sources list shows. */
+    fun listed(): List<ProviderCatalogEntry> = entries.filterNot { it.id in unreachableIds }
+
     /** Stored for a [ProviderCatalogEntry.keyOptional] provider linked without a key. */
     const val ANONYMOUS_CREDENTIAL = "anonymous"
 
