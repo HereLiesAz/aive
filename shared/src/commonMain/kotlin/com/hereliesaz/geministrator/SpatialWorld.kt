@@ -34,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hereliesaz.conveyance.h2g2.menu.MenuNode
@@ -316,7 +318,7 @@ internal fun SpatialWorld(
             HiveDependencyEditor(copy, editor,
                 onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
                 onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
-                modifier = modifier.background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45)),
+                modifier = modifier.worldGround(),
             )
         }
         return
@@ -379,7 +381,7 @@ internal fun SpatialWorld(
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
-            Box(modifier.fillMaxSize().background(if (spatialSurfaceIsBehindCompose()) Color.Transparent else Color(0xFF103B45))) {
+            Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
@@ -420,6 +422,14 @@ internal fun worldProjectName(objective: String): String {
     val line = if (words.length > 40) words.take(40).trimEnd() else words
     return line.ifEmpty { "New hive" }
 }
+
+/**
+ * What is behind the HUD. Where the world is drawn by Compose it is the water's colour; where it is a canvas laid behind Compose's (the web)
+ * the Compose canvas is cleared to transparent here, because it starts opaque white and would hide the world (seen in Chromium).
+ */
+private fun Modifier.worldGround(): Modifier =
+    if (spatialSurfaceIsBehindCompose()) drawBehind { drawRect(Color.Transparent, blendMode = BlendMode.Clear) }
+    else background(Color(0xFF103B45))
 
 private const val IDLE_DISTANCE = 7.2f
 private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)

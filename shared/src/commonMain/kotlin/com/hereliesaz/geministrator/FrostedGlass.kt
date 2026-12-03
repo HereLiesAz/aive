@@ -66,8 +66,8 @@ internal fun Modifier.frosted(shape: Shape): Modifier {
                 layer.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
                 drawLayer(layer)
             }
-            // The tint: dark teal over the blur, with a little white at the top like light on the glass; a little denser when there is no blur, but still mostly clear: the world shows through.
-            drawRect(Color(if (sampled) 0x33061A1C else 0x66061A1C))
+            // The tint: dark teal over the blur, with a little white at the top like light on the glass; denser (60%) when there is no blur, because the bright, busy water behind unblurred glass swallowed the text on the web (seen in Chromium); the world still shows through.
+            drawRect(Color(if (sampled) 0x33061A1C else 0x99061A1C))
             drawRect(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x08FFFFFF))))
             drawContent()
         }
