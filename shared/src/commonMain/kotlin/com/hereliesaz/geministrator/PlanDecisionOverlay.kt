@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +49,7 @@ import org.jetbrains.compose.resources.stringResource
  * whether it approved or the rounds ran out. The run does not exist until the keeper starts it. Everything
  * shown is model text, so it is plain text and selectable, never rendered as markup. Sits on Ink.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun PlanDecisionContent(
     decision: PlanDecision,
@@ -123,7 +124,8 @@ internal fun PlanDecisionContent(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        // Wraps: on a phone's width three actions in one row squeezed "Do not start" into a column of single letters (seen on a phone).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
             HudAction(stringResource(Res.string.plan_decision_start), onStart, glyph = HudGlyph.Play, tag = "plan-decision-start")
             val size = decision.size
             if (size != null && decision.resize != null) {
