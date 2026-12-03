@@ -1,0 +1,115 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * The mailbox: what waits on the keeper, counted in one place for the badge, and the dialog that shows it with every message said. The pieces
+ * are set by where they are known: the chat sets [asking] (asks, the plan, the queen's cards, an agent's question), the live field sets
+ * [creatures] (the creatures that wait on an answer) and [pick] (the way to one).
+ */
+internal class WorldMailbox {
+    /** What in the chat waits for an answer, each by its title. */
+    var asking by mutableStateOf<List<String>>(emptyList())
+
+    /** Creatures that wait on the keeper. */
+    var creatures by mutableStateOf<List<HudWaiting>>(emptyList())
+
+    /** Goes to a creature (closes the dialog first). */
+    var pick: (String) -> Unit = {}
+
+    var open by mutableStateOf(false)
+
+    /** The number on the badge: everything that needs an answer. */
+    val waiting: Int get() = asking.size + creatures.size
+}
+
+internal val LocalWorldMailbox = compositionLocalOf<WorldMailbox?> { null }
+
+/** The envelope at the top right of the screen, with the number of messages waiting on the keeper when there are any. */
+@Composable
+internal fun MailboxButton() {
+    val mailbox = LocalWorldMailbox.current ?: return
+    val waiting = mailbox.waiting
+    Box(Modifier.size(38.dp).clickable(onClickLabel = "Open the mailbox") { mailbox.open = true }, contentAlignment = Alignment.Center) {
+        Glyph(HudGlyph.Mail, 20.dp, if (mailbox.open) HudInk else HudInk.copy(alpha = .85f))
+        if (waiting > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd).size(17.dp).background(Color(0xFFE8895A), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (waiting > 9) "9+" else waiting.toString(), style = TextStyle(fontSize = 10.sp, color = Color(0xFF1B0F08))) }
+        }
+    }
+}
+
+/**
+ * Every message there is: first what needs an answer (a creature that waits, and what waits in the chat), then the whole history said, oldest
+ * first. A tap outside, or Close, shuts it.
+ */
+@Composable
+internal fun MailboxDialog(log: WorldLog) {
+    val mailbox = LocalWorldMailbox.current ?: return
+    if (!mailbox.open) return
+    val shut = { mailbox.open = false }
+    Box(Modifier.fillMaxSize().background(Color(0x99041416)).clickable(onClick = shut), contentAlignment = Alignment.Center) {
+        // The card swallows taps so only the dimmed edge closes it.
+        Column(
+            Modifier.padding(16.dp).widthIn(max = 560.dp).heightIn(max = 640.dp).clickable(enabled = false) {},
+        ) {
+            HudCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("MESSAGES", style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
+                    HudIconButton(HudGlyph.Close, "Close the mailbox", shut, tag = "mailbox-close")
+                }
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HudCaption("Needs you")
+                    if (mailbox.waiting == 0) Text("Nothing is waiting for you.", style = mailboxText)
+                    mailbox.creatures.forEach { w ->
+                        Column(Modifier.fillMaxWidth().clickable { shut(); mailbox.pick(w.id) }.padding(vertical = 4.dp)) {
+                            Text(w.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1)
+                            Text(w.subtitle.uppercase(), style = hudCaps(9))
+                        }
+                    }
+                    mailbox.asking.forEach { title ->
+                        Column(Modifier.fillMaxWidth().clickable(onClick = shut).padding(vertical = 4.dp)) {
+                            Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 2)
+                            Text("IN THE CHAT", style = hudCaps(9))
+                        }
+                    }
+                    HudCaption("Everything said")
+                    if (log.lines.isEmpty()) Text("Nothing has been said yet.", style = mailboxText)
+                    WorldLogView(log, Modifier.fillMaxWidth().border(0.dp, Color.Transparent))
+                }
+            }
+        }
+    }
+}
+
+private val mailboxText: TextStyle
+    @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim)

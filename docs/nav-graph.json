@@ -60,9 +60,9 @@
      "what": "marks, knots, attacked tissue and the Antagonist's form"
     },
     {
-     "id": "world.bell",
-     "symbol": "HudBell",
-     "what": "the bell: who waits on the keeper; a name goes to that creature"
+     "id": "world.mailbox",
+     "symbol": "MailboxButton",
+     "what": "the mailbox: a badge of what waits on the keeper; the dialog lists it and every message said, and a name goes to that creature"
     },
     {
      "id": "world.view",

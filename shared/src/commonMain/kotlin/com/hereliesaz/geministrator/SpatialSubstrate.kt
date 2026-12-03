@@ -136,7 +136,7 @@ internal data class SubstrateMote(val position: SpatialPoint, val ember: Boolean
 
 /** Three size bands of suspended motes (prototype `substrateMotes`): many small, few large; the world's own sway drifts them. */
 internal fun substrateMotes(band: Int, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateMote> {
-    val count = (if (quality == SpatialQuality.Cinematic) intArrayOf(430, 110, 40) else intArrayOf(190, 50, 18))[band]
+    val count = (when (quality) { SpatialQuality.Cinematic -> intArrayOf(430, 110, 40); SpatialQuality.Lean -> intArrayOf(110, 30, 12); else -> intArrayOf(190, 50, 18) })[band]
     return List(count) { i ->
         val key = 3100 + band * 10000 + i * 19
         SubstrateMote(
@@ -219,7 +219,7 @@ internal fun deepField(launchSeed: Int = 0): DeepField {
  * seed; ids start past the near cells', and a pocket's body family is chosen through the id (the family is the id modulo four).
  */
 internal fun substrateDeepLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateCell> {
-    val want = if (quality == SpatialQuality.Cinematic) 180 else 120
+    val want = when (quality) { SpatialQuality.Cinematic -> 180; SpatialQuality.Lean -> 80; else -> 120 }
     val salt = launchSeed and 0xFFFF
     val field = deepField(launchSeed)
     val cells = mutableListOf<SubstrateCell>()
@@ -264,7 +264,7 @@ internal data class SubstrateBokeh(val position: SpatialPoint, val radius: Float
  * backgrounds. They gather in the same pockets as the cells (taking a pocket's own colours) and keep out of the same hollows.
  */
 internal fun substrateBokeh(quality: SpatialQuality = SpatialQuality.Balanced, launchSeed: Int = 0): List<SubstrateBokeh> {
-    val want = if (quality == SpatialQuality.Cinematic) 110 else 70
+    val want = when (quality) { SpatialQuality.Cinematic -> 110; SpatialQuality.Lean -> 40; else -> 70 }
     val salt = launchSeed and 0xFFFF
     val field = deepField(launchSeed)
     val discs = mutableListOf<SubstrateBokeh>()

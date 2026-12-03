@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
@@ -64,6 +68,8 @@ internal fun WorldPrompts(
     settings: SettingsActions? = null,
     settingsOpen: Boolean = false,
     onSettingsOpen: (Boolean) -> Unit = {},
+    /** The way to the Sources (Evolve's dialog) from a notice that a Source failed. */
+    onFixSources: () -> Unit = {},
     /** What an MCP server asks mid-call: consent and input, a card each in the stack. */
     asks: WorldAsks? = null,
     /** Choosing a repository for a goal; null where there is no source to choose from. */
@@ -89,25 +95,57 @@ internal fun WorldPrompts(
     val spendReason = liveWorkflow?.run?.spendPause?.reason
     LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
-    Column(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).tourTarget(TourTargetId.PROMPTS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // With Settings open the keeper is not reading the log, and the panel needs the room.
-        if (!settingsOpen) WorldLogView(log, Modifier.fillMaxWidth())
+    // What waits on an answer, for the mailbox's badge: the platform's asks, an MCP server's consent and question, an agent's question, the
+    // reviewed plan and the queen's cards that ask something.
+    val mailbox = LocalWorldMailbox.current
+    val consentWaiting by (asks?.mcpConsent?.pending ?: NoPendingConsent).collectAsState()
+    val elicitationWaiting by (asks?.mcpElicitation?.pending ?: NoPendingElicitation).collectAsState()
+    val queenAsking = liveWorkflow?.queen.orEmpty().filter { it.takeover != null || it.suggestion != null }.map { queenTitle(it) }
+    val asking = asks?.platform.orEmpty().map { it.title } +
+        listOfNotNull(
+            consentWaiting?.let { "Let agents use ${it.serverName}?" },
+            elicitationWaiting?.let { "A question from an MCP server" },
+        ) +
+        agentQuestionsOf(liveWorkflow).map { "${it.who.ifBlank { "An agent" }} asks you something" } +
+        listOfNotNull(plan?.let { "The plan, reviewed" }) + queenAsking
+    androidx.compose.runtime.SideEffect { mailbox?.asking = asking }
+    val run = liveWorkflow?.run
+    val running = run != null && run.status !in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
+    val showWorking = !running && plan == null && launchStatus != null
+    val showField = !running && plan == null && launchStatus == null
+    BoxWithConstraints(modifier.widthIn(max = 640.dp).fillMaxWidth().tourTarget(TourTargetId.PROMPTS)) {
+    // The chat is everything the app has to say, in the order it was said, and the keeper can scroll back through all of it. It takes at
+    // most 60% of the screen; the controls under it (the feed, or Rest and Stop) are never pushed off.
+    val chatMax = maxHeight * 0.6f
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
-            HudAction("Sources", { onSettingsOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
+            HudAction("Sources", onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
         if (settings != null && settingsOpen) {
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
             HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
+        val chat = rememberScrollState()
+        // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
+        var follow by remember { mutableStateOf(true) }
+        LaunchedEffect(chat) { snapshotFlow { chat.isScrollInProgress }.collect { moving -> if (!moving) follow = chat.value >= chat.maxValue - 24 } }
+        LaunchedEffect(chat.maxValue) { if (follow) chat.scrollTo(chat.maxValue) }
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = chatMax)
+                .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xB3041416)))) }
+                .verticalScroll(chat),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+        // With Settings open the keeper is not reading the log, and the panel needs the room.
+        if (!settingsOpen) WorldLogView(log, Modifier.fillMaxWidth())
         WorldAskCards(asks)
         AgentQuestionCards(liveWorkflow, asks)
         if (plan != null) {
-            HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            HudCard {
                 PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })
             }
         }
-        val run = liveWorkflow?.run
         // What the queen says that waits on the keeper: nothing changes until one of these is tapped.
         liveWorkflow?.queen?.filter { it.takeover != null || it.suggestion != null }?.forEach { note ->
             HudCard {
@@ -125,7 +163,15 @@ internal fun WorldPrompts(
                 }
             }
         }
-        if (run != null && run.status !in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)) {
+        if (showWorking) {
+            // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
+            HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
+                HudCaption("The queen is working")
+                Text(launchStatus!!, style = noticeStyle)
+            }
+        }
+        }
+        if (running) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val rested = run.keeperPause != null
                 HudAction(
@@ -135,13 +181,7 @@ internal fun WorldPrompts(
                 HudAction(stringResource(Res.string.hive_stop_run), { onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
                 if (run.spendPause != null) HudAction("Lift the spend stop", onLiftSpendStop, tag = "world-lift-spend-stop")
             }
-        } else if (plan == null && launchStatus != null) {
-            // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
-            HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
-                HudCaption("The queen is working")
-                Text(launchStatus, style = noticeStyle)
-            }
-        } else if (plan == null) {
+        } else if (showField) {
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
             var objective by remember(run?.id) { mutableStateOf("") }
             var repository by remember(run?.id) { mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null) }
@@ -171,6 +211,7 @@ internal fun WorldPrompts(
                 if (repositories != null && run == null) RepositoryChooser(repositories, repository) { repository = it }
             }
         }
+    }
     }
 }
 

@@ -282,28 +282,7 @@ internal fun LocalAgentsSection() {
         // An agent that cannot be installed or found here is one line with the rest of its kind, not a row each: twenty inert entries
         // saying the same thing (seen on a phone) bury the few the keeper can use.
         val (usable, unavailable) = statuses.partition { it.path != null || it.canInstall }
-        usable.forEach { status ->
-            val id = status.spec.id
-            var testing by remember(id) { mutableStateOf(false) }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (status.path == null) {
-                    Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                    Text(status.note ?: "Not installed.", style = deviceDim)
-                    if (status.canInstall && !status.busy) HudAction("Install", { scope.launch { host.install(id); reload++ } }, tag = "cli-install-$id")
-                } else {
-                    DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload++ }
-                    if (status.enabled) {
-                        status.lastTest?.let { Text((if (it.ok) "Answered: " else "Did not answer: ") + it.summary, style = deviceDim) }
-                        if (!status.busy && !testing) HudAction("Test", { testing = true; scope.launch { host.test(id); testing = false; reload++ } }, tag = "cli-test-$id")
-                        if (testing) Text("Testing…", style = deviceDim)
-                        if (status.spec.optionalKeyEnvironment.isNotEmpty()) {
-                            DeviceSwitch("Pass its key variable", status.passKeys, "cli-keys-$id", detail = "Off: it uses its own login.") { host.setPassKeys(id, it); reload++ }
-                        }
-                        DeviceSwitch("Allow project settings", status.allowProjectConfig, "cli-config-$id", detail = "A repository that tracks this agent's own settings can make it run commands.") { host.setAllowProjectConfig(id, it); reload++ }
-                    }
-                }
-            }
-        }
+        usable.forEach { status -> CliAgentEntry(status, host) { reload++ } }
         unavailable.groupBy { unavailableReason(it) }.forEach { (reason, group) ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(group.joinToString(", ") { it.spec.displayName }, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
@@ -312,6 +291,41 @@ internal fun LocalAgentsSection() {
         }
         host.removeRuntimeLabel?.let { label -> HudAction(label, { scope.launch { host.removeRuntime(); reload++ } }, tag = "cli-remove-runtime") }
     }
+}
+
+/**
+ * One local agent: when it is not installed, its name, what to do about it and Install where there is a way; when it is, its switch and,
+ * while it is on, its test, key and project-settings options. The Sources page of a vendor and Settings › Local agents both draw it.
+ */
+@Composable
+internal fun CliAgentEntry(
+    status: com.hereliesaz.geministrator.providers.cli.CliAgentStatus,
+    host: com.hereliesaz.geministrator.providers.cli.CliAgentHost,
+    onChanged: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val reload = onChanged
+        val id = status.spec.id
+        var testing by remember(id) { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (status.path == null) {
+                Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+                Text(status.note ?: "Not installed.", style = deviceDim)
+                if (status.canInstall && !status.busy) HudAction("Install", { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
+            } else {
+                DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
+                if (status.enabled) {
+                    status.lastTest?.let { Text((if (it.ok) "Answered: " else "Did not answer: ") + it.summary, style = deviceDim) }
+                    if (!status.busy && !testing) HudAction("Test", { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
+                    if (testing) Text("Testing…", style = deviceDim)
+                    if (status.spec.optionalKeyEnvironment.isNotEmpty()) {
+                        DeviceSwitch("Pass its key variable", status.passKeys, "cli-keys-$id", detail = "Off: it uses its own login.") { host.setPassKeys(id, it); reload() }
+                    }
+                    DeviceSwitch("Allow project settings", status.allowProjectConfig, "cli-config-$id", detail = "A repository that tracks this agent's own settings can make it run commands.") { host.setAllowProjectConfig(id, it); reload() }
+                }
+            }
+        }
+
 }
 
 /** Why an agent cannot be used here, said once for all that share it: a phone has no way for most of them, and a build may lack the runtime. */

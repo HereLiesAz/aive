@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +47,13 @@ internal class SettingsActions(
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
 
+    /**
+     * The sections of one place's dialog: what belongs to the colony's hives (repositories, schedules, artifacts), to memory, to evolving (the
+     * Sources and the other ways in, the tools, the Store), and what is left for Settings itself (this device, other devices, chat bots, traces,
+     * Entire, the setup file).
+     */
+    fun sectionsIn(group: SettingsGroup): List<SettingsSection> = sections.filter { it.group == group }
+
     /** The sections there are, in order. */
     val sections: List<SettingsSection>
         get() = listOfNotNull(
@@ -61,57 +70,90 @@ internal class SettingsActions(
             SettingsSection.Artifacts.takeIf { artifacts != null },
             SettingsSection.Telemetry.takeIf { telemetry != null },
             SettingsSection.Entire.takeIf { entire != null },
-            SettingsSection.Queen.takeIf { queen != null },
             SettingsSection.Store.takeIf { store != null },
             SettingsSection.Setup.takeIf { setup != null },
         )
 }
 
-/** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), LocalAgents("Local agents"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store"), Setup("Setup file") }
+/** Which dialog a section lives in: Settings is not a catch-all, so most sections sit in the tab they belong to. */
+internal enum class SettingsGroup { Colony, Memory, Evolve, Settings }
 
-/** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
+/** The sections. */
+internal enum class SettingsSection(val title: String, val group: SettingsGroup) {
+    Repositories("Repositories", SettingsGroup.Colony), Schedules("Schedules", SettingsGroup.Colony), Artifacts("Artifacts", SettingsGroup.Colony),
+    Memory("Memory", SettingsGroup.Memory),
+    Sources("Sources", SettingsGroup.Evolve), LocalAgents("Local agents", SettingsGroup.Evolve), Tools("Tools", SettingsGroup.Evolve),
+    Agents("Remote agents", SettingsGroup.Evolve), Store("Store", SettingsGroup.Evolve),
+    Device("This device", SettingsGroup.Settings), Compute("Other devices", SettingsGroup.Settings), Chat("Chat bots", SettingsGroup.Settings),
+    Telemetry("Traces", SettingsGroup.Settings), Entire("Entire", SettingsGroup.Settings), Setup("Setup file", SettingsGroup.Settings),
+}
+
+/** Settings itself: the few things that are about this device and the app, each its own screen. */
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
-    val sections = settings.sections
-    // Opens on what needs attention: a package file waiting to be read (Store), the Sources when they failed; otherwise every section is shut, so all of them are in view.
-    var open by remember(sections) {
-        mutableStateOf(startOn ?: if (settings.store?.pendingImport != null) SettingsSection.Store else if (settings.problem) SettingsSection.Sources else null)
-    }
+    SectionMenu("Settings", settings, SettingsGroup.Settings, onClose, modifier, startOn)
+}
+
+/**
+ * A dialog's list of sections, each a row that opens its own screen in place of the list (with a way back), never an accordion that unfolds
+ * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits).
+ */
+@Composable
+internal fun SectionMenu(
+    title: String, settings: SettingsActions, group: SettingsGroup, onClose: (() -> Unit)?, modifier: Modifier = Modifier,
+    startOn: SettingsSection? = null, header: @Composable () -> Unit = {},
+) {
+    val sections = settings.sectionsIn(group)
+    var open by remember(sections, startOn) { mutableStateOf(startOn?.takeIf { it in sections }) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HudCaption("Settings", Modifier.weight(1f))
-            HudIconButton(HudGlyph.Close, "Close settings", onClose, tag = "settings-close")
-        }
-        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            sections.forEach { section ->
-                val shown = open == section
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { open = if (shown) null else section },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(section.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = if (shown) HudInk else HudDim), modifier = Modifier.weight(1f))
-                    Glyph(HudGlyph.Chevron, 16.dp, if (shown) HudInk else HudDim)
-                }
-                if (shown) when (section) {
-                    SettingsSection.Sources -> settings.sources?.let { SourcesList(it) }
-                    SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
-                    SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
-                    SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
-                    SettingsSection.LocalAgents -> LocalAgentsSection()
-                    SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
-                    SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
-                    SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
-                    SettingsSection.Chat -> ChatBotsSection()
-                    SettingsSection.Artifacts -> settings.artifacts?.let { ArtifactsSection(it) }
-                    SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
-                    SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
-                    SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
-                    SettingsSection.Queen -> settings.queen?.let { QueenSection(it) }
-                    SettingsSection.Store -> settings.store?.let { StoreSection(it) }
-                    SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
+        val current = open
+        if (current == null) {
+            if (onClose != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                HudCaption(title, Modifier.weight(1f))
+                HudIconButton(HudGlyph.Close, "Close $title", onClose, tag = "settings-close")
+            }
+            header()
+            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                sections.forEach { section ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = section }.testTag("settings-open-${section.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(section.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk), modifier = Modifier.weight(1f))
+                        Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudDim))
+                    }
                 }
             }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                HudAction(if (sections.size > 1) title else "Back", { open = null }, tag = "settings-back")
+                Spacer(Modifier.weight(1f))
+                if (onClose != null) HudIconButton(HudGlyph.Close, "Close $title", onClose, tag = "settings-close")
+            }
+            Text(current.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
+            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { SectionScreen(current, settings) }
         }
+    }
+}
+
+/** One section's own screen. */
+@Composable
+internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) {
+    when (section) {
+        SettingsSection.Sources -> settings.sources?.let { SourcesList(it) }
+        SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
+        SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
+        SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
+        SettingsSection.LocalAgents -> LocalAgentsSection()
+        SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
+        SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
+        SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
+        SettingsSection.Chat -> ChatBotsSection()
+        SettingsSection.Artifacts -> settings.artifacts?.let { ArtifactsSection(it) }
+        SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
+        SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
+        SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
+        SettingsSection.Store -> settings.store?.let { StoreSection(it) }
+        SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
     }
 }

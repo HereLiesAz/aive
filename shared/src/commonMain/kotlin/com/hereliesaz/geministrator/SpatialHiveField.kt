@@ -145,7 +145,8 @@ internal fun SpatialHiveField(
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
-        var quality by remember { mutableStateOf(SpatialQuality.Balanced) }
+        val normalQuality = remember { defaultSpatialQuality() }
+        var quality by remember { mutableStateOf(normalQuality) }
         var hudDrag by remember { mutableStateOf(HudDrag.Orbit) }
         var memoryId by remember { mutableStateOf<String?>(null) }
         // A selected note, not a creature, is what is marked while one is open.
@@ -238,9 +239,12 @@ internal fun SpatialHiveField(
             val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit).copy(highlight = marked?.position)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
+            val queenSelection = LocalQueenSelection.current
             fun selectAgent(id: String) {
                 memoryId = null
                 colonyFocusId = id
+                // The nucleus is the queen: her card opens beside whatever the creature card shows.
+                queenSelection?.open = id == scene.nucleus.id
                 frame.bodies.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                 onAgent(id)
             }
@@ -253,7 +257,7 @@ internal fun SpatialHiveField(
                         memoryId = input.id
                         frame.spores.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
                     }
-                    "empty" -> { memoryId = null; colonyFocusId = null; camera = camera.clearFocus(); onEmpty() }
+                    "empty" -> { memoryId = null; colonyFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() }
                     "orbit" -> if (hudDrag == HudDrag.Pan) {
                         // The toolbar's pan: a drag moves the view, in the camera's own right and up.
                         val view = renderCamera.basis()
@@ -324,7 +328,7 @@ internal fun SpatialHiveField(
                         places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
-                        qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
+                        qualityLabel = stringResource(if (quality != SpatialQuality.Cinematic) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
                         waiting = scene.creatures.filter { cr -> run.taskRuns[TaskDefinitionId(cr.id)]?.let(::creatureNeedsYou) == true }
                             // Two creatures of one role are told apart by the step each holds.
@@ -333,9 +337,9 @@ internal fun SpatialHiveField(
                     HudCommands(
                         place = { place ->
                             when (place) {
-                                HudPlace.Colony -> { worldPlace?.open = null; memoryId = null; camera = camera.colony() }
-                                HudPlace.Memory -> { worldPlace?.open = null; camera = camera.memory(frame.spores.map { it.position }) }
-                                // Work and Train are panels over the world; the same button closes the one it opened.
+                                HudPlace.Colony -> { worldPlace?.toggle(HudPlace.Colony); memoryId = null; camera = camera.colony() }
+                                HudPlace.Memory -> { worldPlace?.toggle(HudPlace.Memory); camera = camera.memory(frame.spores.map { it.position }) }
+                                // Every place is a dialog over the world, the camera moves for the colony and the memory; the same button closes the one it opened.
                                 else -> worldPlace?.toggle(place)
                             }
                         },
@@ -352,7 +356,7 @@ internal fun SpatialHiveField(
                                 frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                             }
                         },
-                        quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
+                        quality = { quality = if (quality == SpatialQuality.Cinematic) normalQuality else SpatialQuality.Cinematic },
                         act = { action ->
                             val id = marked?.id
                             if (id != null && creatureActionsNow != null) when (action) {

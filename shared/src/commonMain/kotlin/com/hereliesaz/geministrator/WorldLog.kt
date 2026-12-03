@@ -58,7 +58,7 @@ internal fun plainFailure(raw: String): String {
 }
 
 /** The most lines kept; the oldest go first. */
-private const val LOG_KEEPS = 60
+private const val LOG_KEEPS = 1000
 
 /** The longest a line is shown; a longer one is cut at a word and marked, never silently. */
 private const val LOG_LINE_CHARS = 360
@@ -131,27 +131,16 @@ internal class WorldLog {
     private fun questionText(stored: String): String = stored.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
 }
 
-/** The last [shown] lines, the older ones fading toward the top. Text only: where a line needs reading against the water, it carries its own shadow. */
+/** Every line said, oldest first: the chat scrolls (WorldPrompts), so the log does not keep a box or a scrim of its own. */
 @Composable
-internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: Int = 7) {
-    val visible = log.lines.takeLast(shown)
+internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
+    val visible = log.lines
     if (visible.isEmpty()) return
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
-    // Bounded, so the controls below it always have room (a phone can hold only so many wrapped lines); it rests on the newest line
-    // and scrolls back to the older ones.
-    Column(
-        // A scrim under the words, darkest at the bottom where the newest line is: a shadow alone lost them over a bright creature or the
-        // memory network (seen on a phone).
-        modifier.heightIn(max = LOG_MAX_HEIGHT)
-            .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3041416)))) }
-            .verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        visible.forEachIndexed { index, line ->
-            // Newest at the bottom, full strength; each step back is dimmer.
-            val fade = .6f + .4f * ((index + 1).toFloat() / visible.size)
-            Column(Modifier.alpha(fade)) {
+    Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        visible.forEach { line ->
+            Column {
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { Text(it.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
                 val whole = line.whole
                 if (whole == null) Text(line.text, style = lineStyle(line.voice))

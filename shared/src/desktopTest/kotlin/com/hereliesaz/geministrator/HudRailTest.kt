@@ -18,7 +18,7 @@ class HudRailTest {
     private fun shot(name: String, w: Int, h: Int, workspace: Boolean, settings: Boolean = true, settingsOpen: Boolean = false): ByteArray {
         val model = HudModel(
             place = HudPlace.Colony, crumb = "", labels = emptyList(), card = null, drag = HudDrag.Orbit, zoom = .5f, qualityLabel = "Balanced", anchor = null,
-            places = listOf(HudPlace.Colony, HudPlace.Train, HudPlace.Work, HudPlace.Memory, HudPlace.Evolve),
+            places = listOf(HudPlace.Colony, HudPlace.Train, HudPlace.Memory, HudPlace.Evolve),
         )
         return ImageComposeScene(width = w, height = h, density = Density(1f)) {
             LoadAzphaltFonts()

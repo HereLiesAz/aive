@@ -284,7 +284,9 @@ internal fun SpatialWorld(
     val placeState = remember { WorldPlaceState() }
     var editorSeed by remember(places?.editor) { mutableStateOf<HiveEditorSeed?>(null) }
     var returnToOrchestrate by remember { mutableStateOf(false) }
-    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Work) returnToOrchestrate = false }
+    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Colony) returnToOrchestrate = false }
+    // One dialog at a time: a place's opens over Settings' and shuts it.
+    LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
     // Children hatched and not yet adopted: what Evolve offers.
     val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
         value = try {
@@ -300,12 +302,13 @@ internal fun SpatialWorld(
     val hatchingNow = places?.hatching?.invoke()
     val stableNow = LocalStable.current
     val availablePlaces = buildSet {
+        // The colony's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
         add(HudPlace.Colony)
-        if (liveWorkflow != null) add(HudPlace.Memory)
-        // Work always has something to do: the hives that come with the app can be started by name (Orchestrate), and what was run can be opened.
-        if (places != null) add(HudPlace.Work)
+        // Memory: the view of the memory network with a live hive, and its settings whenever there are any.
+        if (liveWorkflow != null || settings?.memory != null) add(HudPlace.Memory)
         if (places != null && trainTarget != null) add(HudPlace.Train)
-        if (places != null && (unadopted > 0 || hatchingNow != null || stableNow?.let { needsStarter(it.stable(), it.catalog()) } == true)) add(HudPlace.Evolve)
+        // Evolve holds every way into a model (the Sources), so it is always there; what hatched and what is proposed is at the top of it.
+        if (places != null || settings != null) add(HudPlace.Evolve)
     }
     SideEffect {
         placeState.available = availablePlaces
@@ -316,8 +319,8 @@ internal fun SpatialWorld(
     if (copy != null && editor != null) {
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
             HiveDependencyEditor(copy, editor,
-                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
-                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
+                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
+                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
                 modifier = modifier.worldGround(),
             )
         }
@@ -342,7 +345,7 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens the Sources, where the platform gives a way to keep them.
-        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen }) else null),
+        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),
         LocalSettingsOpen provides settingsOpen,
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
@@ -360,6 +363,8 @@ internal fun SpatialWorld(
             }
         }
         val log = remember { WorldLog() }
+        val mailbox = remember { WorldMailbox() }
+        val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
@@ -370,7 +375,7 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, asks = asks, repositories = repositories,
+                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.open = HudPlace.Evolve }, asks = asks, repositories = repositories,
                 launchStatus = launchStatus,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
@@ -379,19 +384,19 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
                     HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
-                    { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),
+                    { place -> placeState.toggle(place) }, Modifier.fillMaxSize(),
                 )
                 // The open place's panel floats above the places and the prompts.
                 val open = placeState.open
-                if (open != null && places != null) WorldPlacePanel(
-                    open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                if (open != null && (places != null || settings != null)) WorldPlacePanel(
+                    open, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
                     onEditHive = { seed -> editorSeed = seed; placeState.open = null },
                     startInOrchestrate = returnToOrchestrate,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
@@ -402,6 +407,14 @@ internal fun SpatialWorld(
                 }
                 // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
                 TourOverlayHost()
+                // The queen's card: her options, where she was selected (idle or live).
+                val queenOptions = settings?.queen
+                if (queenSelection.open && queenOptions != null) QueenCard(
+                    queenOptions, onClose = { queenSelection.open = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
+                )
+                // Every message there is, one tap from the envelope at the top right.
+                MailboxDialog(log)
             }
         }
     }
@@ -438,8 +451,9 @@ private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)
 @Composable
 private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     if (!spatialHiveSupported) return
+    val queenSelection = LocalQueenSelection.current
     val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
-    val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
+    val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7, quality = defaultSpatialQuality()) }
     var turn by remember { mutableStateOf(0f) }
     var beat by remember { mutableStateOf(0f) }
     // The keeper's own drag adds to the slow turn: left and right swing the view round the queen, up and down tilt it; a pinch or the wheel closes in.
@@ -449,7 +463,8 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     val still = AzphaltMotion.reduceMotion
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
-        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .08f }
+        // One turn in about seven minutes (it was one in a minute and a quarter, which read as the world spinning).
+        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .015f }
     }
     // While the hive is being made the queen beats, so the keeper sees that something is happening (reduced motion keeps her still).
     val rate = queenPulseRateHz(null, settingUp)
@@ -478,6 +493,9 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
             when (input.type) {
                 "orbit" -> { swing += input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
                 "zoom" -> near = (near * input.x).coerceIn(.45f, 1.6f)
+                // The queen is selectable before anything runs: a tap on her opens her card, a tap elsewhere shuts it.
+                "agent" -> queenSelection?.open = true
+                "empty" -> queenSelection?.open = false
             }
         },
         modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
