@@ -22,6 +22,15 @@ internal enum class SpatialNeuronModel {
     }
 }
 
+/**
+ * Whether an agent of this seed carries a honeycomb patch of pores on its flank: about a quarter of them, rolled apart from the body kind
+ * and the veils (which use the seed's remainders), so the patch turns up on every kind and beside veils or without them.
+ */
+internal fun spatialAgentHasPores(seed: Int): Boolean = substrateNoise(seed * 31 + 17) < .25f
+
+/** Whether an agent of this seed carries tiny armoured hitchhikers on its stalk: a little under a third of them. A Lean world draws none. */
+internal fun spatialAgentHasHitchhikers(seed: Int): Boolean = substrateNoise(seed * 37 + 29) < .3f
+
 /** Shared rendering basis and ray tests use the same perspective as all GPU backends. */
 internal data class SpatialViewBasis(val eye: SpatialPoint, val forward: SpatialPoint, val right: SpatialPoint, val up: SpatialPoint)
 
@@ -194,6 +203,10 @@ internal object SpatialMaterials {
     val Slick = SpatialMaterial(.14f,.04f,0f)
     /** Pale enamel: its fangs. */
     val Enamel = SpatialMaterial(.3f,.1f,0f)
+    /** A hitchhiker's shell: hard, dark and a little wet. */
+    val Armour = SpatialMaterial(.19f,.06f,0f)
+    /** The floor of a pore: duller and more shadowed than the skin around it. */
+    val Pore = SpatialMaterial(.42f,.18f,0f)
 }
 
 private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced) {
@@ -848,7 +861,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             sphere(spine[i], radius[i] * 1.9f + .01f * r, glowing(mix(belly, ember, .8f), 1.15f), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
         }
         // Veils: crinkled translucent wings, on every saucer and on about a third of the others.
-        if (variant == 1 || (b.seed.toUInt() % 3u) == 0u) {
+        val veiled = variant == 1 || (b.seed.toUInt() % 3u) == 0u
+        if (veiled) {
             val violet = mix(colors.second, cyan, .5f); val aqua = mix(skin, cyan, .4f)
             for (k in listOf(-1f, 1f)) {
                 val a = face + k * (pi / 2f + .25f * (rng.nextFloat() - .5f))
@@ -905,6 +919,95 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val d = (path.last() - path[path.size - 2]).unit()
             eye(path.last(), d, r * .17f, rng.nextInt(), skin)
         }
+        // A honeycomb patch of pores on the flank of some (about a quarter, by seed): shallow hexagonal dishes, darker than the skin, each with a
+        // faint pale rim. It sits clear of the eyes and veils, on the body's own surface (so it follows the lobes and creases).
+        if (spatialAgentHasPores(b.seed)) {
+            val pores = Random(b.seed xor 0x70DE5)
+            val taken = ArrayList<Float>()
+            taken += when (variant) {
+                3 -> listOf(face - .50f, face + .55f)
+                2 -> listOf(face, face - .84f, face - .90f, face + .93f, face + 1.48f, face + 2.24f, face + 3.10f, face + 4.17f)
+                else -> listOf(face)
+            }
+            if (veiled) taken += listOf(face - pi / 2f, face + pi / 2f)
+            fun gap(a: Float) = taken.minOf { abs(kotlin.math.atan2(sin(a - it), cos(a - it))) }
+            val start = pores.nextFloat() * 2f * pi
+            // Clear of the eyes and veils, but on the face's side of the body, not behind it: the gap counts up to a point, then nearness to the face.
+            fun turn(a: Float) = abs(kotlin.math.atan2(sin(a - face), cos(a - face)))
+            val a0 = (0 until 24).map { start + 2f * pi * it / 24f }.maxByOrNull { minOf(gap(it), .9f) - .1f * turn(it) } ?: face
+            val w0 = if (variant == 1) .32f else .58f + .1f * pores.nextFloat()
+            // How far the body's own surface runs for a radian round it and for a unit of height, here: the lattice is laid out in those, so the
+            // hexagons come out the same size wherever the lumps and creases are.
+            fun scaleAt(a: Float, w: Float): Pair<Float, Float> {
+                val e = .01f
+                val round = (surfacePoint(a + e, w) - surfacePoint(a - e, w)).length() / (2f * e)
+                val down = (surfacePoint(a, (w + e).coerceAtMost(1f)) - surfacePoint(a, (w - e).coerceAtLeast(0f))).length() / (2f * e)
+                return round.coerceAtLeast(.05f * r) to down.coerceAtLeast(.05f * r)
+            }
+            val lean = quality == SpatialQuality.Lean
+            val rings = if (lean) 1 else 2
+            val pitch = r * (if (lean) .15f else .115f)
+            val half = pitch * .5f * .94f
+            val dish = mix(skin, belly, .4f) * .95f
+            val lip = mix(cyan, warm, .5f) * .85f
+            val (roundScale, downScale) = scaleAt(a0, w0)
+            for (q in -rings..rings) for (row in -rings..rings) {
+                if (abs(q + row) > rings) continue
+                val cx = pitch * (q + row * .5f); val cy = pitch * row * .866f
+                val ca = a0 + cx / roundScale; val cw = w0 + cy / downScale
+                val mid = surfacePoint(ca, cw); val up = outward(ca, cw)
+                val (round, down) = scaleAt(ca, cw)
+                // The skin is opaque and drawn from its own tessellation, which strays a little from the exact surface, so a dish cut into it would be
+                // hidden. The pore floor therefore rests just above the skin and its lip a little higher: the pore reads as sunk within its rim.
+                val lift = half * .35f; val lipHeight = half * .14f
+                val corners = (0 until 6).map { k ->
+                    val t = pi / 6f + pi / 3f * k
+                    val ka = ca + half * cos(t) / round; val kw = cw + half * sin(t) / down
+                    val p = surfacePoint(ka, kw); val n = outward(ka, kw)
+                    // The wall leans in toward the pore's axis, so the shading reads as a dish.
+                    Sample(p + up * (lift + lipHeight), (n + (mid - p).unit() * .55f).unit(), dish * 1.25f) to p
+                }
+                val floor = Sample(mid + up * lift, up, dish * .7f)
+                if (lean) {
+                    for (k in 0 until 6) triangle(corners[k].first, corners[(k + 1) % 6].first, floor, dish, SpatialMaterials.Pore)
+                } else {
+                    val inner = corners.map { (_, p) -> Sample(mix(p, mid, .45f) + up * (lift + lipHeight * .3f), (up + (mid - p).unit() * .25f).unit(), dish * .85f) }
+                    for (k in 0 until 6) {
+                        val n = (k + 1) % 6
+                        triangle(corners[k].first, corners[n].first, inner[n], dish, SpatialMaterials.Pore)
+                        triangle(corners[k].first, inner[n], inner[k], dish, SpatialMaterials.Pore)
+                        triangle(inner[k], inner[n], floor, dish, SpatialMaterials.Pore)
+                    }
+                }
+                val rim = (0..6).map { k -> corners[k % 6].second + up * (lift + lipHeight * 1.1f) }
+                tube(rim, half * .11f, lip, if (lean) 3 else 4, SpatialMaterials.Membrane)
+            }
+        }
+        // Tiny armoured hitchhikers on the stalk of some (about three in ten, by seed; two to four, five on Cinematic; none in a Lean world): a
+        // dark-teal shell of scalloped plates running along the thread, gripped on by two small feet, a lit rim round it and a cyan bead at its head.
+        if (spatialAgentHasHitchhikers(b.seed) && quality != SpatialQuality.Lean) {
+            val riders = Random(b.seed xor 0x417C4)
+            val slots = (5..30).filter { j -> listOf(9, 19, 29).none { abs(it - j) < 3 } }
+            val shell = rgb(.05f, .20f, .22f); val glint = rgb(.18f, .8f, .95f)
+            repeat(2 + riders.nextInt(0, if (quality == SpatialQuality.Cinematic) 4 else 3)) {
+                val i = bulbRings + slots[riders.nextInt(slots.size)]
+                val along = (spine[i + 1] - spine[i - 1]).unit()
+                val ref = if (abs(along.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)
+                val s1 = along.cross(ref).unit(); val s2 = along.cross(s1)
+                val angle = riders.nextFloat() * 2f * pi
+                val out = s1 * cos(angle) + s2 * sin(angle)
+                val length = r * (.25f + .10f * riders.nextFloat()); val width = r * (.04f + .015f * riders.nextFloat())
+                val base = spine[i] + out * (radius[i] + width * .45f)
+                val heading = (along * (if (riders.nextBoolean()) 1f else -1f) + out * .28f).unit()
+                val path = (0..16).map { k -> val t = k / 16f; base + heading * (length * t) + out * (width * .3f * sin(pi * t)) }
+                val plates = 4 + riders.nextInt(0, 2)
+                val scallop = { u: Float -> sin(pi * (.06f + .88f * u)).pow(.55f) * (.7f + .3f * abs(sin(pi * plates * u)).pow(.6f)) }
+                tube(path, width, shell, 6, SpatialMaterials.Armour, tintAt = { u -> mix(shell * .7f, shell * 1.5f, abs(sin(pi * plates * u))) }) { u -> scallop(u) }
+                glassly { tube(path, width * 1.25f, glint * .22f, 6, SpatialMaterials.Veil) { u -> scallop(u) } }
+                for (k in listOf(5, 11)) tube(listOf(path[k], spine[i] + out * (radius[i] * .9f)), width * .2f, shell, 3, SpatialMaterials.Armour)
+                sphere(path.last() + heading * (width * .3f), width * .45f, glowing(glint, 1.1f), b.seed + i, "Eye", 5, SpatialMaterials.Spore)
+            }
+        }
         // A small pink-purple horn on some.
         if (variant != 1 && rng.nextFloat() < .35f) tube(listOf(SpatialPoint(0f, -r * .05f, 0f), SpatialPoint(r * .12f, r * .55f, 0f), SpatialPoint(r * .3f, r * 1.0f, 0f)).map { spine[0] + bulbOffset(0) + it }, r * .13f, rgb(.78f, .42f, .74f), 7, SpatialMaterials.Tissue) { u -> 1f - .95f * u }
 
@@ -936,7 +1039,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             for (j in 0 until 40) { val t = 2f * pi * j / 40f; filament(rim[j * 2], SpatialPoint(cos(t), -.35f, sin(t)), r * .32f, .3f, wind, arborRng, hairWidth * .8f, if (j % 2 == 0) (accent ?: cyan) else (pigment ?: ember), fork = false) }
         }
         val tip = spine.last()
-        repeat(10) { val a = arborRng.nextFloat() * 2f * pi; filament(tip, SpatialPoint(cos(a) * .9f, -.5f, sin(a) * .9f), r * (.9f + .6f * arborRng.nextFloat()), .5f, wind, arborRng, hairWidth, glowing(mix(cyan, warm, arborRng.nextFloat() * .6f), 1.2f)) }
+        // Dense blue root fuzz at the stalk's end: the creature's cool pop, drifting toward electric blue and violet (a Lean world keeps half).
+        repeat(if (quality == SpatialQuality.Lean) 12 else 24) {
+            val a = arborRng.nextFloat() * 2f * pi
+            filament(tip, SpatialPoint(cos(a) * .9f, -.5f, sin(a) * .9f), r * (.9f + .6f * arborRng.nextFloat()), .5f, wind, arborRng, hairWidth, glowing(mix(cyan, rgb(.30f, .42f, 1f), arborRng.nextFloat() * .8f), 1.2f))
+        }
     }
 
     /** Three crossed rings about the origin, in the selection yellow; a mover sets them on the selected creature. */
