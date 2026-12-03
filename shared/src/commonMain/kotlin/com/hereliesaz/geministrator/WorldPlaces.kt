@@ -34,7 +34,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_place_evolve
-import com.hereliesaz.geministrator.resources.hud_place_work
+import com.hereliesaz.geministrator.resources.hud_place_colony
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
 import com.hereliesaz.geministrator.resources.world_evolve_use
 import com.hereliesaz.geministrator.resources.world_evolve_dismiss
@@ -134,6 +134,17 @@ internal data class EvolveChild(val roleId: String, val name: String, val parent
 /** The creature the Train place would train: its role's id and the name the keeper knows it by. */
 internal data class TrainTarget(val roleId: String, val name: String)
 
+/** The tallest a place's dialog stands; what is more scrolls inside it, so none of it is cut off by the edge of the screen. */
+private val PLACE_MAX_HEIGHT = 560.dp
+
+/** A place's dialog: the HUD's card, bounded, with its content scrolling. */
+@Composable
+private fun PlaceCard(modifier: Modifier, content: @Composable () -> Unit) {
+    HudCard(modifier.heightIn(max = PLACE_MAX_HEIGHT)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    }
+}
+
 /** Which place's panel is open over the world, and which places there is something to do in right now. */
 internal class WorldPlaceState {
     var open by mutableStateOf<HudPlace?>(null)
@@ -147,17 +158,33 @@ internal class WorldPlaceState {
 
 internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null }
 
-/** The panel of the open place, over the world. Nothing for the colony and the memory, which are the world itself. */
+/**
+ * The panel of the open place, over the world. Each place's dialog holds what belongs to it: the colony its hives and what they need
+ * (repositories, schedules, artifacts), the memory its settings, evolve what the colony learns and every way into a model (Sources, local
+ * agents, tools, remote agents, the Store); Train is its field. Each section is its own screen (SectionMenu).
+ */
 @Composable
 internal fun WorldPlacePanel(
-    place: HudPlace, actions: WorldPlaceActions, liveRunId: WorkflowRunId?, trainTarget: TrainTarget?,
+    place: HudPlace, actions: WorldPlaceActions?, settings: SettingsActions?, liveRunId: WorkflowRunId?, trainTarget: TrainTarget?,
     onClose: () -> Unit, modifier: Modifier = Modifier, onEditHive: (HiveEditorSeed) -> Unit = {}, startInOrchestrate: Boolean = false,
 ) {
     when (place) {
-        HudPlace.Work -> WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate)
-        HudPlace.Train -> if (trainTarget != null) TrainPanel(actions, trainTarget, modifier)
-        HudPlace.Evolve -> EvolvePanel(actions, onClose, modifier)
-        else -> Unit
+        HudPlace.Colony -> {
+            val more: @Composable () -> Unit = { settings?.let { SectionMenu("Colony", it, SettingsGroup.Colony, null) } }
+            if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, more)
+            else if (settings != null && settings.sectionsIn(SettingsGroup.Colony).isNotEmpty()) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_colony)); more() }
+        }
+        HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, modifier)
+        HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) PlaceCard(modifier) {
+            SectionMenu("Memory", settings, SettingsGroup.Memory, onClose)
+        }
+        HudPlace.Evolve -> {
+            // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
+            val start = if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
+            val ways: @Composable () -> Unit = { settings?.let { SectionMenu("Ways in", it, SettingsGroup.Evolve, null, startOn = start) } }
+            if (actions != null) EvolvePanel(actions, onClose, modifier, ways)
+            else if (settings != null) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_evolve)); ways() }
+        }
     }
 }
 
@@ -185,7 +212,7 @@ internal fun filterRuns(runs: List<Pair<Project, WorkflowRun>>, query: String): 
 @Composable
 private fun WorkPanel(
     actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit,
-    modifier: Modifier, onEditHive: (HiveEditorSeed) -> Unit, startInOrchestrate: Boolean,
+    modifier: Modifier, onEditHive: (HiveEditorSeed) -> Unit, startInOrchestrate: Boolean, extra: @Composable () -> Unit = {},
 ) {
     val kept by produceState<List<Pair<Project, WorkflowRun>>>(emptyList(), liveRunId) {
         value = try {
@@ -216,9 +243,9 @@ private fun WorkPanel(
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
     var objective by remember { mutableStateOf("") }
     val shown = filterRuns(kept, query)
-    HudCard(modifier) {
+    PlaceCard(modifier) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-            HudCaption(stringResource(Res.string.hud_place_work), Modifier.weight(1f))
+            HudCaption(stringResource(Res.string.hud_place_colony), Modifier.weight(1f))
             if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
             if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
         }
@@ -294,6 +321,7 @@ private fun WorkPanel(
                 trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
             )
         }
+        extra()
     }
 }
 
@@ -408,7 +436,7 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
  * until the keeper adopts it (breeding is the adoption: the child joins the roster for the runs that start after).
  */
 @Composable
-private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier) {
+private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier, extra: @Composable () -> Unit = {}) {
     val state = LocalWorldPlace.current
     var reload by remember { mutableIntStateOf(0) }
     val children by produceState<List<EvolveChild>>(emptyList(), reload) {
@@ -434,8 +462,10 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     val hatched = actions.hatching()
     val stableActions = LocalStable.current
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
-    HudCard(modifier) {
+    PlaceCard(modifier) {
         HudCaption(stringResource(Res.string.hud_place_evolve))
+        // The ways into a model come first, always in view; what the colony hatched and learned follows.
+        extra()
         // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
         if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Text("Choose your first creature", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
@@ -503,6 +533,4 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         }
         said?.let { Text(it, style = hudCaps(9)) }
     }
-    // Nothing left here after a decision.
-    if (children.isEmpty() && proposals.isEmpty() && hatched == null && !choosingStarter && reload > 0) onClose()
 }

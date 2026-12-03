@@ -91,13 +91,12 @@ import kotlin.math.sin
  * web get the immersive one (breadcrumb, an arc of round buttons, the creature's own card beside it, a bar of places). Only what has
  * something behind it works; the rest is drawn dimmed and does nothing. It draws no data of its own: everything shown is passed in.
  */
-internal enum class HudPlace { Colony, Train, Work, Memory, Evolve }
+internal enum class HudPlace { Colony, Train, Memory, Evolve }
 
 /** The line glyph a place wears in the navigation. */
 internal fun HudPlace.glyph(): HudGlyph = when (this) {
     HudPlace.Colony -> HudGlyph.Graph
     HudPlace.Train -> HudGlyph.Layers
-    HudPlace.Work -> HudGlyph.Tree
     HudPlace.Memory -> HudGlyph.Database
     HudPlace.Evolve -> HudGlyph.Hourglass
 }
@@ -106,7 +105,6 @@ internal fun HudPlace.glyph(): HudGlyph = when (this) {
 internal fun HudPlace.label(): String = stringResource(when (this) {
     HudPlace.Colony -> Res.string.hud_place_colony
     HudPlace.Train -> Res.string.hud_place_train
-    HudPlace.Work -> Res.string.hud_place_work
     HudPlace.Memory -> Res.string.hud_place_memory
     HudPlace.Evolve -> Res.string.hud_place_evolve
 })

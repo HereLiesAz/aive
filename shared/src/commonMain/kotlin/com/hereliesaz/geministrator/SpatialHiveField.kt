@@ -337,9 +337,9 @@ internal fun SpatialHiveField(
                     HudCommands(
                         place = { place ->
                             when (place) {
-                                HudPlace.Colony -> { worldPlace?.open = null; memoryId = null; camera = camera.colony() }
-                                HudPlace.Memory -> { worldPlace?.open = null; camera = camera.memory(frame.spores.map { it.position }) }
-                                // Work and Train are panels over the world; the same button closes the one it opened.
+                                HudPlace.Colony -> { worldPlace?.toggle(HudPlace.Colony); memoryId = null; camera = camera.colony() }
+                                HudPlace.Memory -> { worldPlace?.toggle(HudPlace.Memory); camera = camera.memory(frame.spores.map { it.position }) }
+                                // Every place is a dialog over the world, the camera moves for the colony and the memory; the same button closes the one it opened.
                                 else -> worldPlace?.toggle(place)
                             }
                         },

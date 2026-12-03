@@ -68,6 +68,8 @@ internal fun WorldPrompts(
     settings: SettingsActions? = null,
     settingsOpen: Boolean = false,
     onSettingsOpen: (Boolean) -> Unit = {},
+    /** The way to the Sources (Evolve's dialog) from a notice that a Source failed. */
+    onFixSources: () -> Unit = {},
     /** What an MCP server asks mid-call: consent and input, a card each in the stack. */
     asks: WorldAsks? = null,
     /** Choosing a repository for a goal; null where there is no source to choose from. */
@@ -118,7 +120,7 @@ internal fun WorldPrompts(
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
-            HudAction("Sources", { onSettingsOpen(true) }, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
+            HudAction("Sources", onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
         if (settings != null && settingsOpen) {
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.

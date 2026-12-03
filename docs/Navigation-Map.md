@@ -6,7 +6,7 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | --- | --- | --- |
 | `app.start` | App launch: `App` draws the world and nothing around it | process start |
 | `world.hive` | The hive: creatures, tissue, the memory network, the tardigrade clerks, the marks; the HUD's header, mailbox and camera controls | launch |
-| `world.rail` | The rail of places: Colony, Train, Work, Memory, Evolve, only those with something to do | drawn whenever there is somewhere else to go |
+| `world.rail` | The rail of places: Colony, Train, Memory, Evolve and Settings, each opening its own dialog; only those with something to do | drawn whenever there is somewhere else to go |
 | `world.creature` | A creature's card: Overview, Steps, Role and Memory tabs, Run again from here, Needs you | tapping a creature; bare ground lets it go |
 | `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
 | `world.work` | The kept runs: open one, search (more than four runs), Merge | the Work place |

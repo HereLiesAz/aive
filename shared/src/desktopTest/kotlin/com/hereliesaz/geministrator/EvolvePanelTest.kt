@@ -45,7 +45,7 @@ class EvolvePanelTest {
         val bytes = ImageComposeScene(width = 460, height = 360, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                WorldPlacePanel(HudPlace.Evolve, actions, null, null, onClose = {}, modifier = Modifier.width(400.dp))
+                WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}, modifier = Modifier.width(400.dp))
             }
         }.use { scene ->
             scene.render(0L); scene.render(100_000_000L)
@@ -77,7 +77,7 @@ class EvolvePanelTest {
         val bytes = ImageComposeScene(width = 460, height = 460, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                WorldPlacePanel(HudPlace.Evolve, actions, null, null, onClose = {}, modifier = Modifier.width(400.dp))
+                WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}, modifier = Modifier.width(400.dp))
             }
         }.use { scene ->
             scene.render(0L); scene.render(100_000_000L)

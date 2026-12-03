@@ -284,7 +284,9 @@ internal fun SpatialWorld(
     val placeState = remember { WorldPlaceState() }
     var editorSeed by remember(places?.editor) { mutableStateOf<HiveEditorSeed?>(null) }
     var returnToOrchestrate by remember { mutableStateOf(false) }
-    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Work) returnToOrchestrate = false }
+    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Colony) returnToOrchestrate = false }
+    // One dialog at a time: a place's opens over Settings' and shuts it.
+    LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
     // Children hatched and not yet adopted: what Evolve offers.
     val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
         value = try {
@@ -300,12 +302,13 @@ internal fun SpatialWorld(
     val hatchingNow = places?.hatching?.invoke()
     val stableNow = LocalStable.current
     val availablePlaces = buildSet {
+        // The colony's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
         add(HudPlace.Colony)
-        if (liveWorkflow != null) add(HudPlace.Memory)
-        // Work always has something to do: the hives that come with the app can be started by name (Orchestrate), and what was run can be opened.
-        if (places != null) add(HudPlace.Work)
+        // Memory: the view of the memory network with a live hive, and its settings whenever there are any.
+        if (liveWorkflow != null || settings?.memory != null) add(HudPlace.Memory)
         if (places != null && trainTarget != null) add(HudPlace.Train)
-        if (places != null && (unadopted > 0 || hatchingNow != null || stableNow?.let { needsStarter(it.stable(), it.catalog()) } == true)) add(HudPlace.Evolve)
+        // Evolve holds every way into a model (the Sources), so it is always there; what hatched and what is proposed is at the top of it.
+        if (places != null || settings != null) add(HudPlace.Evolve)
     }
     SideEffect {
         placeState.available = availablePlaces
@@ -316,8 +319,8 @@ internal fun SpatialWorld(
     if (copy != null && editor != null) {
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
             HiveDependencyEditor(copy, editor,
-                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
-                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Work; editorSeed = null },
+                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
+                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
                 modifier = modifier.worldGround(),
             )
         }
@@ -342,7 +345,7 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens the Sources, where the platform gives a way to keep them.
-        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen }) else null),
+        LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),
         LocalSettingsOpen provides settingsOpen,
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
@@ -372,7 +375,7 @@ internal fun SpatialWorld(
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, asks = asks, repositories = repositories,
+                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.open = HudPlace.Evolve }, asks = asks, repositories = repositories,
                 launchStatus = launchStatus,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
@@ -388,12 +391,12 @@ internal fun SpatialWorld(
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
                     HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
-                    { place -> if (place == HudPlace.Colony) placeState.open = null else placeState.toggle(place) }, Modifier.fillMaxSize(),
+                    { place -> placeState.toggle(place) }, Modifier.fillMaxSize(),
                 )
                 // The open place's panel floats above the places and the prompts.
                 val open = placeState.open
-                if (open != null && places != null) WorldPlacePanel(
-                    open, places, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                if (open != null && (places != null || settings != null)) WorldPlacePanel(
+                    open, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
                     onEditHive = { seed -> editorSeed = seed; placeState.open = null },
                     startInOrchestrate = returnToOrchestrate,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
