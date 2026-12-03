@@ -20,6 +20,7 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 
 
 ## Providers and platforms
+- [ ] "Run on this phone" for a Store GGUF model (docs/Local-GGUF.md) was built and unit-tested for its pure parts only: not run on a device, and not compiled here (no Android platform). Check first: `apt-get install llama-cpp`, proot's `-b host:guest` mapping onto `/azphalt-models`, and `llama-server`'s flags on the Termux build.
 - [ ] Web-session Sources (Claude, ChatGPT, Gemini; docs/Web-Sessions.md) were built and tested against fixtures only: not run against the live sites or on a phone. First thing to check on a device: the Google sign-in inside the WebView, and each site's page selectors in `WebChatDriver`.
 - [ ] Google AI Mode (a hidden WebView on Android, a headless browser on desktop) was not run in the build sandbox.
 - [x] The other HTTP clients (A2A, chat bots, repository services, GitLab, trace export, Moyai) now set a socket timeout equal to their request timeout, so OkHttp's 10 s read timeout no longer cuts a slow answer off.

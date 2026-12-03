@@ -153,7 +153,7 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) 
         SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
         SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
         SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
-        SettingsSection.Store -> settings.store?.let { StoreSection(it) }
+        SettingsSection.Store -> settings.store?.let { StoreSection(it, settings.sources) }
         SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
     }
 }

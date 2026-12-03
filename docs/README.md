@@ -43,7 +43,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md): improvement proposals; only the queen's suggestion path is live.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md), [`architecture/COMPOUND_INFERENCE.md`](architecture/COMPOUND_INFERENCE.md), [`architecture/GENEALOGY_GOVERNANCE.md`](architecture/GENEALOGY_GOVERNANCE.md): collective cognition, compound inference, and the genealogy trust layer.
 - [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md): the agent directory (no surface in the world yet).
-- [`architecture/BITCOS.md`](architecture/BITCOS.md), [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md), [`Liquid-LFM3.md`](Liquid-LFM3.md): ternary-weight runtime, its benchmark, and the on-device LiteRT-LM model.
+- [`architecture/BITCOS.md`](architecture/BITCOS.md), [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md), [`Liquid-LFM3.md`](Liquid-LFM3.md): ternary-weight runtime, its benchmark, and the on-device LiteRT-LM model. [`Local-GGUF.md`](Local-GGUF.md): running a Store GGUF model on a phone through llama.cpp.
 
 ## Memory
 
