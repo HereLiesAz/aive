@@ -70,6 +70,10 @@ void main(){
  */
 internal const val SPATIAL_OPTICS_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
+// In a fragment shader an int is mediump and a sampler lowp unless said otherwise. A phone's GPU honours that (a desktop's and a browser's do
+// not): the depth read below was quantised to nothing, so the blur never resolved and what it gathered flickered.
+precision highp int;
+precision highp sampler2D;
 in vec2 uv;
 uniform sampler2D sceneColor,sceneDepth;
 out vec4 frag;

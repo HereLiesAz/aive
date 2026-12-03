@@ -279,7 +279,10 @@ internal fun LocalAgentsSection() {
                 detail = if (preference.allowPerCall) "Used only when nothing else can do the step." else "Off: a step nothing else can do fails, and says so, instead of spending.",
             ) { change(preference.copy(allowPerCall = it)) }
         }
-        statuses.forEach { status ->
+        // An agent that cannot be installed or found here is one line with the rest of its kind, not a row each: twenty inert entries
+        // saying the same thing (seen on a phone) bury the few the keeper can use.
+        val (usable, unavailable) = statuses.partition { it.path != null || it.canInstall }
+        usable.forEach { status ->
             val id = status.spec.id
             var testing by remember(id) { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -301,8 +304,20 @@ internal fun LocalAgentsSection() {
                 }
             }
         }
+        unavailable.groupBy { unavailableReason(it) }.forEach { (reason, group) ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(group.joinToString(", ") { it.spec.displayName }, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                Text(reason, style = deviceDim)
+            }
+        }
         host.removeRuntimeLabel?.let { label -> HudAction(label, { scope.launch { host.removeRuntime(); reload++ } }, tag = "cli-remove-runtime") }
     }
+}
+
+/** Why an agent cannot be used here, said once for all that share it: a phone has no way for most of them, and a build may lack the runtime. */
+private fun unavailableReason(status: com.hereliesaz.geministrator.providers.cli.CliAgentStatus): String {
+    val note = status.note.orEmpty()
+    return if (note.contains("has no known way to run on a phone yet")) "No known way to run on a phone yet: their makers install them another way." else note.ifBlank { "Not available here." }
 }
 
 /** What an import did, in words, and the pairing change it held back for the keeper to confirm. */

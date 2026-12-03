@@ -25,12 +25,12 @@ import org.w3c.dom.HTMLCanvasElement
 import kotlin.js.js
 import kotlin.io.encoding.Base64
 
-private fun spatialAvailable(): Boolean = js("() => !!globalThis.AiveSpatialGpu && globalThis.AiveSpatialGpu.available()")
-private fun attach(canvas: HTMLCanvasElement, vertex: String, fragment: String, opticsVertex: String, opticsFragment: String): Unit = js("(canvas,vertex,fragment,opticsVertex,opticsFragment) => globalThis.AiveSpatialGpu.attach(canvas,vertex,fragment,opticsVertex,opticsFragment)")
-private fun detach(canvas: HTMLCanvasElement): Unit = js("(canvas) => globalThis.AiveSpatialGpu.detach(canvas)")
-private fun upload(canvas: HTMLCanvasElement, vertices: String, reserve: Int, glass: Int, gain: Float): Unit = js("(canvas,vertices,reserve,glass,gain) => globalThis.AiveSpatialGpu.frame(canvas,vertices,reserve,glass,gain)")
-private fun uploadMovers(canvas: HTMLCanvasElement, vertices: String, counts: String): Unit = js("(canvas,vertices,counts) => globalThis.AiveSpatialGpu.movers(canvas,vertices,counts)")
-private fun placeMovers(canvas: HTMLCanvasElement, offsets: String): Unit = js("(canvas,offsets) => globalThis.AiveSpatialGpu.offsets(canvas,offsets)")
+private fun spatialAvailable(): Boolean = js("!!globalThis.AiveSpatialGpu && globalThis.AiveSpatialGpu.available()")
+private fun attach(canvas: HTMLCanvasElement, vertex: String, fragment: String, opticsVertex: String, opticsFragment: String): Unit = js("globalThis.AiveSpatialGpu.attach(canvas,vertex,fragment,opticsVertex,opticsFragment)")
+private fun detach(canvas: HTMLCanvasElement): Unit = js("globalThis.AiveSpatialGpu.detach(canvas)")
+private fun upload(canvas: HTMLCanvasElement, vertices: String, reserve: Int, glass: Int, gain: Float): Unit = js("globalThis.AiveSpatialGpu.frame(canvas,vertices,reserve,glass,gain)")
+private fun uploadMovers(canvas: HTMLCanvasElement, vertices: String, counts: String): Unit = js("globalThis.AiveSpatialGpu.movers(canvas,vertices,counts)")
+private fun placeMovers(canvas: HTMLCanvasElement, offsets: String): Unit = js("globalThis.AiveSpatialGpu.offsets(canvas,offsets)")
 private fun encodeFloats(values: FloatArray): String {
     val bytes = ByteArray(values.size * 4)
     values.forEachIndexed { i, value ->
@@ -39,13 +39,13 @@ private fun encodeFloats(values: FloatArray): String {
     }
     return Base64.Default.encode(bytes)
 }
-private fun view(canvas: HTMLCanvasElement, camera: String, focus: Float, aperture: Float): Unit = js("(canvas,camera,focus,aperture) => globalThis.AiveSpatialGpu.camera(canvas,camera,focus,aperture)")
-private fun setLights(canvas: HTMLCanvasElement, encoded: String): Unit = js("(canvas,encoded) => globalThis.AiveSpatialGpu.lights(canvas,encoded)")
+private fun view(canvas: HTMLCanvasElement, camera: String, focus: Float, aperture: Float): Unit = js("globalThis.AiveSpatialGpu.camera(canvas,camera,focus,aperture)")
+private fun setLights(canvas: HTMLCanvasElement, encoded: String): Unit = js("globalThis.AiveSpatialGpu.lights(canvas,encoded)")
 /** Eight floats a light, as the desktop surface uploads it: position and reach, then colour scaled by strength. */
 private fun lightFloats(lights: List<SpatialLight>): List<Float> = lights.take(MAX_SPATIAL_LIGHTS).flatMap { l ->
     listOf(l.at.x, l.at.y, l.at.z, l.radius, l.red * l.strength, l.green * l.strength, l.blue * l.strength, 0f)
 }
-private fun poll(canvas: HTMLCanvasElement): String? = js("(canvas) => globalThis.AiveSpatialGpu.poll(canvas)")
+private fun poll(canvas: HTMLCanvasElement): String? = js("globalThis.AiveSpatialGpu.poll(canvas)")
 private val codec = Json { encodeDefaults = true }
 
 internal actual val spatialHiveSupported: Boolean get() = spatialAvailable()
@@ -126,7 +126,7 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
 }
 
 /** Puts the page's own stacking in order: the world's canvas under the app's, whose container is raised above it. */
-private fun layBehindCompose(element: HTMLCanvasElement): Unit = js("""(element) => {
+private fun layBehindCompose(element: HTMLCanvasElement): Unit = js("""{
     const host = document.getElementById("webApp");
     if (!host) { document.body.appendChild(element); return; }
     host.style.position = "relative"; host.style.zIndex = "1";

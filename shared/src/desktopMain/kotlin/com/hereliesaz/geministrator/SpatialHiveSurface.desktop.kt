@@ -102,7 +102,8 @@ internal actual fun SpatialHiveSurface(
 internal fun spatialDesktopShader(source: String): String {
     require(source.startsWith("#version 300 es\n"))
     return source.replaceFirst("#version 300 es\n", "#version 150\n")
-        .replace("precision highp float;\n", "")
+        // Every precision statement goes (desktop GLSL 150 has none to honour): float, and the int and sampler lines the phone needs.
+        .replace(Regex("precision (highp|mediump|lowp) \\w+;\n"), "")
 }
 
 /** A GL context with no window, drawn on a thread of its own, and the frames it makes read back as images. */

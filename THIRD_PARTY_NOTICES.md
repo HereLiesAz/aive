@@ -155,7 +155,7 @@ Design reference: HG2Gui (github.com/HereLiesAz/HG2Gui, GPL-3.0, same author). N
 
 | Component | Source | Licence | How it reaches the user |
 |---|---|---|---|
-| proot 5.1.107 (Termux build, with its loader) | packages.termux.dev, `proot_5.1.107.102_aarch64.deb`, SHA-256 `10a394b5...e030` | GPL-2.0-or-later | bundled in the APK (`libproot.so`, `libproot-loader.so`), fetched at build time by `androidApp/build.gradle.kts` |
+| proot 5.1.107 (Termux build, with its loader) | packages.termux.dev, `proot_5.1.107.104_aarch64.deb`, SHA-256 `deecd14c...64db` | GPL-2.0-or-later | bundled in the APK (`libproot.so`, `libproot-loader.so`), fetched at build time by `androidApp/build.gradle.kts` |
 | libtalloc 2.5.0 | `libtalloc_2.5.0_aarch64.deb`, SHA-256 `556591f4...a5a7` | LGPL-3.0-or-later | bundled (`libtalloc.so`) |
 | libandroid-shmem 0.7 | `libandroid-shmem_0.7_aarch64.deb`, SHA-256 `0da3a24d...7ff6` | BSD-3-Clause | bundled |
 | Termux bootstrap `bootstrap-2026.08.16-r1+apt.android-7` (aarch64) and the Termux packages installed from it (bash, coreutils, apt, dpkg, git, node, ...) | github.com/termux/termux-packages releases; packages.termux.dev | GPL and others, per package | **downloaded at run time**, SHA-256 `ed83429f...e8f0`; not bundled |
