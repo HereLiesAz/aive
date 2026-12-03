@@ -19,7 +19,7 @@ class SpatialDesktopShaderTest {
         assertTrue(vertex.startsWith("#version 150\n"))
         assertTrue(fragment.startsWith("#version 150\n"))
         assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(.52*aspect)"))
-        assertTrue(fragment.contains("mix(vec3(.063,.231,.271),lit,fog)"))
+        assertTrue(fragment.contains("mix(vec3(.041,.145,.175),lit,fog)"))
         assertTrue(fragment.contains("glassGain>0.?lit*fog*glassGain"))
         assertFalse(vertex.contains("precision highp"))
         assertFalse(fragment.contains("precision highp"))

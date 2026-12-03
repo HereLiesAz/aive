@@ -299,9 +299,8 @@ In the world, lineage is set from the Work place and the prompt line: a finished
 continues it (the feed passes that run as `continuesWorkflowRunIds` and stays in its project), the
 Work panel's **Merge** picks two or more kept runs and asks what the merged hive should do (the runs
 are passed in the order picked; the first is primary), and a finished run's creature card offers
-**Run again from here** (`rerunFromTask`). `LaunchLineageState`, `loadLaunchableRuns` and
-`ContinueRunPanel` (`RunLineageLaunch.kt`) remain as code with no screen drawing them. A plain feed
-with no finished swarm on screen starts a new root.
+**Run again from here** (`rerunFromTask`). A plain feed
+with no finished swarm on screen starts a new root. (The old lineage picker and its two panels, which no screen drew, are gone.)
 
 ~~~mermaid
 flowchart LR
