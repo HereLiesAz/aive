@@ -20,6 +20,7 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 
 
 ## Providers and platforms
+- [ ] Web-session Sources (Claude, ChatGPT, Gemini; docs/Web-Sessions.md) were built and tested against fixtures only: not run against the live sites or on a phone. First thing to check on a device: the Google sign-in inside the WebView, and each site's page selectors in `WebChatDriver`.
 - [ ] Google AI Mode (a hidden WebView on Android, a headless browser on desktop) was not run in the build sandbox.
 - [x] The other HTTP clients (A2A, chat bots, repository services, GitLab, trace export, Moyai) now set a socket timeout equal to their request timeout, so OkHttp's 10 s read timeout no longer cuts a slow answer off.
 - [x] Web: the browser plans and calls the Sources that answer CORS (LLM7, OVHcloud; Kilo and BlockRun send no CORS headers and are left out). Seen in Chromium: the world and HUD draw, a first hive runs to Completed (models answered through a local relay, since the sandbox browser had no network).

@@ -55,12 +55,17 @@ open class TextLlmProvider(
     private val pricing: ModelPriceTable = ModelPriceTable.Default,
     /** How this provider's use is paid for, when that is not what its key says (an endpoint on the keeper's own machine is free). */
     private val billingOverride: com.hereliesaz.geministrator.providers.ProviderBilling? = null,
+    /**
+     * Whether this provider counts as keyless (a free gateway: paced by its request limit, tried after the keyed Sources). Null follows the API:
+     * one that bills nothing per token is keyless. A signed-in web account bills nothing per token but is no gateway, so it says false.
+     */
+    private val keylessOverride: Boolean? = null,
 ) : AgentProvider {
     override val billing: com.hereliesaz.geministrator.providers.ProviderBilling
         get() = billingOverride ?: if (keyless) com.hereliesaz.geministrator.providers.ProviderBilling.FreeGateway else com.hereliesaz.geministrator.providers.ProviderBilling.PerCall
 
     /** Used without a key (an anonymous keyless endpoint): the one thing that cannot bill. */
-    override val keyless: Boolean get() = !api.billsPerToken
+    override val keyless: Boolean get() = keylessOverride ?: !api.billsPerToken
 
     /** Tools are offered only through [toolboxFor], which cuts them to the request's allowed set. */
     override val enforcesToolFilter: Boolean get() = true

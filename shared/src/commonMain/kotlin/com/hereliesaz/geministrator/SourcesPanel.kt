@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -80,6 +81,10 @@ internal fun failureLabel(kind: ErrorKind): String = when (kind) {
     ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> "Failed"
 }
 
+/** What a failure of [entry] says: an expired web session is a sign-in to redo, not a key to replace. */
+internal fun failureLabelFor(entry: ProviderCatalogEntry, kind: ErrorKind): String =
+    if (ProviderCatalog.isWebSession(entry.id) && kind == ErrorKind.KeyRejected) "Sign in again" else failureLabel(kind)
+
 /** Whether the Source can take a key the keeper types (it has a label for one, and is not a CLI, local or browser Source). */
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
 
@@ -113,7 +118,7 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     var detailId by remember { mutableStateOf<String?>(null) }
     val detail = detailId?.let { id -> entries.firstOrNull { it.id == id } }
     if (detail != null) {
-        SourceDetail(detail, actions, onBack = { detailId = null }, modifier)
+        SourceDetail(detail, actions, onBack = { detailId = null }, onOpen = { detailId = it }, modifier = modifier)
         return
     }
     var chosen by remember { mutableStateOf<SourceTab?>(null) }
@@ -187,7 +192,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
+            if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         }
         if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
@@ -199,7 +204,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
  * command-line agent, a key), each with its own controls. Switching it off and removing it are here too.
  */
 @Composable
-private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, onBack: () -> Unit, modifier: Modifier = Modifier) {
+private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, onBack: () -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val linked = entry.id in actions.linked
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
@@ -211,14 +216,15 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     androidx.compose.runtime.LaunchedEffect(statuses.any { it.busy }, reload) {
         if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
     }
-    val routes = sourceRoutes(entry, actions.saveKey != null, actions.connectFree != null, statuses.associate { it.spec.id to it.spec.displayName })
+    val webPlatform = WebSessionAccountsHost.accounts
+    val routes = sourceRoutes(entry, actions.saveKey != null, actions.connectFree != null, statuses.associate { it.spec.id to it.spec.displayName }, canSignIn = webPlatform != null)
     var editing by remember(entry.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HudAction("Sources", onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-        if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
+        if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         if (linked) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("On", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -242,14 +248,61 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                     SourceRouteKind.LocalAgent -> statuses.firstOrNull { it.spec.id == route.agentId }?.let { status ->
                         if (host != null) CliAgentEntry(status, host) { reload++ }
                     }
+                    SourceRouteKind.WebSession -> if (webPlatform != null) WebSignInControls(entry, linked, webPlatform, actions)
+                    SourceRouteKind.WebAccountLink -> route.targetId?.let { target ->
+                        HudAction("Open ${route.title}", { onOpen(target) }, glyph = HudGlyph.Arrow, tag = "source-open-$target")
+                    }
                 }
             }
         }
         if (linked) HudAction("Remove this Source", {
             ProviderEnablement.set(entry.id, true)
+            // A web account's kept session goes with it.
+            WebVendor.byProviderId(entry.id)?.let { vendor -> webPlatform?.signOut(vendor) }
             actions.disconnect(entry.id)
             onBack()
         }, glyph = HudGlyph.Close, tag = "source-disconnect-${entry.id}")
+    }
+}
+
+/**
+ * The sign-in controls of a web account: a window on the site's own sign-in page (Aive never sees the password), then the Source is connected.
+ * A signed-in account can sign in again (a session that expired) or sign out (forgets the kept session). What went wrong is said in words.
+ */
+@Composable
+private fun WebSignInControls(
+    entry: ProviderCatalogEntry,
+    linked: Boolean,
+    platform: WebSessionAccounts,
+    actions: SourcesActions,
+) {
+    val vendor = WebVendor.byProviderId(entry.id) ?: return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var working by remember(entry.id) { mutableStateOf(false) }
+    var said by remember(entry.id) { mutableStateOf<String?>(null) }
+    val signIn = {
+        if (!working) {
+            working = true
+            said = null
+            scope.launch {
+                val result = runCatching { platform.signIn(vendor) }.getOrElse { WebSignInResult(false, it.message ?: "The sign-in window could not open.") }
+                working = false
+                if (result.signedIn) {
+                    actions.connectFree?.invoke(entry.id)
+                    ProviderEnablement.set(entry.id, true)
+                } else {
+                    said = result.message
+                }
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HudAction(
+            if (working) "Waiting for the sign-in window" else if (linked) "Sign in again" else "Sign in to ${vendor.displayName}",
+            signIn, glyph = HudGlyph.Link, tag = "source-signin-${entry.id}",
+        )
+        if (linked) HudAction("Sign out", { platform.signOut(vendor); actions.disconnect(entry.id) }, glyph = HudGlyph.Close, tag = "source-signout-${entry.id}")
+        said?.let { Text(it, style = hudCaps(10)) }
     }
 }
 

@@ -1,10 +1,21 @@
 package com.hereliesaz.geministrator
 
 /** The ways to hook into a Source that exist today. A way that is not built is not listed (a control with nothing behind it is not drawn). */
-internal enum class SourceRouteKind { ApiKey, Keyless, LocalAgent }
+internal enum class SourceRouteKind { ApiKey, Keyless, LocalAgent, WebSession, WebAccountLink }
 
-/** One way to hook into a Source, as its page says it. [agentId] names the local agent behind a [SourceRouteKind.LocalAgent] route. */
-internal data class SourceRoute(val kind: SourceRouteKind, val title: String, val say: String, val agentId: String? = null)
+/**
+ * One way to hook into a Source, as its page says it. [agentId] names the local agent behind a [SourceRouteKind.LocalAgent] route, and [targetId]
+ * the Source a [SourceRouteKind.WebAccountLink] route opens (the vendor's signed-in web account, which is a Source of its own).
+ */
+internal data class SourceRoute(val kind: SourceRouteKind, val title: String, val say: String, val agentId: String? = null, val targetId: String? = null)
+
+/** The web-account Source of a vendor's own Source (Anthropic's is Claude on the web), or null for a vendor with no chat site Aive signs in to. */
+internal fun webAccountFor(sourceId: String): String? = when (sourceId) {
+    ProviderCatalog.ANTHROPIC_ID -> ProviderCatalog.CLAUDE_WEB_ID
+    ProviderCatalog.OPENAI_ID -> ProviderCatalog.CHATGPT_WEB_ID
+    ProviderCatalog.GEMINI_ID -> ProviderCatalog.GEMINI_WEB_ID
+    else -> null
+}
 
 /**
  * The command-line agents that sign in to the same vendor's subscription as a Source (docs/Local-CLI-Agents.md): Claude Code is Anthropic's,
@@ -28,13 +39,25 @@ internal fun sourceRoutes(
     canSaveKey: Boolean,
     canConnectFree: Boolean,
     localAgents: Map<String, String>,
+    /** This device can sign in to a chat site and keep the session (docs/Web-Sessions.md). */
+    canSignIn: Boolean = false,
 ): List<SourceRoute> = buildList {
-    if (entry.keyOptional && canConnectFree) {
+    val web = ProviderCatalog.isWebSession(entry.id)
+    // A web account is signed in to, not connected by a tap: the free route is not offered for it.
+    if (entry.keyOptional && canConnectFree && !web) {
         add(SourceRoute(SourceRouteKind.Keyless, "Free, no key", "Connect it and it answers without an account."))
     }
     cliAgentsFor(entry.id).forEach { agentId ->
         val name = localAgents[agentId] ?: return@forEach
         add(SourceRoute(SourceRouteKind.LocalAgent, "$name on this device", "Uses your own ${entry.displayName} subscription through its command-line agent: nothing is billed per call.", agentId))
+    }
+    if (web && canSignIn && canConnectFree) {
+        add(SourceRoute(SourceRouteKind.WebSession, "Your ${entry.displayName.substringBefore(" (")} account", "Sign in once on its own website. Aive keeps only the session, in this device's secure store, and uses your subscription: nothing is billed per call."))
+    }
+    if (canSignIn && canConnectFree) webAccountFor(entry.id)?.let { target ->
+        ProviderCatalog.entry(target)?.let { account ->
+            add(SourceRoute(SourceRouteKind.WebAccountLink, account.displayName, "The same subscription, through its website instead of its command line or a key.", targetId = target))
+        }
     }
     if (takesKey(entry) && canSaveKey) {
         add(SourceRoute(SourceRouteKind.ApiKey, if (entry.keyOptional) "A key, if you have one" else "An API key", "From ${entry.displayName}'s own site. Each call is billed to that key."))

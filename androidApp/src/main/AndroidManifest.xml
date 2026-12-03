@@ -61,6 +61,12 @@
             </intent-filter>
         </activity>
 
+        <!-- A chat site's own sign-in page (docs/Web-Sessions.md); kept across rotation so a half-finished sign-in is not lost. -->
+        <activity
+            android:name=".WebSignInActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode|keyboard|navigation" />
+
         <service
             android:name=".remote.AiveRemoteService"
             android:exported="true"

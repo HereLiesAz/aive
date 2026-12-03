@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.WebVendor
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.a2a.A2aAgentConnections
 import com.hereliesaz.geministrator.azphalt.StoreLlmProviders
@@ -212,10 +213,10 @@ object HostedLlmProviders {
      * last, after the keyless built-ins, for the same reason those do.
      */
     val entries: List<HostedLlmProviderSpec>
-        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries()
+        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries() + webSessionEntries()
 
     fun entry(id: String): HostedLlmProviderSpec? =
-        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id }
+        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id } ?: webSessionEntries().firstOrNull { it.id == id }
 
     /** The keeper's own OpenAI-compatible endpoints ([com.hereliesaz.geministrator.providers.MyEndpoints]). */
     private fun endpointEntries(): List<HostedLlmProviderSpec> = com.hereliesaz.geministrator.providers.MyEndpoints.all().map { endpoint ->
@@ -273,6 +274,22 @@ object HostedLlmProviders {
             ),
         )
 
+    /** A chat site reached through the keeper's own signed-in account ([WebSessionApi]); chat only, never chosen automatically. */
+    const val WEB_SESSION_PROTOCOL = "web-session"
+
+    /** Present only where the platform can keep a session ([WebSessionHost]). */
+    private fun webSessionEntries(): List<HostedLlmProviderSpec> =
+        if (WebSessionHost.platform == null) emptyList() else WebVendor.entries.map { vendor ->
+            HostedLlmProviderSpec(
+                id = vendor.providerId,
+                displayName = vendor.displayName + " (your account)",
+                baseUrl = vendor.chatUrl,
+                defaultModel = "",
+                protocols = listOf(WEB_SESSION_PROTOCOL),
+                keyOptional = true,
+            )
+        }
+
     private fun storeEntries(): List<HostedLlmProviderSpec> = StoreLlmProviders.all().map { llm ->
         HostedLlmProviderSpec(
             id = llm.providerId,
@@ -313,6 +330,20 @@ object HostedLlmProviders {
                 displayName = spec.displayName,
                 api = GoogleAiModeApi(browser, now = { started.elapsedNow().inWholeMilliseconds }),
                 tools = null,
+            )
+        }
+        WEB_SESSION_PROTOCOL in spec.protocols -> {
+            val platform = checkNotNull(WebSessionHost.platform) { "${spec.displayName} needs a place to keep a session, which this device does not provide" }
+            val vendor = checkNotNull(WebVendor.byProviderId(spec.id)) { "${spec.displayName} is not a known chat site" }
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            TextLlmProvider(
+                id = AgentProviderId(spec.id),
+                displayName = spec.displayName,
+                api = WebSessionApi(vendor, platform, now = { started.elapsedNow().inWholeMilliseconds }),
+                tools = null,
+                // The subscription pays: nothing per call, and no free gateway either.
+                billingOverride = com.hereliesaz.geministrator.providers.ProviderBilling.Subscription,
+                keylessOverride = false,
             )
         }
         "moyai-session" in spec.protocols -> MoyaiProvider(
