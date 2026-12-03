@@ -83,7 +83,7 @@ val fetchAndroidProotRuntime = tasks.register("fetchAndroidProotRuntime") {
         val termux = "data/data/com.termux/files/usr"
         val pins = listOf(
             Pin(
-                "$base/p/proot/proot_5.1.107.102_aarch64.deb", "10a394b585c2fc2b2c8502544f4e5f1be581dc8bfff79e8ba62f16207423e030",
+                "$base/p/proot/proot_5.1.107.104_aarch64.deb", "deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db",
                 mapOf("$termux/bin/proot" to "libproot.so", "$termux/libexec/proot/loader" to "libproot-loader.so"),
             ),
             Pin(
@@ -130,6 +130,12 @@ val fetchAndroidProotRuntime = tasks.register("fetchAndroidProotRuntime") {
                     out.resolve(to).setExecutable(true)
                 }
             }
+        } catch (gone: java.io.FileNotFoundException) {
+            // Termux's repository keeps only the newest version of each package, so a pin rots: proot 5.1.107.102 vanished and every build
+            // since shipped without the runtime, with only a warning nobody read ("The Linux runtime is not available in this build").
+            // A package that is gone is a build failure; being offline stays a warning.
+            out.deleteRecursively()
+            throw GradleException("A pinned Termux package is gone from packages.termux.dev (${gone.message}); update the pins in fetchAndroidProotRuntime, THIRD_PARTY_NOTICES.md and AndroidCliRuntimePins to the current versions.")
         } catch (failure: IOException) {
             out.deleteRecursively()
             logger.warn("The Linux runtime for CLI agents is not in this build: ${failure.message}")
