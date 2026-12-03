@@ -1,6 +1,6 @@
 # Creature and world art: what the keeper's references show
 
-Written from four sets of the keeper's images (2026-12-01). The keeper's words: "the creature art, you keep getting wrong". Each line below is what the images show, then where it lands in the app. **Status:** it is built in `SpatialHiveMesh.kt`, the 3D world's mesh builder: the agents (pear, saucer, cluster and twin-eyed bodies with periscope eyes, a horn on some, veils, bead swellings on the stalk), the queen's starburst, the mycelium, the clerks, the Antagonist, the stalk links and the water. Whether each matches the references is the keeper's call; where an image and this prose differ, the image wins.
+Written from four sets of the keeper's images (2026-12-01). The keeper's words: "the creature art, you keep getting wrong". Each line below is what the images show, then where it lands in the app. **Status:** it is built in `SpatialHiveMesh.kt`, the 3D world's mesh builder: the agents (pear, saucer, cluster and twin-eyed bodies with periscope eyes, a horn on some, veils, a honeycomb patch of pores on some, bead swellings on the stalk and tiny armoured hitchhikers riding it on some), the queen's starburst, the mycelium, the clerks, the Antagonist, the stalk links and the water. Whether each matches the references is the keeper's call; where an image and this prose differ, the image wins.
 
 ## The agents (the creatures)
 
@@ -15,8 +15,11 @@ A small soft body on a long thin stalk, in deep water, never a spiked or crusted
 - **Eyes.** Recess the lens inside a thick, wrinkled eyelid with a pointed, football-shaped opening. Keep the pupil small and the iris under twice its diameter. Add a small bright catchlight.
 - **Stalk.** One long, S-curved stalk. The skin runs on from the body without a seam, flaring like a funnel where it joins, and tapers to a thread, shading teal to orange along its length. It ends in a thread or runs into the next creature.
 - **Hair.** Sparse, hair-thin and curling, in orange-red and cyan. It branches like capillaries, forms a crest on top or a plume swept one way, and grows as dense blue root fuzz at the stalk's base. Some have a short fringe along a cap's edge.
-- **Details.** A small pink-purple horn on some. Tiny armoured hitchhikers on a stalk.
+- **Details.** A small pink-purple horn on some. A honeycomb patch of pores on some bodies. Tiny armoured hitchhikers on a stalk.
 - **Where it lands.** `agent()` in `SpatialHiveMesh.kt`, the body, stalk, eye and hair builder; the creature's seed chooses walnut, saucer, cluster or onion. Hair keeps the tip lag already in the shader.
+  - **Pores.** About a quarter of agents (`spatialAgentHasPores(seed)`, rolled apart from the body kind and the veils) carry a patch of shallow hexagonal pores: seven in a Lean world, nineteen otherwise. The patch sits clear of the eyes and veils on the face's side of the body and is laid out on the body's own surface (so it follows the lobes and creases of the walnut and the cluster). Each pore is a dark dish with a faint pale rim. The skin is opaque, so the dish rests a hair above it rather than being cut into it: it reads as sunk within its rim, and is not a hole.
+  - **Hitchhikers.** A little under a third of agents (`spatialAgentHasHitchhikers(seed)`) have two to four (five on Cinematic) riding the stalk: each a dark-teal shell of scalloped plates lying along the thread, gripped on by two small feet, with a lit rim and a cyan bead at its head. A Lean world draws none.
+  - **Seen** (standalone render of the exact mesh and shader, not the running app): the pore patch on a walnut, a cluster, an onion and a saucer, from several angles; hitchhikers on a walnut, an onion and a cluster.
 
 ## The queen (the nucleus)
 
@@ -223,9 +226,9 @@ Three archives, `neuron_creatures1` (sent twice, identical), `2` and `3`, kept i
 
 - **Bead-tipped hair.** The hair-thin filaments end in tiny glassy droplets ("dew"), and the stalks have small bead swellings along them.
 - **The simplest agent.** The four single-creature studies are the plainest statement of the anatomy: one body, one big eye, a crest of curling hair, a long S-curved tail ending in a fine brush, a red bead on a periscope stalk, a small pink-violet horn on some, an orange glow on the belly and teal on the back.
-- **Veils and pores.** Several bodies carry crinkled translucent veils like wings (violet-pink, teal) and a honeycomb patch of pores.
+- **Veils and pores.** Several bodies carry crinkled translucent veils like wings (violet-pink, teal) and a honeycomb patch of pores. Both are built in `agent()` (`veil()`; the pore patch, see Details above); each is chosen by the creature's seed, so neither is on every creature.
 - **The water.** Orange bokeh, and soft violet blotches among it: the "purple haze" is these blotches, not a gradient.
-- **Other kinds, not yet assigned a role.** A serpent, a walking glass quadruped, a burrowing armoured beast, a sea organism with a trumpet mouth, a jelly disc, a free veil, a lantern tree. They are kept as the family of forms around the neuron creatures; none is built.
+- **Other kinds, not yet assigned a role.** A serpent, a walking glass quadruped, a burrowing armoured beast, a sea organism with a trumpet mouth, a jelly disc, a free veil, a lantern tree. They are kept as the family of forms around the neuron creatures; none is built, and none has a role until the keeper assigns one.
 
 ### What the workspace HUD mockups add (see [Keepers-Room.md](Keepers-Room.md#hud-concept-plates))
 
@@ -238,3 +241,7 @@ Three archives, `neuron_creatures1` (sent twice, identical), `2` and `3`, kept i
 
 The creatures are generated, from their genomes. The references define the family they belong to (the anatomy, the materials, the light, the way they are drawn), not a single look for every individual. What varies by seed varies on purpose: iris colour (orange, red, teal or violet), body kind, hair colours, how many eyes, stalk length and bend, whether there are veils. Do not narrow generated variation to match one reference image.
 
+
+### Not yet matched (found in review, 2026-12-03)
+
+- **The stalk is orange from its top, not teal.** `agent()` tints the stalk from the belly colour to the creature's second warm pop, with no teal in it, and the shader adds a strong amber under-light to anything facing down (the stalk's underside), which buries a teal tint even where one is set. Tried and not kept: a teal funnel (skin colour at the stalk's top) did not show in a render. Fixing it is a choice about the shader's under-light on the stalk, left to the keeper.

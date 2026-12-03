@@ -129,4 +129,57 @@ class SpatialHiveMeshTest {
         assertTrue(frame.accepts(SpatialRenderInput("cycle",x=1f)))
         assertFalse(SpatialRenderFrame(emptyList(),emptyList(),emptyList()).accepts(SpatialRenderInput("cycle",x=1f)))
     }
+
+    private fun agentMaterials(seed: Int, quality: SpatialQuality): Set<Triple<Float, Float, Float>> {
+        val creature = body("agent", 0f, .5f, "Creature").copy(seed = seed)
+        val data = SpatialRenderFrame(listOf(creature), emptyList(), emptyList(), quality = quality).triangles()
+        assertTrue(data.all(Float::isFinite))
+        return (0 until data.size step 16).map { Triple(data[it + 13], data[it + 14], data[it + 15]) }.toSet()
+    }
+    private val pore = Triple(SpatialMaterials.Pore.roughness, SpatialMaterials.Pore.transmission, SpatialMaterials.Pore.emission)
+    private val armour = Triple(SpatialMaterials.Armour.roughness, SpatialMaterials.Armour.transmission, SpatialMaterials.Armour.emission)
+
+    @Test fun someAgentsCarryAHoneycombPatchOfPoresAndNotAll() {
+        val seeds = (1..400).map { spatialSeed("agent-$it") }
+        val withPores = seeds.filter(::spatialAgentHasPores)
+        assertTrue(withPores.size in 40..160, "pores on ${withPores.size} of 400")
+        assertEquals(withPores, seeds.filter(::spatialAgentHasPores), "chosen by the seed alone")
+        // Every body kind turns up with pores and without them.
+        for (kind in SpatialNeuronModel.entries) {
+            val ofKind = seeds.filter { SpatialNeuronModel.forSeed(it) == kind }
+            assertTrue(ofKind.any(::spatialAgentHasPores) && ofKind.any { !spatialAgentHasPores(it) }, "$kind")
+        }
+        // The mesh carries the pore material exactly where the seed says, in every quality, and stays finite.
+        for (seed in seeds.take(24)) for (quality in SpatialQuality.entries) {
+            assertEquals(spatialAgentHasPores(seed), pore in agentMaterials(seed, quality), "seed $seed $quality")
+        }
+    }
+
+    @Test fun someStalksCarryTinyArmouredHitchhikersAndNotAll() {
+        val seeds = (1..400).map { spatialSeed("agent-$it") }
+        val withRiders = seeds.filter(::spatialAgentHasHitchhikers)
+        assertTrue(withRiders.size in 50..190, "hitchhikers on ${withRiders.size} of 400")
+        for (seed in seeds.take(24)) {
+            assertEquals(spatialAgentHasHitchhikers(seed), armour in agentMaterials(seed, SpatialQuality.Balanced), "seed $seed")
+            assertEquals(spatialAgentHasHitchhikers(seed), armour in agentMaterials(seed, SpatialQuality.Cinematic), "seed $seed")
+            assertFalse(armour in agentMaterials(seed, SpatialQuality.Lean), "a Lean world draws no hitchhikers (seed $seed)")
+        }
+    }
+
+    @Test fun poresAndHitchhikersStayWithinTheBodyAndKeepALeanWorldSmall() {
+        val seeds = (1..400).map { spatialSeed("agent-$it") }
+        val both = seeds.first { spatialAgentHasPores(it) && spatialAgentHasHitchhikers(it) }
+        val neither = seeds.first { !spatialAgentHasPores(it) && !spatialAgentHasHitchhikers(it) }
+        for (seed in listOf(both, neither)) {
+            val creature = body("agent", 0f, .5f, "Creature").copy(seed = seed)
+            fun floats(q: SpatialQuality) = SpatialRenderFrame(listOf(creature), emptyList(), emptyList(), quality = q).staticMesh().vertices.size
+            assertTrue(floats(SpatialQuality.Lean) <= floats(SpatialQuality.Balanced), "seed $seed")
+        }
+        val creature = body("agent", 0f, .5f, "Creature").copy(seed = both)
+        val data = SpatialRenderFrame(listOf(creature), emptyList(), emptyList()).triangles()
+        // Nothing the additions draw strays far from the creature (r = .5 here; the longest stalk with its hair is a few units long).
+        assertTrue((0 until data.size step 16).all { abs(data[it]) < 6f && abs(data[it + 1]) < 8f && abs(data[it + 2]) < 6f })
+        val normals = (0 until data.size step 16).all { val n = data[it + 3] * data[it + 3] + data[it + 4] * data[it + 4] + data[it + 5] * data[it + 5]; abs(n - 1f) < .01f }
+        assertTrue(normals, "unit normals")
+    }
 }
