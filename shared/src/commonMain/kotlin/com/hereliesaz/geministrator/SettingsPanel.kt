@@ -61,14 +61,13 @@ internal class SettingsActions(
             SettingsSection.Artifacts.takeIf { artifacts != null },
             SettingsSection.Telemetry.takeIf { telemetry != null },
             SettingsSection.Entire.takeIf { entire != null },
-            SettingsSection.Queen.takeIf { queen != null },
             SettingsSection.Store.takeIf { store != null },
             SettingsSection.Setup.takeIf { setup != null },
         )
 }
 
 /** The panel's sections. */
-internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), LocalAgents("Local agents"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Queen("The queen"), Store("Store"), Setup("Setup file") }
+internal enum class SettingsSection(val title: String) { Sources("Sources"), Tools("Tools"), Repositories("Repositories"), Device("This device"), LocalAgents("Local agents"), Compute("Other devices"), Schedules("Schedules"), Agents("Remote agents"), Chat("Chat bots"), Memory("Memory"), Artifacts("Artifacts"), Telemetry("Traces"), Entire("Entire"), Store("Store"), Setup("Setup file") }
 
 /** The settings panel: a caption and a close, then a row per section, the open one showing its content. */
 @Composable
@@ -107,7 +106,6 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
                     SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
                     SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
                     SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
-                    SettingsSection.Queen -> settings.queen?.let { QueenSection(it) }
                     SettingsSection.Store -> settings.store?.let { StoreSection(it) }
                     SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
                 }

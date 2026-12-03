@@ -239,9 +239,12 @@ internal fun SpatialHiveField(
             val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit).copy(highlight = marked?.position)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
+            val queenSelection = LocalQueenSelection.current
             fun selectAgent(id: String) {
                 memoryId = null
                 colonyFocusId = id
+                // The nucleus is the queen: her card opens beside whatever the creature card shows.
+                queenSelection?.open = id == scene.nucleus.id
                 frame.bodies.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                 onAgent(id)
             }
@@ -254,7 +257,7 @@ internal fun SpatialHiveField(
                         memoryId = input.id
                         frame.spores.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
                     }
-                    "empty" -> { memoryId = null; colonyFocusId = null; camera = camera.clearFocus(); onEmpty() }
+                    "empty" -> { memoryId = null; colonyFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() }
                     "orbit" -> if (hudDrag == HudDrag.Pan) {
                         // The toolbar's pan: a drag moves the view, in the camera's own right and up.
                         val view = renderCamera.basis()

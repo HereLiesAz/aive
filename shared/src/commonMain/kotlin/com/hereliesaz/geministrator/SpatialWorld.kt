@@ -361,6 +361,7 @@ internal fun SpatialWorld(
         }
         val log = remember { WorldLog() }
         val mailbox = remember { WorldMailbox() }
+        val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
@@ -380,7 +381,7 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
@@ -403,6 +404,12 @@ internal fun SpatialWorld(
                 }
                 // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
                 TourOverlayHost()
+                // The queen's card: her options, where she was selected (idle or live).
+                val queenOptions = settings?.queen
+                if (queenSelection.open && queenOptions != null) QueenCard(
+                    queenOptions, onClose = { queenSelection.open = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
+                )
                 // Every message there is, one tap from the envelope at the top right.
                 MailboxDialog(log)
             }
@@ -441,6 +448,7 @@ private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)
 @Composable
 private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     if (!spatialHiveSupported) return
+    val queenSelection = LocalQueenSelection.current
     val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
     val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7, quality = defaultSpatialQuality()) }
     var turn by remember { mutableStateOf(0f) }
@@ -482,6 +490,9 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
             when (input.type) {
                 "orbit" -> { swing += input.x * .006f; tilt = (tilt + input.y * .006f).coerceIn(-1.2f, 1.2f) }
                 "zoom" -> near = (near * input.x).coerceIn(.45f, 1.6f)
+                // The queen is selectable before anything runs: a tap on her opens her card, a tap elsewhere shuts it.
+                "agent" -> queenSelection?.open = true
+                "empty" -> queenSelection?.open = false
             }
         },
         modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
