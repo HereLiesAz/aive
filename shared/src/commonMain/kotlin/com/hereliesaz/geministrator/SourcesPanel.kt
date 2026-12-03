@@ -109,6 +109,13 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     }
     // Read in composition: switching a Source off moves it from Enabled to Saved at once.
     val grouped = entries.groupBy { sourceTab(it.id in actions.linked, ProviderEnablement.isEnabled(it.id)) }
+    // A tap on a Source opens its page: every way there is to hook into it.
+    var detailId by remember { mutableStateOf<String?>(null) }
+    val detail = detailId?.let { id -> entries.firstOrNull { it.id == id } }
+    if (detail != null) {
+        SourceDetail(detail, actions, onBack = { detailId = null }, modifier)
+        return
+    }
     var chosen by remember { mutableStateOf<SourceTab?>(null) }
     val shown = chosen ?: if (grouped[SourceTab.Enabled].orEmpty().isNotEmpty()) SourceTab.Enabled else SourceTab.Available
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,7 +129,7 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
             }
             val rows = grouped[shown].orEmpty()
             if (rows.isEmpty()) Text(emptySourceTab(shown), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-            rows.forEach { entry -> SourceRow(entry, actions) }
+            rows.forEach { entry -> SourceRow(entry, actions) { detailId = entry.id } }
             // Adding one of your own is making a new Source available.
             if (shown == SourceTab.Available) MyEndpointsBlock(actions)
         }
@@ -170,45 +177,79 @@ private fun SpendCapsRows(store: SpendCapStore) {
     }
 }
 
+/** One line of the list: the Source's name, what is wrong with it if anything, its switch when it is connected, and a way in to its page. */
 @Composable
-private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions) {
+private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOpen: () -> Unit) {
     val linked = entry.id in actions.linked
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
-    val steps = sourceSteps(entry, linked, failure, actions.saveKey != null, actions.connectFree != null)
-    var editing by remember(entry.id) { mutableStateOf(false) }
-    var open by remember(entry.id) { mutableStateOf(false) }
-    val uri = LocalUriHandler.current
-    val canKey = actions.saveKey != null && takesKey(entry)
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).then(if (linked) Modifier.clickable { open = !open } else Modifier)) {
-                Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its button.
-                if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
-            }
-            if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${entry.displayName}") { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+            // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
+            if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            steps.forEach { step ->
-                when (step) {
-                    SourceStep.Connect -> HudAction("Connect", { actions.connectFree?.invoke(entry.id) }, glyph = HudGlyph.Link, tag = "source-connect-${entry.id}")
-                    SourceStep.AddKey -> HudAction("Add a key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
-                    SourceStep.ReplaceKey -> HudAction("Replace key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
-                    SourceStep.AddCredit -> HudAction("Add credit", { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-credit-${entry.id}")
+        if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
+        Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/**
+ * A Source's page: what it is, where it stands, and every way to hook into it that exists on this device (a free link, the subscription's own
+ * command-line agent, a key), each with its own controls. Switching it off and removing it are here too.
+ */
+@Composable
+private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val linked = entry.id in actions.linked
+    val enabled = ProviderEnablement.isEnabled(entry.id)
+    val failure = actions.failed[entry.id]
+    val host = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current
+    var reload by remember { mutableStateOf(0) }
+    val statuses by androidx.compose.runtime.produceState<List<com.hereliesaz.geministrator.providers.cli.CliAgentStatus>>(emptyList(), host, reload) {
+        value = if (host == null) emptyList() else runCatching { host.statuses() }.getOrDefault(emptyList())
+    }
+    androidx.compose.runtime.LaunchedEffect(statuses.any { it.busy }, reload) {
+        if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
+    }
+    val routes = sourceRoutes(entry, actions.saveKey != null, actions.connectFree != null, statuses.associate { it.spec.id to it.spec.displayName })
+    var editing by remember(entry.id) { mutableStateOf(false) }
+    val uri = LocalUriHandler.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HudAction("Sources", onBack, tag = "source-back")
+        Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
+        Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+        if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
+        if (linked) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("On", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
+                HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
+            }
+        }
+        HudCaption("Ways to connect")
+        if (routes.isEmpty()) Text("Nothing on this device can reach it yet.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+        routes.forEach { route ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(route.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk))
+                Text(route.say, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+                when (route.kind) {
+                    SourceRouteKind.Keyless -> if (!linked) HudAction("Connect", { actions.connectFree?.invoke(entry.id) }, glyph = HudGlyph.Link, tag = "source-connect-${entry.id}")
+                    SourceRouteKind.ApiKey -> {
+                        val step = sourceSteps(entry, linked, failure, actions.saveKey != null, actions.connectFree != null)
+                        HudAction(if (linked && takesKey(entry)) "Replace key" else "Add a key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
+                        if (SourceStep.AddCredit in step) HudAction("Add credit", { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-credit-${entry.id}")
+                        if (editing && actions.saveKey != null) KeyField(entry, actions.saveKey) { editing = false }
+                    }
+                    SourceRouteKind.LocalAgent -> statuses.firstOrNull { it.spec.id == route.agentId }?.let { status ->
+                        if (host != null) CliAgentEntry(status, host) { reload++ }
+                    }
                 }
             }
-            if (linked && open) {
-                if (canKey && SourceStep.ReplaceKey !in steps) HudAction("Replace key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
-                HudAction("Remove", {
-                    ProviderEnablement.set(entry.id, true)
-                    actions.disconnect(entry.id)
-                    editing = false
-                    open = false
-                }, glyph = HudGlyph.Close, tag = "source-disconnect-${entry.id}")
-            }
         }
-        if (editing && actions.saveKey != null) KeyField(entry, actions.saveKey) { editing = false }
+        if (linked) HudAction("Remove this Source", {
+            ProviderEnablement.set(entry.id, true)
+            actions.disconnect(entry.id)
+            onBack()
+        }, glyph = HudGlyph.Close, tag = "source-disconnect-${entry.id}")
     }
 }
 

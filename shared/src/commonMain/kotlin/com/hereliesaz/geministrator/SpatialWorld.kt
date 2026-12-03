@@ -439,7 +439,7 @@ private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)
 private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     if (!spatialHiveSupported) return
     val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
-    val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7) }
+    val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7, quality = defaultSpatialQuality()) }
     var turn by remember { mutableStateOf(0f) }
     var beat by remember { mutableStateOf(0f) }
     // The keeper's own drag adds to the slow turn: left and right swing the view round the queen, up and down tilt it; a pinch or the wheel closes in.
@@ -449,7 +449,8 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     val still = AzphaltMotion.reduceMotion
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
-        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .08f }
+        // One turn in about seven minutes (it was one in a minute and a quarter, which read as the world spinning).
+        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .015f }
     }
     // While the hive is being made the queen beats, so the keeper sees that something is happening (reduced motion keeps her still).
     val rate = queenPulseRateHz(null, settingUp)

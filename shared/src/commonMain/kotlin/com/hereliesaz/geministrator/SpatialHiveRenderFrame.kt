@@ -3,7 +3,13 @@ package com.hereliesaz.geministrator
 import kotlinx.serialization.Serializable
 
 /** The world's two build levels (the prototype's tiers): more motes, tendrils and detail at the second, for a device that can afford them. */
-enum class SpatialQuality { Balanced, Cinematic }
+enum class SpatialQuality { Lean, Balanced, Cinematic }
+
+/**
+ * What a device builds the world with unless the keeper asks for more: a phone builds [SpatialQuality.Lean] (the far water is about 40 MB of
+ * vertices at Balanced, which a phone's heap could not hold twice while it rebuilt), a computer or a large screen [SpatialQuality.Balanced].
+ */
+internal fun defaultSpatialQuality(): SpatialQuality = if (isDesktopClassDevice()) SpatialQuality.Balanced else SpatialQuality.Lean
 
 /** The most memories and associations the world draws at once: the strongest, so the mesh stays bounded however long the memory is. */
 internal const val SPATIAL_MAX_SPORES = 1_200

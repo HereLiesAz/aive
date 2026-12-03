@@ -145,7 +145,8 @@ internal fun SpatialHiveField(
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
-        var quality by remember { mutableStateOf(SpatialQuality.Balanced) }
+        val normalQuality = remember { defaultSpatialQuality() }
+        var quality by remember { mutableStateOf(normalQuality) }
         var hudDrag by remember { mutableStateOf(HudDrag.Orbit) }
         var memoryId by remember { mutableStateOf<String?>(null) }
         // A selected note, not a creature, is what is marked while one is open.
@@ -324,7 +325,7 @@ internal fun SpatialHiveField(
                         places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
-                        qualityLabel = stringResource(if (quality == SpatialQuality.Balanced) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
+                        qualityLabel = stringResource(if (quality != SpatialQuality.Cinematic) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
                         waiting = scene.creatures.filter { cr -> run.taskRuns[TaskDefinitionId(cr.id)]?.let(::creatureNeedsYou) == true }
                             // Two creatures of one role are told apart by the step each holds.
@@ -352,7 +353,7 @@ internal fun SpatialHiveField(
                                 frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                             }
                         },
-                        quality = { quality = if (quality == SpatialQuality.Balanced) SpatialQuality.Cinematic else SpatialQuality.Balanced },
+                        quality = { quality = if (quality == SpatialQuality.Cinematic) normalQuality else SpatialQuality.Cinematic },
                         act = { action ->
                             val id = marked?.id
                             if (id != null && creatureActionsNow != null) when (action) {

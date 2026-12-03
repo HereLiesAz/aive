@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.conflate
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -55,8 +58,13 @@ internal fun moversOnlyChanged(previous: SpatialMeshSnapshot?, current: SpatialM
 @Composable
 internal fun rememberSpatialMesh(frame: SpatialRenderFrame): State<SpatialMeshSnapshot?> {
     val world = frame.withoutMovers()
-    val built by produceState<Pair<SpatialRenderFrame, SpatialWorldMesh>?>(null, world) {
-        value = withContext(Dispatchers.Default) { world to world.staticMesh() }
+    // One world is built at a time, and only the newest: a build runs to the end however often the frame changes meanwhile (it has no point
+    // at which to stop), so building on every change put several 40 MB meshes in memory at once on a phone, and the app ran out of it.
+    val latest = rememberUpdatedState(world)
+    val built by produceState<Pair<SpatialRenderFrame, SpatialWorldMesh>?>(null) {
+        snapshotFlow { latest.value }.conflate().collect { next ->
+            value = withContext(Dispatchers.Default) { next to next.staticMesh() }
+        }
     }
     return produceState<SpatialMeshSnapshot?>(null, frame, built) {
         val base = built?.takeIf { it.first == world } ?: return@produceState

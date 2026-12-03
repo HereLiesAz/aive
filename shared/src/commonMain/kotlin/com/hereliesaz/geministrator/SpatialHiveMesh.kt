@@ -72,7 +72,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     val builder = SpatialMeshBuilder(quality).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach(::organism)
-        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed), (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
+        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 3 != 0 } else near }, (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
     }
     val vertices = builder.finish()
     return SpatialWorldMesh(vertices, builder.glassFloats)
@@ -362,7 +362,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     fun deepSubstrate(cells: List<SubstrateCell>) {
         opticalAnchor = null; opticalMultiplier = 1f
-        val detail = 6
+        val lean = quality == SpatialQuality.Lean
+        val detail = if (lean) 4 else 6
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
             val body = deepHue(cell)
@@ -377,9 +378,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
                 triangle(a, b, c, body, SpatialMaterials.Membrane); triangle(a, c, d, body, SpatialMaterials.Membrane)
             }
-            for (organ in anatomy.organs.take(3)) {
+            for (organ in anatomy.organs.take(if (lean) 2 else 3)) {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", 6, SpatialMaterials.Organelle)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 4 else 6, SpatialMaterials.Organelle)
             }
         }
     }
@@ -433,7 +434,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val teal = rgb(.133f,.369f,.447f); val pink = rgb(.659f,.310f,.471f)
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
         val cinematic = quality == SpatialQuality.Cinematic
-        val detail = if (cinematic) 14 else 10
+        val lean = quality == SpatialQuality.Lean
+        val detail = if (cinematic) 14 else if (lean) 6 else 10
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
@@ -458,12 +460,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
             for (organ in anatomy.organs) {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", 8, SpatialMaterials.Organelle)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 5 else 8, SpatialMaterials.Organelle)
             }
-            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else 4)) {
+            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else if (lean) 3 else 4)) {
                 val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
                 val ratio = tendril.tipRadius / tendril.radius
-                tube(catmullRom(tendril.points, 4), tendril.radius, color, 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
+                tube(catmullRom(tendril.points, if (lean) 3 else 4), tendril.radius, color, if (lean) 4 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
             }
         }
     }
