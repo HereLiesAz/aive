@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,7 +56,7 @@ internal val LocalSourcesOpener = compositionLocalOf<(() -> Unit)?> { null }
 internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().frosted(shape).border(1.dp, HudLine, shape).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().keepWheelFromWorld().frosted(shape).border(1.dp, HudLine, shape).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) { content() }
 }
@@ -141,5 +142,19 @@ internal fun HudField(
         trailing()
     }
     if (underline) Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
+    }
+}
+
+/**
+ * The wheel over a HUD panel belongs to the panel. A scrollable inside it takes the wheel first (the event reaches the innermost node first) and
+ * consumes what it scrolled; this, outside it, consumes the rest, so a panel already at its end, or one that does not scroll, does not hand the wheel on
+ * to the world behind, which would zoom it. The world ignores a wheel that was consumed (SpatialControls).
+ */
+internal fun Modifier.keepWheelFromWorld(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Scroll) event.changes.forEach { it.consume() }
+        }
     }
 }

@@ -273,3 +273,10 @@ My first test of a loop that waits for "the answer has stopped changing for 1.5 
 
 - When a loop reads an injected clock and waits through an injected pause, the test's pause must advance that clock (`pause = { clock += it }`).
 - Run a new test class by itself, with a timeout, before folding it into a long run; a silent gradle run with one busy worker is a test that cannot finish.
+
+## "Compiled" has to name the platform
+
+I merged two pull requests that touched Android code and wrote "not compiled here (no Android platform)" in each. The first one added a member to a shared interface that an Android class already declared privately, and broke the Android build on main; I found out from a scheduled check of CI an hour later, after the second merge had stacked on it. Saying so honestly did not make it safe to merge.
+
+- When a change adds a member to an interface or open class, grep every implementation in every platform module (`androidApp`, `desktopApp`, `cliApp`, `webApp`) for a member of the same name before merging, even where the platform cannot be compiled here.
+- Where a platform cannot be compiled locally, read the PR's own CI for that platform before merging, not after. A green "submit-gradle" is dependency submission, not a build; the Android CI job is the one that compiles.

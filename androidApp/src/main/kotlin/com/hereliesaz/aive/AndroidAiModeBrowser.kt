@@ -80,7 +80,7 @@ internal class AndroidAiModeBrowser(context: Context) : AiModeBrowser {
         override suspend fun text(): String = evaluate("(function(){return document.body ? document.body.innerText : ''})()")
 
         /** Evaluates [script] and returns the string it gives back ("" for anything else). */
-        private suspend fun evaluate(script: String): String = suspendCancellableCoroutine { continuation ->
+        override suspend fun evaluate(script: String): String = suspendCancellableCoroutine { continuation ->
             view.evaluateJavascript(script) { raw ->
                 // The script's string comes back JSON-quoted ("null" before a page exists).
                 val value = runCatching { Json.decodeFromString<String>(raw.orEmpty()) }.getOrDefault("")

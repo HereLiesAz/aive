@@ -110,7 +110,7 @@ private fun emptySourceTab(tab: SourceTab): String = when (tab) {
 internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
     val endpointsNow by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
     val entries = remember(actions.linked, actions.failed, endpointsNow) {
-        orderedSources(ProviderCatalog.entries, actions.linked, actions.failed.keys)
+        orderedSources(ProviderCatalog.listed(), actions.linked, actions.failed.keys)
     }
     // Read in composition: switching a Source off moves it from Enabled to Saved at once.
     val grouped = entries.groupBy { sourceTab(it.id in actions.linked, ProviderEnablement.isEnabled(it.id)) }
