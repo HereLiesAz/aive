@@ -38,6 +38,9 @@ import com.hereliesaz.geministrator.resources.plan_size_use_one
 import com.hereliesaz.geministrator.resources.plan_size_use_swarm
 import com.hereliesaz.geministrator.resources.plan_decision_step
 import com.hereliesaz.geministrator.resources.plan_decision_title
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -56,7 +59,7 @@ internal fun PlanDecisionContent(
 ) {
     val outcome = decision.outcome
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(stringResource(Res.string.plan_decision_title), style = AzphaltType.eyebrow, color = HudInk)
+        Text(stringResource(Res.string.plan_decision_title).uppercase(), style = hudCaps(10))
         val rounds = outcome.rounds.size
         val status = when {
             outcome.problem != null -> outcome.problem
@@ -64,7 +67,7 @@ internal fun PlanDecisionContent(
             outcome.approved -> stringResource(Res.string.plan_decision_approved_after, decision.reviewerName, rounds)
             else -> stringResource(Res.string.plan_decision_not_approved, decision.reviewerName, rounds)
         }
-        Text(status, style = AzphaltType.lead, color = HudInk)
+        Text(status, style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, lineHeight = 26.sp, color = HudInk))
         decision.size?.let { size ->
             val reason = when (size.reason) {
                 SwarmReason.NeedsApproval -> stringResource(Res.string.plan_size_reason_approval)
@@ -75,10 +78,9 @@ internal fun PlanDecisionContent(
             }
             Text(
                 if (size.single) stringResource(Res.string.plan_size_one) else stringResource(Res.string.plan_size_many, size.creatures, reason),
-                style = AzphaltType.body,
-                color = HudInk,
+                style = planBody,
             )
-            if (size.bigForSmallGoal) Text(stringResource(Res.string.plan_size_big), style = AzphaltType.body, color = HudInk)
+            if (size.bigForSmallGoal) Text(stringResource(Res.string.plan_size_big), style = planBody)
         }
         Column(
             modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -86,27 +88,25 @@ internal fun PlanDecisionContent(
         ) {
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(Res.string.plan_decision_plan_heading), style = AzphaltType.eyebrow, color = HudInk)
+                    Text(stringResource(Res.string.plan_decision_plan_heading).uppercase(), style = hudCaps(10))
                     outcome.plan.steps.forEach { step ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val role = decision.roleNames[step.roleId] ?: step.roleId
                             Text(
                                 stringResource(Res.string.plan_decision_step, step.name, role) +
                                     if (step.requiresHumanApproval) " · " + stringResource(Res.string.plan_decision_needs_approval) else "",
-                                style = AzphaltType.body,
-                                color = HudInk,
+                                style = planBody,
                             )
-                            Text(step.objective, style = AzphaltType.endCap, color = HudDim)
+                            Text(step.objective, style = planDim)
                             outcome.plan.worksFromLine(step)?.let { works ->
-                                Text(works, style = AzphaltType.endCap, color = HudDim)
+                                Text(works, style = planDim)
                             }
                         }
                     }
                     if (outcome.rounds.any { it.verdict.reasons.isNotBlank() }) {
                         Text(
-                            stringResource(Res.string.plan_decision_said_heading),
-                            style = AzphaltType.eyebrow,
-                            color = HudInk,
+                            stringResource(Res.string.plan_decision_said_heading).uppercase(),
+                            style = hudCaps(10),
                             modifier = Modifier.padding(top = 6.dp),
                         )
                         outcome.rounds.forEachIndexed { index, round ->
@@ -114,9 +114,9 @@ internal fun PlanDecisionContent(
                                 is PlanVerdict.Approve -> Res.string.plan_decision_round_approved
                                 is PlanVerdict.Reject -> Res.string.plan_decision_round_changes
                             }
-                            Text(stringResource(heading, index + 1), style = AzphaltType.eyebrow, color = HudInk)
+                            Text(stringResource(heading, index + 1).uppercase(), style = hudCaps(10))
                             if (round.verdict.reasons.isNotBlank()) {
-                                Text(round.verdict.reasons, style = AzphaltType.body, color = HudInk)
+                                Text(round.verdict.reasons, style = planBody)
                             }
                         }
                     }
@@ -140,3 +140,10 @@ internal fun PlanDecisionContent(
         }
     }
 }
+
+/** The plan card's words: the HUD's serif, its ink for what is said and its dim for what is detail. */
+private val planBody: TextStyle
+    @Composable get() = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, lineHeight = 24.sp, color = HudInk)
+
+private val planDim: TextStyle
+    @Composable get() = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 21.sp, color = HudDim)

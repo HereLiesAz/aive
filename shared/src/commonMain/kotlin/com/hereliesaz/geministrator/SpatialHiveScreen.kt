@@ -54,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import org.jetbrains.compose.resources.getString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -113,7 +115,7 @@ internal fun SpatialHiveScreen(
     } else {
         // The keeper's ruling: a plain message, never a planar alternative.
         Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(Res.string.spatial_unavailable), style = AzphaltType.body, color = azphaltMutedOnSurface())
+            Text(stringResource(Res.string.spatial_unavailable), style = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, lineHeight = 24.sp, color = HudDim))
         }
     }
 }

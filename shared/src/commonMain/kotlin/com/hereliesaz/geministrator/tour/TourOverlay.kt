@@ -6,7 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -48,12 +47,18 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.hereliesaz.geministrator.Azphalt
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.hereliesaz.geministrator.AzphaltMotion
-import com.hereliesaz.geministrator.AzphaltPill
-import com.hereliesaz.geministrator.AzphaltSurface
-import com.hereliesaz.geministrator.AzphaltType
-import com.hereliesaz.geministrator.PillTone
+import com.hereliesaz.geministrator.HudAction
+import com.hereliesaz.geministrator.HudCard
+import com.hereliesaz.geministrator.HudGlyph
+import com.hereliesaz.geministrator.HudInk
+import com.hereliesaz.geministrator.HudLine
+import com.hereliesaz.geministrator.frosted
+import com.hereliesaz.geministrator.hudCaps
+import com.hereliesaz.geministrator.hudSerif
 import com.hereliesaz.geministrator.PlatformBackHandler
 import com.hereliesaz.geministrator.azphaltLiveRegion
 import com.hereliesaz.geministrator.azphaltOnSurface
@@ -140,23 +145,34 @@ fun TourOverlayHost() {
     TourLayer(state, step)
 }
 
+/** The tour's words: the HUD's serif, in its ink, so a lesson reads as the rest of the world does. */
+private val tourBody: TextStyle
+    @Composable get() = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, lineHeight = 24.sp, color = HudInk)
+
+/** One line on the HUD's glass with an action at its end: the tour's quiet states (writing, paused). */
+@Composable
+private fun TourPill(line: String, action: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
+        Row(
+            Modifier.frosted(shape).border(1.dp, HudLine, shape).padding(start = 18.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(line.uppercase(), style = hudCaps(10, HudInk))
+            action()
+        }
+    }
+}
+
 /** The closing question on its own card: the same check-in line and the same four quick replies, with Stop to hide it. */
 @Composable
 private fun ClosingCard(line: String) {
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-        AzphaltSurface(Azphalt.Ink) {
-            Column(
-                Modifier
-                    .widthIn(max = 520.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Azphalt.Ink)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(plain(line), style = AzphaltType.body, color = azphaltOnSurface())
-                CheckInReplies()
-                AzphaltPill(stringResource(Res.string.tour_stop), "tour-stop", onClick = { TourController.escape() })
-            }
+        HudCard(Modifier.widthIn(max = 520.dp)) {
+            Text(plain(line), style = tourBody)
+            CheckInReplies()
+            HudAction(stringResource(Res.string.tour_stop), { TourController.escape() }, tag = "tour-stop")
         }
     }
 }
@@ -189,50 +205,22 @@ private fun hiveLineText(lines: List<CreatureLine>, focus: String?): String? {
 
 @Composable
 private fun PreparationLine(failed: Boolean) {
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-        AzphaltSurface(Azphalt.Ink) {
-            Row(
-                Modifier.clip(RoundedCornerShape(999.dp)).background(Azphalt.Ink).padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(if (failed) Res.string.tour_failed_line else Res.string.tour_preparing_line),
-                    style = AzphaltType.eyebrow,
-                    color = azphaltOnSurface(),
-                )
-                AzphaltPill(
-                    label = stringResource(if (failed) Res.string.tour_hide else Res.string.tour_stop),
-                    seed = "tour-prep-hide",
-                    onClick = {
-                        TourController.preparation = TourPreparation.None
-                        if (!failed) TourController.escape()
-                    },
-                    tone = PillTone.Quiet,
-                )
-            }
-        }
+    TourPill(stringResource(if (failed) Res.string.tour_failed_line else Res.string.tour_preparing_line)) {
+        HudAction(
+            stringResource(if (failed) Res.string.tour_hide else Res.string.tour_stop),
+            {
+                TourController.preparation = TourPreparation.None
+                if (!failed) TourController.escape()
+            },
+            tag = "tour-prep-hide",
+        )
     }
 }
 
 @Composable
 private fun PausedLine() {
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-        AzphaltSurface(Azphalt.Ink) {
-            Row(
-                Modifier.clip(RoundedCornerShape(999.dp)).background(Azphalt.Ink).padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(stringResource(Res.string.tour_paused_line), style = AzphaltType.eyebrow, color = azphaltOnSurface())
-                AzphaltPill(
-                    label = stringResource(Res.string.tour_resume),
-                    seed = "tour-resume",
-                    onClick = { TourController.dispatch(TourAction.Resume) },
-                    tone = PillTone.Primary,
-                )
-            }
-        }
+    TourPill(stringResource(Res.string.tour_paused_line)) {
+        HudAction(stringResource(Res.string.tour_resume), { TourController.dispatch(TourAction.Resume) }, glyph = HudGlyph.Play, tag = "tour-resume")
     }
 }
 
@@ -246,7 +234,7 @@ private fun TourLayer(state: TourState, step: LessonPayload) {
     val hole = windowBounds?.translate(-origin.x, -origin.y)?.inflate(6f)
     var height by remember { mutableStateOf(0f) }
     val pulse = pulseAlpha()
-    val ringColor = Azphalt.Yellow
+    val ringColor = HudInk
     Box(
         Modifier
             .fillMaxSize()
@@ -262,14 +250,14 @@ private fun TourLayer(state: TourState, step: LessonPayload) {
                     if (hole != null) addRoundRect(RoundRect(hole, CornerRadius(14f, 14f)))
                 }
                 // Nothing to point at (the target is off screen): no scrim, so the screen stays readable under the caption.
-                if (hole != null) drawPath(dim, Color(0xB31E1A17))
+                if (hole != null) drawPath(dim, Color(0x99051518))
                 if (hole != null) {
                     drawRoundRect(
                         color = ringColor.copy(alpha = pulse),
                         topLeft = hole.topLeft,
                         size = Size(hole.width, hole.height),
                         cornerRadius = CornerRadius(14f, 14f),
-                        style = Stroke(width = 4f),
+                        style = Stroke(width = 3f),
                     )
                 }
             },
@@ -301,56 +289,38 @@ private fun pulseAlpha(): Float {
 private fun TourCard(state: TourState, step: LessonPayload) {
     val count = stringResource(Res.string.tour_step_count, state.stepNumber, state.stepTotal)
     val stateText = stringResource(Res.string.tour_state_description, state.stepNumber, state.stepTotal)
-    AzphaltSurface(Azphalt.Ink) {
+    HudCard(Modifier.padding(16.dp).widthIn(max = 520.dp)) {
+        // The step is announced on its own; the buttons below stay separate, reachable controls.
         Column(
-            Modifier
-                .padding(16.dp)
-                .widthIn(max = 520.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Azphalt.Ink)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.azphaltLiveRegion().semantics { stateDescription = stateText },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // The step is announced on its own; the buttons below stay separate, reachable controls.
-            Column(
-                Modifier.azphaltLiveRegion().semantics { stateDescription = stateText },
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(step.voice?.let { plain(it, 40) + " · " + count } ?: count, style = AzphaltType.eyebrow, color = azphaltOnSurface())
-                // Generated text is untrusted: plain Text only, never parsed or linked.
-                Text(plain(state.note ?: step.sentence), style = AzphaltType.body, color = azphaltOnSurface())
+            Text((step.voice?.let { plain(it, 40) + " · " + count } ?: count).uppercase(), style = hudCaps(10))
+            // Generated text is untrusted: plain Text only, never parsed or linked.
+            Text(plain(state.note ?: step.sentence), style = tourBody)
+        }
+        hiveLineText(TourController.hive, CreatureSpots.focus)?.let { line ->
+            Text(line.uppercase(), style = hudCaps(10), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (state.explainOpen) Text(plain(step.explain), style = tourBody)
+        if (state.missedShown) Text(plain(step.ifMissed), style = tourBody)
+        state.checkInLine?.let { line ->
+            Text(plain(line), style = tourBody)
+            CheckInReplies()
+        }
+        FlowRow(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            if (state.index > 0) HudAction(stringResource(Res.string.tour_back), { TourController.dispatch(TourAction.Back) }, tag = "tour-back")
+            HudAction(
+                stringResource(if (state.explainOpen) Res.string.tour_less else Res.string.tour_more),
+                { TourController.dispatch(TourAction.ToggleExplain) }, tag = "tour-more",
+            )
+            HudAction(stringResource(Res.string.tour_got_it), { TourController.dispatch(TourAction.Next) }, glyph = HudGlyph.Check, tag = "tour-got-it")
+            // Pause and "I know this" are secondary: shown with the longer explanation, so a step has three buttons, not six.
+            if (state.explainOpen) {
+                HudAction(stringResource(Res.string.tour_know_this), { TourController.dispatch(TourAction.KnowThis) }, tag = "tour-know-this")
+                HudAction(stringResource(Res.string.tour_pause), { TourController.dispatch(TourAction.Pause) }, tag = "tour-pause")
             }
-            hiveLineText(TourController.hive, CreatureSpots.focus)?.let { line ->
-                Text(line, style = AzphaltType.eyebrow, color = azphaltOnSurface(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (state.explainOpen) Text(plain(step.explain), style = AzphaltType.body, color = azphaltOnSurface())
-            if (state.missedShown) Text(plain(step.ifMissed), style = AzphaltType.body, color = azphaltOnSurface())
-            state.checkInLine?.let { line ->
-                Text(plain(line), style = AzphaltType.body, color = azphaltOnSurface())
-                CheckInReplies()
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.index > 0) {
-                    AzphaltPill(stringResource(Res.string.tour_back), "tour-back", onClick = { TourController.dispatch(TourAction.Back) })
-                }
-                AzphaltPill(
-                    label = stringResource(if (state.explainOpen) Res.string.tour_less else Res.string.tour_more),
-                    seed = "tour-more",
-                    onClick = { TourController.dispatch(TourAction.ToggleExplain) },
-                )
-                AzphaltPill(
-                    label = stringResource(Res.string.tour_got_it),
-                    seed = "tour-got-it",
-                    onClick = { TourController.dispatch(TourAction.Next) },
-                    tone = PillTone.Primary,
-                )
-                // Pause and "I know this" are secondary: shown with the longer explanation, so a step has three buttons, not six.
-                if (state.explainOpen) {
-                    AzphaltPill(stringResource(Res.string.tour_know_this), "tour-know-this", onClick = { TourController.dispatch(TourAction.KnowThis) })
-                    AzphaltPill(stringResource(Res.string.tour_pause), "tour-pause", onClick = { TourController.dispatch(TourAction.Pause) })
-                }
-                AzphaltPill(stringResource(Res.string.tour_stop), "tour-stop", onClick = { TourController.escape() })
-            }
+            HudAction(stringResource(Res.string.tour_stop), { TourController.escape() }, tag = "tour-stop")
         }
     }
 }
@@ -358,17 +328,12 @@ private fun TourCard(state: TourState, step: LessonPayload) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CheckInReplies() {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReplyPill(stringResource(Res.string.tour_reply_yes), "tour-yes", CheckInReply.Yes)
-        ReplyPill(stringResource(Res.string.tour_reply_sort_of), "tour-sort-of", CheckInReply.SortOf)
-        ReplyPill(stringResource(Res.string.tour_reply_lost), "tour-lost", CheckInReply.Lost)
-        ReplyPill(stringResource(Res.string.tour_reply_show), "tour-show", CheckInReply.ShowMe)
+    FlowRow(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        HudAction(stringResource(Res.string.tour_reply_yes), { TourController.reply(CheckInReply.Yes) }, tag = "tour-yes")
+        HudAction(stringResource(Res.string.tour_reply_sort_of), { TourController.reply(CheckInReply.SortOf) }, tag = "tour-sort-of")
+        HudAction(stringResource(Res.string.tour_reply_lost), { TourController.reply(CheckInReply.Lost) }, tag = "tour-lost")
+        HudAction(stringResource(Res.string.tour_reply_show), { TourController.reply(CheckInReply.ShowMe) }, tag = "tour-show")
     }
-}
-
-@Composable
-private fun ReplyPill(label: String, seed: String, reply: CheckInReply) {
-    AzphaltPill(label = label, seed = seed, onClick = { TourController.reply(reply) })
 }
 
 /**
