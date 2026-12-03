@@ -184,7 +184,7 @@ private fun capsStyle(size: Int = 10, color: Color = Dim) =
     TextStyle(fontFamily = AzphaltFonts.text, fontSize = size.sp, letterSpacing = (size * .16f).sp, color = color, fontWeight = FontWeight.Medium)
 
 /** The glyphs the HUD uses, drawn by hand as thin strokes in a 24 x 24 box scaled to the canvas. */
-internal enum class HudGlyph { Logo, Search, Graph, Bell, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close }
+internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close }
 
 internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
     val u = size.minDimension / 24f
@@ -201,6 +201,7 @@ internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
             val path = Path().apply { moveTo(6f * u, 17f * u); lineTo(6f * u, 11f * u); cubicTo(6f * u, 5f * u, 18f * u, 5f * u, 18f * u, 11f * u); lineTo(18f * u, 17f * u); close() }
             drawPath(path, color, style = st); line(4.5f, 17f, 19.5f, 17f); line(10.5f, 20.5f, 13.5f, 20.5f)
         }
+        HudGlyph.Mail -> { drawRoundRect(color, p(3f, 5.5f), Size(18f * u, 13f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u), style = st); line(3.5f, 6.5f, 12f, 13f); line(12f, 13f, 20.5f, 6.5f) }
         HudGlyph.Gear -> { ring(12f, 12f, 3.2f); ring(12f, 12f, 7f); for (i in 0 until 8) { val a = i * PI.toFloat() / 4f; line(12f + cos(a) * 7f, 12f + sin(a) * 7f, 12f + cos(a) * 9.5f, 12f + sin(a) * 9.5f) } }
         HudGlyph.Hourglass -> { line(6f, 4f, 18f, 4f); line(6f, 20f, 18f, 20f); line(7f, 4f, 17f, 20f); line(17f, 4f, 7f, 20f) }
         HudGlyph.Layers -> { for (y in listOf(7f, 12f, 17f)) { line(3.5f, y, 12f, y - 4f); line(12f, y - 4f, 20.5f, y); line(20.5f, y, 12f, y + 4f); line(12f, y + 4f, 3.5f, y) } }
@@ -239,28 +240,6 @@ private fun IconButton(g: HudGlyph, live: Boolean, size: Dp = 20.dp, selected: B
     ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
 }
 
-/** The bell: live while someone waits on the keeper, with a dot, and a list of who; tapping a name goes to that creature. */
-@Composable
-private fun HudBell(waiting: List<HudWaiting>, c: HudCommands) {
-    var open by remember { mutableStateOf(false) }
-    // Nothing waiting, nothing to ring for: the bell is not drawn at all.
-    if (waiting.isEmpty()) return
-    val live = true
-    Box {
-        IconButton(HudGlyph.Bell, live, selected = open) { open = !open }
-        if (live) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(7.dp).background(Ember, CircleShape))
-        if (open && live) Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, 130), onDismissRequest = { open = false }) {
-            Column(Modifier.width(240.dp).background(Glass, RoundedCornerShape(10.dp)).border(1.dp, GlassLine, RoundedCornerShape(10.dp)).padding(vertical = 6.dp)) {
-                Text(stringResource(Res.string.hud_needs_you).uppercase(), style = capsStyle(9), modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                for (w in waiting) Column(Modifier.fillMaxWidth().clickable { open = false; c.pick(w.id) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Text(w.title, style = TextStyle(fontFamily = serif(), fontSize = 18.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(w.subtitle.uppercase(), style = capsStyle(9))
-                }
-            }
-        }
-    }
-}
-
 // What the world's other controls (WorldControls.kt) share with the HUD: the same cream, the same faces, the same hand-drawn line glyphs.
 internal val HudInk = Ink
 internal val HudDim = Dim
@@ -281,6 +260,8 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         // The names float over the world, where the creatures are; the controls keep clear of the system bars, the camera cutout and the keyboard.
         // The prompts stand in the middle of the bottom; on a window wide enough that the desktop's card at the right cannot meet them, the card
         // keeps its whole height instead of being squeezed to what the log leaves.
+        val mailbox = LocalWorldMailbox.current
+        androidx.compose.runtime.SideEffect { mailbox?.let { it.creatures = model.waiting; it.pick = commands.pick } }
         val roomBesideThePrompts = workspace && maxWidth >= 1340.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (roomBesideThePrompts) 0.dp else LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
@@ -331,7 +312,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.weight(1f))
             IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
-            HudBell(model.waiting, c)
+            MailboxButton()
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
         // The rail runs along the bottom edge, so the card stops above it.
@@ -430,7 +411,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
-            HudBell(model.waiting, c)
+            MailboxButton()
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
         if (wide) {
@@ -551,6 +532,7 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
                 Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
                 if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
                 Spacer(Modifier.weight(1f))
+                MailboxButton()
             }
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
             Text(

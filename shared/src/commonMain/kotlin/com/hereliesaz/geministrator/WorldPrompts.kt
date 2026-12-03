@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,6 +93,20 @@ internal fun WorldPrompts(
     val spendReason = liveWorkflow?.run?.spendPause?.reason
     LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
+    // What waits on an answer, for the mailbox's badge: the platform's asks, an MCP server's consent and question, an agent's question, the
+    // reviewed plan and the queen's cards that ask something.
+    val mailbox = LocalWorldMailbox.current
+    val consentWaiting by (asks?.mcpConsent?.pending ?: NoPendingConsent).collectAsState()
+    val elicitationWaiting by (asks?.mcpElicitation?.pending ?: NoPendingElicitation).collectAsState()
+    val queenAsking = liveWorkflow?.queen.orEmpty().filter { it.takeover != null || it.suggestion != null }.map { queenTitle(it) }
+    val asking = asks?.platform.orEmpty().map { it.title } +
+        listOfNotNull(
+            consentWaiting?.let { "Let agents use ${it.serverName}?" },
+            elicitationWaiting?.let { "A question from an MCP server" },
+        ) +
+        agentQuestionsOf(liveWorkflow).map { "${it.who.ifBlank { "An agent" }} asks you something" } +
+        listOfNotNull(plan?.let { "The plan, reviewed" }) + queenAsking
+    androidx.compose.runtime.SideEffect { mailbox?.asking = asking }
     val run = liveWorkflow?.run
     val running = run != null && run.status !in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
     val showWorking = !running && plan == null && launchStatus != null

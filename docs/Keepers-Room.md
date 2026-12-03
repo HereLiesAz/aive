@@ -3,7 +3,7 @@
 The Aive has one screen: the 3D world (`App.kt` draws `SpatialWorld`). There are no screens, tabs, dialogs or pages. The old shell (the Keeper's room, the swarm library, the flowchart, the store, the messages and memory screens, the launch form, the role editor) is gone, by the keeper's ruling (2026-11-30): "absolutely nothing about the old UI should survive". Everything the keeper decides or sets is asked in the world, in one of three forms (`tasks/consolidation-plan.md`):
 
 1. **The log** (`WorldLog.kt`): what the hive said. Plain lines over the water, no card.
-2. **Asks** (the card stack in `WorldPrompts.kt` and `WorldAsks.kt`): what waits on a decision, a card each. The bell lists the creatures that wait.
+2. **Asks** (the card stack in `WorldPrompts.kt` and `WorldAsks.kt`): what waits on a decision, a card each. The **mailbox** (top right) counts what waits on an answer and opens a dialog of it and of every message said.
 3. **Place panels** (`WorldPlaces.kt`): one at a time, from the rail along the bottom edge, whose last item is Settings. A place is drawn only while there is something to do in it.
 
 The map of what can be reached is `docs/Navigation-Map.md`.

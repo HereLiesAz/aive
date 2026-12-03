@@ -139,8 +139,8 @@ internal fun WorldAskCards(asks: WorldAsks?) {
     }
 }
 
-private val NoPendingConsent = kotlinx.coroutines.flow.MutableStateFlow<com.hereliesaz.geministrator.mcp.McpConsentRequest?>(null)
-private val NoPendingElicitation = kotlinx.coroutines.flow.MutableStateFlow<McpElicitationRequest?>(null)
+internal val NoPendingConsent = kotlinx.coroutines.flow.MutableStateFlow<com.hereliesaz.geministrator.mcp.McpConsentRequest?>(null)
+internal val NoPendingElicitation = kotlinx.coroutines.flow.MutableStateFlow<McpElicitationRequest?>(null)
 
 internal val askText: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk)

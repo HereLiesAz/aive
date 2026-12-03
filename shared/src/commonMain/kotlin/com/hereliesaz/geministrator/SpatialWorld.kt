@@ -360,6 +360,7 @@ internal fun SpatialWorld(
             }
         }
         val log = remember { WorldLog() }
+        val mailbox = remember { WorldMailbox() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
@@ -379,7 +380,7 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
@@ -402,6 +403,8 @@ internal fun SpatialWorld(
                 }
                 // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
                 TourOverlayHost()
+                // Every message there is, one tap from the envelope at the top right.
+                MailboxDialog(log)
             }
         }
     }

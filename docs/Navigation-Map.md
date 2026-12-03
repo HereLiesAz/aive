@@ -5,7 +5,7 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | Node | What it is | Reached by |
 | --- | --- | --- |
 | `app.start` | App launch: `App` draws the world and nothing around it | process start |
-| `world.hive` | The hive: creatures, tissue, the memory network, the tardigrade clerks, the marks; the HUD's header, bell and camera controls | launch |
+| `world.hive` | The hive: creatures, tissue, the memory network, the tardigrade clerks, the marks; the HUD's header, mailbox and camera controls | launch |
 | `world.rail` | The rail of places: Colony, Train, Work, Memory, Evolve, only those with something to do | drawn whenever there is somewhere else to go |
 | `world.creature` | A creature's card: Overview, Steps, Role and Memory tabs, Run again from here, Needs you | tapping a creature; bare ground lets it go |
 | `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
@@ -17,6 +17,6 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |
 
-The bell is not a node of its own: it lists the creatures that wait on the keeper, and a name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
+The mailbox is not a node of its own: its badge counts what waits on the keeper (creatures, asks, the plan, the queen's cards), its dialog lists those and every message said, and a creature's name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
 
 A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.
