@@ -151,6 +151,7 @@ private val AZPHALT_MODEL_ASSET_TYPES: Set<String> = setOf(
     "tflite",
     "litert",
     "onnx",
+    "gguf",
     "sherpa-bundle",
     "model",
     "task",

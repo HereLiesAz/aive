@@ -26,7 +26,7 @@ class Lfm3PackagesTest {
 
     @Test
     fun theLicenceDigestMatchesTheFileShipped() {
-        for (slug in listOf("lfm3-1-7b", "lfm3-vl-2b")) {
+        for (slug in listOf("lfm3-1-7b", "lfm3-vl-2b", "lfm3-1-7b-gguf-q4km", "lfm3-1-7b-gguf-qad-q4")) {
             val digest = MessageDigest.getInstance("SHA-256").digest(File(root, "$slug/LICENSE").readBytes()).joinToString("") { "%02x".format(it) }
             assertEquals("sha256-$digest", manifest(slug).files.getValue("LICENSE"), slug)
         }
@@ -57,6 +57,34 @@ class Lfm3PackagesTest {
             assertTrue("10 million" in license.getValue("terms").jsonPrimitive.content)
             val summary = json.decodeFromString<AzphaltPackageSummary>(
                 """{"id":"${manifest.id}","name":"${manifest.name}","version":"${manifest.version}","kind":"asset","types":["model"]}""",
+            )
+            assertTrue(summary.isModelAssetPackage() && summary.isShownInShop(), slug)
+        }
+    }
+
+    /** The GGUF packages: a model asset of type `gguf`, pinned to a commit of Liquid's own repository by https URL, SHA-256 and exact size. */
+    @Test
+    fun theGgufPackagesArePinnedAndTheShopListsThem() {
+        val expected = mapOf(
+            "lfm3-1-7b-gguf-q4km" to Triple("LFM3-1.7B-Q4_K_M.gguf", 1_099_627_808L, "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4"),
+            "lfm3-1-7b-gguf-qad-q4" to Triple("LFM3-1.7B-QAD-Q4_0.gguf", 1_049_615_680L, "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452"),
+        )
+        for ((slug, pin) in expected) {
+            val manifest = manifest(slug)
+            assertEquals("asset", manifest.kind)
+            assertTrue("com.hereliesaz.aive" in manifest.targetApps, slug)
+            val asset = manifest.assets.orEmpty().single()
+            assertEquals("gguf", asset.type)
+            assertTrue(asset.isModelAsset(), slug)
+            val url = assertNotNull(asset.remoteUrl)
+            assertTrue(url.startsWith("https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/"), url)
+            assertTrue(Regex("/resolve/[0-9a-f]{40}/").containsMatchIn(url), "pinned to a commit, not a branch: $url")
+            assertTrue(url.endsWith("/${pin.first}"), url)
+            assertEquals(pin.second, asset.byteSize)
+            assertEquals(pin.third, azphaltSha256Hex(asset.checksum))
+            assertEquals("llama.cpp", asset.requirements?.jsonObject?.getValue("runtime")?.jsonPrimitive?.content)
+            val summary = json.decodeFromString<AzphaltPackageSummary>(
+                """{"id":"${manifest.id}","name":"${manifest.name}","version":"${manifest.version}","kind":"asset","types":["gguf"]}""",
             )
             assertTrue(summary.isModelAssetPackage() && summary.isShownInShop(), slug)
         }

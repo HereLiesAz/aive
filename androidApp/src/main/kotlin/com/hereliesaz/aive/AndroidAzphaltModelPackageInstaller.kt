@@ -34,7 +34,7 @@ internal class AndroidAzphaltModelPackageInstaller(
     httpClient: HttpClient,
 ) : AzphaltModelPackageInstaller {
     override val supportedAssetTypes: Set<String> = setOf(
-        "onnx", "tflite", "litert", "sherpa-bundle", "model", "task", "vosk-bundle",
+        "onnx", "tflite", "litert", "gguf", "sherpa-bundle", "model", "task", "vosk-bundle",
     )
 
     private val installMutex = Mutex()
@@ -80,7 +80,7 @@ internal class AndroidAzphaltModelPackageInstaller(
                 val logicalModelId = buildLogicalModelId(packageId, asset, index)
                 val artifactTarget = when {
                     backend == BACKEND_SHERPA || backend == BACKEND_VOSK -> assetDir
-                    backend == BACKEND_GENERIC && files.size > 1 -> assetDir
+                    (backend == BACKEND_GENERIC || backend == BACKEND_GGUF) && files.size > 1 -> assetDir
                     else -> choosePrimaryFile(asset, files)
                 }
                 val releaseDigest = aggregateDigest(files)
@@ -240,6 +240,7 @@ internal class AndroidAzphaltModelPackageInstaller(
         "tflite" -> validateTflite(choosePrimaryFile(asset, files)).let { BACKEND_TFLITE }
         "litert" -> validateTflite(choosePrimaryFile(asset, files)).let { BACKEND_LITERT }
         "task" -> validateTask(choosePrimaryFile(asset, files)).let { BACKEND_TASK }
+        "gguf" -> validateGguf(files).let { BACKEND_GGUF }
         "sherpa-bundle" -> validateSherpa(files).let { BACKEND_SHERPA }
         "vosk-bundle" -> validateVosk(files).let { BACKEND_VOSK }
         "model" -> routeGenericModel(asset, files)
@@ -275,6 +276,21 @@ internal class AndroidAzphaltModelPackageInstaller(
         val header = ByteArray(8)
         FileInputStream(file).use { input -> require(input.read(header) == header.size) { "${file.name} is truncated" } }
         require(LiteRtLmContainer.looksLikeContainer(header)) { "${file.name} is not a LiteRT-LM (.litertlm) model" }
+    }
+
+    /**
+     * A GGUF package is one or more `.gguf` files (a model, and for a multimodal one its projector, tokenizer or vocoder). Each must start
+     * with the format's magic bytes, so a page of HTML saved under a model's name is refused here, not when an engine tries to load it.
+     * Nothing in the app runs a GGUF file; the Linux runtime's llama.cpp does (docs/Local-CLI-Agents.md), and the file waits for it.
+     */
+    private fun validateGguf(files: List<MaterializedModelFile>) {
+        val ggufs = files.filter { it.file.extension.equals("gguf", ignoreCase = true) }
+        require(ggufs.isNotEmpty()) { "GGUF package contains no .gguf file" }
+        ggufs.forEach { member ->
+            val magic = ByteArray(4)
+            val read = runCatching { FileInputStream(member.file).use { it.read(magic) } }.getOrDefault(-1)
+            require(read == 4 && magic.decodeToString() == "GGUF") { "${member.file.name} is not a GGUF file" }
+        }
     }
 
     private fun validateTask(file: File) {
@@ -387,8 +403,16 @@ internal class AndroidAzphaltModelPackageInstaller(
             "onnx" -> listOf("onnx")
             "tflite", "litert" -> listOf("tflite", "lite")
             "task" -> listOf("task", "tflite")
+            // The model itself, never its projector, tokenizer or vocoder, which are named for what they are.
+            "gguf" -> listOf("gguf")
             "model" -> listOf(LiteRtLmContainer.FILE_EXTENSION, "onnx", "tflite", "lite", "task")
             else -> emptyList()
+        }
+        if (asset.type.equals("gguf", ignoreCase = true)) {
+            files.firstOrNull { member ->
+                member.file.extension.equals("gguf", ignoreCase = true) &&
+                    listOf("mmproj", "tokenizer", "vocoder").none { member.file.name.startsWith(it, ignoreCase = true) }
+            }?.let { return it.file }
         }
         preferredExtensions.forEach { extension ->
             files.firstOrNull { it.file.extension.equals(extension, ignoreCase = true) }?.let { return it.file }
@@ -513,6 +537,7 @@ internal class AndroidAzphaltModelPackageInstaller(
         const val BACKEND_TASK = "mediapipe-task-android"
         const val BACKEND_SHERPA = "sherpa-onnx-android"
         const val BACKEND_VOSK = "vosk-android"
+        const val BACKEND_GGUF = "gguf-llama-cpp"
         const val BACKEND_GENERIC = "generic-local-model"
     }
 }
