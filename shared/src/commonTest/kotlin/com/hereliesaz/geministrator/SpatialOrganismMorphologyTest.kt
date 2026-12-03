@@ -65,7 +65,8 @@ class SpatialOrganismMorphologyTest {
         val creature=SpatialRenderBody("weaver",SpatialPoint.Origin,3,"Creature","Pending",0f,1f)
         val data=SpatialRenderFrame(listOf(creature),emptyList(),emptyList()).triangles()
         for(i in 0 until data.size step 16) assertEquals(1f,SpatialPoint(data[i+3],data[i+4],data[i+5]).length(),.01f)
-        val hairVertices=(0 until data.size step 16).count { data[it+13]==.38f && data[it+14]==.22f }
+        // Hair is drawn in three materials now (plain, neon and ember fuzz); all of them share the hair roughness.
+        val hairVertices=(0 until data.size step 16).count { data[it+13]==SPATIAL_HAIR_ROUGHNESS }
         assertTrue(hairVertices>1000,"sparse, fine hair, but a good deal of it")
         // One long stalk hangs well below the body, which is about its own radius tall.
         val lowest=(0 until data.size step 16).minOf { data[it+1] }
