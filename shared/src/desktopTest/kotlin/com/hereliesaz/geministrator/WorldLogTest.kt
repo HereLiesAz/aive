@@ -82,11 +82,15 @@ class WorldLogTest {
     }
 
     @Test
-    fun theLogKeepsOnlyTheMostRecent() {
+    fun theLogKeepsTheWholeHistoryUpToItsBound() {
+        // The chat scrolls back through everything said (WorldPrompts), so a hundred lines are all kept; only a very long session is cut.
         val log = WorldLog()
         repeat(100) { log.add(LogVoice.App, "line $it") }
-        assertEquals(60, log.lines.size)
-        assertEquals("line 99", log.lines.last().text)
+        assertEquals(100, log.lines.size)
+        assertEquals("line 0", log.lines.first().text)
+        repeat(1_100) { log.add(LogVoice.App, "more $it") }
+        assertEquals(1_000, log.lines.size)
+        assertEquals("more 1099", log.lines.last().text)
     }
 
     /** Draws the log over a dark teal ground and saves it where the keeper can look: no card, no edge, just lines. */
@@ -112,18 +116,18 @@ class WorldLogTest {
         System.getenv("AIVE_SHOTS")?.let { File(it, "world-log.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
 
-    /** Seven long lines on a narrow screen must not stand taller than the cap, or the controls under the log lose their room. */
+    /** The log has no box of its own: every line is drawn, and the chat around it scrolls (a cap here would hide the history). */
     @Test
-    fun theLogNeverStandsTallerThanItsCap() {
+    fun theLogDrawsEveryLineAndLeavesScrollingToTheChat() {
         val log = WorldLog()
         repeat(7) { log.add(LogVoice.Agent, "word ".repeat(70) + it, "Scout") }
         var height = 0
-        ImageComposeScene(width = 360, height = 900, density = Density(1f)) {
+        ImageComposeScene(width = 360, height = 3000, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.onSizeChanged { height = it.height }) { WorldLogView(log) }
             }
         }.use { it.render(0L); it.render(100_000_000L) }
-        assertTrue(height in 1..200, "the log stood $height px")
+        assertTrue(height > 600, "seven long lines stood only $height px")
     }
 }
