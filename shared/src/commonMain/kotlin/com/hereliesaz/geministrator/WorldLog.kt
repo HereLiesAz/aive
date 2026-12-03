@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -140,7 +141,11 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, shown: I
     // Bounded, so the controls below it always have room (a phone can hold only so many wrapped lines); it rests on the newest line
     // and scrolls back to the older ones.
     Column(
-        modifier.heightIn(max = LOG_MAX_HEIGHT).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 4.dp),
+        // A scrim under the words, darkest at the bottom where the newest line is: a shadow alone lost them over a bright creature or the
+        // memory network (seen on a phone).
+        modifier.heightIn(max = LOG_MAX_HEIGHT)
+            .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3041416)))) }
+            .verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         visible.forEachIndexed { index, line ->

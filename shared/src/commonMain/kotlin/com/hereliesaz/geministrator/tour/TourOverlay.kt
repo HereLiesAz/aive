@@ -56,6 +56,7 @@ import com.hereliesaz.geministrator.HudCard
 import com.hereliesaz.geministrator.HudGlyph
 import com.hereliesaz.geministrator.HudInk
 import com.hereliesaz.geministrator.HudLine
+import com.hereliesaz.geministrator.LocalHudBottomInset
 import com.hereliesaz.geministrator.frosted
 import com.hereliesaz.geministrator.hudCaps
 import com.hereliesaz.geministrator.hudSerif
@@ -152,7 +153,7 @@ private val tourBody: TextStyle
 @Composable
 private fun TourPill(line: String, action: @Composable () -> Unit) {
     val shape = RoundedCornerShape(999.dp)
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
+    Box(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalHudBottomInset.current), contentAlignment = Alignment.BottomEnd) {
         Row(
             Modifier.frosted(shape).border(1.dp, HudLine, shape).padding(start = 18.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -167,7 +168,7 @@ private fun TourPill(line: String, action: @Composable () -> Unit) {
 /** The closing question on its own card: the same check-in line and the same four quick replies, with Stop to hide it. */
 @Composable
 private fun ClosingCard(line: String) {
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalHudBottomInset.current), contentAlignment = Alignment.BottomCenter) {
         HudCard(Modifier.widthIn(max = 520.dp)) {
             Text(plain(line), style = tourBody)
             CheckInReplies()
@@ -265,7 +266,8 @@ private fun TourLayer(state: TourState, step: LessonPayload) {
     ) {
         // On the top half the card hangs below the header, so the breadcrumb and the page title stay readable under it.
         val onTop = hole != null && hole.center.y > height / 2f
-        Box(Modifier.padding(top = if (onTop) 64.dp else 0.dp)) { TourCard(state, step) }
+        // At the bottom it stands above the prompts and the rail (LocalHudBottomInset), never over the field or the places.
+        Box(Modifier.padding(top = if (onTop) 64.dp else 0.dp, bottom = if (onTop) 0.dp else LocalHudBottomInset.current)) { TourCard(state, step) }
     }
 }
 
