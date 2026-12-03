@@ -34,7 +34,7 @@ Android application ID and namespace: `com.hereliesaz.aive` (Google Play). The G
 
 ## Colour rule: content colour is derived from its surface
 
-Scope: this is the rule for the Azphalt surfaces (`AzphaltUi.kt`, `AzphaltControls.kt`), which the plan decision draws inside the HUD's card and the tour overlay will (it is composed nowhere in production yet). The HUD is the exception: it draws on its own dark glass with a fixed ink (see "The HUD" below). Every piece of text, icon or glyph is drawn in the exact opposite of the surface it sits on: pure
+Scope: this is the rule for any surface drawn in the Azphalt palette (`AzphaltUi.kt`, `AzphaltContrast.kt`); the old widget kit that carried it is deleted, and every surface in the world is the HUD. The HUD is the exception: it draws on its own dark glass with a fixed ink (see "The HUD" below). Every piece of text, icon or glyph is drawn in the exact opposite of the surface it sits on: pure
 black on a light surface, pure white on a dark one, whichever has the higher WCAG contrast. That
 holds for every ground, pill, card, button, chip, well, sheet and text field, including
 nested and translucent surfaces. Nothing hard-codes a text colour, and nothing relies on a theme
@@ -47,9 +47,8 @@ default that might not match the surface it lands on.
 - Disabled, placeholder and other de-emphasised content uses `mutedOnOpposite()`: the opposite
   blended toward the surface as far as it can go while staying at 3:1 or better.
 - Every container that paints a background publishes it with `AzphaltSurface(background)`
-  (`AzphaltThemedSurface` when Material components such as text fields, menus and checkboxes sit
-  inside, which also swaps in a Material colour scheme built from that surface). Content then reads
-  `azphaltOnSurface()` or `LocalContentColor`. A record's well is its own Ink surface, so text in it
+  (the Material colour scheme is built from the surface with `azphaltColorScheme`). Content then reads
+  `LocalContentColor`. A record's well is its own Ink surface, so text in it
   is white on every ground; it never takes the page's text colour.
 - Where a Material component sets its own container colour, it must also be given the matching
   content colour (`contentColor`, or `azphaltTextFieldColors()` for text fields).

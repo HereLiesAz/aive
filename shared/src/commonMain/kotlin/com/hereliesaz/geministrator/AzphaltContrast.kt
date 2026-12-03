@@ -73,64 +73,6 @@ internal fun Color.mutedOnOpposite(
 
 private val MUTE_STEPS = listOf(0.5f, 0.45f, 0.4f, 0.35f, 0.3f, 0.25f, 0.2f, 0.15f, 0.1f, 0.05f)
 
-/** Kept for call sites that still say "contrasting text": it is [onOpposite]. */
-internal val Color.contrastingText: Color
-    get() = onOpposite()
-
-/** The colour of the surface content is currently drawn on, or null to mean the page ground. */
-internal val LocalAzphaltSurface = staticCompositionLocalOf<Color?> { null }
-
-/** The surface the current content sits on: the nearest [AzphaltSurface], else the page ground. */
-@Composable
-internal fun azphaltSurface(): Color = LocalAzphaltSurface.current ?: Azphalt.currentGround.page
-
-/** The exact opposite of [azphaltSurface]: the colour for text, icons and glyphs drawn here. */
-@Composable
-internal fun azphaltOnSurface(): Color = azphaltSurface().onOpposite()
-
-/** Secondary text on [surface]: softened, but never under 4.5:1 (it is read, so the 3:1 large-text floor is not enough). */
-internal fun secondaryTextOn(surface: Color): Color = surface.mutedOnOpposite(AZPHALT_MIN_TEXT_CONTRAST)
-
-/** Secondary content on [azphaltSurface]: softened, but never under 4.5:1. Disabled controls keep the 3:1 floor. */
-@Composable
-internal fun azphaltMutedOnSurface(): Color = secondaryTextOn(azphaltSurface())
-
-/**
- * Declares that everything inside is drawn on [background] (composited over the surface already
- * published, so an alpha background resolves to what is really seen). It publishes that surface
- * and sets [LocalContentColor] to its exact opposite, so a bare `Text` or `Icon` inside is legible
- * too. Use this around every container that paints its own background. When the content includes
- * Material components (text fields, menus, checkboxes) use [AzphaltThemedSurface] instead.
- */
-@Composable
-internal fun AzphaltSurface(background: Color, content: @Composable () -> Unit) {
-    val parent = azphaltSurface()
-    val surface = background.compositeOver(parent)
-    CompositionLocalProvider(
-        LocalAzphaltSurface provides surface,
-        LocalContentColor provides surface.onOpposite(),
-        content = content,
-    )
-}
-
-/**
- * [AzphaltSurface] plus a Material colour scheme built for that surface, so default-coloured
- * Material components inside (outlined text fields, dropdown menus, checkboxes, text buttons)
- * take their text, outline, container and accent colours from the surface they are on.
- */
-@Composable
-internal fun AzphaltThemedSurface(background: Color, content: @Composable () -> Unit) {
-    val parent = azphaltSurface()
-    val surface = background.compositeOver(parent)
-    val scheme = remember(surface) { azphaltColorScheme(surface) }
-    CompositionLocalProvider(
-        LocalAzphaltSurface provides surface,
-        LocalContentColor provides surface.onOpposite(),
-    ) {
-        MaterialTheme(colorScheme = scheme, content = content)
-    }
-}
-
 /**
  * A Material colour scheme for content on [surface]: every surface role is [surface], every "on"
  * role is its exact opposite, and the accent roles (primary and friends) are that opposite too,

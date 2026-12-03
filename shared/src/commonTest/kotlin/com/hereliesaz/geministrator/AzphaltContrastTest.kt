@@ -99,13 +99,6 @@ class AzphaltContrastTest {
     }
 
     @Test
-    fun secondaryTextClearsFourPointFiveOnEverySurface() {
-        surfaces.forEach { (name, surface) ->
-            assertTrue(contrastRatio(secondaryTextOn(surface), surface) >= AZPHALT_MIN_TEXT_CONTRAST, "$name secondary text under 4.5:1")
-        }
-    }
-
-    @Test
     fun mutedContentAtTextContrastNeverDropsUnderFourPointFive() {
         surfaces.forEach { (name, surface) ->
             val muted = surface.mutedOnOpposite(AZPHALT_MIN_TEXT_CONTRAST)
@@ -146,18 +139,6 @@ class AzphaltContrastTest {
     }
 
     @Test
-    fun everyGroundPageTextAndAccentClearTheirThresholds() {
-        Azphalt.grounds.forEach { ground ->
-            assertEquals(ground.page.onOpposite(), ground.onPage)
-            assertTrue(contrastRatio(ground.onPage, ground.page) >= 4.5f, "${ground.name} page text")
-            assertTrue(contrastRatio(ground.accent, ground.page) >= 3f, "${ground.name} accent")
-            // The ground's folds carry text too (cards laid on them).
-            assertTrue(contrastRatio(ground.foldLight.onOpposite(), ground.foldLight) >= 4.5f, "${ground.name} light fold")
-            assertTrue(contrastRatio(ground.foldDark.onOpposite(), ground.foldDark) >= 4.5f, "${ground.name} dark fold")
-        }
-    }
-
-    @Test
     fun pillsRecordsAndNotesReadOnEveryHueAndCap() {
         // A selected pill or record is an Ink surface; its end cap is Yellow. Unselected ones use
         // a hue with a cap beside it. Each label is the opposite of its own fill.
@@ -167,36 +148,6 @@ class AzphaltContrastTest {
             assertTrue(contrastRatio(Azphalt.hues[index].onOpposite(), Azphalt.hues[index]) >= 4.5f, "hue $index")
             assertTrue(contrastRatio(Azphalt.caps[index].onOpposite(), Azphalt.caps[index]) >= 4.5f, "cap $index")
         }
-    }
-
-    @Test
-    fun theWellOfARecordIsReadableOnEveryGround() {
-        // The Memory screen bug: text in a record's Ink well took the page's colour (Ink on
-        // Mustard and Pink), so the well rendered as an empty black block. Inside the well the
-        // text is the opposite of the well, whatever the ground.
-        Azphalt.grounds.forEach { ground ->
-            val onWell = Azphalt.Ink.onOpposite()
-            assertTrue(contrastRatio(onWell, Azphalt.Ink) >= 4.5f, "${ground.name} well")
-            // A page-coloured label would be the old, invisible one on Mustard and Pink.
-            assertTrue(
-                contrastRatio(ground.onPage, Azphalt.Ink) < 4.5f || ground.onPage == onWell,
-                "${ground.name}: page text in the well would be ${ground.onPage}",
-            )
-        }
-        assertEquals(Color.White, Azphalt.Ink.onOpposite())
-    }
-
-    @Test
-    fun theButtonLabelAlwaysReadsOnItsContainerAndDisabledOnesStayAtThreeToOne() {
-        Azphalt.grounds.forEach { ground ->
-            val container = primaryButtonContainerOn(ground.page)
-            assertTrue(contrastRatio(container, ground.page) >= AZPHALT_MIN_LARGE_CONTRAST, "${ground.name} button vs ground")
-            assertTrue(contrastRatio(container.onOpposite(), container) >= 4.5f, "${ground.name} button label")
-            val disabled = container.copy(alpha = 0.45f).compositeOver(ground.page)
-            assertTrue(contrastRatio(disabled.mutedOnOpposite(), disabled) >= 3f, "${ground.name} disabled label")
-        }
-        // On an Ink well, Ink would melt in: the button is White there.
-        assertEquals(Azphalt.White, primaryButtonContainerOn(Azphalt.Ink))
     }
 
     @Test
