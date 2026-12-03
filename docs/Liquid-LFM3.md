@@ -56,9 +56,10 @@ cut-off calls and a stray `</think>`, with `argumentsJson` typing the all-text v
 The same model as a GGUF file, for llama.cpp: `Q4_K_M` (1.1 GB) and Liquid's quantisation-aware-distilled `QAD-Q4_0` (1.05 GB), each its own package so
 installing one does not pull the other. Each is a model asset of type `gguf`, pinned to a commit of `LiquidAI/LFM3-1.7B-GGUF` by https URL, SHA-256 and
 exact size, with the same licence file as the LiteRT-LM packages. The Android installer accepts the type, checks that every `.gguf` file starts with the
-format's magic bytes, and keeps the file under `azphalt/models`. **Nothing in the app runs a GGUF file.** llama.cpp does, in the Linux runtime on a
-phone (Termux's `llama-cpp` is upstream v1.1.0, which knows the `lfm3` architecture) or on a computer that has it; connecting an installed file to
-it is not built. The desktop has no model installer. Not run on a phone here.
+format's magic bytes, and keeps the file under `azphalt/models`. **On a phone, Settings > Store lists a GGUF package with "Run on this phone"**, which
+starts llama.cpp's server from the Linux runtime (Termux's `llama-cpp` is upstream v1.1.0, which knows the `lfm3` architecture) and lists it as a free
+Source of your own: see [Local-GGUF.md](Local-GGUF.md). The desktop has no model installer, so it has nothing to run from the Store; a computer that already
+runs llama.cpp or Ollama connects it as My own endpoint. Not run on a phone here.
 
 ## The Shop packages (built: `docs/azphalt-packages/lfm3-1-7b`, `lfm3-vl-2b`)
 

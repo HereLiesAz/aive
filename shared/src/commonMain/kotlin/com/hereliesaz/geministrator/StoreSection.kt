@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +54,7 @@ internal fun approvedPermissions(prepared: AzphaltPreparedInstall): Set<String> 
     prepared.plan.requestedHostPermissions - prepared.plan.unsupportedHostPermissions
 
 @Composable
-internal fun StoreSection(store: StoreActions) {
+internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) {
     var query by remember { mutableStateOf("") }
     var prepared by remember { mutableStateOf<AzphaltPreparedInstall?>(null) }
     var preparedModel by remember { mutableStateOf<AzphaltPreparedModelInstall?>(null) }
@@ -66,6 +67,13 @@ internal fun StoreSection(store: StoreActions) {
         value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
+    // Where this device can run a GGUF model (docs/Local-GGUF.md), the installed packages that hold one and what each run is doing.
+    val runner = com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner
+    val noRuns = remember { kotlinx.coroutines.flow.MutableStateFlow<Map<String, com.hereliesaz.geministrator.providers.gguf.GgufRunState>>(emptyMap()) }
+    val runStates by (runner?.states ?: noRuns).collectAsState()
+    val modelPackages by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledAzphaltModelPackage>>(emptyList(), reload) {
+        value = if (runner == null) emptyList() else runCatching { store.service.installedModels() }.getOrDefault(emptyList())
+    }
     val installedLlms by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledStoreLlm>>(emptyList(), reload) { value = store.service.installedLlms() }
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
@@ -204,13 +212,54 @@ internal fun StoreSection(store: StoreActions) {
                     }
                 }
                 installedModels.forEach { (id, version) ->
+                    Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
                         HudAction("Remove", {
                             scope.launch {
+                                // A model that is running is stopped first, and its endpoint goes with it.
+                                (runStates[id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
+                                    runner?.stop(id)
+                                    sources?.let { it.disconnect(running.endpoint.providerId) }
+                                }
                                 said = try { store.service.removeModel(id); reload++; "Removed $id." } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { "It could not be removed: ${failure.message ?: failure::class.simpleName}" }
                             }
                         }, tag = "store-remove-$id")
+                    }
+                    // A GGUF model can be run on this phone: llama.cpp in the hidden Linux runtime, answering as a free endpoint of your own.
+                    val gguf = modelPackages.firstOrNull { it.packageId == id }?.let { runner?.runnable(it) }
+                    if (runner != null && gguf != null) when (val state = runStates[id]) {
+                        is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Working -> Text(state.stage.uppercase(), style = hudCaps(9))
+                        is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running -> {
+                            Text("RUNNING  ·  ANSWERS AS \"${state.endpoint.name}\"", style = hudCaps(9))
+                            HudAction("Stop", {
+                                scope.launch {
+                                    runner.stop(id)
+                                    sources?.let { it.disconnect(state.endpoint.providerId) }
+                                    said = "Stopped ${gguf.name}."
+                                }
+                            }, tag = "store-gguf-stop-$id")
+                        }
+                        else -> {
+                            (state as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Failed)?.let { Text(it.reason, style = storeDim) }
+                            val blocked = runner.unavailableReason()
+                            if (blocked != null) Text(blocked, style = storeDim) else HudAction("Run on this phone", {
+                                scope.launch {
+                                    said = try {
+                                        val started = runner.start(gguf)
+                                        // The server's key is this run's own; the Source is linked with it, and switched on.
+                                        sources?.saveKey?.invoke(started.endpoint.providerId, started.apiKey)
+                                        ProviderEnablement.set(started.endpoint.providerId, true)
+                                        "${gguf.name} is running. It is now a Source under Evolve › Sources."
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        "${gguf.name} could not be run: ${failure.message ?: failure::class.simpleName}"
+                                    }
+                                }
+                            }, glyph = HudGlyph.Check, tag = "store-gguf-run-$id")
+                        }
+                    }
                     }
                 }
             }

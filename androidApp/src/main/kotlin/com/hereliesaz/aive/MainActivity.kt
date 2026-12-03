@@ -373,6 +373,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 val cliAgents = remember { AndroidCliAgents(cliRuntime, cliAgentSettings, cliAgentsScope, onChanged = { cliAgentsGeneration += 1 }) }
+                // GGUF models from the Store run through the same runtime's llama.cpp (docs/Local-GGUF.md); the Store offers "Run on this phone" where this is set.
+                remember {
+                    AndroidLlamaRunner(this@MainActivity, cliRuntime, java.io.File(filesDir, "azphalt/models"), cliAgentsScope).also {
+                        com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = it
+                    }
+                }
                 val providers = remember(
                     credentials,
                     repositoryCredentials,

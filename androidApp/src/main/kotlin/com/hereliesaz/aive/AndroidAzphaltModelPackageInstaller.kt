@@ -281,7 +281,7 @@ internal class AndroidAzphaltModelPackageInstaller(
     /**
      * A GGUF package is one or more `.gguf` files (a model, and for a multimodal one its projector, tokenizer or vocoder). Each must start
      * with the format's magic bytes, so a page of HTML saved under a model's name is refused here, not when an engine tries to load it.
-     * Nothing in the app runs a GGUF file; the Linux runtime's llama.cpp does (docs/Local-CLI-Agents.md), and the file waits for it.
+     * The Linux runtime's llama.cpp runs it, from where it is kept ([AndroidLlamaRunner], docs/Local-GGUF.md).
      */
     private fun validateGguf(files: List<MaterializedModelFile>) {
         val ggufs = files.filter { it.file.extension.equals("gguf", ignoreCase = true) }

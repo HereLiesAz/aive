@@ -328,27 +328,88 @@ internal class AndroidCliRuntime(
         }
 
     /** The proot command line: the same binds as Termux's `termux-chroot`, with this app's private tree as the root. */
-    private fun prootCommand(guest: List<String>): List<String> = buildList {
+    private fun prootCommand(guest: List<String>, binds: List<Pair<File, String>> = emptyList()): List<String> = buildList {
         add(lib("libproot.so").absolutePath)
         add("--kill-on-exit")
         add("-r"); add(root.absolutePath)
         listOf("/system", "/apex", "/vendor", "/dev", "/proc").filter { File(it).exists() }.forEach { add("-b"); add(it) }
         if (File("/linkerconfig/ld.config.txt").exists()) { add("-b"); add("/linkerconfig/ld.config.txt") }
+        // Folders of the app's own that the guest is given a path to (a model's files): host folder, then where the guest sees it.
+        binds.forEach { (host, guestPath) -> add("-b"); add(host.absolutePath + ":" + guestPath) }
         add("-w"); add(CliRunScript.RUNTIME_HOME)
         addAll(guest)
     }
 
-    private suspend fun execGuest(guest: List<String>, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap()): RuntimeExecResult {
-        unavailableReason()?.let { return RuntimeExecResult(-1, "", false, it) }
-        prootTmp.mkdirs()
-        val builder = ProcessBuilder(prootCommand(guest))
+    /** A program left running in the guest (a model server): its output's tail, whether it is alive, and a way to stop it. */
+    internal class GuestService(private val process: Process) {
+        private val tail = StringBuffer()
+
+        init {
+            // Drained on a thread of its own so a chatty server never blocks on a full pipe; only the last part is kept.
+            Thread({
+                runCatching {
+                    process.inputStream.bufferedReader().use { reader ->
+                        val buffer = CharArray(4096)
+                        while (true) {
+                            val n = reader.read(buffer)
+                            if (n < 0) break
+                            tail.append(buffer, 0, n)
+                            if (tail.length > TAIL_CHARS * 2) tail.delete(0, tail.length - TAIL_CHARS)
+                        }
+                    }
+                }
+            }, "guest-service-output").apply { isDaemon = true; start() }
+        }
+
+        val alive: Boolean get() = process.isAlive
+
+        /** The last of what it printed. */
+        fun output(): String = tail.toString().takeLast(TAIL_CHARS)
+
+        fun stop() {
+            process.destroy()
+            if (process.isAlive) process.destroyForcibly()
+        }
+
+        private companion object {
+            const val TAIL_CHARS = 4_000
+        }
+    }
+
+    /**
+     * Starts [guest] in the runtime and leaves it running, with [binds] mapped into the guest and [extraEnvironment] set on it (a key goes here, never in an
+     * argument). It has its own proot temp folder, so it never fights a script run for the one the scripts share. Null, with the reason in [failure], when it would not start.
+     */
+    suspend fun startService(
+        guest: List<String>,
+        binds: List<Pair<File, String>>,
+        extraEnvironment: Map<String, String>,
+        failure: (String) -> Unit,
+    ): GuestService? {
+        unavailableReason()?.let { failure(it); return null }
+        val tmp = File(dataRoot, "proot-tmp-service").also { it.mkdirs() }
+        // A mount point exists in the guest before something is mapped onto it.
+        binds.forEach { (_, guestPath) -> File(root, guestPath.removePrefix("/")).mkdirs() }
+        val builder = guestBuilder(guest, binds, tmp, extraEnvironment)
+        return withContext(Dispatchers.IO) {
+            try {
+                GuestService(builder.start().also { it.outputStream.close() })
+            } catch (problem: IOException) {
+                failure(problem.message ?: "proot would not start")
+                null
+            }
+        }
+    }
+
+    private fun guestBuilder(guest: List<String>, binds: List<Pair<File, String>>, tmp: File, extraEnvironment: Map<String, String>): ProcessBuilder {
+        val builder = ProcessBuilder(prootCommand(guest, binds))
         builder.redirectErrorStream(true)
         val environment = builder.environment()
         environment.clear()
         val host = hostEnvironment()
         ANDROID_VARIABLES.forEach { name -> host[name]?.let { environment[name] = it } }
         environment["PROOT_LOADER"] = lib("libproot-loader.so").absolutePath
-        environment["PROOT_TMP_DIR"] = prootTmp.absolutePath
+        environment["PROOT_TMP_DIR"] = tmp.absolutePath
         environment["PROOT_NO_SECCOMP"] = "1"
         environment["LD_LIBRARY_PATH"] = nativeLibraryDir.absolutePath
         environment["HOME"] = CliRunScript.RUNTIME_HOME
@@ -358,6 +419,13 @@ internal class AndroidCliRuntime(
         environment["LANG"] = "en_US.UTF-8"
         environment["TERM"] = "dumb"
         environment.putAll(extraEnvironment)
+        return builder
+    }
+
+    private suspend fun execGuest(guest: List<String>, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap()): RuntimeExecResult {
+        unavailableReason()?.let { return RuntimeExecResult(-1, "", false, it) }
+        prootTmp.mkdirs()
+        val builder = guestBuilder(guest, emptyList(), prootTmp, extraEnvironment)
         return withContext(Dispatchers.IO) {
             val process = try {
                 builder.start()
@@ -416,7 +484,7 @@ internal class AndroidCliRuntime(
         prepareJob?.join()
         runMutex.withLock {
             withContext(Dispatchers.IO) {
-                listOf(root, staging, previous, File(dataRoot, "download"), prootTmp).forEach { deleteTree(it) }
+                listOf(root, staging, previous, File(dataRoot, "download"), prootTmp, File(dataRoot, "proot-tmp-service")).forEach { deleteTree(it) }
                 readyMarker.delete()
             }
         }
