@@ -81,6 +81,10 @@ internal fun failureLabel(kind: ErrorKind): String = when (kind) {
     ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> "Failed"
 }
 
+/** What a failure of [entry] says: an expired web session is a sign-in to redo, not a key to replace. */
+internal fun failureLabelFor(entry: ProviderCatalogEntry, kind: ErrorKind): String =
+    if (ProviderCatalog.isWebSession(entry.id) && kind == ErrorKind.KeyRejected) "Sign in again" else failureLabel(kind)
+
 /** Whether the Source can take a key the keeper types (it has a label for one, and is not a CLI, local or browser Source). */
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
 
@@ -188,7 +192,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
+            if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         }
         if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
@@ -220,7 +224,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         HudAction("Sources", onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-        if (failure != null) Text(failureLabel(failure), style = hudCaps(10))
+        if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         if (linked) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("On", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
