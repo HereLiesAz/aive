@@ -62,7 +62,6 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.effectiveTokenBudget
 import com.hereliesaz.geministrator.prompts.PromptKind
-import com.hereliesaz.geministrator.prompts.PromptSuggestBox
 import com.hereliesaz.geministrator.prompts.PromptSuggestions
 import com.hereliesaz.geministrator.prompts.rememberPromptHistory
 import com.hereliesaz.geministrator.resources.Res

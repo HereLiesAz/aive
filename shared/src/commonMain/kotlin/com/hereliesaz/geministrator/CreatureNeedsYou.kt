@@ -58,7 +58,6 @@ import com.hereliesaz.geministrator.domain.madeFromUntrustedInput
 import com.hereliesaz.geministrator.domain.provenance
 import com.hereliesaz.geministrator.log.formatLogTime
 import com.hereliesaz.geministrator.prompts.PromptKind
-import com.hereliesaz.geministrator.prompts.PromptSuggestBox
 import com.hereliesaz.geministrator.prompts.PromptSuggestions
 import com.hereliesaz.geministrator.prompts.rememberPromptHistory
 import com.hereliesaz.geministrator.resources.Res

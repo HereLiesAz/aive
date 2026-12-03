@@ -18,7 +18,6 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 - [ ] **Antagonist.** Built: live and final reviews, the plea to the queen, the takeover and its budget, driven through the real runtime in `AntagonistRuntimeFlowTest`; the takeover plea reaches the keeper as an Ask. Open: not seen in a running swarm, the body's pick radius is smaller than its coil, the upload cost of the joined mesh is unmeasured, Android and phone checks.
 - [ ] **Free creatures sort memory** (idea, not scheduled). An idle creature helps sort memories and weights each from its own role's view only. A free creature is a recorded state; the clerks organise but never rule on truth, so a weight is relevance, not correctness; it spends tokens, so it must be opt-in and under the spend caps. Needs a design and the keeper's approval.
 
-- [ ] The old Azphalt widget kit (`AzphaltUi.kt`, `AzphaltControls.kt`, `AzphaltContrast.kt`, `AzphaltMotion.kt`: buttons, fields, pills, records, notes, entrance transitions) is drawn by nothing in the world now; only its three accessibility tests and the palette, fonts and reduced-motion object are still used. Delete it with those tests, keeping the palette, fonts and `AzphaltMotion`.
 
 ## Providers and platforms
 - [ ] Google AI Mode (a hidden WebView on Android, a headless browser on desktop) was not run in the build sandbox.

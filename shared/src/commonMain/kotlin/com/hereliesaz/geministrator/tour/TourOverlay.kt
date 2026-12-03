@@ -61,7 +61,6 @@ import com.hereliesaz.geministrator.hudCaps
 import com.hereliesaz.geministrator.hudSerif
 import com.hereliesaz.geministrator.PlatformBackHandler
 import com.hereliesaz.geministrator.azphaltLiveRegion
-import com.hereliesaz.geministrator.azphaltOnSurface
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.tour_back
 import com.hereliesaz.geministrator.resources.tour_stage_withered
