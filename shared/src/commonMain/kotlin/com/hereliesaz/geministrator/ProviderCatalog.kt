@@ -56,6 +56,24 @@ object ProviderCatalog {
     @kotlin.concurrent.Volatile
     var googleAiModeAvailable: Boolean = false
 
+    /**
+     * The three consumer chat apps reached through the keeper's own signed-in session (providers/llm WebSession): Claude, ChatGPT and
+     * Gemini on the web. Not built-in entries: see [webSessionEntries]. Their use is covered by the keeper's subscription, not billed per call.
+     */
+    const val CLAUDE_WEB_ID = "claude-web"
+    const val CHATGPT_WEB_ID = "chatgpt-web"
+    const val GEMINI_WEB_ID = "gemini-web"
+
+    /** Ids of the web-session Sources, in the order they are listed. */
+    val WEB_SESSION_IDS: List<String> = listOf(CLAUDE_WEB_ID, CHATGPT_WEB_ID, GEMINI_WEB_ID)
+
+    /** True for a web-session Source's id. */
+    fun isWebSession(id: String): Boolean = id in WEB_SESSION_IDS
+
+    /** Set once at start-up by a platform that can sign in to a chat site and keep the session; the web-session Sources are listed only then. */
+    @kotlin.concurrent.Volatile
+    var webSessionsAvailable: Boolean = false
+
     /** Stored for a [ProviderCatalogEntry.keyOptional] provider linked without a key. */
     const val ANONYMOUS_CREDENTIAL = "anonymous"
 
@@ -318,7 +336,7 @@ object ProviderCatalog {
      * remote A2A agents connected by Agent Card (docs/A2A.md), which are never chosen automatically.
      */
     val entries: List<ProviderCatalogEntry>
-        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries()
+        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries()
 
     /** True for a remote A2A agent's id ([A2aAgentConnection.providerId]). */
     fun isA2aAgent(id: String): Boolean = id.startsWith(A2aAgentConnection.PROVIDER_ID_PREFIX)
@@ -347,6 +365,31 @@ object ProviderCatalog {
                 keyOptional = true,
             ),
         )
+
+    /**
+     * Claude, ChatGPT and Gemini as the keeper's own signed-in web accounts: the way the unofficial desktop and phone apps for them work.
+     * Aive signs in to the site once (in a browser window the keeper types their password into; Aive never sees it), keeps the session in
+     * the device's secure store, and talks to the site's own chat service the way its web page does, falling back to a page it drives
+     * unseen. Only where the platform can keep a session, never connected by default.
+     */
+    private fun webSessionEntries(): List<ProviderCatalogEntry> =
+        if (!webSessionsAvailable) emptyList() else listOf(
+            webEntry(CLAUDE_WEB_ID, "Claude (your account)", "https://claude.ai", "Anthropic's Claude"),
+            webEntry(CHATGPT_WEB_ID, "ChatGPT (your account)", "https://chatgpt.com", "OpenAI's ChatGPT"),
+            webEntry(GEMINI_WEB_ID, "Gemini (your account)", "https://gemini.google.com", "Google's Gemini"),
+        )
+
+    private fun webEntry(id: String, name: String, site: String, who: String) = ProviderCatalogEntry(
+        id = id,
+        displayName = name,
+        apiKeyUrl = site,
+        credentialLabel = "",
+        description = "$who, through your own signed-in account on its website, so it uses your subscription and nothing is billed per call. " +
+            "Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: " +
+            "no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a " +
+            "check, or object to automated use of an account. Used only by roles that prefer it.",
+        keyOptional = true,
+    )
 
     private fun cliEntry(spec: CliAgentSpec) = ProviderCatalogEntry(
         id = spec.id,

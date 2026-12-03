@@ -93,6 +93,12 @@ fun interface AiModePage {
 
     /** Types [question] into the page's question box and sends it; whether the box was found. False where this view cannot (the default). */
     suspend fun typeAndSend(question: String): Boolean = false
+
+    /**
+     * Runs [script] (an expression that gives a string) on the page and returns that string, or "" where it gives anything else or this view
+     * cannot (the default). The signed-in chat pages ([WebChatDriver]) read their answer this way.
+     */
+    suspend fun evaluate(script: String): String = ""
 }
 
 /** A browser view the platform provides: opens [url] on the keeper's connection and lets the caller read the page as it renders. */

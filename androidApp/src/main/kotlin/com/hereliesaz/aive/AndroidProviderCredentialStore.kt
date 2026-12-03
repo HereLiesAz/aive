@@ -19,13 +19,28 @@ internal class AndroidProviderCredentialStore(context: Context) {
         Context.MODE_PRIVATE,
     )
 
-    fun read(providerId: String): String? {
+    fun read(providerId: String): String? = unseal(providerId, "key")
+
+    /** A signed-in web session (the cookies of a chat site, docs/Web-Sessions.md), sealed with the same Keystore key as an API key. */
+    fun readSession(providerId: String): String? = unseal(sessionSlot(providerId), "session")
+
+    fun writeSession(providerId: String, cookies: String) {
+        val clean = cookies.trim()
+        require(clean.isNotEmpty()) { "A session is required" }
+        seal(sessionSlot(providerId), clean)
+    }
+
+    fun clearSession(providerId: String) = clear(sessionSlot(providerId))
+
+    private fun sessionSlot(providerId: String) = "$providerId.session"
+
+    private fun unseal(providerId: String, what: String): String? {
         val encrypted = preferences.getString(ciphertextKey(providerId), null) ?: return null
         val iv = preferences.getString(ivKey(providerId), null) ?: return null
         // Reading never mints a key: a new key could not decrypt what the old one sealed, and would hide the loss.
         val key = existingKey()
         if (key == null) {
-            keyLost(providerId, "its Keystore key is gone")
+            keyLost(providerId, "its Keystore key is gone", what)
             return null
         }
         return try {
@@ -36,19 +51,23 @@ internal class AndroidProviderCredentialStore(context: Context) {
                 .trim()
                 .takeIf(String::isNotEmpty)
         } catch (failure: AEADBadTagException) {
-            keyLost(providerId, "it can no longer be decrypted")
+            keyLost(providerId, "it can no longer be decrypted", what)
             null
         } catch (failure: Exception) {
             // Possibly temporary (Keystore busy or locked): keep the saved key and say so.
-            AppLog.record("credentials", "The saved key for $providerId could not be read just now: ${failure::class.simpleName}.")
+            AppLog.record("credentials", "The saved $what for $providerId could not be read just now: ${failure::class.simpleName}.")
             null
         }
     }
 
     /** The unreadable copy is removed so the Source shows as not connected, and the keeper is told to reconnect. */
-    private fun keyLost(providerId: String, reason: String) {
+    private fun keyLost(providerId: String, reason: String, what: String = "key") {
         clear(providerId)
-        AppLog.record("credentials", "The saved key for $providerId was lost ($reason). Reconnect that Source in Settings and enter its key again.")
+        AppLog.record(
+            "credentials",
+            "The saved $what for ${providerId.removeSuffix(".session")} was lost ($reason). " +
+                if (what == "session") "Sign in to that Source again." else "Reconnect that Source in Settings and enter its key again.",
+        )
     }
 
     fun readAll(): Map<String, String> = buildMap {

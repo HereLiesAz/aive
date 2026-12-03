@@ -58,7 +58,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 - [`architecture/MCP_HOST.md`](architecture/MCP_HOST.md): the MCP host and consent (Settings, Tools). [`MCP.md`](MCP.md): the standalone MCP bridge and control API. [`architecture/DUPLEX_MCP.md`](architecture/DUPLEX_MCP.md): the opt-in duplex MCP peer.
 - [`A2A.md`](A2A.md): Agent2Agent support and the desktop A2A server (Settings, This device).
-- [`CLI.md`](CLI.md): the independent headless engine. [`Local-CLI-Agents.md`](Local-CLI-Agents.md): local CLI agents as providers.
+- [`CLI.md`](CLI.md): the independent headless engine. [`Local-CLI-Agents.md`](Local-CLI-Agents.md): local CLI agents as providers. [`Web-Sessions.md`](Web-Sessions.md): Claude, ChatGPT and Gemini through the keeper's own signed-in account.
 - [`Remote-API.md`](Remote-API.md): the Android remote API and the relay. [`Connector.md`](Connector.md): the Claude connector (`connector/`).
 - [`Repository-Services.md`](Repository-Services.md), [`Local-Git-Repository-Operations.md`](Local-Git-Repository-Operations.md), [`Entire.md`](Entire.md), [`REPOSITORY_AND_COMPANY_CUSTOMIZATION.md`](REPOSITORY_AND_COMPANY_CUSTOMIZATION.md): repository sources, their operations, Entire checkpoints, and what remains of company customization.
 - [`Chat-Bots.md`](Chat-Bots.md): the Telegram and Discord bots. [`Scheduled-Workflows.md`](Scheduled-Workflows.md): schedules. [`Coding-Workflows.md`](Coding-Workflows.md), [`Chunked-Prompts.md`](Chunked-Prompts.md), [`Artifact-Folders.md`](Artifact-Folders.md).

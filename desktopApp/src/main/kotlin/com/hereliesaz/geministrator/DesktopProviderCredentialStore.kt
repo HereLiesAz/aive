@@ -50,7 +50,55 @@ internal class DesktopProviderCredentialStore {
         fallback.flush()
     }
 
+    /**
+     * A signed-in web session (the cookies of a chat site, docs/Web-Sessions.md): longer than a key, so it is kept in pieces under
+     * `<id>.session.0`, `.1`, ... in the same protected places a key is (the keychain, the Secret Service, or Windows DPAPI). False when this
+     * computer has no protected place, and then nothing is kept.
+     */
+    fun writeSession(providerId: String, cookies: String): Boolean {
+        val clean = cookies.trim()
+        if (clean.isEmpty()) return false
+        clearSession(providerId)
+        val pieces = clean.chunked(SESSION_PIECE_CHARS)
+        pieces.forEachIndexed { index, piece ->
+            val slot = sessionSlot(providerId, index)
+            if (!CredentialTool.isSafeAccountId(slot) || !writeSecure(slot, piece)) {
+                clearSession(providerId)
+                return false
+            }
+        }
+        return true
+    }
+
+    fun readSession(providerId: String): String? {
+        val pieces = generateSequence(0) { it + 1 }
+            .map { index -> sessionSlot(providerId, index).takeIf(CredentialTool::isSafeAccountId)?.let { slot -> readFromKeychain(slot) ?: readWindowsDpapi(slot) } }
+            .takeWhile { it != null }
+            .take(MAX_SESSION_PIECES)
+            .filterNotNull()
+            .toList()
+        return pieces.joinToString("").takeIf(String::isNotEmpty)
+    }
+
+    fun clearSession(providerId: String) {
+        for (index in 0 until MAX_SESSION_PIECES) {
+            val slot = sessionSlot(providerId, index)
+            if (!CredentialTool.isSafeAccountId(slot)) return
+            // Pieces are written in order, so the first one that is not there is the end of the session.
+            if ((readFromKeychain(slot) ?: readWindowsDpapi(slot)) == null) break
+            deleteFromKeychain(slot)
+            if (os.contains("win")) fallback.remove(windowsDpapiKey(slot))
+        }
+        fallback.flush()
+    }
+
+    private fun sessionSlot(providerId: String, index: Int) = "$providerId.session.$index"
+
     private companion object {
+        /** Small enough that a piece's DPAPI ciphertext stays well under a preferences value's 8 KB limit. */
+        const val SESSION_PIECE_CHARS = 2_500
+        const val MAX_SESSION_PIECES = 12
+
         fun keylessKey(providerId: String): String = "__keyless__:$providerId"
 
         const val PREFERENCES_NODE = "com/hereliesaz/aive/provider-credentials"

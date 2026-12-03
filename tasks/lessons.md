@@ -266,3 +266,10 @@ I made every iris an orange-red ring because every reference image shows one, an
 - Input direction: drag right turns the view right. Check the sign of any new drag or scroll mapping against the hand, not against the keyboard arrows. A scroll's sign is the reverse of the finger's.
 - A drag has three paths (the desktop's Compose handler, the Android surface's touch handler, the empty hive's own camera) and each has its own sign: change one and the keeper still finds it backwards in the others. Check every path, and the empty state against the live world, when the direction is in question.
 - A wheel and a trackpad are both scrolls; offer a keeper's choice instead of guessing which is in use.
+
+## A wait loop under a fake clock needs a pause that moves the clock
+
+My first test of a loop that waits for "the answer has stopped changing for 1.5 s" used a clock fixed at zero and a no-op pause. The condition could never become true, the test worker spun at full CPU for fourteen minutes, and the run produced no output to say why.
+
+- When a loop reads an injected clock and waits through an injected pause, the test's pause must advance that clock (`pause = { clock += it }`).
+- Run a new test class by itself, with a timeout, before folding it into a long run; a silent gradle run with one busy worker is a test that cannot finish.

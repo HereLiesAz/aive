@@ -90,6 +90,8 @@ fun main() {
     // Gemini in Google Search needs a Chromium-based browser on this computer (a Source the keeper adds on purpose).
     ChromiumLocator.find()?.let { chromium ->
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(DesktopAiModeBrowser(chromium))
+        // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): their own browser to sign in, the OS's protected store for the session.
+        com.hereliesaz.geministrator.providers.llm.WebSessionHost.install(DesktopWebSessions(chromium, providerCredentialStore))
     }
     val projectFileService = DesktopProjectFileService()
     // A folder the keeper picks for a project's artifacts (docs/Artifact-Folders.md).

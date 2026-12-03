@@ -191,6 +191,8 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.persistence.AndroidWorkflowPersistence.install(this)
         // Gemini in Google Search needs a browser view; this device has one (a Source the keeper adds on purpose).
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(AndroidAiModeBrowser(applicationContext))
+        // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): sign-in window, Keystore-sealed session, unseen WebView.
+        com.hereliesaz.geministrator.providers.llm.WebSessionHost.install(AndroidWebSessions(applicationContext, AndroidProviderCredentialStore(applicationContext)))
         CrashReporting.install(this) { crashReportNoticeVisible = true }
         // Before the queue reaches App: a request that waited too long is reported, not launched.
         AiveRemoteBridge.pruneExpired()
