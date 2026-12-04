@@ -93,6 +93,7 @@ import com.hereliesaz.geministrator.workflow.TaskRerunRequest
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -362,7 +363,14 @@ internal fun SpatialWorld(
                 EmptyHive(settingUp = settingUp)
             }
         }
-        val log = remember { WorldLog() }
+        val log = remember { WorldLog().also { it.restore(WorldLogKeeping.saved()) } }
+        // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
+        androidx.compose.runtime.LaunchedEffect(log) {
+            androidx.compose.runtime.snapshotFlow { log.lines.size to log.lines.lastOrNull() }.collectLatest {
+                kotlinx.coroutines.delay(1_500)
+                WorldLogKeeping.save(log.lines.toList())
+            }
+        }
         val mailbox = remember { WorldMailbox() }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
@@ -384,7 +392,7 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }

@@ -57,7 +57,8 @@ class SpatialHiveMeshTest {
         }.toSet()
         assertTrue(Triple(.09f,.16f,0f) in neuronMaterials)
         // A creature glows only where its anatomy does (the iris, the catchlight, the dew on the hair), the same whatever it is doing.
-        assertTrue(neuronMaterials.all { it.third in setOf(0f,.35f,.55f,.83f,1.6f) })
+        // (On the skin the third value is not light: it is the teal a stalk keeps from the amber under-light, 0 to 1; see spatialSkin.)
+        assertTrue(neuronMaterials.all { it.third in setOf(0f,.35f,.55f,.83f,1.6f) || (it.first==SpatialMaterials.NeuronSkin.roughness && it.third in 0f..1f) })
         assertTrue(Triple(.17f,.86f,0f) in neuronMaterials)
         assertTrue(Triple(SPATIAL_HAIR_ROUGHNESS,0f,.83f) in neuronMaterials)
         val idle=SpatialRenderFrame(listOf(neuron.copy(state="Pending")),emptyList(),emptyList()).triangles()
@@ -164,6 +165,29 @@ class SpatialHiveMeshTest {
             assertEquals(spatialAgentHasHitchhikers(seed), armour in agentMaterials(seed, SpatialQuality.Cinematic), "seed $seed")
             assertFalse(armour in agentMaterials(seed, SpatialQuality.Lean), "a Lean world draws no hitchhikers (seed $seed)")
         }
+    }
+
+    @Test fun anAgentsStalkShadesFromTealAtTheBodyToOrangeAtTheFoot() {
+        val skin = SpatialMaterials.NeuronSkin
+        val seeds = (1..120).map { spatialSeed("agent-$it") }
+        for (seed in seeds) for (quality in listOf(SpatialQuality.Lean, SpatialQuality.Balanced)) {
+            val creature = body("agent", 0f, .5f, "Creature").copy(seed = seed)
+            val data = SpatialRenderFrame(listOf(creature), emptyList(), emptyList(), quality = quality).triangles()
+            val at = (0 until data.size step 16).filter { data[it + 13] == skin.roughness && data[it + 14] == skin.transmission }
+            fun mean(rows: List<Int>) = Triple(rows.map { data[it + 6] }.average(), rows.map { data[it + 7] }.average(), rows.map { data[it + 8] }.average())
+            // Where the body runs into the stalk the shader is told to keep the teal (the skin's third value reaches 1): that is teal.
+            val top = mean(at.filter { data[it + 15] >= .99f }.also { assertTrue(it.isNotEmpty(), "seed $seed has a stalk top") })
+            assertTrue(top.second > top.first * 1.5 && top.third > top.first * 1.5, "stalk top is teal-dominant: $top (seed $seed)")
+            // The far end of the stalk, its lowest skin, is orange: red over green over blue.
+            val lowest = at.sortedBy { data[it + 1] }.take(at.size / 40 + 4)
+            val foot = mean(lowest)
+            assertTrue(foot.first > foot.second * 1.15 && foot.first > foot.third * 1.5, "stalk foot is orange-dominant: $foot (seed $seed)")
+            assertTrue(lowest.all { data[it + 15] < .2f }, "the foot lets the amber light back in (seed $seed)")
+            // The body keeps its own look: its skin, away from the neck, carries none of the stalk's protection.
+            assertTrue(at.any { data[it + 15] == 0f })
+        }
+        // Teal is not one colour for every creature: the cool pop nudges it, a little, by seed.
+        assertTrue(seeds.map { agentStalkEnds(agentColors(it)).first }.toSet().size > 3)
     }
 
     @Test fun poresAndHitchhikersStayWithinTheBodyAndKeepALeanWorldSmall() {

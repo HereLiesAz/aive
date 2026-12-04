@@ -1234,6 +1234,8 @@ fun App(
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
                         entire = entire?.let { EntireActions(it) },
                         localAgents = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current != null,
+                        // The log and its saved copy are the app's own: every platform has the setting.
+                        log = true,
                         setup = projectFileService?.let { files ->
                             runtime?.let { activeRuntime ->
                                 SetupActions(

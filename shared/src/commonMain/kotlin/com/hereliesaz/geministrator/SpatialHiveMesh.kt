@@ -176,6 +176,10 @@ internal object SpatialMaterials {
     val Solid = SpatialMaterial(.58f,0f,0f)
     val Membrane = SpatialMaterial(.23f,.72f,0f)
     val Tissue = SpatialMaterial(.27f,.58f,0f)
+    /**
+     * A creature's skin. Its third value is not light: on the skin it is how much of the stalk's teal the shader protects from the amber
+     * under-light (0 on the body, 1 at the stalk's top; see [spatialSkin]), so the skin never glows by it.
+     */
     val NeuronSkin = SpatialMaterial(NEURON_SKIN_ROUGHNESS,.86f,0f)
     val QueenCore = SpatialMaterial(.28f, .08f, 1.27f)
     val QueenRay = SpatialMaterial(.25f, .26f, .26f)
@@ -207,6 +211,19 @@ internal object SpatialMaterials {
     val Armour = SpatialMaterial(.19f,.06f,0f)
     /** The floor of a pore: duller and more shadowed than the skin around it. */
     val Pore = SpatialMaterial(.42f,.18f,0f)
+}
+
+/** The skin material of a ring that keeps [teal] (0 to 1) of the stalk's teal; 0 is the plain [SpatialMaterials.NeuronSkin]. */
+internal fun spatialSkin(teal: Float): SpatialMaterial = SpatialMaterial(NEURON_SKIN_ROUGHNESS, .86f, teal.coerceIn(0f, 1f))
+
+/**
+ * The two ends of an agent's stalk, which shades from teal at the body to orange at the foot, as the keeper's references show: a teal of the
+ * family's own, nudged toward the creature's cool pop (so it differs a little from one creature to the next, and is always a teal or a
+ * blue-green), and an orange warmed toward its second warm pop (red, gold, pink and the rest still tell, and none stops being warm).
+ */
+internal fun agentStalkEnds(colors: AgentColors): Pair<SpatialPoint, SpatialPoint> {
+    val teal = SpatialPoint(.12f, .55f, .54f); val orange = SpatialPoint(1f, .42f, .10f)
+    return (teal + (colors.cool - teal) * .2f) to (orange + (colors.second - orange) * .3f)
 }
 
 private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced) {
@@ -264,10 +281,10 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     }
 
     private fun triangle(a: Sample,b: Sample,c: Sample,color: SpatialPoint,material: SpatialMaterial = surfaceMaterial) {
-        vertex(a.p,a.n,a.tint ?: color,material); vertex(b.p,b.n,b.tint ?: color,material); vertex(c.p,c.n,c.tint ?: color,material)
+        vertex(a.p,a.n,a.tint ?: color,a.material ?: material); vertex(b.p,b.n,b.tint ?: color,b.material ?: material); vertex(c.p,c.n,c.tint ?: color,c.material ?: material)
     }
 
-    private data class Sample(val p: SpatialPoint,val n: SpatialPoint,val tint: SpatialPoint? = null)
+    private data class Sample(val p: SpatialPoint,val n: SpatialPoint,val tint: SpatialPoint? = null,val material: SpatialMaterial? = null)
 
     /**
      * Sculpted closed soma. The same directional function anchors its roots and sockets.
@@ -325,7 +342,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     fun tube(points: List<SpatialPoint>, width: Float, color: SpatialPoint, sides: Int = 7, material: SpatialMaterial = surfaceMaterial, tintAt: ((Float) -> SpatialPoint)? = null,
         followProfileNormals: Boolean = false,
         radialShape: ((Int, Float) -> Float)? = null,
-        lateralOffset: ((Int) -> SpatialPoint)? = null, profile: (Float) -> Float = { 1f },
+        lateralOffset: ((Int) -> SpatialPoint)? = null, materialAt: ((Float) -> SpatialMaterial)? = null, profile: (Float) -> Float = { 1f },
     ) {
         if (width <= 0f || !width.isFinite()) return
         val path = mutableListOf<SpatialPoint>()
@@ -345,7 +362,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val angle = 2f*pi*j/sides
                 val n = right*cos(angle)+up*sin(angle)
                 val scale = radialShape?.invoke(i, angle) ?: 1f
-                Sample(center+n*(width*profile(i.toFloat()/path.lastIndex)*scale),n,tintAt?.invoke(i.toFloat()/path.lastIndex))
+                Sample(center+n*(width*profile(i.toFloat()/path.lastIndex)*scale),n,tintAt?.invoke(i.toFloat()/path.lastIndex),materialAt?.invoke(i.toFloat()/path.lastIndex))
             }
         }
         val rings = if (!followProfileNormals) samples else samples.mapIndexed { i, ring ->
@@ -765,7 +782,10 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val stalkLength = r * (2.4f + 2.2f * tailRng.nextFloat())
         val bendX = (tailRng.nextFloat() - .5f) * 2.2f; val bendZ = (tailRng.nextFloat() - .5f) * 2f
         val bulbRings = if (variant == 1) 16 else 34; val stalkRings = 40
-        val spine = ArrayList<SpatialPoint>(); val radius = ArrayList<Float>(); val tint = ArrayList<SpatialPoint>()
+        val spine = ArrayList<SpatialPoint>(); val radius = ArrayList<Float>(); val tint = ArrayList<SpatialPoint>(); val skins = ArrayList<SpatialMaterial>()
+        // The stalk shades teal at the body to orange at the foot (see [agentStalkEnds]). The funnel where it joins the body is already teal;
+        // the shader is told how much teal each ring keeps (spatialSkin) so the amber under-light does not bury it.
+        val (stalkTeal, stalkFoot) = agentStalkEnds(colors)
         val bulbR = r * when (variant) { 0 -> 1.26f; 1 -> 1.76f; 2 -> 1.24f; else -> 1.12f }
         val neck = r * .20f
         for (i in 0..bulbRings) {
@@ -782,14 +802,17 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val bulbRadius = bulbR * skirt * (1f + .04f * sin(w * 9f + phase))
             val funnel = if (variant == 1) bulbRadius else bulbRadius + neck * ease(.78f, 1f, w)
             radius += funnel.coerceAtLeast(.02f * r)
-            tint += mix(skin, belly, ease(.4f, 1f, w) * .9f)
+            val joined = ease(.9f, 1f, w)
+            tint += mix(mix(skin, belly, ease(.4f, 1f, w) * .9f), stalkTeal, joined)
+            skins += spatialSkin(joined)
         }
         for (j in 1..stalkRings) {
             val s = j.toFloat() / stalkRings
             val sway = SpatialPoint(r * bendX * sin(s * pi * 1.7f) * s * 1.6f, 0f, r * bendZ * sin(s * pi * 1.2f) * s * 1.2f)
             spine += c + SpatialPoint(0f, bulbTop - bulbHeight - stalkLength * s, 0f) + sway
             radius += (neck * (1f - s).pow(1.7f) * (1f + .3f * sin(s * 11f + phase) * (1f - s)) + .012f * r)
-            tint += mix(belly, ember, ease(.15f, 1f, s) * .95f)
+            tint += mix(stalkTeal, stalkFoot, ease(.12f, .85f, s))
+            skins += spatialSkin(1f - ease(.12f, .7f, s))
         }
         // Lopsided lobes run around the entire bulb, including the side facing away from the lens.
         fun sculpt(i: Int, angle: Float): Float {
@@ -835,6 +858,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             followProfileNormals = true,
             radialShape = { ring, angle -> sculpt(ring, pi / 2f - angle) },
             lateralOffset = if (variant == 2 || variant == 3) ::bulbOffset else null,
+            materialAt = { u -> skins[kotlin.math.round(u * skins.lastIndex).toInt()] },
         ) { u -> radius[kotlin.math.round(u * radius.lastIndex).toInt()] }
         fun surfacePoint(angle: Float, w: Float): SpatialPoint {
             val slot = w.coerceIn(0f, 1f) * bulbRings
@@ -858,7 +882,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         // Small bead swellings along the stalk, like drops strung on a thread.
         for (j in listOf(9, 19, 29)) {
             val i = bulbRings + j
-            sphere(spine[i], radius[i] * 1.9f + .01f * r, glowing(mix(belly, ember, .8f), 1.15f), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
+            sphere(spine[i], radius[i] * 1.9f + .01f * r, glowing(tint[i], 1.15f + .6f * (1f - j.toFloat() / stalkRings)), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
         }
         // Veils: crinkled translucent wings, on every saucer and on about a third of the others.
         val veiled = variant == 1 || (b.seed.toUInt() % 3u) == 0u
@@ -1514,7 +1538,11 @@ void main(){
     vec3 l1=normalize(vec3(-5.,5.,7.)),l2=normalize(vec3(4.,-3.,2.)),l3=normalize(vec3(0.,4.,-7.));
     vec3 key=l1,fill=l3;
     vec3 under=normalize(vec3(-.28,-1.,.43));
-    float underside=pow(max(0.,dot(n,under)),1.8);
+    bool neuron=abs(materialResponse.x-${NEURON_SKIN_ROUGHNESS})<.002;
+    // The skin's third value is the teal a stalk keeps (see spatialSkin): the amber under-light, which would bury it, is let off by that much.
+    float teal=neuron?clamp(materialResponse.z,0.,1.):0.;
+    float amberLet=1.-.94*teal;
+    float underside=pow(max(0.,dot(n,under)),1.8)*amberLet;
     vec3 amberLight=vec3(1.,.25,.028);
     float ndv=max(.001,abs(dot(n,v)));
     float rim=pow(1.-ndv,2.4);
@@ -1546,12 +1574,11 @@ void main(){
         +vec3(1.,.9,.8)*pow(max(0.,dot(refl,normalize(vec3(-.4,.7,.6)))),24.)*.9
         +vec3(.8,.5,1.)*pow(max(0.,dot(refl,normalize(vec3(.5,.2,-.8)))),30.)*.5;
     lit+=env*(.03+fresnel)*coat*(1.-rough*.5);
-    lit+=amberLight*pow(max(0.,dot(nc,normalize(under+v))),gloss)*(.73+coat*1.25);
+    lit+=amberLight*pow(max(0.,dot(nc,normalize(under+v))),gloss)*(.73+coat*1.25)*amberLet;
     lit+=amberLight*underside*transmission*.86;
     lit+=vec3(.78,.93,1.)*pow(max(0.,dot(nc,normalize(l1+v))),190.)*coat*.8;
     // Luminous organs breathe: a slow pulse, each out of step with its neighbours.
     float pulse=1.+.22*sin(motionPhase*6.+rest.x*2.3+rest.z*1.7);
-    bool neuron=abs(materialResponse.x-${NEURON_SKIN_ROUGHNESS})<.002;
     bool veil=abs(materialResponse.x-${VEIL_ROUGHNESS})<.002;
     bool clerkGel=abs(materialResponse.x-${CLERK_GEL_ROUGHNESS})<.002;
     if(clerkGel){
@@ -1584,10 +1611,10 @@ void main(){
             float mask=clusterMask*max(1.-smoothstep(.15,.35,veins),smoothstep(.31,.65,flecks));
             vec3 accent=fluorescentPigment(.41+dot(local,vec3(.54,.35,.29))+dot(anchorRest,vec3(.021,.037,.19)));
             // A broad orange source below wraps onto the sides of the belly as well as the downward faces.
-            float lowerSide=smoothstep(.08,.88,-local.y);
-            float wash=smoothstep(-.22,.38,-n.y+.44*lowerSide);
+            float lowerSide=smoothstep(.08,.88,-local.y)*amberLet;
+            float wash=smoothstep(-.22,.38,-n.y+.44*lowerSide)*amberLet;
             float relief=clamp(dot(lit,vec3(.299,.587,.114)),0.,.85);
-            float glint=pow(max(0.,dot(nc,normalize(under+v))),70.);
+            float glint=pow(max(0.,dot(nc,normalize(under+v))),70.)*amberLet;
             float orangeIntensity=.68+.55*underside+.24*lowerSide+.78*relief;
             vec3 orangeWash=vec3(1.,.285,.014)*orangeIntensity+vec3(.71,.36,.08)*glint;
             // Use the actual angle to the light across the belly. The coverage mask alone saturates too early.
@@ -1597,10 +1624,13 @@ void main(){
             vec3 warm=mix(ember,orange,smoothstep(.03,.59,exposure));
             warm=mix(warm,orangeWash,smoothstep(.53,.89,exposure));
             // Red bounce carries into the neighboring shadow at the edge of the direct wash.
-            float reflected=smoothstep(-.14,.05,-n.y+.44*lowerSide)*(1.-wash);
+            float reflected=smoothstep(-.14,.05,-n.y+.44*lowerSide)*(1.-wash)*amberLet;
             vec3 shadow=mix(lit,lit*.35+ember*.48,reflected*.82);
             lit=mix(shadow,warm+lit*.13,wash);
             lit=mix(lit,accent*(1.23+.22*pulse+.22*underside),mask*.93*(1.-.73*wash));
+            // A stalk's top is lit teal, as its belly is lit orange: its own pigment, brought up to a glow, over the film and the sheen.
+            vec3 tealWash=pow(pigment/max(.16,max(pigment.r,max(pigment.g,pigment.b))),vec3(1.7))*(.5+.34*relief);
+            lit=mix(lit,tealWash+lit*.06,teal*.88);
         }
     }else if(abs(materialResponse.x-${SPATIAL_HAIR_ROUGHNESS})<.002 && emission>.8){
         // Strong color on the opaque filaments survives small pixel coverage and exposure.
