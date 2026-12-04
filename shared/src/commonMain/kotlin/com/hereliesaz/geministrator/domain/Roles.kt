@@ -153,6 +153,10 @@ sealed interface RoleSurface {
     ) : RoleSurface
 }
 
+/** Cosmetic loci saved at birth. Each seed represents a complete part inherited from a parent. */
+@Serializable
+data class CreatureAnatomy(val body: Int, val tendrils: Int, val tail: Int, val generation: Int = 0)
+
 @Serializable
 data class RoleDefinition(
     val id: RoleDefinitionId,
@@ -186,6 +190,7 @@ data class RoleDefinition(
     val keeperInstructions: String = "",
     /** Inherited effective token allowance at birth; an explicit keeper override always wins. */
     val geneticTokenCap: Long? = null,
+    val inheritedAnatomy: CreatureAnatomy? = null,
 )
 
 /** The keeper's per-role instructions: how long they may be, how they reach a prompt, and what they cannot do. */

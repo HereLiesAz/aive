@@ -137,7 +137,8 @@ internal suspend fun ApplicationRuntime.adoptTrainedSpecialist(
                 false
             } else {
                 persistence.roles.put(
-                    parent.copy(id = id, name = "${parent.name} · ${domain.trim().take(40)}", enabled = true, parents = listOf(parent.id), hatchedFromRunId = trainingRunId),
+                    parent.copy(id = id, name = "${parent.name} · ${domain.trim().take(40)}", enabled = true,
+                        parents = listOf(parent.id), hatchedFromRunId = trainingRunId, inheritedAnatomy = null),
                 )
                 true
             }

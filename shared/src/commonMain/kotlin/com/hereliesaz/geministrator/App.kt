@@ -340,7 +340,7 @@ fun App(
                 val key = stableHost.stable.creatureOf(role.id) ?: return@mapNotNull null
                 stableHost.catalog[key]?.genus?.let { role.id to it }
             }.toMap()
-            val child = target.hatchWithEcho(presentation.run, presentation.roles, genera) ?: return@LaunchedEffect
+            val child = target.hatchWithEcho(presentation.run, presentation.roles, genera, stableHost.stable) ?: return@LaunchedEffect
             if (target.persistence.roles.all().none { it.id == child.id }) target.saveRole(child)
         } catch (failure: CancellationException) {
             throw failure
@@ -378,7 +378,7 @@ fun App(
         val target = runtime ?: return@LaunchedEffect
         try {
             val known = target.persistence.roles.all().mapTo(mutableSetOf()) { it.id }
-            target.pollinatedChildren(presentation.run.workflowDefinitionId).filter { it.id !in known }.forEach { target.saveRole(it) }
+            target.pollinatedChildren(presentation.run.workflowDefinitionId, stableHost.stable).filter { it.id !in known }.forEach { target.saveRole(it) }
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {

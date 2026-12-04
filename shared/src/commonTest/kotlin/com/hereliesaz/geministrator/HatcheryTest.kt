@@ -279,6 +279,27 @@ class HatcheryTest {
         kotlin.test.assertNotEquals(parent.configurationSeed,genes.configurationSeed)
     }
 
+    @Test
+    fun cosmeticLociUseWholeParentPartsAndIncrementFromTheDeepestParent() {
+        val anatomy = com.hereliesaz.geministrator.domain.CreatureAnatomy(21, 13, 14, generation = 4)
+        val parent = engineer.copy(inheritedAnatomy = anatomy)
+        val stable = Stable(starter = "starter")
+        val child = assertNotNull(hatchFromRun(run(WorkflowRunStatus.Completed, "a" to parent), listOf(parent)))
+            .withInheritedAnatomy(mapOf(parent.id to parent), stable)
+        assertEquals(anatomy.copy(generation = 5), child.inheritedAnatomy)
+        assertEquals(listOf("starter"), stable.keys)
+        assertEquals(21, assertNotNull(spatialAgentGenome(child, stable)).bodySeed)
+
+        val second = qa.copy(inheritedAnatomy = anatomy.copy(tendrils = 8, generation = 1))
+        val third = qa.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("third"),
+            inheritedAnatomy = anatomy.copy(tail = 7, generation = 9))
+        val hybrid = child.copy(parents = listOf(parent.id, second.id, third.id), inheritedAnatomy = null)
+        val roster = listOf(parent, second, third).associateBy { it.id }
+        val mixed = hybrid.withInheritedAnatomy(roster, stable)
+        assertEquals(anatomy.copy(tendrils = 8, tail = 7, generation = 10), mixed.inheritedAnatomy)
+        assertEquals(spatialAgentGenome(mixed, stable), spatialLineageGenomes(roster + (hybrid.id to hybrid), stable)[hybrid.id])
+    }
+
     /** Kinship 80 with the engineer: viable, and not a near-clone (provider, model and instructions agree; the contract differs). */
     private val partner = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("partner"),
         capabilitiesRequired = engineer.capabilitiesRequired + AgentCapability.Testing)

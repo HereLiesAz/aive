@@ -63,6 +63,7 @@ internal fun projectWorkflowTerrarium(
 ): WorkflowTerrariumProjection {
     val tasksById = definition.tasks.associateBy(TaskDefinition::id)
     val rolesById = roles.associateBy(RoleDefinition::id)
+    val genomesByRole = spatialLineageGenomes(rolesById, stable)
     val agentTasks = definition.tasks.filter { it.effectiveExecutor().isTerrariumCreature() }
     val agentIds = agentTasks.mapTo(linkedSetOf(), TaskDefinition::id)
 
@@ -210,7 +211,7 @@ internal fun projectWorkflowTerrarium(
             val taskRun = run.taskRuns[task.id]
             if (!(taskRun?.executor ?: task.effectiveExecutor()).isAgent()) return@mapNotNull null
             val role = taskRun?.assignedRoleId?.let(rolesById::get) ?: task.roleId?.let(rolesById::get)
-            role?.let { spatialAgentGenome(it, stable) }?.let { task.id.value to it }
+            role?.id?.let(genomesByRole::get)?.let { task.id.value to it }
         }.toMap(),
     )
 }
