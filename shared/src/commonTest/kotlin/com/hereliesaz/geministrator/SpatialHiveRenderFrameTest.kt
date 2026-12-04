@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind
 import com.hereliesaz.conveyance.h2g2.H2g2WorkflowState
 import com.hereliesaz.geministrator.memory.WebGroup
 import kotlin.test.Test
@@ -23,6 +24,34 @@ class SpatialHiveRenderFrameTest {
         assertFalse(frame.accepts(SpatialRenderInput("memory","old-run-memory")))
         assertFalse(frame.accepts(SpatialRenderInput("approve","queen")))
         assertFalse(frame.accepts(SpatialRenderInput("orbit",x=Float.NaN)))
+    }
+
+    @Test fun outgoingStrandsLeaveTheTailAndIncomingStrandsReachTheBody() {
+        val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1,
+            H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+        val creatures = listOf(13, 14, 15, 21, 22).map { seed ->
+            SpatialCreature("agent-$seed", "Agent", null, SpatialPoint(seed - 11f, 0f, 0f), seed,
+                H2g2WorkflowState.Pending, SpatialForm.Creature)
+        }
+        val links = creatures.flatMap { creature ->
+            listOf(
+                SpatialConnection(creature.id, queen.id, H2g2TerrariumRelationshipKind.Dependency, false),
+                SpatialConnection(queen.id, creature.id, H2g2TerrariumRelationshipKind.Dependency, false),
+            )
+        }
+        val scene = SpatialHiveScene("run", "workflow", queen, creatures, links,
+            SpatialMemoryProjection(emptyList(), emptyList()))
+        val frame = scene.renderFrame(SpatialTissueJournal("run"))
+        for ((i, body) in frame.bodies.drop(1).withIndex()) {
+            val outgoing = frame.cords[i * 2]
+            val incoming = frame.cords[i * 2 + 1]
+            assertTrue(outgoing.startsAtTail)
+            assertFalse(incoming.startsAtTail)
+            assertEquals(body.outgoingTissueOrigin(), outgoing.points.first())
+            assertEquals(queen.position, outgoing.points.last())
+            assertEquals(queen.position, incoming.points.first())
+            assertEquals(body.position, incoming.points.last())
+        }
     }
 
     @Test fun inheritedAnatomyAndFunctionalPigmentReachActualGpuMesh() {

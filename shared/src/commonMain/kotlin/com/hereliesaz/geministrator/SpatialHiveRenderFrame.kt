@@ -28,7 +28,7 @@ internal data class SpatialRenderBody(
 
 @Serializable
 internal data class SpatialRenderCord(val points: List<SpatialPoint>, val width: Float, val kind: String,
-    val blurScale: Float = 1f)
+    val blurScale: Float = 1f, val startsAtTail: Boolean = false)
 
 @Serializable
 internal data class SpatialRenderFrame(
@@ -83,11 +83,12 @@ internal fun SpatialHiveScene.renderFrame(
         SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
-    val positions = bodies.associate { it.id to it.position }
+    val bodyById = bodies.associateBy { it.id }
     val cords = journal.branches.withoutAntagonist().map { SpatialRenderCord(it.points, .065f, it.style.name) } +
         connections.mapNotNull { link ->
-            val a = positions[link.from] ?: return@mapNotNull null
-            val b = positions[link.to] ?: return@mapNotNull null
+            val source = bodyById[link.from] ?: return@mapNotNull null
+            val a = source.outgoingTissueOrigin()
+            val b = bodyById[link.to]?.position ?: return@mapNotNull null
             val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
             SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b),
                 if (previewStrand == (link.from to link.to)) .095f else .06f,
@@ -100,7 +101,9 @@ internal fun SpatialHiveScene.renderFrame(
                     link.knot == TerrariumKnot.OnAnyOutcome.name -> "ConditionalAny"
                     link.activeTransfer -> "Transfer"
                     else -> "Dependency"
-                })
+                },
+                startsAtTail = a != source.position,
+            )
         } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
