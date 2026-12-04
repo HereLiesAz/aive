@@ -162,8 +162,8 @@ class SpatialHiveMeshTest {
         val withPores = seeds.filter(::spatialAgentHasPores)
         assertTrue(withPores.size in 40..160, "pores on ${withPores.size} of 400")
         assertEquals(withPores, seeds.filter(::spatialAgentHasPores), "chosen by the seed alone")
-        // Every body kind built by the agent mesh turns up with pores and without them; the plumed kind is built apart and has none.
-        for (kind in SpatialNeuronModel.entries.filter { it != SpatialNeuronModel.Plumed }) {
+        // Every body kind turns up with pores and without them.
+        for (kind in SpatialNeuronModel.entries) {
             val ofKind = seeds.filter { SpatialNeuronModel.forSeed(it) == kind }
             assertTrue(ofKind.any(::spatialAgentHasPores) && ofKind.any { !spatialAgentHasPores(it) }, "$kind")
         }
@@ -184,21 +184,9 @@ class SpatialHiveMeshTest {
         }
     }
 
-    @Test fun theSeparatelyBuiltPlumedKindIsNeverSaidToCarryPoresOrHitchhikers() {
-        val plumed = (1..2000).map { spatialSeed("agent-$it") }.filter { SpatialNeuronModel.forSeed(it) == SpatialNeuronModel.Plumed }
-        assertTrue(plumed.isNotEmpty())
-        for (seed in plumed.take(12)) {
-            assertFalse(spatialAgentHasPores(seed) || spatialAgentHasHitchhikers(seed), "seed $seed")
-            val materials = agentMaterials(seed, SpatialQuality.Balanced)
-            assertFalse(pore in materials || armour in materials, "seed $seed")
-        }
-    }
-
     @Test fun anAgentsStalkShadesFromTealAtTheBodyToOrangeAtTheFoot() {
         val skin = SpatialMaterials.NeuronSkin
-        // The plumed, sail and fan kinds are built with no stalk of this kind: they are not asked to shade teal to orange.
-        val noStalk = setOf(SpatialNeuronModel.Plumed, SpatialNeuronModel.Sail, SpatialNeuronModel.Fan)
-        val seeds = (1..120).map { spatialSeed("agent-$it") }.filter { SpatialNeuronModel.forSeed(it) !in noStalk }
+        val seeds = (1..120).map { spatialSeed("agent-$it") }
         for (seed in seeds) for (quality in listOf(SpatialQuality.Lean, SpatialQuality.Balanced)) {
             val creature = body("agent", 0f, .5f, "Creature").copy(seed = seed)
             val data = SpatialRenderFrame(listOf(creature), emptyList(), emptyList(), quality = quality).triangles()
