@@ -29,6 +29,14 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 - [x] Web: Kilo Gateway and BlockRun are no longer listed in Sources (`ProviderCatalog.unreachableIds`, set by the web build): a browser cannot call them.
 - [x] Web: the wheel over a HUD panel no longer also zooms the world (`keepWheelFromWorld` on every HUD card; the world ignores a consumed wheel). Compiled and unit-tested for the list only; the wheel itself was not exercised in a browser.
 
+## Bisociation (docs/Bisociation.md)
+- [x] Vendor `com.hereliesaz.creativity` (from HereLiesAz/infinite-prompts) into `shared`; `BisociationSource` reads the memory layer; `R-bisociation` gates writing and rhetoric steps; the planner is told and given candidates.
+- [ ] Run a real plan with a writing step on a live Source: do planners fill `bisociation`, and does the gate turn a bare plan back and get it fixed in three rounds?
+- [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach.
+- [ ] The seed pack (rhetorical devices, system archetypes) as a Store package, and mechanism extraction for new notes.
+- [ ] Per-role switching of the gate in Settings (`Bisociation.ROLE_IDS` is fixed in code).
+- [ ] Give the writing step's own prompt the pair it recorded.
+
 ## Open with the keeper
 - The graph icon (what it opens; the button was removed with the old HUD) and window controls (the OS title bar owns them today); both are unchanged from this file's earlier list and the consolidation plan.
 - **Hive editing beyond dependencies.** Work › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. Step creation and removal, general rename/duplicate, and share-as-card are still open.

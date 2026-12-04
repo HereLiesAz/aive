@@ -2070,6 +2070,11 @@ class MemoryLayerController(
             // A run with no bank has no memory authors; reading would only create an empty one.
             if (runId in banks.known()) com.hereliesaz.geministrator.memoryAuthorsOf(lineageStore(runId).read()) else emptyMap()
         }
+        MemoryRuntimeBridge.bisociationCandidates = { goal, runIds ->
+            runIds.filter { it in banks.known() }
+                .flatMap { BisociationSource.candidatesFor(lineageStore(it).read(), goal) }
+                .distinct().take(BisociationSource.DEFAULT_PAIRS)
+        }
         MemoryRuntimeBridge.habitLearningOn = { active && settings.value.proceduralTraceCaptureEnabled }
         MemoryRuntimeBridge.habitStepProposer = { objective ->
             selectedWorkflow()?.let { habitStepTasks(it, objective) }.orEmpty()

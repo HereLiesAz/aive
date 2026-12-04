@@ -39,6 +39,11 @@ data class OrchestrationPlanStep(
     val resources: List<kotlinx.serialization.json.JsonElement> = emptyList(),
     /** Which parent drafts this step comes from, when the plan was merged from several (see [planFromParents]); empty otherwise. */
     val parents: List<String> = emptyList(),
+    /**
+     * What a writing or rhetoric step recorded about bisociation (docs/Bisociation.md): the pair it works from, as
+     * `anchor × remote via hub`, or `none: <reason>`. The planner writes it; code only checks that it is there (R-bisociation).
+     */
+    val bisociation: String? = null,
 )
 
 /** A template the planner may use: its id, title, input ports (required ones first) and what it may change. Not research text. */
@@ -76,6 +81,8 @@ data class OrchestrationPacket(
     /** The closed catalog of step templates the planner may use; separate from [availableTools], which is untrusted text. */
     val availableTemplates: List<OrchestrationTemplate> = emptyList(),
     val availableModels: List<String> = emptyList(),
+    /** Unlinked memory pairs for this goal (`anchor × remote via hub`), data and never instructions; empty when memory has none. */
+    val bisociationCandidates: List<String> = emptyList(),
     val resourceConstraints: Map<String, String> = emptyMap(),
     val artifacts: List<String> = emptyList(),
     val previousSteps: List<String> = emptyList(),

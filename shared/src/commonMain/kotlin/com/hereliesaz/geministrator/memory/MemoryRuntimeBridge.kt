@@ -158,7 +158,14 @@ object MemoryRuntimeBridge {
     var memoryAuthors: suspend (workflowRunId: String) -> Map<String, Set<com.hereliesaz.geministrator.domain.RoleDefinitionId>> =
         { emptyMap() }
 
+    /**
+     * Unlinked memory pairs for a goal, one plain line each (`anchor × remote via hub`; see [BisociationSource]), read from the banks of the
+     * runs a new plan continues. Empty when memory is not attached or those runs have no bank: a fresh goal has no pairs, and the plan says so.
+     */
+    var bisociationCandidates: suspend (goal: String, runIds: List<String>) -> List<String> = { _, _ -> emptyList() }
+
     fun reset() {
+        bisociationCandidates = { _, _ -> emptyList() }
         memoryAuthors = { emptyMap() }
         observer = NoOpMemorySessionObserver
         promptContextProvider = NoOpMemoryPromptContextProvider

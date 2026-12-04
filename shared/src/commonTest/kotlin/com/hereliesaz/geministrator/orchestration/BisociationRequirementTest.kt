@@ -1,0 +1,55 @@
+package com.hereliesaz.geministrator.orchestration
+
+import com.hereliesaz.geministrator.domain.aiveBuiltInRoles
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BisociationRequirementTest {
+    private val roleIds = aiveBuiltInRoles.map { it.id.value }.toSet()
+    private fun inputs(ask: Boolean, available: Set<String> = roleIds) =
+        RequirementInputs("Write a speech.", false, aiveBuiltInRoles, available, requireBisociation = ask)
+
+    private fun step(id: String, role: String, record: String? = null) =
+        OrchestrationPlanStep(id, id, "o", role, bisociation = record)
+
+    private fun verdict(ask: Boolean, vararg steps: OrchestrationPlanStep): RequirementResult? {
+        val i = inputs(ask)
+        val checklist = Requirements.extract(i)
+        return Requirements.checkPure(i, OrchestrationPlan(steps.toList()), checklist).firstOrNull { it.id == Bisociation.ID }
+    }
+
+    @Test
+    fun theRequirementIsThereOnlyWhenAskedAndAWritingRoleIsAvailable() {
+        assertTrue(Requirements.extract(inputs(true)).items.any { it.id == Bisociation.ID })
+        assertFalse(Requirements.extract(inputs(false)).items.any { it.id == Bisociation.ID })
+        assertFalse(Requirements.extract(inputs(true, available = setOf("implementer"))).items.any { it.id == Bisociation.ID })
+    }
+
+    @Test
+    fun aWritingStepWithNoRecordIsTurnedBack() {
+        val result = verdict(true, step("a", "writer"))!!
+        assertEquals(RequirementVerdict.Unmet, result.verdict)
+        assertTrue("Step a" in result.evidence)
+    }
+
+    @Test
+    fun aRecordedPairOrAReasonedNoneIsMet() {
+        assertEquals(RequirementVerdict.Met, verdict(true, step("a", "writer", "loss of trust × hysteresis via thresholds"))!!.verdict)
+        assertEquals(RequirementVerdict.Met, verdict(true, step("a", "writer", "none: no candidate fits a eulogy"))!!.verdict)
+    }
+
+    @Test
+    fun aBareNoneIsNotARecord() {
+        assertEquals(RequirementVerdict.Unmet, verdict(true, step("a", "writer", "none"))!!.verdict)
+        assertEquals(RequirementVerdict.Unmet, verdict(true, step("a", "writer", "none: n/a"))!!.verdict)
+    }
+
+    @Test
+    fun otherRolesAreNeverAsked() {
+        assertEquals(RequirementVerdict.Met, verdict(true, step("a", "implementer"))!!.verdict)
+        assertNull(Bisociation.problem(step("a", "writer", "x × y via z")))
+    }
+}
