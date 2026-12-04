@@ -1165,7 +1165,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             sphere(spine[i], swell, glowing(tint[i], 1.15f + .6f * (1f - j.toFloat() / stalkRings)), b.seed + j, "Eye", 8, SpatialMaterials.Membrane)
         }
         // Veils: crinkled translucent wings, on every saucer and on about a third of the others.
-        if (!hasCrookedEyestalk && !manyEye && !finned && (variant == 1 || (b.seed.toUInt() % 3u) == 0u)) {
+        val veiled = !hasCrookedEyestalk && !manyEye && !finned && (variant == 1 || (b.seed.toUInt() % 3u) == 0u)
+        if (veiled) {
             val violet = mix(colors.second, cyan, .5f); val aqua = mix(skin, cyan, .4f)
             for (k in listOf(-1f, 1f)) {
                 val a = face + k * (pi / 2f + .25f * (rng.nextFloat() - .5f))
