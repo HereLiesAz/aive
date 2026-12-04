@@ -45,6 +45,8 @@ class SpatialDesktopShaderTest {
         val optics=spatialDesktopShader(SPATIAL_OPTICS_FRAGMENT_SHADER)
         assertTrue(vertex.contains("materialResponse=material"))
         assertTrue(fragment.contains("lit+=pigment*emission"))
+        // The skin's third value is the teal a stalk keeps, so the amber under-light is let off by it (and the else branch's glow never reaches the skin).
+        assertTrue(fragment.contains("amberLet"))
         assertTrue(fragment.contains("(128.+127.*blurAmount)/255."))
         assertTrue(optics.contains("resolved+=glow/max(1.,glowWeight)*.64"))
         assertTrue(optics.contains("frag=vec4(resolved*vignette,1.)"))
