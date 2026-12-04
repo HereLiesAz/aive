@@ -45,7 +45,7 @@ private fun SpatialNeuronModel.bulbTop(): Float = when (this) {
     SpatialNeuronModel.ManyEye -> 1.33f
     SpatialNeuronModel.Plumed -> 0f
     SpatialNeuronModel.Sail -> 1.39f
-    SpatialNeuronModel.Fan -> .62f
+    SpatialNeuronModel.Fan -> 1.08f
 }
 
 private fun SpatialNeuronModel.bulbHeight(): Float = when (this) {
@@ -57,7 +57,7 @@ private fun SpatialNeuronModel.bulbHeight(): Float = when (this) {
     SpatialNeuronModel.ManyEye -> 2.46f
     SpatialNeuronModel.Plumed -> 0f
     SpatialNeuronModel.Sail -> 2.80f
-    SpatialNeuronModel.Fan -> 1.30f
+    SpatialNeuronModel.Fan -> 2.42f
 }
 
 private data class NeuronTail(val length: Float, val bendX: Float, val bendZ: Float, val model: SpatialNeuronModel) {
@@ -238,6 +238,9 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
 
 internal const val SPATIAL_HAIR_ROUGHNESS = .38f
 private const val NEURON_SKIN_ROUGHNESS = .17f
+private const val SAIL_SKIN_ROUGHNESS = .158f
+private const val FAN_SKIN_ROUGHNESS = .184f
+private const val FRILL_ROUGHNESS = .201f
 private const val CLERK_GEL_ROUGHNESS = .19f
 private const val PLUMED_SKIN_ROUGHNESS = .86f
 private const val VEIL_ROUGHNESS = .21f
@@ -281,6 +284,7 @@ internal object SpatialMaterials {
     val Catchlight = SpatialMaterial(.1f,0f,1.6f)
     /** Thin, wet membrane with a stronger interference sheen than the thicker body. */
     val Veil = SpatialMaterial(VEIL_ROUGHNESS,.93f,0f)
+    val Frill = SpatialMaterial(FRILL_ROUGHNESS,.93f,0f)
     /** The sky: one huge dome behind everything, which the shader paints with the water's haze instead of lighting. */
     val Sky = SpatialMaterial(.97f,0f,0f)
     /** Wet black chitin: the Antagonist's body. */
@@ -710,7 +714,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
 
     /** Convex iris with radially varying pigment, a dark pupil and an irregular wet eyelid. */
     private fun eye(center: SpatialPoint,d: SpatialPoint,r: Float,seed: Int,membrane: SpatialPoint,
-        apertureWidth: Float = .90f, socket: ((SpatialPoint) -> SpatialPoint)? = null) {
+        apertureWidth: Float = .90f, apertureHeight: Float = 1f, roundAperture: Boolean = false, socket: ((SpatialPoint) -> SpatialPoint)? = null) {
         val phase=(seed.toUInt()%628u).toFloat()/100f
         val side=d.cross(if(abs(d.y)>.9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
         val up=side.cross(d)
@@ -733,9 +737,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         fun aperture(angle: Float): Float {
             val x = cos(angle) / apertureWidth
             val halfHeight = if (sin(angle) > 0f) .47f else .44f
-            val y = sin(angle) / halfHeight
+            val y = sin(angle) / (halfHeight * apertureHeight)
             // Pull in the diagonals so the upper and lower arcs meet in pointed corners.
-            return (1f - .15f * abs(sin(2f * angle))) / sqrt(x * x + y * y)
+            return (if (roundAperture) 1f else 1f - .15f * abs(sin(2f * angle))) / sqrt(x * x + y * y)
         }
         fun lensPosition(t: Float, angle: Float): SpatialPoint =
             globe + (side * cos(angle) + up * sin(angle)) * (r * t) +
@@ -848,10 +852,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     }
 
     /** Translucent tissue spans the thick cords of the sail, with open gaps between them. */
-    private fun perforatedSail(root: SpatialPoint, direction: SpatialPoint, width: Float, reach: Float) {
+    private fun perforatedSail(root: SpatialPoint, direction: SpatialPoint, facing: SpatialPoint, width: Float, reach: Float) {
         val axis = direction.unit()
-        val front = SpatialPoint(0f, 0f, 1f)
-        val span = front.cross(axis).unit()
+        val span = facing.cross(axis).unit()
         val normal = axis.cross(span)
         val cyan = rgb(.12f, .76f, 1f)
         val rose = rgb(1f, .19f, .55f)
@@ -859,11 +862,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val web = t.coerceIn(0f, 1f)
             val free = (t - 1f).coerceAtLeast(0f)
             val length = 1f + .13f * cos(u * pi * 2f) - .18f * u
-            val spread = .09f + .92f * sin(web * pi * .65f)
+            val spread = .14f + .96f * sin(web * pi * .72f)
             val flutter = .12f * sin(t * 5.5f + u * 4f) * t + .10f * sin(t * 8f - u * 6f) * free
             val spanOffset = width * (u * (spread + .55f * free) + flutter)
-            val depth = reach * (.12f * sin(t * 3.7f + u * 3.2f) * t + .22f * free * free)
-            return root + axis * (reach * (t * length - .085f * u * u * web)) +
+            val depth = reach * (.19f * sin(t * 3.7f + u * 3.2f) * t + .18f * sin(t * 5f) + .22f * free * free)
+            return root + axis * (reach * (t * length + .15f * cos(u * pi * 3f) * web * web)) +
                 span * spanOffset + normal * depth
         }
         val holes = listOf(Triple(-.37f, .43f, .15f), Triple(.18f, .66f, .20f),
@@ -879,7 +882,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val du = point(u + .01f, t) - point(u - .01f, t)
             val dv = point(u, t + .01f) - point(u, t - .01f)
             val n = du.cross(dv).unit()
-            val tint = mix(rose, cyan, ease(.14f, .94f, t)) * (.24f + .14f * cos(u * 9f).pow(2))
+            val tint = mix(rose, cyan, (.48f + .38f * sin(u * 5f - t * 7f)).coerceIn(0f, 1f)) * (.32f + .15f * cos(u * 9f).pow(2))
             Sample(point(u, t), n, tint)
         } }
         glassly {
@@ -888,25 +891,25 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val t = (i + .5f) / rows
                 if (open(u, t)) continue
                 val a = grid[i][j]; val b = grid[i + 1][j]; val c = grid[i + 1][j + 1]; val d = grid[i][j + 1]
-                triangle(a, b, c, cyan, SpatialMaterials.Veil)
-                triangle(a, c, d, cyan, SpatialMaterials.Veil)
+                triangle(a, b, c, cyan, SpatialMaterials.Frill)
+                triangle(a, c, d, cyan, SpatialMaterials.Frill)
             }
             val edge = grid.map { it.first().p } + grid.last().drop(1).map { it.p } +
                 grid.asReversed().drop(1).map { it.last().p }
-            tube(edge, width * .014f, cyan * .78f, 5, SpatialMaterials.Veil)
+            tube(edge, width * .010f, mix(rose, cyan, .64f) * .54f, 5, SpatialMaterials.Frill)
             for ((x, y, radius) in holes) {
                 val rim = List(29) { i ->
                     val a = i * 2f * pi / 28f
                     point(x + radius / .79f * cos(a), y + radius * sin(a))
                 }
-                tube(rim, width * .018f, mix(rose, cyan, .38f), 5, SpatialMaterials.Veil)
+                tube(rim, width * .012f, mix(rose, cyan, .38f) * .58f, 5, SpatialMaterials.Frill)
             }
             val ribs = listOf(-1f, -.76f, -.49f, -.18f, .12f, .39f, .69f, 1f)
             for ((i, u) in ribs.withIndex()) {
                 val extension = 1.43f + .14f * ((i * 5) % 4)
                 val path = List(40) { k -> point(u, extension * k / 39f) }
-                val tint = if (i % 3 == 0) cyan else mix(rose, rgb(1f, .42f, .10f), .52f)
-                tube(path, width * (if (i % 3 == 0) .044f else .038f), tint, 7, SpatialMaterials.Veil,
+                val tint = if (i % 3 == 0) cyan * .80f else mix(rose, rgb(1f, .42f, .10f), .52f) * .82f
+                tube(path, width * (if (i % 3 == 0) .044f else .038f), tint, 7, SpatialMaterials.Frill,
                     tintAt = { t -> mix(tint, cyan, .24f * t) }) { t -> .96f - .94f * t.pow(1.4f) }
                 val tip = path.last()
                 sphere(tip, width * .024f, tint, i, "Eye", 6, SpatialMaterials.Spore)
@@ -915,33 +918,45 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     }
 
     /** An open trumpet with a cupped throat and a rippled lip. */
-    private fun trumpet(root: SpatialPoint, direction: SpatialPoint, length: Float, mouth: Float) {
+    private fun trumpet(root: SpatialPoint, direction: SpatialPoint, length: Float, mouth: Float, phase: Float, rootTint: SpatialPoint) {
         val axis = direction.unit()
         val up = SpatialPoint(0f, 1f, 0f)
-        val path = List(27) { i ->
-            val t = i / 26f
-            root + axis * (t * length) + up * (length * .14f * sin(pi * t))
+        val sweep = axis.cross(up).unit()
+        val path = List(33) { i ->
+            val t = i / 32f
+            root + (axis * t + up * (.14f * sin(pi * t)) +
+                sweep * (.26f * sin(pi * t + phase) * t)) * length
         }
         val violet = rgb(.53f, .16f, .86f)
         val rose = rgb(.95f, .23f, .47f)
         val cyan = rgb(.11f, .72f, .96f)
         glassly {
-            val surface = tube(path, mouth, cyan, 44, SpatialMaterials.Veil,
-                tintAt = { t -> mix(rose, mix(violet, cyan, t), ease(.08f, .96f, t)) * .46f },
+            val surface = tube(path, mouth, cyan, 44, SpatialMaterials.Frill,
+                tintAt = { t -> mix(rose, mix(violet, cyan, t), ease(.10f, .95f, t)) * .66f },
                 followProfileNormals = true,
                 radialShape = { row, a ->
-                    val t = row / 26f
-                    1f + (.09f * sin(a * 7f + t * 4f) + .04f * cos(a * 13f)) * t * t
+                    val t = row / 32f
+                    val pleats = .14f * sin(9f * a + phase - 3f * t) + .10f * cos(13f * a + 2f * t)
+                    val folds = .25f * sin(3f * a + phase + 2f * t) + .17f * cos(2f * a - phase)
+                    1f + (pleats + folds) * t.pow(1.35f)
                 },
-                lateralOffset = { row -> axis * (length * .12f * (row / 26f).pow(3)) },
-            ) { t -> .15f + .85f * t.pow(2.72f) }
+                radialTint = { row, col ->
+                    val t = row / 32f
+                    val a = col * 2f * pi / 44f
+                    mix(rootTint, mix(rose, mix(violet, cyan, .58f + .40f * sin(a * 2f + phase)),
+                        ease(.14f, .98f, t)), ease(0f, .54f, t)) * (.48f + .25f * cos(a * 5f + t * 6f).pow(2))
+                },
+            ) { t -> .36f - .13f * sin(pi * t) + .64f * t.pow(1.32f) }
             val lip = surface.last().map { it.p }
-            tube(lip + lip.first(), mouth * .034f, cyan * .76f, 6, SpatialMaterials.Veil)
-            for (j in lip.indices step 5) {
+            tube(lip + lip.first(), mouth * .010f, mix(violet, cyan, .64f) * .70f, 5, SpatialMaterials.Frill)
+            for (j in lip.indices step 3) {
                 val rib = surface.map { it[j].p }
-                tube(rib, mouth * .021f, mix(rose, cyan, j.toFloat() / lip.size) * .78f, 5, SpatialMaterials.Veil) {
-                    1f - .48f * it
+                val tint = mix(rose, cyan, .54f + .42f * sin(j * .45f + phase))
+                tube(rib, mouth * .012f, tint, 5, SpatialMaterials.Frill) { 1f - .70f * it }
+                val fork = surface.drop(13).mapIndexed { row, ring ->
+                    ring[(j + (row / 5) + ring.size) % ring.size].p
                 }
+                tube(fork, mouth * .006f, tint, 4, SpatialMaterials.Frill) { 1f - .90f * it }
             }
         }
     }
@@ -1034,8 +1049,21 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         // Colour is generated per creature (see agentColors): a skin from the family, a belly and hair that burn in pops of orange, red, magenta,
         // gold or pink, and a cool pop of cyan, electric blue or violet, none of them the same from one creature to the next.
         val colors = agentColors(b.seed)
-        val skin = colors.skin; val warm = colors.pop; val ember = colors.second; val cyan = colors.cool
-        val belly = if (variant == 2) warm else colors.belly
+        val skin = when (model) {
+            SpatialNeuronModel.Sail -> rgb(.055f, .68f, .65f)
+            SpatialNeuronModel.Fan -> rgb(.11f, .40f, .91f)
+            else -> colors.skin
+        }
+        val warm = if (finned) rgb(1f, .29f, .042f) else colors.pop
+        val ember = if (finned) rgb(.95f, .082f, .32f) else colors.second
+        val cyan = if (finned) rgb(.062f, .84f, 1f) else colors.cool
+        val belly = if (variant == 2 || finned) warm else colors.belly
+        val skinRoughness = when (model) {
+            SpatialNeuronModel.Sail -> SAIL_SKIN_ROUGHNESS
+            SpatialNeuronModel.Fan -> FAN_SKIN_ROUGHNESS
+            else -> NEURON_SKIN_ROUGHNESS
+        }
+        val bodyMaterial = SpatialMaterials.NeuronSkin.copy(roughness = skinRoughness)
         val windAngle = rng.nextFloat() * 2f * pi
         val wind = SpatialPoint(cos(windAngle), .25f, sin(windAngle)).unit()
         surfaceMaterial = SpatialMaterials.Membrane
@@ -1049,8 +1077,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         // The stalk shades teal at the body to orange at the foot (see [agentStalkEnds]). The funnel where it joins the body is already teal;
         // the shader is told how much teal each ring keeps (spatialSkin) so the amber under-light does not bury it.
         val (stalkTeal, stalkFoot) = agentStalkEnds(colors)
-        val bulbR = r * when (variant) { 0 -> 1.26f; 1 -> 1.76f; 2 -> 1.24f; 4 -> 1.39f; 5 -> 1.35f; 7 -> .91f; 8 -> 1.60f; else -> 1.12f }
-        val neck = r * .20f
+        val bulbR = r * when (variant) { 0 -> 1.26f; 1 -> 1.76f; 2 -> 1.24f; 4 -> 1.39f; 5 -> 1.35f; 7 -> .91f; 8 -> 1.36f; else -> 1.12f }
+        val neck = r * if (finned) .29f else .20f
         for (i in 0..bulbRings) {
             val w = i.toFloat() / bulbRings
             spine += c + SpatialPoint(0f, bulbTop - bulbHeight * w, 0f)
@@ -1071,15 +1099,16 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             radius += funnel.coerceAtLeast(.02f * r)
             val joined = ease(.9f, 1f, w)
             tint += mix(mix(skin, belly, ease(.4f, 1f, w) * .9f), stalkTeal, joined)
-            skins += spatialSkin(joined)
+            skins += spatialSkin(joined).copy(roughness = skinRoughness)
         }
         for (j in 1..stalkRings) {
             val s = j.toFloat() / stalkRings
             spine += c + SpatialPoint(0f, bulbTop - bulbHeight, 0f) + tail.offset(r, s)
             radius += (neck * (1f - s).pow(1.7f) * (1f + .3f * sin(s * 11f + phase) * (1f - s)) + .012f * r)
             tint += mix(stalkTeal, stalkFoot, ease(.12f, .85f, s))
-            skins += spatialSkin(1f - ease(.12f, .7f, s))
+            skins += spatialSkin(1f - ease(.12f, .7f, s)).copy(roughness = skinRoughness)
         }
+        val face = pi / 2f + (rng.nextFloat() - .5f) * (if (hasCrookedEyestalk || manyEye || finned) .34f else 1.8f)
         // Lopsided lobes run around the entire bulb, including the side facing away from the lens.
         fun sculpt(i: Int, angle: Float): Float {
             if (i > bulbRings || variant == 1) return 1f
@@ -1106,8 +1135,13 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 5 -> .17f * cos(2f * a + w * 5f) + .14f * sin(3f * a - w * 9f) +
                     .12f * cos(a + w * 5f) + .036f * sin(14f * a + w * 27f) * cos(w * 59f)
                 7 -> .17f * cos(a + w * 4f) + .12f * sin(3f * a - w * 7f)
-                8 -> .38f * cos(2f * angle + w * .63f) + .24f * cos(angle + w * 2f) +
-                    .10f * sin(5f * a + w * 8f)
+                8 -> .12f * cos(2f * angle + w) + .28f * cos(angle + w * 3f) +
+                    .19f * sin(4f * a + w * 9f) + .13f * cos(a * 8f - w * 17f) +
+                    .07f * sin(a * 17f + w * 35f) * cos(w * 41f) +
+                    .39f * kotlin.math.exp(-((w - .38f) / .23f).pow(2)) *
+                    maxOf(cos(angle - face - .83f), cos(angle - face + .83f)).coerceAtLeast(0f).pow(12) +
+                    .42f * kotlin.math.exp(-((w - .24f) / .17f).pow(2)) *
+                    maxOf(cos(angle - face - 1.70f), cos(angle - face + 1.61f)).coerceAtLeast(0f).pow(8)
                 else -> .18f * cos(a - w * 3.1f) + .11f * cos(2f * a + w * 2.3f) -
                     .055f * cos(7f * (a + w * .42f)).pow(6)
             }
@@ -1122,17 +1156,47 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val swell = sin(pi * w)
                 return SpatialPoint(.31f * sin(w * 7f + phase), 0f, .27f * cos(w * 5f + phase)) * (r * swell)
             }
+            if (variant == 8) return SpatialPoint(.41f * sin(w * 6f + .5f), 0f, .24f * sin(4f * w)) * (r * sin(pi * w))
             if (variant != 3) return SpatialPoint.Origin
             val crown = (1f - w).pow(2.45f)
             return SpatialPoint(1.11f * crown, 0f, .47f * crown * cos(phase)) * r
         }
-        tube(spine, 1f, skin, if (variant == 1) 22 else 54, SpatialMaterials.NeuronSkin,
-            tintAt = { u -> tint[kotlin.math.round(u * tint.lastIndex).toInt()] },
-            followProfileNormals = true,
-            radialShape = { ring, angle -> sculpt(ring, pi / 2f - angle) },
-            lateralOffset = if (variant == 2 || variant == 3 || manyEye) ::bulbOffset else null,
-            materialAt = { u -> skins[kotlin.math.round(u * skins.lastIndex).toInt()] },
-        ) { u -> radius[kotlin.math.round(u * radius.lastIndex).toInt()] }
+        fun skinSurface(inner: Boolean = false) {
+            tube(spine, 1f, skin, if (variant == 1) 22 else 54, if (inner) SpatialMaterials.Tissue else SpatialMaterials.NeuronSkin,
+                tintAt = { u -> tint[kotlin.math.round(u * tint.lastIndex).toInt()] * if (inner) .24f else 1f },
+                followProfileNormals = true,
+                radialShape = { ring, angle -> sculpt(ring, pi / 2f - angle) },
+                lateralOffset = if (variant == 2 || variant == 3 || variant == 8 || manyEye) ::bulbOffset else null,
+                materialAt = if (inner) null else { u -> skins[kotlin.math.round(u * skins.lastIndex).toInt()] },
+            ) { u -> radius[kotlin.math.round(u * radius.lastIndex).toInt()] * if (inner) .70f else 1f }
+        }
+        if (finned) {
+            skinSurface(inner = true)
+            glassly { skinSurface() }
+
+            // The denser inner tissue writes depth. The membrane then catches light over it.
+            fun interior(angle: Float, w: Float, depth: Float): SpatialPoint {
+                val ring = (w * bulbRings).toInt().coerceIn(0, bulbRings)
+                return spine[ring] + bulbOffset(ring) +
+                    SpatialPoint(cos(angle), 0f, sin(angle)) * (radius[ring] * sculpt(ring, angle) * depth)
+            }
+            val organs = Random(b.seed xor 0x51A11)
+            val tissue = rgb(.82f, .19f, .34f)
+            val luminousTissue = SpatialMaterials.Tissue.copy(emission = .76f)
+            for (i in 0 until 8) {
+                val angle = i * pi / 4f + .3f * organs.nextFloat()
+                val height = .62f + .11f * organs.nextFloat()
+                val lo = interior(angle + .43f, .81f, .78f)
+                val hi = interior(angle - .35f, .34f, .83f)
+                val organ = interior(angle, height, .82f)
+                val branch = catmullRom(listOf(lo, interior(angle + .24f, .68f, .86f), organ,
+                    interior(angle - .19f, .43f, .86f), hi))
+                tube(branch, r * .051f, tissue, 7, luminousTissue) { t -> .48f + .52f * sin(pi * t) }
+                val color = if (i % 3 == 0) rgb(1f, .38f, .052f) else mix(tissue, cyan, .42f)
+                sphere(organ, minOf(r * .135f, (organ - interior(angle, height, 1f)).length() * .82f),
+                    color, b.seed + i, "Eye", 10, luminousTissue)
+            }
+        } else skinSurface()
         fun surfacePoint(angle: Float, w: Float): SpatialPoint {
             val slot = w.coerceIn(0f, 1f) * bulbRings
             val i = slot.toInt()
@@ -1151,7 +1215,6 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val normal = around.cross(along).unit()
             return if (normal == SpatialPoint.Origin) direction else if (dot(normal, direction) < 0f) normal * -1f else normal
         }
-        val face = pi / 2f + (rng.nextFloat() - .5f) * (if (hasCrookedEyestalk || manyEye || finned) .34f else 1.8f)
         // Small bead swellings along the stalk, like drops strung on a thread.
         val swellings = when {
             finned -> listOf(6, 14, 23, 29, 35)
@@ -1178,20 +1241,55 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
 
         when (model) {
             SpatialNeuronModel.Sail -> {
-                perforatedSail(surfacePoint(face + 1.72f, .38f), SpatialPoint(-.87f, -.49f, -.20f), r * 1.44f, r * 2.85f)
+                val front = SpatialPoint(cos(face), 0f, sin(face))
+                val left = SpatialPoint(-front.z, 0f, front.x)
+                val rear = face + pi
+                val root = surfacePoint(rear, .38f) - outward(rear, .38f) * (r * .06f)
+                perforatedSail(root, left * .91f - front * .56f + SpatialPoint(0f, -.22f, 0f),
+                    front, r * 1.56f, r * 3.13f)
             }
             SpatialNeuronModel.Fan -> {
-                trumpet(surfacePoint(face - 1.09f, .34f), SpatialPoint(.30f, .83f, .63f), r * 1.65f, r * .63f)
-                trumpet(surfacePoint(face - 1.51f, .53f), SpatialPoint(.94f, .12f, .63f), r * 1.49f, r * .54f)
-                trumpet(surfacePoint(face - .91f, .72f), SpatialPoint(.46f, -.82f, .53f), r * 1.36f, r * .50f)
+                val frills = listOf(
+                    Triple(-1.61f, .23f, SpatialPoint(.65f, .88f, .20f)),
+                    Triple(1.70f, .18f, SpatialPoint(-.53f, 1f, .17f)),
+                )
+                for ((i, frill) in frills.withIndex()) {
+                    val (angle, height, direction) = frill
+                    val size = r * if (i == 0) .98f else .82f
+                    val reach = (if (i == 0) 1.52f else 1.28f) * r
+                    val at = face + angle
+                    val root = surfacePoint(at, height) - outward(at, height) * (size * .18f)
+                    val rootTint = mix(skin, belly, ease(.4f, 1f, height))
+                    trumpet(root, direction, reach, size, i * 1.96f + .49f, rootTint)
+                }
 
-                // A seahorse-like snout extends forward from the opposite side of the head.
-                val root = surfacePoint(face + 1.47f, .58f)
-                val snout = catmullRom(listOf(root, root + SpatialPoint(-.27f, -.035f, .12f) * r,
-                    root + SpatialPoint(-.55f, -.20f, .19f) * r, root + SpatialPoint(-.83f, -.17f, .23f) * r))
-                tube(snout, r * .23f, skin, 18, SpatialMaterials.NeuronSkin,
-                    tintAt = { t -> mix(skin, cyan, .4f * t) }, followProfileNormals = true,
-                ) { t -> .40f + .60f * (1f - t).pow(1.95f) + .16f * ease(.87f, 1f, t) }
+                val root = surfacePoint(face, .53f)
+                val forward = SpatialPoint(cos(face), 0f, sin(face))
+                val up = SpatialPoint(0f, 1f, 0f)
+                val snout = catmullRom(listOf(root - forward * (r * .13f),
+                    root + (forward * .27f - up * .12f) * r,
+                    root + (forward * .60f - up * .22f) * r,
+                    root + (forward * .91f - up * .24f) * r))
+                val wall = r * .145f
+                val bore = tube(snout, wall * .70f, skin * .23f, 24, SpatialMaterials.Tissue)
+                glassly {
+                    val shell = tube(snout, wall, skin, 24, bodyMaterial,
+                        tintAt = { t -> mix(skin, cyan, .24f * t) }, followProfileNormals = true) { t ->
+                        1f + .50f * (1f - ease(0f, .29f, t))
+                    }
+                    val outside = shell.last()
+                    val inside = bore.last()
+                    val end = (snout.last() - snout[snout.lastIndex - 1]).unit()
+                    for (j in outside.indices) {
+                        val next = (j + 1) % outside.size
+                        val a = Sample(outside[j].p, end)
+                        val b = Sample(outside[next].p, end)
+                        val c = Sample(inside[next].p, end)
+                        val d = Sample(inside[j].p, end)
+                        triangle(a, b, c, skin, bodyMaterial)
+                        triangle(a, c, d, skin, bodyMaterial)
+                    }
+                }
             }
             else -> Unit
         }
@@ -1201,14 +1299,18 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val up = SpatialPoint(0f, 1f, 0f); val side = d.cross(up).unit().let { if (it == SpatialPoint.Origin) SpatialPoint(1f, 0f, 0f) else it }
             sphere(at + (d + up * .18f + side * .18f).unit() * (eyeRadius * 1.035f), eyeRadius * .067f, rgb(.85f, 1f, 1f), 7, "Eye", 6, SpatialMaterials.Catchlight)
         }
-        fun portraitEye(angle: Float, height: Float, eyeRadius: Float, tint: SpatialPoint, irisColor: Int? = null) {
+        fun portraitEye(angle: Float, height: Float, eyeRadius: Float, tint: SpatialPoint, irisColor: Int? = null, turret: Boolean = false) {
             val at = surfacePoint(angle, height)
             val radial = SpatialPoint(cos(angle), 0f, sin(angle))
-            val d = mix(radial, outward(angle, height), .38f).unit()
+            val normal = mix(radial, outward(angle, height), .38f)
+            val forward = SpatialPoint(cos(face), 0f, sin(face))
+            val d = (if (turret) mix(normal, forward, .54f) else normal).unit()
             val eyeSeed = rng.nextInt()
             val paletteSlot = irisColor ?: if (hasCrookedEyestalk || manyEye || finned) 0 else eyeSeed and 3
             eye(at, d, eyeRadius, (eyeSeed and -4) or paletteSlot, tint,
-                apertureWidth = if (model == SpatialNeuronModel.Fan) .985f else .90f,
+                apertureWidth = if (turret) .55f else .90f,
+                apertureHeight = if (turret) 1.21f else 1f,
+                roundAperture = turret,
             ) { p ->
                 val local = p - c
                 val w = ((bulbTop - local.y) / bulbHeight).coerceIn(0f, 1f)
@@ -1247,15 +1349,15 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 portraitEye(face + angle, height, r * size, mix(skin, belly, height))
             }
             7 -> {
-                portraitEye(face - .16f, .43f, r * .51f, skin)
+                portraitEye(face - .20f, .43f, r * .66f, skin)
                 portraitEye(face + .74f, .29f, r * .26f, warm)
                 portraitEye(face - 1.14f, .58f, r * .21f, skin)
             }
             8 -> {
-                portraitEye(face, .44f, r * .65f, skin, irisColor = 2)
-                portraitEye(face + .77f, .54f, r * .34f, warm, irisColor = 0)
-                portraitEye(face - .84f, .53f, r * .31f, skin, irisColor = 3)
-                portraitEye(face + .16f, .18f, r * .28f, skin, irisColor = 1)
+                portraitEye(face - .83f, .38f, r * .77f, skin, irisColor = 0, turret = true)
+                portraitEye(face + .83f, .38f, r * .70f, skin, irisColor = 2, turret = true)
+                portraitEye(face - 1.38f, .57f, r * .27f, skin, irisColor = 3)
+                portraitEye(face + 1.44f, .58f, r * .25f, skin, irisColor = 1)
             }
             else -> portraitEye(face, .42f, r * (.38f + .10f * rng.nextFloat()), skin)
         }
@@ -1284,8 +1386,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         if (finned) {
             val front = SpatialPoint(cos(face), 0f, sin(face))
             val up = SpatialPoint(0f, 1f, 0f)
-            val stalks = if (model == SpatialNeuronModel.Sail) listOf(-.94f to 1.47f, 1.31f to 1.00f)
-                else listOf(.82f to .70f, 1.68f to .46f)
+            val stalks = if (model == SpatialNeuronModel.Sail) listOf(-.94f to 1.47f, 1.31f to 1.00f) else emptyList()
             for ((angle, reach) in stalks) {
                 val across = SpatialPoint(cos(face + angle), 0f, sin(face + angle))
                 val root = surfacePoint(face + angle, if (reach < .7f) .39f else .17f)
@@ -1293,7 +1394,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     root + (up * (.32f * reach) + across * .14f) * r,
                     root + (up * (.69f * reach) + across * .34f) * r,
                     root + (up * reach + across * .26f + front * .19f) * r))
-                tube(path, r * .095f, skin, 12, SpatialMaterials.NeuronSkin,
+                tube(path, r * .095f, skin, 12, bodyMaterial,
                     tintAt = { t -> mix(skin, warm, .44f * t) }, followProfileNormals = true) { t -> 1f - .38f * t }
                 val gaze = (front + across * .3f + up * .22f).unit()
                 val size = r * if (reach < .7f) .18f else .24f
@@ -1446,12 +1547,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             filament(surfacePoint(angle, height), outward, length, .82f, wind, arborRng,
                 r * .0085f, fringeTint, fork = false, dew = .025f)
         }
-        if (manyEye) {
+        if (manyEye || model == SpatialNeuronModel.Fan) {
             // Dark, recessed-looking pores interrupt the skin between the larger eyes.
             val pores = Random(b.seed)
             repeat(87) {
                 val angle = face + pores.nextFloat() * 2f * pi
-                val w = .23f + .53f * pores.nextFloat()
+                val w = if (manyEye) .23f + .53f * pores.nextFloat() else .57f + .38f * pores.nextFloat()
                 if (colonyEyes.any { (eyeAngle, height, size) ->
                         abs(w - height) < .17f * size + .02f && cos(angle - face - eyeAngle) > .96f
                     }) return@repeat
@@ -1506,12 +1607,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     r * .0058f, if (it % 3 == 0) cyan else warm, fork = false, dew = .34f)
             }
         }
-        if (finned) repeat(108) {
+        if (finned) repeat(if (quality == SpatialQuality.Lean) 85 else 145) {
             val a = arborRng.nextFloat() * 2f * pi
             val h = .15f + .63f * arborRng.nextFloat()
             val direction = SpatialPoint(cos(a), .64f - h, sin(a))
             val color = if (it % 3 == 0) rgb(.13f, .80f, 1f) else rgb(1f, .30f, .038f)
-            filament(surfacePoint(a, h), direction, r * (.22f + .91f * arborRng.nextFloat()), .87f,
+            filament(surfacePoint(a, h), direction, r * (.23f + 1.49f * arborRng.nextFloat().pow(1.42f)), .87f,
                 wind, arborRng, r * .0068f, color, fork = it % 6 == 0, dew = .20f)
         }
         val tip = spine.last()
@@ -1972,6 +2073,9 @@ void main(){
         frag=vec4(color*haze,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
         return;
     }
+    bool portraitShell=abs(materialResponse.x-${SAIL_SKIN_ROUGHNESS})<.002||
+        abs(materialResponse.x-${FAN_SKIN_ROUGHNESS})<.002;
+    if(glassGain>0. && portraitShell && dot(n,v)<=0.) discard;
     float rough=clamp(materialResponse.x,.06,1.);
     float transmission=clamp(materialResponse.y,0.,1.);
     float emission=max(0.,materialResponse.z);
@@ -1990,7 +2094,10 @@ void main(){
     vec3 l1=normalize(vec3(-5.,5.,7.)),l2=normalize(vec3(4.,-3.,2.)),l3=normalize(vec3(0.,4.,-7.));
     vec3 key=l1,fill=l3;
     vec3 under=normalize(vec3(-.28,-1.,.43));
-    bool neuron=abs(materialResponse.x-${NEURON_SKIN_ROUGHNESS})<.002;
+    bool sailSkin=abs(materialResponse.x-${SAIL_SKIN_ROUGHNESS})<.002;
+    bool fanSkin=abs(materialResponse.x-${FAN_SKIN_ROUGHNESS})<.002;
+    bool portraitSkin=sailSkin||fanSkin;
+    bool neuron=abs(materialResponse.x-${NEURON_SKIN_ROUGHNESS})<.002||portraitSkin;
     // The skin's third value is the teal a stalk keeps (see spatialSkin): the amber under-light, which would bury it, is let off by that much.
     float teal=neuron?clamp(materialResponse.z,0.,1.):0.;
     float amberLet=1.-.94*teal;
@@ -2031,7 +2138,8 @@ void main(){
     lit+=vec3(.78,.93,1.)*pow(max(0.,dot(nc,normalize(l1+v))),190.)*coat*.8;
     // Luminous organs breathe: a slow pulse, each out of step with its neighbours.
     float pulse=1.+.22*sin(motionPhase*6.+rest.x*2.3+rest.z*1.7);
-    bool veil=abs(materialResponse.x-${VEIL_ROUGHNESS})<.002;
+    bool frill=abs(materialResponse.x-${FRILL_ROUGHNESS})<.002;
+    bool veil=abs(materialResponse.x-${VEIL_ROUGHNESS})<.002||frill;
     bool clerkGel=abs(materialResponse.x-${CLERK_GEL_ROUGHNESS})<.002;
     bool plumedSkin=abs(materialResponse.x-${PLUMED_SKIN_ROUGHNESS})<.002;
     if(plumedSkin){
@@ -2059,6 +2167,11 @@ void main(){
         vec3 saturated=pow(pigment/max(.16,max(pigment.r,max(pigment.g,pigment.b))),vec3(1.35));
         lit=mix(lit,lit*saturated,.27)+film*sheen*(veil?2.55:1.98);
         lit+=vec3(.73,.93,1.)*pow(max(0.,dot(nc,normalize(l1+v))),105.)*.78;
+        if(frill){
+            // Keep colored tissue visible through the shiny interference film.
+            float stripe=.5+.5*sin(qw.x*11.+qw.y*14.+2.8*sin(qw.z*8.));
+            lit=lit*.41+pigment*(.85+.45*stripe)+film*(.04+.13*rim);
+        }
         if(neuron){
             // Opaque, fluorescent markings follow the resting surface, interrupting its glossy film in small clusters.
             vec3 local=rest-anchorRest;
@@ -2088,6 +2201,18 @@ void main(){
             lit=mix(lit,accent*(1.23+.22*pulse+.22*underside),mask*.93*(1.-.73*wash));
             // A stalk's top is lit teal, as its belly is lit orange: its own pigment, brought up to a glow, over the film and the sheen.
             vec3 tealWash=pow(pigment/max(.16,max(pigment.r,max(pigment.g,pigment.b))),vec3(1.7))*(.5+.34*relief);
+            if(portraitSkin){
+                vec3 aqua=vec3(.038,.69,.72);
+                vec3 blue=mix(vec3(.069,.24,.95),vec3(.055,.76,.98),.5+.46*sin(local.x*4.1+local.z*3.));
+                vec3 crown=sailSkin?aqua:blue;
+                float coolMask=(1.-wash)*smoothstep(-.90,.23,local.y+.46*n.y)*(1.-teal);
+                float caustic=pow(.5+.5*sin(local.x*15.+local.z*12.+2.1*sin(local.y*16.)),5.);
+                lit=mix(lit,lit*.53+crown*(.64+.43*max(0.,n.y)+.28*caustic),coolMask*.91);
+                // The thicker skin carries the same interference colors as the membranes it grows into.
+                vec3 filmColor=mix(pigment,film,.57);
+                float wetFold=(.10+.42*rim+.25*caustic)*(.62+.38*specFill);
+                lit+=filmColor*wetFold*(1.-teal)*(.8+.32*coolMask);
+            }
             lit=mix(lit,tealWash+lit*.06,teal*.88);
         }
     }else if(abs(materialResponse.x-${SPATIAL_HAIR_ROUGHNESS})<.002 && emission>.8){
@@ -2118,7 +2243,9 @@ void main(){
     // Exponential-squared fog toward the prototype's teal haze (#103b45), so the far side of the colony sinks into the water.
     float fog=exp(-pow(length(eye-world)*.028,2.));
     // Translucent geometry (glassGain > 0) is added to what is behind it, faded by the same fog; the rest replaces it.
-    vec3 shown=glassGain>0.?lit*fog*glassGain:mix(vec3(.041,.145,.175),lit,fog);
+    // The pigmented shell adds wet color and reflections over the denser interior.
+    float shellGain=portraitShell?mix(.81,1.13,rim):1.;
+    vec3 shown=glassGain>0.?lit*fog*glassGain*shellGain:mix(vec3(.041,.145,.175),lit,fog);
     // The sky dome (roughness .97): the water's far haze from the view direction, not lit and not fogged.
     if(abs(materialResponse.x-.97)<.002){
         vec3 dir=normalize(world-eye);
