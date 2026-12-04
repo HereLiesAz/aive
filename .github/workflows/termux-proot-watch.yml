@@ -5,6 +5,10 @@ name: Termux proot watch
 # one is published. This compares the pins with Termux's own index and opens one issue when anything moved, was rebuilt or is gone
 # (tools/termux_proot_watch.py; docs/Local-CLI-Agents.md, "On a phone"). It runs whenever aive is released, and by hand.
 #
+# Stays in this repository: HereLiesAz/workflows rejects a new target-repository workflow that is not already registered there, except target CI.
+# This is target-local CI under that policy (docs/WORKFLOW_POLICY.md, "Exception: CI"): its job ends with the central ci-report action, which registers
+# the file `local`, `ci: true`, so it runs here, from this file, and the central sync restores this source instead of replacing it with a hand-off.
+#
 # Releases made with the workflow token do not start other workflows, so it also follows the release build ("Build and Deploy") to its end.
 on:
   release:
@@ -29,6 +33,10 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,3 +71,8 @@ jobs:
         run: |
           echo "::error::The proot watch could not read Termux's index or the pins in androidApp/build.gradle.kts."
           exit 1
+
+      # Declares this as target-local CI to HereLiesAz/workflows (the run's OIDC token authenticates it); never fails the run.
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
