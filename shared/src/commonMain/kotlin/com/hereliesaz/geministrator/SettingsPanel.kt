@@ -72,6 +72,8 @@ internal class SettingsActions(
             SettingsSection.Entire.takeIf { entire != null },
             SettingsSection.Store.takeIf { store != null },
             SettingsSection.Setup.takeIf { setup != null },
+            // Needs nothing of the platform: the log and its saved copy are the app's own.
+            SettingsSection.Log,
         )
 }
 
@@ -86,6 +88,7 @@ internal enum class SettingsSection(val title: String, val group: SettingsGroup)
     Agents("Remote agents", SettingsGroup.Evolve), Store("Store", SettingsGroup.Evolve),
     Device("This device", SettingsGroup.Settings), Compute("Other devices", SettingsGroup.Settings), Chat("Chat bots", SettingsGroup.Settings),
     Telemetry("Traces", SettingsGroup.Settings), Entire("Entire", SettingsGroup.Settings), Setup("Setup file", SettingsGroup.Settings),
+    Log("Log", SettingsGroup.Settings),
 }
 
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
@@ -155,5 +158,6 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) 
         SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
         SettingsSection.Store -> settings.store?.let { StoreSection(it, settings.sources) }
         SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
+        SettingsSection.Log -> LogSection()
     }
 }
