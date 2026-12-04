@@ -49,6 +49,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 - [`Memory-layer.md`](Memory-layer.md): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
 - [`Memory-Web.md`](Memory-Web.md): the memory network in the world and its note panel.
+- [`Bisociation.md`](Bisociation.md): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.
 - [`Memory-for-agents.md`](Memory-for-agents.md), [`Memory-model-gap.md`](Memory-model-gap.md): memory for agents, and the audit of the model against the code.
 - [`architecture/MEMORY_BANKING_AND_ATTENTION.md`](architecture/MEMORY_BANKING_AND_ATTENTION.md) (normative), [`architecture/GRIP.md`](architecture/GRIP.md), [`architecture/MEMORY_DETERMINISTIC_SEMANTICS.md`](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md), [`architecture/MEMORY_LOCAL_INFERENCE.md`](architecture/MEMORY_LOCAL_INFERENCE.md), [`architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md`](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md), [`architecture/VECTOR_STORES.md`](architecture/VECTOR_STORES.md).
 - Procedural memory (reflexes and habits; partly built, no world surface): [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md`](architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md).

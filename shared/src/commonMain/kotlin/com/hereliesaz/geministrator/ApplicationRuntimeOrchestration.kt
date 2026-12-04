@@ -168,7 +168,21 @@ private suspend fun ApplicationRuntime.planInputs(
             currentPlan = design.second.steps,
             instruction = ROUGH_DESIGN_INSTRUCTION,
         )
-    }).let { it.copy(instruction = com.hereliesaz.geministrator.domain.KeeperInstructions.prependTo(it.instruction, queenInstructions)) }
+    }).let {
+        // Writing and rhetoric steps record a bisociation (docs/Bisociation.md): the planner is told so, and given the unlinked memory pairs there are.
+        val asksBisociation = plannerRoles.any { role -> role.id.value in com.hereliesaz.geministrator.orchestration.Bisociation.ROLE_IDS }
+        val pairs = if (asksBisociation) {
+            runCatchingCancellable { com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.bisociationCandidates(cleanObjective, parents.map { run -> run.value }) }
+                .getOrDefault(emptyList())
+        } else emptyList()
+        it.copy(
+            instruction = com.hereliesaz.geministrator.domain.KeeperInstructions.prependTo(
+                it.instruction + if (asksBisociation) com.hereliesaz.geministrator.orchestration.Bisociation.PLANNER_INSTRUCTION else "",
+                queenInstructions,
+            ),
+            bisociationCandidates = pairs,
+        )
+    }
     return PlanInputs(
         projectName = cleanProjectName,
         objective = cleanObjective,
@@ -431,6 +445,7 @@ private suspend fun ApplicationRuntime.raisePlanFromParents(
         roles = inputs.launchRoles,
         availableRoleIds = inputs.plannerRoles.map { it.id.value }.toSet(),
         requireReview = inputs.requireReview,
+        requireBisociation = true,
     )
     val checklist = com.hereliesaz.geministrator.orchestration.Requirements.extract(requirementInputs)
     return com.hereliesaz.geministrator.orchestration.planFromParents(packet, queen, queenDraft) { candidate ->
@@ -475,6 +490,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
                 roles = inputs.launchRoles,
                 availableRoleIds = inputs.plannerRoles.map { it.id.value }.toSet(),
                 requireReview = inputs.requireReview,
+                requireBisociation = true,
             )
             val checklist = com.hereliesaz.geministrator.orchestration.Requirements.extract(requirementInputs)
             val outcome = reviewUntilApproved(
