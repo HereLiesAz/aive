@@ -65,11 +65,17 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@"$RUNNER_TEMP/report.md" --jq '"Opened issue #\(.number)"'
           fi
 
-      # Could not read the index or the pins: that is not a change, but nobody should have to guess it worked.
-      - name: Fail when the check could not run
-        if: steps.check.outputs.code == '2'
+      # The run is red whenever the pins do not match what Termux serves (code 1), and when the check could not run at all (code 2): a green run means
+      # the pinned packages are exactly the ones Termux has. The issue above, if one was needed, is already open.
+      - name: Fail when the pins do not match Termux
+        if: steps.check.outputs.code != '0'
+        shell: bash
         run: |
-          echo "::error::The proot watch could not read Termux's index or the pins in androidApp/build.gradle.kts."
+          if [ "${{ steps.check.outputs.code }}" = "1" ]; then
+            echo "::error::Termux's proot packages no longer match the pins in androidApp/build.gradle.kts (fetchAndroidProotRuntime). See the run summary and the open issue for what to update."
+          else
+            echo "::error::The proot watch could not read Termux's index or the pins in androidApp/build.gradle.kts."
+          fi
           exit 1
 
       # Declares this as target-local CI to HereLiesAz/workflows (the run's OIDC token authenticates it); never fails the run.
