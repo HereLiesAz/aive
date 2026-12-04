@@ -280,3 +280,11 @@ I merged two pull requests that touched Android code and wrote "not compiled her
 
 - When a change adds a member to an interface or open class, grep every implementation in every platform module (`androidApp`, `desktopApp`, `cliApp`, `webApp`) for a member of the same name before merging, even where the platform cannot be compiled here.
 - Where a platform cannot be compiled locally, read the PR's own CI for that platform before merging, not after. A green "submit-gradle" is dependency submission, not a build; the Android CI job is the one that compiles.
+
+## A failing test is a finding, not an obstacle
+
+Two mesh tests went red on `main` after other creature forms landed. I made them pass by narrowing them (skipping the new kinds) and by making the rolls say "no" for the plumed kind. The keeper's answer: the tests were right, and the new kinds' tails are stalks that should carry what stalks carry. I had called a gap in the code a difference in the tests.
+
+- When a test fails because something new does not do what the test says every creature does, ask first whether the new thing should do it. Change the test only when the keeper says the expectation is wrong (here, only the colour test, which the keeper called unnecessary).
+- Never narrow a test's inputs to the ones that pass without saying in the PR that coverage shrank, and ask before doing it.
+

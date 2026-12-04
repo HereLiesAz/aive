@@ -162,8 +162,8 @@ class SpatialHiveMeshTest {
         val withPores = seeds.filter(::spatialAgentHasPores)
         assertTrue(withPores.size in 40..160, "pores on ${withPores.size} of 400")
         assertEquals(withPores, seeds.filter(::spatialAgentHasPores), "chosen by the seed alone")
-        // Every body kind built by the agent mesh turns up with pores and without them; the plumed kind is built apart and has none.
-        for (kind in SpatialNeuronModel.entries.filter { it != SpatialNeuronModel.Plumed }) {
+        // Every body kind turns up with pores and without them.
+        for (kind in SpatialNeuronModel.entries) {
             val ofKind = seeds.filter { SpatialNeuronModel.forSeed(it) == kind }
             assertTrue(ofKind.any(::spatialAgentHasPores) && ofKind.any { !spatialAgentHasPores(it) }, "$kind")
         }
@@ -182,41 +182,6 @@ class SpatialHiveMeshTest {
             assertEquals(spatialAgentHasHitchhikers(seed), armour in agentMaterials(seed, SpatialQuality.Cinematic), "seed $seed")
             assertFalse(armour in agentMaterials(seed, SpatialQuality.Lean), "a Lean world draws no hitchhikers (seed $seed)")
         }
-    }
-
-    @Test fun theSeparatelyBuiltPlumedKindIsNeverSaidToCarryPoresOrHitchhikers() {
-        val plumed = (1..2000).map { spatialSeed("agent-$it") }.filter { SpatialNeuronModel.forSeed(it) == SpatialNeuronModel.Plumed }
-        assertTrue(plumed.isNotEmpty())
-        for (seed in plumed.take(12)) {
-            assertFalse(spatialAgentHasPores(seed) || spatialAgentHasHitchhikers(seed), "seed $seed")
-            val materials = agentMaterials(seed, SpatialQuality.Balanced)
-            assertFalse(pore in materials || armour in materials, "seed $seed")
-        }
-    }
-
-    @Test fun anAgentsStalkShadesFromTealAtTheBodyToOrangeAtTheFoot() {
-        val skin = SpatialMaterials.NeuronSkin
-        // The plumed, sail and fan kinds are built with no stalk of this kind: they are not asked to shade teal to orange.
-        val noStalk = setOf(SpatialNeuronModel.Plumed, SpatialNeuronModel.Sail, SpatialNeuronModel.Fan)
-        val seeds = (1..120).map { spatialSeed("agent-$it") }.filter { SpatialNeuronModel.forSeed(it) !in noStalk }
-        for (seed in seeds) for (quality in listOf(SpatialQuality.Lean, SpatialQuality.Balanced)) {
-            val creature = body("agent", 0f, .5f, "Creature").copy(seed = seed)
-            val data = SpatialRenderFrame(listOf(creature), emptyList(), emptyList(), quality = quality).triangles()
-            val at = (0 until data.size step 16).filter { data[it + 13] == skin.roughness && data[it + 14] == skin.transmission }
-            fun mean(rows: List<Int>) = Triple(rows.map { data[it + 6] }.average(), rows.map { data[it + 7] }.average(), rows.map { data[it + 8] }.average())
-            // Where the body runs into the stalk the shader is told to keep the teal (the skin's third value reaches 1): that is teal.
-            val top = mean(at.filter { data[it + 15] >= .99f }.also { assertTrue(it.isNotEmpty(), "seed $seed has a stalk top") })
-            assertTrue(top.second > top.first * 1.5 && top.third > top.first * 1.5, "stalk top is teal-dominant: $top (seed $seed)")
-            // The far end of the stalk, its lowest skin, is orange: red over green over blue.
-            val lowest = at.sortedBy { data[it + 1] }.take(at.size / 40 + 4)
-            val foot = mean(lowest)
-            assertTrue(foot.first > foot.second * 1.15 && foot.first > foot.third * 1.5, "stalk foot is orange-dominant: $foot (seed $seed)")
-            assertTrue(lowest.all { data[it + 15] < .2f }, "the foot lets the amber light back in (seed $seed)")
-            // The body keeps its own look: its skin, away from the neck, carries none of the stalk's protection.
-            assertTrue(at.any { data[it + 15] == 0f })
-        }
-        // Teal is not one colour for every creature: the cool pop nudges it, a little, by seed.
-        assertTrue(seeds.map { agentStalkEnds(agentColors(it)).first }.toSet().size > 3)
     }
 
     @Test fun poresAndHitchhikersStayWithinTheBodyAndKeepALeanWorldSmall() {

@@ -105,15 +105,10 @@ internal fun SpatialRenderBody.outgoingTissueOrigin(): SpatialPoint {
  * Whether an agent of this seed carries a honeycomb patch of pores on its flank: about a quarter of them, rolled apart from the body kind
  * and the veils (which use the seed's remainders), so the patch turns up on every kind and beside veils or without them.
  */
-internal fun spatialAgentHasPores(seed: Int): Boolean =
-    SpatialNeuronModel.forSeed(seed) != SpatialNeuronModel.Plumed && substrateNoise(seed * 31 + 17) < .25f
+internal fun spatialAgentHasPores(seed: Int): Boolean = substrateNoise(seed * 31 + 17) < .25f
 
-/**
- * Whether an agent of this seed carries tiny armoured hitchhikers on its stalk: a little under a third of them. A Lean world draws none.
- * The plumed kind is built apart (`plumedAgent`), with no stalk of this kind, so it carries none.
- */
-internal fun spatialAgentHasHitchhikers(seed: Int): Boolean =
-    SpatialNeuronModel.forSeed(seed) != SpatialNeuronModel.Plumed && substrateNoise(seed * 37 + 29) < .3f
+/** Whether an agent of this seed carries tiny armoured hitchhikers on its stalk: a little under a third of them. A Lean world draws none. */
+internal fun spatialAgentHasHitchhikers(seed: Int): Boolean = substrateNoise(seed * 37 + 29) < .3f
 
 /** Shared rendering basis and ray tests use the same perspective as all GPU backends. */
 internal data class SpatialViewBasis(val eye: SpatialPoint, val forward: SpatialPoint, val right: SpatialPoint, val up: SpatialPoint)
@@ -1033,6 +1028,77 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 tube(listOf(sample.p, middle, tip), r * .0058f, tint, 3, SpatialMaterials.FixedHueHair) {
                     1f - it * .92f
                 }
+            }
+        }
+        val tubeRadius = r * .102f
+        // The plume's own thread is its stalk, so it carries what a stalk carries (spatialAgentHasPores, spatialAgentHasHitchhikers), scaled to its thin body.
+        // A honeycomb patch of pores on some: planar hexagons laid on the tube's surface, darker than the skin, each with a faint pale rim.
+        if (spatialAgentHasPores(b.seed)) {
+            val pores = Random(b.seed xor 0x70DE5)
+            val ring0 = 16 + pores.nextInt(0, 40); val side0 = pores.nextInt(sides)
+            val centre = curve[ring0]
+            val axis = (curve[ring0 + 1] - curve[ring0 - 1]).unit()
+            val first = skin[ring0][side0]
+            val across = first.n.cross(axis).unit()
+            val lean = quality == SpatialQuality.Lean
+            val rings = if (lean) 1 else 2
+            val pitch = tubeRadius * (if (lean) 1.15f else .85f)
+            val half = pitch * .5f * .94f
+            val dish = mix(mint, pink, .4f) * .95f
+            val lip = mix(mint, orange, .5f) * .85f
+            // The nearest point on the tube's surface, and the way out from it.
+            fun onTube(q: SpatialPoint): Pair<SpatialPoint, SpatialPoint> {
+                val v = q - centre
+                val radial = (v - axis * dot(v, axis)).unit().takeUnless { it == SpatialPoint.Origin } ?: first.n
+                return (centre + axis * dot(v, axis) + radial * tubeRadius) to radial
+            }
+            for (q in -rings..rings) for (row in -rings..rings) {
+                if (abs(q + row) > rings) continue
+                val flat = first.p + axis * (pitch * row * .866f) + across * (pitch * (q + row * .5f))
+                val (mid, up) = onTube(flat)
+                val lift = half * .35f; val lipHeight = half * .14f
+                val corners = (0 until 6).map { k ->
+                    val t = pi / 6f + pi / 3f * k
+                    val (pp, n) = onTube(mid + (axis * sin(t) + across * cos(t)) * half)
+                    Sample(pp + up * (lift + lipHeight), (n + (mid - pp).unit() * .55f).unit(), dish * 1.25f) to pp
+                }
+                val floor = Sample(mid + up * lift, up, dish * .7f)
+                if (lean) {
+                    for (k in 0 until 6) triangle(corners[k].first, corners[(k + 1) % 6].first, floor, dish, SpatialMaterials.Pore)
+                } else {
+                    val inner = corners.map { (_, pp) -> Sample(mix(pp, mid, .45f) + up * (lift + lipHeight * .3f), (up + (mid - pp).unit() * .25f).unit(), dish * .85f) }
+                    for (k in 0 until 6) {
+                        val n = (k + 1) % 6
+                        triangle(corners[k].first, corners[n].first, inner[n], dish, SpatialMaterials.Pore)
+                        triangle(corners[k].first, inner[n], inner[k], dish, SpatialMaterials.Pore)
+                        triangle(inner[k], inner[n], floor, dish, SpatialMaterials.Pore)
+                    }
+                }
+                tube((0..6).map { k -> corners[k % 6].second + up * (lift + lipHeight * 1.1f) }, half * .11f, lip, if (lean) 3 else 4, SpatialMaterials.Membrane)
+            }
+        }
+        // Tiny armoured hitchhikers on the thread of some (two to four, five on Cinematic; none in a Lean world).
+        if (spatialAgentHasHitchhikers(b.seed) && quality != SpatialQuality.Lean) {
+            val riders = Random(b.seed xor 0x417C4)
+            val shell = rgb(.05f, .20f, .22f); val glint = rgb(.18f, .8f, .95f)
+            val from = curve.size / 2
+            repeat(2 + riders.nextInt(0, if (quality == SpatialQuality.Cinematic) 4 else 3)) {
+                val i = from + riders.nextInt(curve.size - 4 - from)
+                val along = (curve[i + 1] - curve[i - 1]).unit()
+                val ref = if (abs(along.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)
+                val s1 = along.cross(ref).unit(); val s2 = along.cross(s1)
+                val angle = riders.nextFloat() * 2f * pi
+                val out = s1 * cos(angle) + s2 * sin(angle)
+                val length = tubeRadius * (2.4f + 1.0f * riders.nextFloat()); val width = tubeRadius * (.40f + .15f * riders.nextFloat())
+                val base = curve[i] + out * (tubeRadius + width * .45f)
+                val heading = (along * (if (riders.nextBoolean()) 1f else -1f) + out * .28f).unit()
+                val path = (0..16).map { k -> val t = k / 16f; base + heading * (length * t) + out * (width * .3f * sin(pi * t)) }
+                val plates = 4 + riders.nextInt(0, 2)
+                val scallop = { u: Float -> sin(pi * (.06f + .88f * u)).pow(.55f) * (.7f + .3f * abs(sin(pi * plates * u)).pow(.6f)) }
+                tube(path, width, shell, 6, SpatialMaterials.Armour, tintAt = { u -> mix(shell * .7f, shell * 1.5f, abs(sin(pi * plates * u))) }) { u -> scallop(u) }
+                glassly { tube(path, width * 1.25f, glint * .22f, 6, SpatialMaterials.Veil) { u -> scallop(u) } }
+                for (k in listOf(5, 11)) tube(listOf(path[k], curve[i] + out * (tubeRadius * .9f)), width * .2f, shell, 3, SpatialMaterials.Armour)
+                sphere(path.last() + heading * (width * .3f), width * .45f, glowing(glint, 1.1f), b.seed + i, "Eye", 5, SpatialMaterials.Spore)
             }
         }
     }
