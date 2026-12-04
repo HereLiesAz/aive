@@ -85,3 +85,12 @@ class WorldLogKeepingTest {
         assertEquals(listOf("line 1", "line 2", "new"), log.lines.map { it.text })
     }
 }
+
+class LogSettingOfferedTest {
+    @Test
+    fun `the log setting is a section only where the app offers it`() {
+        assertFalse(SettingsSection.Log in SettingsActions().sections)
+        assertTrue(SettingsSection.Log in SettingsActions(log = true).sections)
+        assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
+    }
+}

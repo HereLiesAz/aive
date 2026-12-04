@@ -43,6 +43,8 @@ internal class SettingsActions(
     val artifacts: ArtifactsActions? = null,
     val localAgents: Boolean = false,
     val setup: SetupActions? = null,
+    /** The log setting is offered (the app turns it on; a test's empty set offers nothing). */
+    val log: Boolean = false,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -72,8 +74,7 @@ internal class SettingsActions(
             SettingsSection.Entire.takeIf { entire != null },
             SettingsSection.Store.takeIf { store != null },
             SettingsSection.Setup.takeIf { setup != null },
-            // Needs nothing of the platform: the log and its saved copy are the app's own.
-            SettingsSection.Log,
+            SettingsSection.Log.takeIf { log },
         )
 }
 
