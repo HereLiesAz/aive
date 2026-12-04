@@ -105,10 +105,15 @@ internal fun SpatialRenderBody.outgoingTissueOrigin(): SpatialPoint {
  * Whether an agent of this seed carries a honeycomb patch of pores on its flank: about a quarter of them, rolled apart from the body kind
  * and the veils (which use the seed's remainders), so the patch turns up on every kind and beside veils or without them.
  */
-internal fun spatialAgentHasPores(seed: Int): Boolean = substrateNoise(seed * 31 + 17) < .25f
+internal fun spatialAgentHasPores(seed: Int): Boolean =
+    SpatialNeuronModel.forSeed(seed) != SpatialNeuronModel.Plumed && substrateNoise(seed * 31 + 17) < .25f
 
-/** Whether an agent of this seed carries tiny armoured hitchhikers on its stalk: a little under a third of them. A Lean world draws none. */
-internal fun spatialAgentHasHitchhikers(seed: Int): Boolean = substrateNoise(seed * 37 + 29) < .3f
+/**
+ * Whether an agent of this seed carries tiny armoured hitchhikers on its stalk: a little under a third of them. A Lean world draws none.
+ * The plumed kind is built apart (`plumedAgent`), with no stalk of this kind, so it carries none.
+ */
+internal fun spatialAgentHasHitchhikers(seed: Int): Boolean =
+    SpatialNeuronModel.forSeed(seed) != SpatialNeuronModel.Plumed && substrateNoise(seed * 37 + 29) < .3f
 
 /** Shared rendering basis and ray tests use the same perspective as all GPU backends. */
 internal data class SpatialViewBasis(val eye: SpatialPoint, val forward: SpatialPoint, val right: SpatialPoint, val up: SpatialPoint)
