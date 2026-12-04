@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -90,6 +91,13 @@ internal class WorldLog {
     /** The queen's notes already logged, by their stable id. */
     val queenHeard = mutableSetOf<String>()
 
+    /** Puts back lines saved by [WorldLogKeeping] (the oldest first), ahead of anything already said. */
+    fun restore(saved: List<LogLine>) {
+        if (saved.isEmpty()) return
+        lines.addAll(0, saved)
+        while (lines.size > LOG_KEEPS) lines.removeAt(0)
+    }
+
     /** Adds a line, unless it is empty or says exactly what the last line said. */
     fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null) {
         val plain = plainFailure(text)
@@ -165,4 +173,98 @@ private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {
     LogVoice.Agent -> TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk, shadow = readable)
     // The app speaks quietly: dim, set in the same serif as the HUD's labels.
     LogVoice.App -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable)
+}
+
+/** The log the world is showing, for the setting that keeps or clears it. */
+internal val LocalWorldLog = androidx.compose.runtime.staticCompositionLocalOf<WorldLog?> { null }
+
+/**
+ * Whether the log outlives the app (Settings › Log), and the saved copy. Off by default: the log holds the keeper's own prompts and what the agents said,
+ * and a saved copy puts them on this device, unencrypted, in the app's private settings. When on, the last [KEPT_LINES] lines are saved a moment after
+ * they change and put back the next time the world opens; turning it off deletes the saved copy. Only the log's own lines are kept, never a run.
+ */
+internal object WorldLogKeeping {
+    private const val KEEP_KEY = "log.keep"
+    private const val SAVED_KEY = "log.saved"
+
+    /** The most lines saved; the log itself holds more while the app is open. */
+    const val KEPT_LINES = 200
+
+    /** The longest whole message saved with a line; past it the end is cut and marked. */
+    const val KEPT_WHOLE_CHARS = 1_500
+
+    internal var store: DurableUiStateStore = DurableUiState.store
+
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    @kotlinx.serialization.Serializable
+    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null)
+
+    val keeping: Boolean get() = store.getBoolean(KEEP_KEY) == true
+
+    fun setKeeping(on: Boolean) {
+        store.putBoolean(KEEP_KEY, on)
+        if (!on) clearSaved()
+    }
+
+    fun clearSaved() = store.remove(SAVED_KEY)
+
+    /** The lines of [log] that would be saved: the last [KEPT_LINES], each whole message held to [KEPT_WHOLE_CHARS]. */
+    fun encode(lines: List<LogLine>): String = json.encodeToString(
+        kotlinx.serialization.builtins.ListSerializer(Saved.serializer()),
+        lines.takeLast(KEPT_LINES).map { line ->
+            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living)
+        },
+    )
+
+    /** The lines in [raw]; none for anything that is not what [encode] wrote (a damaged copy is ignored, never half-read). */
+    fun decode(raw: String?): List<LogLine> = raw?.let {
+        runCatching {
+            json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Saved.serializer()), it).mapNotNull { saved ->
+                val voice = LogVoice.entries.firstOrNull { v -> v.name == saved.voice } ?: return@mapNotNull null
+                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living)
+            }
+        }.getOrNull()
+    }.orEmpty()
+
+    /** What to put back at start-up: the saved lines when the log is kept, else none. */
+    fun saved(): List<LogLine> = if (keeping) decode(store.getString(SAVED_KEY)) else emptyList()
+
+    /** Saves [lines] when the log is kept (and does nothing when it is not, so nothing is written behind a switch that is off). */
+    fun save(lines: List<LogLine>) {
+        if (keeping) store.putString(SAVED_KEY, encode(lines))
+    }
+}
+
+/** Settings › Log: keep the log between sessions, and clear it. Said plainly, because what it saves is the keeper's own words. */
+@Composable
+internal fun LogSection() {
+    val log = LocalWorldLog.current
+    var keep by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(WorldLogKeeping.keeping) }
+    var said by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val dim = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("The log is everything said in the world: your prompts, what the agents say as they work, and what the app reports. It scrolls in the chat. It lasts until the app closes.", style = dim)
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Keep it between sessions", style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), modifier = Modifier.weight(1f))
+            HudSwitch(keep, {
+                keep = it
+                WorldLogKeeping.setKeeping(it)
+                // Turned on, what is shown now is saved at once; turned off, the saved copy is gone.
+                if (it) log?.let { shown -> WorldLogKeeping.save(shown.lines.toList()) }
+                said = if (it) "Saved from now on." else "The saved copy is deleted."
+            }, "Keep the log between sessions", tag = "log-keep")
+        }
+        Text(
+            "On, the last ${WorldLogKeeping.KEPT_LINES} lines are saved on this device, unencrypted, in the app's private settings, and put back when the app opens. " +
+                "Off (the default), nothing is saved.",
+            style = dim,
+        )
+        HudAction("Clear the log", {
+            log?.lines?.clear()
+            WorldLogKeeping.clearSaved()
+            said = "Cleared."
+        }, glyph = HudGlyph.Close, tag = "log-clear")
+        said?.let { Text(it, style = hudCaps(10)) }
+    }
 }

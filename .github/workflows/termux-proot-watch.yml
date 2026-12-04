@@ -1,0 +1,84 @@
+name: Termux proot watch
+
+# The Linux runtime for CLI agents on Android fetches proot from Termux's package repository, pinned by version and SHA-256 in
+# androidApp/build.gradle.kts (`fetchAndroidProotRuntime`). Termux keeps only the newest version of each package, so a pin goes stale the day a newer
+# one is published. This compares the pins with Termux's own index and opens one issue when anything moved, was rebuilt or is gone
+# (tools/termux_proot_watch.py; docs/Local-CLI-Agents.md, "On a phone"). It runs whenever aive is released, and by hand.
+#
+# Stays in this repository: HereLiesAz/workflows rejects a new target-repository workflow that is not already registered there, except target CI.
+# This is target-local CI under that policy (docs/WORKFLOW_POLICY.md, "Exception: CI"): its job ends with the central ci-report action, which registers
+# the file `local`, `ci: true`, so it runs here, from this file, and the central sync restores this source instead of replacing it with a hand-off.
+#
+# Releases made with the workflow token do not start other workflows, so it also follows the release build ("Build and Deploy") to its end.
+on:
+  release:
+    types: [published, prereleased]
+  workflow_run:
+    workflows: ["Build and Deploy"]
+    types: [completed]
+  workflow_dispatch:
+
+# One check at a time; a burst of releases uses a single runner.
+concurrency:
+  group: ${{ github.repository }}-termux-proot-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    # A release build that did not finish is not a release: nothing to check after it.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compare Termux's index with the pins
+        id: check
+        shell: bash
+        run: |
+          code=0
+          python3 tools/termux_proot_watch.py --report "$RUNNER_TEMP/report.md" || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # One open issue at a time: if one is already open, it already says so, and the run's summary has the latest.
+      - name: Open an issue when the packages changed
+        if: steps.check.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          title="Termux's proot packages changed"
+          open="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number" | head -n 1)"
+          if [ -n "$open" ]; then
+            echo "Issue #$open is already open; not opening another."
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@"$RUNNER_TEMP/report.md" --jq '"Opened issue #\(.number)"'
+          fi
+
+      # The run is red whenever the pins do not match what Termux serves (code 1), and when the check could not run at all (code 2): a green run means
+      # the pinned packages are exactly the ones Termux has. The issue above, if one was needed, is already open.
+      - name: Fail when the pins do not match Termux
+        if: steps.check.outputs.code != '0'
+        shell: bash
+        run: |
+          if [ "${{ steps.check.outputs.code }}" = "1" ]; then
+            echo "::error::Termux's proot packages no longer match the pins in androidApp/build.gradle.kts (fetchAndroidProotRuntime). See the run summary and the open issue for what to update."
+          else
+            echo "::error::The proot watch could not read Termux's index or the pins in androidApp/build.gradle.kts."
+          fi
+          exit 1
+
+      # Declares this as target-local CI to HereLiesAz/workflows (the run's OIDC token authenticates it); never fails the run.
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
