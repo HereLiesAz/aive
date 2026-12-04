@@ -67,10 +67,12 @@ class SpatialHiveMeshTest {
 
     @Test fun portraitRosterBuildsForBothNeuronFormsInAnyHive() {
         val models = listOf(
-            SpatialNeuronModel.Pear, SpatialNeuronModel.Saucer,
-            SpatialNeuronModel.Cluster, SpatialNeuronModel.TwinEye,
+            0 to SpatialNeuronModel.Pear, 1 to SpatialNeuronModel.Saucer,
+            2 to SpatialNeuronModel.Cluster, 3 to SpatialNeuronModel.TwinEye,
+            13 to SpatialNeuronModel.Eyestalk, 14 to SpatialNeuronModel.ManyEye, 15 to SpatialNeuronModel.Plumed,
+            21 to SpatialNeuronModel.Sail, 22 to SpatialNeuronModel.Fan,
         )
-        for ((slot, model) in models.withIndex()) {
+        for ((slot, model) in models) {
             assertEquals(model, SpatialNeuronModel.forSeed(slot))
             assertEquals(model, SpatialNeuronModel.forSeed(Int.MIN_VALUE + slot))
             val creature = body("agent", 0f, .5f, "Creature").copy(seed = slot)
@@ -81,6 +83,21 @@ class SpatialHiveMeshTest {
             assertTrue(mesh.vertices.all(Float::isFinite))
             assertTrue(mesh.vertices.contentEquals(otherMesh.vertices))
             assertEquals(mesh.glassFloats, otherMesh.glassFloats)
+        }
+    }
+
+    @Test fun connectingNeuronTailsAnchorOutgoingTissue() {
+        for (seed in listOf(13, 14, 15, 21, 22)) {
+            val creature = body("connecting-neuron", 2f, .5f, "Creature").copy(seed = seed)
+            val end = creature.outgoingTissueOrigin()
+            assertTrue(end.y < creature.position.y)
+            assertEquals(end, creature.copy(form = "ProgrammaticNeuron").outgoingTissueOrigin())
+            assertEquals(creature.position, creature.copy(form = "Egg").outgoingTissueOrigin())
+            assertEquals(creature.position, creature.copy(seed = 3).outgoingTissueOrigin())
+            val mesh = SpatialRenderFrame(listOf(creature), emptyList(), emptyList()).staticMesh().vertices
+            assertTrue((0 until mesh.size step SPATIAL_VERTEX_FLOATS).any { i ->
+                (SpatialPoint(mesh[i], mesh[i + 1], mesh[i + 2]) - end).length() < creature.radius * .24f
+            })
         }
     }
 
