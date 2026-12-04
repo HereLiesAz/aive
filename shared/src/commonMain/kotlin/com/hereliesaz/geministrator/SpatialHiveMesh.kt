@@ -65,6 +65,7 @@ private data class NeuronTail(val length: Float, val bendX: Float, val bendZ: Fl
         val pi = PI.toFloat()
         val shape = when (model) {
             SpatialNeuronModel.ManyEye -> SpatialPoint(-.83f * sin(2f * pi * s) - .52f * s, -length * s, .41f * sin(pi * s))
+            SpatialNeuronModel.Plumed -> SpatialPoint(-.74f * s, -3.10f * s, .36f * s)
             SpatialNeuronModel.Sail -> SpatialPoint(-1.90f * s + .40f * sin(pi * s), -length * s, -.62f * sin(pi * s))
             SpatialNeuronModel.Fan -> {
                 val curl = ((s - .58f) / .42f).coerceIn(0f, 1f)
@@ -81,9 +82,10 @@ private data class NeuronTail(val length: Float, val bendX: Float, val bendZ: Fl
 
 private fun SpatialRenderBody.neuronTail(model: SpatialNeuronModel): NeuronTail {
     val rng = Random(genome?.tailSeed ?: seed)
-    val manyEyed = model == SpatialNeuronModel.ManyEye
+    val tailModel = genome?.let { SpatialNeuronModel.forSeed(it.tailSeed) } ?: model
+    val manyEyed = tailModel == SpatialNeuronModel.ManyEye
     val length = (if (manyEyed) 3.25f else 2.4f) + 2.2f * rng.nextFloat()
-    return NeuronTail(length, (rng.nextFloat() - .5f) * 2.2f, (rng.nextFloat() - .5f) * 2f, model)
+    return NeuronTail(length, (rng.nextFloat() - .5f) * 2.2f, (rng.nextFloat() - .5f) * 2f, tailModel)
 }
 
 /** Outgoing tissue meets the visible tail on the forms that grow into it. */
@@ -92,7 +94,7 @@ internal fun SpatialRenderBody.outgoingTissueOrigin(): SpatialPoint {
     val r = radius * 1.5f
     val model = SpatialNeuronModel.forSeed(seed)
     return when (model) {
-        SpatialNeuronModel.Plumed -> position + SpatialPoint(-.74f, -3.10f, .36f) * r
+        SpatialNeuronModel.Plumed -> position + neuronTail(model).offset(r, 1f)
         SpatialNeuronModel.Eyestalk, SpatialNeuronModel.ManyEye, SpatialNeuronModel.Sail, SpatialNeuronModel.Fan -> position +
             SpatialPoint(0f, (model.bulbTop() - model.bulbHeight()) * r, 0f) + neuronTail(model).offset(r, 1f)
         else -> position
@@ -969,11 +971,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val pink = rgb(1.06f, .65f, .79f)
         val orange = rgb(1f, .39f, .014f)
         val head = at(.43f, .15f, .16f)
-        val curve = catmullRom(listOf(
-            at(1.37f, .24f, .44f), head, at(-.25f, .06f, -.13f),
-            at(-.67f, -.54f, -.19f), at(-.54f, -1.36f, -.04f),
-            at(-.34f, -2.16f, .18f), b.outgoingTissueOrigin(),
-        ), 12)
+        val tail = b.neuronTail(SpatialNeuronModel.Plumed)
+        val tailPoints = if (tail.model == SpatialNeuronModel.Plumed) {
+            listOf(at(-.67f, -.54f, -.19f), at(-.54f, -1.36f, -.04f), at(-.34f, -2.16f, .18f))
+        } else listOf(.16f, .43f, .72f).map { b.position + tail.offset(r, it) }
+        val curve = catmullRom(listOf(at(1.37f, .24f, .44f), head, at(-.25f, .06f, -.13f)) +
+            tailPoints + b.outgoingTissueOrigin(), 12)
         val sides = 28
         // Each raised point supplies the pink patch and the attachment point for its hairs.
         val lumps = listOf(8 to 14, 13 to 23, 19 to 10, 25 to 16, 32 to 3, 38 to 17,
@@ -1030,9 +1033,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     }
 
     private fun agent(b: SpatialRenderBody) {
-        // Inherited anatomy: the configuration seed shapes the body and eyes, the arbor seed the hair, the tail seed the stalk; the genome's
-        // functional pigment and accent are the colours of the hair.
-        val rng = Random(b.genome?.configurationSeed ?: b.seed)
+        // The inherited body seed also fixes the eyes. Functional pigment remains a property of the role.
+        val rng = Random(b.genome?.bodySeed ?: b.seed)
         val arborRng = Random(b.genome?.arborSeed ?: b.seed)
         val pigment = b.genome?.pigment?.let(::signalTint); val accent = b.genome?.accent?.let(::signalTint)
         val r = b.radius * 1.5f; val c = b.position
@@ -1064,7 +1066,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             else -> NEURON_SKIN_ROUGHNESS
         }
         val bodyMaterial = SpatialMaterials.NeuronSkin.copy(roughness = skinRoughness)
-        val windAngle = rng.nextFloat() * 2f * pi
+        val windDraw = rng.nextFloat()
+        val windAngle = (b.genome?.let { Random(it.arborSeed).nextFloat() } ?: windDraw) * 2f * pi
         val wind = SpatialPoint(cos(windAngle), .25f, sin(windAngle)).unit()
         surfaceMaterial = SpatialMaterials.Membrane
 
@@ -1517,7 +1520,14 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             // Fine hair catches the light, so it is lit brighter than the skin, and a pop burns.
             return if (c == pigment || c == accent) c else glowing(c, 1.25f)
         }
-        val crownHairs = when (variant) { 1 -> 18; 4 -> 11; 5 -> 14; else -> 30 }
+        val arborModel = b.genome?.let { SpatialNeuronModel.forSeed(it.arborSeed) } ?: model
+        val crownHairs = when (arborModel) {
+            SpatialNeuronModel.Saucer -> 18
+            SpatialNeuronModel.Eyestalk -> 11
+            SpatialNeuronModel.ManyEye -> 14
+            SpatialNeuronModel.Plumed -> 42
+            else -> 30
+        }
         repeat(crownHairs + arborRng.nextInt(0, 14)) {
             val a = arborRng.nextFloat() * 2f * pi
             filament(surfacePoint(a, .1f), SpatialPoint(cos(a) * .5f, 1f, sin(a) * .5f), r * (.6f + .6f * arborRng.nextFloat()), .95f, wind, arborRng, hairWidth, hairColor(),
@@ -1533,7 +1543,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             tube(rim, r * .07f, mix(skin, cyan, .55f), 6, SpatialMaterials.Membrane)
             for (j in 0 until 40) { val t = 2f * pi * j / 40f; filament(rim[j * 2], SpatialPoint(cos(t), -.35f, sin(t)), r * .32f, .3f, wind, arborRng, hairWidth * .8f, if (j % 2 == 0) (accent ?: cyan) else (pigment ?: ember), fork = false) }
         }
-        if (hasCrookedEyestalk) repeat(260) {
+        if (arborModel == SpatialNeuronModel.Eyestalk) repeat(260) {
             val angle = arborRng.nextFloat() * 2f * pi
             val height = .33f + .31f * arborRng.nextFloat()
             val outward = SpatialPoint(cos(angle), -.30f + .47f * arborRng.nextFloat(), sin(angle))
@@ -1571,6 +1581,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                         rgb(.049f, .012f, .022f), SpatialMaterials.Solid)
                 }
             }
+        }
+        if (arborModel == SpatialNeuronModel.ManyEye) {
             repeat(405) {
                 val angle = arborRng.nextFloat() * 2f * pi
                 val w = .12f + .76f * arborRng.nextFloat()
@@ -1607,7 +1619,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     r * .0058f, if (it % 3 == 0) cyan else warm, fork = false, dew = .34f)
             }
         }
-        if (finned) repeat(if (quality == SpatialQuality.Lean) 85 else 145) {
+        if (arborModel == SpatialNeuronModel.Sail || arborModel == SpatialNeuronModel.Fan) repeat(if (quality == SpatialQuality.Lean) 85 else 145) {
             val a = arborRng.nextFloat() * 2f * pi
             val h = .15f + .63f * arborRng.nextFloat()
             val direction = SpatialPoint(cos(a), .64f - h, sin(a))

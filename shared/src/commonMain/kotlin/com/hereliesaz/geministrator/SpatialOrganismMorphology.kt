@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.AgentCapability
+import com.hereliesaz.geministrator.domain.CreatureAnatomy
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.RoleAuthority
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleExecutionSource
@@ -123,6 +125,7 @@ internal data class SpatialAgentGenome(
     val tailSeed: Int,
     val pigment: SpatialCellSignal,
     val accent: SpatialCellSignal?,
+    val generation: Int = 0,
 )
 
 /**
@@ -131,7 +134,11 @@ internal data class SpatialAgentGenome(
  * Programmatic roles deliberately have no agent genome. Model tier, tolerance, actual
  * synaptic capacity, resilience and physiological behavior are not inferred from artwork.
  */
-internal fun spatialAgentGenome(role: RoleDefinition, stable: Stable? = null): SpatialAgentGenome? {
+internal fun spatialAgentGenome(
+    role: RoleDefinition,
+    stable: Stable? = null,
+    inherited: CreatureAnatomy? = role.inheritedAnatomy,
+): SpatialAgentGenome? {
     if(role.executionSource != RoleExecutionSource.Agent) return null
     val authorities=role.authorities
     val capabilities=role.capabilitiesRequired
@@ -159,10 +166,63 @@ internal fun spatialAgentGenome(role: RoleDefinition, stable: Stable? = null): S
         add(role.toolCeiling.distinct().sorted().joinToString("") { "${it.length}:$it" })
         add(role.surfaces.map { it.alias }.sorted().joinToString("") { "${it.length}:$it" })
     }.joinToString("") { "${it.length}:$it" })
-    val key=stable?.creatureOf(role.id)
-    val inherited=stable?.bred?.firstOrNull { it.id==key }
+    val key = stable?.assignments?.get(role.id.value) ?: stable?.starter?.takeIf { inherited == null }
+    val bred = stable?.bred?.firstOrNull { it.id == key }
     fun seed(part: String?): Int = part?.let { spatialSeed("breed:$it") } ?: configurationSeed
-    return SpatialAgentGenome(configurationSeed,
-        seed(inherited?.body ?: key),seed(inherited?.tendrils ?: key),seed(inherited?.tail ?: key),
-        signals.firstOrNull() ?: SpatialCellSignal.Unclassified,signals.getOrNull(1))
+    val parts = if (key == null && inherited != null) inherited else CreatureAnatomy(
+        seed(bred?.body ?: key), seed(bred?.tendrils ?: key), seed(bred?.tail ?: key),
+    )
+    return SpatialAgentGenome(configurationSeed, parts.body, parts.tendrils, parts.tail,
+        signals.firstOrNull() ?: SpatialCellSignal.Unclassified, signals.getOrNull(1), inherited?.generation ?: 0)
+}
+
+/** Apply the stable's whole-part rule to the parents already selected by the hatchery. */
+private fun inheritedParts(role: RoleDefinition, parents: List<CreatureAnatomy>): CreatureAnatomy? {
+    val body = parents.firstOrNull() ?: return null
+    val arbor = parents.getOrElse(1) { body }
+    val tail = parents.getOrNull(2) ?: parents[(spatialSeed("tail:${role.id.value}").toUInt() % parents.size.toUInt()).toInt()]
+    val generation = parents.maxOf { it.generation }.coerceIn(0, Int.MAX_VALUE - 1) + 1
+    return CreatureAnatomy(body.body, arbor.tendrils, tail.tail, generation)
+}
+
+/**
+ * Resolve old births from recorded parents still present in the roster. An incomplete or cyclic
+ * lineage falls back to the existing founder expression instead of silently choosing other parents.
+ */
+internal fun spatialLineageGenomes(
+    roles: Map<RoleDefinitionId, RoleDefinition>,
+    stable: Stable?,
+): Map<RoleDefinitionId, SpatialAgentGenome> {
+    val resolved = mutableMapOf<RoleDefinitionId, SpatialAgentGenome>()
+    val visiting = mutableSetOf<RoleDefinitionId>()
+    fun resolve(id: RoleDefinitionId): SpatialAgentGenome? {
+        resolved[id]?.let { return it }
+        val role = roles[id] ?: return null
+        if (!visiting.add(id)) return null
+        val inherited = role.inheritedAnatomy ?: if (role.hatchedFromRunId != null && role.parents.isNotEmpty()) {
+            val parents = role.parents.distinct().map { resolve(it)?.anatomy }
+            if (parents.any { it == null }) {
+                visiting.remove(id)
+                return null
+            }
+            inheritedParts(role, parents.filterNotNull())
+        } else null
+        visiting.remove(id)
+        return spatialAgentGenome(role, stable, inherited)?.also { resolved[id] = it }
+    }
+    return roles.mapNotNull { (id, role) ->
+        (resolve(id) ?: spatialAgentGenome(role, stable))?.let { id to it }
+    }.toMap()
+}
+
+private val SpatialAgentGenome.anatomy: CreatureAnatomy
+    get() = CreatureAnatomy(bodySeed, arborSeed, tailSeed, generation)
+
+internal fun RoleDefinition.withInheritedAnatomy(
+    roles: Map<RoleDefinitionId, RoleDefinition>,
+    stable: Stable?,
+): RoleDefinition {
+    val genomes = spatialLineageGenomes(roles, stable)
+    val parents = parents.distinct().map { id -> genomes[id]?.anatomy ?: return this }
+    return copy(inheritedAnatomy = inheritedParts(this, parents))
 }

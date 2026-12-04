@@ -2509,14 +2509,16 @@ class ApplicationRuntime private constructor(
      * and their journals. Each has a fixed ID, so saving the ones not yet in the roster is idempotent. A role's latest
      * snapshot stands for it, so a later edit to a producer shows in children born after it.
      */
-    internal suspend fun pollinatedChildren(workflow: com.hereliesaz.geministrator.domain.WorkflowDefinitionId): List<RoleDefinition> {
+    internal suspend fun pollinatedChildren(
+        workflow: com.hereliesaz.geministrator.domain.WorkflowDefinitionId, stable: Stable? = null,
+    ): List<RoleDefinition> {
         var history = PollenHistory(workflow)
         val roles = mutableMapOf<RoleDefinitionId, RoleDefinition>()
         for (run in settledRunsBefore(null).filter { it.workflowDefinitionId == workflow }) {
             run.roleSnapshot.forEach { roles[it.id] = it }
             history = history.advance(run, usageReports(run))
         }
-        return history.pollinations.mapNotNull { pollinatedChild(it, roles) }
+        return history.pollinations.mapNotNull { pollinatedChild(it, roles)?.withInheritedAnatomy(roles, stable) }
     }
 
     /**
@@ -2540,7 +2542,7 @@ class ApplicationRuntime private constructor(
      * The caller retains the existing disabled-child adoption and save-once path.
      */
     internal suspend fun hatchWithEcho(run: WorkflowRun, roles: Collection<RoleDefinition>,
-        genera: Map<RoleDefinitionId, String>,
+        genera: Map<RoleDefinitionId, String>, stable: Stable? = null,
     ): RoleDefinition? {
         if (run.status != WorkflowRunStatus.Completed) return null
         val baseline = loadEchoHistory(run)
@@ -2551,11 +2553,13 @@ class ApplicationRuntime private constructor(
             providerRegistry.provider(id)?.configuredModelId?.takeIf { it.isNotBlank() }?.let { id to it }
         }.toMap()
         val child = hatchFromRun(run, roles, echo, reports, configuredModels, genera) ?: return null
-        if (hatchCanExecute(run, child, providerRegistry)) return child
+        val birthRoster = (roles + run.roleSnapshot).associateBy(RoleDefinition::id)
+        if (hatchCanExecute(run, child, providerRegistry)) return child.withInheritedAnatomy(birthRoster, stable)
         // An additional parent must never cost the pair its birth: retry without them.
         if (child.parents.size <= 2) return null
         return hatchFromRun(run, roles, echo, reports, configuredModels, genera, extraParents = false)
             ?.takeIf { hatchCanExecute(run, it, providerRegistry) }
+            ?.withInheritedAnatomy(birthRoster, stable)
     }
 
     suspend fun saveRole(role: RoleDefinition) {
