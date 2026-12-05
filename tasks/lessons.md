@@ -288,3 +288,10 @@ Two mesh tests went red on `main` after other creature forms landed. I made them
 - When a test fails because something new does not do what the test says every creature does, ask first whether the new thing should do it. Change the test only when the keeper says the expectation is wrong (here, only the colour test, which the keeper called unnecessary).
 - Never narrow a test's inputs to the ones that pass without saying in the PR that coverage shrank, and ask before doing it.
 
+## Common code is not the JVM's
+
+`BisociationSource.kt` is in `commonMain` and called `putIfAbsent`, which only the JVM's map has. Desktop tests and Android CI passed; the web build broke, and stayed hidden for two merges because the desktop tests failed first and stopped the job before the wasm step.
+
+- Before pushing a change to `commonMain`, compile the wasm target (`./gradlew :shared:compileKotlinWasmJs`) as well as running the desktop tests. A common source set is built for every platform.
+- In common code use the Kotlin collection API (`if (k !in m) m[k] = v`, `getOrPut`), not Java's (`putIfAbsent`, `computeIfAbsent`, `String.format`).
+- When a CI job is red, read which step failed first; a later step (here the web build) may be broken too and only show once the earlier one is fixed.
