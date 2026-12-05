@@ -64,7 +64,7 @@ object BisociationSource {
         for ((conceptId, categories) in categoryOf) for (categoryId in categories) {
             val category = byId.getValue(categoryId)
             graph.addNode(ConceptNode(categoryId, NodeRole.MECHANISM_BRIDGE))
-            kept.putIfAbsent(categoryId, category)
+            if (categoryId !in kept) kept[categoryId] = category
             graph.linkMechanism(conceptId, categoryId)
         }
         // Anything the memory already links is observed, so it is never offered as a gap.
