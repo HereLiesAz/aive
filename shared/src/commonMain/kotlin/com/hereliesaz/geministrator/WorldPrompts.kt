@@ -95,6 +95,11 @@ internal fun WorldPrompts(
     val spendReason = liveWorkflow?.run?.spendPause?.reason
     LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
+    // Their reasoning, steps and the notes they pass one another, and the app's own journal, join the log as they are recorded.
+    val activity by com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.collectAsState()
+    LaunchedEffect(activity, liveWorkflow) { log.activitySaid(activity, liveWorkflow) }
+    val journal by com.hereliesaz.geministrator.log.AppLog.Shared.lines.collectAsState()
+    LaunchedEffect(journal) { log.appLogged(journal) }
     // What waits on an answer, for the mailbox's badge: the platform's asks, an MCP server's consent and question, an agent's question, the
     // reviewed plan and the queen's cards that ask something.
     val mailbox = LocalWorldMailbox.current
@@ -115,8 +120,11 @@ internal fun WorldPrompts(
     val showField = !running && plan == null && launchStatus == null
     BoxWithConstraints(modifier.widthIn(max = 640.dp).fillMaxWidth().tourTarget(TourTargetId.PROMPTS)) {
     // The chat is everything the app has to say, in the order it was said, and the keeper can scroll back through all of it. It takes at
-    // most 60% of the screen; the controls under it (the feed, or Rest and Stop) are never pushed off.
-    val chatMax = maxHeight * 0.6f
+    // most 60% of the screen to begin with; its handle settles it at another detent (ChatDetents). The controls under it (the feed, or
+    // Rest and Stop) are never pushed off.
+    var detent by remember { mutableStateOf(ChatDetents.DEFAULT) }
+    val chatMax = ChatDetents.height(detent, maxHeight)
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
@@ -126,6 +134,7 @@ internal fun WorldPrompts(
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
             HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
+        if (!settingsOpen && log.lines.isNotEmpty()) ChatDetentHandle(detent, with(density) { maxHeight.toPx() }, { detent = it })
         val chat = rememberScrollState()
         // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
         var follow by remember { mutableStateOf(true) }

@@ -24,13 +24,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.keeperName
+import com.hereliesaz.geministrator.workflow.SessionActivityKey
+import com.hereliesaz.geministrator.workflow.SessionActivityKind
+import com.hereliesaz.geministrator.workflow.SessionActivityLine
 
 /**
  * The log: what has been said in the world, in the order it was said, as plain lines over the water. No card, no fill, no edge.
- * Three voices speak in it: the keeper (their own prompts), the agents (what they say as they work), and the app (what it reports:
- * a Source that failed, a run that ended, the queen's own words). The voice shows in the type, not in a box.
+ * Four voices speak in it: the keeper (their own prompts), the agents (what they say as they work), the agents' thought (their reasoning, their steps
+ * and the notes they pass one another), and the app (what it reports: a Source that failed, a run that ended, the queen's own words, the app's
+ * own log entries). The voice shows in the type, not in a box.
  */
-internal enum class LogVoice { Keeper, Agent, App }
+internal enum class LogVoice { Keeper, Agent, App, Thought }
 
 /** One line of the log. [speaker] names an agent; the keeper and the app need none. [whole] is the full message when [text] was cut: tap the line to read it. */
 internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String, val whole: String? = null, /** A line that is one living status: a newer line of the same kind takes its place, so the log is not a column of the same sentence. */ val living: String? = null)
@@ -88,6 +92,13 @@ internal class WorldLog {
     /** What each agent last said, so a message is logged once however often the run is published. */
     private val heard = mutableMapOf<String, String>()
 
+    /** The session activity lines already logged, by provider run and line id. */
+    private val activityHeard = mutableSetOf<String>()
+
+    /** The app journal's entries already seen, and whether the journal's opening contents were. */
+    private val journalHeard = mutableSetOf<String>()
+    private var journalSeeded = false
+
     /** The queen's notes already logged, by their stable id. */
     val queenHeard = mutableSetOf<String>()
 
@@ -135,6 +146,36 @@ internal class WorldLog {
         }
     }
 
+    /** Every session's thinking, steps and peer-message events not yet logged, oldest first. A step an agent already reported as its progress is not said twice. */
+    fun activitySaid(feeds: Map<SessionActivityKey, List<SessionActivityLine>>, presentation: LiveWorkflowPresentation?) {
+        presentation ?: return
+        val roles = presentation.roles.associateBy { it.id }
+        val tasks = presentation.definition.tasks.associateBy { it.id }
+        val runs = presentation.run.taskRuns.values.associateBy { it.id }
+        feeds.flatMap { (key, lines) ->
+            val taskRun = runs[key.taskRunId] ?: return@flatMap emptyList()
+            val speaker = (taskRun.assignedRoleId ?: tasks[taskRun.taskDefinitionId]?.roleId)?.let(roles::get)?.keeperName() ?: tasks[taskRun.taskDefinitionId]?.name
+            lines.map { Triple(key, it, speaker) }
+        }.sortedWith(compareBy({ it.second.atEpochMillis }, { it.first.providerRunId.value }, { it.second.id })).forEach { (key, line, speaker) ->
+            if (!activityHeard.add("${key.providerRunId.value}/${line.id}")) return@forEach
+            if (line.kind == SessionActivityKind.Progress && heard.containsValue(logText(line.text))) return@forEach
+            add(if (line.kind == SessionActivityKind.Progress) LogVoice.Agent else LogVoice.Thought, line.text, speaker)
+        }
+    }
+
+    /**
+     * The app's own journal ([com.hereliesaz.geministrator.log.AppLog]): what it recorded since the world opened, each entry once, as "tag: message".
+     * The first look only learns what the journal already held, so a long history is not poured into the log when it opens.
+     */
+    fun appLogged(journal: List<com.hereliesaz.geministrator.log.LogLine>) {
+        val seeding = !journalSeeded
+        journalSeeded = true
+        for (entry in journal) {
+            if (!journalHeard.add("${entry.atEpochMillis}/${entry.scope}/${entry.text}") || seeding) continue
+            add(LogVoice.App, if (entry.scope.isBlank()) entry.text else "${entry.scope}: ${entry.text}")
+        }
+    }
+
     /** The words of a question an agent asked the keeper: its first line, which is the question; the rest is markup for the card. */
     private fun questionText(stored: String): String = stored.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
 }
@@ -173,6 +214,8 @@ private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {
     LogVoice.Agent -> TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk, shadow = readable)
     // The app speaks quietly: dim, set in the same serif as the HUD's labels.
     LogVoice.App -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable)
+    // Thought is overheard: dim italic, smaller than what they say aloud.
+    LogVoice.Thought -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 14.sp, lineHeight = 20.sp, color = HudDim, shadow = readable)
 }
 
 /** The log the world is showing, for the setting that keeps or clears it. */
@@ -244,7 +287,7 @@ internal fun LogSection() {
     var said by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val dim = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("The log is everything said in the world: your prompts, what the agents say as they work, and what the app reports. It scrolls in the chat. It lasts until the app closes.", style = dim)
+        Text("The log is everything said in the world: your prompts, what the agents say and think as they work, the notes they pass one another, and what the app reports. It scrolls in the chat, and its handle makes the chat taller. It lasts until the app closes.", style = dim)
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Keep it between sessions", style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), modifier = Modifier.weight(1f))
             HudSwitch(keep, {
