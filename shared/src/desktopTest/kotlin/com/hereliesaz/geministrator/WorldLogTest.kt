@@ -131,3 +131,67 @@ class WorldLogTest {
         assertTrue(height > 600, "seven long lines stood only $height px")
     }
 }
+
+class WorldLogSourcesTest {
+    private fun presentation(): LiveWorkflowPresentation {
+        val task = com.hereliesaz.geministrator.domain.TaskDefinition(
+            id = com.hereliesaz.geministrator.domain.TaskDefinitionId("t"), name = "Scout", objective = "Look", roleId = null,
+        )
+        val taskRun = com.hereliesaz.geministrator.domain.TaskRun(
+            id = com.hereliesaz.geministrator.domain.TaskRunId("tr1"), taskDefinitionId = task.id,
+            status = com.hereliesaz.geministrator.domain.TaskRunStatus.Running, assignedRoleId = null,
+        )
+        val definition = com.hereliesaz.geministrator.domain.WorkflowDefinition(com.hereliesaz.geministrator.domain.WorkflowDefinitionId("d"), "D", tasks = listOf(task))
+        val run = com.hereliesaz.geministrator.domain.WorkflowRun(
+            id = com.hereliesaz.geministrator.domain.WorkflowRunId("r"), projectId = com.hereliesaz.geministrator.domain.ProjectId("p"),
+            workflowDefinitionId = definition.id, objective = "o", status = com.hereliesaz.geministrator.domain.WorkflowRunStatus.Running,
+            taskRuns = mapOf(task.id to taskRun), createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+        )
+        return LiveWorkflowPresentation(
+            com.hereliesaz.geministrator.domain.Project(com.hereliesaz.geministrator.domain.ProjectId("p"), "P", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L),
+            definition, run, emptyList(),
+        )
+    }
+
+    @Test
+    fun thoughtsStepsAndPeerNotesJoinTheLogOnceEachInTheOrderTheyWereRecorded() {
+        val feeds = com.hereliesaz.geministrator.workflow.SessionActivityFeeds(nowEpochMillis = run { var t = 0L; { ++t } })
+        val key = com.hereliesaz.geministrator.workflow.SessionActivityKey(
+            com.hereliesaz.geministrator.domain.TaskRunId("tr1"), com.hereliesaz.geministrator.domain.ProviderRunId("pr1"),
+        )
+        val kinds = com.hereliesaz.geministrator.workflow.SessionActivityKind
+        feeds.record(key, kinds.Thinking, "The wall faces north.")
+        feeds.record(key, kinds.Progress, "Reading the survey")
+        feeds.record(key, kinds.Consultation, "Asked the Painter about palettes")
+        val log = WorldLog()
+        log.activitySaid(feeds.feeds.value, presentation())
+        log.activitySaid(feeds.feeds.value, presentation())
+        assertEquals(listOf(LogVoice.Thought, LogVoice.Agent, LogVoice.Thought), log.lines.map { it.voice })
+        assertEquals(listOf("The wall faces north.", "Reading the survey", "Asked the Painter about palettes"), log.lines.map { it.text })
+        assertEquals("Scout", log.lines.first().speaker)
+        feeds.record(key, kinds.Thinking, "And the sun is behind it.")
+        log.activitySaid(feeds.feeds.value, presentation())
+        assertEquals(4, log.lines.size)
+        log.activitySaid(feeds.feeds.value, null)
+        assertEquals(4, log.lines.size, "with no run there is no one to speak for")
+    }
+
+    @Test
+    fun theAppsOwnJournalJoinsTheLogOnceAndItsHistoryDoesNot() {
+        val old = com.hereliesaz.geministrator.log.LogLine(1L, "Old", "before the world opened")
+        val log = WorldLog()
+        log.appLogged(listOf(old))
+        assertEquals(0, log.lines.size, "the journal's history is learned, not poured in")
+        val fresh = com.hereliesaz.geministrator.log.LogLine(2L, "AiveLaunch", "Launch ignored")
+        log.appLogged(listOf(old, fresh))
+        log.appLogged(listOf(old, fresh))
+        assertEquals(listOf("AiveLaunch: Launch ignored"), log.lines.map { it.text })
+        assertEquals(LogVoice.App, log.lines.single().voice)
+    }
+
+    @Test
+    fun aThoughtIsASeparateVoiceAndSavesAndRestoresAsOne() {
+        val saved = WorldLogKeeping.decode(WorldLogKeeping.encode(listOf(LogLine(LogVoice.Thought, "Scout", "hmm"))))
+        assertEquals(LogVoice.Thought, saved.single().voice)
+    }
+}

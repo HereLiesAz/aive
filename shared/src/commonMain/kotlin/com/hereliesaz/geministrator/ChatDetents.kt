@@ -1,0 +1,72 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+
+/**
+ * The heights the chat can stand at, as fractions of the room the prompts have. The keeper drags the handle above the chat (or taps it,
+ * which steps up and, past the tallest, back to the lowest) to settle it at one. Whatever the detent, the controls under the chat keep
+ * [RESERVE] of room, so what the keeper must decide is never pushed off the screen by what was said.
+ */
+internal object ChatDetents {
+    val fractions = listOf(0.3f, 0.6f, 0.9f)
+
+    /** The detent the chat opens at: the height it always had. */
+    const val DEFAULT = 1
+
+    /** Room kept for what stands under the chat: the feed, or Rest and Stop. */
+    val RESERVE = 96.dp
+
+    /** The height cap at [index] within [available]. */
+    fun height(index: Int, available: Dp): Dp =
+        minOf(available * fractions[index.coerceIn(fractions.indices)], available - RESERVE).coerceAtLeast(0.dp)
+
+    /** A tap: one detent up; from the tallest, back to the lowest. */
+    fun next(index: Int): Int = if (index >= fractions.lastIndex) 0 else index + 1
+
+    /** Where a drag of [dragPx] (negative is up) from [index] settles, in a room of [availablePx]: the detent nearest the dragged height. */
+    fun settle(index: Int, dragPx: Float, availablePx: Float): Int {
+        if (availablePx <= 0f) return index
+        val target = fractions[index.coerceIn(fractions.indices)] - dragPx / availablePx
+        return fractions.indices.minByOrNull { abs(fractions[it] - target) } ?: index
+    }
+}
+
+/** The handle on the chat's top edge: drag it up for a taller chat, down for a shorter; tap to step through the detents. */
+@Composable
+internal fun ChatDetentHandle(detent: Int, availablePx: Float, onDetent: (Int) -> Unit, modifier: Modifier = Modifier) {
+    var dragged by remember { mutableFloatStateOf(0f) }
+    Box(
+        modifier.fillMaxWidth().height(24.dp)
+            .semantics { contentDescription = "Resize the chat" }
+            .draggable(
+                rememberDraggableState { dragged += it }, Orientation.Vertical,
+                onDragStopped = { onDetent(ChatDetents.settle(detent, dragged, availablePx)); dragged = 0f },
+            )
+            .clickable(onClickLabel = "Make the chat taller") { onDetent(ChatDetents.next(detent)) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RoundedCornerShape(2.dp)))
+    }
+}
