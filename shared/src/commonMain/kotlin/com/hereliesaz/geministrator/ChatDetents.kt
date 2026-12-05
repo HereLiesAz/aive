@@ -30,7 +30,7 @@ import kotlin.math.abs
  * [RESERVE] of room, so what the keeper must decide is never pushed off the screen by what was said.
  */
 internal object ChatDetents {
-    val fractions = listOf(0.3f, 0.6f, 0.75f, 0.9f)
+    val fractions = listOf(0.3f, 0.6f, 0.9f)
 
     /** The detent the chat opens at: the height it always had. */
     const val DEFAULT = 1
