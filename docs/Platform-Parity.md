@@ -33,8 +33,8 @@ Notes.
 
 | Capability | Play | GitHub | Desktop | Web | CLI |
 |---|---|---|---|---|---|
-| Local control API (HTTP, loopback, token) | no HTTP API: IDEaz on the same phone uses the signature-protected bound service | same as Play | yes (port 41242) | limit (a browser cannot listen) | yes (`aive serve`, port 41243) |
-| Bound service for IDEaz on the same device | yes | yes | n/a | n/a | n/a |
+| Local control API (HTTP, loopback, token) | no HTTP API: IDEaz (companion app, not part of this repository, not yet released) on the same phone would use the signature-protected bound service | same as Play | yes (port 41242) | limit (a browser cannot listen) | yes (`aive serve`, port 41243) |
+| Bound service for a companion app (IDEaz) on the same device | yes | yes | n/a | n/a | n/a |
 | Remote relay link (host side, encrypted, off by default) | decision: needs the Play Console foreground-service declaration first (owner step) | yes (foreground service; manifest declares it for this build only) | not built | limit | not built |
 | Pairing (code, Copy, Share, Reset, revoke) | decision | yes | not built | limit | not built |
 | A2A server (other agents start workflows here) | not built | not built | yes (on by default, loopback; opt-in LAN with an allow list) | limit | not built |

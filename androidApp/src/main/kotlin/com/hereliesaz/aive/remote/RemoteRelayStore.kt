@@ -2,6 +2,7 @@ package com.hereliesaz.aive.remote
 
 import android.content.Context
 import com.hereliesaz.aive.AndroidDistributedComputeCredentialStore
+import com.hereliesaz.geministrator.loggingExceptionHandler
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.delete
@@ -127,7 +128,7 @@ internal object AiveRelayHostState {
  * host token that was just forgotten, nobody can use it.
  */
 internal object RemoteRelayAdmin {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + loggingExceptionHandler("RemoteRelayStore"))
 
     fun deleteRoom(pairing: RemoteRelayPairing?) {
         pairing ?: return

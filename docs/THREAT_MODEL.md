@@ -538,9 +538,9 @@ External agents (Claude Desktop, Claude Code, any MCP client) can read and steer
 
 ### Remote access and relay (Android)
 
-Status: remote access over the relay is in the Android GitHub build (off by default; its manifest declares the foreground service and notification permission). The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`; its manifest declares neither). IDEaz on the same device can use the bound service in both builds.
+Status: remote access over the relay is in the Android GitHub build (off by default; its manifest declares the foreground service and notification permission). The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`; its manifest declares neither). IDEaz (a companion app, not part of this repository and not yet released) on the same device can use the bound service in both builds.
 
-The Aive can be driven from IDEaz on another device through a relay Worker (`relay/`), or by IDEaz on the same device through the bound service. Protocol: `docs/Remote-API.md`.
+The Aive can be driven from IDEaz on another device through a relay Worker (`relay/`), or by IDEaz on the same device through the bound service (IDEaz is a companion app, not part of this repository and not yet released). Protocol: `docs/Remote-API.md`.
 
 **Assets**
 - The pairing code (`aive1:...`). It carries the relay room, the client token and the 256-bit end-to-end key, so it is a bearer secret: whoever holds it can run prompts on the user's linked provider keys, queue workflows and read the shown run's events (task changes, gate reasons, plan and artifact previews).

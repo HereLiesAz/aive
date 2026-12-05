@@ -44,4 +44,16 @@ class PreferLocalOrchestrationAgentRuntimeTest {
         val runtime = PreferLocalOrchestrationAgentRuntime(planner(null), { true }, null)
         assertFailsWith<IllegalStateException> { runtime.plan(packet) }
     }
+
+    @Test
+    fun repairSkipsALocalRuntimeThatCannotRepair() = runTest {
+        val noRepair = object : OrchestrationAgentRuntime {
+            override val canRepair: Boolean get() = false
+            override suspend fun plan(packet: OrchestrationPacket) = planner("local").plan(packet)
+            override suspend fun repair(packet: OrchestrationPacket): OrchestrationPlan = throw UnsupportedOperationException()
+        }
+        val runtime = PreferLocalOrchestrationAgentRuntime(noRepair, { true }, planner("cloud"))
+        assertEquals("cloud", runtime.repair(packet).steps.single().id)
+        assertEquals("local", runtime.plan(packet).steps.single().id)
+    }
 }

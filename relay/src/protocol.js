@@ -95,6 +95,19 @@ export class TokenBucket {
     this.last = now();
   }
 
+  /** The bucket's level, small enough for a WebSocket attachment; [restore] reads it back. */
+  snapshot() {
+    return { tokens: this.tokens, last: this.last };
+  }
+
+  restore(saved) {
+    if (saved && Number.isFinite(saved.tokens) && Number.isFinite(saved.last)) {
+      this.tokens = Math.min(this.capacity, saved.tokens);
+      this.last = saved.last;
+    }
+    return this;
+  }
+
   take() {
     const t = this.now();
     this.tokens = Math.min(this.capacity, this.tokens + ((t - this.last) / 1000) * this.refillPerSecond);

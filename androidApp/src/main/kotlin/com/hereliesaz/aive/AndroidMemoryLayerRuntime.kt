@@ -7,6 +7,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import android.content.Context
+import com.hereliesaz.geministrator.loggingExceptionHandler
 import com.hereliesaz.geministrator.memory.HostedMemoryGenerativeRuntime
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryLocalModelManager
@@ -648,7 +649,7 @@ internal class AndroidMemoryLayerRuntime(
     /** Where the released app-integration adapter and its base are installed (Settings, Local orchestration). */
     orchestrationInstaller: AndroidOrchestrationSpecialistInstaller,
 ) : AutoCloseable {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("AndroidMemory"))
     private val installer = AndroidMemoryModelInstaller(context, httpClient)
     private val resolver = InstallingAndroidMemoryArtifactResolver(installer)
     private val sessionManager = AndroidOrtMemorySessionManager(

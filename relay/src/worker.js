@@ -16,6 +16,7 @@
  */
 
 import {
+  CREATE_WINDOW_MILLIS,
   TokenBucket,
   countCreate,
   MAX_CLIENTS_PER_ROOM,
@@ -63,7 +64,13 @@ export class CreateLimiter {
   async fetch() {
     const { window, allowed } = countCreate(await this.state.storage.get("window"), Date.now());
     await this.state.storage.put("window", window);
+    // The counter is worthless once its window is over; the alarm removes the object.
+    await this.state.storage.setAlarm(window.start + CREATE_WINDOW_MILLIS + 1000);
     return new Response(null, { status: allowed ? 204 : 429 });
+  }
+
+  alarm() {
+    return this.state.storage.deleteAll();
   }
 }
 
@@ -144,9 +151,16 @@ export class RemoteRoom {
       ws.close(1009, "Frame too large or not text");
       return;
     }
+    // The bucket is kept in the socket attachment too, so hibernation does not refill it.
     let bucket = this.buckets.get(ws);
-    if (!bucket) this.buckets.set(ws, (bucket = new TokenBucket()));
-    if (!bucket.take()) {
+    if (!bucket) {
+      bucket = new TokenBucket();
+      if (typeof ws.deserializeAttachment === "function") bucket.restore(ws.deserializeAttachment());
+      this.buckets.set(ws, bucket);
+    }
+    const allowed = bucket.take();
+    if (typeof ws.serializeAttachment === "function") ws.serializeAttachment(bucket.snapshot());
+    if (!allowed) {
       ws.close(1008, "Sending too fast");
       return;
     }
@@ -154,8 +168,13 @@ export class RemoteRoom {
     if (!routed) return;
     if (routed.to === "host") {
       const host = this.hostSocket();
-      if (host) host.send(JSON.stringify(routed.frame));
-      else ws.send(JSON.stringify({ event: "host-offline" }));
+      if (host) {
+        try {
+          host.send(JSON.stringify(routed.frame));
+        } catch {
+          ws.send(JSON.stringify({ event: "host-offline" }));
+        }
+      } else ws.send(JSON.stringify({ event: "host-offline" }));
     } else {
       for (const target of this.state.getWebSockets(routed.to)) {
         try {

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.mcp
 
+import com.hereliesaz.geministrator.loggingExceptionHandler
 import com.hereliesaz.geministrator.net.ChildProcessEnvironment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -30,7 +31,7 @@ class McpStdioTransport private constructor(
     private val process: Process,
 ) : McpTransport {
     override val kind: McpTransportKind = McpTransportKind.Stdio
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + loggingExceptionHandler("McpStdio"))
     private val writer: BufferedWriter = process.outputStream.bufferedWriter(Charsets.UTF_8)
     private val writeLock = Mutex()
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()

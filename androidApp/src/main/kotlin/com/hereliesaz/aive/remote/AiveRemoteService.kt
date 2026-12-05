@@ -11,6 +11,7 @@ import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import com.hereliesaz.aive.remote.AiveRemoteProtocol as P
+import com.hereliesaz.geministrator.loggingExceptionHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,7 @@ import kotlinx.coroutines.withContext
  * [P.MSG_LAUNCH_WORKFLOW] succeeds. Protocol: [AiveRemoteProtocol], docs/Remote-API.md.
  */
 class AiveRemoteService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + loggingExceptionHandler("RemoteService"))
     private val watchers = mutableMapOf<IBinder, Watcher>()
     private val messenger by lazy { Messenger(Handler(Looper.getMainLooper(), ::handle)) }
     private val handler by lazy { AiveRemoteHandler(this) }

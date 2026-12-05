@@ -72,7 +72,7 @@ The handler holds only the control host. It has no member that approves, rejects
 
 ## Notifications
 
-Reuse the queen's level (`QueenLevelStore`; Settings › The queen changes it, Quiet by default). Every sentence comes from a closed set plus a short run id; no text from a run is ever sent, and none holds a link.
+Reuse the queen's level (`QueenLevelStore`; it is set on the queen's own card, Quiet by default). Every sentence comes from a closed set plus a short run id; no text from a run is ever sent, and none holds a link.
 
 - **Quiet** (the default): "N things need you. Open The Aive to approve.", and "Run x finished.", "failed." or "was stopped."
 - **Helpful**: the same, plus "Run x started."

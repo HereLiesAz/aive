@@ -365,7 +365,9 @@ def ensure_jdk():
         with urllib.request.urlopen(url, timeout=600) as response, open(archive, "wb") as out:
             shutil.copyfileobj(response, out, 8 << 20)
         with tarfile.open(archive) as tar:
-            tar.extractall(jdk_dir, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+            if not hasattr(tarfile, "data_filter"):
+                raise RuntimeError("This Python lacks tarfile extraction filters; update to 3.12+ (or a patched 3.8-3.11) before unpacking archives.")
+            tar.extractall(jdk_dir, filter="data")
         archive.unlink()
         homes = [p for p in jdk_dir.glob("*") if (p / "bin" / "java").is_file()]
     if homes and java_major(with_java_home(homes[0])) == JDK_MAJOR:
@@ -1201,7 +1203,9 @@ def fetch_base():
     data, raw, archive = found
     shutil.rmtree(int8, ignore_errors=True)
     with tarfile.open(archive) as tar:
-        tar.extractall(int8, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        if not hasattr(tarfile, "data_filter"):
+            raise RuntimeError("This Python lacks tarfile extraction filters; update to 3.12+ (or a patched 3.8-3.11) before unpacking archives.")
+        tar.extractall(int8, filter="data")
     if archive.parent == root:
         archive.unlink()
     cached.write_bytes(raw)

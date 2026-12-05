@@ -230,19 +230,19 @@ The LiteRT-LM path still runs the stock model until the notebook's merged model 
 Findings from reading the code (not measured):
 
 - `renderTask` puts stable content first: `ROLE` (the role block, else the role instructions), then `TASK`,
-  `ACCEPTANCE CRITERIA`, artifacts, `PLAN ONLY` (`OnDeviceTextAgentProvider.kt:217`). The system prompt is one
-  constant (`OnDeviceTextAgentProvider.kt:207`). So the layout permits a prefix cache. What `renderTask` does
+  `ACCEPTANCE CRITERIA`, artifacts, `PLAN ONLY` (`OnDeviceTextAgentProvider.kt`). The system prompt is one
+  constant (`OnDeviceTextAgentProvider.kt`). So the layout permits a prefix cache. What `renderTask` does
   not render is `promptContext.dynamicContext` or the `Workflow objective` stable block, so for this provider the
   "stable prefix" is the system prompt plus the role text only. The cloud provider's split is
-  `TextLlmProvider.renderStablePrefix` and `renderDynamicSuffix` (`TextLlmProvider.kt:463`, `:475`), with
-  `IMPLICIT_PREFIX_CACHING` declared in `LlmRestApis.kt:68`.
-- **LiteRT-LM:** the engine stays loaded between calls (`LiteRtLmTextGenerator.kt:115` to `:134`), but each call
-  creates a new session (`engine.createSession` at `AndroidLiteRtLm.kt:135` and `DesktopLiteRtLm.kt:139`), sends
-  the whole chat-templated prompt (`QwenChatPrompt.format`, `OnDeviceTextRuntime.kt:48`) and closes the session
-  (`AndroidLiteRtLm.kt:157`, `:190`). Nothing in this code keeps a key-value state or prefix between calls.
+  `TextLlmProvider.renderStablePrefix` and `renderDynamicSuffix` (`TextLlmProvider.kt`), with
+  `IMPLICIT_PREFIX_CACHING` declared in `LlmRestApis.kt`.
+- **LiteRT-LM:** the engine stays loaded between calls (`LiteRtLmTextGenerator.kt`), but each call
+  creates a new session (`engine.createSession` at `AndroidLiteRtLm.kt` and `DesktopLiteRtLm.kt`), sends
+  the whole chat-templated prompt (`QwenChatPrompt.format`, `OnDeviceTextRuntime.kt`) and closes the session
+  (`AndroidLiteRtLm.kt`). Nothing in this code keeps a key-value state or prefix between calls.
 - **ONNX Runtime:** the model session is cached, but the whole prompt is rebuilt and tokenized per call
-  (`AndroidOnDeviceTextGenerator.kt:47`). `past_key_values` are carried only from one decode step to the next
-  inside a generation (`AndroidMemoryLayerRuntime.kt:370` to `:386`), not between calls.
+  (`AndroidOnDeviceTextGenerator.kt`). `past_key_values` are carried only from one decode step to the next
+  inside a generation (`AndroidMemoryLayerRuntime.kt`), not between calls.
 - So no on-device prefix reuse exists today, and a LoRA cannot add one. F7 only keeps the model and the data
   consistent with the layout the cloud providers' caches use, and would let an on-device runtime reuse a prefix
   later without a retrain. Whether LiteRT-LM exposes session or prefix reuse was not checked.

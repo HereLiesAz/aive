@@ -52,6 +52,8 @@ internal class DesktopOrchestrationAgentRuntime(
         }
     }
 
+    override val canRepair: Boolean get() = false
+
     override suspend fun repair(packet: OrchestrationPacket): OrchestrationPlan =
         throw UnsupportedOperationException("Plan repair runs on the linked LLM")
 
