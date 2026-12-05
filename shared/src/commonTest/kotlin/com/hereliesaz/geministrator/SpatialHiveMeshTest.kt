@@ -184,6 +184,30 @@ class SpatialHiveMeshTest {
         }
     }
 
+    @Test fun aLeanWorldStaysWithinWhatAPhoneHolds() {
+        // A phone's heap holds the world twice while it is rebuilt, so what a Lean world is made of is budgeted, in floats (4 bytes each), and a crowd is built lighter.
+        fun floats(frame: SpatialRenderFrame) = frame.staticMesh().vertices.size
+        fun creature(i: Int, seed: Int) = SpatialRenderBody("agent-$i", SpatialPoint(i * 3f, 0f, 0f), seed, "Creature", "Pending", 0f, .5f)
+        val backdrop = floats(SpatialRenderFrame(emptyList(), emptyList(), emptyList(), substrateSeed = 7, quality = SpatialQuality.Lean))
+        assertTrue(backdrop <= 1_100_000, "the backdrop is $backdrop floats")
+        val all = (1..800).map { spatialSeed("agent-$it") }
+        for (kind in SpatialNeuronModel.entries) {
+            val seeds = all.filter { SpatialNeuronModel.forSeed(it) == kind }.take(SPATIAL_CROWD + 1)
+            val one = floats(SpatialRenderFrame(listOf(creature(0, seeds.first())), emptyList(), emptyList(), quality = SpatialQuality.Lean))
+            assertTrue(one <= 2_700_000, "one $kind is $one floats")
+            val crowd = floats(SpatialRenderFrame(seeds.mapIndexed { i, seed -> creature(i, seed) }, emptyList(), emptyList(), quality = SpatialQuality.Lean)) / seeds.size
+            assertTrue(crowd <= 2_300_000, "a $kind in a crowd is $crowd floats")
+        }
+        // Past the crowd line a creature is built lighter than alone, and a crowd of twelve of every kind fits in about 50 MB.
+        val mixed = all.take(12).mapIndexed { i, seed -> creature(i, seed) }
+        val twelve = floats(SpatialRenderFrame(mixed, emptyList(), emptyList(), substrateSeed = 7, quality = SpatialQuality.Lean))
+        assertTrue(twelve <= 13_500_000, "twelve creatures and the backdrop are $twelve floats")
+        val heavy = all.first { SpatialNeuronModel.forSeed(it) == SpatialNeuronModel.Fan }
+        val alone = floats(SpatialRenderFrame(listOf(creature(0, heavy)), emptyList(), emptyList(), quality = SpatialQuality.Lean))
+        val inCrowd = floats(SpatialRenderFrame((0..SPATIAL_CROWD).map { creature(it, heavy) }, emptyList(), emptyList(), quality = SpatialQuality.Lean)) / (SPATIAL_CROWD + 1)
+        assertTrue(inCrowd < alone, "a crowd builds lighter: $inCrowd against $alone")
+    }
+
     @Test fun poresAndHitchhikersStayWithinTheBodyAndKeepALeanWorldSmall() {
         val seeds = (1..400).map { spatialSeed("agent-$it") }
         val both = seeds.first { spatialAgentHasPores(it) && spatialAgentHasHitchhikers(it) }

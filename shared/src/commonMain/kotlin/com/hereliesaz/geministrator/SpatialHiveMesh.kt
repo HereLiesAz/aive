@@ -147,6 +147,13 @@ internal fun SpatialRenderFrame.pick(camera: SpatialRenderCamera, x: Float, y: F
 /** The Antagonist is a long coil about its position, not a ball: it is picked and fitted by this many times its radius. */
 internal const val SPATIAL_ANTAGONIST_REACH = 3.5f
 
+/**
+ * How many creatures a Lean (phone) world draws in full. A creature costs about 4 to 15 MB of vertices in a Lean world, and the world is built
+ * again whenever the hive changes, with the old one still held until the new one is up: past this many the creatures are built sparse
+ * (no pores or riders, half the hair, a third of the points on each decorative tube) so a growing hive does not run a phone out of memory.
+ */
+internal const val SPATIAL_CROWD = 8
+
 /** Builds actual depth-tested world geometry, independent of camera, viewport and runtime. */
 internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + moverTriangles().vertices
 
@@ -157,10 +164,12 @@ internal fun SpatialRenderFrame.staticTriangles(): FloatArray = staticMesh().ver
 internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int)
 
 internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
-    val builder = SpatialMeshBuilder(quality).apply {
+    // A phone's world gets lighter again once the hive is a crowd: every creature is built with less (see [SPATIAL_CROWD]).
+    val sparse = quality == SpatialQuality.Lean && bodies.count { it.form == "Creature" || it.form == "ProgrammaticNeuron" } > SPATIAL_CROWD
+    val builder = SpatialMeshBuilder(quality, sparse).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach(::organism)
-        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 3 != 0 } else near }, (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
+        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 2 == 0 } else near }, (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
     }
     val vertices = builder.finish()
     return SpatialWorldMesh(vertices, builder.glassFloats)
@@ -312,7 +321,13 @@ internal fun agentStalkEnds(colors: AgentColors): Pair<SpatialPoint, SpatialPoin
     return (teal + (colors.cool - teal) * .2f) to (orange + (colors.second - orange) * .3f)
 }
 
-private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced) {
+private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced, private val sparse: Boolean = false) {
+    /** How many of a decorative tube's points are kept: all, every second one in a Lean world, every third in a crowd. */
+    private val keepEvery = if (sparse) 3 else if (quality == SpatialQuality.Lean) 2 else 1
+
+    /** [count] hairs, or a share of them when the world is Lean (two thirds) or a crowd (a third). */
+    private fun hairs(count: Int): Int = if (sparse) (count + 2) / 3 else if (quality == SpatialQuality.Lean) (count * 2 + 2) / 3 else count
+
     private var data = FloatArray(8192)
     private var size = 0
     /** Translucent geometry (shells, haze, motes) is kept apart and joined after the opaque, so a surface can draw it last, glowing and unwritten to depth. */
@@ -431,11 +446,17 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         lateralOffset: ((Int) -> SpatialPoint)? = null,
         radialTint: ((Int, Int) -> SpatialPoint)? = null,
         materialAt: ((Float) -> SpatialMaterial)? = null,
+        /** False when the caller reads the returned rings by index or joins them to another tube's: such a tube is never thinned. */
+        thinnable: Boolean = true,
         profile: (Float) -> Float = { 1f },
     ): List<List<Sample>> {
         if (width <= 0f || !width.isFinite()) return emptyList()
+        // A decorative tube (no per-ring shape, tint or material, none of its rings read back) keeps fewer points, and fewer sides if it has many, when the world is Lean.
+        val thin = thinnable && keepEvery > 1 && radialShape == null && radialTint == null && materialAt == null && lateralOffset == null && !followProfileNormals
+        val sides = if (thin && sides > 6) maxOf(5, sides / 2) else sides
         val path = mutableListOf<SpatialPoint>()
-        for (p in points) if (p.finite() && (path.isEmpty() || (p-path.last()).length() > .00001f)) path += p
+        val source = if (thin && points.size > 8) points.filterIndexed { i, _ -> i % keepEvery == 0 || i == points.lastIndex } else points
+        for (p in source) if (p.finite() && (path.isEmpty() || (p-path.last()).length() > .00001f)) path += p
         if (path.size < 2) return emptyList()
         var right = SpatialPoint.Origin
         val samples = path.mapIndexed { i,p ->
@@ -484,7 +505,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     fun deepSubstrate(cells: List<SubstrateCell>) {
         opticalAnchor = null; opticalMultiplier = 1f
         val lean = quality == SpatialQuality.Lean
-        val detail = if (lean) 4 else 6
+        val detail = if (lean) 3 else 6
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
             val body = deepHue(cell)
@@ -499,9 +520,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
                 triangle(a, b, c, body, SpatialMaterials.Membrane); triangle(a, c, d, body, SpatialMaterials.Membrane)
             }
-            for (organ in anatomy.organs.take(if (lean) 2 else 3)) {
+            for (organ in anatomy.organs.take(if (lean) 1 else 3)) {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 4 else 6, SpatialMaterials.Organelle)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 3 else 6, SpatialMaterials.Organelle)
             }
         }
     }
@@ -556,7 +577,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
         val cinematic = quality == SpatialQuality.Cinematic
         val lean = quality == SpatialQuality.Lean
-        val detail = if (cinematic) 14 else if (lean) 6 else 10
+        val detail = if (cinematic) 14 else if (lean) 4 else 10
         for (cell in cells) {
             val anatomy = substrateAnatomy(cell.id)
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
@@ -581,12 +602,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
             for (organ in anatomy.organs) {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 5 else 8, SpatialMaterials.Organelle)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 4 else 8, SpatialMaterials.Organelle)
             }
-            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else if (lean) 3 else 4)) {
+            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else if (lean) 2 else 4)) {
                 val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
                 val ratio = tendril.tipRadius / tendril.radius
-                tube(catmullRom(tendril.points, if (lean) 3 else 4), tendril.radius, color, if (lean) 4 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
+                tube(catmullRom(tendril.points, if (lean) 2 else 4), tendril.radius, color, if (lean) 3 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
             }
         }
     }
@@ -815,7 +836,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     private fun filament(root: SpatialPoint, dir: SpatialPoint, length: Float, curl: Float, wind: SpatialPoint, rng: Random, width: Float, color: SpatialPoint, fork: Boolean = true, dew: Float = .6f, material: SpatialMaterial = SpatialMaterials.NeonHair) {
         val points = ArrayList<SpatialPoint>()
         var p = root; var d = dir.unit(); points += p
-        val steps = 7
+        val steps = if (keepEvery > 1) 4 else 7
         for (k in 1..steps) {
             d = (d + SpatialPoint(rng.nextFloat() - .5f, rng.nextFloat() - .5f, rng.nextFloat() - .5f) * curl + wind * .16f).unit()
             p += d * (length / steps); points += p
@@ -876,8 +897,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         fun open(u: Float, t: Float): Boolean = holes.any { (x, y, radius) ->
             ((u - x) * .79f).pow(2) + (t - y).pow(2) < radius * radius
         }
-        val columns = 40
-        val rows = 28
+        val columns = if (sparse) 16 else if (quality == SpatialQuality.Lean) 24 else 40
+        val rows = if (sparse) 12 else if (quality == SpatialQuality.Lean) 18 else 28
         val grid = List(rows + 1) { i -> List(columns + 1) { j ->
             val u = 2f * j / columns - 1f
             val t = i.toFloat() / rows
@@ -933,7 +954,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val rose = rgb(.95f, .23f, .47f)
         val cyan = rgb(.11f, .72f, .96f)
         glassly {
-            val surface = tube(path, mouth, cyan, 44, SpatialMaterials.Frill,
+            val frillSides = if (quality == SpatialQuality.Lean) 24 else 44
+            val surface = tube(path, mouth, cyan, frillSides, SpatialMaterials.Frill,
                 tintAt = { t -> mix(rose, mix(violet, cyan, t), ease(.10f, .95f, t)) * .66f },
                 followProfileNormals = true,
                 radialShape = { row, a ->
@@ -944,7 +966,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 },
                 radialTint = { row, col ->
                     val t = row / 32f
-                    val a = col * 2f * pi / 44f
+                    val a = col * 2f * pi / frillSides
                     mix(rootTint, mix(rose, mix(violet, cyan, .58f + .40f * sin(a * 2f + phase)),
                         ease(.14f, .98f, t)), ease(0f, .54f, t)) * (.48f + .25f * cos(a * 5f + t * 6f).pow(2))
                 },
@@ -1033,7 +1055,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val tubeRadius = r * .102f
         // The plume's own thread is its stalk, so it carries what a stalk carries (spatialAgentHasPores, spatialAgentHasHitchhikers), scaled to its thin body.
         // A honeycomb patch of pores on some: planar hexagons laid on the tube's surface, darker than the skin, each with a faint pale rim.
-        if (spatialAgentHasPores(b.seed)) {
+        if (spatialAgentHasPores(b.seed) && !sparse) {
             val pores = Random(b.seed xor 0x70DE5)
             val ring0 = 16 + pores.nextInt(0, 40); val side0 = pores.nextInt(sides)
             val centre = curve[ring0]
@@ -1345,7 +1367,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     root + (forward * .60f - up * .22f) * r,
                     root + (forward * .91f - up * .24f) * r))
                 val wall = r * .145f
-                val bore = tube(snout, wall * .70f, skin * .23f, 24, SpatialMaterials.Tissue)
+                val bore = tube(snout, wall * .70f, skin * .23f, 24, SpatialMaterials.Tissue, thinnable = false)
                 glassly {
                     val shell = tube(snout, wall, skin, 24, bodyMaterial,
                         tintAt = { t -> mix(skin, cyan, .24f * t) }, followProfileNormals = true) { t ->
@@ -1487,7 +1509,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         // A honeycomb patch of pores on the flank of some (about a quarter, by seed): shallow hexagonal dishes, darker than the skin, each with a
         // faint pale rim. It sits clear of the eyes and veils, on the body's own surface (so it follows the lobes and creases).
-        if (spatialAgentHasPores(b.seed)) {
+        if (spatialAgentHasPores(b.seed) && !sparse) {
             val pores = Random(b.seed xor 0x70DE5)
             val taken = ArrayList<Float>()
             taken += when (variant) {
@@ -1599,12 +1621,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             SpatialNeuronModel.Plumed -> 42
             else -> 30
         }
-        repeat(crownHairs + arborRng.nextInt(0, 14)) {
+        repeat(hairs(crownHairs + arborRng.nextInt(0, 14))) {
             val a = arborRng.nextFloat() * 2f * pi
             filament(surfacePoint(a, .1f), SpatialPoint(cos(a) * .5f, 1f, sin(a) * .5f), r * (.6f + .6f * arborRng.nextFloat()), .95f, wind, arborRng, hairWidth, hairColor(),
                 dew = if (hasCrookedEyestalk || manyEye) .06f else .6f)
         }
-        repeat(12 + arborRng.nextInt(0, 8)) {
+        repeat(hairs(12 + arborRng.nextInt(0, 8))) {
             val a = face + pi + (arborRng.nextFloat() - .5f) * 1.6f; val w = .3f + .4f * arborRng.nextFloat()
             filament(surfacePoint(a, w), SpatialPoint(cos(a) * .7f, -.25f, sin(a) * .7f), r * (1.2f + .9f * arborRng.nextFloat()), .8f, wind, arborRng, hairWidth, hairColor(),
                 dew = if (manyEye) .06f else .6f)
@@ -1612,9 +1634,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         if (variant == 1) {
             val rim = (0..96).map { j -> val t = 2f * pi * j / 96f; spine[(bulbRings * .5f).toInt()] + SpatialPoint(cos(t) * (bulbR * .99f), sin(t * 9f) * r * .05f, sin(t) * (bulbR * .99f)) }
             tube(rim, r * .07f, mix(skin, cyan, .55f), 6, SpatialMaterials.Membrane)
-            for (j in 0 until 40) { val t = 2f * pi * j / 40f; filament(rim[j * 2], SpatialPoint(cos(t), -.35f, sin(t)), r * .32f, .3f, wind, arborRng, hairWidth * .8f, if (j % 2 == 0) (accent ?: cyan) else (pigment ?: ember), fork = false) }
+            for (j in 0 until 40) { if (j % keepEvery != 0) continue; val t = 2f * pi * j / 40f; filament(rim[j * 2], SpatialPoint(cos(t), -.35f, sin(t)), r * .32f, .3f, wind, arborRng, hairWidth * .8f, if (j % 2 == 0) (accent ?: cyan) else (pigment ?: ember), fork = false) }
         }
-        if (arborModel == SpatialNeuronModel.Eyestalk) repeat(260) {
+        if (arborModel == SpatialNeuronModel.Eyestalk) repeat(hairs(260)) {
             val angle = arborRng.nextFloat() * 2f * pi
             val height = .33f + .31f * arborRng.nextFloat()
             val outward = SpatialPoint(cos(angle), -.30f + .47f * arborRng.nextFloat(), sin(angle))
@@ -1631,7 +1653,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         if (manyEye || model == SpatialNeuronModel.Fan) {
             // Dark, recessed-looking pores interrupt the skin between the larger eyes.
             val pores = Random(b.seed)
-            repeat(87) {
+            repeat(hairs(87)) {
                 val angle = face + pores.nextFloat() * 2f * pi
                 val w = if (manyEye) .23f + .53f * pores.nextFloat() else .57f + .38f * pores.nextFloat()
                 if (colonyEyes.any { (eyeAngle, height, size) ->
@@ -1654,7 +1676,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
         }
         if (arborModel == SpatialNeuronModel.ManyEye) {
-            repeat(405) {
+            repeat(hairs(405)) {
                 val angle = arborRng.nextFloat() * 2f * pi
                 val w = .12f + .76f * arborRng.nextFloat()
                 val spread = arborRng.nextFloat()
@@ -1690,7 +1712,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                     r * .0058f, if (it % 3 == 0) cyan else warm, fork = false, dew = .34f)
             }
         }
-        if (arborModel == SpatialNeuronModel.Sail || arborModel == SpatialNeuronModel.Fan) repeat(if (quality == SpatialQuality.Lean) 85 else 145) {
+        if (arborModel == SpatialNeuronModel.Sail || arborModel == SpatialNeuronModel.Fan) repeat(hairs(145)) {
             val a = arborRng.nextFloat() * 2f * pi
             val h = .15f + .63f * arborRng.nextFloat()
             val direction = SpatialPoint(cos(a), .64f - h, sin(a))
@@ -1700,7 +1722,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         val tip = spine.last()
         // Dense blue root fuzz at the stalk's end: the creature's cool pop, drifting toward electric blue and violet (a Lean world keeps half).
-        repeat(if (manyEye || hasCrookedEyestalk || finned) 0 else if (quality == SpatialQuality.Lean) 12 else 24) {
+        repeat(if (manyEye || hasCrookedEyestalk || finned) 0 else hairs(24)) {
             val a = arborRng.nextFloat() * 2f * pi
             filament(tip, SpatialPoint(cos(a) * .9f, -.5f, sin(a) * .9f), r * (.9f + .6f * arborRng.nextFloat()), .5f, wind, arborRng, hairWidth, glowing(mix(cyan, rgb(.30f, .42f, 1f), arborRng.nextFloat() * .8f), 1.2f))
         }

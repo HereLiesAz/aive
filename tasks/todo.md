@@ -37,6 +37,11 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 - [ ] Per-role switching of the gate in Settings (`Bisociation.ROLE_IDS` is fixed in code).
 - [ ] Give the writing step's own prompt the pair it recorded.
 
+## Memory on a phone
+- [x] Lean world budgeted (`aLeanWorldStaysWithinWhatAPhoneHolds`), crowd mode past `SPATIAL_CROWD` creatures, a lighter backdrop, `largeHeap`.
+- [ ] Confirm on a phone whether the force-close is gone (a hive of ten or more); send the `OutOfMemoryError` stack if it persists. If it does, the next levers are a hard creature cap per world and drawing far creatures as billboards.
+- [ ] Look at the lighter Lean creatures and water on a phone: coarser frills, sails and hair were never seen drawn.
+
 ## Open with the keeper
 - The graph icon (what it opens; the button was removed with the old HUD) and window controls (the OS title bar owns them today); both are unchanged from this file's earlier list and the consolidation plan.
 - **Hive editing beyond dependencies.** Work › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. Step creation and removal, general rename/duplicate, and share-as-card are still open.
