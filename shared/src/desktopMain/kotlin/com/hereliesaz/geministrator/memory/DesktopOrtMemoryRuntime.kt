@@ -138,6 +138,11 @@ class DesktopOrtPreparedSession internal constructor(
     }
 
     override fun close() {
+        // A run that threw never reached captureExecutionProfile; end profiling here so the
+        // profile file is not left behind in the temp directory.
+        if (report.verification != MemoryExecutionVerification.ProfiledRun) {
+            runCatching { session.endProfiling() }.getOrNull()?.let { path -> runCatching { File(path).delete() } }
+        }
         session.close()
         options.close()
     }
@@ -152,7 +157,8 @@ class DesktopOrtMemorySessionManager(
     val capabilityDetector: DesktopOrtHardwareCapabilityDetector = DesktopOrtHardwareCapabilityDetector(),
     private val providerLibraries: Map<String, String> = emptyMap(),
 ) : AutoCloseable {
-    val platform: MemoryMicroAgentPlatform = currentDesktopPlatform()
+    /** Resolved on first use, so an unsupported OS fails that use rather than constructing the manager. */
+    val platform: MemoryMicroAgentPlatform by lazy { currentDesktopPlatform() }
     private val environment: OrtEnvironment = capabilityDetector.environment
     private val sessions = ConcurrentHashMap<String, DesktopOrtPreparedSession>()
 
@@ -236,29 +242,29 @@ class DesktopOrtMemorySessionManager(
         providerOptions: Map<String, String>,
     ): DesktopOrtPreparedSession {
         val options = OrtSession.SessionOptions()
-        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        if (!model.requirements.allowCpuFallback && selection.device.deviceType != MemoryComputeDeviceType.CPU) {
-            options.addConfigEntry("session.disable_cpu_ep_fallback", "1")
-        }
-        val profilePrefix = File(
-            System.getProperty("java.io.tmpdir"),
-            "aive-ort-${model.modelId.hashCode().toUInt().toString(16)}-${System.nanoTime()}",
-        ).absolutePath
-        options.enableProfiling(profilePrefix)
-
-        if (selection.device.deviceType != MemoryComputeDeviceType.CPU) {
-            val epDevice = capabilityDetector.epDevices().firstOrNull { candidate ->
-                candidate.getEpName().equals(selection.device.backend, ignoreCase = true) &&
-                    candidate.getDevice().getDeviceId() == (selection.device.deviceId ?: candidate.getDevice().getDeviceId())
-            }
-            if (epDevice != null) {
-                options.addExecutionProvider(listOf(epDevice), providerOptions)
-            } else {
-                addLegacyProvider(options, selection.device, providerOptions)
-            }
-        }
-
         return try {
+            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            if (!model.requirements.allowCpuFallback && selection.device.deviceType != MemoryComputeDeviceType.CPU) {
+                options.addConfigEntry("session.disable_cpu_ep_fallback", "1")
+            }
+            val profilePrefix = File(
+                System.getProperty("java.io.tmpdir"),
+                "aive-ort-${model.modelId.hashCode().toUInt().toString(16)}-${System.nanoTime()}",
+            ).absolutePath
+            options.enableProfiling(profilePrefix)
+
+            if (selection.device.deviceType != MemoryComputeDeviceType.CPU) {
+                val epDevice = capabilityDetector.epDevices().firstOrNull { candidate ->
+                    candidate.getEpName().equals(selection.device.backend, ignoreCase = true) &&
+                        candidate.getDevice().getDeviceId() == (selection.device.deviceId ?: candidate.getDevice().getDeviceId())
+                }
+                if (epDevice != null) {
+                    options.addExecutionProvider(listOf(epDevice), providerOptions)
+                } else {
+                    addLegacyProvider(options, selection.device, providerOptions)
+                }
+            }
+
             DesktopOrtPreparedSession(
                 session = environment.createSession(modelPath, options),
                 options = options,

@@ -1,6 +1,6 @@
 # 1.0 readiness plan
 
-Goal (the keeper): reach 1.0 before MINOR passes 99 (now 0.92), production-ready on **every** platform: Android, desktop (Linux, Windows, macOS) and the web app.
+Goal (the keeper): reach 1.0 before MINOR passes 99 (now 0.92), production-ready on Android first; the desktop (Linux, Windows, macOS) and the web app keep shipping preview builds and reach 1.0 in a later release (decided 2026-10-12, see `TODO.md`, "1.0 release scope").
 Budget: about nine feature merges. Fixes, tests, docs and CI work are patches and cost none. Anything that is a feature needs the keeper's OK first.
 
 Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old UI was deleted (the 3D world is the only interface; see `tasks/consolidation-plan.md`). They were fast passes and have gaps (see "Not audited"). Every item is **agent-reported and unverified** unless marked **verified**. Check an item before building it. Items that cited a screen that no longer exists were removed or rewritten; file references are by name only because line numbers have moved.
@@ -30,7 +30,7 @@ Data safety
 
 ## Major
 Correctness
-- [ ] Run blockers are half-built (`queen/Blockers.kt`): the queen and the Nanny add them and a continuation carries unmet ones forward, but the keeper cannot add, mark done or drop one from the world. Finish or hide.
+- [x] Run blockers (`queen/Blockers.kt`): the Colony dialog lists what the live hive still needs, each with Done and Drop, and a line to add one (`tasks/todo.md`).
 - [ ] Desktop code that throws where a user can reach it: `LocalTestRunnerClient.kt`, `DesktopOrchestrationAgentRuntime.kt`, `DesktopOrtMemoryRuntime.kt` (unknown OS or arch crashes on start).
 - [ ] Android Play flavor: confirm the stubbed `InstalledGeminiTextGenerationApi` Source is hidden, not a dead option.
 
@@ -66,7 +66,7 @@ Accessibility and UX
 - versionCode scheme: confirm the central Play run matches `multiplatform.yml` and record it in VERSIONING.md. 0.x releases are GitHub prereleases and 1.0 is not, so check the Android update check.
 - Release runbook (who bumps MAJOR, Play promotion, store assets, secret rotation); record the Windows `upgradeUuid` as never-change.
 - `includeAllModules = true` bloats installers; trim after 1.0.
-- Hatched children are born disabled and nothing in the world adopts them (consolidation C6); `Hatchery.kt`.
+- Hatched children are born disabled; the Evolve dialog adopts them (consolidation C6, done); `Hatchery.kt`.
 - Step token allowance and the MCP "package" field are shown nowhere and not enforced or filled (`StepContract.kt`, `McpServers.kt`); `aive agents install|test` is unbuilt.
 - Possible: main-thread store reads.
 - Pin workflows and vendored checkouts to SHAs (the owner accepted `HereLiesAz/workflows` at `@main`; see THREAT_MODEL.md, Accepted risks).

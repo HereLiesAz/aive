@@ -170,7 +170,7 @@ fun main() {
     // clerks) or hosted stages on request. Attached before App builds the runtime, whose session
     // gateway captures the observer.
     val memoryEngines = HostedMemoryEngineProvider(desktopMemoryPlatform())
-    val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopMemory"))
     val memoryModelInstaller = DesktopMemoryModelInstaller(httpClient)
     val memorySessions = DesktopOrtMemorySessionManager()
     // Small text tasks on the memory clerks' installed instruct model, when the keeper turns it on.

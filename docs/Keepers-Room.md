@@ -58,7 +58,7 @@ An agent's own question (a choice, a confirmation, a short value) makes its crea
 
 ## Settings and the sections that moved out (`SettingsPanel.kt`)
 
-Settings is not a catch-all. A dialog lists its sections as rows, and a row opens that section's own screen in place of the list (with a way back); nothing unfolds under a row. Each section is drawn only where the platform offers it, and each lives in the dialog of the tab it belongs to:
+Settings is not a catch-all. A dialog lists its sections as rows, and a row opens that section's own screen in place of the list (with a way back); nothing unfolds under a row. Each section is drawn only where the platform offers it, and each lives in the dialog of the place it belongs to:
 
 - **Settings** (the gear at the right end of the rail): This device, Other devices, Chat bots, Traces, Entire, Setup file.
 - **Evolve:** Sources, Local agents, Tools, Remote agents, Store. It opens on Sources when a launch failed with them, and on Store when a package file waits.

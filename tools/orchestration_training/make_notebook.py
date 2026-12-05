@@ -1019,7 +1019,9 @@ def fetch_base():
     data, raw, archive = found
     shutil.rmtree(int8, ignore_errors=True)
     with tarfile.open(archive) as tar:
-        tar.extractall(int8, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        if not hasattr(tarfile, "data_filter"):
+            raise RuntimeError("This Python lacks tarfile extraction filters; update to 3.12+ (or a patched 3.8-3.11) before unpacking archives.")
+        tar.extractall(int8, filter="data")
     if archive.parent == root:
         archive.unlink()
     cached.write_bytes(raw)

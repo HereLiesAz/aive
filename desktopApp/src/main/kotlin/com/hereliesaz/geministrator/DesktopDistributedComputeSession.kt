@@ -33,7 +33,7 @@ internal class DesktopDistributedComputeSession(
     /** The pool owner's token, when the keeper set one: lets this device revoke others and re-enrol itself. */
     ownerToken: String? = null,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopCompute"))
     private val httpClient = HttpClient(CIO) {
         install(WebSockets)
     }

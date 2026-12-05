@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.distributed.SettingsComputeNodeEnrolmentLedg
 import com.hereliesaz.geministrator.distributed.SystemExecutorDistributedWorkloadRunner
 import com.hereliesaz.geministrator.domain.ComputeAccelerator
 import com.hereliesaz.geministrator.domain.ComputePlatform
+import com.hereliesaz.geministrator.loggingExceptionHandler
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -45,7 +46,7 @@ internal class AndroidDistributedComputeSession(
     ownerToken: String? = null,
 ) {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("AndroidCompute"))
     private val httpClient = HttpClient(CIO) {
         install(WebSockets)
     }

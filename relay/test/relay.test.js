@@ -7,6 +7,7 @@ import {
   FRAME_BURST,
   MAX_CLIENTS_PER_ROOM,
   MAX_ROOM_CREATES_PER_WINDOW,
+  CREATE_WINDOW_MILLIS,
   ROOM_TTL_MILLIS,
   TokenBucket,
   countCreate,
@@ -33,6 +34,12 @@ class FakeSocket {
   send(text) {
     if (this.readyState !== 1) throw new Error("closed");
     this.sent.push(JSON.parse(text));
+  }
+  serializeAttachment(value) {
+    this.attachment = structuredClone(value);
+  }
+  deserializeAttachment() {
+    return this.attachment ?? null;
   }
   close(code, reason) {
     this.readyState = 3;
@@ -237,4 +244,39 @@ test("the frame bucket refills over time", () => {
   assert.equal(bucket.take(), false);
   now = 1000;
   assert.ok(bucket.take());
+});
+
+test("the create limiter schedules an alarm that deletes its storage", async () => {
+  const state = new FakeState();
+  const limiter = new CreateLimiter(state);
+  await limiter.fetch();
+  assert.ok(state.alarmAt > Date.now() + CREATE_WINDOW_MILLIS - 1000, "alarm is set after the window");
+  assert.ok(state.data.has("window"));
+  await limiter.alarm();
+  assert.equal(state.data.size, 0);
+});
+
+test("a frame to a host whose socket throws on send is answered with host-offline", async () => {
+  const { state, room, hostToken, clientToken } = await pairedRoom();
+  await room.fetch(request("GET", hostToken, { role: "host" }));
+  await room.fetch(request("GET", clientToken, { role: "client" }));
+  const host = state.getWebSockets("host")[0];
+  const client = state.getWebSockets("client")[0];
+  host.readyState = 3; // send() now throws, as on a socket that closed mid-flight
+  await room.webSocketMessage(client, JSON.stringify({ data: "x" }));
+  assert.deepEqual(client.sent.at(-1), { event: "host-offline" });
+});
+
+test("the frame bucket survives hibernation through the socket attachment", async () => {
+  const { state, room, hostToken, clientToken } = await pairedRoom();
+  await room.fetch(request("GET", hostToken, { role: "host" }));
+  await room.fetch(request("GET", clientToken, { role: "client" }));
+  const client = state.getWebSockets("client")[0];
+  const frame = JSON.stringify({ data: "x" });
+  for (let i = 0; i < FRAME_BURST - 1; i++) await room.webSocketMessage(client, frame);
+  const woken = new RemoteRoom(state); // a fresh object: the in-memory WeakMap is gone
+  await woken.webSocketMessage(client, frame);
+  await woken.webSocketMessage(client, frame);
+  await woken.webSocketMessage(client, frame);
+  assert.equal(client.closed?.code, 1008);
 });

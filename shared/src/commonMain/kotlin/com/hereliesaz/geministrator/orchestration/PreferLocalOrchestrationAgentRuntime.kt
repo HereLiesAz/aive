@@ -4,7 +4,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Plans with [local] while [localReady] holds, and with [cloud] otherwise or when the local planner
- * fails. With no [cloud], a local failure propagates.
+ * fails. A local runtime that cannot repair ([OrchestrationAgentRuntime.canRepair]) is skipped for repairs. With no [cloud], a local failure propagates.
  */
 class PreferLocalOrchestrationAgentRuntime(
     private val local: OrchestrationAgentRuntime,
@@ -15,10 +15,13 @@ class PreferLocalOrchestrationAgentRuntime(
 
     override suspend fun plan(packet: OrchestrationPacket): OrchestrationPlan = route { it.plan(packet) }
 
-    override suspend fun repair(packet: OrchestrationPacket): OrchestrationPlan = route { it.repair(packet) }
+    override suspend fun repair(packet: OrchestrationPacket): OrchestrationPlan = route(useLocal = local.canRepair) { it.repair(packet) }
 
-    private suspend fun route(call: suspend (OrchestrationAgentRuntime) -> OrchestrationPlan): OrchestrationPlan {
-        if (localReady()) {
+    private suspend fun route(
+        useLocal: Boolean = true,
+        call: suspend (OrchestrationAgentRuntime) -> OrchestrationPlan,
+    ): OrchestrationPlan {
+        if (useLocal && localReady()) {
             try {
                 return call(local)
             } catch (cancelled: CancellationException) {

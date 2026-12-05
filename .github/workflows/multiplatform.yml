@@ -25,7 +25,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GH_TOKEN: ${{ secrets.GH_TOKEN }}
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -33,6 +32,9 @@ jobs:
     name: Resolve four-part version
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     permissions:
       contents: read
       id-token: write
@@ -54,6 +56,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     permissions:
       contents: read
       id-token: write
@@ -422,6 +427,9 @@ jobs:
     needs: version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
+    env:
+      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     permissions:
       contents: read
       id-token: write
@@ -555,6 +563,9 @@ jobs:
       - desktop-packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     permissions:
       contents: write
 

@@ -333,3 +333,35 @@ test("the connector refuses to run without its secrets", async () => {
   const started = await startAuthorize(w);
   assert.equal(started.response.status, 503);
 });
+
+test("registration bodies are capped in bytes, by Content-Length and by actual size", async () => {
+  const w = await makeWorld();
+  const big = JSON.stringify({ redirect_uris: [REDIRECT], client_name: "é".repeat(5000) }); // ~10 KB in bytes, 5 K chars
+  assert.ok(big.length < 8192 && Buffer.byteLength(big) > 8192);
+  assert.equal((await w.call("POST", "/register", { body: big })).status, 400);
+  const declared = await w.call("POST", "/register", { headers: { "content-length": "9000" }, body: JSON.stringify({ redirect_uris: [REDIRECT] }) });
+  assert.equal(declared.status, 400);
+  assert.equal((await w.call("POST", "/register", { body: { redirect_uris: [REDIRECT] } })).status, 201);
+});
+
+test("the client registry deletes expired registrations on read and on its alarm, and refuses past its cap", async () => {
+  const w = await makeWorld();
+  let now = Date.now();
+  w.env.clock = () => now;
+  const reg = () => w.call("POST", "/register", { body: { redirect_uris: [REDIRECT] } });
+  const a = await (await reg()).json();
+  await reg();
+  const { state, obj } = w.env.REGISTRY.objects.get("registry");
+  assert.equal([...state.data.keys()].filter((k) => k.startsWith("c:")).length, 2);
+  assert.ok(state.alarmAt > now, "a sweep is scheduled");
+  now += 91 * 24 * 60 * 60 * 1000;
+  const stub = w.env.REGISTRY.get("registry");
+  const get = await stub.fetch(new Request("https://do/get", { method: "POST", body: JSON.stringify({ id: a.client_id }) }));
+  assert.equal(get.status, 404);
+  assert.equal([...state.data.keys()].filter((k) => k.startsWith("c:")).length, 1, "deleted when read after expiry");
+  await obj.alarm();
+  assert.equal([...state.data.keys()].filter((k) => k.startsWith("c:")).length, 0, "the alarm sweeps the rest");
+  state.data.set("n", 10_000);
+  for (let i = 0; i < 10_000; i++) state.data.set(`c:live${i}`, { exp: now + 1000 });
+  assert.equal((await reg()).status, 503, "full registry refuses new clients");
+});
