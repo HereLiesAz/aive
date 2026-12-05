@@ -27,6 +27,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "aive"
 
+// The bisociation engine (com.hereliesaz:otherwise) is built from source: the external/otherwise submodule,
+// pinned by commit. Clone with --recurse-submodules, or run `git submodule update --init`.
+// Engine code only: its -data package (SWOW, CC BY-NC-ND) is excluded in shared/build.gradle.kts.
+includeBuild("external/otherwise/kotlin")
+
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":shared")

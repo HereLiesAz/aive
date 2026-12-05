@@ -6,7 +6,7 @@ A model left alone writes the likeliest next thing. For writing, rhetoric and pr
 
 ## The library
 
-`com.hereliesaz.creativity` (`shared/commonMain`) is vendored from `HereLiesAz/infinite-prompts` (`creativity/`, its `BisociativeGraph.kt`, `Synthesis.kt` and `GraphTest.kt`, unchanged). It is dependency-free: typed nodes (`PROBLEM_TENSION`, `DOMAIN_VEHICLE`, `RHETORICAL_DEVICE`, `MECHANISM_BRIDGE`, `CONCEPT`), observed co-occurrence kept apart from curated mechanism links, and `findStructuralGaps`, which returns pairs with **no observed edge, a shared mechanism and different domains**, scored by rarity, domain separation, optional cosine distance and the number of shared bridges. `synthesisPrompt` builds a model-neutral instruction for four modes (problem solving, rhetorical reframe, creative writing, image premise). The library holds no credentials and makes no calls.
+`com.hereliesaz.otherwise` is the engine from `HereLiesAz/otherwise` (its `kotlin/` module), built from source as a Gradle composite build: the repository is the `external/otherwise` submodule, pinned by commit, and `settings.gradle.kts` includes `external/otherwise/kotlin`. Clone with `--recurse-submodules` (or run `git submodule update --init`); CI checks out submodules. The app takes **engine code only**: `otherwise-data` (the data package, which carries SWOW, CC BY-NC-ND 3.0, non-commercial) is excluded from every `shared` configuration, so no word-association data ships in the app. The engine replaces the earlier vendored `com.hereliesaz.creativity` (from `HereLiesAz/infinite-prompts`); the one thing the vendored copy had that the engine lacks, the `IMAGE_PREMISE` synthesis mode, nothing in the app calls. It is being added to `otherwise` upstream; bump the submodule pin when it lands. No shim in the app. It is dependency-free: typed nodes (`PROBLEM_TENSION`, `DOMAIN_VEHICLE`, `RHETORICAL_DEVICE`, `MECHANISM_BRIDGE`, `CONCEPT`), observed co-occurrence kept apart from curated mechanism links, and `findStructuralGaps`, which returns pairs with **no observed edge, a shared mechanism and different domains**, scored by rarity, domain separation, optional cosine distance and the number of shared bridges. `synthesisPrompt` builds a model-neutral instruction for three modes at the pinned commit (problem solving, rhetorical reframe, creative writing; image premise once upstream adds it). The library holds no credentials and makes no calls.
 
 ## The adapter
 
@@ -41,3 +41,6 @@ Writer / scriptwriter / comms-drafter / lesson-writer / technical-writer-starter
 - Per-role switching of the gate in Settings: the five roles are fixed in code (`Bisociation.ROLE_IDS`).
 - Candidates for a goal that continues no run.
 - Using the pair after planning: the writing step's own prompt does not yet receive the pair (the plan records it; the step sees it in its objective only if the planner put it there).
+
+
+The engine also offers word-association remoteness (`remotenessWeight` in `findStructuralGaps`, fed by SWOW costs). `BisociationSource` does not use it: that would need the SWOW data, which the app does not ship (see above), and is a separate change.
