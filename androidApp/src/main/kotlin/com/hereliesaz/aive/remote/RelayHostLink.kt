@@ -27,10 +27,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
+private const val ROOM_OWNED_MESSAGE = "The relay says this room belongs to another host; reset the pairing"
+
+/** The relay answered 403 to creating the room: another host token owns it, so retrying cannot succeed. */
+internal class RoomOwnedByAnotherHost : IllegalStateException(ROOM_OWNED_MESSAGE)
+
 /**
  * The host WebSocket to the relay for one pairing. [run] creates the room on first use, then
  * connects, serves the sealed protocol through a [RelayHostRouter], and reconnects with capped
- * exponential backoff until cancelled. It deletes nothing: a dropped link or a stopped service
+ * exponential backoff until cancelled (or until the relay says another host owns the room). It deletes nothing: a dropped link or a stopped service
  * leaves the room (and its pairing) in place.
  */
 internal class RelayHostLink(
@@ -68,6 +73,10 @@ internal class RelayHostLink(
                 onStatus(if (replaced) "Another copy of this host connected" else "Disconnected, reconnecting")
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (owned: RoomOwnedByAnotherHost) {
+                // Permanent until the pairing is reset: retrying only repeats the 403.
+                onStatus(owned.message ?: ROOM_OWNED_MESSAGE)
+                return
             } catch (failure: Exception) {
                 if (isMissingRoom(failure)) createRoom = true
                 onStatus("Offline: ${failure.message ?: failure::class.simpleName}")
@@ -90,7 +99,7 @@ internal class RelayHostLink(
         }
         when (response.status.value) {
             201, 204 -> Unit
-            403 -> throw IllegalStateException("The relay says this room belongs to another host; reset the pairing")
+            403 -> throw RoomOwnedByAnotherHost()
             else -> throw IllegalStateException("The relay answered ${response.status.value} to creating the room")
         }
     }

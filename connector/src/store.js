@@ -333,25 +333,58 @@ export class Txn {
   }
 }
 
+const MAX_CLIENTS = 10_000;
+const SWEEP_MS = 24 * 60 * 60 * 1000;
+
 export class Registry {
   constructor(state, env) {
     this.state = state;
     this.env = env;
   }
 
+  now() {
+    return this.env.clock ? this.env.clock() : Date.now();
+  }
+
+  /** Deletes expired registrations; returns how many live ones remain. */
+  async sweep() {
+    const now = this.now();
+    const all = await this.state.storage.list({ prefix: "c:" });
+    const dead = [];
+    for (const [key, client] of all) if (!(client.exp > now)) dead.push(key);
+    for (let i = 0; i < dead.length; i += 128) await this.state.storage.delete(dead.slice(i, i + 128));
+    const live = all.size - dead.length;
+    await this.state.storage.put("n", live);
+    return live;
+  }
+
   async fetch(request) {
     const op = new URL(request.url).pathname;
     const input = await body(request);
-    const now = this.env.clock ? this.env.clock() : Date.now();
+    const now = this.now();
     if (op === "/register") {
+      let n = (await this.state.storage.get("n")) || 0;
+      if (n >= MAX_CLIENTS) n = await this.sweep();
+      if (n >= MAX_CLIENTS) return fail("registry_full", 503);
       await this.state.storage.put(`c:${input.id}`, { ...input.client, exp: now + CLIENT_TTL_MS });
+      await this.state.storage.put("n", n + 1);
+      await this.state.storage.setAlarm(now + SWEEP_MS);
       return json({ ok: true });
     }
     if (op === "/get") {
       const client = await this.state.storage.get(`c:${input.id}`);
-      return client && client.exp > now ? json({ ok: true, client }) : fail("unknown_client", 404);
+      if (client && !(client.exp > now)) {
+        await this.state.storage.delete(`c:${input.id}`);
+        return fail("unknown_client", 404);
+      }
+      return client ? json({ ok: true, client }) : fail("unknown_client", 404);
     }
     return fail("not_found", 404);
+  }
+
+  async alarm() {
+    const live = await this.sweep();
+    if (live > 0) await this.state.storage.setAlarm(this.now() + SWEEP_MS);
   }
 }
 

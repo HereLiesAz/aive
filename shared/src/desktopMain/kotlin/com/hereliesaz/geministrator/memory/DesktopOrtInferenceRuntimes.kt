@@ -43,7 +43,7 @@ class DesktopOrtGenerativeInferenceRuntime(
     override suspend fun isAvailable(
         model: MemoryMicroAgentModelSpec,
         artifact: MemoryMicroAgentArtifact,
-    ): Boolean = artifact.platform == platform &&
+    ): Boolean = artifact.platform == runCatching { platform }.getOrNull() &&
         artifact.backend == MemoryInferenceBackend.OnnxRuntimeJvm &&
         artifactResolver.isAvailable(artifact) &&
         capabilityDetector.discover().any(MemoryComputeDevice::available)
@@ -75,7 +75,7 @@ class DesktopOrtEmbeddingInferenceRuntime(
     override suspend fun isAvailable(
         model: MemoryMicroAgentModelSpec,
         artifact: MemoryMicroAgentArtifact,
-    ): Boolean = artifact.platform == platform &&
+    ): Boolean = artifact.platform == runCatching { platform }.getOrNull() &&
         artifact.backend == MemoryInferenceBackend.OnnxRuntimeJvm &&
         artifactResolver.isAvailable(artifact) &&
         capabilityDetector.discover().any(MemoryComputeDevice::available)

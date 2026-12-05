@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.hereliesaz.aive.MainActivity
 import com.hereliesaz.aive.R
+import com.hereliesaz.geministrator.loggingExceptionHandler
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSockets
@@ -32,7 +33,7 @@ import kotlinx.coroutines.launch
  * system merely stops leaves both in place. Protocol: docs/Remote-API.md, "Relay".
  */
 class AiveRelayHostService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("RelayHostService"))
     private var link: Job? = null
     private var httpClient: HttpClient? = null
 

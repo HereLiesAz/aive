@@ -217,3 +217,14 @@ test("the relay closing with 4001 or 4002 means the pairing was revoked", async 
   w.relay.silent = true;
   await assert.rejects(converse(w.pairing, [], { fetchImpl: w.fetch, timeoutMs: 500 }), (e) => e.code === "pairing_revoked");
 });
+
+test("an oversize MCP body is refused by byte count and by Content-Length", async () => {
+  const w = await makeWorld();
+  const { tokens } = await getTokens(w);
+  const headers = { "content-length": String(70 * 1024) };
+  const declared = await rpc(w, tokens.access_token, "tools/list", {}, 1, headers);
+  assert.equal(declared.status, 400);
+  const pad = "é".repeat(40 * 1024); // 40 K chars, 80 KB
+  const bytes = await w.call("POST", "/mcp", { headers: { authorization: `Bearer ${tokens.access_token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad } }) });
+  assert.equal(bytes.status, 400);
+});

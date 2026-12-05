@@ -4,7 +4,7 @@ The Aive uses four-part numeric versions:
 
 `MAJOR.MINOR.PATCH.BUILD`
 
-Examples: `0.92.54.1`, `0.92.55.3370`, `0.93.0.3371`, `1.0.0.900`. The current line is `0.92` (`versionName=0.92.54.1` in `version.properties`).
+Examples: `0.92.54.1`, `0.92.55.3370`, `0.93.0.3371`, `1.0.0.900`. The current line is `0.92` (see `versionName` in `version.properties`).
 
 The first three components describe the product release line. The fourth component identifies the
 exact build. Every release build therefore has a unique immutable version even when several builds

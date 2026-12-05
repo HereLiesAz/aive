@@ -95,6 +95,9 @@ interface OrchestrationAgentRuntime {
     suspend fun plan(packet: OrchestrationPacket): OrchestrationPlan
     suspend fun repair(packet: OrchestrationPacket): OrchestrationPlan
 
+    /** False when [repair] is not implemented, so a router sends repairs elsewhere (see [PreferLocalOrchestrationAgentRuntime]). */
+    val canRepair: Boolean get() = true
+
     /** The Source that answered the last call, when this runtime knows it (the reviewer prefers another); null otherwise. */
     val lastSourceId: String? get() = null
 
