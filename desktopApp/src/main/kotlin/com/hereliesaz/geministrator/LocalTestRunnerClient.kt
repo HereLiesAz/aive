@@ -64,7 +64,7 @@ internal class LocalTestRunnerClient(
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) : TestRunnerClient, AutoCloseable {
     private val windows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + loggingExceptionHandler("LocalTestRunner"))
     private val runs = ConcurrentHashMap<String, TrackedRun>()
     private val watchdogLock = Any()
     private var watchdog: Job? = null
@@ -94,6 +94,8 @@ internal class LocalTestRunnerClient(
         )
 
     override suspend fun start(context: TaskExecutorContext, command: String?): ExternalExecutionRun {
+        // After close() the scope is cancelled and a launched run would never finish, so refuse it.
+        check(scope.isActive) { "The test runner is closed" }
         val repository = requireNotNull(context.project.repository) {
             "Running tests needs a linked Local Git repository"
         }
@@ -131,7 +133,8 @@ internal class LocalTestRunnerClient(
             }
             tracked.finish(outcome)
         }
-        return running
+        if (!scope.isActive) tracked.finish(failedRun(runId, "Test run stopped: the app closed"))
+        return tracked.state
     }
 
     override suspend fun getRun(project: Project, runId: String): ExternalExecutionRun {

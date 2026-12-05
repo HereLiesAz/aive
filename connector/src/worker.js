@@ -21,6 +21,7 @@ import {
   withCors,
 } from "./oauth.js";
 import { allowedRelayOrigin } from "./seal.js";
+import { readCapped } from "./util.js";
 import { errorResult } from "./tools.js";
 import { homePage } from "./pages.js";
 import { bearerOf, json } from "./worker-helpers.js";
@@ -56,10 +57,10 @@ async function mcp(request, env, deps) {
 
   const headerVersion = request.headers.get("mcp-protocol-version");
   if (headerVersion && !SUPPORTED_VERSIONS.includes(headerVersion)) return json({ error: "unsupported_protocol_version", supported: SUPPORTED_VERSIONS }, 400);
-  const text = await request.text();
+  const text = await readCapped(request, MAX_MCP_BODY);
   let message;
   try {
-    message = text.length <= MAX_MCP_BODY ? JSON.parse(text) : undefined;
+    message = text !== null ? JSON.parse(text) : undefined;
   } catch {
     message = undefined;
   }

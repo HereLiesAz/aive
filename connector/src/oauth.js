@@ -7,7 +7,7 @@ import { converse, DeviceError } from "./device.js";
 import { exchangeCode, GoogleError, googleAuthUrl, verifyIdToken } from "./google.js";
 import { confirmPage, errorPage, pairingPage } from "./pages.js";
 import { allowedRelayOrigin, PairingCodeError, parsePairingCode } from "./seal.js";
-import { clientIp, json, randomToken, readCookie, sha256B64url, sha256Hex } from "./util.js";
+import { clientIp, json, randomToken, readCapped, readCookie, sha256B64url, sha256Hex } from "./util.js";
 
 export const SCOPE = "aive:read";
 const COOKIE = "__Host-aive_txn";
@@ -113,10 +113,10 @@ function redirectMatches(registered, given) {
 export async function register(request, env) {
   const retry = await limited(env, await ipKey(request, "reg"), 20, 60 * 60 * 1000);
   if (retry) return tooMany(retry);
-  const text = await request.text();
+  const text = await readCapped(request, MAX_FORM_BYTES);
   let data;
   try {
-    data = text.length <= MAX_FORM_BYTES ? JSON.parse(text) : null;
+    data = text !== null ? JSON.parse(text) : null;
   } catch {
     data = null;
   }
@@ -133,7 +133,8 @@ export async function register(request, env) {
   const clientName = typeof data.client_name === "string" ? data.client_name.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 100) : "";
   const id = randomToken(16);
   const issued = Math.floor(Date.now() / 1000);
-  await call(nameOf(env.REGISTRY, "registry"), "/register", { id, client: { redirect_uris: uris, client_name: clientName } });
+  const saved = await call(nameOf(env.REGISTRY, "registry"), "/register", { id, client: { redirect_uris: uris, client_name: clientName } });
+  if (!saved.ok) return json({ error: "temporarily_unavailable", error_description: "Client registration is full. Try again later." }, 503);
   return json(
     { client_id: id, client_id_issued_at: issued, redirect_uris: uris, client_name: clientName, grant_types: grants, response_types: ["code"], token_endpoint_auth_method: "none" },
     201,
@@ -251,8 +252,8 @@ export async function googleCallback(request, env, deps) {
 async function readForm(request) {
   const type = request.headers.get("content-type") || "";
   if (!type.startsWith("application/x-www-form-urlencoded")) return null;
-  const text = await request.text();
-  return text.length > MAX_FORM_BYTES ? null : new URLSearchParams(text);
+  const text = await readCapped(request, MAX_FORM_BYTES);
+  return text === null ? null : new URLSearchParams(text);
 }
 
 export async function authorizeSubmit(request, env, deps) {

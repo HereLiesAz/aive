@@ -153,8 +153,8 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Collect artifacts.
 - [x] Run verification/review stages.
 - [x] Reach a terminal run state with a clear outcome.
-- [ ] Verify this flow on Android, Desktop, JS, and Wasm where provider/browser constraints permit.
-  - The ticked steps above are exercised by the live lifecycle test. Desktop JVM is covered by centralized live verification; local runs cover JS and Wasm. Android unit CI now covers the real project name + objective → planner → materialized persisted DAG → provider dispatch path (`AndroidWorkflowLifecycleSmokeTest`), but a physical-device/in-app acceptance run is still not recorded; its checklist is in `docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md` ("Manual acceptance runs").
+- [ ] Verify this flow on Android, Desktop, and Wasm where provider/browser constraints permit.
+  - The ticked steps above are exercised by the live lifecycle test. Desktop JVM is covered by centralized live verification; local runs cover Wasm. Android unit CI now covers the real project name + objective → planner → materialized persisted DAG → provider dispatch path (`AndroidWorkflowLifecycleSmokeTest`), but a physical-device/in-app acceptance run is still not recorded; its checklist is in `docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md` ("Manual acceptance runs").
 
 ## P1 — GitHub as a first-class executor/integration
 
@@ -227,15 +227,15 @@ Status (0.91): the mindmap, terrarium and flowchart projections these items desc
 ## P1 — The world (the only interface)
 
 - [x] The 3D world is the only UI (0.91). The old shell, the Keeper's room, the library, inbox, roster and store screens, the flowchart and the 2D terrarium were deleted.
-- [x] The HUD: header (wordmark, a view button for the camera controls, the bell, the gear) and a rail of places along the bottom edge on every layout: Colony, Train, Work, Memory, Evolve (only places with something to do are drawn; Evolve has no panel yet).
-- [x] Three forms: the log (what the hive says), Asks (plan decision, queen takeover, suggestions, MCP consent and elicitation, spend-stop lift, Android update and crash notices) and place panels, plus Settings behind the gear (Sources, Tools, Repositories, This device, Other devices).
-- [x] The creature card (Overview / Steps / Role) with real measures only; Work (kept runs, search, Merge, Run again from here); the Memory note panel; camera schemes Mouse and Trackpad.
-- [ ] Planned, not built: Orchestrate in Work, Evolve + Breed as one panel, a hive-authored first-run tutorial, the Azphalt store as a world panel, a Memory tab on the card, attaching a repository to a goal. See `tasks/consolidation-plan.md` (C5 to C8) and `tasks/todo.md`.
+- [x] The HUD: header (wordmark, a view button for the camera controls, the bell, the gear) and a rail of places along the bottom edge on every layout: Colony, Train, Memory, Evolve (only places with something to do are drawn; Evolve has its own dialog).
+- [x] Three forms: the log (what the hive says), Asks (plan decision, queen takeover, suggestions, MCP consent and elicitation, spend-stop lift, Android update and crash notices) and place panels, plus Settings behind the gear (This device, Other devices, Chat bots, Traces, Entire, Setup file, Log; the other sections are in the Colony, Memory and Evolve dialogs).
+- [x] The creature card (Overview / Steps / Role) with real measures only; Colony (kept runs, search, Merge, Orchestrate, Run again from here); the Memory note panel; camera schemes Mouse and Trackpad.
+- [x] Built since: Orchestrate in the Colony dialog, Evolve + Breed as one dialog, a hive-authored first-run tutorial, the Store as a Settings section (Evolve), a Memory tab on the card, and a repository on a first goal. See `tasks/consolidation-plan.md` (C5 to C8, Repositories on a goal) and `tasks/todo.md`.
 - [x] Surface The Aive icon/brand consistently across Android, Desktop, and Web.
 
 ## P1 — Delivery
 
-- [x] Keep `main` CI green across shared tests, providers, Android, Desktop, JS, and Wasm.
+- [x] Keep `main` CI green across shared tests, providers, Android, Desktop, and Wasm.
 - [x] The GitHub-flavor APK is built and signed by `multiplatform.yml` (android-keystore action) and attached to the grouped release as `TheAive-<version>-android.apk`.
 - [x] Google Play track publishing happens in the central `HereLiesAz/workflows` android-play-release run, not in this repo.
 - [x] Automatically publish the desired Google Play internal-testing track after a successful release build.

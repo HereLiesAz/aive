@@ -1,6 +1,6 @@
 # Remote API (Android)
 
-Other apps can run prompts on The Aive's providers and launch workflows through the bound service `AiveRemoteService`. IDEaz uses it this way.
+Other apps can run prompts on The Aive's providers and launch workflows through the bound service `AiveRemoteService`. IDEaz (a companion app, not part of this repository and not yet released) is the intended client.
 
 ## Access
 

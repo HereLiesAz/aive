@@ -28,6 +28,14 @@ class FakeState {
       async put(k, v) {
         s.data.set(k, structuredClone(v));
       },
+      async delete(k) {
+        const keys = Array.isArray(k) ? k : [k];
+        for (const key of keys) s.data.delete(key);
+        return keys.length;
+      },
+      async list({ prefix = "" } = {}) {
+        return new Map([...s.data].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v)]));
+      },
       async deleteAll() {
         s.data.clear();
       },

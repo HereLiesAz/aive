@@ -26,7 +26,7 @@ Work in this order, one PR per step, each looked at in the running desktop app, 
 
 1. **One hive view.** Remove the Setup/Swarm and Live/Edit switches as navigation. One organism. Edit is a state of the organism (a hand-reach, a different light), not a separate screen. Move Pause, Stop, Story, Share and More editing into a thin strip or into the organism's own controls.
 2. **Structure as tissue.** Replace the flowchart with growth: a dependency is a strand or vessel that grows between creatures, thick where work flows, thin where it rarely does. No boxes, no arrows.
-3. **The creature opens.** One animation: it swells, its parts come forward. Objective, approval, retries, time allowed and source become parts you tap and nudge in place, using the containment grammar already in `docs/Containment.md` (a thing that belongs to something opens inside it).
+3. **The creature opens.** One animation: it swells, its parts come forward. Objective, approval, retries, time allowed and source become parts you tap and nudge in place, using a containment grammar (`docs/Containment.md` was never written; a thing that belongs to something opens inside it).
 4. **Labels.** Names and roles sit on the creature or fade in near it, never collide, never sit on a chip over the creature.
 5. **Fit.** Phones and wide screens use the same organism, sized to the space.
 

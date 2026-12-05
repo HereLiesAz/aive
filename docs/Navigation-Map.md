@@ -9,10 +9,10 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.rail` | The rail of places: Colony, Train, Memory, Evolve and Settings, each opening its own dialog; only those with something to do | drawn whenever there is somewhere else to go |
 | `world.creature` | A creature's card: Overview, Steps, Role and Memory tabs, Run again from here, Needs you | tapping a creature; bare ground lets it go |
 | `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
-| `world.work` | The kept runs: open one, search (more than four runs), Merge | the Work place |
+| `world.colony` | The kept runs: open one, search (more than four runs), Merge | the Colony place |
 | `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
 | `world.evolve` | Evolve (Breed inside it): the children a finished run hatched, each with Adopt | the Evolve place, offered only while a hatched child waits unadopted |
-| `world.settings` | Sources, Tools, Repositories, This device, Other devices, The queen, Store (only what the platform offers) | Settings on the rail |
+| `world.settings` | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log (only what the platform offers; the other sections are in the Evolve, Memory and Colony dialogs) | Settings on the rail |
 | `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |

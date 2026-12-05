@@ -95,7 +95,7 @@
     {
      "id": "rail.places",
      "symbol": "HudRail",
-     "what": "Colony, Train, Work, Memory and Evolve, only those with something to do"
+     "what": "Colony, Train, Memory and Evolve, only those with something to do"
     }
    ]
   },
@@ -170,12 +170,12 @@
    ]
   },
   {
-   "id": "world.work",
+   "id": "world.colony",
    "kind": "panel",
    "area": "World",
-   "label": "Work: the hives the keeper has run",
+   "label": "Colony: the hives the keeper has run",
    "source": "WorldPlaces.kt",
-   "reachable_via": "the Work place",
+   "reachable_via": "the Colony place",
    "files": [
     "WorldPlaces.kt"
    ],
@@ -468,8 +468,8 @@
   },
   {
    "from": "world.rail",
-   "to": "world.work",
-   "trigger": "the Work place",
+   "to": "world.colony",
+   "trigger": "the Colony place",
    "callback": "",
    "source": "",
    "kind": "user",
@@ -568,7 +568,7 @@
    "steps": [
     "world.hive",
     "world.rail",
-    "world.work"
+    "world.colony"
    ],
    "edge_status": [
     "present",
