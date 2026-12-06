@@ -33,6 +33,9 @@ val generateAppVersion = tasks.register("generateAppVersion") {
 /** Browser memory database worker (SQLite in OPFS); see memory-worker/memory.worker.js. */
 val memoryWorkerPackage: File = layout.projectDirectory.dir("memory-worker").asFile
 
+// otherwise-data carries SWOW (CC BY-NC-ND 3.0, non-commercial). The app takes the engine only, on every classpath.
+configurations.configureEach { exclude(group = "com.hereliesaz", module = "otherwise-data") }
+
 kotlin {
     androidLibrary {
         namespace = "com.hereliesaz.geministrator.shared"
@@ -73,6 +76,7 @@ kotlin {
             implementation(compose.components.resources)
             // CI checks out the same release tag from the version catalog for composite builds.
             implementation(libs.conveyance.h2g2)
+            implementation(libs.otherwise)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.multiplatform.settings.no.arg)

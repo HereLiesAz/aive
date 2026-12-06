@@ -1,8 +1,8 @@
 package com.hereliesaz.geministrator.memory
 
-import com.hereliesaz.creativity.BisociativeGraph
-import com.hereliesaz.creativity.ConceptNode
-import com.hereliesaz.creativity.NodeRole
+import com.hereliesaz.otherwise.BisociativeGraph
+import com.hereliesaz.otherwise.ConceptNode
+import com.hereliesaz.otherwise.NodeRole
 
 /*
  * Bisociation over the memory layer (docs/Bisociation.md): pairs of memories that have never been linked, yet share a hub.
