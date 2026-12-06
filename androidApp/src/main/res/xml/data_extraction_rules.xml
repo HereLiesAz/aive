@@ -9,6 +9,7 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="aive.credentials.xml" />
         <exclude domain="sharedpref" path="aive.repository.credentials.xml" />
+        <exclude domain="sharedpref" path="aive.cli.signin.xml" />
         <exclude domain="sharedpref" path="aive.distributed-compute.credentials.xml" />
         <exclude domain="sharedpref" path="aive.remote-relay.credentials.xml" />
         <exclude domain="sharedpref" path="aive.relay-owner.credentials.xml" />
@@ -25,6 +26,7 @@
     <device-transfer>
         <exclude domain="sharedpref" path="aive.credentials.xml" />
         <exclude domain="sharedpref" path="aive.repository.credentials.xml" />
+        <exclude domain="sharedpref" path="aive.cli.signin.xml" />
         <exclude domain="sharedpref" path="aive.distributed-compute.credentials.xml" />
         <exclude domain="sharedpref" path="aive.remote-relay.credentials.xml" />
         <exclude domain="sharedpref" path="aive.relay-owner.credentials.xml" />

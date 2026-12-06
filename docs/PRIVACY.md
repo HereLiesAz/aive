@@ -192,7 +192,7 @@ A workflow may store the **name** of a required secret, but not its value.
 
 Where credentials are stored today (a key for a provider the app no longer supports, such as Jules, is deleted the next time credentials are read):
 
-- **Android.** Provider, repository, relay and MCP server credentials, and the Remote access pairing, are encrypted with AES-GCM under a non-exportable Android Keystore key. The ciphertext is kept in app-private SharedPreferences.
+- **Android.** Provider, repository, relay and MCP server credentials, and the sign-in token or key pasted for a vendor CLI (Settings › Local agents; set on that one CLI's process for a run and nowhere else), and the Remote access pairing, are encrypted with AES-GCM under a non-exportable Android Keystore key. The ciphertext is kept in app-private SharedPreferences.
 - **Desktop.** Credentials are kept in the macOS Keychain, the Linux Secret Service (`secret-tool`), or Windows DPAPI. If none of these is available, the credential is refused instead of being stored in plain text. A keyless link holds no secret: it is kept as a marker in the user's Java preferences, so free gateways work without a keychain.
 - **Web.** Credentials are stored in the browser's localStorage for the site, encrypted with a non-extractable AES-GCM key kept in the site's IndexedDB. A copy of the storage alone does not reveal them, but code running on the page can still use the key. Browsers without Web Crypto or IndexedDB (for example, plain-http origins) store them unencrypted.
 

@@ -299,7 +299,9 @@ internal fun SpatialHiveField(
                     renderCamera.screenOf(centre, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) -> labels += HudLabel("memory", x, y, memoryTitle, memorySubtitle) }
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
-                val card = marked?.takeUnless { editingCopy }?.let { cr ->
+                // On a phone one sheet stands at a time: a creature's card gives way to an open place's panel or a note being read, instead of being drawn under them.
+                val cardYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
+                val card = marked?.takeUnless { editingCopy || cardYields }?.let { cr ->
                     val facts = creatureFacts(run, cr.id)
                     // Where its task stands, in words; a creature the run holds no task for falls back to what the scene knows.
                     val stateWord = facts.status?.label() ?: cr.state.name
@@ -336,6 +338,8 @@ internal fun SpatialHiveField(
                     ),
                     HudCommands(
                         place = { place ->
+                            // A note read on a phone is closed by opening a place: both are sheets over the same edge.
+                            if (!isDesktopApp()) memoryId = null
                             when (place) {
                                 HudPlace.Colony -> { worldPlace?.toggle(HudPlace.Colony); memoryId = null; camera = camera.colony() }
                                 HudPlace.Memory -> { worldPlace?.toggle(HudPlace.Memory); camera = camera.memory(frame.spores.map { it.position }) }
@@ -392,7 +396,9 @@ internal fun SpatialHiveField(
             // A note, read: floats over the world in the HUD's own glass (at the right on a desktop window, a sheet over the bar elsewhere),
             // so the world keeps its whole window and what the hive says below is never drawn through it.
             // In the Memory place a line finds notes by their words; what it finds opens like a tapped one.
-            if (camera.mode == SpatialCameraMode.Memory && memory?.notes?.isNotEmpty() == true) {
+            // On a phone the line gives way to an open place's panel and to a note being read (they stand where it would).
+            val searchYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
+            if (camera.mode == SpatialCameraMode.Memory && memory?.notes?.isNotEmpty() == true && !searchYields) {
                 MemorySearchCard(
                     memory?.notes?.values.orEmpty(),
                     onPick = { id ->
@@ -400,7 +406,7 @@ internal fun SpatialHiveField(
                         frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                     },
                     modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(top = 92.dp, start = 24.dp).width(300.dp)
-                    else Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 72.dp),
+                    else Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 96.dp),
                 )
             }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
@@ -414,6 +420,13 @@ internal fun SpatialHiveField(
         }
     }
 }
+
+/**
+ * Whether a sheet that would stand where an open place's panel or a note being read stands must give way. On a phone these all
+ * stand over the same edge and used to draw through each other (the creature's card, the memory search line, the place's dialog,
+ * the note); a desktop window has room for them side by side.
+ */
+internal fun sheetYieldsToPlaceOrNote(desktop: Boolean, placeOpen: Boolean, noteOpen: Boolean): Boolean = !desktop && (placeOpen || noteOpen)
 
 /** How near and how far the zoom slider reaches, in world units from the orbit centre. */
 private const val HUD_NEAR = 2.5f

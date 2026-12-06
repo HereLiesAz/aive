@@ -53,9 +53,9 @@ Notes.
 |---|---|---|---|---|---|
 | Vendor CLIs as agent providers (Claude Code, Codex, Gemini CLI, ...) | yes, in a hidden Linux runtime (not run on a device yet) | yes, the same | yes (the programs the keeper installed) | no (a browser cannot run a program) | not yet (`aive agents` manages them; the headless engine does not use them) |
 | Where they run | the app's private runtime (Termux bootstrap under proot), `arm64-v8a` only | same | the keeper's own computer | n/a | n/a |
-| Install a CLI | built (`CliAgentHost`: apt or npm in the runtime; the first install downloads the runtime), no control in the world yet | same | same (npm) | n/a | yes (`aive agents install`) |
+| Install a CLI | built (`CliAgentHost`: apt or npm in the runtime; the first install downloads the runtime), Settings › Local agents (Install, switch, Test, Sign in with a pasted token or key) | same | same (npm) | n/a | yes (`aive agents install`) |
 | Repository | cloned by address (GitHub or GitLab; private only with Passing keys); returned as a patch | same | a worktree of the linked Local repository, on a branch | n/a | n/a |
-| Remove the runtime | built, no control in the world yet | same | n/a | n/a | n/a |
+| Remove the runtime | Settings › Local agents | same | n/a | n/a | n/a |
 | Not offered on a phone | Grok Build, Cursor, OpenCode, Aider (no known Android route) | same | n/a | n/a | n/a |
 
 Notes. Play and GitHub get the same runtime. Whether Play accepts bundled GPL proot libraries and a runtime that downloads and runs packages is the owner's call; the build supports leaving them out (without them the app says the runtime is not available).

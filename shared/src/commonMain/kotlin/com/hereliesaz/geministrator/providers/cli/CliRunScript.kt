@@ -33,6 +33,11 @@ data class CliRunRequest(
     val passKeys: Boolean = false,
     val allowProjectConfig: Boolean = false,
     /**
+     * Whether the host sets the CLI's phone sign-in variable ([CliPhoneSignIn]) on this process: the script then forwards that one
+     * variable, by name, into the CLI's bare environment. The value is never in the script.
+     */
+    val signedIn: Boolean = false,
+    /**
      * Whether the clone may use the one-shot variable `AIVE_GIT_TOKEN` (set by the host for this process only, never in a
      * command line or on disk) as an HTTP header for this https host alone. Ignored for a non-https address.
      */
@@ -137,7 +142,8 @@ object CliRunScript {
         val binaries = spec.binaries
         if (binaries.isEmpty() || binaries.any { !binaryShape.matches(it) }) return CliRunBuild.Refused("${spec.displayName} has no usable program name.")
         val keyNames = if (request.passKeys) spec.optionalKeyEnvironment else emptyList()
-        val environmentNames = (PASSED_ENVIRONMENT + spec.authEnvironment + keyNames).distinct()
+        val signInNames = if (request.signedIn) listOfNotNull(CliPhoneSignIn.of(spec)?.variable) else emptyList()
+        val environmentNames = (PASSED_ENVIRONMENT + spec.authEnvironment + keyNames + signInNames).distinct()
         if (environmentNames.any { !variableShape.matches(it) }) return CliRunBuild.Refused("${spec.displayName} names an environment variable that is not a plain name.")
 
         val folder = runFolder(request.runId)
