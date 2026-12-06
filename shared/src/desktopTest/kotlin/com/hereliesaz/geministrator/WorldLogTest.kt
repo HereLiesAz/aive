@@ -159,17 +159,16 @@ class WorldLogSourcesTest {
         val key = com.hereliesaz.geministrator.workflow.SessionActivityKey(
             com.hereliesaz.geministrator.domain.TaskRunId("tr1"), com.hereliesaz.geministrator.domain.ProviderRunId("pr1"),
         )
-        val kinds = com.hereliesaz.geministrator.workflow.SessionActivityKind
-        feeds.record(key, kinds.Thinking, "The wall faces north.")
-        feeds.record(key, kinds.Progress, "Reading the survey")
-        feeds.record(key, kinds.Consultation, "Asked the Painter about palettes")
+        feeds.record(key, com.hereliesaz.geministrator.workflow.SessionActivityKind.Thinking, "The wall faces north.")
+        feeds.record(key, com.hereliesaz.geministrator.workflow.SessionActivityKind.Progress, "Reading the survey")
+        feeds.record(key, com.hereliesaz.geministrator.workflow.SessionActivityKind.Consultation, "Asked the Painter about palettes")
         val log = WorldLog()
         log.activitySaid(feeds.feeds.value, presentation())
         log.activitySaid(feeds.feeds.value, presentation())
         assertEquals(listOf(LogVoice.Thought, LogVoice.Agent, LogVoice.Thought), log.lines.map { it.voice })
         assertEquals(listOf("The wall faces north.", "Reading the survey", "Asked the Painter about palettes"), log.lines.map { it.text })
         assertEquals("Scout", log.lines.first().speaker)
-        feeds.record(key, kinds.Thinking, "And the sun is behind it.")
+        feeds.record(key, com.hereliesaz.geministrator.workflow.SessionActivityKind.Thinking, "And the sun is behind it.")
         log.activitySaid(feeds.feeds.value, presentation())
         assertEquals(4, log.lines.size)
         log.activitySaid(feeds.feeds.value, null)
