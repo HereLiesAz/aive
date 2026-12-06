@@ -20,6 +20,10 @@ data class CliAgentStatus(
     val busy: Boolean = false,
     /** Whether the card offers Install while the CLI is missing. The desktop: when it has an npm package. */
     val canInstall: Boolean = spec.npmPackage != null,
+    /** What a phone signs this CLI in with (a pasted token or key), or null where its own login is used (the desktop). */
+    val signIn: CliSignIn? = null,
+    /** Whether a sign-in is kept for it. */
+    val signedIn: Boolean = false,
 )
 
 /** What the Test button saw: whether the installed CLI answered a tiny read-only prompt, and how. */
@@ -36,6 +40,9 @@ interface CliAgentHost {
 
     /** Lets a repository that tracks this CLI's project settings (which can make it run commands) be used. Off by default. */
     fun setAllowProjectConfig(id: String, allow: Boolean) = Unit
+
+    /** Keeps [token] (already cleaned by [CliPhoneSignIn.clean]) as this CLI's sign-in, or forgets it when null. Phone only. */
+    fun setSignIn(id: String, token: String?) = Unit
 
     /** Installs a CLI that [CliAgentSpec.npmPackage] names (the keeper asked for it); the result says what happened. */
     suspend fun install(id: String): CliTestResult = CliTestResult(false, "Installing is not supported here.", 0, 0)

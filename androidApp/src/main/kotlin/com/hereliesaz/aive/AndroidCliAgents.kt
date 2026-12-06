@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.providers.cli.CliAgentHost
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpec
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
 import com.hereliesaz.geministrator.providers.cli.CliAgentStatus
+import com.hereliesaz.geministrator.providers.cli.CliPhoneSignIn
 import com.hereliesaz.geministrator.providers.cli.CliProbe
 import com.hereliesaz.geministrator.providers.cli.CliRunBuild
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
@@ -22,7 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Which vendor CLIs the keeper turned on, on this phone. Plain switches; no key or token is ever stored here.
+ * Which vendor CLIs the keeper turned on, on this phone. Plain switches; no key or token is ever stored here (a pasted sign-in is sealed in [AndroidCliSignInStore]).
  * "Passing keys" also lets the clone use the linked repository's token (one-shot, see [CliRunRequest.useRepositoryToken]).
  */
 internal class AndroidCliAgentSettings(context: Context) {
@@ -44,6 +45,7 @@ internal class AndroidCliAgents(
     private val runtime: AndroidCliRuntime,
     private val settings: AndroidCliAgentSettings,
     private val scope: CoroutineScope,
+    private val signIns: AndroidCliSignInStore,
     private val onChanged: () -> Unit = {},
 ) : CliAgentHost {
     private val tests = mutableMapOf<String, CliTestResult>()
@@ -96,8 +98,26 @@ internal class AndroidCliAgents(
                 note = note,
                 busy = working || state is CliRuntimeState.Working,
                 canInstall = recipe != null && state !is CliRuntimeState.NotAvailable,
+                signIn = CliPhoneSignIn.of(spec),
+                signedIn = signIns.has(spec.id),
             )
         }
+    }
+
+    /** The sign-in variable and its pasted value for [spec], or an empty map when it has none: set on that CLI's process alone. */
+    fun signInEnvironment(spec: CliAgentSpec): Map<String, String> {
+        val variable = CliPhoneSignIn.of(spec)?.variable ?: return emptyMap()
+        val value = signIns.read(spec.id) ?: return emptyMap()
+        return mapOf(variable to value)
+    }
+
+    override fun setSignIn(id: String, token: String?) {
+        val spec = CliAgentSpecs.byId(id)
+        if (spec == null || CliPhoneSignIn.of(spec) == null) return
+        val clean = token?.let { CliPhoneSignIn.clean(it) }
+        if (clean == null) signIns.clear(id) else signIns.write(id, clean)
+        tests.remove(id)
+        onChanged()
     }
 
     override fun setEnabled(id: String, enabled: Boolean) {
@@ -174,9 +194,9 @@ internal class AndroidCliAgents(
             val request = CliRunRequest(
                 spec = spec, mode = CliRunMode.ReadOnly, repositoryUrl = null, baseRef = null, branch = "aive/cli-test-${nonce.take(8)}",
                 runId = "test-${nonce.take(8)}", prompt = "Reply with the single word OK. Do not use any tools.", nonce = nonce,
-                passKeys = settings.passKeys(id), timeoutSeconds = TEST_TIMEOUT_SECONDS, commitSubject = "Test",
+                passKeys = settings.passKeys(id), signedIn = signInEnvironment(spec).isNotEmpty(), timeoutSeconds = TEST_TIMEOUT_SECONDS, commitSubject = "Test",
             )
-            val ran = runCliRequest(runtime, request, repositoryToken = null)
+            val ran = runCliRequest(runtime, request, repositoryToken = null, signIn = signInEnvironment(spec))
             val millis = now() - started
             when {
                 ran.status == CliRunStatus.Ok && ran.answer.isNotBlank() -> CliTestResult(true, "Answered in ${millis / 1000.0} s: " + clean(ran.answer), now(), millis)
@@ -205,7 +225,7 @@ internal class AndroidCliAgents(
  * Builds and runs one [CliRunRequest] in [runtime] and reads the result; never throws except for cancellation. [repositoryToken] is
  * handed to the clone as the one-shot variable only when the request allows it and the address is https.
  */
-internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRequest, repositoryToken: String?): CliRunResult {
+internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRequest, repositoryToken: String?, signIn: Map<String, String> = emptyMap()): CliRunResult {
     if (runtime.state.value != CliRuntimeState.Ready) {
         return failedResult("The Linux runtime is not ready: open Settings › Local agents and press Install.")
     }
@@ -214,7 +234,7 @@ internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRe
         is CliRunBuild.Ready -> built.script
     }
     val token = repositoryToken?.takeIf { request.useRepositoryToken && it.isNotBlank() }
-    val environment = if (token != null) mapOf(CliRunScript.TOKEN_VARIABLE to token) else emptyMap()
+    val environment = (if (token != null) mapOf(CliRunScript.TOKEN_VARIABLE to token) else emptyMap()) + if (request.signedIn) signIn else emptyMap()
     val ran = try {
         runtime.runScript(script, (request.timeoutSeconds + 180) * 1000L, environment)
     } finally {

@@ -144,16 +144,17 @@ internal class AndroidCliAgentProvider(
             val runFolderId = "run-${nonce.take(12)}"
             val passKeys = settings.passKeys(spec.id)
             val prompt = buildPhoneCliPrompt(request, plan)
+            val signIn = host.signInEnvironment(spec)
             val cliRequest = CliRunRequest(
                 spec = spec, mode = mode, repositoryUrl = url, baseRef = repository?.defaultBranch?.takeIf { it.isNotBlank() }, branch = branch,
                 runId = runFolderId, prompt = prompt, nonce = nonce, passKeys = passKeys, allowProjectConfig = settings.allowProjectConfig(spec.id),
-                useRepositoryToken = passKeys && url != null, timeoutSeconds = timeoutSeconds,
+                signedIn = signIn.isNotEmpty(), useRepositoryToken = passKeys && url != null, timeoutSeconds = timeoutSeconds,
                 commitSubject = "${spec.displayName}: ${request.objective.trim().lines().first().take(60)}",
             )
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} in the phone's Linux runtime (${if (mode == CliRunMode.EditFiles) "may edit files" else if (repository == null) "read only, no repository" else "read only"})"))
             val started = System.currentTimeMillis()
             val token = if (passKeys && repository != null) repositoryToken(repository.source) else null
-            val result = runCliRequest(runtime, cliRequest, token)
+            val result = runCliRequest(runtime, cliRequest, token, signIn)
 
             when (result.status) {
                 CliRunStatus.Ok -> Unit

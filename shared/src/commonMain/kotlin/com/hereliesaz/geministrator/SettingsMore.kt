@@ -315,6 +315,17 @@ internal fun CliAgentEntry(
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
                 if (status.enabled) {
+                    status.signIn?.let { signIn ->
+                        var pasted by remember(id) { mutableStateOf("") }
+                        Text(if (status.signedIn) "Signed in with a ${signIn.label.lowercase()}." else "Not signed in. ${signIn.help}", style = deviceDim)
+                        if (!status.signedIn) {
+                            HudField(pasted, { pasted = it }, signIn.label, "${status.spec.displayName} ${signIn.label}", hidden = true)
+                            val cleaned = com.hereliesaz.geministrator.providers.cli.CliPhoneSignIn.clean(pasted)
+                            if (cleaned != null) HudAction("Sign in", { host.setSignIn(id, cleaned); pasted = ""; reload() }, tag = "cli-signin-$id")
+                        } else {
+                            HudAction("Sign out", { host.setSignIn(id, null); reload() }, tag = "cli-signout-$id")
+                        }
+                    }
                     status.lastTest?.let { Text((if (it.ok) "Answered: " else "Did not answer: ") + it.summary, style = deviceDim) }
                     if (!status.busy && !testing) HudAction("Test", { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
                     if (testing) Text("Testing…", style = deviceDim)
