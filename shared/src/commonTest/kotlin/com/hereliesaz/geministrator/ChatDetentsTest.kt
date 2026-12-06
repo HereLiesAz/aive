@@ -24,9 +24,16 @@ class ChatDetentsTest {
     }
 
     @Test
-    fun `a tap steps up and wraps to the lowest`() {
+    fun `a tap steps up, folds the chat away past the tallest, and opens it at the lowest`() {
         assertEquals(2, ChatDetents.next(1))
-        assertEquals(0, ChatDetents.next(ChatDetents.fractions.lastIndex))
+        assertEquals(ChatDetents.COLLAPSED, ChatDetents.next(ChatDetents.fractions.lastIndex))
+        assertEquals(0, ChatDetents.next(ChatDetents.COLLAPSED))
+    }
+
+    @Test
+    fun `a drag down past the lowest folds the chat, and a drag up from folded opens it`() {
+        assertEquals(ChatDetents.COLLAPSED, ChatDetents.settle(0, 200f, 1000f))
+        assertEquals(0, ChatDetents.settle(ChatDetents.COLLAPSED, -300f, 1000f))
     }
 
     @Test

@@ -42,13 +42,23 @@ internal object ChatDetents {
     fun height(index: Int, available: Dp): Dp =
         minOf(available * fractions[index.coerceIn(fractions.indices)], available - RESERVE).coerceAtLeast(0.dp)
 
-    /** A tap: one detent up; from the tallest, back to the lowest. */
-    fun next(index: Int): Int = if (index >= fractions.lastIndex) 0 else index + 1
+    /** The chat folded away: the log is not drawn, only the handle stays. What waits on the keeper (the asks and the feed) is never folded. */
+    const val COLLAPSED = -1
+
+    /** A tap: one detent up; from the tallest, the chat folds away; from folded, back to the lowest. */
+    fun next(index: Int): Int = when {
+        index == COLLAPSED -> 0
+        index >= fractions.lastIndex -> COLLAPSED
+        else -> index + 1
+    }
 
     /** Where a drag of [dragPx] (negative is up) from [index] settles, in a room of [availablePx]: the detent nearest the dragged height. */
     fun settle(index: Int, dragPx: Float, availablePx: Float): Int {
         if (availablePx <= 0f) return index
-        val target = fractions[index.coerceIn(fractions.indices)] - dragPx / availablePx
+        val from = if (index == COLLAPSED) 0f else fractions[index.coerceIn(fractions.indices)]
+        val target = from - dragPx / availablePx
+        // Dragged below the lowest detent by more than half of it, the chat folds away.
+        if (target < fractions.first() / 2) return COLLAPSED
         return fractions.indices.minByOrNull { abs(fractions[it] - target) } ?: index
     }
 }
@@ -64,7 +74,7 @@ internal fun ChatDetentHandle(detent: Int, availablePx: Float, onDetent: (Int) -
                 rememberDraggableState { dragged += it }, Orientation.Vertical,
                 onDragStopped = { onDetent(ChatDetents.settle(detent, dragged, availablePx)); dragged = 0f },
             )
-            .clickable(onClickLabel = "Make the chat taller") { onDetent(ChatDetents.next(detent)) },
+            .clickable(onClickLabel = if (detent == ChatDetents.COLLAPSED) "Show the chat" else "Make the chat taller") { onDetent(ChatDetents.next(detent)) },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RoundedCornerShape(2.dp)))

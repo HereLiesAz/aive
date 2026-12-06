@@ -82,7 +82,7 @@ internal fun WorldPrompts(
     val onNotice by rememberUpdatedState(onDismissNotice)
     LaunchedEffect(notice) {
         if (notice != null) {
-            log.add(LogVoice.App, notice)
+            log.add(LogVoice.App, notice, target = LogTarget.Sources.takeIf { settings?.problem == true })
             onNotice()
         }
     }
@@ -93,7 +93,7 @@ internal fun WorldPrompts(
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
     // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
     val spendReason = liveWorkflow?.run?.spendPause?.reason
-    LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it) } }
+    LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it, target = LogTarget.Sources) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
     // Their reasoning, steps and the notes they pass one another, and the app's own journal, join the log as they are recorded.
     val activity by com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.collectAsState()
@@ -123,7 +123,9 @@ internal fun WorldPrompts(
     // most 60% of the screen to begin with; its handle settles it at another detent (ChatDetents). The controls under it (the feed, or
     // Rest and Stop) are never pushed off.
     var detent by remember { mutableStateOf(ChatDetents.DEFAULT) }
-    val chatMax = ChatDetents.height(detent, maxHeight)
+    val folded = detent == ChatDetents.COLLAPSED
+    // Folded, only the log goes; the asks and cards that share its column keep the room they had.
+    val chatMax = ChatDetents.height(if (folded) ChatDetents.DEFAULT else detent, maxHeight)
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.
     val roomPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,7 +150,7 @@ internal fun WorldPrompts(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
-        if (!settingsOpen) WorldLogView(log, Modifier.fillMaxWidth())
+        if (!settingsOpen && !folded) WorldLogView(log, Modifier.fillMaxWidth())
         WorldAskCards(asks)
         AgentQuestionCards(liveWorkflow, asks)
         if (plan != null) {

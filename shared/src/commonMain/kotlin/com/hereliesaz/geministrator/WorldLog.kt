@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -37,7 +38,25 @@ import com.hereliesaz.geministrator.workflow.SessionActivityLine
 internal enum class LogVoice { Keeper, Agent, App, Thought }
 
 /** One line of the log. [speaker] names an agent; the keeper and the app need none. [whole] is the full message when [text] was cut: tap the line to read it. */
-internal data class LogLine(val voice: LogVoice, val speaker: String?, val text: String, val whole: String? = null, /** A line that is one living status: a newer line of the same kind takes its place, so the log is not a column of the same sentence. */ val living: String? = null)
+internal data class LogLine(
+    val voice: LogVoice, val speaker: String?, val text: String, val whole: String? = null,
+    /** A line that is one living status: a newer line of the same kind takes its place, so the log is not a column of the same sentence. */
+    val living: String? = null,
+    /** What the line is about, so the keeper can go there from it. Not kept between sessions (a saved line has none). */
+    val target: LogTarget? = null,
+)
+
+/** Where a log line can take the keeper: the creature that said it (its card holds its role's instructions and the Source it works with), or the Sources. */
+internal sealed interface LogTarget {
+    data class Creature(val id: String) : LogTarget
+    data object Sources : LogTarget
+
+    /** The words of the way in, said once for the link under a line. */
+    fun label(speaker: String?): String = when (this) {
+        is Creature -> "Open ${speaker ?: "its card"}: its Source and instructions"
+        Sources -> "Open the Sources"
+    }
+}
 
 /**
  * A failure a Source sent back with its answer as raw JSON ("HTTP 429: {"error":{"message":...}}") said plainly: the words before it and the
@@ -110,12 +129,12 @@ internal class WorldLog {
     }
 
     /** Adds a line, unless it is empty or says exactly what the last line said. */
-    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null) {
+    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null, target: LogTarget? = null) {
         val plain = plainFailure(text)
         val clean = logText(plain)
         if (clean.isEmpty()) return
         // Where the failure was said plainly, tapping the line opens the Source's own words.
-        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living)
+        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living, target)
         if (lines.lastOrNull() == line) return
         if (living != null) lines.removeAll { it.living == living }
         lines += line
@@ -140,7 +159,7 @@ internal class WorldLog {
                 val clean = logText(message)
                 if (clean.isNotEmpty() && heard[key] != clean) {
                     heard[key] = clean
-                    add(LogVoice.Agent, clean, speaker)
+                    add(LogVoice.Agent, clean, speaker, target = LogTarget.Creature(task.id.value))
                 }
             }
         }
@@ -155,11 +174,12 @@ internal class WorldLog {
         feeds.flatMap { (key, lines) ->
             val taskRun = runs[key.taskRunId] ?: return@flatMap emptyList()
             val speaker = (taskRun.assignedRoleId ?: tasks[taskRun.taskDefinitionId]?.roleId)?.let(roles::get)?.keeperName() ?: tasks[taskRun.taskDefinitionId]?.name
-            lines.map { Triple(key, it, speaker) }
-        }.sortedWith(compareBy({ it.second.atEpochMillis }, { it.first.providerRunId.value }, { it.second.id })).forEach { (key, line, speaker) ->
+            lines.map { Triple(key, it, speaker to taskRun.taskDefinitionId.value) }
+        }.sortedWith(compareBy({ it.second.atEpochMillis }, { it.first.providerRunId.value }, { it.second.id })).forEach { (key, line, who) ->
+            val (speaker, taskId) = who
             if (!activityHeard.add("${key.providerRunId.value}/${line.id}")) return@forEach
             if (line.kind == SessionActivityKind.Progress && heard.containsValue(logText(line.text))) return@forEach
-            add(if (line.kind == SessionActivityKind.Progress) LogVoice.Agent else LogVoice.Thought, line.text, speaker)
+            add(if (line.kind == SessionActivityKind.Progress) LogVoice.Agent else LogVoice.Thought, line.text, speaker, target = LogTarget.Creature(taskId))
         }
     }
 
@@ -187,6 +207,16 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
     if (visible.isEmpty()) return
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
+    val mailbox = LocalWorldMailbox.current
+    val place = LocalWorldPlace.current
+    val follow: (LogTarget) -> Unit = { target ->
+        // The mailbox shows the log too: it shuts first so the place it names is not under it.
+        mailbox?.open = false
+        when (target) {
+            is LogTarget.Creature -> { place?.open = null; mailbox?.pick?.invoke(target.id) }
+            LogTarget.Sources -> place?.open = HudPlace.Evolve
+        }
+    }
     Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         visible.forEach { line ->
             Column {
@@ -197,6 +227,13 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
                     if (open == line) whole else line.text, style = lineStyle(line.voice),
                     modifier = Modifier.clickable(onClickLabel = if (open == line) "Shorten this message" else "Read all of this message") { open = if (open == line) null else line },
                 )
+                // Whatever the line is about is one tap away: the creature that said it, or the Sources.
+                line.target?.let { target ->
+                    Text(
+                        target.label(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+                        modifier = Modifier.heightIn(min = 40.dp).clickable(onClickLabel = target.label(line.speaker)) { follow(target) }.padding(vertical = 10.dp).testTag("log-link"),
+                    )
+                }
             }
         }
     }
