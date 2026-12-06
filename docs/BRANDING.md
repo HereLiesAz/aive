@@ -61,7 +61,7 @@ default that might not match the surface it lands on.
 
 The world is the only screen, and its chrome is the HUD (`WorldHud.kt`, `WorldControls.kt`), from the keeper's concept art. It is a thin layer over the 3D world, not a surface with a ground.
 
-- **One face.** Every word is Azrienoch with its serif axis (`SERF`) at 100 (`hudSerif`), with small spaced capitals for captions (`hudCaps`). There is no italic. Cormorant Garamond, Archivo Black and DM Sans are not used.
+- **One face.** Every word is Azrienoch with its serif axis (`SERF`) at 100 (`hudSerif`), with small spaced capitals for captions (`hudCaps`). There is no italic. Cormorant Garamond, Archivo Black and DM Sans are not used. The Material type scale carries it too (`azphaltTypography`, passed to `MaterialTheme` in `GeministratorTheme`), so a `Text` that names no family is Azrienoch rather than the platform sans-serif; `AzphaltTypographyTest` fails if a slot keeps another face.
 - **Glass.** Panels are a frosted "HUD glass": the world behind them blurred (`Modifier.frosted`, `FrostedGlass.kt`) under a dark teal veil (`0xD9061A1C`) with a hairline edge (`0x33FFFFFF`). Cards are `HudCard`; a verb is a `HudAction`, a field a `HudField`, a switch a `HudSwitch`, a caption a `HudCaption`.
 - **Ink.** Text and glyphs are a fixed cream (`HudInk`, `0xFFE9F1EF`), de-emphasised text a dimmer sage (`HudDim`, `0xFF9DB3AF`). On the veil they are 15:1 and 7.8:1 over the world's teal water, and no worse than 10:1 and 5.2:1 over white, so the derived-colour rule above is not needed here.
 - **Glyphs.** Thin line glyphs drawn by hand in a 24 x 24 box (`HudGlyph`); no icon font and no filled shapes.
