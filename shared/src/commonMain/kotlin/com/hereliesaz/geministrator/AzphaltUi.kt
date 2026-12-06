@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -128,10 +129,11 @@ internal val GeministratorColors
     get() = azphaltColorScheme(Azphalt.currentGround.page)
 
 /**
- * The app's two typefaces, bundled under composeResources/font (licences in THIRD_PARTY_NOTICES.md):
- * Archivo Black for titles, DM Sans for everything else. They start as the platform sans-serif and
- * become the bundled faces once [LoadAzphaltFonts] has run at the root of a window; [azrienoch]
- * and the HUD fonts read them on every access, so text recomposes when they arrive.
+ * The app's one face, bundled under composeResources/font (licence in THIRD_PARTY_NOTICES.md):
+ * Azrienoch with its serif axis up, Black for [display] and the other weights for [text]. They start
+ * as the platform sans-serif and become the bundled faces once [LoadAzphaltFonts] has run at the root
+ * of a window; [azphaltTypography] and the HUD fonts read them on every access, so text recomposes
+ * when they arrive.
  */
 internal object AzphaltFonts {
     var display: FontFamily by mutableStateOf(FontFamily.SansSerif)
@@ -152,6 +154,32 @@ internal fun azrienoch(weight: FontWeight): androidx.compose.ui.text.font.Font =
         Res.font.azrienoch_vf, weight,
         variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), FontVariation.Setting("SERF", 100f)),
     )
+
+/**
+ * The Material type scale in the app's faces: [display] for the display and headline styles, [text] for the rest.
+ * Without it every `Text` that names no family falls back to the platform sans-serif.
+ */
+internal fun azphaltTypography(display: FontFamily, text: FontFamily, base: Typography = Typography()): Typography = base.copy(
+    displayLarge = base.displayLarge.copy(fontFamily = display),
+    displayMedium = base.displayMedium.copy(fontFamily = display),
+    displaySmall = base.displaySmall.copy(fontFamily = display),
+    headlineLarge = base.headlineLarge.copy(fontFamily = display),
+    headlineMedium = base.headlineMedium.copy(fontFamily = display),
+    headlineSmall = base.headlineSmall.copy(fontFamily = display),
+    titleLarge = base.titleLarge.copy(fontFamily = text),
+    titleMedium = base.titleMedium.copy(fontFamily = text),
+    titleSmall = base.titleSmall.copy(fontFamily = text),
+    bodyLarge = base.bodyLarge.copy(fontFamily = text),
+    bodyMedium = base.bodyMedium.copy(fontFamily = text),
+    bodySmall = base.bodySmall.copy(fontFamily = text),
+    labelLarge = base.labelLarge.copy(fontFamily = text),
+    labelMedium = base.labelMedium.copy(fontFamily = text),
+    labelSmall = base.labelSmall.copy(fontFamily = text),
+)
+
+/** The app-wide Material type scale, in whichever faces [AzphaltFonts] holds now. */
+internal val GeministratorTypography
+    get() = azphaltTypography(AzphaltFonts.display, AzphaltFonts.text)
 
 /** Loads the bundled faces into [AzphaltFonts]. Call once near the root of each window. */
 @Composable
