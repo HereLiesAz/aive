@@ -24,6 +24,8 @@ data class CliAgentStatus(
     val signIn: CliSignIn? = null,
     /** Whether a sign-in is kept for it. */
     val signedIn: Boolean = false,
+    /** Whether this host can run the CLI at all (a phone has no route for some): only an offered CLI is listed among the Sources. */
+    val offered: Boolean = true,
 )
 
 /** What the Test button saw: whether the installed CLI answered a tiny read-only prompt, and how. */

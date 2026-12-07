@@ -109,13 +109,18 @@ private fun emptySourceTab(tab: SourceTab): String = when (tab) {
 @Composable
 internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
     val endpointsNow by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
-    val entries = remember(actions.linked, actions.failed, endpointsNow) {
-        orderedSources(ProviderCatalog.listed(), actions.linked, actions.failed.keys)
-    }
-    // Read in composition: switching a Source off moves it from Enabled to Saved at once.
-    val grouped = entries.groupBy { sourceTab(it.id in actions.linked, ProviderEnablement.isEnabled(it.id)) }
     // A tap on a Source opens its page: every way there is to hook into it.
     var detailId by remember { mutableStateOf<String?>(null) }
+    // Command-line agents with no vendor Source are Sources of their own; read again whenever a page closes, since its controls change them.
+    val cliRows = standaloneCliAgents(rememberCliStatuses(com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current, detailId).first)
+    val cliOn = cliRows.filter { it.enabled }.map { it.spec.id }.toSet()
+    val linkedAll = actions.linked + cliOn
+    val cliIds = cliRows.map { it.spec.id }
+    val entries = remember(actions.linked, actions.failed, endpointsNow, cliIds, cliOn) {
+        orderedSources(ProviderCatalog.listed() + cliIds.mapNotNull(ProviderCatalog::entry), linkedAll, actions.failed.keys)
+    }
+    // Read in composition: switching a Source off moves it from Enabled to Saved at once. A command-line agent is on or off in its own page.
+    val grouped = entries.groupBy { sourceTab(it.id in linkedAll, it.id in cliIds || ProviderEnablement.isEnabled(it.id)) }
     val detail = detailId?.let { id -> entries.firstOrNull { it.id == id } }
     if (detail != null) {
         SourceDetail(detail, actions, onBack = { detailId = null }, onOpen = { detailId = it }, modifier = modifier)
@@ -199,6 +204,19 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
     }
 }
 
+/** The host's agents as it reports them, read again when [refreshKey] changes, on [reload], and every two seconds while one is busy. Empty where there is no host. */
+@Composable
+private fun rememberCliStatuses(host: com.hereliesaz.geministrator.providers.cli.CliAgentHost?, refreshKey: Any? = null): Pair<List<com.hereliesaz.geministrator.providers.cli.CliAgentStatus>, () -> Unit> {
+    var reload by remember { mutableStateOf(0) }
+    val statuses by androidx.compose.runtime.produceState<List<com.hereliesaz.geministrator.providers.cli.CliAgentStatus>>(emptyList(), host, reload, refreshKey) {
+        value = if (host == null) emptyList() else runCatching { host.statuses() }.getOrDefault(emptyList())
+    }
+    androidx.compose.runtime.LaunchedEffect(statuses.any { it.busy }, reload) {
+        if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
+    }
+    return statuses to { reload++ }
+}
+
 /**
  * A Source's page: what it is, where it stands, and every way to hook into it that exists on this device (a free link, the subscription's own
  * command-line agent, a key), each with its own controls. Switching it off and removing it are here too.
@@ -209,13 +227,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
     val host = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current
-    var reload by remember { mutableStateOf(0) }
-    val statuses by androidx.compose.runtime.produceState<List<com.hereliesaz.geministrator.providers.cli.CliAgentStatus>>(emptyList(), host, reload) {
-        value = if (host == null) emptyList() else runCatching { host.statuses() }.getOrDefault(emptyList())
-    }
-    androidx.compose.runtime.LaunchedEffect(statuses.any { it.busy }, reload) {
-        if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
-    }
+    val (statuses, reloadNow) = rememberCliStatuses(host)
     val webPlatform = WebSessionAccountsHost.accounts
     val routes = sourceRoutes(entry, actions.saveKey != null, actions.connectFree != null, statuses.associate { it.spec.id to it.spec.displayName }, canSignIn = webPlatform != null)
     var editing by remember(entry.id) { mutableStateOf(false) }
@@ -246,7 +258,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                         if (editing && actions.saveKey != null) KeyField(entry, actions.saveKey) { editing = false }
                     }
                     SourceRouteKind.LocalAgent -> statuses.firstOrNull { it.spec.id == route.agentId }?.let { status ->
-                        if (host != null) CliAgentEntry(status, host) { reload++ }
+                        if (host != null) CliAgentEntry(status, host) { reloadNow() }
                     }
                     SourceRouteKind.WebSession -> if (webPlatform != null) WebSignInControls(entry, linked, webPlatform, actions)
                     SourceRouteKind.WebAccountLink -> route.targetId?.let { target ->
