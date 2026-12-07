@@ -117,7 +117,7 @@ internal fun SectionMenu(
                 HudIconButton(HudGlyph.Close, "Close $title", onClose, tag = "settings-close")
             }
             header()
-            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().listScroll(420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 sections.forEach { section ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = section }.testTag("settings-open-${section.name.lowercase()}"),
@@ -135,7 +135,7 @@ internal fun SectionMenu(
                 if (onClose != null) HudIconButton(HudGlyph.Close, "Close $title", onClose, tag = "settings-close")
             }
             Text(current.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
-            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { SectionScreen(current, settings) }
+            Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
         }
     }
 }

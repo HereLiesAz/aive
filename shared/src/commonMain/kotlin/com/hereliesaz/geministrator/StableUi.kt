@@ -33,7 +33,7 @@ internal class StableActions(
 
 internal val LocalStable = compositionLocalOf<StableActions?> { null }
 
-/** One creature the keeper can pick: [key] is a breed id or a bred creature's id, [body] the breed whose 2D body it wears. */
+/** One creature the keeper can pick: [key] is a breed id or a bred creature's id, [body] the breed whose body it wears, drawn as the world's own creature. */
 internal data class StableCreature(val key: String, val name: String, val rarity: String, val body: String, val count: Int?)
 
 /** Whether the keeper has yet to choose the first creature, and there is a catalog to choose from. */
@@ -72,7 +72,7 @@ internal fun StableCreatureRow(creature: StableCreature, chosen: Boolean, enable
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, onClick = onPick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CreatureRigView(creature.body, 52.dp)
+        CreatureBodyView(creature.body, 52.dp)
         Column(Modifier.weight(1f)) {
             Text(creature.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (enabled) HudInk else HudDim), maxLines = 1)
             val line = listOfNotNull(creature.rarity.takeIf { it.isNotBlank() }, creature.count?.let { if (it == 0) "all in use" else "$it free" }).joinToString("  ·  ")

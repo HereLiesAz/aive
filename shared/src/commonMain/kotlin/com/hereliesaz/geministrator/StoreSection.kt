@@ -155,7 +155,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             }
         }) else {
             HudField(query, { query = it }, "Search the store", "Search the store")
-            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.listScroll(260.dp)) {
                 for (pkg in results.orEmpty()) Column(
                     Modifier.fillMaxWidth().clickable(enabled = !busy) {
                         scope.launch {

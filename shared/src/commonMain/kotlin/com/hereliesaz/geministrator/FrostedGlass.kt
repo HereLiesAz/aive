@@ -2,6 +2,9 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -21,6 +24,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
@@ -41,6 +45,38 @@ internal val LocalWorldBackdrop = compositionLocalOf<WorldBackdrop?> { null }
 
 /** How tall the prompts floating over the bottom of the world are, so the HUD's controls sit above them. */
 internal val LocalHudBottomInset = compositionLocalOf { 0.dp }
+
+/** The top of the screen the HUD keeps for itself (wordmark, crumbs, bell): a sheet standing over the bottom never grows into it. */
+internal val HUD_TOP_RESERVE = 104.dp
+
+/** The least a sheet is given, however little room is left (a landscape phone with the keyboard up): enough for a title and a row or two. */
+internal val HUD_SHEET_FLOOR = 160.dp
+
+/**
+ * The tallest a sheet may stand, given the room [available] to it (what is left above the prompts, the rail and the keyboard).
+ * It is that room less the HUD's own top, never below the floor and never more than the room there is.
+ */
+internal fun sheetMaxHeight(available: Dp, topReserve: Dp = HUD_TOP_RESERVE, floor: Dp = HUD_SHEET_FLOOR): Dp =
+    (available - topReserve).coerceAtLeast(floor).coerceAtMost(available)
+
+/**
+ * Sizes a sheet to its content, up to the room its parent leaves it (see [sheetMaxHeight]). Sheets standing over the same edge
+ * (a place's dialog, the queen's card, a note) share this, so each grows and shrinks with the prompts and the keyboard beneath it
+ * instead of keeping a height of its own that the others can be drawn through.
+ */
+internal fun Modifier.sheetHeight(): Modifier = layout { measurable, constraints ->
+    val capped = if (constraints.hasBoundedHeight) constraints.copy(maxHeight = sheetMaxHeight(constraints.maxHeight.toDp()).roundToPx().coerceAtMost(constraints.maxHeight).coerceAtLeast(constraints.minHeight)) else constraints
+    val placeable = measurable.measure(capped)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** True inside a sheet that scrolls as a whole: what it holds must not scroll again inside it, or the lists in it are cut short at a height of their own. */
+internal val LocalSheetScrolls = compositionLocalOf { false }
+
+/** A section's own scrolling list: capped at [max] where it stands alone, left to the sheet around it where the sheet scrolls as a whole. */
+@Composable
+internal fun Modifier.listScroll(max: Dp): Modifier =
+    if (LocalSheetScrolls.current) this else this.heightIn(max = max).verticalScroll(rememberScrollState())
 
 private val GlassEdge = Color(0x33FFFFFF)
 
