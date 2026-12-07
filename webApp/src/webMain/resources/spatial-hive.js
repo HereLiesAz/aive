@@ -118,7 +118,7 @@
                 pinch={d:g.d,cx:g.cx,cy:g.cy,z:pinch.z};return;}
             if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;pointer.d+=Math.abs(dx)+Math.abs(dy);if(pointer.d<3)return;
             if(pointer.pan&&s.camera){const {r,u}=basis(s.camera),d=add(mul(r,-dx*.012),mul(u,dy*.012));emit({type:"pan",x:d[0],y:d[1],z:d[2]});}
-            else emit({type:"orbit",x:-dx*.34,y:dy*.34});
+            else emit({type:"orbit",x:dx*.34,y:dy*.34});
         });
         listen("pointerup",e=>{active.delete(e.pointerId);if(active.size<2)pinch=null;if(!pointer||pointer.id!==e.pointerId)return;const moved=pointer.d;pointer=null;if(moved>=3||!s.camera)return;
             const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
