@@ -1,6 +1,6 @@
 # centralized-by: HereLiesAz/workflows
 # central-source-path: .github/workflows/aive-opencode-agent.yml
-# central-source-sha256: 871f19f7c12f1921b1e068e54a375ce1ff116196e7dba4df2974397b1a6e2757
+# central-source-sha256: e2e825358c67a8518d0f20c1d3f8afafa478185868a089d6d5b896348bcf0368
 # This file intentionally contains no repository secrets.
 # central-run-tracker: HereLiesAz/workflows
 name: Aive OpenCode Agent
