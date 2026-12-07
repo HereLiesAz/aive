@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +31,7 @@ internal val LocalQueenSelection = compositionLocalOf<QueenSelection?> { null }
 /** The queen's card: who she is, and the options that are hers (how much she says). Where the settings used to hold them. */
 @Composable
 internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    HudCard(modifier) {
+    HudCard(modifier.sheetHeight().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Queen", style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
