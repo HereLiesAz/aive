@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.providers.cli.CliAgentStatus
+
 /** The ways to hook into a Source that exist today. A way that is not built is not listed (a control with nothing behind it is not drawn). */
 internal enum class SourceRouteKind { ApiKey, Keyless, LocalAgent, WebSession, WebAccountLink }
 
@@ -31,6 +33,15 @@ internal fun cliAgentsFor(sourceId: String): List<String> = when (sourceId) {
 }
 
 /**
+ * The command-line agents this host can run that no vendor Source names ([cliAgentsFor]): Qwen Code, Copilot CLI, Amp and the rest. Each is a
+ * Source of its own in the list (its page holds the agent's own controls), on a phone as on a computer, so it can be found without Settings.
+ */
+internal fun standaloneCliAgents(statuses: List<CliAgentStatus>): List<CliAgentStatus> {
+    val vendors = listOf(ProviderCatalog.ANTHROPIC_ID, ProviderCatalog.OPENAI_ID, ProviderCatalog.GEMINI_ID, ProviderCatalog.XAI_ID).flatMap(::cliAgentsFor).toSet()
+    return statuses.filter { it.offered && it.spec.id !in vendors }
+}
+
+/**
  * Every way to hook into [entry] on this device, in the order a keeper would reach for them: free first, then the subscription's own agent, then a
  * key that bills each call. [localAgents] are the ids of the local agents this device knows about (empty where there is no host for them).
  */
@@ -42,6 +53,13 @@ internal fun sourceRoutes(
     /** This device can sign in to a chat site and keep the session (docs/Web-Sessions.md). */
     canSignIn: Boolean = false,
 ): List<SourceRoute> = buildList {
+    // A command-line agent listed as a Source of its own has one way in: itself, under its own sign-in.
+    if (ProviderCatalog.isCliAgent(entry.id)) {
+        localAgents[entry.id]?.let { name ->
+            add(SourceRoute(SourceRouteKind.LocalAgent, "$name on this device", "Runs its command-line agent under its own sign-in: nothing is billed per call by Aive.", entry.id))
+        }
+        return@buildList
+    }
     val web = ProviderCatalog.isWebSession(entry.id)
     // A web account is signed in to, not connected by a tap: the free route is not offered for it.
     if (entry.keyOptional && canConnectFree && !web) {

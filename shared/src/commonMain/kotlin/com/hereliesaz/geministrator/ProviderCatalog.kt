@@ -406,7 +406,7 @@ object ProviderCatalog {
         displayName = spec.displayName + " (CLI)",
         apiKeyUrl = "",
         credentialLabel = "",
-        description = "The ${spec.displayName} command-line tool, run headless on this computer under your own login. Used only by roles that prefer it.",
+        description = "The ${spec.displayName} command-line tool, run headless on this device under its own sign-in. Used only by roles that prefer it.",
         keyOptional = true,
     )
 

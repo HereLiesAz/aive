@@ -100,6 +100,7 @@ internal class AndroidCliAgents(
                 canInstall = recipe != null && state !is CliRuntimeState.NotAvailable,
                 signIn = CliPhoneSignIn.of(spec),
                 signedIn = signIns.has(spec.id),
+                offered = recipe != null,
             )
         }
     }
