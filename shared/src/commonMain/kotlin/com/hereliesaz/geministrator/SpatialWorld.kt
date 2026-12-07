@@ -417,7 +417,8 @@ internal fun SpatialWorld(
                 TourOverlayHost()
                 // The queen's card: her options, where she was selected (idle or live).
                 val queenOptions = settings?.queen
-                if (queenSelection.open && queenOptions != null) QueenCard(
+                // She stands where a place's dialog stands, so she gives way to it.
+                if (queenSelection.open && queenOptions != null && placeState.open == null) QueenCard(
                     queenOptions, onClose = { queenSelection.open = false },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
                 )

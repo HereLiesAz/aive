@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -134,14 +135,16 @@ internal data class EvolveChild(val roleId: String, val name: String, val parent
 /** The creature the Train place would train: its role's id and the name the keeper knows it by. */
 internal data class TrainTarget(val roleId: String, val name: String)
 
-/** The tallest a place's dialog stands; what is more scrolls inside it, so none of it is cut off by the edge of the screen. */
-private val PLACE_MAX_HEIGHT = 560.dp
-
-/** A place's dialog: the HUD's card, bounded, with its content scrolling. */
+/**
+ * A place's dialog: the HUD's card, as tall as its content and no taller than the room above the prompts (and the keyboard) leaves it,
+ * with the whole of its content scrolling as one when there is more.
+ */
 @Composable
 private fun PlaceCard(modifier: Modifier, content: @Composable () -> Unit) {
-    HudCard(modifier.heightIn(max = PLACE_MAX_HEIGHT)) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    HudCard(modifier.sheetHeight()) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompositionLocalProvider(LocalSheetScrolls provides true) { content() }
+        }
     }
 }
 
@@ -251,7 +254,7 @@ private fun WorkPanel(
         }
         // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
         if (orchestrating) {
-            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.listScroll(240.dp)) {
                 for (hive in hives) Column(Modifier.fillMaxWidth().clickable { chosen = hive; editorError = null }.padding(vertical = 6.dp)) {
                     Text(hive.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (chosen?.id == hive.id) HudInk else HudInk.copy(alpha = .8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -291,7 +294,7 @@ private fun WorkPanel(
         }
         if (liveRunId != null) StillMissing(actions, liveRunId)
         if (kept.size > SEARCH_FROM) HudField(query, { query = it }, stringResource(Res.string.world_work_search), stringResource(Res.string.world_work_search))
-        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.listScroll(320.dp)) {
             for ((project, run) in shown) {
                 val isPicked = run.id in picked
                 Column(
@@ -470,7 +473,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Text("Choose your first creature", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             Text("Every agent wears it until you give it another.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.listScroll(300.dp)) {
                 for (choice in starterChoices(stableActions.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
                     stableActions.chooseStarter(choice.key); state?.let { it.revision++ }
                 }
@@ -483,7 +486,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
                 HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
             }
         }
-        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.listScroll(360.dp)) {
             for (child in children) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
