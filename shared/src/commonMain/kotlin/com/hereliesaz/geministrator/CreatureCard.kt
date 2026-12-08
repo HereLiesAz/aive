@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.height
@@ -129,20 +131,27 @@ private const val MAX_NOTES_SHOWN = 12
 
 private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk)
 
-/** The tabs row and the open tab's content, under the card's header. The actions waiting on the keeper stay below on every tab. */
+/** Tabs stood one above another down the side of a dialog, the open one marked by a rule at its edge; the content goes beside them. */
+@Composable
+internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+    Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (t in tabs) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(1.dp).height(20.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
+            Text(label(t).uppercase(), style = hudCaps(10, if (t == shown) HudInk else HudDim), modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** The tabs rail and the open tab's content, under the card's header. The actions waiting on the keeper stay below on every tab. */
 @Composable
 internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = CardTab.Overview) {
     val editor = LocalRoleEditor.current
     val tabs = cardTabs(card.facts, canEdit = editor != null, hasNotes = card.notes.isNotEmpty())
     var tab by remember(card.id) { mutableStateOf(startOn) }
     val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
-    if (tabs.size > 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        for (t in tabs) Column(Modifier.clickable { tab = t }) {
-            Text(t.title.uppercase(), style = hudCaps(10, if (t == shown) HudInk else HudDim))
-            Spacer(Modifier.height(4.dp))
-            Box(Modifier.width(40.dp).height(1.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
-        }
-    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+    if (tabs.size > 1) { SideTabRail(tabs, shown, { it.title }) { tab = it }; Spacer(Modifier.width(14.dp)) }
+    Column(Modifier.weight(1f)) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(HudLine))
     when (shown) {
         CardTab.Overview -> {
@@ -181,6 +190,8 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
             }
             if (card.notes.size > MAX_NOTES_SHOWN) Text("and ${card.notes.size - MAX_NOTES_SHOWN} more", style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
         }
+    }
+    }
     }
     if (card.canRerun && c.rerun != null) {
         Spacer(Modifier.height(12.dp))
