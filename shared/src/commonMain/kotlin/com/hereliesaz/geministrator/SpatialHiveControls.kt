@@ -79,9 +79,9 @@ internal val LocalSpatialCreatureActions = androidx.compose.runtime.staticCompos
  * is SPATIAL_FOCAL_SCALE of the distance tall and that times the aspect wide, so a narrow surface needs more distance than a wide one. Zero for an
  * empty world or an unusable aspect. A little air is left around the edge.
  */
-internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float): Float {
+internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float, includeSpores: Boolean = true): Float {
     if (!aspect.isFinite() || aspect <= 0f) return 0f
-    val all = frame.bodies + frame.spores
+    val all = if (includeSpores) frame.bodies + frame.spores else frame.bodies
     if (all.isEmpty()) return 0f
     // The Antagonist's coil reaches well past its radius; every other body is round.
     fun reach(b: SpatialRenderBody) = if (b.form == "Antagonist") b.radius * SPATIAL_ANTAGONIST_REACH else b.radius
