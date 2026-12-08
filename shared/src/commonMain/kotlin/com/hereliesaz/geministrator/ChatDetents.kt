@@ -42,6 +42,12 @@ internal object ChatDetents {
     fun height(index: Int, available: Dp): Dp =
         minOf(available * fractions[index.coerceIn(fractions.indices)], available - RESERVE).coerceAtLeast(0.dp)
 
+    /**
+     * The least height the chat holds at [index] within [available]: the whole cap. Once the keeper has chosen a height the chat stands
+     * there, with empty room above the newest line if need be, and is never clamped to what there is to show.
+     */
+    fun minHeight(index: Int, available: Dp): Dp = if (index == COLLAPSED) 0.dp else height(index, available)
+
     /** The chat folded away: the log is not drawn, only the handle stays. What waits on the keeper (the asks and the feed) is never folded. */
     const val COLLAPSED = -1
 
@@ -63,15 +69,18 @@ internal object ChatDetents {
     }
 }
 
+/** The handle's touch target: tall enough for a thumb, with the drawn bar centred in it. */
+internal val HANDLE_HEIGHT = 48.dp
+
 /** The handle on the chat's top edge: drag it up for a taller chat, down for a shorter; tap to step through the detents. */
 @Composable
 internal fun ChatDetentHandle(detent: Int, availablePx: Float, onDetent: (Int) -> Unit, modifier: Modifier = Modifier) {
     var dragged by remember { mutableFloatStateOf(0f) }
     Box(
-        modifier.fillMaxWidth().height(24.dp)
+        modifier.fillMaxWidth().height(HANDLE_HEIGHT)
             .semantics { contentDescription = "Resize the chat" }
             .draggable(
-                rememberDraggableState { dragged += it }, Orientation.Vertical,
+                rememberDraggableState { dragged += it }, Orientation.Vertical, startDragImmediately = true,
                 onDragStopped = { onDetent(ChatDetents.settle(detent, dragged, availablePx)); dragged = 0f },
             )
             .clickable(onClickLabel = if (detent == ChatDetents.COLLAPSED) "Show the chat" else "Make the chat taller") { onDetent(ChatDetents.next(detent)) },

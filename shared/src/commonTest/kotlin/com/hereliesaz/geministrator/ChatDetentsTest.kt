@@ -43,4 +43,16 @@ class ChatDetentsTest {
         assertEquals(1, ChatDetents.settle(1, -10f, 1000f), "a small drag stays")
         assertEquals(1, ChatDetents.settle(1, -500f, 0f), "no room, no change")
     }
+
+    @Test
+    fun `a chosen height is held in full, never clamped to the content`() {
+        for (i in ChatDetents.fractions.indices) assertEquals(ChatDetents.height(i, 1000.dp), ChatDetents.minHeight(i, 1000.dp))
+        assertEquals(0.dp, ChatDetents.minHeight(ChatDetents.COLLAPSED, 1000.dp))
+        assertTrue(ChatDetents.minHeight(2, 400.dp) <= 400.dp - ChatDetents.RESERVE, "still leaves the controls their room")
+    }
+
+    @Test
+    fun `the handle is a thumb-sized target`() {
+        assertTrue(HANDLE_HEIGHT >= 48.dp)
+    }
 }

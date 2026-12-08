@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.ProviderEnablement
+import com.hereliesaz.geministrator.SourceOrder
 import com.hereliesaz.geministrator.orchestration.FailoverOrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.PlannerCandidate
@@ -11,6 +12,8 @@ import com.hereliesaz.geministrator.orchestration.PlannerCandidate
  * Grok, then the hosted providers in catalog order (keyless ones last). Null when none is linked.
  */
 fun configuredPlanningApi(credentials: Map<String, String>): TextGenerationApi? {
+    // The keeper's order (Sources > Enabled) decides which is asked first: it is the head of the failover list.
+    if (SourceOrder.isSet) return configuredPlanningApis(credentials).firstOrNull()?.api
     // A Source the keeper switched off keeps its key but is never used (ProviderEnablement).
     val usable = ProviderEnablement.usable(credentials)
     fun key(id: String): LlmApiKeyProvider? =
@@ -39,7 +42,7 @@ fun configuredPlanningApis(linked: Map<String, String>): List<PlanningApiEntry> 
     fun key(id: String): LlmApiKeyProvider? =
         usable[id]?.trim()?.takeIf(String::isNotEmpty)?.let { value -> LlmApiKeyProvider { value } }
     fun name(id: String) = ProviderCatalog.entry(id)?.displayName ?: id
-    return buildList {
+    val built = buildList {
         key(ProviderCatalog.GEMINI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.GEMINI_ID, name(ProviderCatalog.GEMINI_ID), GeminiGenerateContentApi(it).metered(ProviderCatalog.GEMINI_ID))) }
         key(ProviderCatalog.OPENAI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.OPENAI_ID, name(ProviderCatalog.OPENAI_ID), OpenAiResponsesApi(it).metered(ProviderCatalog.OPENAI_ID))) }
         key(ProviderCatalog.ANTHROPIC_ID)?.let { add(PlanningApiEntry(ProviderCatalog.ANTHROPIC_ID, name(ProviderCatalog.ANTHROPIC_ID), AnthropicMessagesApi(it).metered(ProviderCatalog.ANTHROPIC_ID))) }
@@ -51,6 +54,8 @@ fun configuredPlanningApis(linked: Map<String, String>): List<PlanningApiEntry> 
             }
         }
     }
+    // The keeper's own order, when they set one, is the order of attempt; otherwise the order above.
+    return SourceOrder.ordered(built) { it.id }
 }
 
 /** The planner for the linked LLMs: fails over from one to the next; null when none is linked. */

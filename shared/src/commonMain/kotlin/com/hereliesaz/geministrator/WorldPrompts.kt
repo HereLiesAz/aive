@@ -123,9 +123,11 @@ internal fun WorldPrompts(
     // most 60% of the screen to begin with; its handle settles it at another detent (ChatDetents). The controls under it (the feed, or
     // Rest and Stop) are never pushed off.
     var detent by remember { mutableStateOf(ChatDetents.DEFAULT) }
+    var sized by remember { mutableStateOf(false) }
     val folded = detent == ChatDetents.COLLAPSED
     // Folded, only the log goes; the asks and cards that share its column keep the room they had.
     val chatMax = ChatDetents.height(if (folded) ChatDetents.DEFAULT else detent, maxHeight)
+    val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, maxHeight) else 0.dp
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.
     val roomPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,14 +139,14 @@ internal fun WorldPrompts(
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
             HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
-        if (!settingsOpen && log.lines.isNotEmpty()) ChatDetentHandle(detent, roomPx, { detent = it })
+        if (!settingsOpen && log.lines.isNotEmpty()) ChatDetentHandle(detent, roomPx, { detent = it; sized = true })
         val chat = rememberScrollState()
         // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
         var follow by remember { mutableStateOf(true) }
         LaunchedEffect(chat) { snapshotFlow { chat.isScrollInProgress }.collect { moving -> if (!moving) follow = chat.value >= chat.maxValue - 24 } }
         LaunchedEffect(chat.maxValue) { if (follow) chat.scrollTo(chat.maxValue) }
         Column(
-            Modifier.fillMaxWidth().heightIn(max = chatMax)
+            Modifier.fillMaxWidth().heightIn(min = chatMin, max = chatMax)
                 .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xB3041416)))) }
                 .verticalScroll(chat),
             verticalArrangement = Arrangement.spacedBy(8.dp),

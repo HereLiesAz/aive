@@ -1597,6 +1597,10 @@ An Auto task (its role pins no provider) goes to the next healthy provider that 
 
 Open decision: round-robin ignores cost and quality. It is wrong if a keeper wants the cheapest or best provider used first; pin the role to that provider (the card's Role tab, preferred Source) and the spread leaves it alone. A weighted choice by cost, health or load can replace the counter later without changing anything else.
 
+### Keeper's order
+
+Under Sources › Enabled the keeper can long-press a Source and drag it to a new place (`SourceOrder`, kept in the durable UI state as `sources.order`). Once any order is stored, it is the order of attempt: `AgentProviderRegistry.select` uses `keeperOrdered` in place of the keyed-before-keyless rule and skips the spread, so the first Source answers and the next is tried only when it fails; a benched Source, or a keyless one over its limit, still drops to the back. The planner's failover list (`configuredPlanningApis`) follows the same order. Sources never placed come after the placed ones. A role pinned to a Source is unchanged. With no order stored, everything above this heading applies as before.
+
 ## Sizing the plan: one creature or a swarm
 
 The queen decides how many creatures a goal needs, and the keeper approves or overrides it on the plan decision card, the Ask that shows a reviewed plan (`PlanDecisionContent`, `PlanDecisionOverlay.kt`). It has no screen of its own.

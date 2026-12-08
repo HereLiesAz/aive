@@ -92,7 +92,7 @@ internal fun MailboxDialog(log: WorldLog) {
                     if (mailbox.waiting == 0) Text("Nothing is waiting for you.", style = mailboxText)
                     mailbox.creatures.forEach { w ->
                         Column(Modifier.fillMaxWidth().clickable { shut(); mailbox.pick(w.id) }.padding(vertical = 4.dp)) {
-                            Text(w.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1)
+                            RefText(w.title, Ref.Creature(w.id), TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, afterGo = shut)
                             Text(w.subtitle.uppercase(), style = hudCaps(9))
                         }
                     }
