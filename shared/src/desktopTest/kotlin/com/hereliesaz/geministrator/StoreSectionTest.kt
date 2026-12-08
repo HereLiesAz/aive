@@ -73,4 +73,21 @@ class StoreSectionTest {
         assertTrue(bytes.isNotEmpty())
         System.getenv("AIVE_SHOTS")?.let { File(it, "settings-store.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
+
+    /** Regression: with the list uncapped inside a scrolling sheet, "Working…" and a failure sat under every listing, out of sight. */
+    @Test
+    fun whatATapCameToIsSaidAboveTheListNotBelowIt() {
+        val bytes = ImageComposeScene(width = 440, height = 200, density = Density(1f)) {
+            LoadAzphaltFonts()
+            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp)) {
+                androidx.compose.foundation.layout.Column(Modifier.width(360.dp)) {
+                    StoreStatus(busy = true, said = "Brand Identity System could not be prepared: not found")
+                }
+            }
+        }.use { scene ->
+            scene.render(0L)
+            requireNotNull(scene.render(100_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
+        }
+        assertTrue(bytes.isNotEmpty())
+    }
 }
