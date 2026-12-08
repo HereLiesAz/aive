@@ -42,9 +42,9 @@ internal fun clearDistance(pose: SpatialCameraPose, home: Float, obstacles: List
     return home
 }
 
-/** The camera with its target distance moved off [SpatialCameraState.home] just far enough to keep a clear view; the pose eases there. */
+/** The camera with its target distance moved off [SpatialCameraState.reach] just far enough to keep a clear view; the pose eases there. */
 internal fun SpatialCameraState.avoiding(obstacles: List<SpatialObstacle>): SpatialCameraState {
-    val d = clearDistance(pose, home, obstacles)
+    val d = clearDistance(pose, reach, obstacles)
     return if (d == target.distance) this else copy(target = target.copy(distance = d))
 }
 

@@ -92,16 +92,44 @@ class SpatialHiveFitTest {
     }
 
     @Test
-    fun theCameraStandsBackOnlyUntilTheKeeperTakesIt() {
-        val state = SpatialCameraState()
-        val default = state.renderCamera()
-        val fitted = state.renderCamera(fitDistance = 60f)
-        assertTrue((fitted.eye - fitted.gaze).length() > (default.eye - default.gaze).length())
-        // A camera the keeper has taken is theirs; nothing pushes it back.
-        val manual = state.zoom(.8f)
-        assertEquals(manual.renderCamera().eye, manual.renderCamera(fitDistance = 60f).eye)
-        // Already farther than needed: unchanged.
-        assertEquals(default.eye, state.renderCamera(fitDistance = .1f).eye)
+    fun theCameraTravelsToWhereTheSurfaceNeedsItAndNeverJumps() {
+        val state = SpatialCameraState().withFit(60f)
+        // Told how far back to stand, it stays where it is and heads there: the eye is the pose's, never an override.
+        assertEquals(SpatialCameraState().pose.eye(), state.renderCamera().eye)
+        assertEquals(60f, state.reach)
+        // The field's frame step: the destination is set (clear of the scene), then the pose eases toward it.
+        val underway = state.avoiding(emptyList()).advance(.1f, false)
+        assertTrue(underway.pose.distance > state.pose.distance && underway.pose.distance < 60f)
+        // Already farther than needed: the fit asks for nothing.
+        assertEquals(state.home, SpatialCameraState().withFit(.1f).reach)
+    }
+
+    @Test
+    fun takingTheCameraMidTravelMovesNothingAndKeepsGoing() {
+        val underway = SpatialCameraState().withFit(60f).avoiding(emptyList()).advance(.3f, false)
+        val eye = underway.renderCamera().eye
+        for (touched in listOf(underway.orbit(0f, 0f), underway.pan(SpatialPoint.Origin), underway.zoom(1f))) {
+            // The first touch of an orbit, pan or zoom does not move the eye at all.
+            assertEquals(eye, touched.renderCamera().eye)
+            assertTrue(touched.manual)
+        }
+        // The distance it was travelling to is now the keeper's own, so it carries on there rather than falling back to the default.
+        assertEquals(60f, underway.orbit(5f, 0f).reach)
+        assertEquals(60f, underway.orbit(5f, 0f).avoiding(emptyList()).target.distance)
+    }
+
+    @Test
+    fun aKeepersZoomStaysTheirsWhateverTheSurfaceNeeds() {
+        val zoomed = SpatialCameraState().withFit(60f).zoom(.8f)
+        assertEquals(zoomed.home, zoomed.reach)
+        assertEquals(zoomed.reach, zoomed.withFit(200f).reach)
+    }
+
+    @Test
+    fun theColonyIsFittedWithoutItsNotesAndMemoryWithThem() {
+        val withNotes = SpatialRenderFrame(frame.bodies, listOf(SpatialRenderBody("n", SpatialPoint(0f, -20f, 0f), 3, "Spore", "Pending", 0f, .2f)), emptyList())
+        assertEquals(fitDistance(frame, .47f), fitDistance(withNotes, .47f, includeSpores = false), .001f)
+        assertTrue(fitDistance(withNotes, .47f) > fitDistance(withNotes, .47f, includeSpores = false))
     }
 }
 
