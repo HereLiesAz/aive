@@ -22,6 +22,9 @@ internal sealed interface Ref {
     /** A memory note, by its id in the world: opens the note and takes the camera to it. */
     data class Note(val id: String) : Ref
 
+    /** The hive itself, the top breadcrumb: shuts whatever place panel is open so the world shows. */
+    data object Hive : Ref
+
     /** A place on the rail (Colony, Train, Memory, Evolve). */
     data class Place(val place: HudPlace) : Ref
 }
@@ -31,6 +34,7 @@ internal fun Ref.clickLabel(name: String): String = when (this) {
     is Ref.Creature -> "Show $name"
     is Ref.Note -> "Open $name"
     is Ref.Place -> "Go to $name"
+    Ref.Hive -> "Go to $name"
 }
 
 /**
@@ -42,6 +46,7 @@ internal class RefNavigator {
     var creature: ((String) -> Unit)? = null
     var note: ((String) -> Unit)? = null
     var place: ((HudPlace) -> Unit)? = null
+    var home: (() -> Unit)? = null
 
     /** Follows [ref]; false when nothing is wired to take it. */
     fun go(ref: Ref): Boolean {
@@ -49,6 +54,7 @@ internal class RefNavigator {
             is Ref.Creature -> creature?.invoke(ref.id)
             is Ref.Note -> note?.invoke(ref.id)
             is Ref.Place -> place?.invoke(ref.place)
+            Ref.Hive -> home?.invoke()
         } ?: return false
         return true
     }

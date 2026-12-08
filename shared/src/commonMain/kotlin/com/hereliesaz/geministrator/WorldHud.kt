@@ -508,7 +508,7 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 
 @Composable
 private fun Crumb(selected: String) =
-    CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony), selected))
+    CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_colony) to Ref.Place(HudPlace.Colony), selected to null))
 
 /** The app's monochrome icon, white, in the top-left corner. */
 @Composable
@@ -535,13 +535,15 @@ private fun Wordmark(style: TextStyle) {
 
 /** The trail of where the keeper is; the last part is the one underlined. */
 @Composable
-private fun CrumbTrail(parts: List<String>) {
+private fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        for ((i, part) in parts.withIndex()) {
+        for ((i, pair) in parts.withIndex()) {
+            val (part, ref) = pair
             val last = i == parts.lastIndex
             if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
             Column(Modifier.width(IntrinsicSize.Max)) {
-                Text(part, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim), maxLines = 1)
+                val crumbStyle = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim)
+                if (ref != null && !last) RefText(part, ref, crumbStyle, maxLines = 1) else Text(part, style = crumbStyle, maxLines = 1)
                 if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
         }
@@ -560,11 +562,11 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppMark(24.dp); Spacer(Modifier.width(14.dp))
                 Wordmark(capsStyle(15, Ink))
-                if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
+                if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_colony) to null)) }
                 Spacer(Modifier.weight(1f))
                 MailboxButton()
             }
-            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
+            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_colony) to null)) }
         }
         // Only when there is somewhere else to go.
         if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
