@@ -128,8 +128,8 @@ internal const val SPATIAL_OPTICS_BLADES = 9
 /** How much more a bright pixel weighs in a gather than its 8-bit value says: a lamp is far brighter than white paper, so its disc stands out of the blur. */
 internal const val SPATIAL_BOKEH_GAIN = 6f
 /** The luminance where a pixel starts counting as a highlight. */
-/** The share of the colour push an element keeps once fully out of focus. */
-internal const val SPATIAL_DEFOCUS_CHROMA = .5f
+/** The share of the colour push an element keeps once fully out of focus: all of it (saturated looked better); lower it to quiet the distance. */
+internal const val SPATIAL_DEFOCUS_CHROMA = 1f
 internal const val SPATIAL_BOKEH_KNEE = .8f
 
 /** Mip levels the gather may read: past this a texel is wider than any disc is. */
