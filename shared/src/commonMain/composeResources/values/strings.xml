@@ -363,7 +363,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_place_evolve">Evolve</string>
     <string name="world_evolve_adopt">Adopt</string>
     <string name="world_evolve_dismiss">Dismiss</string>
-    <string name="world_evolve_revert">Put back</string>
+    <string name="world_evolve_revert">Revert</string>
     <string name="world_evolve_use">Use this generation</string>
     <string name="world_evolve_seen">Seen</string>
     <string name="tutorial_offer_title">New here?</string>
