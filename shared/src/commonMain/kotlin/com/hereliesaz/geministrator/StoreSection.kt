@@ -20,11 +20,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -223,7 +226,16 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (isInstalled) Text("✓", style = TextStyle(fontSize = 18.sp, color = HudInk), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = "Installed" }.testTag("store-installed-${pkg.id}"))
                         }
-                        Text(listOfNotNull(pkg.kind, pkg.author, pkg.priceStatus.takeIf { it != "free" }).joinToString("  ·  ").uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(pkg.kind.uppercase(), style = hudCaps(9), maxLines = 1)
+                            // The publisher is a link: it searches the store for what that publisher offers.
+                            pkg.author?.let { who ->
+                                Text("  ·  ", style = hudCaps(9))
+                                Text(who.uppercase(), style = hudCaps(9, HudInk).copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.heightIn(min = 32.dp).clickable(onClickLabel = "Search the store for $who", role = Role.Button) { query = who })
+                            }
+                            pkg.priceStatus.takeIf { it != "free" }?.let { Text("  ·  " + it.uppercase(), style = hudCaps(9), maxLines = 1) }
+                        }
                         pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
                 }
