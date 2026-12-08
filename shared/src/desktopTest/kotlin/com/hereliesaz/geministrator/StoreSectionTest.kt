@@ -102,4 +102,10 @@ class StoreSectionTest {
         assertEquals(false, storeListingInstalled("llm", "wf", w, m, l))
         assertEquals(false, storeListingInstalled("asset", "none", w, m, l))
     }
+
+    @Test
+    fun tappingAnInstalledListingAsksFirstAndAnUninstalledOneIsPrepared() {
+        assertEquals(StoreTap.ConfirmRemove, storeTap(installed = true))
+        assertEquals(StoreTap.Prepare, storeTap(installed = false))
+    }
 }

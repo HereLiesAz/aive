@@ -9,6 +9,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -469,12 +472,13 @@ internal val HUD_RAIL_HEIGHT = 72.dp
 /**
  * The rail along the bottom edge, on every layout: a line glyph over a word for each place, the one you are in in full ink and underlined.
  * Only places with something to do are in it. It sits under everything else the world says; the prompts and panels stand on it.
+ * It keeps clear of the system bars but not the keyboard: it stays at the screen's edge and the keyboard covers it, rather than the rail stretching to meet it.
  */
 @Composable
 internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().frosted(androidx.compose.ui.graphics.RectangleShape)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
-        PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
+        PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
     }
 }
 
