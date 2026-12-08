@@ -135,22 +135,21 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     val shown = chosen ?: if (grouped[SourceTab.Enabled].orEmpty().isNotEmpty()) SourceTab.Enabled else SourceTab.Available
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (actions.listed) {
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                for (tab in SourceTab.entries) Column(Modifier.clickable { chosen = tab }.padding(vertical = 4.dp)) {
-                    Text((tab.title + " " + grouped[tab].orEmpty().size).uppercase(), style = hudCaps(10, if (tab == shown) HudInk else HudDim))
-                    Spacer(Modifier.height(4.dp))
-                    Box(Modifier.width(40.dp).height(1.dp).background(if (tab == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
+            val rows = grouped[shown].orEmpty()
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                SideTabRail(SourceTab.entries, shown, { it.title + " " + grouped[it].orEmpty().size }) { chosen = it }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (rows.isEmpty()) Text(emptySourceTab(shown), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+                    if (shown == SourceTab.Enabled) {
+                        EnabledSourceRows(SourceOrder.ordered(rows) { it.id }, actions) { detailId = it }
+                    } else {
+                        rows.forEach { entry -> SourceRow(entry, actions) { detailId = entry.id } }
+                    }
+                    // Adding one of your own is making a new Source available.
+                    if (shown == SourceTab.Available) MyEndpointsBlock(actions)
                 }
             }
-            val rows = grouped[shown].orEmpty()
-            if (rows.isEmpty()) Text(emptySourceTab(shown), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-            if (shown == SourceTab.Enabled) {
-                EnabledSourceRows(SourceOrder.ordered(rows) { it.id }, actions) { detailId = it }
-            } else {
-                rows.forEach { entry -> SourceRow(entry, actions) { detailId = entry.id } }
-            }
-            // Adding one of your own is making a new Source available.
-            if (shown == SourceTab.Available) MyEndpointsBlock(actions)
         }
         actions.spend?.let { SpendCapsRows(it) }
     }
