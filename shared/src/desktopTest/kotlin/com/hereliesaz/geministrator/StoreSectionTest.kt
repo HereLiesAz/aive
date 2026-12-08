@@ -90,4 +90,16 @@ class StoreSectionTest {
         }
         assertTrue(bytes.isNotEmpty())
     }
+
+    @Test
+    fun aListingIsInstalledByTheSetItsKindIsKeptIn() {
+        val w = setOf("wf"); val m = setOf("md"); val l = setOf("lm")
+        assertTrue(storeListingInstalled("workflow", "wf", w, m, l))
+        assertTrue(storeListingInstalled("role", "wf", w, m, l))
+        assertTrue(storeListingInstalled("asset", "md", w, m, l))
+        assertTrue(storeListingInstalled("llm", "lm", w, m, l))
+        assertEquals(false, storeListingInstalled("workflow", "md", w, m, l))
+        assertEquals(false, storeListingInstalled("llm", "wf", w, m, l))
+        assertEquals(false, storeListingInstalled("asset", "none", w, m, l))
+    }
 }
