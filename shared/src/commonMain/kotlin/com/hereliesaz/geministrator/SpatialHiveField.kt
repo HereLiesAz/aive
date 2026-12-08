@@ -196,6 +196,9 @@ internal fun SpatialHiveField(
             },
         )
         val reduced = AzphaltMotion.reduceMotion
+        // The keeper zooms only on a selected creature or note; otherwise the camera's distance is its own, kept clear of the scene.
+        val zoomAllowed = colonyFocusId != null || memoryId != null
+        val obstacles by rememberUpdatedState(remember(frame) { frame.obstacles() })
         var motionPhase by remember { mutableStateOf(0f) }
         val widest by rememberUpdatedState(onWidest)
         LaunchedEffect(driver) {
@@ -220,7 +223,7 @@ internal fun SpatialHiveField(
                 withFrameNanos { now ->
                     val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
                     previous = now
-                    val next = camera.advance(elapsed, reduced)
+                    val next = camera.avoiding(obstacles).advance(elapsed, reduced)
                     if (next != camera) camera = next
                     motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
                     for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase
@@ -265,7 +268,7 @@ internal fun SpatialHiveField(
                         camera = camera.pan(move)
                     } else camera = camera.orbit(input.x, input.y)
                     "pan" -> camera = camera.pan(SpatialPoint(input.x, input.y, input.z))
-                    "zoom" -> camera = camera.zoom(input.x)
+                    "zoom" -> camera = camera.zoom(input.x, zoomAllowed)
                     "error" -> onFailure()
                 }
             }, modifier = Modifier.fillMaxSize())
@@ -346,8 +349,8 @@ internal fun SpatialHiveField(
                             }
                         },
                         fit = { memoryId = null; camera = camera.colony() },
-                        zoomBy = { camera = camera.zoom(it) },
-                        zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance) },
+                        zoomBy = { camera = camera.zoom(it, zoomAllowed) },
+                        zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance, zoomAllowed) },
                         drag = { hudDrag = it },
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
