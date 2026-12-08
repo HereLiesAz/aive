@@ -9,6 +9,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -60,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_crumb_hive
-import com.hereliesaz.geministrator.resources.hud_drag_to_orbit
 import com.hereliesaz.geministrator.resources.hud_hint_orbit
 import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
@@ -262,7 +264,8 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         // The prompts stand in the middle of the bottom; on a window wide enough that the desktop's card at the right cannot meet them, the card
         // keeps its whole height instead of being squeezed to what the log leaves.
         val mailbox = LocalWorldMailbox.current
-        androidx.compose.runtime.SideEffect { mailbox?.let { it.creatures = model.waiting; it.pick = commands.pick } }
+        val refs = LocalRefNavigator.current
+        androidx.compose.runtime.SideEffect { mailbox?.let { it.creatures = model.waiting; it.pick = commands.pick }; refs?.let { it.creature = commands.pick; it.note = commands.openNote } }
         val roomBesideThePrompts = workspace && maxWidth >= 1340.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (roomBesideThePrompts) 0.dp else LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
@@ -452,8 +455,6 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                     Row(Modifier.padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(glyph, 16.dp, Dim); Spacer(Modifier.width(8.dp)); Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim)) }
                 }
             }
-        } else {
-            if (model.card == null) Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
         }
     }
 }
@@ -468,12 +469,13 @@ internal val HUD_RAIL_HEIGHT = 72.dp
 /**
  * The rail along the bottom edge, on every layout: a line glyph over a word for each place, the one you are in in full ink and underlined.
  * Only places with something to do are in it. It sits under everything else the world says; the prompts and panels stand on it.
+ * It keeps clear of the system bars but not the keyboard: it stays at the screen's edge and the keyboard covers it, rather than the rail stretching to meet it.
  */
 @Composable
 internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().frosted(androidx.compose.ui.graphics.RectangleShape)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
-        PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
+        PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
     }
 }
 
@@ -563,10 +565,6 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
                 MailboxButton()
             }
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
-            Text(
-                stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
-            )
         }
         // Only when there is somewhere else to go.
         if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
