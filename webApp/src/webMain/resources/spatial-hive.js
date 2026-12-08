@@ -107,8 +107,6 @@
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
-        // The browser must not take touches for its own scroll and pinch-zoom (Firefox on Android fires pointercancel and the pinch never arrives): the world's camera takes them.
-        canvas.style.touchAction="none";
         const listen=(name,fn,opts)=>{canvas.addEventListener(name,fn,opts);s.cleanup.push(()=>canvas.removeEventListener(name,fn,opts));};
         let pointer=null,pinch=null;const active=new Map();
         // Two fingers: the gap between them zooms, and their centre pans; a finger left down afterwards does nothing until it is lifted.
