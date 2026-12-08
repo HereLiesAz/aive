@@ -4,7 +4,7 @@ Shipped work is in `CHANGELOG.md` (0.91 at the top) and `git log`; the plan for 
 
 ## The world's interface (consolidation; see the plan for the table of phases)
 - [x] C5: Search (runs, and notes in the Memory place), Merge, "Run again from here" and Orchestrate.
-- [x] C6: Evolve lists hatched children (**Adopt**) and the ledger's proposals (Adopt / Dismiss / Put back / Use this generation), plus what the stable hatched; the starter picker and the card's Body choice are in.
+- [x] C6: Evolve lists hatched children (**Adopt**) and the ledger's proposals (Adopt / Dismiss / Undo / Use this generation), plus what the stable hatched; the starter picker and the card's Body choice are in.
 - [x] C8: the Store is a Settings section for workflow, role, model and language-model packages (a key is asked for at install), with removal of each.
 - [x] **Assign work** to a working creature: a field on its card sends the words to its live session (`messageTask`).
 - [x] **Search**: Work filters runs; the Memory place finds notes by their words. Creatures are found by tapping them.

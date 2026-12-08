@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -74,6 +75,8 @@ import com.hereliesaz.geministrator.resources.hud_place_train
 import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.hud_settings
 import com.hereliesaz.geministrator.resources.hud_wordmark
+import com.hereliesaz.geministrator.resources.aive_mark
+import org.jetbrains.compose.resources.painterResource
 import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
 import com.hereliesaz.geministrator.resources.spatial_action_retry
@@ -307,7 +310,8 @@ private fun Workspace(model: HudModel, c: HudCommands) {
     Box(Modifier.fillMaxSize()) {
         // Top: the wordmark, and the view, bell and gear at the right. The places are the rail along the bottom.
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
+            AppMark(32.dp); Spacer(Modifier.width(14.dp))
+            Wordmark(TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.weight(1f))
             IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
             MailboxButton()
@@ -405,8 +409,8 @@ private fun ZoomSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifi
 private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(HudGlyph.Logo, 24.dp); Spacer(Modifier.width(14.dp))
-            Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
+            AppMark(24.dp); Spacer(Modifier.width(14.dp))
+            Wordmark(capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
             MailboxButton()
@@ -476,6 +480,9 @@ internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 /** Whether Settings is open, so the rail can show its item as the one the keeper is in. */
 internal val LocalSettingsOpen = androidx.compose.runtime.compositionLocalOf { false }
 
+/** A place is lit (inked, underlined) only while Settings is shut: with Settings open, it alone is the item the keeper is in. */
+internal fun railItemActive(active: HudPlace, place: HudPlace, settingsShown: Boolean): Boolean = !settingsShown && active == place
+
 @Composable
 private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     val openSettings = LocalSourcesOpener.current
@@ -484,9 +491,9 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (place in places) Column(Modifier.weight(1f).clickable { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
-            Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
-            Text(place.label().uppercase(), style = capsStyle(labelSize, if (active == place) Ink else Dim), maxLines = 1, softWrap = false)
-            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
+            Glyph(place.glyph(), 22.dp, if (railItemActive(active, place, settingsShown)) Ink else Dim); Spacer(Modifier.height(6.dp))
+            Text(place.label().uppercase(), style = capsStyle(labelSize, if (railItemActive(active, place, settingsShown)) Ink else Dim), maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (railItemActive(active, place, settingsShown)) Ink else Color.Transparent))
         }
         // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
         if (openSettings != null) Column(Modifier.weight(1f).clickable { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -501,6 +508,29 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 private fun Crumb(selected: String) =
     CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony), selected))
 
+/** The app's monochrome icon, white, in the top-left corner. */
+@Composable
+private fun AppMark(size: androidx.compose.ui.unit.Dp) =
+    androidx.compose.foundation.Image(
+        painterResource(Res.drawable.aive_mark), contentDescription = null, modifier = Modifier.size(size),
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+    )
+
+/** "THE AIVE" in capitals, with the "HE" of "THE" smaller than the rest. */
+@Composable
+private fun Wordmark(style: TextStyle) {
+    val words = stringResource(Res.string.hud_wordmark).uppercase().split(' ')
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        words.forEachIndexed { w, word ->
+            if (w > 0) append("  ")
+            word.forEachIndexed { i, ch ->
+                if (w == 0 && i > 0 && words.size > 1) androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(fontSize = style.fontSize * 0.7f)) { append(ch) } else append(ch)
+            }
+        }
+    }
+    Text(text, style = style, maxLines = 1)
+}
+
 /** The trail of where the keeper is; the last part is the one underlined. */
 @Composable
 private fun CrumbTrail(parts: List<String>) {
@@ -508,9 +538,9 @@ private fun CrumbTrail(parts: List<String>) {
         for ((i, part) in parts.withIndex()) {
             val last = i == parts.lastIndex
             if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
-            Column {
+            Column(Modifier.width(IntrinsicSize.Max)) {
                 Text(part, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim), maxLines = 1)
-                if (last) Box(Modifier.width(24.dp).height(1.dp).background(Ink))
+                if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
         }
     }
@@ -526,8 +556,8 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
         val wide = maxWidth >= 600.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(HudGlyph.Logo, 24.dp); Spacer(Modifier.width(14.dp))
-                Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
+                AppMark(24.dp); Spacer(Modifier.width(14.dp))
+                Wordmark(capsStyle(15, Ink))
                 if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
                 Spacer(Modifier.weight(1f))
                 MailboxButton()
