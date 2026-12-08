@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -508,9 +509,9 @@ private fun CrumbTrail(parts: List<String>) {
         for ((i, part) in parts.withIndex()) {
             val last = i == parts.lastIndex
             if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
-            Column {
+            Column(Modifier.width(IntrinsicSize.Max)) {
                 Text(part, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim), maxLines = 1)
-                if (last) Box(Modifier.width(24.dp).height(1.dp).background(Ink))
+                if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
         }
     }
