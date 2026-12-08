@@ -88,6 +88,7 @@ internal fun SpatialOptics.cocAtRange(range: Float): Float {
     if(!range.isFinite() || !focusDepth.isFinite()) return 0f
     val delta=focusDepth.coerceAtLeast(.1f)-range.coerceAtLeast(.1f)
     val off=maxOf(0f,kotlin.math.abs(delta)-SPATIAL_FOCAL_SLAB)
+    if(off==0f) return 0f // inside the slab: a clean zero, not the negative zero sign(delta) would bring
     return kotlin.math.sign(delta)*spatialCocRamp(off*aperture*SPATIAL_COC_GAIN)
 }
 
