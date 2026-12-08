@@ -86,6 +86,15 @@ class SpatialHiveMeshTest {
         }
     }
 
+    /** The tail is connecting tissue, not a limb: the tissue's root sits a short stub below the body, however the seed grows. */
+    @Test fun creatureTailIsOnlyAStubWhereTissueEmerges() {
+        for (seed in listOf(13, 14, 15, 21, 22)) {
+            val creature = body("stub", 2f, .5f, "Creature").copy(seed = seed)
+            val reach = (creature.outgoingTissueOrigin() - creature.position).length()
+            assertTrue(reach < creature.radius * 1.5f * 3.2f, "seed $seed tail reaches $reach")
+        }
+    }
+
     @Test fun connectingNeuronTailsAnchorOutgoingTissue() {
         for (seed in listOf(13, 14, 15, 21, 22)) {
             val creature = body("connecting-neuron", 2f, .5f, "Creature").copy(seed = seed)

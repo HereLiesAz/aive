@@ -185,7 +185,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     private var vao = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(11)
+    private var uniforms = IntArray(8)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialAndroidOptics? = null
@@ -222,7 +222,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 GLES30.glEnableVertexAttribArray(loc)
                 GLES30.glVertexAttribPointer(loc,if(i==3) 4 else 3,GLES30.GL_FLOAT,false,SPATIAL_VERTEX_FLOATS*4,if(i==4) 52 else i*12)
             }
-            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
+            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             offsetUniform=GLES30.glGetUniformLocation(p,"offset")
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -240,7 +240,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     override fun onDrawFrame(gl: GL10?) {
         val view=camera
         val pass=if(view!=null && program!=0) optics?.takeIf { it.begin(viewportWidth,viewportHeight) } else null
-        GLES30.glClearColor(.043f,.188f,.220f,if(pass!=null) SPATIAL_FAR_CLEAR_ALPHA else 1f)
+        GLES30.glClearColor(.043f,.188f,.220f,1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         if (view==null || program==0) return
         val current=mesh
@@ -291,12 +291,9 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         GLES30.glUniform1f(uniforms[4],aspect)
         GLES30.glUniform1f(uniforms[5],view.motionPhase)
         val params=view.optics()
-        GLES30.glUniform1f(uniforms[6],params.focusDepth)
-        GLES30.glUniform1f(uniforms[7],params.aperture)
-        GLES30.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
-        GLES30.glUniform1f(uniforms[9],0f)
+        GLES30.glUniform1f(uniforms[6],0f)
         val picked=view.highlight
-        GLES30.glUniform4f(uniforms[10],picked?.x ?: 0f,picked?.y ?: 0f,picked?.z ?: 0f,if(picked!=null) 1f else 0f)
+        GLES30.glUniform4f(uniforms[7],picked?.x ?: 0f,picked?.y ?: 0f,picked?.z ?: 0f,if(picked!=null) 1f else 0f)
         val signals=lights.take(MAX_SPATIAL_LIGHTS)
         GLES30.glUniform1i(lightUniforms[0],signals.size)
         if(signals.isNotEmpty()) {
@@ -321,7 +318,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         if (glassVertices>0 || moverGlass>0) {
             // The translucent last: added to what is behind, depth-tested but never written.
             GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFuncSeparate(GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ZERO); GLES30.glDepthMask(false)
-            GLES30.glUniform1f(uniforms[9],SPATIAL_GLASS_GAIN)
+            GLES30.glUniform1f(uniforms[6],SPATIAL_GLASS_GAIN)
             if (glassVertices>0) GLES30.glDrawArrays(GLES30.GL_TRIANGLES,worldVertices-glassVertices,glassVertices)
             for (i in movers until moverCounts.size) {
                 val n=moverCounts[i]; val at=offsets.getOrNull(i-movers)
@@ -329,9 +326,9 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 first+=n
             }
             GLES30.glUniform3f(offsetUniform,0f,0f,0f)
-            GLES30.glUniform1f(uniforms[9],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glUniform1f(uniforms[6],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
         }
-        pass?.finish()
+        pass?.finish(params.focusDepth,params.aperture)
     }
 }
 
@@ -345,7 +342,7 @@ private class SpatialAndroidOptics(private val program: Int) {
     private var ready=false
     private var previousFramebuffer=IntArray(1)
     private var previousViewport=IntArray(4)
-    private val uniforms=listOf("sceneColor","sceneDepth").map { GLES30.glGetUniformLocation(program,it) }.toIntArray()
+    private val uniforms=listOf("sceneColor","sceneDepth","focusDepth","aperture").map { GLES30.glGetUniformLocation(program,it) }.toIntArray()
 
     /** Preserve the drawable's framebuffer, especially GLJPanel's nonzero backing target. */
     fun begin(w: Int,h: Int): Boolean {
@@ -368,6 +365,9 @@ private class SpatialAndroidOptics(private val program: Int) {
                     GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D,0,internal,w,h,0,format,type,null)
                 }
                 allocate(textures[0],GLES30.GL_RGBA8,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,GLES30.GL_LINEAR)
+                // The blur gathers from this chain's levels (see SPATIAL_OPTICS_FRAGMENT_SHADER), so a wide disc stays smooth with few taps.
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,textures[0])
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR_MIPMAP_NEAREST)
                 allocate(textures[1],GLES30.GL_DEPTH_COMPONENT24,GLES30.GL_DEPTH_COMPONENT,GLES30.GL_UNSIGNED_INT,GLES30.GL_NEAREST)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,0)
                 GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER,framebuffer)
@@ -382,15 +382,17 @@ private class SpatialAndroidOptics(private val program: Int) {
         return ready
     }
 
-    fun finish() {
+    fun finish(focusDepth: Float,aperture: Float) {
         GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER,previousFramebuffer[0])
         GLES30.glViewport(previousViewport[0],previousViewport[1],previousViewport[2],previousViewport[3])
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glUseProgram(program)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,textures[0])
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         GLES30.glUniform1i(uniforms[0],0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,textures[1])
         GLES30.glUniform1i(uniforms[1],1)
+        GLES30.glUniform1f(uniforms[2],focusDepth);GLES30.glUniform1f(uniforms[3],aperture)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,3)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,0);GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,0)
