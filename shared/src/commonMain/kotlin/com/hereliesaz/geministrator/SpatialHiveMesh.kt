@@ -66,6 +66,13 @@ private fun SpatialNeuronModel.bulbHeight(): Float = when (this) {
     SpatialNeuronModel.Fan -> 2.42f
 }
 
+/**
+ * How much of its old reach a creature's tail keeps. The tail is not the creature's: it is the root of the connecting tissue, which spans
+ * from here to the queen and the others. The body keeps only this stub (a neck that tapers where the tissue emerges), and the tissue itself
+ * is the cord, drawn between the two creatures' anchors.
+ */
+internal const val SPATIAL_TAIL_STUB = .14f
+
 private data class NeuronTail(val length: Float, val bendX: Float, val bendZ: Float, val model: SpatialNeuronModel) {
     fun offset(radius: Float, s: Float): SpatialPoint {
         val pi = PI.toFloat()
@@ -94,15 +101,18 @@ private fun SpatialRenderBody.neuronTail(model: SpatialNeuronModel): NeuronTail 
     return NeuronTail(length, (rng.nextFloat() - .5f) * 2.2f, (rng.nextFloat() - .5f) * 2f, tailModel)
 }
 
-/** Outgoing tissue meets the visible tail on the forms that grow into it. */
+/** Outgoing tissue emerges from the end of the creature's short tail stub, never from the end of a long limb. */
 internal fun SpatialRenderBody.outgoingTissueOrigin(): SpatialPoint {
     if (form != "Creature" && form != "ProgrammaticNeuron") return position
     val r = radius * 1.5f
     val model = SpatialNeuronModel.forSeed(seed)
     return when (model) {
-        SpatialNeuronModel.Plumed -> position + neuronTail(model).offset(r, 1f)
+        SpatialNeuronModel.Plumed -> neuronTail(model).let { tail ->
+            if (tail.model == SpatialNeuronModel.Plumed) position + SpatialPoint(-.34f, -2.16f, .18f) * r
+            else position + tail.offset(r, SPATIAL_TAIL_STUB)
+        }
         SpatialNeuronModel.Eyestalk, SpatialNeuronModel.ManyEye, SpatialNeuronModel.Sail, SpatialNeuronModel.Fan -> position +
-            SpatialPoint(0f, (model.bulbTop() - model.bulbHeight()) * r, 0f) + neuronTail(model).offset(r, 1f)
+            SpatialPoint(0f, (model.bulbTop() - model.bulbHeight()) * r, 0f) + neuronTail(model).offset(r, SPATIAL_TAIL_STUB)
         else -> position
     }
 }
@@ -1009,9 +1019,10 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val tail = b.neuronTail(SpatialNeuronModel.Plumed)
         val tailPoints = if (tail.model == SpatialNeuronModel.Plumed) {
             listOf(at(-.67f, -.54f, -.19f), at(-.54f, -1.36f, -.04f), at(-.34f, -2.16f, .18f))
-        } else listOf(.16f, .43f, .72f).map { b.position + tail.offset(r, it) }
-        val curve = catmullRom(listOf(at(1.37f, .24f, .44f), head, at(-.25f, .06f, -.13f)) +
-            tailPoints + b.outgoingTissueOrigin(), 12)
+        } else listOf(.16f, .43f, .72f).map { b.position + tail.offset(r, it * SPATIAL_TAIL_STUB) }
+        // The body ends where the tissue begins: the tissue's origin closes the curve unless the last tail point already is it.
+        val curve = catmullRom(listOf(at(1.37f, .24f, .44f), head, at(-.25f, .06f, -.13f)) + tailPoints +
+            (if (tail.model == SpatialNeuronModel.Plumed) emptyList() else listOf(b.outgoingTissueOrigin())), 12)
         val sides = 28
         // Each raised point supplies the pink patch and the attachment point for its hairs.
         val lumps = listOf(8 to 14, 13 to 23, 19 to 10, 25 to 16, 32 to 3, 38 to 17,
@@ -1212,7 +1223,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         for (j in 1..stalkRings) {
             val s = j.toFloat() / stalkRings
-            spine += c + SpatialPoint(0f, bulbTop - bulbHeight, 0f) + tail.offset(r, s)
+            spine += c + SpatialPoint(0f, bulbTop - bulbHeight, 0f) + tail.offset(r, s * SPATIAL_TAIL_STUB)
             radius += (neck * (1f - s).pow(1.7f) * (1f + .3f * sin(s * 11f + phase) * (1f - s)) + .012f * r)
             tint += mix(stalkTeal, stalkFoot, ease(.12f, .85f, s))
             skins += spatialSkin(1f - ease(.12f, .7f, s)).copy(roughness = skinRoughness)

@@ -220,7 +220,11 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         visible.forEach { line ->
             Column {
-                (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { Text(it.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
+                val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
+                (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { who ->
+                    if (creatureRef != null) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
+                    else Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable))
+                }
                 val whole = line.whole
                 if (whole == null) Text(line.text, style = lineStyle(line.voice))
                 else Text(
