@@ -41,6 +41,10 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("float nearer(float centerZ,float z)"))
         assertTrue(fragment.contains("float reaches(float reach,float radius)"))
         assertTrue(fragment.contains("float tapLod(float radius,float taps)"))
+        // Bokeh: the disc is the aperture's outline, and a highlight outweighs its stored value, so a bright point spreads into a bright disc.
+        assertTrue(fragment.contains("float blade(float angle)"))
+        assertTrue(fragment.contains("float highlight(vec3 color)"))
+        assertTrue(fragment.contains("/(edgeScale*edgeScale)"))
         assertFalse(fragment.contains("centerZ-.12"))
         assertFalse(fragment.contains("centerRadius>=.35"))
         assertTrue(fragment.startsWith("#version 150\n"))
