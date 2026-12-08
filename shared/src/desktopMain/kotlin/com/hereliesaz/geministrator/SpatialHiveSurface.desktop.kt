@@ -396,6 +396,9 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
                     gl.glTexImage2D(GL.GL_TEXTURE_2D,0,internal,w,h,0,format,type,null as java.nio.Buffer?)
                 }
                 allocate(textures[0],0x8058,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,GL.GL_LINEAR)
+                // The blur gathers from this chain's levels, so a wide disc stays smooth with few taps.
+                gl.glBindTexture(GL.GL_TEXTURE_2D,textures[0])
+                gl.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR_MIPMAP_NEAREST)
                 allocate(textures[1],0x81A6,0x1902,GL.GL_UNSIGNED_INT,GL.GL_NEAREST)
                 gl.glBindTexture(GL.GL_TEXTURE_2D,0)
                 gl.glBindFramebuffer(0x8CA9,framebuffer)
@@ -416,6 +419,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
         gl.glDisable(GL.GL_DEPTH_TEST)
         gl.glUseProgram(program)
         gl.glActiveTexture(GL.GL_TEXTURE0);gl.glBindTexture(GL.GL_TEXTURE_2D,textures[0])
+        gl.glGenerateMipmap(GL.GL_TEXTURE_2D)
         gl.glUniform1i(uniforms[0],0)
         gl.glActiveTexture(GL.GL_TEXTURE1);gl.glBindTexture(GL.GL_TEXTURE_2D,textures[1])
         gl.glUniform1i(uniforms[1],1)

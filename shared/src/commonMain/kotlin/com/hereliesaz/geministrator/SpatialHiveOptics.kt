@@ -6,17 +6,20 @@ import kotlin.math.exp
  * Macro-lens tuning. Aperture scales the circle of confusion per unit of camera-range difference: .14 puts a creature's own depth
  * nearly in focus and anything a few units off well into blur. Memory overview keeps its wide focus. Gain is shared with the GLSL.
  */
-internal const val SPATIAL_FOCUS_APERTURE = .14f
+internal const val SPATIAL_FOCUS_APERTURE = 1.4f
+
+/** Half-thickness, in world units, of the sharp slab round the focal plane: a subject's own depth, so only what is beyond its skin blurs. */
+internal const val SPATIAL_FOCAL_SLAB = .6f
 internal const val SPATIAL_MEMORY_APERTURE = .012f
 internal const val SPATIAL_COC_GAIN = 6f
 
 /** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
-internal const val SPATIAL_NEAR_BLUR_FRACTION = .07f
-internal const val SPATIAL_FAR_BLUR_FRACTION = .15f
-internal const val SPATIAL_NEAR_BLUR_MIN_PX = 6f
-internal const val SPATIAL_NEAR_BLUR_MAX_PX = 52f
-internal const val SPATIAL_FAR_BLUR_MIN_PX = 10f
-internal const val SPATIAL_FAR_BLUR_MAX_PX = 150f
+internal const val SPATIAL_NEAR_BLUR_FRACTION = .28f
+internal const val SPATIAL_FAR_BLUR_FRACTION = .42f
+internal const val SPATIAL_NEAR_BLUR_MIN_PX = 12f
+internal const val SPATIAL_NEAR_BLUR_MAX_PX = 220f
+internal const val SPATIAL_FAR_BLUR_MIN_PX = 20f
+internal const val SPATIAL_FAR_BLUR_MAX_PX = 420f
 
 /** Focal element range measured from the camera, not distance between elements or eye-space Z. */
 internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)
@@ -29,7 +32,7 @@ internal fun SpatialRenderCamera.optics(): SpatialOptics {
 }
 
 /** Camera-to-subject range the world is framed at (fitDistance on a phone is about this); the typical-blur estimate below is taken there. */
-internal const val SPATIAL_NOMINAL_FOCUS_RANGE = 12f
+internal const val SPATIAL_NOMINAL_FOCUS_RANGE = 18f
 
 /** The share of mesh detail a fully dissolved element keeps. Its fine structure is invisible under the blur, so it is not built. */
 internal const val SPATIAL_DISSOLVED_DETAIL = .4f
@@ -81,7 +84,9 @@ internal fun SpatialOptics.blurAt(anchor: SpatialPoint, multiplier: Float): Floa
     if(scale==0f) return 0f
     val focal=focusDepth.coerceAtLeast(.1f)
     val range=(anchor-eye).length().coerceAtLeast(.1f)
-    return ((focal-range)*(focal/range)*aperture*SPATIAL_COC_GAIN*scale).coerceIn(-1f,1f)
+    val delta=focal-range
+    val off=if(delta>0f) maxOf(0f,delta-SPATIAL_FOCAL_SLAB) else minOf(0f,delta+SPATIAL_FOCAL_SLAB)
+    return (off*(focal/range)*aperture*SPATIAL_COC_GAIN*scale).coerceIn(-1f,1f)
 }
 
 /** Equivalent to (1/range - 1/focal) * focal^2, without reciprocal cancellation near focus. */
@@ -89,7 +94,9 @@ internal const val SPATIAL_ELEMENT_BLUR_GLSL = """
 float elementBlur(vec3 anchor,vec3 eye,float focusDepth,float aperture,float multiplier){
     float focal=max(.1,focusDepth);
     float range=max(.1,distance(anchor,eye));
-    return clamp((focal-range)*(focal/range)*aperture*${SPATIAL_COC_GAIN}*multiplier,-1.,1.);
+    float delta=focal-range;
+    float off=sign(delta)*max(0.,abs(delta)-${SPATIAL_FOCAL_SLAB});
+    return clamp(off*(focal/range)*aperture*${SPATIAL_COC_GAIN}*multiplier,-1.,1.);
 }
 """
 
@@ -146,6 +153,9 @@ void main(){
     // What is far away is blurred much more than what is near: a wide, soft defocus that grows with the screen, so the distance reads as water, not as small sharp things.
     float farLimit=clamp(size.y*${SPATIAL_FAR_BLUR_FRACTION},${SPATIAL_FAR_BLUR_MIN_PX},${SPATIAL_FAR_BLUR_MAX_PX});
     float reach=max(limit,farLimit);
+    // A wide disc is gathered from the colour's mip levels, not its pixels: few taps, smooth blobs (each level averages the pixels under it).
+    float lodFar=clamp(log2(max(1.,farLimit*.22)),0.,6.),lodNear=clamp(log2(max(1.,limit*.22)),0.,6.);
+    float lodBase=centerCoc<0.?lodFar:lodNear;
     float centerRadius=abs(centerCoc)*(centerCoc<0.?farLimit:limit*1.15);
     // A per-pixel turn of the sample spiral turns its structure into fine noise, which a wide far blur would otherwise show as rings.
     float turn=fract(sin(dot(vec2(centerPixel),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
@@ -171,7 +181,7 @@ void main(){
         vec2 farOffset=wide-radial*dot(wide,radial)*(1.-compression);
         vec2 baseOffset=centerCoc<0.?farOffset:offset;
         ivec2 p=clamp(ivec2(vec2(centerPixel)+.5+baseOffset),ivec2(0),extent-1);
-        vec4 sampleColor=texelFetch(sceneColor,p,0);
+        vec4 sampleColor=textureLod(sceneColor,(vec2(p)+.5)/size,lodBase);
         float z=eyeDepth(p),sampleCoc=signedCoc(sampleColor);
         // A sharp center never gathers background. A far center does not gather nearer surfaces.
         // A near center may reveal farther colors as its defocused silhouette softens.
@@ -182,7 +192,7 @@ void main(){
             baseWeight+=w;
         }
         ivec2 nearPixel=clamp(ivec2(vec2(centerPixel)+.5+offset),ivec2(0),extent-1);
-        vec4 nearColor=texelFetch(sceneColor,nearPixel,0);
+        vec4 nearColor=textureLod(sceneColor,(vec2(nearPixel)+.5)/size,lodNear);
         float nearCoc=signedCoc(nearColor),nearZ=eyeDepth(nearPixel);
         // Bloom is optical scatter: bright sources can illuminate adjacent image pixels even
         // when both are in focus. Use a bounded color excess, not the signed alpha channel.
@@ -214,6 +224,6 @@ void main(){
     float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid));
     resolved=max(vec3(0.),vec3(lum)+chroma*boost);
     // The prototype's vignette: the corners fall away toward the deep water.
-    float vignette=1.-.36*smoothstep(.55,1.45,length(uv*2.-1.));
+    float vignette=1.-.55*smoothstep(.55,1.45,length(uv*2.-1.));
     frag=vec4(resolved*vignette,1.);
 }"""

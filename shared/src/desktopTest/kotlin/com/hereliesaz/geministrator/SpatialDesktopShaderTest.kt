@@ -50,5 +50,7 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("(128.+127.*blurAmount)/255."))
         assertTrue(optics.contains("resolved+=glow/max(1.,glowWeight)*.64"))
         assertTrue(optics.contains("frag=vec4(resolved*vignette,1.)"))
+        // The wide gather reads the colour's mip levels rather than raw pixels.
+        assertTrue(optics.contains("textureLod(sceneColor"))
     }
 }

@@ -13,11 +13,11 @@ import kotlin.random.Random
 /** Portable vertex: XYZ, normal, RGB, optical anchor XYZ, blur multiplier, roughness, transmission, emission. */
 internal const val SPATIAL_VERTEX_FLOATS = 16
 /**
- * Half-height of the field at unit distance (tan of half the vertical FOV). .36 is about 40 degrees: a long macro lens, not the
- * earlier wide .52 (about 54). The framing distance (fitDistance) and the picking ray derive from it, so a narrower field stands
+ * Half-height of the field at unit distance (tan of half the vertical FOV). .24 is about 27 degrees: a long macro lens (about 85mm
+ * on full frame), not the earlier wide .52 (about 54). The framing distance (fitDistance) and the picking ray derive from it, so a narrower field stands
  * the camera farther back and flattens perspective rather than cropping the world.
  */
-internal const val SPATIAL_FOCAL_SCALE = .36f
+internal const val SPATIAL_FOCAL_SCALE = .24f
 
 /** The portrait roster. Additional forms use reserved slots within their closest families. */
 internal enum class SpatialNeuronModel {
