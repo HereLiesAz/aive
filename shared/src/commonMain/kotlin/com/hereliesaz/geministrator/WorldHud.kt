@@ -47,10 +47,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
@@ -526,7 +528,7 @@ private fun Wordmark(style: TextStyle) {
         words.forEachIndexed { w, word ->
             if (w > 0) append("  ")
             word.forEachIndexed { i, ch ->
-                if (w == 0 && i > 0 && words.size > 1) androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(fontSize = style.fontSize * 0.7f)) { append(ch) } else append(ch)
+                if (w == 0 && i > 0 && words.size > 1) withStyle(SpanStyle(fontSize = style.fontSize * 0.7f)) { append(ch) } else append(ch)
             }
         }
     }
