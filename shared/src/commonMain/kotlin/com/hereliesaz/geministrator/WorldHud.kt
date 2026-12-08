@@ -480,6 +480,9 @@ internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 /** Whether Settings is open, so the rail can show its item as the one the keeper is in. */
 internal val LocalSettingsOpen = androidx.compose.runtime.compositionLocalOf { false }
 
+/** A place is lit (inked, underlined) only while Settings is shut: with Settings open, it alone is the item the keeper is in. */
+internal fun railItemActive(active: HudPlace, place: HudPlace, settingsShown: Boolean): Boolean = !settingsShown && active == place
+
 @Composable
 private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     val openSettings = LocalSourcesOpener.current
@@ -488,9 +491,9 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (place in places) Column(Modifier.weight(1f).clickable { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
-            Glyph(place.glyph(), 22.dp, if (active == place) Ink else Dim); Spacer(Modifier.height(6.dp))
-            Text(place.label().uppercase(), style = capsStyle(labelSize, if (active == place) Ink else Dim), maxLines = 1, softWrap = false)
-            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (active == place) Ink else Color.Transparent))
+            Glyph(place.glyph(), 22.dp, if (railItemActive(active, place, settingsShown)) Ink else Dim); Spacer(Modifier.height(6.dp))
+            Text(place.label().uppercase(), style = capsStyle(labelSize, if (railItemActive(active, place, settingsShown)) Ink else Dim), maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (railItemActive(active, place, settingsShown)) Ink else Color.Transparent))
         }
         // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
         if (openSettings != null) Column(Modifier.weight(1f).clickable { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
