@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_crumb_hive
-import com.hereliesaz.geministrator.resources.hud_drag_to_orbit
 import com.hereliesaz.geministrator.resources.hud_hint_orbit
 import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
@@ -452,8 +451,6 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                     Row(Modifier.padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(glyph, 16.dp, Dim); Spacer(Modifier.width(8.dp)); Text(stringResource(label), style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim)) }
                 }
             }
-        } else {
-            if (model.card == null) Text(stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
         }
     }
 }
@@ -563,10 +560,6 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
                 MailboxButton()
             }
             if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
-            Text(
-                stringResource(Res.string.hud_drag_to_orbit).uppercase(), style = capsStyle(9),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
-            )
         }
         // Only when there is somewhere else to go.
         if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
