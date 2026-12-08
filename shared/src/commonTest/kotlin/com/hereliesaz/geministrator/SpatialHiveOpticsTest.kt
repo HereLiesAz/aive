@@ -81,4 +81,22 @@ class SpatialHiveOpticsTest {
         // Narrow field: the projection scale the shaders and framing share is a long lens.
         assertTrue(SPATIAL_FOCAL_SCALE<.4f)
     }
+
+    @Test fun detailFallsWithDefocusAndNeverBelowTheDissolvedFloor() {
+        assertEquals(1f,spatialDetailScale(0f))
+        assertEquals(1f,spatialDetailScale(.1f))
+        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(1f),.0001f)
+        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(-1f),.0001f)
+        assertTrue(spatialDetailScale(.5f) in SPATIAL_DISSOLVED_DETAIL..1f)
+        assertTrue(spatialDetailScale(.3f)>spatialDetailScale(.6f))
+        assertEquals(1f,spatialDetailScale(Float.NaN))
+    }
+
+    @Test fun peripheralCellsAreTypicallyDissolvedAndTheSubjectIsNot() {
+        assertEquals(1f,spatialDetailScale(spatialTypicalBlur(0f)))
+        // The near biosphere starts 10.5 units out, the deep field further: both fall to the floor.
+        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(11f)),.0001f)
+        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(38f)),.0001f)
+        assertEquals(0f,spatialTypicalBlur(5f,0f))
+    }
 }

@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -582,8 +583,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
         val cinematic = quality == SpatialQuality.Cinematic
         val lean = quality == SpatialQuality.Lean
-        val detail = if (cinematic) 14 else if (lean) 4 else 10
+        val baseDetail = if (cinematic) 14 else if (lean) 4 else 10
         for (cell in cells) {
+            // Out of the focal plane the cell is a blur of colour: fewer rings, simpler normals, fewer organs and tendrils (spatialDetailScale).
+            val scale = spatialDetailScale(spatialTypicalBlur(cell.position.length()))
+            val detail = (baseDetail * scale).roundToInt().coerceAtLeast(3)
+            val simple = scale < .7f
             val anatomy = substrateAnatomy(cell.id)
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
             fun dir(i: Int, j: Int): SpatialPoint {
@@ -592,11 +597,14 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
             val rings = List(detail + 1) { i -> List(detail * 2) { j ->
                 val d = dir(i, j)
-                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
-                val up = d.cross(side).unit()
-                val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
-                val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
-                val n = du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
+                // A dissolved cell is lit by its radial normal: the four surface evaluations per vertex that sharpen it are invisible under the blur.
+                val n = if (simple) d else {
+                    val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
+                    val up = d.cross(side).unit()
+                    val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
+                    val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
+                    du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
+                }
                 val warmth = (max(0f, -d.y) * .55f + .18f * sin(d.x * 8f + d.z * 5f + anatomy.phase).let { it * it }).coerceIn(0f, 1f)
                 Sample(at(d), n, teal * (1f - warmth) + pink * warmth)
             } }
@@ -605,11 +613,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
                 triangle(a, b, c, teal, SpatialMaterials.Membrane); triangle(a, c, d, teal, SpatialMaterials.Membrane)
             }
-            for (organ in anatomy.organs) {
+            for (organ in anatomy.organs.take(if (simple) 2 else anatomy.organs.size)) {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 4 else 8, SpatialMaterials.Organelle)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", ((if (lean) 4 else 8) * scale).roundToInt().coerceAtLeast(3), SpatialMaterials.Organelle)
             }
-            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else if (lean) 2 else 4)) {
+            for (tendril in substrateFringe(cell, exclusions, ((if (cinematic) 6 else if (lean) 2 else 4) * scale).roundToInt().coerceAtLeast(1))) {
                 val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
                 val ratio = tendril.tipRadius / tendril.radius
                 tube(catmullRom(tendril.points, if (lean) 2 else 4), tendril.radius, color, if (lean) 3 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }

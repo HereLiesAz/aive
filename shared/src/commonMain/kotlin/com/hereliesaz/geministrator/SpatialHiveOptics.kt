@@ -28,6 +28,35 @@ internal fun SpatialRenderCamera.optics(): SpatialOptics {
         if(memory) SPATIAL_MEMORY_APERTURE else SPATIAL_FOCUS_APERTURE)
 }
 
+/** Camera-to-subject range the world is framed at (fitDistance on a phone is about this); the typical-blur estimate below is taken there. */
+internal const val SPATIAL_NOMINAL_FOCUS_RANGE = 12f
+
+/** The share of mesh detail a fully dissolved element keeps. Its fine structure is invisible under the blur, so it is not built. */
+internal const val SPATIAL_DISSOLVED_DETAIL = .4f
+
+/** Below this |blur| an element is treated as sharp and keeps full detail; at [SPATIAL_DISSOLVED_BLUR] it keeps only [SPATIAL_DISSOLVED_DETAIL]. */
+internal const val SPATIAL_SHARP_BLUR = .15f
+internal const val SPATIAL_DISSOLVED_BLUR = .9f
+
+/** Level of detail from a signed circle of confusion: 1 in the focal plane, falling linearly to [SPATIAL_DISSOLVED_DETAIL]. Not finite is full detail. */
+internal fun spatialDetailScale(blur: Float): Float {
+    if (!blur.isFinite()) return 1f
+    val t = ((kotlin.math.abs(blur) - SPATIAL_SHARP_BLUR) / (SPATIAL_DISSOLVED_BLUR - SPATIAL_SHARP_BLUR)).coerceIn(0f, 1f)
+    return 1f + (SPATIAL_DISSOLVED_DETAIL - 1f) * t
+}
+
+/**
+ * The blur an element is likely to have, however the keeper orbits: the camera stands [SPATIAL_NOMINAL_FOCUS_RANGE] from the subject, so an
+ * element [distanceFromSubject] off it is, seen side-on (the median view), hypot(focus, distance) from the camera. The mesh is built once,
+ * so its detail cannot follow the live focus; this is the focus-independent stand-in.
+ */
+internal fun spatialTypicalBlur(distanceFromSubject: Float, multiplier: Float = 1f): Float {
+    if (!distanceFromSubject.isFinite()) return 0f
+    val optics = SpatialOptics(SpatialPoint.Origin, SPATIAL_NOMINAL_FOCUS_RANGE, SPATIAL_FOCUS_APERTURE)
+    val range = kotlin.math.sqrt(SPATIAL_NOMINAL_FOCUS_RANGE * SPATIAL_NOMINAL_FOCUS_RANGE + distanceFromSubject * distanceFromSubject)
+    return optics.blurAt(SpatialPoint(range, 0f, 0f), multiplier)
+}
+
 /** Ease optical focus independently of camera aim. */
 internal fun advanceSpatialFocus(from: SpatialPoint, to: SpatialPoint, seconds: Float, reduced: Boolean): SpatialPoint {
     if(!to.finite()) return from
