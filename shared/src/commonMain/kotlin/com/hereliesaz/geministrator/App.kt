@@ -997,6 +997,7 @@ fun App(
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
+                    planningStage = planningStage,
                     memoryLayer = memoryLayer,
                     places = remember(runtime, libraryHost) {
                         runtime?.let { active ->
