@@ -128,6 +128,8 @@ internal const val SPATIAL_OPTICS_BLADES = 9
 /** How much more a bright pixel weighs in a gather than its 8-bit value says: a lamp is far brighter than white paper, so its disc stands out of the blur. */
 internal const val SPATIAL_BOKEH_GAIN = 6f
 /** The luminance where a pixel starts counting as a highlight. */
+/** The share of the colour push an element keeps once fully out of focus. */
+internal const val SPATIAL_DEFOCUS_CHROMA = .5f
 internal const val SPATIAL_BOKEH_KNEE = .8f
 
 /** Mip levels the gather may read: past this a texel is wider than any disc is. */
@@ -190,7 +192,7 @@ float reaches(float reach,float radius){
 }
 // The mip level whose texel is about as wide as the gap between taps spread over a disc of [radius] pixels.
 float tapLod(float radius,float taps){
-    return clamp(log2(max(1.,radius*inversesqrt(taps)*.95)),0.,${SPATIAL_OPTICS_MAX_LOD});
+    return clamp(log2(max(1.,radius*inversesqrt(taps)*1.3)),0.,${SPATIAL_OPTICS_MAX_LOD});
 }
 void main(){
     ivec2 extent=textureSize(sceneColor,0);
@@ -274,7 +276,8 @@ void main(){
     float lum=dot(resolved,vec3(.2126,.7152,.0722));
     vec3 chroma=resolved-vec3(lum);
     float vivid=length(chroma);
-    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid));
+    // What is out of focus is pushed less: averaging has already mixed its colours, and a lens leaves the distance quieter than the subject.
+    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid))*mix(1.,${SPATIAL_DEFOCUS_CHROMA},clamp(abs(centerCoc),0.,1.));
     resolved=max(vec3(0.),vec3(lum)+chroma*boost);
     // The prototype's vignette: the corners fall away toward the deep water.
     float vignette=1.-.55*smoothstep(.55,1.45,length(uv*2.-1.));
