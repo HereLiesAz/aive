@@ -2,6 +2,22 @@ package com.hereliesaz.geministrator
 
 import kotlin.math.exp
 
+/**
+ * Macro-lens tuning. Aperture scales the circle of confusion per unit of camera-range difference: .14 puts a creature's own depth
+ * nearly in focus and anything a few units off well into blur. Memory overview keeps its wide focus. Gain is shared with the GLSL.
+ */
+internal const val SPATIAL_FOCUS_APERTURE = .14f
+internal const val SPATIAL_MEMORY_APERTURE = .012f
+internal const val SPATIAL_COC_GAIN = 6f
+
+/** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
+internal const val SPATIAL_NEAR_BLUR_FRACTION = .07f
+internal const val SPATIAL_FAR_BLUR_FRACTION = .15f
+internal const val SPATIAL_NEAR_BLUR_MIN_PX = 6f
+internal const val SPATIAL_NEAR_BLUR_MAX_PX = 52f
+internal const val SPATIAL_FAR_BLUR_MIN_PX = 10f
+internal const val SPATIAL_FAR_BLUR_MAX_PX = 150f
+
 /** Focal element range measured from the camera, not distance between elements or eye-space Z. */
 internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)
 
@@ -9,7 +25,7 @@ internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, 
 internal fun SpatialRenderCamera.optics(): SpatialOptics {
     val distance = (focusPoint-eye).length()
     return SpatialOptics(eye, if(distance.isFinite()) distance else (gaze-eye).length(),
-        if(memory) .012f else .065f)
+        if(memory) SPATIAL_MEMORY_APERTURE else SPATIAL_FOCUS_APERTURE)
 }
 
 /** Ease optical focus independently of camera aim. */
@@ -36,7 +52,7 @@ internal fun SpatialOptics.blurAt(anchor: SpatialPoint, multiplier: Float): Floa
     if(scale==0f) return 0f
     val focal=focusDepth.coerceAtLeast(.1f)
     val range=(anchor-eye).length().coerceAtLeast(.1f)
-    return ((focal-range)*(focal/range)*aperture*6f*scale).coerceIn(-1f,1f)
+    return ((focal-range)*(focal/range)*aperture*SPATIAL_COC_GAIN*scale).coerceIn(-1f,1f)
 }
 
 /** Equivalent to (1/range - 1/focal) * focal^2, without reciprocal cancellation near focus. */
@@ -44,7 +60,7 @@ internal const val SPATIAL_ELEMENT_BLUR_GLSL = """
 float elementBlur(vec3 anchor,vec3 eye,float focusDepth,float aperture,float multiplier){
     float focal=max(.1,focusDepth);
     float range=max(.1,distance(anchor,eye));
-    return clamp((focal-range)*(focal/range)*aperture*6.*multiplier,-1.,1.);
+    return clamp((focal-range)*(focal/range)*aperture*${SPATIAL_COC_GAIN}*multiplier,-1.,1.);
 }
 """
 
@@ -97,9 +113,9 @@ void main(){
     ivec2 centerPixel=clamp(ivec2(uv*size),ivec2(0),extent-1);
     vec4 center=texelFetch(sceneColor,centerPixel,0);
     float centerZ=eyeDepth(centerPixel),centerCoc=signedCoc(center);
-    float limit=clamp(size.y*.045,5.,32.);
+    float limit=clamp(size.y*${SPATIAL_NEAR_BLUR_FRACTION},${SPATIAL_NEAR_BLUR_MIN_PX},${SPATIAL_NEAR_BLUR_MAX_PX});
     // What is far away is blurred much more than what is near: a wide, soft defocus that grows with the screen, so the distance reads as water, not as small sharp things.
-    float farLimit=clamp(size.y*.085,8.,96.);
+    float farLimit=clamp(size.y*${SPATIAL_FAR_BLUR_FRACTION},${SPATIAL_FAR_BLUR_MIN_PX},${SPATIAL_FAR_BLUR_MAX_PX});
     float reach=max(limit,farLimit);
     float centerRadius=abs(centerCoc)*(centerCoc<0.?farLimit:limit*1.15);
     // A per-pixel turn of the sample spiral turns its structure into fine noise, which a wide far blur would otherwise show as rings.

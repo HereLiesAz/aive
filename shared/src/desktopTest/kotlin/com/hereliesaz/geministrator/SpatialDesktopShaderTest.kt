@@ -18,7 +18,7 @@ class SpatialDesktopShaderTest {
         val fragment = spatialDesktopShader(SPATIAL_FRAGMENT_SHADER)
         assertTrue(vertex.startsWith("#version 150\n"))
         assertTrue(fragment.startsWith("#version 150\n"))
-        assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(.52*aspect)"))
+        assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect)"))
         assertTrue(fragment.contains("mix(vec3(.041,.145,.175),lit,fog)"))
         assertTrue(fragment.contains("glassGain>0.?lit*fog*glassGain"))
         assertFalse(vertex.contains("precision highp"))
