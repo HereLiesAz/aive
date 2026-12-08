@@ -21,6 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -159,26 +162,46 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         }) else {
             HudField(query, { query = it }, "Search the store", "Search the store")
             Column(Modifier.listScroll(260.dp)) {
-                for (pkg in results.orEmpty()) Column(
-                    Modifier.fillMaxWidth().clickable(enabled = !busy) {
-                        scope.launch {
-                            busy = true; said = null
-                            try {
-                                if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
-                                else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
-                                else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                said = "${pkg.name} could not be prepared: ${failure.message ?: failure::class.simpleName}"
+                for (pkg in results.orEmpty()) {
+                    val isInstalled = storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
+                    Column(
+                        Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                            scope.launch {
+                                busy = true; said = null
+                                try {
+                                    if (isInstalled) {
+                                        // A tap on what is installed takes it away, by the same paths as Remove below.
+                                        said = when (pkg.kind) {
+                                            "llm" -> { store.service.removeLlm(pkg.id); "Removed ${pkg.name}." }
+                                            "asset" -> {
+                                                (runStates[pkg.id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
+                                                    runner?.stop(pkg.id)
+                                                    sources?.let { it.disconnect(running.endpoint.providerId) }
+                                                }
+                                                store.service.removeModel(pkg.id); "Removed ${pkg.name}."
+                                            }
+                                            else -> { val hives = store.service.uninstall(pkg.id); "Removed ${pkg.name} ($hives ${if (hives == 1) "hive" else "hives"})." }
+                                        }
+                                        reload++
+                                    } else if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
+                                    else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
+                                    else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    said = "${pkg.name} could not be ${if (isInstalled) "removed" else "prepared"}: ${failure.message ?: failure::class.simpleName}"
+                                }
+                                busy = false
                             }
-                            busy = false
+                        }.padding(vertical = 7.dp),
+                    ) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (isInstalled) Text("✓", style = TextStyle(fontSize = 18.sp, color = HudInk), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = "Installed" }.testTag("store-installed-${pkg.id}"))
                         }
-                    }.padding(vertical = 7.dp),
-                ) {
-                    Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(pkg.kind, pkg.author, pkg.priceStatus.takeIf { it != "free" }).joinToString("  ·  ").uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        Text(listOfNotNull(pkg.kind, pkg.author, pkg.priceStatus.takeIf { it != "free" }).joinToString("  ·  ").uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
                 }
                 if (results != null && results.orEmpty().isEmpty()) Text("Nothing found.", style = storeDim)
             }
@@ -268,6 +291,13 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             }
         }
     }
+}
+
+/** Whether a store listing of [kind] and [id] is installed, given the ids installed as workflows or roles, as models and as language models. */
+internal fun storeListingInstalled(kind: String, id: String, workflows: Set<String>, models: Set<String>, llms: Set<String>): Boolean = when (kind) {
+    "llm" -> id in llms
+    "asset" -> id in models
+    else -> id in workflows
 }
 
 /** The store's one line of news: working, or what the last tap came to. Kept above the list so it is never scrolled out of sight. */
