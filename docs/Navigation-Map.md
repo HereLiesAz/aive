@@ -20,3 +20,7 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 The mailbox is not a node of its own: its badge counts what waits on the keeper (creatures, asks, the plan, the queen's cards), its dialog lists those and every message said, and a creature's name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
 
 A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.
+
+## References
+
+Any text that names something else in the app is a link to it: bold, a button, and it goes there. `Ref` (`References.kt`) says what is named (a creature, a memory note, a place), `RefNavigator` is the one router that decides where each kind goes, and `RefText` draws the words. A screen never routes a name itself. Wired so far: the mailbox's waiting creatures, the log's speaker, memory links and backlinks, the card's notes. Not yet linked, and some without a destination to go to: run ids, hive names, roles, store packages and publishers, tools, breadcrumb levels (audit in the project files, `aive-links/audit.md`).

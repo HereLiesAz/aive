@@ -314,3 +314,22 @@ internal fun <T> preferKeyedThenKeyless(
         keylessHealthy + keylessBenched,
     ).firstOrNull { it.isNotEmpty() } ?: candidates
 }
+
+/**
+ * Candidates in the keeper's own order (Sources › Enabled, dragged): every one that is not benched and, if keyless, still has room
+ * under its limit goes first, in [placed] order, then the benched and the over-limit ones, also in that order. Nothing is dropped,
+ * so a keeper who put a keyless gateway above their paid key is obeyed while it can answer, and it falls to the next when it cannot.
+ */
+internal fun <T> keeperOrdered(
+    candidates: List<Pair<com.hereliesaz.geministrator.providers.AgentProvider, T>>,
+    placed: List<String>,
+    isBenched: (String) -> Boolean,
+    hasRoom: (String) -> Boolean,
+): List<Pair<com.hereliesaz.geministrator.providers.AgentProvider, T>> {
+    val ordered = com.hereliesaz.geministrator.orderBy(placed, candidates) { it.first.id.value }
+    val (ready, resting) = ordered.partition { (provider, _) ->
+        val id = provider.id.value
+        !isBenched(id) && (!provider.keyless || hasRoom(id))
+    }
+    return ready + resting
+}
