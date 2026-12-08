@@ -13,7 +13,7 @@ class SheetHeightTest {
     @Test
     fun aSheetShrinksWithTheRoomTheKeyboardAndPromptsLeaveIt() {
         assertEquals(196.dp, sheetMaxHeight(300.dp))
-        assertEquals(HUD_SHEET_FLOOR, sheetMaxHeight(HUD_TOP_RESERVE + 20.dp))
+        assertEquals(HUD_SHEET_FLOOR, sheetMaxHeight(HUD_SHEET_FLOOR + 20.dp))
     }
 
     @Test
