@@ -6,6 +6,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -415,7 +416,10 @@ internal fun SpatialWorld(
                     else PresentDialog(DialogId.Place, { placeState.open = null }) { panel(Modifier) }
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }.padding(bottom = if (railShown) HUD_RAIL_HEIGHT else 0.dp)) {
+                // The keyboard is counted once: the prompts lift by it (their safeDrawing padding), the rail is covered by it, and the HUD keeps clear of it
+        // by its own safeDrawing, so the height the HUD is told about leaves the keyboard out.
+        val imeBottom = WindowInsets.ime.getBottom(density)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { promptsHeightPx(it.height, imeBottom).toDp() } }.padding(bottom = if (railShown && imeBottom == 0) HUD_RAIL_HEIGHT else 0.dp)) {
                     prompts(Modifier.align(Alignment.BottomCenter))
                 }
                 // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
@@ -522,3 +526,6 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
     )
 }
+
+/** The height the HUD keeps clear of for the prompts: what they measure less the keyboard, which the HUD's own safeDrawing already keeps clear of. */
+internal fun promptsHeightPx(measuredPx: Int, imePx: Int): Int = (measuredPx - imePx).coerceAtLeast(0)
