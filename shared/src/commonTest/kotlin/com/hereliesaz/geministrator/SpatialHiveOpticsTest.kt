@@ -77,7 +77,8 @@ class SpatialHiveOpticsTest {
 
     @Test fun cocIsBoundedAndContinuousThroughTheSlabEdge() {
         val optics=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false).optics()
-        assertEquals(1f,optics.blurAt(SpatialPoint.Origin))
+        // A point at the eye (range clamped to .1) is far in front of focus, but the ramp is gradual, so not yet the full blur.
+        assertEquals(spatialCocRamp((4.9f-SPATIAL_FOCAL_SLAB)*SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN),optics.blurAt(SpatialPoint.Origin),.0001f)
         val inside=optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB-.001f))
         val outside=optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+.001f))
         assertTrue(inside==0f && outside in -.02f..0f)
@@ -86,16 +87,17 @@ class SpatialHiveOpticsTest {
     @Test fun macroLensKeepsASubjectSharpAndDissolvesTheDeepFieldGradually() {
         val camera=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,8f),false)
         val optics=camera.optics()
-        // Inside the slab (a subject's own depth) is sharp; just past it the blur has barely begun (no edge); about 1.5 units past it
-        // it is half strength; by 3 units past it the field is fully dissolved.
+        // Inside the slab (a subject's own depth) is sharp; just past it the blur has barely begun (no edge); about 3 units past it
+        // it is half strength; by 6 units past it the field is fully dissolved, so what is far is blurred, never gone.
+        val perUnit=SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN
         assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB*.9f)))
         assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB*.9f)))
         assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.2f)) in -.05f..0f)
         assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB-.2f) ) in 0f..1f)
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+1.5f)) in -.6f..-.4f)
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+3.2f)))
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,14f)))
-        assertEquals(1f,optics.blurAt(SpatialPoint(0f,0f,4f)))
+        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.5f/perUnit)) in -.6f..-.4f)
+        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+1.05f/perUnit)))
+        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,20f)))
+        assertEquals(1f,optics.blurAt(SpatialPoint(0f,0f,1f)))
         // Narrow field: the projection scale the shaders and framing share is a long lens.
         assertTrue(SPATIAL_FOCAL_SCALE<.3f)
     }
@@ -112,8 +114,8 @@ class SpatialHiveOpticsTest {
 
     @Test fun peripheralCellsAreTypicallyDissolvedAndTheSubjectIsNot() {
         assertEquals(1f,spatialDetailScale(spatialTypicalBlur(0f)))
-        // The near biosphere starts 10.5 units out, the deep field further: both fall to the floor.
-        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(11f)),.0001f)
+        // The near biosphere starts 10.5 units out and is already losing detail; the deep field further falls to the floor.
+        assertTrue(spatialDetailScale(spatialTypicalBlur(11f)) < 1f)
         assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(38f)),.0001f)
         assertEquals(1f,spatialDetailScale(spatialTypicalBlur(.3f)))
     }

@@ -4,7 +4,7 @@ import kotlin.math.exp
 
 /**
  * Macro-lens tuning. The aperture sets how quickly the blur grows with camera range past the sharp slab: the blur reaches full strength
- * 1 / (aperture * gain) units beyond it, along a smooth S ([spatialCocRamp]), so at 1.4 (gain .238) it takes 3 units and a surface that
+ * 1 / (aperture * gain) units beyond it, along a smooth S ([spatialCocRamp]), so at 1.4 (gain .12) it takes about 6 units, and the blur's reach is capped small enough that a far thing is blurred but still there, and a surface that
  * crosses the focal plane softens gradually instead of being sharp on one side of a line and smeared on the other. The memory overview
  * keeps its wide focus. Gain is shared with the GLSL.
  */
@@ -13,15 +13,15 @@ internal const val SPATIAL_FOCUS_APERTURE = 1.4f
 /** Half-thickness, in world units, of the sharp slab round the focal plane: a subject's own depth, so only what is beyond its skin blurs. */
 internal const val SPATIAL_FOCAL_SLAB = .6f
 internal const val SPATIAL_MEMORY_APERTURE = .35f
-internal const val SPATIAL_COC_GAIN = .238f
+internal const val SPATIAL_COC_GAIN = .12f
 
 /** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
-internal const val SPATIAL_NEAR_BLUR_FRACTION = .28f
-internal const val SPATIAL_FAR_BLUR_FRACTION = .42f
-internal const val SPATIAL_NEAR_BLUR_MIN_PX = 12f
-internal const val SPATIAL_NEAR_BLUR_MAX_PX = 220f
-internal const val SPATIAL_FAR_BLUR_MIN_PX = 20f
-internal const val SPATIAL_FAR_BLUR_MAX_PX = 420f
+internal const val SPATIAL_NEAR_BLUR_FRACTION = .07f
+internal const val SPATIAL_FAR_BLUR_FRACTION = .08f
+internal const val SPATIAL_NEAR_BLUR_MIN_PX = 8f
+internal const val SPATIAL_NEAR_BLUR_MAX_PX = 100f
+internal const val SPATIAL_FAR_BLUR_MIN_PX = 8f
+internal const val SPATIAL_FAR_BLUR_MAX_PX = 120f
 
 /** Focal element range measured from the camera, not distance between elements or eye-space Z. */
 internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)
@@ -123,8 +123,8 @@ void main(){
 /** Taps of the gather in a surface's own disc, and of the pass that lets nearer, defocused surfaces spread over it. */
 internal const val SPATIAL_OPTICS_OWN_TAPS = 32
 internal const val SPATIAL_OPTICS_NEAR_TAPS = 24
-/** The aperture's blades: an out-of-focus point is the shape of the opening, a heptagon here, not a round smudge. */
-internal const val SPATIAL_OPTICS_BLADES = 7
+/** The aperture's blades: an out-of-focus point is the shape of the opening, a nonagon here: near enough round to read as a lens, not a smudge. */
+internal const val SPATIAL_OPTICS_BLADES = 9
 /** How much more a bright pixel weighs in a gather than its 8-bit value says: a lamp is far brighter than white paper, so its disc stands out of the blur. */
 internal const val SPATIAL_BOKEH_GAIN = 6f
 /** The luminance where a pixel starts counting as a highlight. */
