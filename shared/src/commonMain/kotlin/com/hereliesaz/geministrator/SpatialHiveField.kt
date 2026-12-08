@@ -198,6 +198,12 @@ internal fun SpatialHiveField(
             },
         )
         val reduced = AzphaltMotion.reduceMotion
+        var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        // How far back this surface needs the camera to hold the colony (the notes too, in memory): the camera's destination, travelled to.
+        val fit = remember(frame, surfaceSize, camera.mode) {
+            if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height, includeSpores = camera.mode == SpatialCameraMode.Memory) else 0f
+        }
+        val currentFit by rememberUpdatedState(fit)
         // The keeper zooms only on a selected creature or note; otherwise the camera's distance is its own, kept clear of the scene.
         val zoomAllowed = colonyFocusId != null || memoryId != null
         val obstacles by rememberUpdatedState(remember(frame) { frame.obstacles() })
@@ -225,7 +231,7 @@ internal fun SpatialHiveField(
                 withFrameNanos { now ->
                     val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
                     previous = now
-                    val next = camera.avoiding(obstacles).advance(elapsed, reduced)
+                    val next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, reduced)
                     if (next != camera) camera = next
                     motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
                     for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase
@@ -236,12 +242,8 @@ internal fun SpatialHiveField(
         }
         Column(modifier.fillMaxSize()) {
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
-            var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            val fit = remember(frame, surfaceSize) {
-                if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height) else 0f
-            }
-            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition, fit).copy(highlight = marked?.position)
+            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
             val queenSelection = LocalQueenSelection.current

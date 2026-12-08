@@ -39,7 +39,15 @@ internal data class SpatialCameraState(
     val selected: Boolean = false,
     /** The distance the keeper (or the mode) wants; obstruction moves [target] off it and back, never this. */
     val home: Float = pose.distance,
+    /** How far back the surface needs the camera to hold the world (zero when unknown). A narrow surface needs more than a wide one. */
+    val fit: Float = 0f,
 ) {
+    /** The distance the camera is heading for: the keeper's own once they have taken the camera, otherwise at least as far back as the surface needs. */
+    val reach: Float get() = if (manual || fit <= home) home else fit
+
+    /** The same camera told how far back the surface needs it. Only the destination changes; the pose travels there like it does for any move. */
+    fun withFit(distance: Float): SpatialCameraState = if (distance == fit) this else copy(fit = distance)
+
     /** A keeper's selection takes precedence over ambient interaction focus. */
     fun focus(point: SpatialPoint, explicit: Boolean): SpatialCameraState {
         if (!point.finite() || (!explicit && (manual || selected || mode == SpatialCameraMode.Memory))) return this
@@ -92,7 +100,8 @@ internal data class SpatialCameraState(
         return interrupt(pose.copy(distance = next)).copy(home = next)
     }
 
-    private fun interrupt(next: SpatialCameraPose) = copy(pose = next, target = next, manual = true, selected = false)
+    /** The keeper's hand on the camera adopts the distance it was travelling to, so taking over never moves the eye. */
+    private fun interrupt(next: SpatialCameraPose) = copy(pose = next, target = next, manual = true, selected = false, home = reach)
 
     /** Frame-rate-independent easing. Reduced motion applies the target without animation. */
     fun advance(seconds: Float, reducedMotion: Boolean): SpatialCameraState {
