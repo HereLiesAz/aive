@@ -295,3 +295,16 @@ Two mesh tests went red on `main` after other creature forms landed. I made them
 - Before pushing a change to `commonMain`, compile the wasm target (`./gradlew :shared:compileKotlinWasmJs`) as well as running the desktop tests. A common source set is built for every platform.
 - In common code use the Kotlin collection API (`if (k !in m) m[k] = v`, `getOrPut`), not Java's (`putIfAbsent`, `computeIfAbsent`, `String.format`).
 - When a CI job is red, read which step failed first; a later step (here the web build) may be broken too and only show once the earlier one is fixed.
+
+## A ramp that saturates inside one unit is a hard edge
+
+The macro lens took the blur from 0 to full in .12 world units past a sharp slab, and I called it "razor-thin focus". On any surface crossing the focal plane that is a line, sharp on one side and a smudge on the other. I wrote the shader and its tests without ever rendering it, and the tests asserted the steepness ("defocuses quickly") as if it were the goal.
+
+- Judge a visual effect by rendering it: headless Chromium with SwiftShader runs the repo's real GLSL ES 3.0 (`#version 300 es` is WebGL2). Put a surface through the focal plane and look at it.
+- A depth-of-field blur is a smooth function of depth, flat at both ends; a test for it walks the range in small steps and fails on any jump.
+- A mip level is chosen by the footprint of the tap, never by a constant, or any blur at all is the widest blur.
+- Admit a neighbour by a ramp, not a threshold.
+
+## The chat is a window too
+
+The chat could take 90% of the height and leave the windows over it a sliver (and the feed field a thin bar). Anything that grows against a shared height needs a budget with floors, shared with the others, not a cap of its own. The windows' budget is measured (what they want), not guessed.

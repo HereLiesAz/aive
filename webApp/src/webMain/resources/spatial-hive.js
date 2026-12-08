@@ -63,7 +63,7 @@
                     gl.activeTexture(gl.TEXTURE0);
                     color=texture(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR,w,h);
                     // The blur gathers from this chain's levels, so a wide disc stays smooth with few taps.
-                    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_NEAREST);
+                    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
                     depth=texture(gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.NEAREST,w,h);
                     gl.bindTexture(gl.TEXTURE_2D,null);
                     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);

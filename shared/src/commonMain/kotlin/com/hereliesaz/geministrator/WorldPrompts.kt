@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.LaunchedEffect
@@ -125,11 +126,18 @@ internal fun WorldPrompts(
     var detent by remember { mutableStateOf(ChatDetents.DEFAULT) }
     var sized by remember { mutableStateOf(false) }
     val folded = detent == ChatDetents.COLLAPSED
-    // Folded, only the log goes; the asks and cards that share its column keep the room they had.
-    val chatMax = ChatDetents.height(if (folded) ChatDetents.DEFAULT else detent, maxHeight)
-    val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, maxHeight) else 0.dp
+    // The chat never reaches the HUD's top, and it shares the room with the windows standing over it: they ask for theirs, and the chat
+    // (down to a floor) gives way, then takes the height back when they close. Folded, only the log goes; the asks and cards that share
+    // its column keep the room they had.
+    val windows = LocalDialogs.current
+    val windowsWant = windows?.wantedHeight ?: 0.dp
+    val windowsFloor = windows?.floorHeight ?: 0.dp
+    val room = (maxHeight - HUD_TOP_RESERVE - ChatDetents.CHROME).coerceAtLeast(0.dp)
+    val chatMax = ChatDetents.height(if (folded) ChatDetents.DEFAULT else detent, room, windowsWant, windowsFloor)
+    val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, room, windowsWant, windowsFloor) else 0.dp
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.
-    val roomPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val roomPx = with(density) { room.toPx() }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
@@ -147,6 +155,7 @@ internal fun WorldPrompts(
         LaunchedEffect(chat.maxValue) { if (follow) chat.scrollTo(chat.maxValue) }
         Column(
             Modifier.fillMaxWidth().heightIn(min = chatMin, max = chatMax)
+                .onSizeChanged { size -> windows?.chatHeight = with(density) { size.height.toDp() } }
                 .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xB3041416)))) }
                 .verticalScroll(chat),
             verticalArrangement = Arrangement.spacedBy(8.dp),

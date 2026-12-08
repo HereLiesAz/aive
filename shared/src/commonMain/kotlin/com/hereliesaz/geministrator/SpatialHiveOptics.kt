@@ -3,15 +3,17 @@ package com.hereliesaz.geministrator
 import kotlin.math.exp
 
 /**
- * Macro-lens tuning. Aperture scales the circle of confusion per unit of camera-range difference past the sharp slab: at 1.4 (times gain 6)
- * blur is full strength about .12 units beyond it. Memory overview keeps its wide focus. Gain is shared with the GLSL.
+ * Macro-lens tuning. The aperture sets how quickly the blur grows with camera range past the sharp slab: the blur reaches full strength
+ * 1 / (aperture * gain) units beyond it, along a smooth S ([spatialCocRamp]), so at 1.4 (gain .238) it takes 3 units and a surface that
+ * crosses the focal plane softens gradually instead of being sharp on one side of a line and smeared on the other. The memory overview
+ * keeps its wide focus. Gain is shared with the GLSL.
  */
 internal const val SPATIAL_FOCUS_APERTURE = 1.4f
 
 /** Half-thickness, in world units, of the sharp slab round the focal plane: a subject's own depth, so only what is beyond its skin blurs. */
 internal const val SPATIAL_FOCAL_SLAB = .6f
-internal const val SPATIAL_MEMORY_APERTURE = .012f
-internal const val SPATIAL_COC_GAIN = 6f
+internal const val SPATIAL_MEMORY_APERTURE = .35f
+internal const val SPATIAL_COC_GAIN = .238f
 
 /** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
 internal const val SPATIAL_NEAR_BLUR_FRACTION = .28f
@@ -71,16 +73,22 @@ internal fun advanceSpatialFocus(from: SpatialPoint, to: SpatialPoint, seconds: 
 /** Zero stays sharp; one is the normal response. Each element independently controls this scale. */
 internal fun spatialBlurScale(value: Float): Float = if(value.isFinite()) value.coerceIn(0f,4f) else 1f
 
+/** The blur's growth with defocus: 0 at the edge of the sharp slab, 1 at full defocus, flat at both ends (smoothstep), so no line shows where it starts. */
+internal fun spatialCocRamp(defocus: Float): Float {
+    val t=defocus.coerceIn(0f,1f)
+    return t*t*(3f-2f*t)
+}
+
 /**
  * Signed, normalized circle of confusion of a surface [range] from the eye: positive in front of focus, negative behind it,
- * CoC = (|focus - range| - slab) * aperture * gain, linear in depth, zero inside the sharp slab, clamped to +-1.
+ * CoC = ramp((|focus - range| - slab) * aperture * gain), zero inside the sharp slab, smooth, bounded to +-1.
  * The optics pass computes exactly this per pixel from the depth buffer ([SPATIAL_COC_GLSL]).
  */
 internal fun SpatialOptics.cocAtRange(range: Float): Float {
     if(!range.isFinite() || !focusDepth.isFinite()) return 0f
     val delta=focusDepth.coerceAtLeast(.1f)-range.coerceAtLeast(.1f)
-    val off=if(delta>0f) maxOf(0f,delta-SPATIAL_FOCAL_SLAB) else minOf(0f,delta+SPATIAL_FOCAL_SLAB)
-    return (off*aperture*SPATIAL_COC_GAIN).coerceIn(-1f,1f)
+    val off=maxOf(0f,kotlin.math.abs(delta)-SPATIAL_FOCAL_SLAB)
+    return kotlin.math.sign(delta)*spatialCocRamp(off*aperture*SPATIAL_COC_GAIN)
 }
 
 /** The circle of confusion of a point in the world. */
@@ -97,8 +105,8 @@ internal fun spatialRangeFromDepth(z: Float, ex: Float, ey: Float, aspect: Float
 internal const val SPATIAL_COC_GLSL = """
 float cocOf(float range,float focusDepth,float aperture){
     float delta=max(.1,focusDepth)-max(.1,range);
-    float off=sign(delta)*max(0.,abs(delta)-${SPATIAL_FOCAL_SLAB});
-    return clamp(off*aperture*${SPATIAL_COC_GAIN},-1.,1.);
+    float t=clamp(max(0.,abs(delta)-${SPATIAL_FOCAL_SLAB})*aperture*${SPATIAL_COC_GAIN},0.,1.);
+    return sign(delta)*t*t*(3.-2.*t);
 }
 """
 
@@ -111,13 +119,24 @@ void main(){
     gl_Position=vec4(uv*2.-1.,0.,1.);
 }"""
 
+/** Taps of the gather in a surface's own disc, and of the pass that lets nearer, defocused surfaces spread over it. */
+internal const val SPATIAL_OPTICS_OWN_TAPS = 32
+internal const val SPATIAL_OPTICS_NEAR_TAPS = 24
+
+/** Mip levels the gather may read: past this a texel is wider than any disc is. */
+internal const val SPATIAL_OPTICS_MAX_LOD = 8f
+
 /**
- * Resolve signed defocus using depth-tested, matched color/depth samples.
- * The far layer gathers only into an already defocused center, while a nearer defocused
- * silhouette can contribute coverage over the farther layer. Background highlights get
- * a restrained bokeh emphasis and a radially compressed aperture toward frame edges.
- * The same bounded sample pattern gathers bright color into a separate focus-independent halo.
- * This is LDR screen-space bloom, not a traced lens or HDR light transport.
+ * Resolve signed defocus, every edge of it soft.
+ *  - A surface blurs over a disc of its own radius (the circle of confusion), however small: its taps are spread over that disc and each reads the
+ *    colour's mip level whose texel matches the spacing between taps, so a wide disc is smooth and a narrow one is nearly the pixel itself (the
+ *    mip level follows the radius, never a fixed one, or any blur at all would be the widest).
+ *  - What lies nearer reaches the surface only through its own disc: a tap nearer than the surface counts by how far the tap's own radius reaches,
+ *    so a sharp thing never bleeds into the blur behind it, and a blurred thing over another one (both beyond focus too) softens its edge outward.
+ *    The nearness is a ramp, not a threshold.
+ *  - A second, wider pass lets nearer surfaces in front of focus spread over what is sharper than they are, by the share of the surface they cover.
+ * Background highlights get a restrained bokeh emphasis and a radially compressed aperture toward frame edges. The same taps gather bright color
+ * into a separate focus-independent halo. This is LDR screen-space bloom, not a traced lens or HDR light transport.
  */
 internal const val SPATIAL_OPTICS_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
@@ -141,12 +160,21 @@ float cocFor(ivec2 p,float z){
     float range=z*length(vec3(e.x*${SPATIAL_FOCAL_SCALE}*size.x/size.y,e.y*${SPATIAL_FOCAL_SCALE},1.));
     return cocOf(range,focusDepth,aperture);
 }
-float diskWeight(float radius,float footprint){
-    return 1.-smoothstep(max(0.,footprint-.75),footprint+.75,radius);
-}
 vec3 farHighlight(vec3 color,float defocus){
     float luminance=dot(color,vec3(.2126,.7152,.0722));
     return color*(1.+.18*smoothstep(.55,.95,luminance)*defocus);
+}
+// How much nearer than the centre a tap is: 0 at the same depth (a surface's own tilt, a neighbouring cell), 1 once it is clearly in front.
+float nearer(float centerZ,float z){
+    return smoothstep(.02*centerZ,.09*centerZ,centerZ-z);
+}
+// Whether a disc of [reach] pixels covers a tap [radius] pixels away: one inside it, none outside, a soft edge between, so no tap flips on or off.
+float reaches(float reach,float radius){
+    return clamp((reach-radius)/max(1.,reach*.4)+.5,0.,1.);
+}
+// The mip level whose texel is about as wide as the gap between taps spread over a disc of [radius] pixels.
+float tapLod(float radius,float taps){
+    return clamp(log2(max(1.,radius*inversesqrt(taps)*.95)),0.,${SPATIAL_OPTICS_MAX_LOD});
 }
 void main(){
     ivec2 extent=textureSize(sceneColor,0);
@@ -157,69 +185,68 @@ void main(){
     float limit=clamp(size.y*${SPATIAL_NEAR_BLUR_FRACTION},${SPATIAL_NEAR_BLUR_MIN_PX},${SPATIAL_NEAR_BLUR_MAX_PX});
     // What is far away is blurred much more than what is near: a wide, soft defocus that grows with the screen, so the distance reads as water, not as small sharp things.
     float farLimit=clamp(size.y*${SPATIAL_FAR_BLUR_FRACTION},${SPATIAL_FAR_BLUR_MIN_PX},${SPATIAL_FAR_BLUR_MAX_PX});
-    float reach=max(limit,farLimit);
-    // A wide disc is gathered from the colour's mip levels, not its pixels: few taps, smooth blobs (each level averages the pixels under it).
-    float lodFar=clamp(log2(max(1.,farLimit*.22)),0.,6.),lodNear=clamp(log2(max(1.,limit*.22)),0.,6.);
-    float lodBase=centerCoc<0.?lodFar:lodNear;
-    float centerRadius=abs(centerCoc)*(centerCoc<0.?farLimit:limit*1.15);
-    // A per-pixel turn of the sample spiral turns its structure into fine noise, which a wide far blur would otherwise show as rings.
+    float nearReach=limit*1.15;
+    float centerRadius=abs(centerCoc)*(centerCoc<0.?farLimit:nearReach);
+    // A per-pixel turn of the sample spiral turns its structure into fine noise, which a wide blur would otherwise show as rings.
     float turn=fract(sin(dot(vec2(centerPixel),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
     vec2 edge=uv*2.-1.;
     vec2 radial=length(edge)>.001?normalize(edge):vec2(1.,0.);
     float compression=1.-.35*smoothstep(.35,1.25,length(edge));
+    // 1. The surface's own disc.
     vec3 base=farHighlight(center.rgb,max(0.,-centerCoc));
     float baseWeight=1.;
-    vec3 foreground=vec3(0.);
-    float foregroundWeight=0.;
-    vec3 glow=vec3(0.);
-    float glowWeight=0.;
-    for(int i=0;i<32;i++){
-        float q=(float(i)+.5)/32.;
-        float radius=reach*1.15*pow(q,1.5);
-        float angle=float(i)*2.39996323+turn;
-        vec2 wide=vec2(cos(angle),sin(angle))*radius;
-        // Only the far gather reaches wide. The near gather and the glow keep their own, shorter reach (the same samples, drawn in).
-        float shorten=limit/reach;
-        vec2 offset=wide*shorten;
-        float nearRadius=radius*shorten;
-        // Only the far gather uses cat-eye compression; near coverage keeps a circular footprint.
-        vec2 farOffset=wide-radial*dot(wide,radial)*(1.-compression);
-        vec2 baseOffset=centerCoc<0.?farOffset:offset;
-        ivec2 p=clamp(ivec2(vec2(centerPixel)+.5+baseOffset),ivec2(0),extent-1);
-        vec4 sampleColor=textureLod(sceneColor,(vec2(p)+.5)/size,lodBase);
-        float z=eyeDepth(p),sampleCoc=cocFor(p,z);
-        // A sharp center never gathers background. A far center does not gather nearer surfaces.
-        // A near center may reveal farther colors as its defocused silhouette softens.
-        if(centerRadius>=.35 && (z>=centerZ-.12 || abs(z-centerZ)<.12)){
-            float w=diskWeight(centerCoc<0.?radius:nearRadius,centerRadius);
-            if(centerCoc<0. && sampleCoc>=0.)w=0.;
-            base+=farHighlight(sampleColor.rgb,max(0.,-sampleCoc))*w;
+    if(centerRadius>.5){
+        float lod=tapLod(centerRadius,${SPATIAL_OPTICS_OWN_TAPS}.);
+        for(int i=0;i<${SPATIAL_OPTICS_OWN_TAPS};i++){
+            float q=(float(i)+.5)/${SPATIAL_OPTICS_OWN_TAPS}.;
+            float radius=centerRadius*sqrt(q);
+            float angle=float(i)*2.39996323+turn;
+            vec2 offset=vec2(cos(angle),sin(angle))*radius;
+            // Only the far gather uses cat-eye compression; near coverage keeps a circular footprint.
+            if(centerCoc<0.)offset-=radial*dot(offset,radial)*(1.-compression);
+            vec2 at=vec2(centerPixel)+.5+offset;
+            ivec2 p=clamp(ivec2(at),ivec2(0),extent-1);
+            float z=eyeDepth(p),sampleCoc=cocFor(p,z);
+            float sampleRadius=abs(sampleCoc)*(sampleCoc<0.?farLimit:nearReach);
+            // Not nearer: the centre's own disc decides, and this tap is inside it. Nearer: only if its own disc reaches here.
+            float w=mix(1.,reaches(sampleRadius,radius),nearer(centerZ,z));
+            base+=farHighlight(textureLod(sceneColor,at/size,lod).rgb,max(0.,-sampleCoc))*w;
             baseWeight+=w;
         }
-        ivec2 nearPixel=clamp(ivec2(vec2(centerPixel)+.5+offset),ivec2(0),extent-1);
-        vec4 nearColor=textureLod(sceneColor,(vec2(nearPixel)+.5)/size,lodNear);
-        float nearZ=eyeDepth(nearPixel),nearCoc=cocFor(nearPixel,nearZ);
+    }
+    // 2. Nearer surfaces in front of focus spread over what lies behind them, by the share of the neighbourhood they cover.
+    vec3 foreground=vec3(0.);
+    float foregroundWeight=0.,coverage=0.;
+    vec3 glow=vec3(0.);
+    float glowWeight=0.;
+    float glowLod=tapLod(nearReach,${SPATIAL_OPTICS_NEAR_TAPS}.);
+    for(int i=0;i<${SPATIAL_OPTICS_NEAR_TAPS};i++){
+        float q=(float(i)+.5)/${SPATIAL_OPTICS_NEAR_TAPS}.;
+        float radius=nearReach*pow(q,1.5);
+        float angle=float(i)*2.39996323+turn+1.7;
+        vec2 at=vec2(centerPixel)+.5+vec2(cos(angle),sin(angle))*radius;
+        ivec2 p=clamp(ivec2(at),ivec2(0),extent-1);
+        float z=eyeDepth(p),sampleCoc=cocFor(p,z);
         // Bloom is optical scatter: bright sources can illuminate adjacent image pixels even
         // when both are in focus. Use a bounded color excess, not the signed alpha channel.
-        float scatter=exp(-3.8*nearRadius*nearRadius/(limit*limit));
-        float brightness=max(nearColor.r,max(nearColor.g,nearColor.b));
-        vec3 bright=nearColor.rgb*max(0.,brightness-.72);
-        glow+=bright*scatter;
+        float scatter=exp(-3.8*radius*radius/(limit*limit));
+        vec3 glowColor=textureLod(sceneColor,at/size,glowLod).rgb;
+        float brightness=max(glowColor.r,max(glowColor.g,glowColor.b));
+        glow+=glowColor*max(0.,brightness-.72)*scatter;
         glowWeight+=scatter;
-        if(nearCoc>0. && nearZ<centerZ-.12){
-            float footprint=nearCoc*limit*1.15;
-            if(footprint>=.35){
-                float w=diskWeight(nearRadius,footprint);
-                foreground+=nearColor.rgb*w;
-                foregroundWeight+=w;
+        if(sampleCoc>0.){
+            float sampleRadius=sampleCoc*nearReach;
+            float covered=reaches(sampleRadius,radius)*nearer(centerZ,z);
+            if(covered>0.){
+                foreground+=textureLod(sceneColor,at/size,tapLod(sampleRadius,${SPATIAL_OPTICS_NEAR_TAPS}.)).rgb*covered;
+                foregroundWeight+=covered;
+                // Each tap stands for the ring of area its radius sweeps; a disc of its own radius spreads one unit of light over its area.
+                coverage+=covered*3.*q*q*nearReach*nearReach/(max(sampleRadius,1.)*max(sampleRadius,1.)*${SPATIAL_OPTICS_NEAR_TAPS}.);
             }
         }
     }
     vec3 resolved=base/baseWeight;
-    if(foregroundWeight>0.){
-        float coverage=clamp(foregroundWeight/12.,0.,1.);
-        resolved=mix(resolved,foreground/foregroundWeight,coverage);
-    }
+    if(foregroundWeight>0.)resolved=mix(resolved,foreground/foregroundWeight,clamp(coverage,0.,1.));
     resolved+=glow/max(1.,glowWeight)*.64;
     // Colour is pushed hard: chroma about the pixel's own luminance is multiplied, less for what is already vivid, so the dull
     // greys and browns of the water turn teal, violet and coral while the pops of colour stay clear of white.
