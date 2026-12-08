@@ -64,11 +64,18 @@ internal fun sheetMaxHeight(available: Dp, topReserve: Dp = HUD_TOP_RESERVE, flo
  * (a place's dialog, the queen's card, a note) share this, so each grows and shrinks with the prompts and the keyboard beneath it
  * instead of keeping a height of its own that the others can be drawn through.
  */
-internal fun Modifier.sheetHeight(): Modifier = layout { measurable, constraints ->
-    val capped = if (constraints.hasBoundedHeight) constraints.copy(maxHeight = sheetMaxHeight(constraints.maxHeight.toDp()).roundToPx().coerceAtMost(constraints.maxHeight).coerceAtLeast(constraints.minHeight)) else constraints
-    val placeable = measurable.measure(capped)
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+@Composable
+internal fun Modifier.sheetHeight(): Modifier {
+    val reserve = LocalSheetReserve.current
+    return layout { measurable, constraints ->
+        val capped = if (constraints.hasBoundedHeight) constraints.copy(maxHeight = sheetMaxHeight(constraints.maxHeight.toDp(), reserve).roundToPx().coerceAtMost(constraints.maxHeight).coerceAtLeast(constraints.minHeight)) else constraints
+        val placeable = measurable.measure(capped)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 }
+
+/** The top a sheet keeps clear of: the HUD's, unless the [DialogDock] already budgeted its room, then none. */
+internal val LocalSheetReserve = compositionLocalOf { HUD_TOP_RESERVE }
 
 /** True inside a sheet that scrolls as a whole: what it holds must not scroll again inside it, or the lists in it are cut short at a height of their own. */
 internal val LocalSheetScrolls = compositionLocalOf { false }

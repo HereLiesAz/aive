@@ -352,6 +352,7 @@ internal fun SpatialWorld(
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
         var promptsHeight by remember { mutableStateOf(0.dp) }
+        val dialogs = remember { DialogManager() }
         val world: @Composable () -> Unit = {
             if (liveWorkflow != null) {
                 SpatialHiveScreen(
@@ -392,7 +393,7 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
@@ -403,12 +404,16 @@ internal fun SpatialWorld(
                 )
                 // The open place's panel floats above the places and the prompts.
                 val open = placeState.open
-                if (open != null && (places != null || settings != null)) WorldPlacePanel(
-                    open, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
-                    onEditHive = { seed -> editorSeed = seed; placeState.open = null },
-                    startInOrchestrate = returnToOrchestrate,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
-                )
+                if (open != null && (places != null || settings != null)) {
+                    val panel: @Composable (Modifier) -> Unit = { placed -> WorldPlacePanel(
+                        open, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                        onEditHive = { seed -> editorSeed = seed; placeState.open = null },
+                        startInOrchestrate = returnToOrchestrate, modifier = placed,
+                    ) }
+                    // On a phone the dialogs share one dock that sizes and stacks them (DialogManager); a window has room beside each other.
+                    if (isDesktopApp()) panel(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp))
+                    else PresentDialog(DialogId.Place, { placeState.open = null }) { panel(Modifier) }
+                }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { it.height.toDp() } }.padding(bottom = if (railShown) HUD_RAIL_HEIGHT else 0.dp)) {
                     prompts(Modifier.align(Alignment.BottomCenter))
@@ -417,11 +422,18 @@ internal fun SpatialWorld(
                 TourOverlayHost()
                 // The queen's card: her options, where she was selected (idle or live).
                 val queenOptions = settings?.queen
-                // She stands where a place's dialog stands, so she gives way to it.
-                if (queenSelection.open && queenOptions != null && placeState.open == null) QueenCard(
-                    queenOptions, onClose = { queenSelection.open = false },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
+                if (queenSelection.open && queenOptions != null) {
+                    if (isDesktopApp()) QueenCard(
+                        queenOptions, onClose = { queenSelection.open = false },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
+                    ) else PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }) }
+                }
+                if (!isDesktopApp()) DialogDock(
+                    dialogs,
+                    Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, top = HUD_TOP_RESERVE, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
+                // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
+                androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }
                 // Every message there is, one tap from the envelope at the top right.
                 MailboxDialog(log)
             }
