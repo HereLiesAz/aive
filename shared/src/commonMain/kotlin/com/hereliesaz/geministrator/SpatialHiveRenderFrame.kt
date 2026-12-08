@@ -68,7 +68,7 @@ internal fun SpatialHiveScene.renderFrame(
             SpatialForm.Antagonist -> .5f
             SpatialForm.Egg -> .26f + .15f * body.growth.coerceIn(0f, 1f)
             SpatialForm.WitheredEgg -> .29f
-            else -> .43f + (body.morphologySeed and 255) / 255f * .2f
+            else -> (.43f + (body.morphologySeed and 255) / 255f * .2f) * .65f
         }
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
             marks = body.marks)

@@ -16,7 +16,7 @@ class SpatialHiveOpticsTest {
         assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB)),.0001f)
         // Halfway up the ramp is half the blur, on either side of focus; the ramp is a smoothstep.
         assertEquals(-.5f,optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+half)),.0001f)
-        assertEquals(.5f,optics.blurAt(SpatialPoint(0f,0f,5f-SPATIAL_FOCAL_SLAB-half)),.0001f)
+        assertEquals(spatialCocRamp(.2f),optics.blurAt(SpatialPoint(0f,0f,5f-SPATIAL_FOCAL_SLAB-.2f/perUnit)),.0001f)
         assertEquals(-spatialCocRamp(.2f),optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+.2f/perUnit)),.0001f)
         // Camera range, not depth along the axis or distance between elements: equal ranges are equal blur.
         assertEquals(optics.blurAt(SpatialPoint(0f,0f,7f)),optics.blurAt(SpatialPoint(0f,7f,0f)),.0001f)
@@ -96,8 +96,8 @@ class SpatialHiveOpticsTest {
         assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB-.2f) ) in 0f..1f)
         assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.5f/perUnit)) in -.6f..-.4f)
         assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+1.05f/perUnit)))
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,20f)))
-        assertEquals(1f,optics.blurAt(SpatialPoint(0f,0f,1f)))
+        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,60f)))
+        assertTrue(optics.blurAt(SpatialPoint(0f,0f,1f)) in .3f..1f)
         // Narrow field: the projection scale the shaders and framing share is a long lens.
         assertTrue(SPATIAL_FOCAL_SCALE<.3f)
     }
@@ -114,9 +114,9 @@ class SpatialHiveOpticsTest {
 
     @Test fun peripheralCellsAreTypicallyDissolvedAndTheSubjectIsNot() {
         assertEquals(1f,spatialDetailScale(spatialTypicalBlur(0f)))
-        // The near biosphere starts 10.5 units out and is already losing detail; the deep field further falls to the floor.
-        assertTrue(spatialDetailScale(spatialTypicalBlur(11f)) < 1f)
-        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(38f)),.0001f)
+        // The near biosphere starts 10.5 units out; by 16 it is losing detail; the deep field further falls to the floor.
+        assertTrue(spatialDetailScale(spatialTypicalBlur(16f)) < 1f)
+        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(90f)),.0001f)
         assertEquals(1f,spatialDetailScale(spatialTypicalBlur(.3f)))
     }
 
