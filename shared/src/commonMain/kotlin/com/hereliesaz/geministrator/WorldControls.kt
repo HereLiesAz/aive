@@ -89,7 +89,7 @@ internal fun HudAction(
             Glyph(glyph, 16.dp, HudInk)
             Spacer(Modifier.width(10.dp))
         }
-        Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+        Text(label, style = TextStyle(fontFamily = hudSerif(FontWeight.Bold), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = HudInk))
     }
 }
 

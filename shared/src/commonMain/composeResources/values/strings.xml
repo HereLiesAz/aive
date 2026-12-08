@@ -275,7 +275,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="tour_less">Less</string>
     <string name="tour_pause">Pause</string>
     <string name="tour_resume">Resume</string>
-    <string name="tour_stop">Stop the tour</string>
+    <string name="tour_stop">Stop</string>
     <string name="tour_paused_line">Tour paused</string>
     <string name="tour_preparing_line">Writing your tour; its first step appears here</string>
     <string name="tour_failed_line">Tour not written; Teach me tries again</string>
@@ -363,7 +363,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_place_evolve">Evolve</string>
     <string name="world_evolve_adopt">Adopt</string>
     <string name="world_evolve_dismiss">Dismiss</string>
-    <string name="world_evolve_revert">Revert</string>
+    <string name="world_evolve_revert">Undo</string>
     <string name="world_evolve_use">Use this generation</string>
     <string name="world_evolve_seen">Seen</string>
     <string name="tutorial_offer_title">New here?</string>
