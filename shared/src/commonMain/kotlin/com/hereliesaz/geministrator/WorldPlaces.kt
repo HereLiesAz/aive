@@ -305,7 +305,7 @@ private fun WorkPanel(
                     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             project.name,
-                            style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (run.id == liveRunId || isPicked) HudInk else HudInk.copy(alpha = .8f)),
+                            style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (run.id == liveRunId || isPicked) HudInk else HudInk.copy(alpha = .8f)),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
                         if (isPicked) Glyph(HudGlyph.Check, 16.dp)
