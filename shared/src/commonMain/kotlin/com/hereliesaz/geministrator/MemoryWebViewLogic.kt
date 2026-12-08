@@ -141,7 +141,7 @@ private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.
     Text("$title (${links.size})".uppercase(), style = hudCaps(10), modifier = Modifier.padding(top = 8.dp))
     links.take(LINKS_SHOWN).forEach { link ->
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable { onSelect(link.target) }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(link.relation.uppercase(), style = hudCaps(9))
         }
     }

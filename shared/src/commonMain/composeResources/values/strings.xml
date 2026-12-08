@@ -383,7 +383,6 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_hint_orbit">Orbit</string>
     <string name="hud_hint_pan">Pan</string>
     <string name="hud_hint_zoom">Zoom</string>
-    <string name="hud_drag_to_orbit">Drag to orbit</string>
     <string name="hud_memory_label">Memory</string>
     <string name="world_run_created">Starting</string>
     <string name="world_run_running">Working</string>

@@ -69,3 +69,51 @@ class SpatialHivePersistenceAndCameraTest {
         assertNotEquals(first.branches.map { it.points }, store.advance(scene("run-two"), "opening-one").branches.map { it.points })
     }
 }
+
+/** The camera keeps a clear view by itself, and the keeper zooms only on something selected. */
+class SpatialCameraAvoidanceTest {
+    private val pose = SpatialCameraPose(azimuth = 0f, elevation = 0f, distance = 9.2f)
+
+    @Test
+    fun anOpenSceneLeavesTheDistanceAlone() {
+        assertEquals(9.2f, clearDistance(pose, 9.2f, listOf(SpatialObstacle(SpatialPoint(30f, 0f, 0f), .5f))))
+    }
+
+    @Test
+    fun anObstacleAtTheEyeMovesTheCameraToAClearDistance() {
+        val wall = listOf(SpatialObstacle(pose.eye(), 1.2f))
+        val d = clearDistance(pose, 9.2f, wall)
+        assertTrue(d != 9.2f)
+        assertTrue(clearView(pose.copy(distance = d).eye(), pose.gaze, wall))
+    }
+
+    @Test
+    fun anObstacleBetweenEyeAndGazeIsDollied() {
+        val between = listOf(SpatialObstacle(SpatialPoint(0f, 0f, 4f), .6f))
+        assertTrue(!clearView(pose.eye(), pose.gaze, between))
+        val d = clearDistance(pose, 9.2f, between)
+        assertTrue(clearView(pose.copy(distance = d).eye(), pose.gaze, between))
+    }
+
+    @Test
+    fun theThingBeingLookedAtNeverBlocksTheView() {
+        assertTrue(clearView(pose.eye(), pose.gaze, listOf(SpatialObstacle(pose.gaze, .6f))))
+    }
+
+    @Test
+    fun avoidingMovesTheTargetAndLeavesHomeToReturnTo() {
+        val state = SpatialCameraState(pose = pose)
+        val blocked = state.avoiding(listOf(SpatialObstacle(pose.eye(), 1.2f)))
+        assertTrue(blocked.target.distance != 9.2f)
+        assertEquals(9.2f, blocked.home)
+        assertEquals(9.2f, blocked.avoiding(emptyList()).target.distance)
+    }
+
+    @Test
+    fun zoomNeedsASelection() {
+        val state = SpatialCameraState()
+        assertEquals(state, state.zoom(.5f, allowed = false))
+        assertTrue(state.zoom(.5f, allowed = true).pose.distance < state.pose.distance)
+        assertEquals(state.zoom(.5f).pose.distance, state.zoom(.5f).home)
+    }
+}

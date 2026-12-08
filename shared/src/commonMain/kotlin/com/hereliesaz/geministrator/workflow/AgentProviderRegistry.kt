@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.SourceOrder
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ProviderConstraints
@@ -362,7 +363,16 @@ class AgentProviderRegistry(
         // Providers on the bench (failed lately for a reason that is theirs) go last: the router sees
         // only healthy ones while any exists, and the benched ones only when nothing else can do it. Keyless
         // Sources come after every keyed one, and only while under the limit their catalog text states.
-        if (eligibleProviders.size > 1) {
+        // The keeper's own order (Sources › Enabled, dragged) is the order of attempt: it replaces the keyed-first rule and the spread
+        // below, and benched or over-limit Sources still fall to the back. With no order stored, both rules run as before.
+        val keeperOrder = if (request.preferredProviderId == null) SourceOrder.placed else emptyList()
+        if (eligibleProviders.size > 1 && keeperOrder.isNotEmpty()) {
+            val ordered = healthMutex.withLock {
+                keeperOrdered(eligibleProviders.toList(), keeperOrder, isBenched = bench::isBenched, hasRoom = keylessPacer::hasRoom)
+            }
+            eligibleProviders.clear()
+            eligibleProviders.addAll(ordered)
+        } else if (eligibleProviders.size > 1) {
             val preferred = healthMutex.withLock {
                 preferKeyedThenKeyless(
                     eligibleProviders.toList(),
@@ -377,8 +387,9 @@ class AgentProviderRegistry(
         // Auto work spreads over every healthy provider that can do it, one after another, instead of
         // all of it going to whichever registered first: a swarm then uses all the providers its
         // keeper connected (docs/Orchestration_layer.md, Provider spread). A role's own preferred
-        // provider, and the on-device one where it fits, keep the front.
-        if (request.preferredProviderId == null && eligibleProviders.size > 1) {
+        // provider, and the on-device one where it fits, keep the front. Not when the keeper ordered their Sources: then the first
+        // one answers, and the next only when it fails.
+        if (request.preferredProviderId == null && keeperOrder.isEmpty() && eligibleProviders.size > 1) {
             val spread = healthMutex.withLock { spreadAuto(eligibleProviders.toList(), autoRotation++) }
             eligibleProviders.clear()
             eligibleProviders.addAll(spread)

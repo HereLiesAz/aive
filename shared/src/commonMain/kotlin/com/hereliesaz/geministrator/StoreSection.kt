@@ -70,6 +70,8 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
+    // A listing the keeper tapped while installed: asked "Are you sure?" before it is removed.
+    var confirmListing by remember { mutableStateOf<AzphaltPackageSummary?>(null) }
     // Where this device can run a GGUF model (docs/Local-GGUF.md), the installed packages that hold one and what each run is doing.
     val runner = com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner
     val noRuns = remember { kotlinx.coroutines.flow.MutableStateFlow<Map<String, com.hereliesaz.geministrator.providers.gguf.GgufRunState>>(emptyMap()) }
@@ -160,6 +162,40 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 busy = false
             }
         }) else {
+            val asked = confirmListing
+            if (asked != null) {
+                Text("Are you sure?", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+                Text("Remove ${asked.name}." + if (asked.kind == "workflow" || asked.kind == "role") " Its hives are deleted; its roles stay." else "", style = storeDim)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HudAction("Yes", {
+                        confirmListing = null
+                        scope.launch {
+                            busy = true; said = null
+                            try {
+                            // A tap on what is installed takes it away, by the same paths as Remove below.
+                            said = when (asked.kind) {
+                                "llm" -> { store.service.removeLlm(asked.id); "Removed ${asked.name}." }
+                                "asset" -> {
+                                    (runStates[asked.id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
+                                        runner?.stop(asked.id)
+                                        sources?.let { it.disconnect(running.endpoint.providerId) }
+                                    }
+                                    store.service.removeModel(asked.id); "Removed ${asked.name}."
+                                }
+                                else -> { val hives = store.service.uninstall(asked.id); "Removed ${asked.name} ($hives ${if (hives == 1) "hive" else "hives"})." }
+                            }
+                            reload++
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                said = "${asked.name} could not be removed: ${failure.message ?: failure::class.simpleName}"
+                            }
+                            busy = false
+                        }
+                    }, glyph = HudGlyph.Check, tag = "store-listing-remove-yes")
+                    HudAction("No", { confirmListing = null }, tag = "store-listing-remove-no")
+                }
+            } else {
             HudField(query, { query = it }, "Search the store", "Search the store")
             Column(Modifier.listScroll(260.dp)) {
                 for (pkg in results.orEmpty()) {
@@ -169,20 +205,8 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             scope.launch {
                                 busy = true; said = null
                                 try {
-                                    if (isInstalled) {
-                                        // A tap on what is installed takes it away, by the same paths as Remove below.
-                                        said = when (pkg.kind) {
-                                            "llm" -> { store.service.removeLlm(pkg.id); "Removed ${pkg.name}." }
-                                            "asset" -> {
-                                                (runStates[pkg.id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
-                                                    runner?.stop(pkg.id)
-                                                    sources?.let { it.disconnect(running.endpoint.providerId) }
-                                                }
-                                                store.service.removeModel(pkg.id); "Removed ${pkg.name}."
-                                            }
-                                            else -> { val hives = store.service.uninstall(pkg.id); "Removed ${pkg.name} ($hives ${if (hives == 1) "hive" else "hives"})." }
-                                        }
-                                        reload++
+                                    if (storeTap(isInstalled) == StoreTap.ConfirmRemove) {
+                                        confirmListing = pkg
                                     } else if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
                                     else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
                                     else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
@@ -204,6 +228,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                     }
                 }
                 if (results != null && results.orEmpty().isEmpty()) Text("Nothing found.", style = storeDim)
+            }
             }
             if (installed.isNotEmpty() || installedModels.isNotEmpty() || installedLlms.isNotEmpty()) {
                 HudCaption("Installed")
@@ -299,6 +324,11 @@ internal fun storeListingInstalled(kind: String, id: String, workflows: Set<Stri
     "asset" -> id in models
     else -> id in workflows
 }
+
+/** What a tap on a listing leads to: an installed one is asked about first, an uninstalled one is prepared for review. */
+internal enum class StoreTap { ConfirmRemove, Prepare }
+
+internal fun storeTap(installed: Boolean): StoreTap = if (installed) StoreTap.ConfirmRemove else StoreTap.Prepare
 
 /** The store's one line of news: working, or what the last tap came to. Kept above the list so it is never scrolled out of sight. */
 @Composable
