@@ -5,13 +5,19 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** Portable vertex: XYZ, normal, RGB, optical anchor XYZ, blur multiplier, roughness, transmission, emission. */
 internal const val SPATIAL_VERTEX_FLOATS = 16
-internal const val SPATIAL_FOCAL_SCALE = .52f
+/**
+ * Half-height of the field at unit distance (tan of half the vertical FOV). .24 is about 27 degrees: a long macro lens (about 85mm
+ * on full frame), not the earlier wide .52 (about 54). The framing distance (fitDistance) and the picking ray derive from it, so a narrower field stands
+ * the camera farther back and flattens perspective rather than cropping the world.
+ */
+internal const val SPATIAL_FOCAL_SCALE = .24f
 
 /** The portrait roster. Additional forms use reserved slots within their closest families. */
 internal enum class SpatialNeuronModel {
@@ -60,6 +66,13 @@ private fun SpatialNeuronModel.bulbHeight(): Float = when (this) {
     SpatialNeuronModel.Fan -> 2.42f
 }
 
+/**
+ * How much of its old reach a creature's tail keeps. The tail is not the creature's: it is the root of the connecting tissue, which spans
+ * from here to the queen and the others. The body keeps only this stub (a neck that tapers where the tissue emerges), and the tissue itself
+ * is the cord, drawn between the two creatures' anchors.
+ */
+internal const val SPATIAL_TAIL_STUB = .14f
+
 private data class NeuronTail(val length: Float, val bendX: Float, val bendZ: Float, val model: SpatialNeuronModel) {
     fun offset(radius: Float, s: Float): SpatialPoint {
         val pi = PI.toFloat()
@@ -88,15 +101,18 @@ private fun SpatialRenderBody.neuronTail(model: SpatialNeuronModel): NeuronTail 
     return NeuronTail(length, (rng.nextFloat() - .5f) * 2.2f, (rng.nextFloat() - .5f) * 2f, tailModel)
 }
 
-/** Outgoing tissue meets the visible tail on the forms that grow into it. */
+/** Outgoing tissue emerges from the end of the creature's short tail stub, never from the end of a long limb. */
 internal fun SpatialRenderBody.outgoingTissueOrigin(): SpatialPoint {
     if (form != "Creature" && form != "ProgrammaticNeuron") return position
     val r = radius * 1.5f
     val model = SpatialNeuronModel.forSeed(seed)
     return when (model) {
-        SpatialNeuronModel.Plumed -> position + neuronTail(model).offset(r, 1f)
+        SpatialNeuronModel.Plumed -> neuronTail(model).let { tail ->
+            if (tail.model == SpatialNeuronModel.Plumed) position + SpatialPoint(-.34f, -2.16f, .18f) * r
+            else position + tail.offset(r, SPATIAL_TAIL_STUB)
+        }
         SpatialNeuronModel.Eyestalk, SpatialNeuronModel.ManyEye, SpatialNeuronModel.Sail, SpatialNeuronModel.Fan -> position +
-            SpatialPoint(0f, (model.bulbTop() - model.bulbHeight()) * r, 0f) + neuronTail(model).offset(r, 1f)
+            SpatialPoint(0f, (model.bulbTop() - model.bulbHeight()) * r, 0f) + neuronTail(model).offset(r, SPATIAL_TAIL_STUB)
         else -> position
     }
 }
@@ -577,8 +593,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
         val cinematic = quality == SpatialQuality.Cinematic
         val lean = quality == SpatialQuality.Lean
-        val detail = if (cinematic) 14 else if (lean) 4 else 10
+        val baseDetail = if (cinematic) 14 else if (lean) 4 else 10
         for (cell in cells) {
+            // Out of the focal plane the cell is a blur of colour: fewer rings, simpler normals, fewer organs and tendrils (spatialDetailScale).
+            val scale = spatialDetailScale(spatialTypicalBlur(cell.position.length()))
+            val detail = (baseDetail * scale).roundToInt().coerceAtLeast(3)
+            val simple = scale < .7f
             val anatomy = substrateAnatomy(cell.id)
             fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
             fun dir(i: Int, j: Int): SpatialPoint {
@@ -587,11 +607,14 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
             val rings = List(detail + 1) { i -> List(detail * 2) { j ->
                 val d = dir(i, j)
-                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
-                val up = d.cross(side).unit()
-                val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
-                val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
-                val n = du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
+                // A dissolved cell is lit by its radial normal: the four surface evaluations per vertex that sharpen it are invisible under the blur.
+                val n = if (simple) d else {
+                    val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
+                    val up = d.cross(side).unit()
+                    val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
+                    val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
+                    du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
+                }
                 val warmth = (max(0f, -d.y) * .55f + .18f * sin(d.x * 8f + d.z * 5f + anatomy.phase).let { it * it }).coerceIn(0f, 1f)
                 Sample(at(d), n, teal * (1f - warmth) + pink * warmth)
             } }
@@ -600,11 +623,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
                 triangle(a, b, c, teal, SpatialMaterials.Membrane); triangle(a, c, d, teal, SpatialMaterials.Membrane)
             }
-            for (organ in anatomy.organs) {
+            for (organ in anatomy.organs.take(if (simple) 2 else anatomy.organs.size)) {
                 val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 4 else 8, SpatialMaterials.Organelle)
+                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", ((if (lean) 4 else 8) * scale).roundToInt().coerceAtLeast(3), SpatialMaterials.Organelle)
             }
-            for (tendril in substrateFringe(cell, exclusions, if (cinematic) 6 else if (lean) 2 else 4)) {
+            for (tendril in substrateFringe(cell, exclusions, ((if (cinematic) 6 else if (lean) 2 else 4) * scale).roundToInt().coerceAtLeast(1))) {
                 val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
                 val ratio = tendril.tipRadius / tendril.radius
                 tube(catmullRom(tendril.points, if (lean) 2 else 4), tendril.radius, color, if (lean) 3 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
@@ -996,9 +1019,10 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val tail = b.neuronTail(SpatialNeuronModel.Plumed)
         val tailPoints = if (tail.model == SpatialNeuronModel.Plumed) {
             listOf(at(-.67f, -.54f, -.19f), at(-.54f, -1.36f, -.04f), at(-.34f, -2.16f, .18f))
-        } else listOf(.16f, .43f, .72f).map { b.position + tail.offset(r, it) }
-        val curve = catmullRom(listOf(at(1.37f, .24f, .44f), head, at(-.25f, .06f, -.13f)) +
-            tailPoints + b.outgoingTissueOrigin(), 12)
+        } else listOf(.16f, .43f, .72f).map { b.position + tail.offset(r, it * SPATIAL_TAIL_STUB) }
+        // The body ends where the tissue begins: the tissue's origin closes the curve unless the last tail point already is it.
+        val curve = catmullRom(listOf(at(1.37f, .24f, .44f), head, at(-.25f, .06f, -.13f)) + tailPoints +
+            (if (tail.model == SpatialNeuronModel.Plumed) emptyList() else listOf(b.outgoingTissueOrigin())), 12)
         val sides = 28
         // Each raised point supplies the pink patch and the attachment point for its hairs.
         val lumps = listOf(8 to 14, 13 to 23, 19 to 10, 25 to 16, 32 to 3, 38 to 17,
@@ -1199,7 +1223,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         for (j in 1..stalkRings) {
             val s = j.toFloat() / stalkRings
-            spine += c + SpatialPoint(0f, bulbTop - bulbHeight, 0f) + tail.offset(r, s)
+            spine += c + SpatialPoint(0f, bulbTop - bulbHeight, 0f) + tail.offset(r, s * SPATIAL_TAIL_STUB)
             radius += (neck * (1f - s).pow(1.7f) * (1f + .3f * sin(s * 11f + phase) * (1f - s)) + .012f * r)
             tint += mix(stalkTeal, stalkFoot, ease(.12f, .85f, s))
             skins += spatialSkin(1f - ease(.12f, .7f, s)).copy(roughness = skinRoughness)
@@ -2126,11 +2150,9 @@ precision highp float;
 in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
-uniform float aspect,motionPhase,focusDepth,aperture;
+uniform float aspect,motionPhase;
 out vec3 normal,color,world,rest,materialResponse,anchorRest;
-out float blurAmount;
 ${SPATIAL_MOTION_GLSL}
-${SPATIAL_ELEMENT_BLUR_GLSL}
 void main(){
     vec3 moved=deformSpatial(p,motionPhase)+offset;
     // Hair tips lag the body's sway: nothing at the root, most at the tip, in a rhythm of their own.
@@ -2139,18 +2161,15 @@ void main(){
         moved+=vec3(sin(motionPhase*9.+p.y*3.),cos(motionPhase*7.+p.x*3.),sin(motionPhase*8.+p.z*3.))*.06*w;
     }
     vec3 d=moved-eye; float z=dot(d,forward);
-    gl_Position=vec4(dot(d,right)/(.52*aspect),dot(d,up)/.52,1.0002*z-.20002,z);
+    gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect),dot(d,up)/${SPATIAL_FOCAL_SCALE},1.0002*z-.20002,z);
     normal=n; color=c; world=moved; rest=p; materialResponse=material; anchorRest=optical.xyz;
-    blurAmount=elementBlur(deformSpatial(optical.xyz,motionPhase)+offset,eye,focusDepth,aperture,optical.w);
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
 in vec3 normal,color,world,rest,materialResponse,anchorRest;
-in float blurAmount;
 uniform vec4 highlight;
 uniform vec3 eye;
-uniform float encodeBlur;
 uniform float glassGain;
 uniform float motionPhase;
 uniform int lightCount;
@@ -2175,7 +2194,7 @@ void main(){
         float facing=dot(n,v);
         if(facing<=0.) discard;
         float haze=pow(facing,3.5)*.38*glassGain;
-        frag=vec4(color*haze,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
+        frag=vec4(color*haze,1.);
         return;
     }
     bool portraitShell=abs(materialResponse.x-${SAIL_SKIN_ROUGHNESS})<.002||
@@ -2359,5 +2378,5 @@ void main(){
         vec3 teal=vec3(.043,.188,.220),violet=vec3(.17,.085,.24),pink=vec3(.24,.10,.15);
         shown=mix(teal,mix(violet,pink,blotch*.6),low*(.55+.35*blotch));
     }
-    frag=vec4(shown,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
+    frag=vec4(shown,1.);
 }"""
