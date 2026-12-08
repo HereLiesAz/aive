@@ -37,7 +37,7 @@
             if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error("Optics link");
         }catch(e){if(program)gl.deleteProgram(program);return null;}
         finally{if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}
-        const uniforms=Object.fromEntries(["sceneColor","sceneDepth"].map(n=>[n,gl.getUniformLocation(program,n)]));
+        const uniforms=Object.fromEntries(["sceneColor","sceneDepth","focusDepth","aperture"].map(n=>[n,gl.getUniformLocation(program,n)]));
         let framebuffer=null,color=null,depth=null,width=0,height=0,ready=false;
         function release(){
             if(framebuffer)gl.deleteFramebuffer(framebuffer);
@@ -76,12 +76,12 @@
             gl.bindFramebuffer(gl.FRAMEBUFFER,ready?framebuffer:null);
             return ready;
         }
-        function finish(){
+        function finish(focusDepth,aperture){
             gl.bindFramebuffer(gl.FRAMEBUFFER,null);
             gl.disable(gl.DEPTH_TEST);
             gl.useProgram(program);
             gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,color);gl.generateMipmap(gl.TEXTURE_2D);gl.uniform1i(uniforms.sceneColor,0);
-            gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);gl.uniform1i(uniforms.sceneDepth,1);
+            gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);gl.uniform1i(uniforms.sceneDepth,1);gl.uniform1f(uniforms.focusDepth,focusDepth);gl.uniform1f(uniforms.aperture,aperture);
             gl.drawArrays(gl.TRIANGLES,0,3);
             gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
             gl.enable(gl.DEPTH_TEST);
@@ -103,7 +103,7 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
-            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
+            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","glassGain","highlight","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
@@ -138,12 +138,12 @@
             const ratio=Math.min(2,root.devicePixelRatio||1),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
             if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
             const blurred=s.optics?.begin(w,h)===true;
-            gl.viewport(0,0,w,h);gl.clearColor(.043,.188,.220,blurred?1/255:1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+            gl.viewport(0,0,w,h);gl.clearColor(.043,.188,.220,1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             gl.useProgram(s.program);gl.bindVertexArray(s.vao);
             const {eye,f,r,u}=basis(s.camera);const hl=s.camera.highlight;gl.uniform4f(s.uniforms.highlight,hl?hl.x:0,hl?hl.y:0,hl?hl.z:0,hl?1:0);
             for(const [name,value] of [["eye",eye],["forward",f],["right",r],["up",u]])gl.uniform3fv(s.uniforms[name],value);
             gl.uniform1f(s.uniforms.aspect,w/h);gl.uniform1f(s.uniforms.motionPhase,s.camera.motionPhase||0);
-            gl.uniform1f(s.uniforms.focusDepth,s.focusDepth);gl.uniform1f(s.uniforms.aperture,s.aperture);gl.uniform1f(s.uniforms.encodeBlur,blurred?1:0);
+            
             // The run's own signals, drawn as soft light: none counts as none (SpatialLights.kt).
             const L=s.lights||{n:0};gl.uniform1i(s.uniforms.lightCount,L.n);
             if(L.n>0){gl.uniform4fv(s.uniforms.lightPosition,L.position);gl.uniform4fv(s.uniforms.lightColor,L.color);}
@@ -160,7 +160,7 @@
                 if(glassVerts>0)gl.drawArrays(gl.TRIANGLES,worldVerts-glassVerts,glassVerts);
                 for(let i=half;i<mc.length;i++){const n=mc[i],k=i-half;if(n>0&&at.length>=k*3+3){gl.uniform3f(s.uniforms.offset,at[k*3],at[k*3+1],at[k*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;}
                 gl.uniform3f(s.uniforms.offset,0,0,0);gl.uniform1f(s.uniforms.glassGain,0);gl.depthMask(true);gl.disable(gl.BLEND);}
-            if(blurred)s.optics.finish();
+            if(blurred)s.optics.finish(s.focusDepth,s.aperture);
         }
         s.raf=root.requestAnimationFrame(draw);
     }

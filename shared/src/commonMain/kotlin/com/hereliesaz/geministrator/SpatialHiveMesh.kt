@@ -2139,11 +2139,9 @@ precision highp float;
 in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
-uniform float aspect,motionPhase,focusDepth,aperture;
+uniform float aspect,motionPhase;
 out vec3 normal,color,world,rest,materialResponse,anchorRest;
-out float blurAmount;
 ${SPATIAL_MOTION_GLSL}
-${SPATIAL_ELEMENT_BLUR_GLSL}
 void main(){
     vec3 moved=deformSpatial(p,motionPhase)+offset;
     // Hair tips lag the body's sway: nothing at the root, most at the tip, in a rhythm of their own.
@@ -2154,16 +2152,13 @@ void main(){
     vec3 d=moved-eye; float z=dot(d,forward);
     gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect),dot(d,up)/${SPATIAL_FOCAL_SCALE},1.0002*z-.20002,z);
     normal=n; color=c; world=moved; rest=p; materialResponse=material; anchorRest=optical.xyz;
-    blurAmount=elementBlur(deformSpatial(optical.xyz,motionPhase)+offset,eye,focusDepth,aperture,optical.w);
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
 in vec3 normal,color,world,rest,materialResponse,anchorRest;
-in float blurAmount;
 uniform vec4 highlight;
 uniform vec3 eye;
-uniform float encodeBlur;
 uniform float glassGain;
 uniform float motionPhase;
 uniform int lightCount;
@@ -2188,7 +2183,7 @@ void main(){
         float facing=dot(n,v);
         if(facing<=0.) discard;
         float haze=pow(facing,3.5)*.38*glassGain;
-        frag=vec4(color*haze,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
+        frag=vec4(color*haze,1.);
         return;
     }
     bool portraitShell=abs(materialResponse.x-${SAIL_SKIN_ROUGHNESS})<.002||
@@ -2372,5 +2367,5 @@ void main(){
         vec3 teal=vec3(.043,.188,.220),violet=vec3(.17,.085,.24),pink=vec3(.24,.10,.15);
         shown=mix(teal,mix(violet,pink,blotch*.6),low*(.55+.35*blotch));
     }
-    frag=vec4(shown,mix(1.,(128.+127.*blurAmount)/255.,encodeBlur));
+    frag=vec4(shown,1.);
 }"""

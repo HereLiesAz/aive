@@ -189,7 +189,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     private var buffer = 0
     private var count = 0
     private var aspect = 1f
-    private var uniforms = IntArray(11)
+    private var uniforms = IntArray(8)
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var optics: SpatialDesktopOptics? = null
@@ -228,7 +228,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glGenBuffers(1, ids, 0); buffer = ids[0]
             gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
             specifyAttributes(gl)
-            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","focusDepth","aperture","encodeBlur","glassGain","highlight").map {
+            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight").map {
                 gl.glGetUniformLocation(program, it)
             }.toIntArray()
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
@@ -261,7 +261,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         val gl = drawable.gl.getGL3()
         val view=camera
         val pass=if(view!=null && program!=0) optics?.takeIf { it.begin(gl,viewportWidth,viewportHeight) } else null
-        gl.glClearColor(.043f,.188f,.220f,if(pass!=null) SPATIAL_FAR_CLEAR_ALPHA else 1f)
+        gl.glClearColor(.043f,.188f,.220f,1f)
         gl.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         if(view==null || program==0) return
         val current = mesh
@@ -297,12 +297,9 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         gl.glUniform1f(uniforms[4], aspect)
         gl.glUniform1f(uniforms[5], view.motionPhase)
         val params=view.optics()
-        gl.glUniform1f(uniforms[6],params.focusDepth)
-        gl.glUniform1f(uniforms[7],params.aperture)
-        gl.glUniform1f(uniforms[8],if(pass!=null) 1f else 0f)
-        gl.glUniform1f(uniforms[9],0f)
+        gl.glUniform1f(uniforms[6],0f)
         val picked = view.highlight
-        gl.glUniform4f(uniforms[10], picked?.x ?: 0f, picked?.y ?: 0f, picked?.z ?: 0f, if (picked != null) 1f else 0f)
+        gl.glUniform4f(uniforms[7], picked?.x ?: 0f, picked?.y ?: 0f, picked?.z ?: 0f, if (picked != null) 1f else 0f)
         val signals = lights.take(MAX_SPATIAL_LIGHTS)
         gl.glUniform1i(lightUniforms[0], signals.size)
         if (signals.isNotEmpty()) {
@@ -327,7 +324,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         if (glassVertices > 0 || moverGlass > 0) {
             // The translucent last: added to what is behind, depth-tested but never written.
             gl.glEnable(GL.GL_BLEND); gl.glBlendFuncSeparate(GL.GL_ONE, GL.GL_ONE, GL.GL_ONE, GL.GL_ZERO); gl.glDepthMask(false)
-            gl.glUniform1f(uniforms[9], SPATIAL_GLASS_GAIN)
+            gl.glUniform1f(uniforms[6], SPATIAL_GLASS_GAIN)
             if (glassVertices > 0) gl.glDrawArrays(GL.GL_TRIANGLES, worldVertices - glassVertices, glassVertices)
             for (i in movers until moverCounts.size) {
                 val n = moverCounts[i]; val at = offsets.getOrNull(i - movers)
@@ -335,9 +332,9 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 first += n
             }
             gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
-            gl.glUniform1f(uniforms[9], 0f); gl.glDepthMask(true); gl.glDisable(GL.GL_BLEND)
+            gl.glUniform1f(uniforms[6], 0f); gl.glDepthMask(true); gl.glDisable(GL.GL_BLEND)
         }
-        pass?.finish(gl)
+        pass?.finish(gl,params.focusDepth,params.aperture)
         readBack(drawable, gl)
     }
 
@@ -373,7 +370,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
     private var ready=false
     private var previousFramebuffer=IntArray(1)
     private var previousViewport=IntArray(4)
-    private val uniforms=listOf("sceneColor","sceneDepth").map { initialGl.glGetUniformLocation(program,it) }.toIntArray()
+    private val uniforms=listOf("sceneColor","sceneDepth","focusDepth","aperture").map { initialGl.glGetUniformLocation(program,it) }.toIntArray()
 
     /** Preserve the drawable's framebuffer, especially GLJPanel's nonzero backing target. */
     fun begin(gl: GL3, w: Int,h: Int): Boolean {
@@ -413,7 +410,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
         return ready
     }
 
-    fun finish(gl: GL3) {
+    fun finish(gl: GL3,focusDepth: Float,aperture: Float) {
         gl.glBindFramebuffer(0x8CA9,previousFramebuffer[0])
         gl.glViewport(previousViewport[0],previousViewport[1],previousViewport[2],previousViewport[3])
         gl.glDisable(GL.GL_DEPTH_TEST)
@@ -423,6 +420,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
         gl.glUniform1i(uniforms[0],0)
         gl.glActiveTexture(GL.GL_TEXTURE1);gl.glBindTexture(GL.GL_TEXTURE_2D,textures[1])
         gl.glUniform1i(uniforms[1],1)
+        gl.glUniform1f(uniforms[2],focusDepth);gl.glUniform1f(uniforms[3],aperture)
         gl.glDrawArrays(GL.GL_TRIANGLES,0,3)
         gl.glBindTexture(GL.GL_TEXTURE_2D,0);gl.glActiveTexture(GL.GL_TEXTURE0)
         gl.glBindTexture(GL.GL_TEXTURE_2D,0)

@@ -5,30 +5,30 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SpatialHiveOpticsTest {
-    @Test fun equalCameraRangeRatherThanEqualDepthOrElementDistance() {
+    @Test fun cocIsLinearInDepthPastTheSharpSlab() {
         val camera=SpatialRenderCamera(SpatialPoint(0f,0f,0f),SpatialPoint(0f,0f,5f),false)
         val optics=camera.optics()
         assertEquals(5f,optics.focusDepth)
-        assertEquals(0f,optics.blurAt(SpatialPoint(3f,0f,4f),1f))
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,5f),4f))
-        // At focal range 5, range 4 has positive 1/4 - 1/5 = .05; range 6
-        // has negative 1/6 - 1/5 = -1/30. Offsets are measured past the sharp slab; both clamp to +-1 at this aperture.
-        assertEquals(1f,optics.blurAt(SpatialPoint(0f,0f,4f),1f),.0001f)
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,6f),1f),.0001f)
-        assertTrue(optics.blurAt(SpatialPoint(3f,0f,5f),1f)<0f)
-        assertEquals(-(1f-SPATIAL_FOCAL_SLAB)*(5f/6f)*SPATIAL_MEMORY_APERTURE*SPATIAL_COC_GAIN,camera.copy(memory=true).optics().blurAt(SpatialPoint(0f,0f,6f),1f),.0001f)
+        // CoC = (|focus - range| - slab) * aperture * gain, signed: positive in front of focus, negative behind.
+        val perUnit=SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN
+        val d=.05f
+        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,5f)))
+        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB)),.0001f)
+        assertEquals(-d*perUnit,optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+d)),.0001f)
+        assertEquals(d*perUnit,optics.blurAt(SpatialPoint(0f,0f,5f-SPATIAL_FOCAL_SLAB-d)),.0001f)
+        // Camera range, not depth along the axis or distance between elements: equal ranges are equal blur.
+        assertEquals(optics.blurAt(SpatialPoint(0f,0f,7f)),optics.blurAt(SpatialPoint(0f,7f,0f)),.0001f)
+        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,100f)))
+        assertEquals(-(1f-SPATIAL_FOCAL_SLAB)*SPATIAL_MEMORY_APERTURE*SPATIAL_COC_GAIN,camera.copy(memory=true).optics().blurAt(SpatialPoint(0f,0f,6f)),.0001f)
+        assertEquals(0f,optics.blurAt(SpatialPoint(Float.NaN,0f,0f)))
     }
 
-    @Test fun multiplierAndMovingCameraChangeDefocusIndependently() {
+    @Test fun movingTheCameraMovesTheFocalPlane() {
         val camera=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false)
         val point=SpatialPoint(0f,0f,6f)
-        assertEquals(0f,camera.optics().blurAt(point,0f))
-        // Range 6 against focus 5 is 1 off, .4 past the slab: (5/6) * .4 * aperture * gain, scaled by the multiplier.
-        val unit=-(SPATIAL_FOCAL_SLAB.let { 1f-it })*(5f/6f)*SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN
-        assertEquals((unit*.1f).coerceIn(-1f,1f),camera.optics().blurAt(point,.1f),.0001f)
-        assertEquals((unit*2f).coerceIn(-1f,1f),camera.optics().blurAt(point,2f),.0001f)
-        // An eye halfway between two anchors puts both at the same camera range.
-        assertEquals(0f,camera.copy(eye=SpatialPoint(0f,0f,5.5f)).optics().blurAt(point,2f))
+        assertTrue(camera.optics().blurAt(point)<0f)
+        // An eye halfway between focus and the point puts both within the slab of each other.
+        assertEquals(0f,camera.copy(eye=SpatialPoint(0f,0f,5.5f)).optics().blurAt(point))
         assertEquals(1f,spatialBlurScale(Float.NaN))
         val next=advanceSpatialFocus(SpatialPoint.Origin,point,.1f,false)
         assertTrue(next.z in 2.35f..2.37f)
@@ -54,19 +54,15 @@ class SpatialHiveOpticsTest {
         val target=SpatialPoint(3f,0f,0f)
         val camera=SpatialCameraState().pan(SpatialPoint(1f,1f,0f)).renderCamera(1.3f,target)
         assertTrue(camera.focusPoint!=camera.gaze)
-        assertEquals(0f,camera.optics().blurAt(spatialMotionPoint(target,1.3f),4f))
+        assertEquals(0f,camera.optics().blurAt(spatialMotionPoint(target,1.3f)))
     }
 
-    @Test fun reciprocalDefocusIsBoundedAndContinuousThroughFocus() {
-        val camera=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false)
-        val optics=camera.optics()
-        assertEquals(1f,optics.blurAt(SpatialPoint.Origin,1f))
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,100f),4f))
-        assertEquals(0f,optics.blurAt(SpatialPoint.Origin,0f))
-        val near=optics.blurAt(SpatialPoint(0f,0f,4.999f),1f)
-        val far=optics.blurAt(SpatialPoint(0f,0f,5.001f),1f)
-        assertTrue(near in 0f.. .001f && far in -.001f..0f)
-        assertEquals(0f,camera.copy(focusPoint=SpatialPoint.Origin).optics().blurAt(SpatialPoint.Origin,1f))
+    @Test fun cocIsBoundedAndContinuousThroughTheSlabEdge() {
+        val optics=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false).optics()
+        assertEquals(1f,optics.blurAt(SpatialPoint.Origin))
+        val inside=optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB-.001f))
+        val outside=optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+.001f))
+        assertTrue(inside==0f && outside in -.02f..0f)
     }
 
     @Test fun macroLensDefocusesQuicklyBehindAndInFrontOfASubjectAtTypicalRange() {
@@ -74,12 +70,12 @@ class SpatialHiveOpticsTest {
         val optics=camera.optics()
         // The subject is sharp; a neighbour one unit off is already visibly soft; the deep field is fully dissolved.
         // Inside the slab (a subject's own depth) is sharp; just past it, blur is already strong; a few units off is fully dissolved.
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB*.9f),1f))
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB*.9f),1f))
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.2f),1f)< -.4f)
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB-.2f),1f)> .4f)
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,14f),1f))
-        assertEquals(1f,optics.blurAt(SpatialPoint(0f,0f,4f),1f))
+        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB*.9f)))
+        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB*.9f)))
+        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.2f))< -.4f)
+        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB-.2f))> .4f)
+        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,14f)))
+        assertEquals(1f,optics.blurAt(SpatialPoint(0f,0f,4f)))
         // Narrow field: the projection scale the shaders and framing share is a long lens.
         assertTrue(SPATIAL_FOCAL_SCALE<.3f)
     }
@@ -99,6 +95,18 @@ class SpatialHiveOpticsTest {
         // The near biosphere starts 10.5 units out, the deep field further: both fall to the floor.
         assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(11f)),.0001f)
         assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(38f)),.0001f)
-        assertEquals(0f,spatialTypicalBlur(5f,0f))
+        assertEquals(1f,spatialDetailScale(spatialTypicalBlur(.3f)))
+    }
+
+    @Test fun perPixelRangeFollowsTheViewRayAndMatchesTheProjection() {
+        // On the axis, range is depth; toward a corner the same depth is farther from the eye.
+        assertEquals(10f,spatialRangeFromDepth(10f,0f,0f,1.5f),.0001f)
+        assertTrue(spatialRangeFromDepth(10f,1f,1f,1.5f)>10f)
+        // A point projected by screenOf's convention lands at the NDC whose ray length is its true distance from the eye.
+        val camera=SpatialRenderCamera(SpatialPoint(0f,0f,10f),SpatialPoint.Origin,false)
+        val point=SpatialPoint(2f,1f,0f)
+        val (fx,fy)=camera.screenOf(point,1.5f)!!
+        val range=spatialRangeFromDepth(10f,fx*2f-1f,1f-fy*2f,1.5f)
+        assertEquals((point-camera.eye).length(),range,.001f)
     }
 }
