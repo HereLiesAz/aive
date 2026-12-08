@@ -105,6 +105,9 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         store.importHandled(request.requestId)
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // What a tap did is said first: under a long list (a sheet that scrolls as a whole does not cap it) it would sit out of sight, and a
+        // tap that failed or is still working would look like a tap that did nothing.
+        StoreStatus(busy, said)
         val ready = prepared
         val readyModel = preparedModel
         val readyLlm = preparedLlm
@@ -264,9 +267,14 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
             }
         }
-        if (busy) Text("Working…", style = hudCaps(9))
-        said?.let { Text(it, style = storeDim) }
     }
+}
+
+/** The store's one line of news: working, or what the last tap came to. Kept above the list so it is never scrolled out of sight. */
+@Composable
+internal fun StoreStatus(busy: Boolean, said: String?) {
+    if (busy) Text("Working…", style = hudCaps(9))
+    said?.let { Text(it, style = storeDim) }
 }
 
 private val storeDim: TextStyle
