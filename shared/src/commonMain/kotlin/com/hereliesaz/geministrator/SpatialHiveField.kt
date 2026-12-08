@@ -338,8 +338,6 @@ internal fun SpatialHiveField(
                     ),
                     HudCommands(
                         place = { place ->
-                            // A note read on a phone is closed by opening a place: both are sheets over the same edge.
-                            if (!isDesktopApp()) memoryId = null
                             when (place) {
                                 HudPlace.Colony -> { worldPlace?.toggle(HudPlace.Colony); memoryId = null; camera = camera.colony() }
                                 HudPlace.Memory -> { worldPlace?.toggle(HudPlace.Memory); camera = camera.memory(frame.spores.map { it.position }) }
@@ -410,11 +408,11 @@ internal fun SpatialHiveField(
                 )
             }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
-                NotePanel(
-                    note, onSelect = { id -> if (memory?.notes?.containsKey(id) == true) memoryId = id }, onClose = { memoryId = null },
-                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = LocalHudBottomInset.current + 12.dp).then(Modifier.width(340.dp))
-                    else Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = LocalHudBottomInset.current + 12.dp),
-                )
+                val onSelect = { id: String -> if (memory?.notes?.containsKey(id) == true) memoryId = id }
+                if (isDesktopApp()) NotePanel(
+                    note, onSelect = onSelect, onClose = { memoryId = null },
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = LocalHudBottomInset.current + 12.dp).then(Modifier.width(340.dp)),
+                ) else PresentDialog(DialogId.Note, { memoryId = null }) { NotePanel(note, onSelect = onSelect, onClose = { memoryId = null }) }
             }
             }
         }
