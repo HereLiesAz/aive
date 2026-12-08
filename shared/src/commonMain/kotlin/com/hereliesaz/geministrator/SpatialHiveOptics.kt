@@ -4,7 +4,7 @@ import kotlin.math.exp
 
 /**
  * Macro-lens tuning. The aperture sets how quickly the blur grows with camera range past the sharp slab: the blur reaches full strength
- * 1 / (aperture * gain) units beyond it, along a smooth S ([spatialCocRamp]), so at 1.4 (gain .238) it takes 3 units and a surface that
+ * 1 / (aperture * gain) units beyond it, along a smooth S ([spatialCocRamp]), so at 1.4 (gain .12) it takes about 6 units, and the blur's reach is capped small enough that a far thing is blurred but still there, and a surface that
  * crosses the focal plane softens gradually instead of being sharp on one side of a line and smeared on the other. The memory overview
  * keeps its wide focus. Gain is shared with the GLSL.
  */
@@ -13,15 +13,15 @@ internal const val SPATIAL_FOCUS_APERTURE = 1.4f
 /** Half-thickness, in world units, of the sharp slab round the focal plane: a subject's own depth, so only what is beyond its skin blurs. */
 internal const val SPATIAL_FOCAL_SLAB = .6f
 internal const val SPATIAL_MEMORY_APERTURE = .35f
-internal const val SPATIAL_COC_GAIN = .238f
+internal const val SPATIAL_COC_GAIN = .12f
 
 /** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
-internal const val SPATIAL_NEAR_BLUR_FRACTION = .28f
-internal const val SPATIAL_FAR_BLUR_FRACTION = .42f
-internal const val SPATIAL_NEAR_BLUR_MIN_PX = 12f
-internal const val SPATIAL_NEAR_BLUR_MAX_PX = 220f
-internal const val SPATIAL_FAR_BLUR_MIN_PX = 20f
-internal const val SPATIAL_FAR_BLUR_MAX_PX = 420f
+internal const val SPATIAL_NEAR_BLUR_FRACTION = .07f
+internal const val SPATIAL_FAR_BLUR_FRACTION = .08f
+internal const val SPATIAL_NEAR_BLUR_MIN_PX = 8f
+internal const val SPATIAL_NEAR_BLUR_MAX_PX = 100f
+internal const val SPATIAL_FAR_BLUR_MIN_PX = 8f
+internal const val SPATIAL_FAR_BLUR_MAX_PX = 120f
 
 /** Focal element range measured from the camera, not distance between elements or eye-space Z. */
 internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)
@@ -123,6 +123,14 @@ void main(){
 /** Taps of the gather in a surface's own disc, and of the pass that lets nearer, defocused surfaces spread over it. */
 internal const val SPATIAL_OPTICS_OWN_TAPS = 32
 internal const val SPATIAL_OPTICS_NEAR_TAPS = 24
+/** The aperture's blades: an out-of-focus point is the shape of the opening, a nonagon here: near enough round to read as a lens, not a smudge. */
+internal const val SPATIAL_OPTICS_BLADES = 9
+/** How much more a bright pixel weighs in a gather than its 8-bit value says: a lamp is far brighter than white paper, so its disc stands out of the blur. */
+internal const val SPATIAL_BOKEH_GAIN = 6f
+/** The luminance where a pixel starts counting as a highlight. */
+/** The share of the colour push an element keeps once fully out of focus: all of it (saturated looked better); lower it to quiet the distance. */
+internal const val SPATIAL_DEFOCUS_CHROMA = 1f
+internal const val SPATIAL_BOKEH_KNEE = .8f
 
 /** Mip levels the gather may read: past this a texel is wider than any disc is. */
 internal const val SPATIAL_OPTICS_MAX_LOD = 8f
@@ -165,6 +173,15 @@ vec3 farHighlight(vec3 color,float defocus){
     float luminance=dot(color,vec3(.2126,.7152,.0722));
     return color*(1.+.18*smoothstep(.55,.95,luminance)*defocus);
 }
+// The aperture's outline: how far out a heptagon's edge lies in this direction, relative to its inscribed circle. Fixed on screen.
+float blade(float angle){
+    float k=6.2831853/${SPATIAL_OPTICS_BLADES}.;
+    return cos(.5*k)/cos(mod(angle,k)-.5*k);
+}
+// Highlights outweigh their stored value, so a bright point spreads into a bright disc instead of fading into the average.
+float highlight(vec3 color){
+    return 1.+${SPATIAL_BOKEH_GAIN}*smoothstep(${SPATIAL_BOKEH_KNEE},1.,dot(color,vec3(.2126,.7152,.0722)));
+}
 // How much nearer than the centre a tap is: 0 at the same depth (a surface's own tilt, a neighbouring cell), 1 once it is clearly in front.
 float nearer(float centerZ,float z){
     return smoothstep(.02*centerZ,.09*centerZ,centerZ-z);
@@ -175,7 +192,7 @@ float reaches(float reach,float radius){
 }
 // The mip level whose texel is about as wide as the gap between taps spread over a disc of [radius] pixels.
 float tapLod(float radius,float taps){
-    return clamp(log2(max(1.,radius*inversesqrt(taps)*.95)),0.,${SPATIAL_OPTICS_MAX_LOD});
+    return clamp(log2(max(1.,radius*inversesqrt(taps)*1.3)),0.,${SPATIAL_OPTICS_MAX_LOD});
 }
 void main(){
     ivec2 extent=textureSize(sceneColor,0);
@@ -194,14 +211,17 @@ void main(){
     vec2 radial=length(edge)>.001?normalize(edge):vec2(1.,0.);
     float compression=1.-.35*smoothstep(.35,1.25,length(edge));
     // 1. The surface's own disc.
-    vec3 base=farHighlight(center.rgb,max(0.,-centerCoc));
-    float baseWeight=1.;
+    float centerLight=highlight(center.rgb);
+    vec3 base=farHighlight(center.rgb,max(0.,-centerCoc))*centerLight;
+    float baseWeight=centerLight;
     if(centerRadius>.5){
         float lod=tapLod(centerRadius,${SPATIAL_OPTICS_OWN_TAPS}.);
         for(int i=0;i<${SPATIAL_OPTICS_OWN_TAPS};i++){
             float q=(float(i)+.5)/${SPATIAL_OPTICS_OWN_TAPS}.;
-            float radius=centerRadius*sqrt(q);
             float angle=float(i)*2.39996323+turn;
+            // Squared into the polygon: the disc's edge is the aperture's, and its density is kept even.
+            float edgeScale=blade(angle);
+            float radius=centerRadius*sqrt(q)*edgeScale;
             vec2 offset=vec2(cos(angle),sin(angle))*radius;
             // Only the far gather uses cat-eye compression; near coverage keeps a circular footprint.
             if(centerCoc<0.)offset-=radial*dot(offset,radial)*(1.-compression);
@@ -210,9 +230,11 @@ void main(){
             float z=eyeDepth(p),sampleCoc=cocFor(p,z);
             float sampleRadius=abs(sampleCoc)*(sampleCoc<0.?farLimit:nearReach);
             // Not nearer: the centre's own disc decides, and this tap is inside it. Nearer: only if its own disc reaches here.
-            float w=mix(1.,reaches(sampleRadius,radius),nearer(centerZ,z));
-            base+=farHighlight(textureLod(sceneColor,at/size,lod).rgb,max(0.,-sampleCoc))*w;
-            baseWeight+=w;
+            float w=mix(1.,reaches(sampleRadius,radius),nearer(centerZ,z))/(edgeScale*edgeScale);
+            vec3 tap=textureLod(sceneColor,at/size,lod).rgb;
+            float light=highlight(tap);
+            base+=farHighlight(tap,max(0.,-sampleCoc))*w*light;
+            baseWeight+=w*light;
         }
     }
     // 2. Nearer surfaces in front of focus spread over what lies behind them, by the share of the neighbourhood they cover.
@@ -254,7 +276,8 @@ void main(){
     float lum=dot(resolved,vec3(.2126,.7152,.0722));
     vec3 chroma=resolved-vec3(lum);
     float vivid=length(chroma);
-    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid));
+    // What is out of focus is pushed less: averaging has already mixed its colours, and a lens leaves the distance quieter than the subject.
+    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid))*mix(1.,${SPATIAL_DEFOCUS_CHROMA},clamp(abs(centerCoc),0.,1.));
     resolved=max(vec3(0.),vec3(lum)+chroma*boost);
     // The prototype's vignette: the corners fall away toward the deep water.
     float vignette=1.-.55*smoothstep(.55,1.45,length(uv*2.-1.));
