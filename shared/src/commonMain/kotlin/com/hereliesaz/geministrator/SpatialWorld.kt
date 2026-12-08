@@ -138,6 +138,8 @@ internal fun SpatialWorld(
     settingUp: Boolean = false,
     /** What the queen is doing right now while the hive is set up (reading, researching, asking the planner); null when she is not. */
     launchStatus: String? = null,
+    /** Where the planning of a reviewed launch has got to; the world draws its small hive (the planner, the reviewer's egg or the reviewer, the first step) while it lasts. */
+    planningStage: com.hereliesaz.geministrator.orchestration.PlanningStage? = null,
     /** What the keeper can set, behind the gear; null where the platform offers nothing to set. */
     settings: SettingsActions? = null,
     /** What the HUD's Work and Train places do; null where the app gives none (they are then not drawn). */
@@ -355,7 +357,15 @@ internal fun SpatialWorld(
         var promptsHeight by remember { mutableStateOf(0.dp) }
         val dialogs = remember { DialogManager() }
         val world: @Composable () -> Unit = {
-            if (liveWorkflow != null) {
+            val planning = remember(planningStage) { planningStage?.let(::planningScene) }
+            if (planning != null) {
+                // The plan is being made: the planner and the reviewer are drawn as creatures, so the keeper sees who is at work (docs/Node-Creatures.md, Planning).
+                SpatialHiveScreen(
+                    planning.definition, planning.run, planning.roles, selectedTaskId,
+                    onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
+                    driver = driver, settingUp = settingUp,
+                )
+            } else if (liveWorkflow != null) {
                 SpatialHiveScreen(
                     liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
                     onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
@@ -376,6 +386,7 @@ internal fun SpatialWorld(
         val mailbox = remember { WorldMailbox() }
         val refs = remember { RefNavigator() }
         refs.place = { placeState.open = it }
+        refs.home = { placeState.open = null }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(

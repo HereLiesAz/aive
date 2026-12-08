@@ -37,6 +37,8 @@ internal data class SpatialCameraState(
     val colonyReturn: SpatialCameraPose? = null,
     val manual: Boolean = false,
     val selected: Boolean = false,
+    /** The distance the keeper (or the mode) wants; obstruction moves [target] off it and back, never this. */
+    val home: Float = pose.distance,
 ) {
     /** A keeper's selection takes precedence over ambient interaction focus. */
     fun focus(point: SpatialPoint, explicit: Boolean): SpatialCameraState {
@@ -58,7 +60,7 @@ internal data class SpatialCameraState(
             mode = SpatialCameraMode.Memory,
             colonyReturn = pose,
             target = SpatialCameraPose(pose.azimuth, 87f, maxOf(13f, extent * 2.8f + 3f), SpatialPoint.Origin, bed),
-            manual = false, selected = false,
+            manual = false, selected = false, home = maxOf(13f, extent * 2.8f + 3f),
         )
     }
 
@@ -66,7 +68,7 @@ internal data class SpatialCameraState(
     fun colony(): SpatialCameraState {
         if (mode == SpatialCameraMode.Colony) return this
         return copy(mode = SpatialCameraMode.Colony, target = colonyReturn ?: SpatialCameraPose(),
-            colonyReturn = null, manual = false, selected = false)
+            colonyReturn = null, manual = false, selected = false, home = (colonyReturn ?: SpatialCameraPose()).distance)
     }
 
     /** Direct input is applied to the current pose, not to an unfinished transition target. */
@@ -80,9 +82,15 @@ internal data class SpatialCameraState(
     fun pan(delta: SpatialPoint): SpatialCameraState =
         if (!delta.finite()) this else interrupt(pose.copy(center = pose.center + delta, gaze = pose.gaze + delta))
 
-    /** A multiplicative zoom keeps distance positive and bounds the closest approach. */
-    fun zoom(factor: Float): SpatialCameraState =
-        if (!factor.isFinite() || factor <= 0f) this else interrupt(pose.copy(distance = (pose.distance * factor).coerceIn(2.6f, 80f)))
+    /**
+     * A multiplicative zoom keeps distance positive and bounds the closest approach. The keeper may zoom only on something
+     * ([allowed]); with nothing selected the distance is the camera's own, kept clear of the scene by [avoiding].
+     */
+    fun zoom(factor: Float, allowed: Boolean = true): SpatialCameraState {
+        if (!allowed || !factor.isFinite() || factor <= 0f) return this
+        val next = (pose.distance * factor).coerceIn(2.6f, 80f)
+        return interrupt(pose.copy(distance = next)).copy(home = next)
+    }
 
     private fun interrupt(next: SpatialCameraPose) = copy(pose = next, target = next, manual = true, selected = false)
 

@@ -69,6 +69,16 @@ class PlanningSceneTest {
     }
 
     @Test
+    fun theReviewerIsDrawnWhilePlanningWithItsRoleAndACordToThePlanner() {
+        val scene = planningScene(stage(PlanningPhase.Planning, round = 0, withPlan = false))
+
+        assertTrue(scene.roles.any { it.id == reviewer.id }, "The reviewer's role is handed to the field so it can be drawn")
+        val review = scene.definition.tasks.first { it.id.value == PLANNING_REVIEW_ID }
+        assertEquals(setOf(PLANNING_PLAN_ID), review.dependsOn.map { it.value }.toSet(), "The reviewer is tied to the planner")
+        assertIs<CreatureBirth.Egg>(births(stage(PlanningPhase.Planning, round = 0, withPlan = false))[PLANNING_REVIEW_ID])
+    }
+
+    @Test
     fun theFirstStepIsTheRoleOfThePlansFirstStepWithNothingBeforeIt() {
         val scene = planningScene(stage(PlanningPhase.Reviewing))
         assertEquals(engineer.id, scene.definition.tasks.first { it.id.value == PLANNING_FIRST_ID }.roleId)

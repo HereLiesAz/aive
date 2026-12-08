@@ -18,7 +18,7 @@ class SpatialDesktopShaderTest {
         val fragment = spatialDesktopShader(SPATIAL_FRAGMENT_SHADER)
         assertTrue(vertex.startsWith("#version 150\n"))
         assertTrue(fragment.startsWith("#version 150\n"))
-        assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(.52*aspect)"))
+        assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect)"))
         assertTrue(fragment.contains("mix(vec3(.041,.145,.175),lit,fog)"))
         assertTrue(fragment.contains("glassGain>0.?lit*fog*glassGain"))
         assertFalse(vertex.contains("precision highp"))
@@ -31,15 +31,17 @@ class SpatialDesktopShaderTest {
         assertTrue(vertex.contains("gl_VertexID"))
         assertTrue(fragment.contains("texelFetch(sceneDepth,p,0)"))
         assertTrue(fragment.contains("texelFetch(sceneColor,centerPixel,0)"))
-        assertTrue(fragment.contains("sampleColor.a*255.-128."))
-        assertTrue(spatialDesktopShader(SPATIAL_VERTEX_SHADER).contains("(focal-range)*(focal/range)"))
-        assertTrue(spatialDesktopShader(SPATIAL_FRAGMENT_SHADER).contains("(128.+127.*blurAmount)/255."))
+        // The circle of confusion is per pixel from the depth buffer (cocFor), not carried in the colour alpha.
+        assertTrue(fragment.contains("float cocFor(ivec2 p,float z)"))
+        assertTrue(fragment.contains("abs(delta)-"+SPATIAL_FOCAL_SLAB))
+        assertFalse(spatialDesktopShader(SPATIAL_VERTEX_SHADER).contains("blurAmount"))
+        assertFalse(spatialDesktopShader(SPATIAL_FRAGMENT_SHADER).contains("blurAmount"))
         assertTrue(fragment.contains("nearCoc>0. && nearZ<centerZ-.12"))
         assertTrue(fragment.startsWith("#version 150\n"))
         assertFalse(fragment.contains("precision highp"))
     }
 
-    @Test fun materialResponseAndGlowDoNotOverwriteSignedDefocus() {
+    @Test fun materialResponseAndGlowAreUnrelatedToDefocus() {
         val vertex=spatialDesktopShader(SPATIAL_VERTEX_SHADER)
         val fragment=spatialDesktopShader(SPATIAL_FRAGMENT_SHADER)
         val optics=spatialDesktopShader(SPATIAL_OPTICS_FRAGMENT_SHADER)
@@ -47,8 +49,9 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("lit+=pigment*emission"))
         // The skin's third value is the teal a stalk keeps, so the amber under-light is let off by it (and the else branch's glow never reaches the skin).
         assertTrue(fragment.contains("amberLet"))
-        assertTrue(fragment.contains("(128.+127.*blurAmount)/255."))
         assertTrue(optics.contains("resolved+=glow/max(1.,glowWeight)*.64"))
         assertTrue(optics.contains("frag=vec4(resolved*vignette,1.)"))
+        // The wide gather reads the colour's mip levels rather than raw pixels.
+        assertTrue(optics.contains("textureLod(sceneColor"))
     }
 }

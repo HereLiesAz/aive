@@ -29,6 +29,15 @@ class RefNavigatorTest {
     }
 
     @Test
+    fun theHiveCrumbGoesHome() {
+        var home = 0
+        val nav = RefNavigator().apply { this.home = { home++ } }
+        assertTrue(nav.go(Ref.Hive))
+        assertEquals(1, home)
+        assertFalse(RefNavigator().go(Ref.Hive))
+    }
+
+    @Test
     fun clickLabelsNameTheThing() {
         assertEquals("Show Scout", Ref.Creature("c").clickLabel("Scout"))
         assertEquals("Open Episode 1", Ref.Note("n").clickLabel("Episode 1"))
