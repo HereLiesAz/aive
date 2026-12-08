@@ -75,6 +75,8 @@ import com.hereliesaz.geministrator.resources.hud_place_train
 import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.hud_settings
 import com.hereliesaz.geministrator.resources.hud_wordmark
+import com.hereliesaz.geministrator.resources.aive_mark
+import org.jetbrains.compose.resources.painterResource
 import com.hereliesaz.geministrator.resources.spatial_action_approve
 import com.hereliesaz.geministrator.resources.spatial_action_reject_plan
 import com.hereliesaz.geministrator.resources.spatial_action_retry
@@ -308,7 +310,8 @@ private fun Workspace(model: HudModel, c: HudCommands) {
     Box(Modifier.fillMaxSize()) {
         // Top: the wordmark, and the view, bell and gear at the right. The places are the rail along the bottom.
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.hud_wordmark), style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
+            AppMark(32.dp); Spacer(Modifier.width(14.dp))
+            Wordmark(TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.weight(1f))
             IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
             MailboxButton()
@@ -406,8 +409,8 @@ private fun ZoomSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifi
 private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(HudGlyph.Logo, 24.dp); Spacer(Modifier.width(14.dp))
-            Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
+            AppMark(24.dp); Spacer(Modifier.width(14.dp))
+            Wordmark(capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
             MailboxButton()
@@ -502,6 +505,29 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 private fun Crumb(selected: String) =
     CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony), selected))
 
+/** The app's monochrome icon, white, in the top-left corner. */
+@Composable
+private fun AppMark(size: androidx.compose.ui.unit.Dp) =
+    androidx.compose.foundation.Image(
+        painterResource(Res.drawable.aive_mark), contentDescription = null, modifier = Modifier.size(size),
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+    )
+
+/** "THE AIVE" in capitals, with the "HE" of "THE" smaller than the rest. */
+@Composable
+private fun Wordmark(style: TextStyle) {
+    val words = stringResource(Res.string.hud_wordmark).uppercase().split(' ')
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        words.forEachIndexed { w, word ->
+            if (w > 0) append("  ")
+            word.forEachIndexed { i, ch ->
+                if (w == 0 && i > 0 && words.size > 1) androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(fontSize = style.fontSize * 0.7f)) { append(ch) } else append(ch)
+            }
+        }
+    }
+    Text(text, style = style, maxLines = 1)
+}
+
 /** The trail of where the keeper is; the last part is the one underlined. */
 @Composable
 private fun CrumbTrail(parts: List<String>) {
@@ -527,8 +553,8 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
         val wide = maxWidth >= 600.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(HudGlyph.Logo, 24.dp); Spacer(Modifier.width(14.dp))
-                Text(stringResource(Res.string.hud_wordmark).uppercase().toList().joinToString(" "), style = capsStyle(15, Ink))
+                AppMark(24.dp); Spacer(Modifier.width(14.dp))
+                Wordmark(capsStyle(15, Ink))
                 if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive), stringResource(Res.string.hud_place_colony))) }
                 Spacer(Modifier.weight(1f))
                 MailboxButton()
