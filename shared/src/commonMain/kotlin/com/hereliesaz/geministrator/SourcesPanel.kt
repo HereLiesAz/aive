@@ -14,7 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -139,7 +144,11 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
             }
             val rows = grouped[shown].orEmpty()
             if (rows.isEmpty()) Text(emptySourceTab(shown), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-            rows.forEach { entry -> SourceRow(entry, actions) { detailId = entry.id } }
+            if (shown == SourceTab.Enabled) {
+                EnabledSourceRows(SourceOrder.ordered(rows) { it.id }, actions) { detailId = it }
+            } else {
+                rows.forEach { entry -> SourceRow(entry, actions) { detailId = entry.id } }
+            }
             // Adding one of your own is making a new Source available.
             if (shown == SourceTab.Available) MyEndpointsBlock(actions)
         }
@@ -183,6 +192,67 @@ private fun SpendCapsRows(store: SpendCapStore) {
                 run = capText(saved.runCostCapUsd)
                 hour = capText(saved.hourlySpendCapUsd)
             }, glyph = HudGlyph.Check, tag = "spend-keep")
+        }
+    }
+}
+
+/**
+ * The Enabled Sources in the order they are attempted. Long-press a row and drag it up or down to change that order; the others make
+ * way as it passes them, and letting go keeps it ([SourceOrder]). A tap, the switch and the arrow work as on any row. The drag is taken
+ * by the row once the press is long enough, so the sheet behind it neither scrolls nor is dismissed while a row is held.
+ */
+@Composable
+private fun EnabledSourceRows(rows: List<ProviderCatalogEntry>, actions: SourcesActions, onOpen: (String) -> Unit) {
+    var order by remember(rows.map { it.id }) { mutableStateOf(rows.map { it.id }) }
+    val byId = rows.associateBy { it.id }
+    val heights = remember { mutableMapOf<String, Int>() }
+    var held by remember { mutableStateOf<String?>(null) }
+    var offsetY by remember { mutableStateOf(0f) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (order.size > 1) Text("Tried in this order. Press and hold a Source, then drag it.", style = hudCaps(10))
+        order.forEachIndexed { index, id ->
+            val entry = byId[id] ?: return@forEachIndexed
+            val lifted = held == id
+            Box(
+                Modifier
+                    .onSizeChanged { heights[id] = it.height }
+                    .zIndex(if (lifted) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (lifted) offsetY else 0f
+                        scaleX = if (lifted) 1.03f else 1f
+                        scaleY = if (lifted) 1.03f else 1f
+                        shadowElevation = if (lifted) 24f else 0f
+                    }
+                    .background(if (lifted) HudInk.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .pointerInput(id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { held = id; offsetY = 0f },
+                            onDragEnd = {
+                                held = null
+                                offsetY = 0f
+                                SourceOrder.set(mergedOrder(SourceOrder.placed, order))
+                            },
+                            onDragCancel = { held = null; offsetY = 0f; order = rows.map { it.id } },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                offsetY += delta.y
+                                val at = order.indexOf(id)
+                                val to = dragTarget(at, offsetY, order.map { heights[it] ?: 1 })
+                                if (to != at) {
+                                    // The row now sits where its neighbour was: measure the offset from its new home.
+                                    val passed = (heights[order[to]] ?: 0) * if (to > at) 1 else -1
+                                    order = order.toMutableList().apply { add(to, removeAt(at)) }
+                                    offsetY -= passed
+                                }
+                            },
+                        )
+                    },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${index + 1}", style = hudCaps(10, if (lifted) HudInk else HudDim), modifier = Modifier.width(22.dp))
+                    Box(Modifier.weight(1f)) { SourceRow(entry, actions) { onOpen(id) } }
+                }
+            }
         }
     }
 }
