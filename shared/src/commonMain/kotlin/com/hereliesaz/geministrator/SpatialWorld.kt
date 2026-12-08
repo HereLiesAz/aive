@@ -386,6 +386,7 @@ internal fun SpatialWorld(
         val mailbox = remember { WorldMailbox() }
         val refs = remember { RefNavigator() }
         refs.place = { placeState.open = it }
+        refs.home = { placeState.open = null }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
