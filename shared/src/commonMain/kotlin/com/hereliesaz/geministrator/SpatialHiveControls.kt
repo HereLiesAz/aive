@@ -87,7 +87,7 @@ internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float, includeSpores
     fun reach(b: SpatialRenderBody) = if (b.form == "Antagonist") b.radius * SPATIAL_ANTAGONIST_REACH else b.radius
     val across = all.maxOf { kotlin.math.max(kotlin.math.abs(it.position.x), kotlin.math.abs(it.position.z)) + reach(it) }
     val tall = all.maxOf { kotlin.math.abs(it.position.y) + reach(it) }
-    return 1.15f * kotlin.math.max(across / (SPATIAL_FOCAL_SCALE * aspect), tall / SPATIAL_FOCAL_SCALE)
+    return 1.0f * kotlin.math.max(across / (SPATIAL_FOCAL_SCALE * aspect), tall / SPATIAL_FOCAL_SCALE)
 }
 
 /**

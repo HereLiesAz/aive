@@ -13,15 +13,15 @@ internal const val SPATIAL_FOCUS_APERTURE = 1.4f
 /** Half-thickness, in world units, of the sharp slab round the focal plane: a subject's own depth, so only what is beyond its skin blurs. */
 internal const val SPATIAL_FOCAL_SLAB = .6f
 internal const val SPATIAL_MEMORY_APERTURE = .35f
-internal const val SPATIAL_COC_GAIN = .12f
+internal const val SPATIAL_COC_GAIN = .05f
 
 /** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
-internal const val SPATIAL_NEAR_BLUR_FRACTION = .07f
-internal const val SPATIAL_FAR_BLUR_FRACTION = .08f
+internal const val SPATIAL_NEAR_BLUR_FRACTION = .035f
+internal const val SPATIAL_FAR_BLUR_FRACTION = .05f
 internal const val SPATIAL_NEAR_BLUR_MIN_PX = 8f
-internal const val SPATIAL_NEAR_BLUR_MAX_PX = 100f
+internal const val SPATIAL_NEAR_BLUR_MAX_PX = 40f
 internal const val SPATIAL_FAR_BLUR_MIN_PX = 8f
-internal const val SPATIAL_FAR_BLUR_MAX_PX = 120f
+internal const val SPATIAL_FAR_BLUR_MAX_PX = 60f
 
 /** Focal element range measured from the camera, not distance between elements or eye-space Z. */
 internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)

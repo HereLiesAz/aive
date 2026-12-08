@@ -204,8 +204,8 @@ internal fun SpatialHiveField(
             if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height, includeSpores = camera.mode == SpatialCameraMode.Memory) else 0f
         }
         val currentFit by rememberUpdatedState(fit)
-        // The keeper zooms only on a selected creature or note; otherwise the camera's distance is its own, kept clear of the scene.
-        val zoomAllowed = colonyFocusId != null || memoryId != null
+        // The keeper pinches or wheels to zoom at any time; [avoiding] still keeps the eye clear of anything it would pass through.
+        val zoomAllowed = true
         val obstacles by rememberUpdatedState(remember(frame) { frame.obstacles() })
         var motionPhase by remember { mutableStateOf(0f) }
         val widest by rememberUpdatedState(onWidest)
