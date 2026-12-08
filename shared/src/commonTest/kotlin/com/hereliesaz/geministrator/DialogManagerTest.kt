@@ -93,4 +93,57 @@ class DialogManagerTest {
         assertFalse(dismissedByGesture(pull = 0f, velocity = 4_000f, pullLimit = 100f))
         assertFalse(dismissedByGesture(pull = 30f, velocity = 200f, pullLimit = 100f))
     }
+
+    @Test
+    fun roomIsSharedByTrimmingTheLargestToOneLevelNeverBelowAFloor() {
+        // What fits stays.
+        assertEquals(listOf(200.dp, 100.dp), shareRoom(400.dp, listOf(200.dp, 100.dp), listOf(50.dp, 50.dp)))
+        // 400 for two wanting 500 and 300: both settle at 200, neither is covered or closed.
+        val shared = shareRoom(400.dp, listOf(500.dp, 300.dp), listOf(50.dp, 50.dp))
+        assertEquals(200f, shared[0].value, .01f); assertEquals(200f, shared[1].value, .01f)
+        // The smaller keeps all it asked for; the larger gets the rest.
+        val unequal = shareRoom(400.dp, listOf(500.dp, 100.dp), listOf(50.dp, 50.dp))
+        assertEquals(300f, unequal[0].value, .01f); assertEquals(100f, unequal[1].value, .01f)
+        // A floor holds even when the room cannot: they are what each gets.
+        assertEquals(listOf(120.dp, 160.dp), shareRoom(100.dp, listOf(500.dp, 500.dp), listOf(120.dp, 160.dp)))
+        // A floor is never more than its own want.
+        assertEquals(listOf(30.dp), shareRoom(10.dp, listOf(30.dp), listOf(120.dp)))
+        assertEquals(emptyList(), shareRoom(10.dp, emptyList(), emptyList()))
+    }
+
+    @Test
+    fun dialogsHoldAFloorEachAndTheGapsBetween() {
+        assertEquals(0.dp, dialogsFloor(0))
+        assertEquals(HUD_SHEET_FLOOR, dialogsFloor(1))
+        assertEquals(HUD_SHEET_FLOOR * 2 + DIALOG_GAP, dialogsFloor(2))
+    }
+
+    @Test
+    fun theChatGivesUpRoomForADialogToOpenInInsteadOfClosingAnother() {
+        // The dock has 200 and two dialogs would not fit; but the chat stands 400 tall and can give up all but its floor.
+        val manager = DialogManager().also { it.room = 200.dp; it.chatHeight = 400.dp }
+        val closed = mutableListOf<DialogId>()
+        manager.present(DialogId.Place, { closed += DialogId.Place }) {}
+        manager.present(DialogId.Queen, { closed += DialogId.Queen }) {}
+        assertEquals(emptyList(), closed)
+        assertEquals(listOf(DialogId.Place, DialogId.Queen), manager.open)
+        // With a chat that has nothing to give, the same room closes the older one.
+        val tight = DialogManager().also { it.room = 200.dp; it.chatHeight = ChatDetents.YIELD_FLOOR }
+        val tightClosed = mutableListOf<DialogId>()
+        tight.present(DialogId.Place, { tightClosed += DialogId.Place }) {}
+        tight.present(DialogId.Queen, { tightClosed += DialogId.Queen }) {}
+        assertEquals(listOf(DialogId.Place), tightClosed)
+    }
+
+    @Test
+    fun whatTheOpenDialogsWantIsNothingWhenNoneIsOpen() {
+        val manager = DialogManager().also { it.wanted = 300.dp }
+        assertEquals(0.dp, manager.wantedHeight)
+        assertEquals(0.dp, manager.floorHeight)
+        manager.present(DialogId.Note, {}) {}
+        assertEquals(300.dp, manager.wantedHeight)
+        assertEquals(HUD_SHEET_FLOOR, manager.floorHeight)
+        manager.dismiss(DialogId.Note)
+        assertEquals(0.dp, manager.wantedHeight)
+    }
 }

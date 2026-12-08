@@ -61,6 +61,30 @@ internal fun dialogHeights(room: Dp, natural: List<Dp>, floor: Dp = HUD_SHEET_FL
     return natural.map { min(it.value, cap).dp }
 }
 
+/** The least room [count] dialogs hold between them: a floor each and the gaps between. None for none. */
+internal fun dialogsFloor(count: Int, floor: Dp = HUD_SHEET_FLOOR, gap: Dp = DIALOG_GAP): Dp =
+    if (count <= 0) 0.dp else floor * count + gap * (count - 1)
+
+/**
+ * How [room] is shared by parties that each want [wants] and are never pressed below [floors] (a floor is never more than its own want). What
+ * fits stays as it is; when it does not, the largest are trimmed to one common level so the smaller keep all of theirs. This is what lets the chat
+ * and the windows over it give way to each other: neither is closed or covered, both are resized. If the floors alone exceed the room, they are
+ * what each gets.
+ */
+internal fun shareRoom(room: Dp, wants: List<Dp>, floors: List<Dp>): List<Dp> {
+    if (wants.isEmpty()) return emptyList()
+    val want = wants.map { it.value.coerceAtLeast(0f) }
+    val floor = want.mapIndexed { i, w -> floors.getOrElse(i) { 0.dp }.value.coerceIn(0f, w) }
+    if (want.sum() <= room.value) return wants
+    var lo = 0f; var hi = want.max()
+    repeat(32) {
+        val mid = (lo + hi) / 2
+        val used = want.indices.sumOf { mid.coerceIn(floor[it], want[it]).toDouble() }
+        if (used > room.value) hi = mid else lo = mid
+    }
+    return want.indices.map { lo.coerceIn(floor[it], want[it]).dp }
+}
+
 /** The dialogs to close so that no more than [capacity] stay: the least recently interacted with first, never [keep] (the one just opened). */
 internal fun dialogsToClose(touched: Map<DialogId, Long>, capacity: Int, keep: DialogId? = null): List<DialogId> =
     touched.entries.filter { it.key != keep }.sortedBy { it.value }.take((touched.size - capacity).coerceAtLeast(0)).map { it.key }
@@ -88,6 +112,21 @@ internal class DialogManager {
     /** The height the dock has, less the HUD's top: what the open dialogs share. */
     var room by mutableStateOf(10_000.dp)
 
+    /** The height the open dialogs would like together, the gaps between them included: reported by the dock, and what the chat under it gives way to. */
+    var wanted by mutableStateOf(0.dp)
+
+    /** How tall the chat stands now. What it stands above its floor is room the dialogs may take, so opening one resizes the chat before it closes another. */
+    var chatHeight by mutableStateOf(0.dp)
+
+    /** What the open dialogs want (nothing when none is open). */
+    val wantedHeight: Dp get() = if (slots.isEmpty()) 0.dp else wanted
+
+    /** The least the open dialogs can be given. */
+    val floorHeight: Dp get() = dialogsFloor(slots.size)
+
+    /** The room the dialogs could have: the dock's, and what the chat can give up. Dock plus chat is constant as the one grows and the other shrinks. */
+    val capacityRoom: Dp get() = room + (chatHeight - ChatDetents.YIELD_FLOOR).coerceAtLeast(0.dp)
+
     /** The open dialogs, in the order they opened (top to bottom in the dock). */
     val open: List<DialogId> get() = slots.entries.sortedBy { it.value.opened }.map { it.key }
 
@@ -114,7 +153,7 @@ internal class DialogManager {
 
     /** Closes the least recently touched until what is open fits the [room]. */
     fun settle(keep: DialogId? = null) {
-        for (id in dialogsToClose(slots.mapValues { it.value.touched }, dialogCapacity(room), keep)) close(id)
+        for (id in dialogsToClose(slots.mapValues { it.value.touched }, dialogCapacity(capacityRoom), keep)) close(id)
     }
 }
 
@@ -137,7 +176,7 @@ internal fun PresentDialog(id: DialogId, onClose: () -> Unit, content: @Composab
 @Composable
 internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val room = manager.room
+    val room = manager.capacityRoom
     LaunchedEffect(room) { manager.settle() }
     Layout(
         content = {
@@ -150,6 +189,9 @@ internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
         val width = constraints.maxWidth
         val gap = DIALOG_GAP.roundToPx()
         val natural = measurables.map { it.maxIntrinsicHeight(width).toDp() }
+        // What they would like, whatever the room: the chat gives way to it. (Their own height does not depend on the room, so this settles.)
+        val wanted = if (natural.isEmpty()) 0.dp else natural.fold(0.dp) { sum, h -> sum + h } + DIALOG_GAP * (natural.size - 1)
+        if (abs((wanted - manager.wanted).value) > .5f) manager.wanted = wanted
         val heights = dialogHeights(constraints.maxHeight.toDp(), natural)
         val placed = measurables.mapIndexed { i, m -> m.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = heights[i].roundToPx())) }
         layout(width, constraints.maxHeight) {

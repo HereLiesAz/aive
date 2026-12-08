@@ -367,7 +367,7 @@ private class SpatialAndroidOptics(private val program: Int) {
                 allocate(textures[0],GLES30.GL_RGBA8,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,GLES30.GL_LINEAR)
                 // The blur gathers from this chain's levels (see SPATIAL_OPTICS_FRAGMENT_SHADER), so a wide disc stays smooth with few taps.
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,textures[0])
-                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR_MIPMAP_NEAREST)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR_MIPMAP_LINEAR)
                 allocate(textures[1],GLES30.GL_DEPTH_COMPONENT24,GLES30.GL_DEPTH_COMPONENT,GLES30.GL_UNSIGNED_INT,GLES30.GL_NEAREST)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,0)
                 GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER,framebuffer)

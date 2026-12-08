@@ -36,7 +36,13 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("abs(delta)-"+SPATIAL_FOCAL_SLAB))
         assertFalse(spatialDesktopShader(SPATIAL_VERTEX_SHADER).contains("blurAmount"))
         assertFalse(spatialDesktopShader(SPATIAL_FRAGMENT_SHADER).contains("blurAmount"))
-        assertTrue(fragment.contains("nearCoc>0. && nearZ<centerZ-.12"))
+        // Every edge of the blur is soft: a nearer tap counts by a ramp and by how far its own disc reaches, never by a hard depth threshold, and the
+        // mip level a tap reads follows the radius it is spread over.
+        assertTrue(fragment.contains("float nearer(float centerZ,float z)"))
+        assertTrue(fragment.contains("float reaches(float reach,float radius)"))
+        assertTrue(fragment.contains("float tapLod(float radius,float taps)"))
+        assertFalse(fragment.contains("centerZ-.12"))
+        assertFalse(fragment.contains("centerRadius>=.35"))
         assertTrue(fragment.startsWith("#version 150\n"))
         assertFalse(fragment.contains("precision highp"))
     }
