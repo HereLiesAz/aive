@@ -374,6 +374,8 @@ internal fun SpatialWorld(
             }
         }
         val mailbox = remember { WorldMailbox() }
+        val refs = remember { RefNavigator() }
+        refs.place = { placeState.open = it }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier) -> Unit = { placed ->
             WorldPrompts(
@@ -394,7 +396,7 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
             Box(modifier.fillMaxSize().worldGround()) {
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }

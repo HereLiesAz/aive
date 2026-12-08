@@ -175,7 +175,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         CardTab.Memory -> Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             card.notes.take(MAX_NOTES_SHOWN).forEach { note ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { c.openNote(note.id) }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(note.title, style = cardSerif, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(note.title, style = cardSerif.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(if (note.wrote) "WROTE" else "READ", style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
                 }
             }
