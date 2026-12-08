@@ -192,7 +192,9 @@ internal fun SpatialHiveField(
                 frame.spores.firstOrNull { it.id == memoryId }?.position ?: camera.target.gaze
             } else {
                 frame.spores.firstOrNull { it.id == memoryId }?.position
-                    ?: frame.bodies.firstOrNull { it.id == colonyFocusId }?.position ?: camera.target.gaze
+                    ?: frame.bodies.firstOrNull { it.id == colonyFocusId }?.position
+                    // Nothing selected: the queen is the subject, so the one thing in focus is a body, never empty water at the gaze.
+                    ?: frame.bodies.firstOrNull { it.form == "Nucleus" }?.position ?: camera.target.gaze
             },
         )
         val reduced = AzphaltMotion.reduceMotion
