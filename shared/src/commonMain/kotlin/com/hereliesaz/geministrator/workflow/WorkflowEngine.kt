@@ -1024,7 +1024,11 @@ class WorkflowEngine(
             val keeperQuestion = (if (questionState == null) taskRun.keeperQuestion else questionState.pending)
                 ?.takeUnless { AgentUi.questionKey(it) == answeredQuestion }
                 ?.takeUnless { safeStatus.isFinishedForQuestions() }
-            val mergedArtifacts = mergeArtifacts(taskRun.artifacts, durableArtifacts)
+            // An attempt that did not pass never overwrites the output of one that did (ArtifactRetention.kt).
+            val mergedArtifacts = mergeArtifactsKeepingPassed(
+                taskRun.artifacts, durableArtifacts,
+                hadPassed = previousStatus == TaskRunStatus.Completed, attemptPassed = safeStatus != TaskRunStatus.Failed,
+            )
             val previousArtifactIds = taskRun.artifacts.mapTo(mutableSetOf()) { it.id }
             mergedArtifacts
                 .filter { it.id !in previousArtifactIds }
