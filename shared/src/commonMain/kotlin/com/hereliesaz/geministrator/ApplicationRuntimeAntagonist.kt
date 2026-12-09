@@ -153,7 +153,7 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
     antagonistWatch.leaveReview(run.id.value, reply, final)
     val roleId = reply.takeoverRoleId ?: return
     val host = run.roleSnapshot.firstOrNull { it.id.value == roleId }
-    // The cap on pleas is read from what the run recorded, so a restart does not give it two more.
+    // The cap on pleas is read from what the run recorded, so a restart does not give it more.
     if (takeoverRefusal(run, host) != null || host == null || run.antagonistReviews.count { it.askedToTake != null } >= MAX_TAKEOVER_PLEAS ||
         !antagonistWatch.plead(run.id.value)) return
     // It has chosen the agent to attack, and is writing its audit: it is at one of the connecting tissues of that creature.
