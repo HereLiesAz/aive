@@ -975,7 +975,7 @@ class WorkflowEngine(
                 producingTask != null &&
                 ArtifactKind.Verification in producingTask.requiredArtifacts
             ) {
-                ArtifactVerdicts.blocking(durableArtifacts)
+                ArtifactVerdicts.provenBlocking(durableArtifacts)
             } else {
                 null
             }

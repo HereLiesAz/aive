@@ -109,12 +109,37 @@ class GateVerdictTest {
 
     @Test
     fun aRejectingGateFailsAndWhatDependsOnItStaysBlocked() {
-        val run = reconcileWith("VERDICT: reject\nThe level widens the work.")
+        val run = reconcileWith("VERDICT: reject\nThe level widens the work.\nEVIDENCE: ./gradlew test fails, Level.kt:42")
         val gateRun = run.taskRuns.getValue(gate)
         assertEquals(TaskRunStatus.Failed, gateRun.status)
         assertEquals(GATE_VERDICT_BLOCKED, gateRun.blockingReason?.code)
         assertNotNull(run.taskRuns.getValue(next))
         assertEquals(TaskRunStatus.Blocked, run.taskRuns.getValue(next).status)
+    }
+
+    @Test
+    fun aRejectThatOnlyArguesIsAdvisoryAndDoesNotStopTheWork() {
+        for (text in listOf("VERDICT: reject\nThe level widens the work.", "VERDICT: revise\nI think this is wrong.")) {
+            val run = reconcileWith(text)
+            assertEquals(TaskRunStatus.Completed, run.taskRuns.getValue(gate).status, "text=$text")
+            assertNull(run.taskRuns.getValue(gate).blockingReason, "text=$text")
+        }
+    }
+
+    @Test
+    fun evidenceIsAFailingCheckAFileAndLineOrAnEvidenceLineAndNotAnArgument() {
+        fun proven(text: String?, meta: Map<String, String> = emptyMap()) =
+            ArtifactVerdicts.hasEvidence(artifact(ArtifactKind.Verification, text, meta))
+        assertEquals(true, proven("VERDICT: reject\nEVIDENCE: test aFoo fails with 3 != 4"))
+        assertEquals(true, proven("VERDICT: reject\n```\n./gradlew test\nFAILED\n```"))
+        assertEquals(true, proven("VERDICT: reject\nBreaks at SpatialWorld.kt:448"))
+        assertEquals(true, proven("VERDICT: reject", mapOf(ARTIFACT_EVIDENCE_METADATA to "test x fails")))
+        assertEquals(false, proven("VERDICT: reject\nThis seems wrong to me."))
+        assertEquals(false, proven("VERDICT: reject\nEVIDENCE:"))
+        assertEquals(false, proven(null))
+        val bare = artifact(ArtifactKind.Verification, "VERDICT: reject\nNo.")
+        assertNull(ArtifactVerdicts.provenBlocking(listOf(bare)))
+        assertEquals(ArtifactVerdict.Reject, ArtifactVerdicts.provenBlocking(listOf(bare, artifact(ArtifactKind.Verification, "VERDICT: reject\nEVIDENCE: x fails"))))
     }
 
     @Test
