@@ -99,4 +99,9 @@ class AntagonistTakeoverTest {
     fun theAntagonistIsToldTheRules() {
         assertTrue("once" in ANTAGONIST_TAKEOVER_RULES && "rerun" in ANTAGONIST_TAKEOVER_RULES && "persuaded" in ANTAGONIST_TAKEOVER_RULES)
     }
+
+    @Test
+    fun theAntagonistMakesThreePleasToTheQueenAndHoldsOneTakeover() {
+        assertEquals(3, MAX_TAKEOVER_PLEAS)
+    }
 }
