@@ -308,3 +308,12 @@ The macro lens took the blur from 0 to full in .12 world units past a sharp slab
 ## The chat is a window too
 
 The chat could take 90% of the height and leave the windows over it a sliver (and the feed field a thin bar). Anything that grows against a shared height needs a budget with floors, shared with the others, not a cap of its own. The windows' budget is measured (what they want), not guessed.
+
+## A second agent must earn its cost
+
+A reviewer, gate or helper agent that gives a separate context, parallel work, a different model, or an independent test-backed review is worth its tokens and time; one that gives none is one agent's work at a higher price, and a same-model reviewer that only offers opinions can overwrite correct work.
+
+- Before adding or keeping an agent, name which of those four it serves (`docs/When-a-Second-Agent-Helps.md`). None: remove it.
+- An objection that can force a rewrite must come with a runnable check that fails before the fix. A bare argument is advisory.
+- Keep the last output that passed its checks; a later round replaces it only by passing too.
+- A claim that a team beats a stronger model needs the same model alone, the team at the same budget, and the stronger model inside the same setup. Check the grader first.
