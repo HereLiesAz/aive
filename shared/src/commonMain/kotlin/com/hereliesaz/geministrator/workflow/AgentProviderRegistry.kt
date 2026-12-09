@@ -59,6 +59,11 @@ data class ProviderSelectionRequest(
      * said so just now). The replay provider then goes first; unless it is excluded, a task without this flag never sees it.
      */
     val habitReplay: Boolean = false,
+    /**
+     * Providers that made the work this step checks. A reviewer or gate is given another provider when one is eligible, so a model
+     * does not mark its own work (docs/When-a-Second-Agent-Helps.md); with no other, the step runs as it would. A pinned creature keeps its pin.
+     */
+    val avoidProviderIds: Set<AgentProviderId> = emptySet(),
     /** Provider already resolved for this dispatch; does not replace the keeper's task constraints. */
     val resolvedProviderId: AgentProviderId? = null,
 )
@@ -359,6 +364,13 @@ class AgentProviderRegistry(
         // A pin that cannot be met (its provider is not connected) is never met by a keyless Source: what a
         // keyless gateway is sent leaves the device, and the keeper chose another provider for this creature.
         if (request.preferredProviderId != null) eligibleProviders.removeAll { (provider, _) -> provider.keyless }
+
+        // A checker is moved off the provider that made what it checks, but only when another can do the step.
+        if (request.preferredProviderId == null && request.avoidProviderIds.isNotEmpty() &&
+            eligibleProviders.any { (provider, _) -> provider.id !in request.avoidProviderIds }
+        ) {
+            eligibleProviders.removeAll { (provider, _) -> provider.id in request.avoidProviderIds }
+        }
 
         // Providers on the bench (failed lately for a reason that is theirs) go last: the router sees
         // only healthy ones while any exists, and the benched ones only when nothing else can do it. Keyless

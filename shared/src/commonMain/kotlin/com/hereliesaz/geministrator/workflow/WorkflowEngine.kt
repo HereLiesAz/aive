@@ -392,6 +392,7 @@ class WorkflowEngine(
                         repository = task.providerRepositoryFor(project.repository),
                         estimatedInputTokens = ownEstimate,
                         excludedProviderIds = taskRun.failedProviders.toSet(),
+                        avoidProviderIds = checkerAvoidedProviders(task, nextRun),
                         failoverAllowed = isProviderAuto(role, task),
                         requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
                         allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
@@ -974,7 +975,7 @@ class WorkflowEngine(
                 producingTask != null &&
                 ArtifactKind.Verification in producingTask.requiredArtifacts
             ) {
-                ArtifactVerdicts.blocking(durableArtifacts)
+                ArtifactVerdicts.provenBlocking(durableArtifacts)
             } else {
                 null
             }
@@ -1023,7 +1024,11 @@ class WorkflowEngine(
             val keeperQuestion = (if (questionState == null) taskRun.keeperQuestion else questionState.pending)
                 ?.takeUnless { AgentUi.questionKey(it) == answeredQuestion }
                 ?.takeUnless { safeStatus.isFinishedForQuestions() }
-            val mergedArtifacts = mergeArtifacts(taskRun.artifacts, durableArtifacts)
+            // An attempt that did not pass never overwrites the output of one that did (ArtifactRetention.kt).
+            val mergedArtifacts = mergeArtifactsKeepingPassed(
+                taskRun.artifacts, durableArtifacts,
+                hadPassed = previousStatus == TaskRunStatus.Completed, attemptPassed = safeStatus != TaskRunStatus.Failed,
+            )
             val previousArtifactIds = taskRun.artifacts.mapTo(mutableSetOf()) { it.id }
             mergedArtifacts
                 .filter { it.id !in previousArtifactIds }
