@@ -392,6 +392,7 @@ class WorkflowEngine(
                         repository = task.providerRepositoryFor(project.repository),
                         estimatedInputTokens = ownEstimate,
                         excludedProviderIds = taskRun.failedProviders.toSet(),
+                        avoidProviderIds = checkerAvoidedProviders(task, nextRun),
                         failoverAllowed = isProviderAuto(role, task),
                         requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
                         allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
