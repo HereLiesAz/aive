@@ -15,7 +15,7 @@ const val MAX_LIVE_ANTAGONIST_REVIEWS: Int = 3
 const val MAX_ANTAGONIST_REVIEWS: Int = MAX_LIVE_ANTAGONIST_REVIEWS + 1
 
 /** The most pleas made to the queen for one run; a plea that persuades no one does not use the run's one takeover. */
-const val MAX_TAKEOVER_PLEAS: Int = 2
+const val MAX_TAKEOVER_PLEAS: Int = 3
 
 private fun WorkflowRun.ended() = status == WorkflowRunStatus.Completed || status == WorkflowRunStatus.Failed ||
     status == WorkflowRunStatus.Cancelled
