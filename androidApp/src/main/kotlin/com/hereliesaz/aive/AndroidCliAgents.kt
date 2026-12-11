@@ -168,7 +168,11 @@ internal class AndroidCliAgents(
             when {
                 result.startFailure != null -> CliTestResult(false, "Could not start the runtime: ${result.startFailure}", now(), now() - started)
                 result.timedOut -> CliTestResult(false, "Installing took too long and was stopped.", now(), now() - started)
-                !outcome.ok -> CliTestResult(false, clean(outcome.summary), now(), now() - started)
+                !outcome.ok -> CliTestResult(
+                    false,
+                    clean(if (outcome.summary == CliRunResultParser.NO_INSTALL_RESULT) outcome.summary + " " + result.diagnosis() else outcome.summary),
+                    now(), now() - started,
+                )
                 locate(spec) == null -> CliTestResult(false, "The install finished but ${spec.displayName}'s program is not in the runtime.", now(), now() - started)
                 else -> CliTestResult(true, "Installed ${recipe.packageName}.", now(), now() - started)
             }

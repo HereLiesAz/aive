@@ -55,7 +55,17 @@ internal sealed interface CliRuntimeState {
 }
 
 /** What a run in the runtime printed: standard output and error together, its tail only, and how it ended. */
-internal data class RuntimeExecResult(val exitCode: Int, val output: String, val timedOut: Boolean, val startFailure: String?)
+internal data class RuntimeExecResult(val exitCode: Int, val output: String, val timedOut: Boolean, val startFailure: String?) {
+    /**
+     * Why a run left no result block: how it ended and the end of what it printed (proot's or bash's own complaint is there when the
+     * program never ran). Without it "printed no result" says nothing about a phone that cannot be inspected.
+     */
+    fun diagnosis(): String {
+        val tail = output.map { if (it.isISOControl()) ' ' else it }.joinToString("").replace(Regex("\\s+"), " ").trim().takeLast(300)
+        val ended = if (timedOut) "stopped at its time limit" else "exit $exitCode"
+        return "($ended; it printed: ${tail.ifBlank { "nothing" }})"
+    }
+}
 
 /** The pinned pieces the runtime downloads. One place to change when the bootstrap is bumped (the proot pieces are pinned in androidApp/build.gradle.kts). */
 internal object AndroidCliRuntimePins {
@@ -164,7 +174,10 @@ internal class AndroidCliRuntime(
             val result = runScript(script, INSTALL_TIMEOUT_MILLIS)
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             if (result.startFailure != null) throw IOException("Could not start the runtime: ${result.startFailure}")
-            if (!outcome.ok) throw IOException("Installing the base packages failed: ${outcome.summary}")
+            if (!outcome.ok) {
+                val detail = if (outcome.summary == CliRunResultParser.NO_INSTALL_RESULT) " " + result.diagnosis() else ""
+                throw IOException("Installing the base packages failed: ${outcome.summary}$detail")
+            }
             readyMarker.writeText(readyContent)
             mutableState.value = CliRuntimeState.Ready
         } catch (cancelled: CancellationException) {
