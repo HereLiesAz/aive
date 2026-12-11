@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48758324388",
+  "attempt": "1",
+  "created_at": "2026-12-11T09:53:06Z",
+  "conclusion": "success",
+  "target_sha": "d864bb33687d22371b69ac6eb2ba570fff649f8d",
+  "target_ref": "claude/memory-banks-1796982207",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24496,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24496,
+        "sha": "5ec752f0a1a92c81cfb13ee2ee80c51c1d675080"
+      }
+    ]
+  }
+}
