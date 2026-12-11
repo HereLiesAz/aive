@@ -119,13 +119,15 @@ object CliRunResultParser {
         }
     }
 
+    const val NO_INSTALL_RESULT = "The install printed no result."
+
     /** What an install script said: exit 0 is installed; no npm is a plain message. */
     fun parseInstall(output: String?, nonce: String): CliInstallOutcome {
         return try {
             val lines = output.orEmpty().take(MAX_INPUT_CHARS).split('\n').map { it.trimEnd('\r') }
             if (lines.any { it == "AIVE-NONPM $nonce" }) return CliInstallOutcome(false, "npm is not in the Linux runtime yet.")
             val at = lines.indexOfLast { it.startsWith("AIVE-INSTALL $nonce ") }
-            if (at < 0) return CliInstallOutcome(false, "The install printed no result.")
+            if (at < 0) return CliInstallOutcome(false, NO_INSTALL_RESULT)
             val code = lines[at].substringAfterLast(' ').toIntOrNull() ?: -1
             val body = lines.drop(at + 1).takeWhile { it != "AIVE-INSTALL-END $nonce" }
             // What failed is at the end of an installer's output, after its progress chatter: the error lines if there are any, else the

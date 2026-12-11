@@ -161,7 +161,10 @@ internal class AndroidLlamaRunner(
         val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS)
         result.startFailure?.let { throw IllegalStateException("Could not start the runtime: $it") }
         val outcome = CliRunResultParser.parseInstall(result.output, nonce)
-        if (!outcome.ok) throw IllegalStateException("Installing llama.cpp failed: ${outcome.summary}")
+        if (!outcome.ok) throw IllegalStateException(
+            "Installing llama.cpp failed: ${outcome.summary}" +
+                if (outcome.summary == CliRunResultParser.NO_INSTALL_RESULT) " " + result.diagnosis() else "",
+        )
     }
 
     /** Waits for the server's health check to say it is ready (503 while it loads); false when it stopped or the time ran out. */
