@@ -93,6 +93,8 @@ class SpatialCameraAvoidanceTest {
         assertTrue(!clearView(pose.eye(), pose.gaze, between))
         val d = clearDistance(pose, 9.2f, between)
         assertTrue(clearView(pose.copy(distance = d).eye(), pose.gaze, between))
+        // Hand-derived: only 2.6 to 2.7 are clear; 2.8 is blocked and nothing nearer than CLEAR_MIN (2.6) is allowed.
+        assertEquals(2.6f, d, .001f)
     }
 
     @Test
