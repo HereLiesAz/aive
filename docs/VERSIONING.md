@@ -81,8 +81,10 @@ version/release semantics to the centralized workflow repository.
 
 ## Platform package metadata
 
-Android `versionName` uses the full four-part version. Android `versionCode` remains a separate
-monotonic integer required by Google Play.
+Android `versionName` uses the full four-part version. Android `versionCode` is a separate
+monotonic integer required by Google Play. There is one scheme for both flavors (one application id): the counter
+in `version.properties` (`versionCode=`), which the central Play release increments by one per release. The GitHub
+build in `multiplatform.yml` reads that same value; it no longer derives one from the clock.
 
 Native desktop packaging tools impose stricter three-part numeric-version rules. Installer metadata
 therefore uses `1.(MAJOR×100+MINOR).BUILD`, preserving a monotonically increasing package version

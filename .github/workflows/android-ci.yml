@@ -20,7 +20,6 @@ permissions:
   contents: read
 
 env:
-  GH_TOKEN: ${{ secrets.GH_TOKEN }}
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -72,7 +71,7 @@ jobs:
 
       - name: Azphalt package tests
         run: |
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run build
           npm test
 
