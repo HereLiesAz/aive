@@ -170,7 +170,9 @@ class SpatialHiveMeshTest {
         val seeds = (1..400).map { spatialSeed("agent-$it") }
         val withPores = seeds.filter(::spatialAgentHasPores)
         assertTrue(withPores.size in 40..160, "pores on ${withPores.size} of 400")
-        assertEquals(withPores, seeds.filter(::spatialAgentHasPores), "chosen by the seed alone")
+        // Golden values derived outside the code (FNV-1a seed, then frac(sin(n * 999) * 43758.5453) < .25), nearest threshold miss 3.6e-5.
+        assertEquals(113, withPores.size)
+        assertEquals(listOf(2, 3, 5, 10, 11, 12), (1..400).filter { spatialAgentHasPores(spatialSeed("agent-$it")) }.take(6))
         // Every body kind turns up with pores and without them.
         for (kind in SpatialNeuronModel.entries) {
             val ofKind = seeds.filter { SpatialNeuronModel.forSeed(it) == kind }
@@ -185,7 +187,8 @@ class SpatialHiveMeshTest {
     @Test fun someStalksCarryTinyArmouredHitchhikersAndNotAll() {
         val seeds = (1..400).map { spatialSeed("agent-$it") }
         val withRiders = seeds.filter(::spatialAgentHasHitchhikers)
-        assertTrue(withRiders.size in 50..190, "hitchhikers on ${withRiders.size} of 400")
+        assertEquals(126, withRiders.size, "hitchhikers on ${withRiders.size} of 400") // golden, derived outside the code: frac(sin(n * 999) * 43758.5453) < .3
+        assertEquals(listOf(2, 3, 7, 8, 9, 12), (1..400).filter { spatialAgentHasHitchhikers(spatialSeed("agent-$it")) }.take(6))
         for (seed in seeds.take(24)) {
             assertEquals(spatialAgentHasHitchhikers(seed), armour in agentMaterials(seed, SpatialQuality.Balanced), "seed $seed")
             assertEquals(spatialAgentHasHitchhikers(seed), armour in agentMaterials(seed, SpatialQuality.Cinematic), "seed $seed")
