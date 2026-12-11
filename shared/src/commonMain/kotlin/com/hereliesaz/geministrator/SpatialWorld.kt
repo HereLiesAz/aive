@@ -52,6 +52,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Dp
@@ -144,6 +146,10 @@ internal fun SpatialWorld(
     settings: SettingsActions? = null,
     /** What the HUD's Work and Train places do; null where the app gives none (they are then not drawn). */
     places: WorldPlaceActions? = null,
+    /** Opens the saved hives again after they could not be opened (or are taking long). */
+    onRetryStore: () -> Unit = {},
+    /** Erases the damaged saved hives and opens again, after the keeper has said yes; null where the platform cannot. */
+    onStartFresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
         val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -409,9 +415,38 @@ internal fun SpatialWorld(
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
+            // Back (Android) and Escape (desktop, web) close the topmost surface over the world, one at a time; with none open they are left alone.
+            val placeShown = placeState.open != null && (places != null || settings != null)
+            val backSurface = surfaceToClose(
+                dockedDialog = dialogs.open.isNotEmpty(), place = placeShown, settings = settingsOpen && settings != null,
+                queen = queenSelection.open && settings?.queen != null, mailbox = mailbox.open, creature = selectedTaskId != null,
+            )
+            // The tour has its own Back and Escape; while it shows, it has them.
+            val tourShowing = com.hereliesaz.geministrator.tour.TourController.let { it.active || it.closingOpen }
+            val closeTopmost: () -> Unit = {
+                when (backSurface) {
+                    BackSurface.DockedDialog -> dialogs.open.lastOrNull()?.let { dialogs.close(it) }
+                    BackSurface.Place -> placeState.open = null
+                    BackSurface.Settings -> settingsOpen = false
+                    BackSurface.Queen -> queenSelection.open = false
+                    BackSurface.Mailbox -> mailbox.open = false
+                    BackSurface.Creature -> selectedTaskId = null
+                    null -> Unit
+                }
+            }
+            // A key reaches only what has the keyboard, so the world's root takes it when a surface opens (a field the keeper then taps still gets it back).
+            val backFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(backSurface != null) { if (backSurface != null) runCatching { backFocus.requestFocus() } }
             // Where the world is a canvas behind Compose's, nothing here may paint over it.
-            Box(modifier.fillMaxSize().worldGround()) {
+            Box(
+                modifier.fillMaxSize().worldGround().tourEscapeKey()
+                    .closeOnEscape(enabled = !tourShowing && backSurface != null, close = closeTopmost)
+                    .focusRequester(backFocus).focusable(),
+            ) {
+                PlatformBackHandler(enabled = backSurface != null && !tourShowing) { closeTopmost() }
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
+                // The saved hives are being opened, or could not be: said in the glass, with a way on.
+                StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
                     HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
