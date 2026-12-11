@@ -77,6 +77,8 @@ internal fun WorldPrompts(
     repositories: RepositoryPicker? = null,
     /** What the queen is doing while the hive is set up; the feed gives way to it, so a goal sent is never met with silence. */
     launchStatus: String? = null,
+    /** A desktop window has room: the dialogs (Settings, asks, the plan, the queen's cards) are drawn by [WorldPromptDialogs] in a dock of their own, not in this column. */
+    dialogsApart: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
@@ -117,6 +119,7 @@ internal fun WorldPrompts(
     androidx.compose.runtime.SideEffect { mailbox?.asking = asking }
     val run = liveWorkflow?.run
     val running = run != null && run.status !in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
+    val settingsInline = settingsOpen && !dialogsApart
     val showWorking = !running && plan == null && launchStatus != null
     val showField = !running && plan == null && launchStatus == null
     BoxWithConstraints(modifier.widthIn(max = 640.dp).fillMaxWidth().tourTarget(TourTargetId.PROMPTS)) {
@@ -143,11 +146,11 @@ internal fun WorldPrompts(
         if (settings != null && settings.problem && !settingsOpen) {
             HudAction("Sources", onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
-        if (settings != null && settingsOpen) {
+        if (settings != null && settingsInline) {
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
             HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
-        if (!settingsOpen && log.lines.isNotEmpty()) ChatDetentHandle(detent, roomPx, { detent = it; sized = true })
+        if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(detent, roomPx, { detent = it; sized = true })
         val chat = rememberScrollState()
         // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
         var follow by remember { mutableStateOf(true) }
@@ -161,31 +164,8 @@ internal fun WorldPrompts(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
-        if (!settingsOpen && !folded) WorldLogView(log, Modifier.fillMaxWidth())
-        WorldAskCards(asks)
-        AgentQuestionCards(liveWorkflow, asks)
-        if (plan != null) {
-            HudCard {
-                PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })
-            }
-        }
-        // What the queen says that waits on the keeper: nothing changes until one of these is tapped.
-        liveWorkflow?.queen?.filter { it.takeover != null || it.suggestion != null }?.forEach { note ->
-            HudCard {
-                HudCaption(queenTitle(note))
-                Text(queenSentence(note), style = noticeStyle)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    note.takeover?.let { takeover ->
-                        HudAction(stringResource(Res.string.queen_takeover_approve), { onQueenTakeover(takeover.runId, true) }, tag = "queen-takeover-approve-${note.id}")
-                        HudAction(stringResource(Res.string.queen_takeover_decline), { onQueenTakeover(takeover.runId, false) }, tag = "queen-takeover-decline-${note.id}")
-                    }
-                    note.suggestion?.let { suggestion ->
-                        HudAction(stringResource(Res.string.queen_suggest_accept), { onQueenSuggestion(suggestion.proposalId, true) }, tag = "queen-suggest-accept-${note.id}")
-                        HudAction(stringResource(Res.string.queen_suggest_dismiss), { onQueenSuggestion(suggestion.proposalId, false) }, tag = "queen-suggest-dismiss-${note.id}")
-                    }
-                }
-            }
-        }
+        if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth())
+        if (!dialogsApart) PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
             HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
@@ -235,6 +215,63 @@ internal fun WorldPrompts(
             }
         }
     }
+    }
+}
+
+/** What waits on the keeper besides the feed: the platform's asks, an agent's questions, the reviewed plan, and the queen's cards that ask something. */
+@Composable
+private fun PromptAskCards(
+    liveWorkflow: LiveWorkflowPresentation?,
+    plan: WorldPlanPrompt?,
+    asks: WorldAsks?,
+    onQueenSuggestion: (String, Boolean) -> Unit,
+    onQueenTakeover: (String, Boolean) -> Unit,
+) {
+    WorldAskCards(asks)
+    AgentQuestionCards(liveWorkflow, asks)
+    if (plan != null) {
+        HudCard {
+            PlanDecisionContent(plan.decision, onStart = { plan.answer(true) }, onDecline = { plan.answer(false) }, onResize = { plan.answer(false) })
+        }
+    }
+    // What the queen says that waits on the keeper: nothing changes until one of these is tapped.
+    liveWorkflow?.queen?.filter { it.takeover != null || it.suggestion != null }?.forEach { note ->
+        HudCard {
+            HudCaption(queenTitle(note))
+            Text(queenSentence(note), style = noticeStyle)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                note.takeover?.let { takeover ->
+                    HudAction(stringResource(Res.string.queen_takeover_approve), { onQueenTakeover(takeover.runId, true) }, tag = "queen-takeover-approve-${note.id}")
+                    HudAction(stringResource(Res.string.queen_takeover_decline), { onQueenTakeover(takeover.runId, false) }, tag = "queen-takeover-decline-${note.id}")
+                }
+                note.suggestion?.let { suggestion ->
+                    HudAction(stringResource(Res.string.queen_suggest_accept), { onQueenSuggestion(suggestion.proposalId, true) }, tag = "queen-suggest-accept-${note.id}")
+                    HudAction(stringResource(Res.string.queen_suggest_dismiss), { onQueenSuggestion(suggestion.proposalId, false) }, tag = "queen-suggest-dismiss-${note.id}")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The dialogs of the prompts, for a desktop window: Settings and what waits on the keeper, in a column of their own beside the world, so
+ * the chat holds only what was said and the feed. A phone has one column and keeps them in the chat ([WorldPrompts] with `dialogsApart` false).
+ */
+@Composable
+internal fun WorldPromptDialogs(
+    liveWorkflow: LiveWorkflowPresentation?,
+    plan: WorldPlanPrompt?,
+    settings: SettingsActions?,
+    settingsOpen: Boolean,
+    onSettingsOpen: (Boolean) -> Unit,
+    asks: WorldAsks?,
+    onQueenSuggestion: (String, Boolean) -> Unit,
+    onQueenTakeover: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (settings != null && settingsOpen) HudCard { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
+        PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
     }
 }
 
