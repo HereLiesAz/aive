@@ -152,10 +152,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NOW_EPOCH=$(date -u +%s)
-          VERSION_CODE=$((NOW_EPOCH - 1500000000))
-          if [ "$VERSION_CODE" -le 0 ] || [ "$VERSION_CODE" -gt 2100000000 ]; then
-            echo "::error::Generated Android versionCode $VERSION_CODE is outside the Play-supported range"
+          # One scheme for one application id: the Play counter kept in version.properties (docs/VERSIONING.md).
+          VERSION_CODE=$(sed -n 's/^versionCode=\([0-9][0-9]*\)$/\1/p' version.properties)
+          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -le 0 ] || [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::version.properties versionCode '$VERSION_CODE' is missing or outside the Play-supported range"
             exit 1
           fi
           echo "AIVE_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
