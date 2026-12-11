@@ -1,5 +1,8 @@
 # Puppet rig format (`aive-puppet-rig`, version 1)
 
+> **Removed 2026-12-11:** the puppet-rig editor and the slicing tools (`tools/puppet-rig/`, including `slice/`) were deleted; they remain in git history. The checked-in `.rig.json` files and atlases are still what the app loads.
+
+
 A puppet rig describes one 2D node creature as cut-out parts in a sprite atlas, arranged in a
 transform hierarchy and animated per workflow state. It is produced by the rig editor PWA
 (`tools/puppet-rig/`) and loaded directly by aive (`com.hereliesaz.geministrator.puppet`).

@@ -5,14 +5,14 @@ The current Aive mark is defined by the source assets in `branding/`.
 ## Canonical assets
 
 - `branding/aive_logo.png` — current color logo, icon source: the creature (a rose starburst round a ringed red pupil, with small lavender rings drifting round it), on transparency. The pupil's centre is the exact centre of the canvas.
-- `branding/aive_monochrome.png` — the same shape in white on transparency (the Android 13+ themed layer, the remote-access notification icon, and the puppet-rig editor's app icons come from it)
+- `branding/aive_monochrome.png` — the same shape in white on transparency (the Android 13+ themed layer, the remote-access notification icon come from it)
 - `branding/aive_logo_source.png` — the keeper's original art, 336 x 672, from which both were cut (background noise cleared, the creature lifted out of its black, the pupil located at 171.6, 231.7). Re-cut from this file, not from the logo.
 
 Desktop `.png`, `.ico`, and `.icns` package icons and Web favicon/PWA sizes are generated deterministically from `aive_logo.png` during the build (`buildSrc/.../BrandAssets.kt`). Stale checked-in Desktop/Web icon derivatives are not retained. They are not the bare logo: the creature sits on the same black as Android's launcher icons, in a rounded square (`BrandAssets.plate`).
 
 - **Desktop:** `aive-icon-color.png` (512, the Linux package icon), `aive-icon.ico` (16 to 256, the Windows installer and executable), `aive-icon.icns` (16 to 1024, with the roughly one-tenth margin macOS icons keep), and `aive-icon-<size>.png` for 16, 24, 32, 48, 64, 128, 256 and 512. The app's window takes all of them (`DesktopIcons.kt`, set in `Main.kt`: `Window(icon = ...)` and `iconImages`), so the title bar, the taskbar and alt-tab each get the size that suits them, and the Dock or taskbar icon is set for a run that is not an installed app.
 - **Web:** `aive-icon-64.png` (the tab icon, a rounded square) and full-bleed `aive-icon-192.png` and `aive-icon-512.png` (the installed app's icons, declared `any maskable` in `manifest.webmanifest`, whose background is black to match). The privacy page carries its own tab icon inline, because it is served both at `/app/privacy/` and at the Pages root `/privacy/`, which share no icon path.
-- **Elsewhere:** the apps page (`site/apps/aive.png`) and the puppet-rig editor's app icons use the same plate.
+- **Elsewhere:** the apps page (`site/apps/aive.png`) uses the same plate.
 
 The banner (`branding/aive_banner.png`, 1600×500, at the top of the README; the Play feature graphic `store-assets/google-play/feature-graphic-1024x500.png`, 1024×500, is the same painting) is made by `tools/play_store_assets.py` (`paint_banner`): black, the creature large and cropped by the edge with a dark red glow behind its pupil, a faint strand network reaching left (seeded, so it is the same every time), and the name in Azrienoch at weight 250, width 50, with a rose rule and spaced capitals beneath. Only black, cream and the creature's own colours are used.
 

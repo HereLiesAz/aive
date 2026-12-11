@@ -45,7 +45,7 @@ cliApp/       Headless JVM runtime, terminal launcher and local control daemon
 webApp/       browser launcher
 ~~~
 
-Outside the Gradle graph: `relay/` (the remote-access relay) and `connector/` (the Claude connector) are Cloudflare Workers tested with plain Node; `native/bitcos` and `native/djl-tokenizer` are Rust crates; `tools/` holds the standalone tooling (the puppet-rig editor, the training and benchmark scripts); `site/` is the Pages landing page.
+Outside the Gradle graph: `relay/` (the remote-access relay) and `connector/` (the Claude connector) are Cloudflare Workers tested with plain Node; `native/bitcos` and `native/djl-tokenizer` are Rust crates; `tools/` holds the standalone tooling (the training and benchmark scripts); `site/` is the Pages landing page.
 
 The root Gradle settings are the authoritative active build graph.
 
