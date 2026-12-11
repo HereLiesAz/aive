@@ -1025,8 +1025,10 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             (if (tail.model == SpatialNeuronModel.Plumed) emptyList() else listOf(b.outgoingTissueOrigin())), 12)
         val sides = 28
         // Each raised point supplies the pink patch and the attachment point for its hairs.
+        // The rings are authored against the 73-point curve; a shorter curve (the Plumed tail stub) scales them to its own length.
         val lumps = listOf(8 to 14, 13 to 23, 19 to 10, 25 to 16, 32 to 3, 38 to 17,
             44 to 24, 50 to 10, 57 to 15, 63 to 2, 68 to 19)
+            .map { (ring, crest) -> (ring * curve.lastIndex / 72f).roundToInt().coerceIn(1, curve.size - 2) to crest }
         val relief = Array(curve.size) { ring ->
             FloatArray(sides) { side ->
                 lumps.maxOf { (ridge, crest) ->

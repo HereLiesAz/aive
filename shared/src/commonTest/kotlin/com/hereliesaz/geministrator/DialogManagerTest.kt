@@ -23,7 +23,7 @@ class DialogManagerTest {
     @Test
     fun theTallestAreTrimmedToOneLevelAndTheShortKeepAll() {
         // 400 less two 8 gaps = 384 shared: the 100 keeps all of it, the two tall ones split the other 284.
-        assertEquals(listOf(142.dp, 100.dp, 142.dp), dialogHeights(400.dp, listOf(500.dp, 100.dp, 500.dp)))
+        assertEquals(listOf(142.dp, 100.dp, 142.dp), dialogHeights(400.dp, listOf(500.dp, 100.dp, 500.dp), floor = 100.dp))
     }
 
     @Test

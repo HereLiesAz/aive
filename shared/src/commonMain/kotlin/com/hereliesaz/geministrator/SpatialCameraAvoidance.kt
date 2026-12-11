@@ -34,8 +34,14 @@ internal fun clearDistance(pose: SpatialCameraPose, home: Float, obstacles: List
     fun clear(d: Float) = clearView(pose.copy(distance = d).eye(), pose.gaze, obstacles)
     if (clear(home)) return home
     var step = CLEAR_STEP
-    while (home - step >= CLEAR_MIN || home + step <= CLEAR_MAX) {
-        if (home - step >= CLEAR_MIN && clear(home - step)) return home - step
+    var inwardSpent = home <= CLEAR_MIN
+    while (!inwardSpent || home + step <= CLEAR_MAX) {
+        if (!inwardSpent) {
+            // The last inward try lands on CLEAR_MIN itself rather than skipping past it.
+            val d = maxOf(home - step, CLEAR_MIN)
+            if (clear(d)) return d
+            inwardSpent = d <= CLEAR_MIN
+        }
         if (home + step <= CLEAR_MAX && clear(home + step)) return home + step
         step += CLEAR_STEP
     }
