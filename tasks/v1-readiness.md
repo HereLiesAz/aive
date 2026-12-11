@@ -7,7 +7,7 @@ Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old
 
 ## Done
 - [x] **verified** `research.ResearchTest` failed on main: #878 made the queen skip research for tutorial goals and the test used "teach me this app". The objective is now non-tutorial. (A red `:shared:desktopTest` stops every merge's release build.)
-- [x] Web app published: `multiplatform.yml` assembles the bundle with `index.html`, styles and `manifest.webmanifest` and `deploy-pages` serves it under `/app/` (the puppet-rig editor stays at the root and `/apps/` links the installers). First real run: check the next merge to main.
+- [x] Web app published: `multiplatform.yml` assembles the bundle with `index.html`, styles and `manifest.webmanifest` and `deploy-pages` serves it under `/app/` (the intro page is the root and `/apps/` links the installers). First real run: check the next merge to main.
 - [x] First run with no reachable Source: a failed launch leaves a **Sources** action beside the notice, which opens Settings > Sources (CHANGELOG 0.91).
 - [x] Decided 2026-11-20: CI on merge to main only; keyless free Sources on by default; TLS with a pinned self-signed certificate for the desktop A2A server (docs/A2A.md); English only for 1.0; web app on GitHub Pages.
 

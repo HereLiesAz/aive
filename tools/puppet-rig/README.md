@@ -62,7 +62,7 @@ Copy both files into `shared/src/commonMain/composeResources/files/rigs/`. `Crea
 
 ## Validation and smoke tests
 
-The dependency-free core regression is run by the GitHub Pages deployment job,
+The dependency-free core regression is run by `android-ci.yml`,
 alongside JavaScript syntax checks. The browser smoke test additionally exercises
 the UI, exports and importing a shipped rig.
 
@@ -86,17 +86,7 @@ The test:
 
 ## Deployment
 
-The puppet-rig editor is the standalone GitHub Pages application for this repository:
-
-https://hereliesaz.github.io/aive/
-
-`.github/workflows/multiplatform.yml` deploys the static files from `tools/puppet-rig/`
-directly to the Pages root via the independent `deploy-pages` job. The editor does not
-require the Android, Desktop, JavaScript, or Wasm builds to finish. Its service worker and
-manifest use paths relative to the Pages project root (`/aive/`), so the editor remains
-installable and works offline once its shell is cached.
-
-The same Pages site carries the privacy page the Android manifest references (`/aive/privacy/`),
-an apps page at `/aive/apps/` (source: `site/apps/`) that links the newest installers from GitHub
-Releases, and the full Aive web app under `/aive/app/` when the web build succeeded. The root stays
-the puppet-rig editor.
+The editor is no longer published. It used to be the GitHub Pages root; the root is now The Aive's
+intro page (`site/`, staged by `site/stage.sh`), and `site/sw.js` retires the service worker the
+editor installed there. Run the editor locally by serving this folder (for example
+`python3 -m http.server -d tools/puppet-rig`). Its tests still run in `android-ci.yml`.

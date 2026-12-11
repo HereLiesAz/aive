@@ -113,7 +113,7 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [x] Preserve retry-attempt artifact identity and deduplicate replayed provider artifacts.
 - [x] Replace whole-snapshot event rewrites with append-only Settings event journaling.
 - [x] Preserve reconstructable workflow-created events and strict approval-gate identity.
-- [x] Build the Wasm output in CI (Wasm is the only web target). Pages serves the standalone puppet-rig editor at the root and the web app under `/app/` (`deploy-pages` in `multiplatform.yml`).
+- [x] Build the Wasm output in CI (Wasm is the only web target). Pages serves the intro page at the root and the web app under `/app/` (`deploy-pages` in `multiplatform.yml`).
 - [x] Reconnect the full Aive Wasm app to GitHub Pages (`/app/`; the first real run is the next merge to main). Offline use and install (a service worker) are not built.
 - [x] Add regression coverage for concurrency, approvals, escalation atomicity, persistence, transitions, artifacts, and GitHub dispatch correlation.
 - [x] Complete explicit on-device/on-runtime verification of launch → provider approval → execution → failure escalation → restart/resume → terminal outcome using real integrations.

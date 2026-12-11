@@ -682,10 +682,10 @@ jobs:
           make-latest: "true"
           migrate-legacy-build-releases: "true"
 
-  # The Pages site: the Aive web app under /app/, the puppet-rig editor at the root (its URL is
-  # unchanged) and the privacy page the Android manifest names. The puppet-rig and privacy page are
-  # deliberately independent of the builds: when the web app was not built or its artifact is missing,
-  # the site still deploys without /app/.
+  # The Pages site: the intro page at the root, the apps page under /apps/, the privacy page the
+  # Android manifest names, and the Aive web app under /app/. Everything but /app/ is static and staged
+  # by site/stage.sh, deliberately independent of the builds: when the web app was not built or its
+  # artifact is missing, the site still deploys without /app/.
   deploy-pages:
     needs: build
     if: ${{ !cancelled() }}
@@ -705,43 +705,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Verify standalone puppet-rig
+      - name: Stage static site
         shell: bash
-        run: |
-          set -euo pipefail
-          node --check tools/puppet-rig/app.js
-          node --check tools/puppet-rig/rig-core.js
-          node --check tools/puppet-rig/test/smoke.cjs
-          node tools/puppet-rig/test/rig-core.mjs
-
-      - name: Stage standalone puppet-rig editor
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/aive-pages"
-          cp -R tools/puppet-rig/{index.html,style.css,app.js,rig-core.js,sw.js,manifest.webmanifest,icons} \
-            "$RUNNER_TEMP/aive-pages/"
-          # Keep the privacy URL required by the Android manifest reachable.
-          cp -R webApp/src/webMain/resources/privacy "$RUNNER_TEMP/aive-pages/"
-          # The page that links the apps (site/apps/); the root stays the puppet-rig editor.
-          cp -R site/apps "$RUNNER_TEMP/aive-pages/apps"
-          for staged in \
-            apps/index.html \
-            apps/aive.png \
-            index.html \
-            style.css \
-            app.js \
-            rig-core.js \
-            sw.js \
-            manifest.webmanifest \
-            icons/icon-192.png \
-            icons/icon-512.png \
-            privacy/index.html; do
-            if [ ! -s "$RUNNER_TEMP/aive-pages/$staged" ]; then
-              echo "::error::Missing or empty Pages file: $staged"
-              exit 1
-            fi
-          done
+        run: site/stage.sh "$RUNNER_TEMP/aive-pages"
 
       - name: Download web app
         id: web-app

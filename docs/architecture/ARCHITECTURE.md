@@ -287,9 +287,7 @@ Pushes to `main`:
 - upload Android and Desktop artifacts
 - derive the four-part public build version through the centralized `HereLiesAz/workflows` version action
 - publish exact-build assets into the grouped GitHub Release through the centralized release action
-- deploy the Pages site: the Aive web app under `/app/`, the standalone puppet-rig editor at the root, the apps page under `/apps/` and the privacy page. The puppet-rig editor, apps page and privacy page deploy independently of the builds: when the web app artifact is missing, the site still deploys without `/app/`.
-
-See [Puppet rig deployment](../../tools/puppet-rig/README.md#deployment).
+- deploy the Pages site: the intro page at the root, the apps page under `/apps/`, the privacy page, and the Aive web app under `/app/`. Everything but `/app/` is static, staged by `site/stage.sh`, and deploys independently of the builds: when the web app artifact is missing, the site still deploys without `/app/`.
 
 The build runs on JDK 21, and every module (Android included) targets JVM 21 bytecode. H2G2 and its Conveyance dependencies resolve their published Kotlin Multiplatform metadata and platform variants from public JitPack. Android, desktop and Wasm use the same release coordinates; no composite source checkouts or Maven Local substitutions are required.
 
