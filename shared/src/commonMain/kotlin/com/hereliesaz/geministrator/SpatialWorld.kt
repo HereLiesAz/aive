@@ -400,6 +400,7 @@ internal fun SpatialWorld(
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
                 settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.open = HudPlace.Evolve }, asks = asks, repositories = repositories,
                 launchStatus = launchStatus,
+                dialogsApart = isDesktopApp(),
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
@@ -425,8 +426,26 @@ internal fun SpatialWorld(
                         startInOrchestrate = returnToOrchestrate, modifier = placed,
                     ) }
                     // On a phone the dialogs share one dock that sizes and stacks them (DialogManager); a window has room beside each other.
-                    if (isDesktopApp()) panel(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp))
-                    else PresentDialog(DialogId.Place, { placeState.open = null }) { panel(Modifier) }
+                    // On a desktop window they stand in a column of their own at the left, not over the chat in the middle.
+                    if (!isDesktopApp()) PresentDialog(DialogId.Place, { placeState.open = null }) { panel(Modifier) }
+                }
+                if (isDesktopApp()) {
+                    val openPlace = placeState.open
+                    val placeShown = openPlace != null && (places != null || settings != null)
+                    Column(
+                        Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 80.dp, bottom = promptsHeight + 16.dp).width(440.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        WorldPromptDialogs(
+                            liveWorkflow = liveWorkflow, plan = plan, settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it },
+                            asks = asks, onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover,
+                        )
+                        if (placeShown) WorldPlacePanel(
+                            openPlace!!, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                            onEditHive = { seed -> editorSeed = seed; placeState.open = null },
+                            startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
                 // The keyboard is counted once: the prompts lift by it (their safeDrawing padding), the rail is covered by it, and the HUD keeps clear of it
