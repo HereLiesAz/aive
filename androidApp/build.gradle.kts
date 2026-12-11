@@ -277,7 +277,8 @@ dependencies {
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.javascriptengine)
     implementation("androidx.core:core:1.19.1")
-    add("playImplementation", "com.google.android.play:app-update:2.1.0")
+    implementation("com.github.HereLiesAz.AzNavRail:aznavrail-updates-compat:7052fedf07d3235b74c4848ab5284031393c6d5b")
+    add("playImplementation", "com.github.HereLiesAz.AzNavRail:aznavrail-updates-play-compat:7052fedf07d3235b74c4848ab5284031393c6d5b")
     implementation(compose.material3)
     implementation(libs.ktor.client.cio)
     // The Store and model downloads use the platform TLS stack (OkHttp), not CIO's own.
