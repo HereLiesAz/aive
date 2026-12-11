@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -468,6 +469,9 @@ private fun placeTour(place: HudPlace): Modifier =
 /** How tall the rail of places is above the system's bottom bar; what the world's prompts stand on. */
 internal val HUD_RAIL_HEIGHT = 72.dp
 
+/** The rail never grows wider than this: on a desktop window it is a centred bar, not a band from one edge to the other. Phones are narrower, so it still fills them. */
+internal val HUD_RAIL_MAX_WIDTH = 640.dp
+
 /**
  * The rail along the bottom edge, on every layout: a line glyph over a word for each place, the one you are in in full ink and underlined.
  * Only places with something to do are in it. It sits under everything else the world says; the prompts and panels stand on it.
@@ -475,7 +479,7 @@ internal val HUD_RAIL_HEIGHT = 72.dp
  */
 @Composable
 internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().frosted(androidx.compose.ui.graphics.RectangleShape)) {
+    Column(modifier.widthIn(max = HUD_RAIL_MAX_WIDTH).fillMaxWidth().frosted(androidx.compose.ui.graphics.RectangleShape)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
         PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
     }
