@@ -83,3 +83,11 @@ internal fun dragTarget(index: Int, offsetY: Float, heights: List<Int>): Int {
     if (offsetY < 0f && index > 0 && -offsetY > heights[index - 1] / 2f) return index - 1
     return index
 }
+
+/** [order] with [id] moved [by] places (negative is up), stopping at either end; unchanged when [id] is not in it. The keyboard and screen-reader way to do what the drag does. */
+internal fun movedBy(order: List<String>, id: String, by: Int): List<String> {
+    val at = order.indexOf(id)
+    if (at < 0) return order
+    val to = (at + by).coerceIn(0, order.lastIndex)
+    return if (to == at) order else order.toMutableList().apply { add(to, removeAt(at)) }
+}

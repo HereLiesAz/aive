@@ -65,7 +65,7 @@ internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> U
 @Composable
 internal fun HudIconButton(glyph: HudGlyph, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
     Box(
-        modifier.size(40.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+        modifier.size(48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -79,7 +79,7 @@ internal fun HudAction(
     glyph: HudGlyph? = null, enabled: Boolean = true, tag: String? = null,
 ) {
     Row(
-        modifier.heightIn(min = 40.dp).alpha(if (enabled) 1f else .42f)
+        modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .42f)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(end = 14.dp),
@@ -103,7 +103,7 @@ internal fun HudCaption(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun HudSwitch(on: Boolean, onChange: (Boolean) -> Unit, description: String, modifier: Modifier = Modifier, tag: String? = null) {
     Box(
-        modifier.size(width = 48.dp, height = 40.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+        modifier.size(width = 48.dp, height = 48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
