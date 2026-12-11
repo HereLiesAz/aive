@@ -83,7 +83,7 @@ val fetchAndroidProotRuntime = tasks.register("fetchAndroidProotRuntime") {
         val termux = "data/data/com.termux/files/usr"
         val pins = listOf(
             Pin(
-                "$base/p/proot/proot_5.1.107.104_aarch64.deb", "deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db",
+                "$base/p/proot/proot_5.1.107.105_aarch64.deb", "da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439",
                 mapOf("$termux/bin/proot" to "libproot.so", "$termux/libexec/proot/loader" to "libproot-loader.so"),
             ),
             Pin(
