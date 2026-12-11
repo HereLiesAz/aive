@@ -248,6 +248,10 @@ class DistributedComputeWorker(
 
     fun start() {
         client.start(scope)
+        startOffers()
+    }
+
+    internal fun startOffers() {
         if (offerJob?.isActive == true) return
         offerJob = scope.launch {
             client.offers.collect { envelope ->
@@ -290,7 +294,11 @@ class DistributedComputeWorker(
                             state.workerNodeId == nodeId
                     }
             }
-            if (claimed == null) return
+            if (claimed == null) {
+                // The claim was lost or never answered: forget the record the claim made.
+                client.forgetUnclaimed(envelope.leaseId)
+                return
+            }
 
             coroutineScope {
                 val executionScope = this
