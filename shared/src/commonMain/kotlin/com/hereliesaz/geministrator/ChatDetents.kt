@@ -35,9 +35,6 @@ internal object ChatDetents {
     /** The detent the chat opens at: the height it always had. */
     const val DEFAULT = 1
 
-    /** A desktop window has the world to look at and no need for a tall log over it: the chat opens at the smallest detent there (the handle still raises it). */
-    fun opensAt(desktop: Boolean): Int = if (desktop) 0 else DEFAULT
-
     /** Room kept for what stands under the chat: the feed, or Rest and Stop. */
     val RESERVE = 96.dp
 

@@ -126,7 +126,7 @@ internal fun WorldPrompts(
     // The chat is everything the app has to say, in the order it was said, and the keeper can scroll back through all of it. It takes at
     // most 60% of the screen to begin with; its handle settles it at another detent (ChatDetents). The controls under it (the feed, or
     // Rest and Stop) are never pushed off.
-    var detent by remember { mutableStateOf(ChatDetents.opensAt(isDesktopApp())) }
+    var detent by remember { mutableStateOf(ChatDetents.DEFAULT) }
     var sized by remember { mutableStateOf(false) }
     val folded = detent == ChatDetents.COLLAPSED
     // The chat never reaches the HUD's top, and it shares the room with the windows standing over it: they ask for theirs, and the chat

@@ -97,10 +97,4 @@ class ChatDetentsTest {
         assertTrue(tallest + ChatDetents.CHROME + ChatDetents.RESERVE + HUD_TOP_RESERVE <= 728.dp)
         assertTrue(tallest < 728.dp * .6f, "the chat takes over the screen")
     }
-
-    @Test
-    fun theChatOpensSmallOnADesktopWindowAndAtTheUsualHeightElsewhere() {
-        assertEquals(300.dp, ChatDetents.height(ChatDetents.opensAt(desktop = true), 1000.dp))
-        assertEquals(600.dp, ChatDetents.height(ChatDetents.opensAt(desktop = false), 1000.dp))
-    }
 }
