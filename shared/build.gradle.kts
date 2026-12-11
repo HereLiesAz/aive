@@ -127,6 +127,9 @@ kotlin {
         getByName("desktopTest").dependencies {
             // Native Skia for headless ImageComposeScene renders (CreatureRigRenderTest).
             implementation(compose.desktop.currentOs)
+            // Semantics-tree assertions (HudSemanticsTest).
+            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+            implementation(compose.uiTest)
         }
 
         commonTest.dependencies {

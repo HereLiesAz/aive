@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -135,7 +142,7 @@ private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudS
 @Composable
 internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (t in tabs) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
+        for (t in tabs) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = t == shown, role = Role.Tab) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(1.dp).height(20.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
             Text(label(t).uppercase(), style = hudCaps(10, if (t == shown) HudInk else HudDim), modifier = Modifier.padding(start = 8.dp))
         }
@@ -233,6 +240,7 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
     var expanded by remember(card.id) { mutableStateOf(card.actions.isNotEmpty()) }
     Column(modifier.fillMaxWidth().frosted(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
         var dragged by remember { mutableStateOf(0f) }
+        val sheetName = stringResource(Res.string.hud_cd_card_sheet)
         Box(
             Modifier.fillMaxWidth().pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -240,13 +248,14 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
                     onDragCancel = { dragged = 0f },
                     onVerticalDrag = { _, dy -> dragged += dy },
                 )
-            }.clickable { expanded = !expanded }.padding(top = 10.dp, bottom = 6.dp),
+            }.heightIn(min = 48.dp).clickable(onClickLabel = sheetName, role = Role.Button) { expanded = !expanded }
+                .semantics { contentDescription = sheetName },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
         if (expanded) {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
         } else {
-            Row(Modifier.fillMaxWidth().clickable { expanded = true }.padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(card.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(card.subtitle.uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)

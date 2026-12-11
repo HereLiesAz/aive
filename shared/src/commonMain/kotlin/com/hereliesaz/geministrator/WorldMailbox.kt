@@ -1,5 +1,13 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hud_cd_mailbox
+import com.hereliesaz.geministrator.resources.hud_cd_mailbox_waiting
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,7 +65,14 @@ internal val LocalWorldMailbox = compositionLocalOf<WorldMailbox?> { null }
 internal fun MailboxButton() {
     val mailbox = LocalWorldMailbox.current ?: return
     val waiting = mailbox.waiting
-    Box(Modifier.size(38.dp).clickable(onClickLabel = "Open the mailbox") { mailbox.open = true }, contentAlignment = Alignment.Center) {
+    val name = stringResource(Res.string.hud_cd_mailbox)
+    val count = if (waiting > 0) stringResource(Res.string.hud_cd_mailbox_waiting, waiting) else null
+    // The envelope is drawn 20dp inside a 48dp touch area (it was 38dp).
+    Box(
+        Modifier.size(48.dp).clickable(onClickLabel = name, role = Role.Button) { mailbox.open = true }
+            .semantics { contentDescription = name; if (count != null) stateDescription = count },
+        contentAlignment = Alignment.Center,
+    ) {
         Glyph(HudGlyph.Mail, 20.dp, if (mailbox.open) HudInk else HudInk.copy(alpha = .85f))
         if (waiting > 0) {
             Box(

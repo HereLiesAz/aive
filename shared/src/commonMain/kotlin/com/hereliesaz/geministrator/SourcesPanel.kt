@@ -1,5 +1,13 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hud_cd_source_down
+import com.hereliesaz.geministrator.resources.hud_cd_source_up
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -207,6 +215,8 @@ private fun EnabledSourceRows(rows: List<ProviderCatalogEntry>, actions: Sources
     val heights = remember { mutableMapOf<String, Int>() }
     var held by remember { mutableStateOf<String?>(null) }
     var offsetY by remember { mutableStateOf(0f) }
+    val moveUp = stringResource(Res.string.hud_cd_source_up)
+    val moveDown = stringResource(Res.string.hud_cd_source_down)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (order.size > 1) Text("Tried in this order. Press and hold a Source, then drag it.", style = hudCaps(10))
         order.forEachIndexed { index, id ->
@@ -223,6 +233,14 @@ private fun EnabledSourceRows(rows: List<ProviderCatalogEntry>, actions: Sources
                         shadowElevation = if (lifted) 24f else 0f
                     }
                     .background(if (lifted) HudInk.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .semantics {
+                        // The same reorder without a long-press drag, for a screen reader or a switch.
+                        val move = { by: Int -> order = movedBy(order, id, by); SourceOrder.set(mergedOrder(SourceOrder.placed, order)); true }
+                        customActions = buildList {
+                            if (index > 0) add(CustomAccessibilityAction(moveUp) { move(-1) })
+                            if (index < order.lastIndex) add(CustomAccessibilityAction(moveDown) { move(1) })
+                        }
+                    }
                     .pointerInput(id) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { held = id; offsetY = 0f },
@@ -262,7 +280,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
     val linked = entry.id in actions.linked
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${entry.displayName}") { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Open ${entry.displayName}", role = Role.Button) { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
