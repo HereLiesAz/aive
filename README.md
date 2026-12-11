@@ -40,7 +40,7 @@ One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Cr
 - `mcpBridge/` — the standalone MCP bridge: an external agent reads and authors through the desktop control API ([MCP](docs/MCP.md))
 - `relay/` — Cloudflare Worker that forwards end-to-end-sealed frames between The Aive and its paired clients ([Remote API](docs/Remote-API.md#relay))
 - `connector/` — Cloudflare Worker: a read-only remote MCP server that lets Claude read a paired device's state ([Connector](docs/Connector.md))
-- `site/` — the static apps page
+- `site/` — the GitHub Pages site: the intro page, the apps page (`apps/`) and `stage.sh`, which stages them with the privacy page for `deploy-pages`
 - `buildSrc/` — Gradle build logic for generating and verifying brand assets
 - `native/` — Rust native code: `bitcos/` (BITCOS ternary-weight runtime) and `djl-tokenizer/` (16 KB-aligned Android build of DJL's tokenizer JNI library)
 - `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the memory, orchestration, decision and refinement training pipelines, creature-genome and puppet-rig tools, the navigation check (`navigation/`), Google Play asset generator

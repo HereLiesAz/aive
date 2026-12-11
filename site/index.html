@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <title>The Aive: living swarm orchestration</title>
+    <meta name="description" content="The Aive runs work as a swarm: a 3D world of creatures, one per piece of real work, that asks you only what is yours to decide. Android, Windows, macOS, Linux and the web." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="The Aive: living swarm orchestration" />
+    <meta property="og:description" content="A swarm that does the work, and a world you can watch it in." />
+    <meta property="og:url" content="https://hereliesaz.github.io/aive/" />
+    <meta property="og:image" content="https://hereliesaz.github.io/aive/assets/aive_banner.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="apps/aive.png" />
+    <link rel="preload" href="assets/azrienoch-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+    <h1 class="hero-title">
+        <img src="assets/aive_banner.png" width="1600" height="500"
+             alt="The Aive: living swarm orchestration. The creature, a rose starburst round a red pupil, against black." />
+    </h1>
+    <div class="wrap">
+        <p class="lede">Say what you want done. The queen breaks it into work, a creature hatches for each piece, and you are asked only what is yours to decide.</p>
+        <nav class="cta" aria-label="Get The Aive">
+            <a class="btn btn-solid" href="app/">Open in your browser</a>
+            <a class="btn" href="apps/">Get the apps</a>
+        </nav>
+    </div>
+</header>
+
+<main id="main">
+    <section class="wrap" aria-labelledby="what">
+        <h2 id="what">What it is</h2>
+        <p>The Aive is a swarm orchestration manager. A swarm is a plan of work: pieces that depend on each other, run in the order the work allows.</p>
+        <p>A piece of work does not have to go to an AI. It can be done by a model, by a person, or by a system such as GitHub Actions, a test runner or a deployment job. Progress belongs to the work, not to whoever happens to be doing it.</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="world">
+        <h2 id="world">The world</h2>
+        <p>There is one screen: a 3D world of neuron creatures, one per piece of real work, drawn from what the work is actually doing. Nothing moves for decoration. A pulse down a creature's tail is a model turn or a tool call. A pearl travelling a strand is a result handed to the next piece. Decisions arrive as cards beside whatever they concern.</p>
+        <dl class="cast">
+            <div>
+                <dt>The queen</dt>
+                <dd>Plans the swarm and sets the colony to it. Her plan is reviewed before anything runs.</dd>
+            </div>
+            <div>
+                <dt>The Antagonist</dt>
+                <dd>Reviews every finished step unasked, on the assumption that a role cannot do its job until its work proves otherwise. It may plead to take over one role per swarm. You decide.</dd>
+            </div>
+            <div>
+                <dt>The Nanny</dt>
+                <dd>Watches the swarm's efficiency, and can pause the hive for your review.</dd>
+            </div>
+            <div>
+                <dt>Memory</dt>
+                <dd>A network of spores and threads over the hive, tended by tardigrades that collect what a finished creature learned.</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="wrap" aria-labelledby="sources">
+        <h2 id="sources">Bring your own sources</h2>
+        <p>Connect the providers you already pay for, with your own keys: OpenAI, Anthropic, Google Gemini, xAI, DeepSeek, Groq, Mistral, OpenRouter, Hugging Face and others. Each key is kept on your device and sent only to the service it belongs to. Spend caps, per swarm and per hour, hold the work when it reaches what you allowed.</p>
+        <p>Memory runs on the device by default. Tools come in over MCP, other agents over A2A, and on a computer the command-line agents you have installed, such as Claude Code, Codex and Gemini CLI, can staff a role.</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="platforms">
+        <h2 id="platforms">Everywhere you work</h2>
+        <p>The same world and the same swarms on every platform. Where a platform cannot do something, the app says so in Settings rather than pretending.</p>
+        <div class="table-scroll" role="region" aria-labelledby="platforms" tabindex="0">
+            <table>
+                <thead>
+                <tr><th scope="col">Platform</th><th scope="col">How to get it</th><th scope="col">Worth knowing</th></tr>
+                </thead>
+                <tbody>
+                <tr>
+                    <th scope="row">Android</th>
+                    <td><a href="apps/">APK</a> from GitHub Releases</td>
+                    <td>Can join a pool of your own devices and be reached from another one.</td>
+                </tr>
+                <tr>
+                    <th scope="row">Windows, macOS, Linux</th>
+                    <td><a href="apps/">MSI, DMG or DEB</a></td>
+                    <td>Works in your local repositories, runs installed command-line agents, and lets other agents start swarms here.</td>
+                </tr>
+                <tr>
+                    <th scope="row">Web</th>
+                    <td><a href="app/">Open it</a>, nothing to install</td>
+                    <td>A browser cannot run programs or stay connected while a tab sleeps, so local agents and device pools are not offered.</td>
+                </tr>
+                <tr>
+                    <th scope="row">Command line</th>
+                    <td><a href="https://github.com/HereLiesAz/aive/blob/main/docs/CLI.md">Build from source</a> (JDK 21)</td>
+                    <td>The same engine with no window, for servers and scripts.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="fine">The full comparison is in <a href="https://github.com/HereLiesAz/aive/blob/main/docs/Platform-Parity.md">Platform parity</a>.</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="open">
+        <h2 id="open">Open source</h2>
+        <p>Apache 2.0, commercial use included. Read the code, build it yourself, or take it apart.</p>
+        <nav class="cta" aria-label="Source and policy">
+            <a class="btn" href="https://github.com/HereLiesAz/aive">Source on GitHub</a>
+            <a class="btn" href="privacy/">Privacy policy</a>
+        </nav>
+    </section>
+</main>
+
+<footer class="wrap footer">
+    <a href="app/">Web app</a>
+    <a href="apps/">Downloads</a>
+    <a href="https://github.com/HereLiesAz/aive/releases">Releases</a>
+    <a href="privacy/">Privacy</a>
+    <a href="https://github.com/HereLiesAz/aive">Source</a>
+</footer>
+</body>
+</html>
