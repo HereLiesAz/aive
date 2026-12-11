@@ -997,6 +997,23 @@ fun App(
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
+                    // The saved hives that could not be opened: open them again, or (damaged data only, after a yes) erase them and start fresh.
+                    onRetryStore = { runtimeGeneration += 1 },
+                    onStartFresh = (workflowPersistence as? com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence)?.let { durable ->
+                        {
+                            scope.launch {
+                                try {
+                                    durable.recoverFromCorruption()
+                                } catch (failure: CancellationException) {
+                                    throw failure
+                                } catch (_: Exception) {
+                                    // Still unreadable: opening again says why.
+                                }
+                                runtimeGeneration += 1
+                            }
+                            Unit
+                        }
+                    },
                     planningStage = planningStage,
                     memoryLayer = memoryLayer,
                     places = remember(runtime, libraryHost) {
@@ -1307,7 +1324,8 @@ fun App(
 private fun Throwable.toRuntimeFailureState(fallback: String): ApplicationRuntimeState.ResumeFailed {
     val message = message?.takeIf(String::isNotBlank)
         ?: this::class.simpleName.orEmpty().ifBlank { fallback }
-    return ApplicationRuntimeState.ResumeFailed(message)
+    // Damaged data is told apart so the world can offer to start fresh; any other failure only offers to try again.
+    return ApplicationRuntimeState.ResumeFailed(message, isCorrupted = ApplicationRuntime.classifyRuntimeFailure(this) is ApplicationRuntimeFailure.Corrupted)
 }
 
 @Composable
