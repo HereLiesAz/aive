@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48731353105",
+  "attempt": "1",
+  "created_at": "2026-12-11T06:49:38Z",
+  "conclusion": "success",
+  "target_sha": "19a19c96ba66dc36155f9e3057e101bb0e9d04fa",
+  "target_ref": "dependabot/github_actions/taiki-e/install-action-2.90.16",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51871,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51871,
+        "sha": "67fc80788eb7529a2e3ad06afd3b6c976ff909a6"
+      }
+    ]
+  }
+}
