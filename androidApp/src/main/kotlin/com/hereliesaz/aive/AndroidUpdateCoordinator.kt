@@ -55,7 +55,7 @@ internal class AndroidUpdateCoordinator(
                     else -> if (!githubApkCanReplace(source)) {
                         AndroidUpdateState.GithubBlockedByPlay
                     } else {
-                        suspendCancellableCoroutine { continuation ->
+                        suspendCancellableCoroutine<AndroidUpdateState> { continuation ->
                             AzUpdateChecker.query(context, "HereLiesAz/aive", includePrereleases = true) { result ->
                                 if (!continuation.isActive) return@query
                                 when (result) {
