@@ -43,7 +43,7 @@ One screen: a living hive of neuron creatures (see [Node creatures](docs/Node-Cr
 - `site/` — the GitHub Pages site: the intro page, the apps page (`apps/`) and `stage.sh`, which stages them with the privacy page for `deploy-pages`
 - `buildSrc/` — Gradle build logic for generating and verifying brand assets
 - `native/` — Rust native code: `bitcos/` (BITCOS ternary-weight runtime) and `djl-tokenizer/` (16 KB-aligned Android build of DJL's tokenizer JNI library)
-- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the memory, orchestration, decision and refinement training pipelines, creature-genome and puppet-rig tools, the navigation check (`navigation/`), Google Play asset generator
+- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the memory, orchestration, decision and refinement training pipelines, creature-genome tools, the navigation check (`navigation/`), Google Play asset generator
 - `store-assets/` — Google Play listing assets and the data-safety answers
 - H2G2 and its Conveyance dependencies resolve from public JitPack without package credentials. The H2G2 version is in `gradle/libs.versions.toml`; Conveyance is its transitive dependency.
 - `docs/` — current product documentation and privacy policy
@@ -63,7 +63,6 @@ Requirements: JDK 21, the Android SDK (the project reads `local.properties` or `
 ./gradlew :desktopApp:run                   # desktop app
 ./gradlew :cliApp:installDist               # headless engine: cliApp/build/install/aive/bin/aive
 npm --prefix relay test                     # relay Worker tests (Node 20+, no install step)
-node tools/puppet-rig/test/rig-core.mjs     # puppet-rig editor tests
 ~~~
 
 ### Release signing

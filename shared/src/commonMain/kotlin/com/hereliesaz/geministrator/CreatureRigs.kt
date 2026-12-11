@@ -33,7 +33,7 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
  * null, so every node is drawn with one of the current creature designs.
  *
  * Slugs come from the character directories in `docs/swarm-terrarium/characters/<NNN_role>/`
- * (parts-sheet rigs sliced by `tools/puppet-rig/slice/`; core roles without a parts sheet reuse
+ * (parts-sheet rigs sliced by the since-removed `tools/puppet-rig/slice/`; core roles without a parts sheet reuse
  * another role's rig, see [bySlugKind]). Where a role has several sheets the newest one wins:
  * the higher-numbered `sheet_3` directory over `sheet_1`/`sheet_2`, and the last variant of a sheet
  * (`idea-catalyst-2`). Resolution of a node label, first match wins:

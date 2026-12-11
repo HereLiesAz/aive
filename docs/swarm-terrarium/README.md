@@ -1,5 +1,8 @@
 # Swarm Terrarium Design Brief
 
+> **Removed 2026-12-11:** the puppet-rig editor and the slicing tools (`tools/puppet-rig/`, including `slice/`) were deleted; they remain in git history. The checked-in `.rig.json` files and atlases are still what the app loads.
+
+
 **Status.** This is the original 2D design brief and the home of the painted creature library (`characters/`), the lineage data (`lineage.json`) and the manifests. The app no longer draws 2D puppet rigs: the 3D world is the only UI, and it generates each creature from its genome ([Node-Creatures.md](../Node-Creatures.md), [Creature-Art-Spec.md](../Creature-Art-Spec.md)). The rigs below are still built and mapped (`CreatureRigs.kt`, the stable's breeds), and the editor in `tools/puppet-rig/` still cuts them, but nothing in the app renders them (the rigged-creature composable was removed in consolidation C1). Read the role palettes and props as the art library's vocabulary; read the motion and rig sections as the 2D design that produced the rigs.
 
 The terrarium turns workflow execution into a living, teachable artificial-life system. The workflow nodes are **node creatures**: soft, glossy, expressive 2D creatures drawn from puppet rigs. Each creature tells you the role by its palette, its tendril silhouette and one carried prop, and tells you the state by how it moves.
