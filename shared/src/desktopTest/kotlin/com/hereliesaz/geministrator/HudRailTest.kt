@@ -13,7 +13,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** The rail of places runs along the bottom edge on every layout. */
+/** The rail of places runs along the bottom edge of the immersive layouts; the desktop workspace carries its places in the title bar instead. */
 class HudRailTest {
     private fun shot(name: String, w: Int, h: Int, workspace: Boolean, settings: Boolean = true, settingsOpen: Boolean = false): ByteArray {
         val model = HudModel(
@@ -38,8 +38,19 @@ class HudRailTest {
         }
     }
 
+    private fun band(png: ByteArray, fromY: Int, toY: Int): List<Int> {
+        val image = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png))
+        return (fromY until toY).flatMap { y -> (0 until image.width).map { x -> image.getRGB(x, y) } }
+    }
+
     @Test
-    fun theRailRunsAlongTheBottomOfTheDesktopWindow() = assertTrue(shot("hud-rail-desktop", 1100, 640, workspace = true).isNotEmpty())
+    fun theDesktopWindowCarriesItsPlacesAndSettingsInTheTitleBarNotOnABottomRail() {
+        val withSettings = shot("hud-workspace-desktop", 1100, 640, workspace = true)
+        val without = shot("hud-workspace-desktop-no-settings", 1100, 640, workspace = true, settings = false)
+        assertTrue(band(withSettings, 0, 80) != band(without, 0, 80), "Settings is in the title bar, so the top band changes with it")
+        // The strip a rail would occupy holds only the camera toolbar, which does not depend on settings: nothing there changes.
+        assertTrue(band(withSettings, 640 - 72, 640) == band(without, 640 - 72, 640), "no rail runs along the bottom of the desktop window")
+    }
 
     @Test
     fun theRailRunsAlongTheBottomOfAPhone() = assertTrue(shot("hud-rail-phone", 420, 800, workspace = false).isNotEmpty())

@@ -272,7 +272,8 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (roomBesideThePrompts) 0.dp else LocalHudBottomInset.current)) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
-        if (model.places.size > 1 || LocalSourcesOpener.current != null) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
+        // The desktop workspace carries its places in the title bar (hud-concept-b02..b05); the rail along the bottom is for the immersive layouts.
+        if (!workspace && (model.places.size > 1 || LocalSourcesOpener.current != null)) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -310,21 +311,29 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
 
 @Composable
 private fun Workspace(model: HudModel, c: HudCommands) {
-    // The camera's hand controls are out of the way until the keeper asks for them.
-    var viewOpen by remember { mutableStateOf(false) }
+    val openSettings = LocalSourcesOpener.current
+    val settingsShown = LocalSettingsOpen.current
     Box(Modifier.fillMaxSize()) {
-        // Top: the wordmark, and the view, bell and gear at the right. The places are the rail along the bottom.
+        // Top, as in the workspace concept plates: the wordmark, a divider, the places as spaced capitals (the one you are in underlined),
+        // and at the right the mailbox and Settings. There is no rail along the bottom on a desktop window.
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             AppMark(32.dp); Spacer(Modifier.width(14.dp))
             Wordmark(TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
+            Spacer(Modifier.width(22.dp)); Box(Modifier.width(1.dp).height(26.dp).background(GlassLine)); Spacer(Modifier.width(14.dp))
+            for (place in model.places) Column(
+                Modifier.clickable { c.place(place) }.padding(horizontal = 14.dp, vertical = 6.dp).then(placeTour(place)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val lit = railItemActive(model.place, place, settingsShown)
+                Text(place.label().uppercase(), style = capsStyle(14, if (lit) Ink else Dim), maxLines = 1, softWrap = false)
+                Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(1.dp).background(if (lit) Ink else Color.Transparent))
+            }
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Target, true, selected = viewOpen) { viewOpen = !viewOpen }
             MailboxButton()
+            if (openSettings != null) Box(Modifier.testTag("rail-settings")) { IconButton(HudGlyph.Gear, true, selected = settingsShown) { openSettings() } }
         }
-        // Right: the camera's controls when asked for, and the selected creature under them.
-        // The rail runs along the bottom edge, so the card stops above it.
+        // Right: the selected creature's card.
         Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (viewOpen) ViewPanel(model, c)
         model.card?.let { card ->
             Column(
                 Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).padding(22.dp),
@@ -335,6 +344,8 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             }
         }
         }
+        // Bottom centre: the camera's toolbar, always there (one glass pill, as in the plates).
+        CameraToolbar(model, c, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
     }
 }
 
@@ -369,26 +380,21 @@ internal fun ActionButton(action: CreatureAction, c: HudCommands) {
     }
 }
 
-/** The camera, by hand: fit, what a drag does, zoom and its slider, the picture quality, and which hand the keeper has (a mouse or a trackpad). Shown only when asked for. */
+/** The camera, by hand, always in view on a desktop window: fit, what a drag does, zoom out and in with its slider, the pointer (a mouse or a trackpad) and the picture quality. */
 @Composable
-private fun ViewPanel(model: HudModel, c: HudCommands) {
-    Column(Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).padding(horizontal = 18.dp, vertical = 10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton(HudGlyph.Target, true) { c.fit() }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { IconButton(HudGlyph.Move, true, selected = false) { c.drag(HudDrag.Pan) }; Box(Modifier.width(24.dp).height(1.dp).background(if (model.drag == HudDrag.Pan) Ink else Color.Transparent)) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { IconButton(HudGlyph.Orbit, true) { c.drag(HudDrag.Orbit) }; Box(Modifier.width(24.dp).height(1.dp).background(if (model.drag == HudDrag.Orbit) Ink else Color.Transparent)) }
-            IconButton(HudGlyph.ZoomOut, true) { c.zoomBy(1.18f) }
-            IconButton(HudGlyph.ZoomIn, true) { c.zoomBy(.85f) }
-        }
-        ZoomSlider(model.zoom, c.zoomTo, Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (scheme in PointerScheme.values()) Text(
-                scheme.name.uppercase(), style = capsStyle(10, if (PointerSchemes.current == scheme) Ink else Dim),
-                modifier = Modifier.clickable { PointerSchemes.set(scheme) }.padding(end = 18.dp, top = 8.dp, bottom = 8.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            Text(model.qualityLabel.uppercase(), style = capsStyle(10), modifier = Modifier.clickable { c.quality() }.padding(vertical = 8.dp))
-        }
+private fun CameraToolbar(model: HudModel, c: HudCommands, modifier: Modifier = Modifier) {
+    Row(modifier.frosted(RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(HudGlyph.Target, true) { c.fit() }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { IconButton(HudGlyph.Move, true, selected = false) { c.drag(HudDrag.Pan) }; Box(Modifier.width(24.dp).height(1.dp).background(if (model.drag == HudDrag.Pan) Ink else Color.Transparent)) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { IconButton(HudGlyph.Orbit, true) { c.drag(HudDrag.Orbit) }; Box(Modifier.width(24.dp).height(1.dp).background(if (model.drag == HudDrag.Orbit) Ink else Color.Transparent)) }
+        IconButton(HudGlyph.ZoomOut, true) { c.zoomBy(1.18f) }
+        IconButton(HudGlyph.ZoomIn, true) { c.zoomBy(.85f) }
+        ZoomSlider(model.zoom, c.zoomTo, Modifier.width(200.dp).padding(horizontal = 10.dp))
+        for (scheme in PointerScheme.values()) Text(
+            scheme.name.uppercase(), style = capsStyle(10, if (PointerSchemes.current == scheme) Ink else Dim),
+            modifier = Modifier.clickable { PointerSchemes.set(scheme) }.padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+        Text(model.qualityLabel.uppercase(), style = capsStyle(10), modifier = Modifier.clickable { c.quality() }.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
     }
 }
 
