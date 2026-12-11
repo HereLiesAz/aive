@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -259,7 +259,8 @@ internal fun Glyph(g: HudGlyph, size: Dp = 20.dp, color: Color = Ink, modifier: 
 private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp = 20.dp, selected: Boolean = false, onClick: () -> Unit = {}) {
     // The drawn circle stays size + 18dp; the touch area is never under 48dp (the outer Box), as the platform guidelines ask.
     Box(
-        Modifier.minimumInteractiveComponentSize()
+        // Stated outright: the Material helper only enforces its minimum where the platform asks for touch targets, and a desktop window does not.
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .then(if (live) Modifier.clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,

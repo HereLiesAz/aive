@@ -604,7 +604,14 @@ class MemoryLayerController(
         publish()
         for (workflow in banks.known()) {
             // A bank with nothing queued, or one that cannot be read, costs no more than its cached summary.
-            if (summaryOf(workflow)?.hasWork != true) continue
+            val summary = summaryOf(workflow) ?: continue
+            if (!summary.hasWork) {
+                // Nothing queued: no consolidating to do, but the drain still ran, and the status line says when (as it did when every bank was walked).
+                mutableActivity.value = mutableActivity.value.copy(
+                    working = null, workingQueueId = null, last = MemoryConsolidationResult.Idle, lastAtEpochMillis = nowEpochMillis(),
+                )
+                continue
+            }
             try {
                 drainBank(workflow)
             } catch (cancelled: CancellationException) {
