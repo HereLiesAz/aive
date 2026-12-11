@@ -15,6 +15,13 @@ apply(from = "gradle/security-floors.settings.gradle.kts")
 
 dependencyResolutionManagement {
     repositories {
+        exclusiveContent {
+            forRepository { maven("https://raw.githubusercontent.com/HereLiesAz/AzNavRail/update-maven/") }
+            filter {
+                includeModule("com.github.HereLiesAz.AzNavRail", "aznavrail-updates-compat")
+                includeModule("com.github.HereLiesAz.AzNavRail", "aznavrail-updates-play-compat")
+            }
+        }
         google()
         mavenCentral()
         // Scoped: JitPack only serves this account's own artifacts, so every other coordinate
