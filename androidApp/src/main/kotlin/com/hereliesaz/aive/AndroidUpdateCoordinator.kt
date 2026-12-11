@@ -9,8 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.hereliesaz.aznavrail.updates.AzUpdateChecker
+import com.hereliesaz.aznavrail.updates.AzUpdateChannel
+import com.hereliesaz.aznavrail.updates.AzUpdateResult
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Finds out whether a newer version exists and sends the user to this build's own channel (see
@@ -51,11 +55,20 @@ internal class AndroidUpdateCoordinator(
                     else -> if (!githubApkCanReplace(source)) {
                         AndroidUpdateState.GithubBlockedByPlay
                     } else {
-                        val release = withContext(Dispatchers.IO) { GithubReleaseFeed.latestAndroidRelease() }
-                        if (release != null && isNewerVersion(release.version, currentVersion())) {
-                            AndroidUpdateState.GithubUpdateAvailable(release.version, release.pageUrl)
-                        } else {
-                            AndroidUpdateState.Idle
+                        suspendCancellableCoroutine { continuation ->
+                            AzUpdateChecker.query(context, "HereLiesAz/aive", includePrereleases = true) { result ->
+                                if (!continuation.isActive) return@query
+                                when (result) {
+                                    is AzUpdateResult.Available -> continuation.resume(
+                                        if (result.channel == AzUpdateChannel.GITHUB)
+                                            AndroidUpdateState.GithubUpdateAvailable(result.offer.version, result.url)
+                                        else AndroidUpdateState.Idle,
+                                    )
+                                    is AzUpdateResult.UpToDate -> continuation.resume(AndroidUpdateState.Idle)
+                                    is AzUpdateResult.Skipped -> continuation.resume(AndroidUpdateState.Idle)
+                                    is AzUpdateResult.Failed -> continuation.resumeWithException(IllegalStateException(result.reason))
+                                }
+                            }
                         }
                     }
                 },
@@ -100,9 +113,6 @@ internal class AndroidUpdateCoordinator(
     fun dismiss() {
         state = AndroidUpdateState.Idle
     }
-
-    private fun currentVersion(): String =
-        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "0"
 
     private companion object {
         const val PREFERENCES_NAME = "aive.updater.v2"
