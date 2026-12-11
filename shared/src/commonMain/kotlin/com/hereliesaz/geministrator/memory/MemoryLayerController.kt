@@ -16,6 +16,7 @@ import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
 import com.hereliesaz.geministrator.workflow.ManagedSessionStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -127,6 +128,57 @@ class MemoryLayerController(
     private val mutableRawUsage = MutableStateFlow(MemoryRawUsage())
     /** Raw history (full session context) held across every workflow bank. */
     val rawUsage: StateFlow<MemoryRawUsage> = mutableRawUsage.asStateFlow()
+
+    private val mutableUnreadableBanks = MutableStateFlow<Set<String>>(emptySet())
+    /**
+     * Banks whose store could not be read the last time they were looked at. Consolidation, retention and the raw-usage
+     * total skip them and go on with the rest; each is tried again on the next drain and leaves this set once it reads.
+     */
+    val unreadableBanks: StateFlow<Set<String>> = mutableUnreadableBanks.asStateFlow()
+
+    /** What one bank held when [MemoryBanks.stamp] last read [stamp]: its raw usage, and whether any queue entry is unfinished. */
+    private class BankSummary(val stamp: Pair<Long, Long>, val usage: MemoryRawUsage, val hasWork: Boolean)
+
+    private val bankSummaries = HashMap<String, BankSummary>()
+    private val summaryMutex = Mutex()
+
+    private fun markBank(bank: String, readable: Boolean) {
+        mutableUnreadableBanks.value = if (readable) mutableUnreadableBanks.value - bank else mutableUnreadableBanks.value + bank
+    }
+
+    /**
+     * [bank]'s summary, re-read only when its stamp moved; null (and the bank marked unreadable) when it cannot be read.
+     * An unreadable bank is never cached, so it is tried again next time.
+     */
+    private suspend fun summaryOf(bank: String): BankSummary? {
+        try {
+            val stamp = banks.stamp(bank)
+            // The revision half is -1 while the bank is closed, which says nothing: it only counts as a change when
+            // both sides saw the open store. Otherwise a bank would be re-read each time it was opened or closed.
+            summaryMutex.withLock { bankSummaries[bank] }?.takeIf {
+                it.stamp.first == stamp.first && (it.stamp.second == -1L || stamp.second == -1L || it.stamp.second == stamp.second)
+            }?.let {
+                markBank(bank, readable = true)
+                return it
+            }
+            val snapshot = banks.store(bank).read()
+            val summary = BankSummary(
+                stamp,
+                listOf(snapshot).rawUsage(),
+                snapshot.queue.any { it.status != MemoryQueueStatus.Complete },
+            )
+            summaryMutex.withLock { bankSummaries[bank] = summary }
+            markBank(bank, readable = true)
+            return summary
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            summaryMutex.withLock { bankSummaries.remove(bank) }
+            markBank(bank, readable = false)
+            journal.record(bank, "Memory bank is unreadable and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
+            return null
+        }
+    }
 
     private val mutableKnownBanks = MutableStateFlow<List<String>>(emptyList())
     /** Every workflow with a memory bank. */
@@ -551,7 +603,23 @@ class MemoryLayerController(
     suspend fun drain() = drainMutex.withLock {
         publish()
         for (workflow in banks.known()) {
-            val layer = layerFor(workflow)
+            // A bank with nothing queued, or one that cannot be read, costs no more than its cached summary.
+            if (summaryOf(workflow)?.hasWork != true) continue
+            try {
+                drainBank(workflow)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // One unreadable bank must not stop consolidation of every bank after it.
+                markBank(workflow, readable = false)
+                journal.record(workflow, "Memory bank could not be consolidated and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
+            }
+        }
+    }
+
+    private suspend fun drainBank(workflow: String) {
+        val layer = layerFor(workflow)
+        run {
             var consecutiveFailures = 0
             while (active && !settings.value.consolidationPaused) {
                 val next = layer.store.read().nextWorkable(settings.value.policy)
@@ -620,13 +688,16 @@ class MemoryLayerController(
      */
     suspend fun applyRawRetention(): List<MemoryEpisodeId> = drainMutex.withLock {
         val current = settings.value
-        val byScope = banks.known().groupBy { workflow ->
+        // An unreadable bank is skipped (and shown in [unreadableBanks]); the rest are still purged.
+        val byScope = banks.known().filter { summaryOf(it) != null }.groupBy { workflow ->
             val project = lineage.projectOf(workflow)
             if (project != null && project in current.rawRetentionByProject) "project:$project" else "global"
         }
         val purged = mutableListOf<MemoryEpisodeId>()
         byScope.forEach { (scope, workflows) ->
             val retention = if (scope == "global") current.rawRetention else current.rawRetentionByProject.getValue(scope.removePrefix("project:"))
+            // Keeping everything purges nothing: skip reading the scope's banks at all.
+            if (retention.mode == MemoryRawRetention.Mode.KeepAll) return@forEach
             val stores = workflows.associateWith { banks.store(it) }
             // Raw history still waiting for consolidation is never purged.
             val episodes = stores.values.flatMap { store ->
@@ -1730,6 +1801,7 @@ class MemoryLayerController(
         val counts = words.associateWith { MemoryTermFrequency(0, 0) }.toMutableMap()
         if (counts.isEmpty()) return counts
         for (bank in banks.known()) {
+            if (summaryOf(bank) == null) continue
             val store = readOnlyBank(banks.store(bank))
             val tool = GraphMemoryTool(store, MemoryConsolidationQueue(store))
             for (word in words) {
@@ -2093,9 +2165,26 @@ class MemoryLayerController(
 
     private suspend fun publish() {
         mutableKnownBanks.value = banks.known()
-        mutableRawUsage.value = banks.known().map { banks.store(it).read() }.rawUsage()
-        mutableSnapshot.value = selectedWorkflow()?.let { lineageStore(it).read() } ?: MemorySnapshot()
-        mutableSummaryMetrics.value = selectedWorkflow()?.let { MemorySummaryMetricsView.of(layerFor(it).summaryMetrics) } ?: MemorySummaryMetricsView()
+        // Totals come from per-bank summaries: only a bank that changed since the last publish is read again.
+        mutableRawUsage.value = banks.known().mapNotNull { summaryOf(it)?.usage }.fold(MemoryRawUsage()) { total, usage ->
+            MemoryRawUsage(total.characters + usage.characters, total.episodes + usage.episodes, total.purgedEpisodes + usage.purgedEpisodes)
+        }
+        val selected = selectedWorkflow()
+        var selectedSnapshot = MemorySnapshot()
+        var selectedMetrics = MemorySummaryMetricsView()
+        if (selected != null) {
+            try {
+                selectedSnapshot = lineageStore(selected).read()
+                selectedMetrics = MemorySummaryMetricsView.of(layerFor(selected).summaryMetrics)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // The selected bank (or an ancestor) cannot be read: show it empty, flag it, and publish the rest.
+                markBank(selected, readable = false)
+            }
+        }
+        mutableSnapshot.value = selectedSnapshot
+        mutableSummaryMetrics.value = selectedMetrics
         mutableLineageLog.value = lineage.log()
         mutableWebRevision.value += 1
     }

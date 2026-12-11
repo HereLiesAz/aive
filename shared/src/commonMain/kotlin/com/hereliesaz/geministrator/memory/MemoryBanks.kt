@@ -36,6 +36,24 @@ class MemoryBanks(
     private val open = LinkedHashMap<String, Slot>()
     private val handles = HashMap<String, MemoryStore>()
 
+    /** How many writes each bank has taken through [store] since this start; see [stamp]. */
+    private val writes = HashMap<String, Long>()
+
+    private suspend fun noteWrite(key: String) {
+        withContext(NonCancellable) { mutex.withLock { writes[key] = (writes[key] ?: 0L) + 1L } }
+    }
+
+    /**
+     * A token that changes whenever [workflowId]'s bank does: the writes it has taken through [store], and, while its
+     * store is held open, that store's own revision (which also catches a write made on the store directly). Equal
+     * tokens mean the bank holds what it held when the first was taken, so a caller may keep a per-bank total and
+     * re-read only the banks whose token moved. Throws what the bank's read throws when its open store is unreadable.
+     */
+    suspend fun stamp(workflowId: String): Pair<Long, Long> {
+        val key = requireNotNull(memoryBankKey(workflowId)) { "A memory bank belongs to a workflow" }
+        return mutex.withLock { (writes[key] ?: 0L) to (open[key]?.store?.read()?.revision ?: -1L) }
+    }
+
     /** [workflowId]'s own bank, opened on first use and reopened if it was closed while idle. */
     suspend fun store(workflowId: String): MemoryStore {
         val key = requireNotNull(memoryBankKey(workflowId)) { "A memory bank belongs to a workflow" }
@@ -88,12 +106,15 @@ class MemoryBanks(
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
 
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
-            withBank(key) { it.commit(expectedRevision, mutation) }
+            withBank(key) { it.commit(expectedRevision, mutation) }.also { noteWrite(key) }
 
-        override suspend fun replace(snapshot: MemorySnapshot) = withBank(key) { it.replace(snapshot) }
+        override suspend fun replace(snapshot: MemorySnapshot) {
+            withBank(key) { it.replace(snapshot) }
+            noteWrite(key)
+        }
 
         override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-            withBank(key) { it.replaceIfRevision(expectedRevision, snapshot) }
+            withBank(key) { it.replaceIfRevision(expectedRevision, snapshot) }.also { noteWrite(key) }
     }
 
     /** Every workflow with a bank, by id. */
