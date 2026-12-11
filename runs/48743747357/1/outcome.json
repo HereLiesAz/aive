@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48743747357",
+  "attempt": "1",
+  "created_at": "2026-12-11T08:19:09Z",
+  "conclusion": "success",
+  "target_sha": "2644c251f5c2b6acc087d31ff7dfae2ebafe85eb",
+  "target_ref": "claude/remove-rig-editor-179697707121450",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24437,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24437,
+        "sha": "556d29ac591b45e0ca49b0584d5e11630c6082a0"
+      }
+    ]
+  }
+}
