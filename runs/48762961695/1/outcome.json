@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48762961695",
+  "attempt": "1",
+  "created_at": "2026-12-11T10:22:08Z",
+  "conclusion": "success",
+  "target_sha": "d59456760835c521fb2a0b5e0e827e85927b4474",
+  "target_ref": "claude/proot-pin-179698448914571",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51749,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51749,
+        "sha": "594f7f90e534d7efe7c862a2b37891aa7ed76d9f"
+      }
+    ]
+  }
+}
