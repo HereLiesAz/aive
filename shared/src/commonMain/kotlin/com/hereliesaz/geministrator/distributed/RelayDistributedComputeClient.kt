@@ -155,8 +155,34 @@ class RelayDistributedComputeClient(
         send(ComputeRelayClientMessage.PublishLease(envelope))
     }
 
+    /**
+     * Asks the relay for a lease offered to this node. The lease is recorded locally first: [handle] drops every
+     * lease message for an id it does not know, so without the record the relay's own LeaseClaimed reply would be
+     * discarded and the worker would never see its claim confirmed.
+     */
     suspend fun claim(leaseId: String) {
-        send(ComputeRelayClientMessage.ClaimLease(leaseId))
+        val recorded = recordClaimAttempt(leaseId)
+        try {
+            send(ComputeRelayClientMessage.ClaimLease(leaseId))
+        } catch (failure: Throwable) {
+            if (recorded) forgetUnclaimed(leaseId)
+            throw failure
+        }
+    }
+
+    /** Notes a lease this node is about to claim, unless it is already known. True when a record was added. */
+    private fun recordClaimAttempt(leaseId: String): Boolean {
+        if (leaseId in _leaseStates.value) return false
+        updateLease(DistributedLeaseState(leaseId = leaseId, phase = DistributedLeasePhase.Pending))
+        return true
+    }
+
+    /** Drops the record of a claim that was never confirmed for any worker, so a lost claim leaves nothing behind. */
+    internal fun forgetUnclaimed(leaseId: String) {
+        val state = _leaseStates.value[leaseId] ?: return
+        if (state.phase == DistributedLeasePhase.Pending && state.workerNodeId == null) {
+            _leaseStates.value = _leaseStates.value - leaseId
+        }
     }
 
     suspend fun heartbeatLease(leaseId: String) {
@@ -262,7 +288,7 @@ class RelayDistributedComputeClient(
         }
     }
 
-    private suspend fun handle(message: ComputeRelayServerMessage) {
+    internal suspend fun handle(message: ComputeRelayServerMessage) {
         // Lease messages are accepted only for leases this client published; a relay cannot
         // introduce results for ids it was never given.
         leaseMessageId(message)?.let { if (it !in _leaseStates.value) return }
@@ -377,7 +403,11 @@ class RelayDistributedComputeClient(
         }
     }
 
+    /** Test seam: when set, messages go here instead of the socket (an in-memory relay). */
+    internal var outbound: (suspend (ComputeRelayClientMessage) -> Unit)? = null
+
     private suspend fun send(message: ComputeRelayClientMessage) {
+        outbound?.let { it(message); return }
         val socket = sessionMutex.withLock { session }
             ?: error("Distributed compute relay is not connected")
         socket.sendSerialized(message)
