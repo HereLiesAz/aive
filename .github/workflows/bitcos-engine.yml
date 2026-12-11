@@ -38,6 +38,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # shared/ compiles the external/otherwise submodule's sources (BisociationSource.kt); without it the planner tests do not compile.
+          submodules: recursive
 
       - name: Install stable Rust
         id: retry4
