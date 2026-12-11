@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48758333182",
+  "attempt": "1",
+  "created_at": "2026-12-11T09:53:10Z",
+  "conclusion": "success",
+  "target_sha": "d864bb33687d22371b69ac6eb2ba570fff649f8d",
+  "target_ref": "claude/memory-banks-1796982207",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51827,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51827,
+        "sha": "afb74589f8f1c913829e38819cced9e8ddc6668d"
+      }
+    ]
+  }
+}
