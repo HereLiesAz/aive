@@ -144,7 +144,7 @@ only runs its hand-off job, and pull requests from any branch other than
 `acceptance/live-runtime-verification` skip the verification job while reporting success.
 
 A successful centralized Live Runtime Verification run against this branch is the evidence required
-before the matching roadmap items in `TODO.md` are marked complete: the on-runtime verification item
+before the matching roadmap items in [`../roadmap.md`](../roadmap.md) are marked complete: the on-runtime verification item
 under "Runtime integrity audit" and the "Make one complete workflow actually work end-to-end" section.
 Other checked P0 items record implementation with automated test coverage, not live verification.
 
@@ -185,18 +185,18 @@ NODE_PATH=$(npm root -g) node tools/web_memory_banks/verify.mjs site
 
 Two roadmap items need a person, a device or a real repository, and cannot be proved by the central
 workflow. Record each run below with its date, build and evidence. The app is the 3D world with its HUD:
-there are no screens, so each step names the in-world control (the feed line, the gear, the bell, the
-creature's card). No run has been recorded since the screens were replaced (0.91).
+there are no screens, so each step names the in-world control (the feed line, the rail's Evolve and
+Colony places, the mailbox, the creature's card). No run has been recorded since the screens were replaced (0.91).
 
 ### Android, in the app
 
 On a phone with the GitHub-flavor APK of the current build:
 
-1. **Gear → Sources:** connect Kilo Gateway (keyless) with its **Connect** action, and leave it on.
+1. **Evolve → Sources:** connect Kilo Gateway (keyless) with its **Connect** action, and leave it on.
 2. **Feed the hive:** type an objective into the world's feed line, for example "Write a haiku about
    memory and save it as `haiku.md`". The project is named from the first words of the objective.
 3. **Plan:** the planner makes a hive and the first creature's plan is drafted and held for approval:
-   the bell shows a dot and the creature's card offers **Approve** and **Reject plan**. Check that no
+   the mailbox badge counts it and the creature's card offers **Approve** and **Reject plan**. Check that no
    creature shows a percentage it did not receive from the provider.
 4. **Restart:** force-stop the app from Android settings and reopen it. The run, its plan and its
    state must come back unchanged; no second plan is drafted.
@@ -211,11 +211,11 @@ runs as an instrumented test (`connectedAndroidDeviceTest`, above).
 
 ### GitHub dispatch, through the app
 
-**From the app.** Gear → Repositories keeps the token for a repository service; the **Repository** line under the goal field attaches the test repository to the first goal (search, then pick it), so a run can be started on it through the app. These steps are the flow to verify.
+**From the app.** Colony → Repositories keeps the token for a repository service; the **Repository** line under the goal field attaches the test repository to the first goal (search, then pick it), so a run can be started on it through the app. These steps are the flow to verify.
 
 With a GitHub token that can push to and run workflows on a test repository (`HereLiesAz/test`):
 
-1. **Gear → Repositories:** add the token; link the test repository to the goal (planned).
+1. **Colony → Repositories:** add the token; link the test repository to the goal (planned).
 2. **Feed the hive** on that repository, with an objective that needs a code change, for example
    fixing a planted bug, and the OpenCode agent on GitHub Actions as the executor.
 3. **Workflow install:** the plan the agent drafts discloses installing its workflow file in the
@@ -243,5 +243,5 @@ The acceptance surface should distinguish provider/runtime state failure from ar
 failure. A transport message such as a request timeout or incomplete `Content-Length` is actionable
 download state; it must not be misreported as a completed model install or an empty workflow run.
 
-The Asks stack and the bell likewise reflect runtime truth. It may report the download/runtime failure, but a partial
+The Asks stack and the mailbox likewise reflect runtime truth. It may report the download/runtime failure, but a partial
 asset is not a task artifact and is never evidence of task completion.

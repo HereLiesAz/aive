@@ -3,7 +3,7 @@
 The Aive speaks Google's [Agent2Agent protocol](https://a2a-protocol.org) over its JSON-RPC binding, in both directions:
 
 - **Client:** a role can delegate its task to a remote A2A agent. Settings › **Remote agents** lets one in: give its address (and a token if it asks for one); the Agent Card is read first, and only a card that can be spoken to is kept (see below).
-- **Server (desktop only, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the gear) under **This device**, as **Agent server**.
+- **Server (desktop only, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the last item of the rail) under **This device**, as **Agent server**.
 
 The Aive writes the current specification (1.0): `SendMessage`/`GetTask`/`CancelTask`, ProtoJSON enums such as `TASK_STATE_COMPLETED`, and parts without `kind`. It reads both 1.0 and the widely deployed 0.3 (`message/send`, `tasks/get`, `tasks/cancel`, lowercase states, `kind` members). The codec is `shared/.../a2a/A2aProtocol.kt`.
 

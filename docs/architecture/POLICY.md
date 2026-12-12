@@ -34,7 +34,7 @@ Each rule reproduces the check it replaced, outcome and message. `PolicyDecision
 | `UseHostCapability` | Allowed when the add-on was granted the `HostPermission`. Otherwise denied: `Add-on <id> lacks permission <p>`. | `AiveAddonMediator.checkPermission` |
 | `ExerciseAuthority` | Allowed when the role holds the `RoleAuthority`. | Verifier selection in the MoA, Skeleton-of-Thought and resource-aware expanders |
 | `ReasonOnly` | Denied when the role holds `Implement` (checked first) or requires `RepositoryWrite`. | Proposer and skeleton stages in the same expanders |
-| `CallTool` with `stepEffect` | Invariant 4a. A step whose contract declares an effect that changes something (`mutating`) needs a person's approval: its own plan gate, or an approval step before it, declared (when the graph is validated) or granted (at run time). With neither, `RequireApproval` (`STEP_EFFECT_WITHOUT_APPROVAL`). | `WorkflowGraphValidator` (declared, via `decideStepEffect`), `WorkflowRunFactory.refreshReadiness` (granted) |
+| `CallTool` with `stepEffect` | Invariant 15. A step whose contract declares an effect that changes something (`mutating`) needs a person's approval: its own plan gate, or an approval step before it, declared (when the graph is validated) or granted (at run time). With neither, `RequireApproval` (`STEP_EFFECT_WITHOUT_APPROVAL`). | `WorkflowGraphValidator` (declared, via `decideStepEffect`), `WorkflowRunFactory.refreshReadiness` (granted) |
 | `CallTool` otherwise, `Delegate` | Hooks, see below. | Not called yet |
 
 The eligibility filters that pick a role for a stage (for example `authority in role.authorities` in `StarterWorkflowFactory`) choose among candidates. They do not refuse anything, so they stay outside the PDP.

@@ -4,7 +4,7 @@
 
 This policy describes the current open-source builds of **The Aive**, application ID `com.hereliesaz.aive`.
 
-The Aive is a workflow orchestration application. Its only interface is a 3D world: there are no separate screens, tabs or dialogs. Settings sit behind the gear in the world's header, in sections (Sources, Tools, Repositories, This device, Other devices), each shown only where the platform offers it. Where this policy names a setting as `Settings › <section>`, it means that section of that panel. It can store workflow information locally and, when you choose to use an external executor or provider, send the information needed to perform that work to the service you selected.
+The Aive is a workflow orchestration application. Its only interface is a 3D world: there are no separate screens, tabs or dialogs. Settings is the last item on the world's bottom rail, with sections (This device, Other devices, Chat bots, Traces, Entire, Setup file); the other sections (Sources, Local agents, Tools, Remote agents and Store under Evolve; Repositories, Schedules and Artifacts under Colony; Memory) sit in the dialog of the place they belong to. Each is shown only where the platform offers it. Where this policy names a setting as `Settings › <section>`, it means that section of that panel. It can store workflow information locally and, when you choose to use an external executor or provider, send the information needed to perform that work to the service you selected.
 
 This policy uses "provider" for the outside service that runs a model or an agent. The app calls an AI provider a **source** ([Vocabulary](Vocabulary.md)); where the policy says provider, it means that service.
 

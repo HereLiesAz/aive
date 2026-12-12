@@ -8,7 +8,8 @@
 #   /             site/index.html, site.css, sw.js (retires the old puppet-rig worker)
 #   /assets/      the banner (from branding/) and the Azrienoch subset (checked in, see below)
 #   /apps/        site/apps/ (installer links)
-#   /privacy/     webApp/src/webMain/resources/privacy/ (the Android manifest and the connector name this URL)
+#   /privacy/     generated from docs/PRIVACY.md by site/legal_pages.py (the Android manifest and the connector name this URL)
+#   /terms/       generated from docs/TERMS_OF_SERVICE.md the same way
 #
 # site/assets/azrienoch-latin.woff2 is a Latin subset of the app's variable font. Regenerate it with
 #   pyftsubset shared/src/commonMain/composeResources/font/azrienoch_vf.ttf \
@@ -24,14 +25,15 @@ cp "$root/site/index.html" "$root/site/site.css" "$root/site/sw.js" "$out/"
 cp "$root/site/assets/azrienoch-latin.woff2" "$out/assets/"
 cp "$root/branding/aive_banner.png" "$out/assets/aive_banner.png"
 cp -R "$root/site/apps" "$out/apps"
-cp -R "$root/webApp/src/webMain/resources/privacy" "$out/privacy"
+# The privacy and terms pages are built from the Markdown, not copied: nothing is kept by hand.
+python3 "$root/site/legal_pages.py" "$out" "$root"
 
 missing=0
 for staged in \
   index.html site.css sw.js \
   assets/aive_banner.png assets/azrienoch-latin.woff2 \
   apps/index.html apps/aive.png \
-  privacy/index.html; do
+  privacy/index.html terms/index.html; do
   if [ ! -s "$out/$staged" ]; then
     echo "::error::Missing or empty Pages file: $staged" >&2
     missing=1

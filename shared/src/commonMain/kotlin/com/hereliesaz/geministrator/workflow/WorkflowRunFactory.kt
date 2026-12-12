@@ -217,7 +217,7 @@ object WorkflowRunFactory {
                 null
             }
             // A step that declares an effect runs only with a person's approval: its plan gate, or an
-            // approval step before it that was actually granted (invariant 4a).
+            // approval step before it that was actually granted (invariant 15).
             val stepDenial = if (conditionMet && task.isEffectfulStep()) {
                 val granted = hasGrantedApprovalAncestor(taskId, definitionsById, run)
                 val request = PolicyRequest(

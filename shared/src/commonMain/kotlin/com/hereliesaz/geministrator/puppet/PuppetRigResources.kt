@@ -10,7 +10,7 @@ class LoadedPuppetRig(val rig: PuppetRig, val atlas: ImageBitmap)
 
 /**
  * Loads `files/rigs/<role>.rig.json` and the atlas it names (`atlas.image`, resolved as
- * `files/rigs/<atlas.image>`) from compose resources. See `docs/architecture/PUPPET_RIG_FORMAT.md`.
+ * `files/rigs/<atlas.image>`) from compose resources. See `docs/archive/PUPPET_RIG_FORMAT.md`.
  */
 object PuppetRigResources {
     const val DIRECTORY = "files/rigs"

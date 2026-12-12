@@ -213,7 +213,7 @@ Verification and integration decisions should rely on concrete evidence rather t
 
 ## The world
 
-The 3D world is the only UI. There are no screens, tabs, dialogs or pages: the world is drawn by `SpatialHiveScreen` / `SpatialHiveField` (`shared/.../Spatial*.kt`) from the live run, and the HUD (`WorldHud.kt`) floats over it. The Material shell, the Keeper's Room, the Swarm, Messages, Memory-web, launch, Azphalt store, role editor and Train screens, and the technical inspector were deleted (consolidation C1, 0.91; see [`tasks/consolidation-plan.md`](../../tasks/consolidation-plan.md)). The workflow mindmap went with them (`WorkflowMindMapProjection` remains, with tests only).
+The 3D world is the only UI. There are no screens, tabs, dialogs or pages: the world is drawn by `SpatialHiveScreen` / `SpatialHiveField` (`shared/.../Spatial*.kt`) from the live run, and the HUD (`WorldHud.kt`) floats over it. The Material shell, the Keeper's Room, the Swarm, Messages, Memory-web, launch, Azphalt store, role editor and Train screens, and the technical inspector were deleted (consolidation C1, 0.91; see [`tasks/consolidation-plan.md`](../archive/consolidation-plan.md)). The workflow mindmap went with them (`WorkflowMindMapProjection` remains, with tests only).
 
 ### What is drawn
 
@@ -221,15 +221,15 @@ Each creature is projected from real run state (`projectWorkflowTerrarium`, `pro
 
 ### The HUD
 
-- **Header:** the wordmark, a view button (the camera's hand controls, shown only when asked for), the bell (lists the creatures waiting on the keeper) and the gear.
-- **Rail of places** along the bottom edge on every layout: Colony, Train, Work, Memory, Evolve. A place is drawn only when there is something to do in it. Colony is always there; Memory appears with a run, Work once there are kept runs, Train with a selected creature whose role can be trained. Evolve is never offered: its panel (with Breed) is planned as one panel and does not exist yet.
+- **Header:** the wordmark, a view button (the camera's hand controls, shown only when asked for), and the mailbox (an envelope: its badge counts what waits on the keeper, and its dialog lists the creatures and asks waiting and every message said). Settings is not in the header.
+- **Rail of places** along the bottom edge on every layout: Colony, Train, Memory, Evolve (`HudPlace { Colony, Train, Memory, Evolve }`), then Settings as the last item. A place is drawn only when there is something to do in it. Colony is always there; Memory appears with a run or where the platform has memory settings; Train with a selected creature whose role can be trained; Evolve wherever there is a place or settings to offer (it holds every way into a model, and Breed). There is no Work place: the kept runs live in the Colony dialog.
 - **Panels** float over the world in frosted "HUD glass" (`HudCard`, `HudAction`, `HudField`, `HudSwitch`, `hudSerif`, `hudCaps`). One place panel is open at a time.
 
 ### Three forms of interaction
 
 1. **The log** (`WorldLog`): what the hive says. Lines only.
 2. **Asks** (`WorldPrompts`, `WorldAsks`): a stack of cards at the bottom, one per decision waiting on the keeper: the plan decision, the Antagonist's takeover plea, the Queen's suggestions, MCP consent, MCP elicitation, the spend-stop lift, and the platform's Android update and crash notices. A gate holds its question, so a layout change loses nothing.
-3. **Place panels** (`WorldPlacePanel`), plus the Settings panel behind the gear.
+3. **Place panels** (`WorldPlacePanel`), plus the Settings panel, the last item of the rail.
 
 ### The creature card
 
@@ -237,14 +237,14 @@ Selecting a creature opens its card: a header and the tabs **Overview**, **Steps
 
 ### Places
 
-- **Work:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
+- **Colony:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
 - **Train:** a line naming what the selected creature's role should get good at; it starts a training swarm.
 - **Memory:** the note panel floats over the world, with a note's links and backlinks as rows.
-- **Evolve (Breed inside it):** a panel of the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. The place is on the rail only while one waits. It also lists the ledger's improvement proposals (not the queen's, which are Ask cards) with Adopt / Dismiss / Undo, through `ImprovementAdoption` and a `WorkflowLibraryHost` that `App.kt` builds. It opens with what the stable hatched until the keeper marks it Seen.
+- **Evolve (Breed inside it):** the ways into a model (Sources, Local agents, Tools, Remote agents, Store), then the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. It also lists the ledger's improvement proposals (not the queen's, which are Ask cards) with Adopt / Dismiss / Undo, through `ImprovementAdoption` and a `WorkflowLibraryHost` that `App.kt` builds. It opens with what the stable hatched until the keeper marks it Seen.
 
 ### Settings
 
-The gear opens one panel of sections, each present only where the platform offers it: **Sources** (providers, and the global spend caps per run and per hour), **Tools** (MCP servers, the script sandbox, research switches), **Repositories** (the token for repository services), **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) and **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool) and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install).
+Settings (the last item of the rail) holds **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool), **Chat bots**, **Traces**, **Entire** and **Setup file**. The other sections live in the dialog of the place they belong to, each present only where the platform offers it: **Evolve** holds **Sources** (providers, and the global spend caps per run and per hour), **Local agents**, **Tools** (MCP servers, the script sandbox, research switches), **Remote agents** and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install); **Colony** holds **Repositories** (the token for repository services), **Schedules** and **Artifacts**; **Memory** holds Memory. See [Keepers-Room.md](../Keepers-Room.md).
 
 ### Camera
 
@@ -252,7 +252,7 @@ Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mo
 
 ### Planned, not built
 
-The stable's starter picker and breed assignment, language-model packages that need a key in Settings › Store. Several features are still passed to `App(...)` with no surface yet (the Azphalt store and package import).
+The stable's starter picker and breed assignment, language-model packages that need a key in Evolve › Store.
 
 ## Persistence compatibility
 
@@ -264,7 +264,7 @@ The keeper's own non-secret choices (the camera scheme, layout positions, drafts
 
 ## Human attention
 
-Asks are for unresolved decisions and gates, not general conversation: the world's Asks stack (see [The world](#the-world)) carries each decision as a card, and the bell lists the creatures that wait. Human attention is scarce and is requested only when policy or judgment actually requires it. `inboxEntries` still decides what waits on the keeper (plan approval, task approval, nested approval, escalation, a question, a spent budget); no Messages screen draws it.
+Asks are for unresolved decisions and gates, not general conversation: the world's Asks stack (see [The world](#the-world)) carries each decision as a card, and the mailbox lists the creatures that wait. Human attention is scarce and is requested only when policy or judgment actually requires it. `inboxEntries` still decides what waits on the keeper (plan approval, task approval, nested approval, escalation, a question, a spent budget); no Messages screen draws it.
 
 ## Security boundary
 
@@ -287,7 +287,7 @@ Pushes to `main`:
 - upload Android and Desktop artifacts
 - derive the four-part public build version through the centralized `HereLiesAz/workflows` version action
 - publish exact-build assets into the grouped GitHub Release through the centralized release action
-- deploy the Pages site: the intro page at the root, the apps page under `/apps/`, the privacy page, and the Aive web app under `/app/`. Everything but `/app/` is static, staged by `site/stage.sh`, and deploys independently of the builds: when the web app artifact is missing, the site still deploys without `/app/`.
+- deploy the Pages site: the intro page at the root, the apps page under `/apps/`, the privacy and terms pages (generated from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md` by `site/legal_pages.py`), and the Aive web app under `/app/`. Everything but `/app/` is static, staged by `site/stage.sh`, and deploys independently of the builds: when the web app artifact is missing, the site still deploys without `/app/`.
 
 The build runs on JDK 21, and every module (Android included) targets JVM 21 bytecode. H2G2 and its Conveyance dependencies resolve their published Kotlin Multiplatform metadata and platform variants from public JitPack. Android, desktop and Wasm use the same release coordinates; no composite source checkouts or Maven Local substitutions are required.
 

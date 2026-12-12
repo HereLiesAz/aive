@@ -46,7 +46,7 @@ internal val LocalWorldBackdrop = compositionLocalOf<WorldBackdrop?> { null }
 /** How tall the prompts floating over the bottom of the world are, so the HUD's controls sit above them. */
 internal val LocalHudBottomInset = compositionLocalOf { 0.dp }
 
-/** The top of the screen the HUD keeps for itself (wordmark, crumbs, bell): a sheet standing over the bottom never grows into it. */
+/** The top of the screen the HUD keeps for itself (wordmark, crumbs, mailbox): a sheet standing over the bottom never grows into it. */
 internal val HUD_TOP_RESERVE = 104.dp
 
 /** The least a sheet is given, however little room is left (a landscape phone with the keyboard up): enough for a title and a row or two. */

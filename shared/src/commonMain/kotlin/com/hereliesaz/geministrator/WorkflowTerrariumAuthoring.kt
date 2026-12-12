@@ -473,7 +473,7 @@ internal fun setTerrariumJob(
     val found = definition.tasks.firstOrNull { it.id == taskId }
         ?: return TerrariumDependencyEditResult.Rejected("Unknown task '${taskId.value}'")
     if (objective != null && objective.isBlank()) return TerrariumDependencyEditResult.Rejected("A job needs an objective")
-    // A step that changes something always asks first and tries once (THREAT_MODEL invariant 4a).
+    // A step that changes something always asks first and tries once (THREAT_MODEL invariant 15).
     if (found.isEffectfulStep()) {
         if (humanApproval == false) return TerrariumDependencyEditResult.Rejected("This step changes something, so it always asks you first")
         if (maxAttempts != null && maxAttempts != 1) return TerrariumDependencyEditResult.Rejected("This step changes something, so it tries once")

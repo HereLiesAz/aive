@@ -13,8 +13,8 @@ import kotlin.math.sqrt
  * - [HnswVectorIndex]: approximate graph search, sub-linear in the number of vectors.
  *
  * Vectors are L2-normalized on insert, so cosine similarity is a dot product. Ids are caller
- * strings (memory node ids, artifact ids, role ids). Indexes are in memory and rebuilt from
- * stored vectors ([VectorCodec]); none of them is thread-safe, so callers serialize access.
+ * strings (memory node ids, artifact ids, role ids). Indexes are in memory and rebuilt by
+ * embedding again (nothing stores vectors yet; see [VectorCodec]); none of them is thread-safe, so callers serialize access.
  */
 interface VectorIndex {
     val dimension: Int

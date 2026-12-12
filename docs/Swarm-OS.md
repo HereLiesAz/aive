@@ -8,13 +8,13 @@ The product that exists is one 3D world with a HUD over it (`Keepers-Room.md`, `
 |---|---|
 | The field as the only view; creatures, synapses, the memory as tissue | Built: the 3D hive (`SpatialHive*.kt`) |
 | Needs read from the run, nothing invented | Built, as the creature card's Capabilities: Integrity, Echo, Reserve and Budget left, each only when reported (`CreatureNeeds.kt`, `CreatureCard.kt`). "Output used" is not on the card |
-| A creature that needs you rises to the surface | Built as the bell and the card's **Needs you** (Approve, Send the plan back, Retry, Stop), and Asks for the queen and the Antagonist |
+| A creature that needs you rises to the surface | Built as the mailbox and the card's **Needs you** (Approve, Send the plan back, Retry, Stop), and Asks for the queen and the Antagonist |
 | Mean adversaries; the Antagonist | Built in the hive's marks and the Antagonist's form |
 | Breeding: cleared runs hatch configs | Hatching is built; hatched children are born disabled and nothing in the UI adopts them (planned, with Evolve) |
 | Build mode: tethers, the tide, clusters, Duplicate, Add creature, Rehearse | Not in the world; the authoring functions remain (`WorkflowTerrariumAuthoring.kt`) |
 | Semantic zoom and the tabs it replaces; combs and sediment for runs; the lineage view | Not built. Runs are the Work panel's list; the camera zooms and nothing else changes with distance |
 | Care tools (Review, Raise budget, Consolidate, Move, Detach) and Hold output as controls | Not built as controls |
-| The Store and Connections as drifters; capillaries for Settings | Not built as drifters; Settings is a panel behind the gear, and the Azphalt store is its Store section |
+| The Store and Connections as drifters; capillaries for Settings | Not built as drifters; Settings is the last item of the rail, and the Azphalt store is its Store section |
 
 The rules of that world are `Node-Creature-Genome.md`. The binding rule is `Ecology-and-the-Swarm.md`: nothing happens to a creature unless something happened in a run. Swarm OS is that world made into the app.
 

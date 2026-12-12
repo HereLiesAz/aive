@@ -1,5 +1,7 @@
 # Consolidation plan: fewer surfaces, all of them in the world (2026-12-02)
 
+> **Archive.** The plan that turned the app into one world with three forms. Built (0.91); kept as history. Names such as the Work panel and the gear were later replaced: Work became the Colony dialog, and Settings is the last item of the bottom rail. The current surfaces are in [Keepers-Room.md](../Keepers-Room.md).
+
 The keeper: a number of screens can go, by putting them in the spatial UI as contextual dialogs, or by mixing their content with like content in other dialogs.
 
 ## What was there at the start (traced, not assumed; 2026-12-02 morning)
@@ -18,8 +20,8 @@ So consolidation is about where the returning features go, and about three dialo
 One host, three forms. Nothing is a screen.
 
 1. **The log** (`WorldLog`): what was said. Lines only.
-2. **Asks** (the card stack in `WorldPrompts`): what is waiting on a decision, a card each. The bell lists them.
-3. **Place panels** (`WorldPlacePanel`): one panel at a time, opened from the rail of places along the bottom edge or the gear, drawn only when it has something to do.
+2. **Asks** (the card stack in `WorldPrompts`): what is waiting on a decision, a card each. The mailbox lists them.
+3. **Place panels** (`WorldPlacePanel`): one panel at a time, opened from the rail of places along the bottom edge (Settings is its last item), drawn only when it has something to do.
 
 A feature joins in the same change as its surface, and appears only where it applies (lessons.md: pertinent, always available).
 

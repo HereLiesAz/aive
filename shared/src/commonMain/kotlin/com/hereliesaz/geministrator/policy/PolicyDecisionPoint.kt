@@ -423,7 +423,7 @@ object InProcessPolicyDecisionPoint : PolicyDecisionPoint {
     // Hook rules: they only ever add a gate, never remove one.
     private fun callTool(action: PolicyAction.CallTool, context: PolicyContext): PolicyDecision =
         if (action.stepEffect && action.mutating && context.approval == ApprovalEvidence.None) {
-            // Invariant 4a: a step that declares an effect acts only once a person approved it.
+            // Invariant 15: a step that declares an effect acts only once a person approved it.
             PolicyDecision.RequireApproval(
                 code = PolicyCodes.STEP_EFFECT_WITHOUT_APPROVAL,
                 reason = "Tool '${action.tool}' changes something and no person has approved this step",
