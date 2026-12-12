@@ -121,6 +121,8 @@ object ProcessCliRunner : CliProcessRunner {
             throw failure
         } finally {
             if (process.isAlive) destroyTree(process)
+            // A run stopped early leaves nobody taking lines: closing the channel frees a reader blocked on a full backlog.
+            lines.cancel()
             outThread.join(TimeUnit.SECONDS.toMillis(5))
             errThread.join(TimeUnit.SECONDS.toMillis(5))
             inThread.join(TimeUnit.SECONDS.toMillis(1))
