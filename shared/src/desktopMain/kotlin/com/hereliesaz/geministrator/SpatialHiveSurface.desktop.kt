@@ -187,6 +187,10 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     private var program = 0
     private var vao = 0
     private var buffer = 0
+    private var instanceBuffer = 0
+    private var placeAttribute = -1
+    private var templateVertices = 0
+    private var shapeTable = IntArray(0)
     private var count = 0
     private var aspect = 1f
     private var uniforms = IntArray(8)
@@ -226,6 +230,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glGenVertexArrays(1, ids, 0); vao = ids[0]
             gl.glBindVertexArray(vao)
             gl.glGenBuffers(1, ids, 0); buffer = ids[0]
+            gl.glGenBuffers(1, ids, 0); instanceBuffer = ids[0]
             gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
             specifyAttributes(gl)
             uniforms = listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight").map {
@@ -233,6 +238,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             }.toIntArray()
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
             offsetUniform = gl.glGetUniformLocation(program, "offset")
+            placeAttribute = gl.glGetAttribLocation(program, "iPlace")
             gl.glEnable(GL.GL_DEPTH_TEST)
             optics=runCatching { SpatialDesktopOptics(gl,link(SPATIAL_OPTICS_VERTEX_SHADER,SPATIAL_OPTICS_FRAGMENT_SHADER)) }.getOrNull()
         } catch (_: RuntimeException) {
@@ -277,11 +283,21 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                     gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0L, current.world.size * 4L, floats(current.world))
                     gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.size * 4L, current.movers.size * 4L, floats(current.movers))
                 }
+                if (!moversOnlyChanged(uploaded, current)) {
+                    // The far water's cells: a few shapes, drawn once for each place (see SpatialInstances).
+                    val places = current.instances.places
+                    gl.glBindBuffer(GL.GL_ARRAY_BUFFER, instanceBuffer)
+                    gl.glBufferData(GL.GL_ARRAY_BUFFER, maxOf(places.size, 4) * 4L, null, GL.GL_STATIC_DRAW)
+                    if (places.isNotEmpty()) gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0L, places.size * 4L, floats(places))
+                    gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
+                }
+                templateVertices = current.instances.templateFloats / SPATIAL_VERTEX_FLOATS
+                shapeTable = current.instances.table
                 count = (current.world.size + current.movers.size) / SPATIAL_VERTEX_FLOATS
                 worldVertices = current.world.size / SPATIAL_VERTEX_FLOATS
                 glassVertices = current.glassFloats / SPATIAL_VERTEX_FLOATS
                 moverCounts = current.moverCounts
-            } else { count = 0; worldVertices = 0; glassVertices = 0; moverCounts = IntArray(0) }
+            } else { count = 0; worldVertices = 0; glassVertices = 0; templateVertices = 0; shapeTable = IntArray(0); moverCounts = IntArray(0) }
             uploaded = current
         }
         gl.glUseProgram(program)
@@ -310,7 +326,23 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         }
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
-        gl.glDrawArrays(GL.GL_TRIANGLES, 0, worldVertices - glassVertices)
+        if (placeAttribute >= 0) { gl.glDisableVertexAttribArray(placeAttribute); gl.glVertexAttrib4f(placeAttribute, 0f, 0f, 0f, 1f) }
+        gl.glDrawArrays(GL.GL_TRIANGLES, templateVertices, worldVertices - glassVertices - templateVertices)
+        if (placeAttribute >= 0 && shapeTable.isNotEmpty()) {
+            // Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own.
+            gl.glBindBuffer(GL.GL_ARRAY_BUFFER, instanceBuffer)
+            gl.glEnableVertexAttribArray(placeAttribute); gl.glVertexAttribDivisor(placeAttribute, 1)
+            var base = 0L
+            for (k in 0 until shapeTable.size / 3) {
+                val n = shapeTable[k * 3 + 2]
+                gl.glVertexAttribPointer(placeAttribute, 4, GL.GL_FLOAT, false, 16, base * 16L)
+                gl.glDrawArraysInstanced(GL.GL_TRIANGLES, shapeTable[k * 3], shapeTable[k * 3 + 1], n)
+                base += n
+            }
+            gl.glVertexAttribDivisor(placeAttribute, 0); gl.glDisableVertexAttribArray(placeAttribute)
+            gl.glVertexAttrib4f(placeAttribute, 0f, 0f, 0f, 1f)
+            gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
+        }
         // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones (SpatialMoverMesh).
         val movers = moverCounts.size / 2
         var first = worldVertices
@@ -354,9 +386,10 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         val gl = drawable.gl.getGL3()
         optics?.dispose(gl); optics=null
         if (buffer != 0) gl.glDeleteBuffers(1, intArrayOf(buffer), 0)
+        if (instanceBuffer != 0) gl.glDeleteBuffers(1, intArrayOf(instanceBuffer), 0)
         if (vao != 0) gl.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         if (program != 0) gl.glDeleteProgram(program)
-        buffer = 0; vao = 0; program = 0; uploaded = null; count = 0
+        buffer = 0; instanceBuffer = 0; vao = 0; program = 0; uploaded = null; count = 0
     }
 }
 

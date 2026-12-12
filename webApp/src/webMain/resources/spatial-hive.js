@@ -13,9 +13,9 @@
     };
     const vertexFloats=16, vertexBytes=vertexFloats*4;
     // Shared Kotlin owns the triangle stream; decode its little-endian float transport.
-    function decodeMesh(encoded) {
+    function decodeMesh(encoded,stride) {
         const raw=root.atob(encoded);
-        if(raw.length%vertexBytes!==0)throw Error("Invalid spatial vertex stream");
+        if(raw.length%(stride||vertexBytes)!==0)throw Error("Invalid spatial vertex stream");
         const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
         const view=new DataView(bytes.buffer),out=new Float32Array(bytes.length/4);
         for(let i=0;i<out.length;i++)out[i]=view.getFloat32(i*4,true);
@@ -103,6 +103,7 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
+            s.place=gl.getAttribLocation(p,"iPlace");s.instanceBuffer=gl.createBuffer();s.templates=0;s.table=[];
             s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","glassGain","highlight","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
@@ -149,7 +150,17 @@
             if(L.n>0){gl.uniform4fv(s.uniforms.lightPosition,L.position);gl.uniform4fv(s.uniforms.lightColor,L.color);}
             // The world where it is, then each mover at its own place this frame: the walk is the renderer's, it re-sends nothing.
             const worldVerts=(s.world||0)/vertexFloats,glassVerts=(s.glass||0)/vertexFloats;
-            gl.uniform1f(s.uniforms.glassGain,0);gl.uniform3f(s.uniforms.offset,0,0,0);gl.drawArrays(gl.TRIANGLES,0,worldVerts-glassVerts);
+            gl.uniform1f(s.uniforms.glassGain,0);gl.uniform3f(s.uniforms.offset,0,0,0);
+            const templates=s.templates||0,table=s.table||[];
+            if(s.place>=0){gl.disableVertexAttribArray(s.place);gl.vertexAttrib4f(s.place,0,0,0,1);}
+            gl.drawArrays(gl.TRIANGLES,templates,worldVerts-glassVerts-templates);
+            // The far water's cells: each shape once for every place it has (SpatialInstances); the templates head the world buffer.
+            if(s.place>=0&&table.length>0){
+                gl.bindBuffer(gl.ARRAY_BUFFER,s.instanceBuffer);gl.enableVertexAttribArray(s.place);gl.vertexAttribDivisor(s.place,1);
+                let base=0;
+                for(let k=0;k<table.length;k+=3){gl.vertexAttribPointer(s.place,4,gl.FLOAT,false,16,base*16);gl.drawArraysInstanced(gl.TRIANGLES,table[k],table[k+1],table[k+2]);base+=table[k+2];}
+                gl.vertexAttribDivisor(s.place,0);gl.disableVertexAttribArray(s.place);gl.vertexAttrib4f(s.place,0,0,0,1);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
+            }
             let first=worldVerts;const at=s.offsets||[];
             // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones.
             const mc=s.moverCounts||[],half=mc.length>>1;
@@ -167,6 +178,8 @@
     function detach(canvas){const s=instances.get(canvas);if(!s)return;instances.delete(canvas);root.cancelAnimationFrame(s.raf);s.cleanup.forEach(fn=>fn());if(s.gl){s.optics?.dispose();s.gl.deleteBuffer(s.buffer||null);s.gl.deleteVertexArray(s.vao||null);s.gl.deleteProgram(s.program||null);}}
     // The world, with room kept after it for the movers (the memory clerks and the spores they carry), whose bodies are written apart (see movers) and whose places are set every frame (see offsets).
     function frame(canvas,encoded,reserve,glass,gain){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);const room=Math.max(0,reserve|0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,(data.length+room)*4,s.gl.DYNAMIC_DRAW);s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.world=data.length;s.glass=glass|0;s.glassGain=gain||.34;s.room=room;s.count=data.length/vertexFloats;s.moverCounts=[];}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
+    // The far water's cells: where each is (x,y,z,size), and per shape its first vertex, vertex count and how many places it has; templates is how many vertices head the world.
+    function cells(canvas,encoded,table,templates){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=encoded?decodeMesh(encoded,16):new Float32Array(0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.instanceBuffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,Math.max(data.length,4)*4,s.gl.STATIC_DRAW);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.table=JSON.parse(table);s.templates=templates|0;}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // The movers' bodies, built once at the origin and written after the world, with how many vertices each has.
     function movers(canvas,encoded,counts){const s=instances.get(canvas);if(!s||!s.program||s.world===undefined)return;try{const data=decodeMesh(encoded);if(data.length>s.room)return;s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,s.world*4,data);s.moverCounts=JSON.parse(counts);}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // Where each mover is this frame: three floats apiece. Cheap; sent as often as the clock moves.
@@ -179,6 +192,6 @@
         s.lights={n,position,color};
     }catch(e){s.lights={n:0};}}
     function poll(canvas){return instances.get(canvas)?.events.shift()||null;}
-    root.AiveSpatialGpu={available,attach,detach,frame,movers,offsets,camera,lights,poll};
+    root.AiveSpatialGpu={available,attach,detach,frame,cells,movers,offsets,camera,lights,poll};
     if(typeof module!=="undefined")module.exports={basis,decodeMesh,createOptics};
 })(globalThis);

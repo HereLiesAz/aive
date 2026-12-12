@@ -184,6 +184,10 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     private var uploaded: SpatialMeshSnapshot? = null
     private var program = 0
     private var buffer = 0
+    private var instanceBuffer = 0
+    private var placeAttribute = -1
+    private var templateVertices = 0
+    private var shapeTable = IntArray(0)
     private var vao = 0
     private var count = 0
     private var aspect = 1f
@@ -217,7 +221,9 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             val p=link(SPATIAL_VERTEX_SHADER,SPATIAL_FRAGMENT_SHADER)
             val ids = IntArray(1)
             GLES30.glGenVertexArrays(1,ids,0); vao=ids[0]; GLES30.glBindVertexArray(vao)
-            GLES30.glGenBuffers(1,ids,0); buffer=ids[0]; GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
+            GLES30.glGenBuffers(1,ids,0); buffer=ids[0]
+            GLES30.glGenBuffers(1,ids,0); instanceBuffer=ids[0]
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
             listOf("p","n","c","optical","material").forEachIndexed { i,name ->
                 val loc=GLES30.glGetAttribLocation(p,name)
                 require(loc >= 0)
@@ -227,6 +233,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             uniforms=listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             offsetUniform=GLES30.glGetUniformLocation(p,"offset")
+            placeAttribute=GLES30.glGetAttribLocation(p,"iPlace")
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             program=p
             optics=runCatching { SpatialAndroidOptics(link(SPATIAL_OPTICS_VERTEX_SHADER,SPATIAL_OPTICS_FRAGMENT_SHADER)) }.getOrNull()
@@ -268,11 +275,21 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                     uploadWorld(current.world)
                     GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.size*4,current.movers.size*4,floats(current.movers))
                 }
+                if (!moversOnlyChanged(uploaded, current)) {
+                    // The far water's cells: a few shapes, drawn once for each place (see SpatialInstances).
+                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,instanceBuffer)
+                    val places=current.instances.places
+                    GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,maxOf(places.size,4)*4,null,GLES30.GL_STATIC_DRAW)
+                    if (places.isNotEmpty()) GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,0,places.size*4,floats(places))
+                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
+                }
+                templateVertices=current.instances.templateFloats/SPATIAL_VERTEX_FLOATS
+                shapeTable=current.instances.table
                 count=(current.world.size+current.movers.size)/SPATIAL_VERTEX_FLOATS
                 worldVertices=current.world.size/SPATIAL_VERTEX_FLOATS
                 glassVertices=current.glassFloats/SPATIAL_VERTEX_FLOATS
                 moverCounts=current.moverCounts
-            } else { count=0; worldVertices=0; glassVertices=0; moverCounts=IntArray(0) }
+            } else { count=0; worldVertices=0; glassVertices=0; templateVertices=0; shapeTable=IntArray(0); moverCounts=IntArray(0) }
             uploaded=current
         }
         GLES30.glUseProgram(program); GLES30.glBindVertexArray(vao)
@@ -306,7 +323,23 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         }
         // The world, where it is; then each mover at its own place this frame, local to the renderer.
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,worldVertices-glassVertices)
+        if (placeAttribute>=0) { GLES30.glDisableVertexAttribArray(placeAttribute); GLES30.glVertexAttrib4f(placeAttribute,0f,0f,0f,1f) }
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES,templateVertices,worldVertices-glassVertices-templateVertices)
+        if (placeAttribute>=0 && shapeTable.isNotEmpty()) {
+            // Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own.
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,instanceBuffer)
+            GLES30.glEnableVertexAttribArray(placeAttribute); GLES30.glVertexAttribDivisor(placeAttribute,1)
+            var base=0
+            for (k in 0 until shapeTable.size/3) {
+                val n=shapeTable[k*3+2]
+                GLES30.glVertexAttribPointer(placeAttribute,4,GLES30.GL_FLOAT,false,16,base*16)
+                GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,shapeTable[k*3],shapeTable[k*3+1],n)
+                base+=n
+            }
+            GLES30.glVertexAttribDivisor(placeAttribute,0); GLES30.glDisableVertexAttribArray(placeAttribute)
+            GLES30.glVertexAttrib4f(placeAttribute,0f,0f,0f,1f)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
+        }
         // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones (SpatialMoverMesh).
         val movers=moverCounts.size/2
         var first=worldVertices

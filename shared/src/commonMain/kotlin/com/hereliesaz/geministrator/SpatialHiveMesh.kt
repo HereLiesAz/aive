@@ -177,7 +177,81 @@ internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + mo
 internal fun SpatialRenderFrame.staticTriangles(): FloatArray = staticMesh().vertices
 
 /** The world's vertices, opaque first and the translucent [glassFloats] last (a surface draws those after everything, added to what is behind). */
-internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int)
+internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int, val instances: SpatialInstances = SpatialInstances.None)
+
+/**
+ * The far water's cells are many but of few shapes, so each shape is built once and drawn at every place it is wanted, instead of once
+ * per cell (the cells were about two thirds of the world's 40 MB). The first [templateFloats] floats of the world's vertices are the shapes,
+ * one after another at the origin and size 1, in a template's own units; [places] is four floats an instance (x, y, z and size, which is
+ * its scale), grouped by shape in [table]'s order; [table] is three ints a shape: its first vertex, how many vertices it has, and how many
+ * instances. The vertex shader puts each vertex at `vertex * size + place` ([SPATIAL_VERTEX_SHADER], attribute `iPlace`).
+ */
+internal class SpatialInstances(val templateFloats: Int, val places: FloatArray, val table: IntArray) {
+    val shapes: Int get() = table.size / 3
+    val instanceCount: Int get() = places.size / 4
+
+    companion object { val None = SpatialInstances(0, FloatArray(0), IntArray(0)) }
+}
+
+/** The far water's cells, collected as shapes and places: see [SpatialInstances]. */
+private class SpatialCellInstances(private val quality: SpatialQuality, crowded: Boolean) {
+    private val shapes = SpatialMeshBuilder(quality, crowded).apply { beginCells() }
+    private class Shape(val first: Int, val vertices: Int) { val places = ArrayList<Float>() }
+    private val built = LinkedHashMap<String, Shape>()
+
+    private fun shape(key: String, build: SpatialMeshBuilder.() -> Unit): Shape = built.getOrPut(key) {
+        val first = shapes.vertexCount()
+        shapes.build()
+        Shape(first, shapes.vertexCount() - first)
+    }
+
+    private fun place(shape: Shape, cell: SubstrateCell) { shape.places += cell.position.x; shape.places += cell.position.y; shape.places += cell.position.z; shape.places += cell.size }
+
+    /**
+     * The nearer cells, with their organs and tendrils: one shape for each of the four body families at each of three levels of detail
+     * (by how far out of focus the cell lies), so a cell is its family's shape at its own place and size.
+     */
+    fun zone(cells: List<SubstrateCell>) {
+        for (cell in cells) {
+            val scale = spatialDetailScale(spatialTypicalBlur(cell.position.length()))
+            val bucket = if (scale >= .85f) 0 else if (scale >= .6f) 1 else 2
+            val family = cell.id % 4
+            val bucketScale = floatArrayOf(1f, .72f, .45f)[bucket]
+            // The shape is a unit cell of the family's own anatomy; no exclusions, so its tendrils do not shy from the colony as an individual cell's did.
+            val shape = shape("z$family/$bucket") { substrateCell(SubstrateCell(family + SHAPE_ID_BASE, SpatialPoint.Origin, 1f), emptyList(), bucketScale) }
+            place(shape, cell)
+        }
+    }
+
+    /** The deep field: one shape for each hue and body family. */
+    fun deep(cells: List<SubstrateCell>) {
+        for (cell in cells) {
+            val family = cell.id % 4
+            val shape = shape("d${cell.hue}/$family") { deepCell(SubstrateCell(family + SHAPE_ID_BASE, SpatialPoint.Origin, 1f, cell.hue)) }
+            place(shape, cell)
+        }
+    }
+
+    /** The shapes' vertices, and how they are placed. Empty when no cell was added. */
+    fun finish(): Pair<FloatArray, SpatialInstances> {
+        if (built.isEmpty()) return FloatArray(0) to SpatialInstances.None
+        val vertices = shapes.finish()
+        val places = FloatArray(built.values.sumOf { it.places.size })
+        val table = IntArray(built.size * 3)
+        var at = 0
+        built.values.forEachIndexed { i, shape ->
+            for (k in shape.places.indices) places[at + k] = shape.places[k]
+            at += shape.places.size
+            table[i * 3] = shape.first; table[i * 3 + 1] = shape.vertices; table[i * 3 + 2] = shape.places.size / 4
+        }
+        return vertices to SpatialInstances(vertices.size, places, table)
+    }
+
+    private companion object {
+        /** A template's id is its family plus this, far from any real cell's, only so its shape is its own. */
+        const val SHAPE_ID_BASE = 28
+    }
+}
 
 internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     // A phone's world gets lighter again once the hive is a crowd: every creature is built with less (see [SPATIAL_CROWD]).
@@ -185,13 +259,24 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     // Each body is built with the detail it earns (the one being looked at and those at work get the most), not one level for the whole world.
     val details = spatialDetails(bodies, quality, sparse, focus)
     val baseline = spatialBaselineDetail(quality, sparse)
+    val cells = SpatialCellInstances(quality, sparse)
     val builder = SpatialMeshBuilder(quality, sparse).apply {
         cords.forEach { cord -> cord(cord) }
         (bodies + spores).forEach { body -> detail = details[body.id] ?: baseline; organism(body) }
-        substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 2 == 0 } else near }, (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
+        substrateSeed?.let { seed ->
+            val at = (bodies + spores).map { it.position }
+            sky()
+            // The far water's cells are shapes drawn at many places (SpatialInstances), not built once each.
+            cells.zone(substrateLayout(at, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 2 == 0 } else near })
+            cells.deep(substrateDeepLayout(at, seed, quality))
+            motes(seed)
+        }
     }
-    val vertices = builder.finish()
-    return SpatialWorldMesh(vertices, builder.glassFloats)
+    val (templates, instances) = cells.finish()
+    val body = builder.finish()
+    // The shapes first, then the world's own opaque vertices, then the translucent last: a renderer draws the shapes once for each place.
+    val vertices = if (templates.isEmpty()) body else templates + body
+    return SpatialWorldMesh(vertices, builder.glassFloats, instances)
 }
 
 /** The movers' vertices, one body after another, and how many vertices each has (for the renderer to draw each at its own place). */
@@ -538,28 +623,34 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      * The deep field: far cells of every size and hue, with little detail (the optics blur them a great deal) and no fringe, a few embers
      * in each, so the water behind the colony is layered with soft shapes. See [substrateDeepLayout].
      */
+    /** Readies the builder for cells built as shapes: each vertex is lit and blurred by its own depth, as a cell's always was. */
+    fun beginCells() { opticalAnchor = null; opticalMultiplier = 1f }
+
     fun deepSubstrate(cells: List<SubstrateCell>) {
         opticalAnchor = null; opticalMultiplier = 1f
+        for (cell in cells) deepCell(cell)
+    }
+
+    /** One deep cell, at [cell]'s place and size (a cell at the origin with size 1 is a template to place by an instance's own offset and scale). */
+    fun deepCell(cell: SubstrateCell) {
         val lean = quality == SpatialQuality.Lean
         val detail = if (lean) 3 else 6
-        for (cell in cells) {
-            val anatomy = substrateAnatomy(cell.id)
-            val body = deepHue(cell)
-            fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
-            fun dir(i: Int, j: Int): SpatialPoint {
-                val phi = pi * i / detail; val theta = pi * j / detail
-                return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
-            }
-            val rings = List(detail + 1) { i -> List(detail * 2) { j -> val d = dir(i, j); Sample(at(d), d, body) } }
-            for (i in 0 until detail) for (j in 0 until detail * 2) {
-                val k = (j + 1) % (detail * 2)
-                val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
-                triangle(a, b, c, body, SpatialMaterials.Membrane); triangle(a, c, d, body, SpatialMaterials.Membrane)
-            }
-            for (organ in anatomy.organs.take(if (lean) 1 else 3)) {
-                val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 3 else 6, SpatialMaterials.Organelle)
-            }
+        val anatomy = substrateAnatomy(cell.id)
+        val body = deepHue(cell)
+        fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
+        fun dir(i: Int, j: Int): SpatialPoint {
+            val phi = pi * i / detail; val theta = pi * j / detail
+            return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
+        }
+        val rings = List(detail + 1) { i -> List(detail * 2) { j -> val d = dir(i, j); Sample(at(d), d, body) } }
+        for (i in 0 until detail) for (j in 0 until detail * 2) {
+            val k = (j + 1) % (detail * 2)
+            val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
+            triangle(a, b, c, body, SpatialMaterials.Membrane); triangle(a, c, d, body, SpatialMaterials.Membrane)
+        }
+        for (organ in anatomy.organs.take(if (lean) 1 else 3)) {
+            val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
+            sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", if (lean) 3 else 6, SpatialMaterials.Organelle)
         }
     }
 
@@ -609,49 +700,54 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     /** The peripheral biosphere (SpatialSubstrate.kt): cells with luminous organs and swept tendrils, far out and out of focus. */
     fun substrate(cells: List<SubstrateCell>, exclusions: List<SpatialPoint>) {
         opticalAnchor = null; opticalMultiplier = 1f
+        for (cell in cells) substrateCell(cell, exclusions, spatialDetailScale(spatialTypicalBlur(cell.position.length())))
+    }
+
+    /**
+     * One cell, at [cell]'s place and size, with the detail [scale] gives (see [spatialDetailScale]). A cell at the origin with size 1 is a
+     * template: everything here is relative to the cell's place and proportional to its size, so an instance puts it anywhere at any size.
+     */
+    fun substrateCell(cell: SubstrateCell, exclusions: List<SpatialPoint>, scale: Float) {
         val teal = rgb(.133f,.369f,.447f); val pink = rgb(.659f,.310f,.471f)
         val fringe = mapOf(SubstratePigment.Teal to rgb(.22f,.553f,.60f), SubstratePigment.Coral to rgb(.812f,.443f,.361f), SubstratePigment.Violet to rgb(.459f,.333f,.678f))
         val cinematic = quality == SpatialQuality.Cinematic
         val lean = quality == SpatialQuality.Lean
         val baseDetail = if (cinematic) 14 else if (lean) 4 else 10
-        for (cell in cells) {
-            // Out of the focal plane the cell is a blur of colour: fewer rings, simpler normals, fewer organs and tendrils (spatialDetailScale).
-            val scale = spatialDetailScale(spatialTypicalBlur(cell.position.length()))
-            val detail = (baseDetail * scale).roundToInt().coerceAtLeast(3)
-            val simple = scale < .7f
-            val anatomy = substrateAnatomy(cell.id)
-            fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
-            fun dir(i: Int, j: Int): SpatialPoint {
-                val phi = pi * i / detail; val theta = pi * j / detail
-                return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
+        // Out of the focal plane the cell is a blur of colour: fewer rings, simpler normals, fewer organs and tendrils (spatialDetailScale).
+        val detail = (baseDetail * scale).roundToInt().coerceAtLeast(3)
+        val simple = scale < .7f
+        val anatomy = substrateAnatomy(cell.id)
+        fun at(d: SpatialPoint) = cell.position + substrateSurface(cell.id, d, anatomy) * cell.size
+        fun dir(i: Int, j: Int): SpatialPoint {
+            val phi = pi * i / detail; val theta = pi * j / detail
+            return when (i) { 0 -> SpatialPoint(0f,1f,0f); detail -> SpatialPoint(0f,-1f,0f); else -> SpatialPoint(sin(phi)*cos(theta), cos(phi), sin(phi)*sin(theta)) }
+        }
+        val rings = List(detail + 1) { i -> List(detail * 2) { j ->
+            val d = dir(i, j)
+            // A dissolved cell is lit by its radial normal: the four surface evaluations per vertex that sharpen it are invisible under the blur.
+            val n = if (simple) d else {
+                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
+                val up = d.cross(side).unit()
+                val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
+                val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
+                du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
             }
-            val rings = List(detail + 1) { i -> List(detail * 2) { j ->
-                val d = dir(i, j)
-                // A dissolved cell is lit by its radial normal: the four surface evaluations per vertex that sharpen it are invisible under the blur.
-                val n = if (simple) d else {
-                    val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
-                    val up = d.cross(side).unit()
-                    val du = at((d + side * .002f).unit()) - at((d - side * .002f).unit())
-                    val dv = at((d + up * .002f).unit()) - at((d - up * .002f).unit())
-                    du.cross(dv).unit().let { if (it == SpatialPoint.Origin) d else if (dot(it, d) < 0f) it * (-1f) else it }
-                }
-                val warmth = (max(0f, -d.y) * .55f + .18f * sin(d.x * 8f + d.z * 5f + anatomy.phase).let { it * it }).coerceIn(0f, 1f)
-                Sample(at(d), n, teal * (1f - warmth) + pink * warmth)
-            } }
-            for (i in 0 until detail) for (j in 0 until detail * 2) {
-                val k = (j + 1) % (detail * 2)
-                val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
-                triangle(a, b, c, teal, SpatialMaterials.Membrane); triangle(a, c, d, teal, SpatialMaterials.Membrane)
-            }
-            for (organ in anatomy.organs.take(if (simple) 2 else anatomy.organs.size)) {
-                val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
-                sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", ((if (lean) 4 else 8) * scale).roundToInt().coerceAtLeast(3), SpatialMaterials.Organelle)
-            }
-            for (tendril in substrateFringe(cell, exclusions, ((if (cinematic) 6 else if (lean) 2 else 4) * scale).roundToInt().coerceAtLeast(1))) {
-                val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
-                val ratio = tendril.tipRadius / tendril.radius
-                tube(catmullRom(tendril.points, if (lean) 2 else 4), tendril.radius, color, if (lean) 3 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
-            }
+            val warmth = (max(0f, -d.y) * .55f + .18f * sin(d.x * 8f + d.z * 5f + anatomy.phase).let { it * it }).coerceIn(0f, 1f)
+            Sample(at(d), n, teal * (1f - warmth) + pink * warmth)
+        } }
+        for (i in 0 until detail) for (j in 0 until detail * 2) {
+            val k = (j + 1) % (detail * 2)
+            val a = rings[i][j]; val b = rings[i + 1][j]; val c = rings[i + 1][k]; val d = rings[i][k]
+            triangle(a, b, c, teal, SpatialMaterials.Membrane); triangle(a, c, d, teal, SpatialMaterials.Membrane)
+        }
+        for (organ in anatomy.organs.take(if (simple) 2 else anatomy.organs.size)) {
+            val center = cell.position + substrateSurface(cell.id, organ.direction, anatomy) * (cell.size * .96f)
+            sphere(center, cell.size * organ.radius, if (organ.ember) rgb(1f,.608f,.408f) else rgb(.396f,.757f,.831f), cell.id * 7, "Pocket", ((if (lean) 4 else 8) * scale).roundToInt().coerceAtLeast(3), SpatialMaterials.Organelle)
+        }
+        for (tendril in substrateFringe(cell, exclusions, ((if (cinematic) 6 else if (lean) 2 else 4) * scale).roundToInt().coerceAtLeast(1))) {
+            val color = teal * .5f + fringe.getValue(tendril.pigment) * .5f
+            val ratio = tendril.tipRadius / tendril.radius
+            tube(catmullRom(tendril.points, if (lean) 2 else 4), tendril.radius, color, if (lean) 3 else 5, SpatialMaterials.Tissue) { t -> 1f - t * (1f - ratio) }
         }
     }
 
@@ -2170,21 +2266,26 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
 internal const val SPATIAL_VERTEX_SHADER = """#version 300 es
 precision highp float;
 in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
+// An instance's place (xyz) and size (w): a shape built once at the origin and drawn at many places. Everything not instanced leaves this
+// attribute disabled, so it keeps the default (0,0,0,1) and the vertex is where it was built.
+in vec4 iPlace;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
 uniform float aspect,motionPhase;
 out vec3 normal,color,world,rest,materialResponse,anchorRest;
 ${SPATIAL_MOTION_GLSL}
 void main(){
-    vec3 moved=deformSpatial(p,motionPhase)+offset;
+    vec3 pw=p*iPlace.w+iPlace.xyz;
+    vec3 aw=optical.xyz*iPlace.w+iPlace.xyz;
+    vec3 moved=deformSpatial(pw,motionPhase)+offset;
     // Hair tips lag the body's sway: nothing at the root, most at the tip, in a rhythm of their own.
     if(motionPhase!=0.&&abs(material.x-${SPATIAL_HAIR_ROUGHNESS})<.002){
-        float w=clamp((length(p-optical.xyz)-.45)*.9,0.,1.);w*=w;
-        moved+=vec3(sin(motionPhase*9.+p.y*3.),cos(motionPhase*7.+p.x*3.),sin(motionPhase*8.+p.z*3.))*.06*w;
+        float w=clamp((length(pw-aw)-.45)*.9,0.,1.);w*=w;
+        moved+=vec3(sin(motionPhase*9.+pw.y*3.),cos(motionPhase*7.+pw.x*3.),sin(motionPhase*8.+pw.z*3.))*.06*w;
     }
     vec3 d=moved-eye; float z=dot(d,forward);
     gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect),dot(d,up)/${SPATIAL_FOCAL_SCALE},1.0002*z-.20002,z);
-    normal=n; color=c; world=moved; rest=p; materialResponse=material; anchorRest=optical.xyz;
+    normal=n; color=c; world=moved; rest=pw; materialResponse=material; anchorRest=aw;
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es
