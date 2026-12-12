@@ -271,7 +271,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
             val receipt = entry.localTest
             val citation = entry.researchCitation
             val header = "Evidence ${entry.id}, " +
-                (if (entry.id in autoIds) "automatically matched by topic (possible relevance only)" else "associated by Keeper") +
+                (if (entry.id in autoIds) "automatically matched by topic (possible relevance only)" else "associated by the user") +
                 " with earlier question: ${clean(linkedQuestions.getValue(entry.id), 200)}. "
             val detail = when {
                 receipt != null -> "Host-observed local test process started=${receipt.started}; " +
@@ -282,10 +282,10 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
                     "${clean(citation.sourceExcerpt, 160)}. " +
                     "Model statement: ${clean(entry.text, 200)}. " +
                     "Statement exactly matches bounded source excerpt=${citation.matchesSourceText}."
-                else -> "Keeper-reported ${entry.kind.name} (not a host observation): " +
+                else -> "User-reported ${entry.kind.name} (not a host observation): " +
                     "${clean(entry.text, 400)}. Stated source: ${clean(entry.source, 160)}."
             }
-            header + detail + if (entry.id in retractions) " Keeper recorded a retraction." else ""
+            header + detail + if (entry.id in retractions) " The user recorded a retraction." else ""
         }
         LinkedConversationObservations(context,
             selected.flatMap { linked.getValue(it.id) }.toSet(), selected.map { it.id },
@@ -455,7 +455,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
                 append("Evidence ID: ${entry.id}; report ID: ${clean(requireNotNull(receipt.reportId).value, 128)}; ")
                 append("started=${receipt.started}; timedOut=${receipt.timedOut}; exitCode=${receipt.exitCode}; ")
                 append("initial checkout=${receipt.checkoutCommit ?: "unknown"}.")
-                if (entry.id in retracted) append(" Keeper recorded a retraction.")
+                if (entry.id in retracted) append(" The user recorded a retraction.")
             }, ContextProvenance.AgentArtifact)
         }
     }

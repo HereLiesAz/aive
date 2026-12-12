@@ -1489,7 +1489,7 @@ class ApplicationRuntime private constructor(
             availableAgents = rolesNow.map { role ->
                 com.hereliesaz.geministrator.orchestration.OrchestrationRole(role.id.value, role.name, role.authorities.map { it.name }.sorted())
             },
-            instruction = "Add the staffed steps to the run after the keeper approved the plan.",
+            instruction = "Add the staffed steps to the run after the user approved the plan.",
         )
         val built = try {
             com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory.create(
@@ -2106,7 +2106,7 @@ class ApplicationRuntime private constructor(
             it.copy(
                 status = ProposalStatus.Adopted,
                 decidedAtEpochMillis = now,
-                note = "The keeper accepted it.",
+                note = "You accepted it.",
             )
         }
         if (!claimed) return@withLock QueenAccept.NothingChanged
@@ -2164,7 +2164,7 @@ class ApplicationRuntime private constructor(
             it.copy(
                 status = ProposalStatus.Dismissed,
                 decidedAtEpochMillis = now,
-                note = "The keeper dismissed it.",
+                note = "You dismissed it.",
             )
         }
         refreshQueenProposals()

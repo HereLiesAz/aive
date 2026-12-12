@@ -76,13 +76,13 @@ object SelfImprovementLoop {
         val challengeLoop = step(
             "challenge-loop", "Challenge the examination", adversary, RoleAuthority.RejectPlan,
             "Attack the examination of the loop. Is it self-serving, too timid, or blind to something? Above all, flag any suggestion that " +
-                "would make the loop harder to change, exempt part of it from review, lock it, or take a decision from the keeper.",
+                "would make the loop harder to change, exempt part of it from review, lock it, or take a decision from the user.",
             after = listOf("examine-loop"),
         )
         val propose = step(
             "propose", "Propose improvements", product, RoleAuthority.ProposePlan,
             "From the Nanny's report (as challenged) and the examination of the loop (as challenged), write proposals, one per line, " +
-                "exactly in this form:\n$GRAMMAR\n$ESCAPING\nkind is one of: $KINDS. A proposal changes nothing; the keeper decides each. Every " +
+                "exactly in this form:\n$GRAMMAR\n$ESCAPING\nkind is one of: $KINDS. A proposal changes nothing; the user decides each. Every " +
                 "expected effect must say how it would be measured from run history. You MUST include at least one proposal about the loop " +
                 "itself (kind loop-definition or evidence-rule, or a target that is the loop's own hive, role or schedule), or, only if the " +
                 "evidence shows the loop needs no change, one line 'META-NO-CHANGE | <the evidence>'. No other text.",

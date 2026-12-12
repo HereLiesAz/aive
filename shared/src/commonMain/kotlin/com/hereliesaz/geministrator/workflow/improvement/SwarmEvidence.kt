@@ -177,7 +177,7 @@ object SwarmEvidence {
                     ImprovementSource.RoleHistory -> "run-history heuristics (role instructions)"
                     ImprovementSource.Habit -> "habits"
                     ImprovementSource.Queen -> "the queen"
-                    ImprovementSource.QueenKept -> "the queen (shape changes the keeper kept for next time)"
+                    ImprovementSource.QueenKept -> "the queen (shape changes the user kept for next time)"
                     ImprovementSource.Nanny -> "the Nanny (findings from earlier runs, for this hive or swarm to plan with)"
                 }
                 val judged = mine.filter { it.status == ProposalStatus.Dismissed }.takeLast(3).joinToString("; ") { agentText(it.summary, 70) }

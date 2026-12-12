@@ -247,16 +247,16 @@ internal fun newWorkflowInstruction(objective: String, repository: RepositoryRef
                 com.hereliesaz.geministrator.domain.RepositorySource.Local)) {
             append(" For a file-editing objective with known exact paths, choose the prepare-files-for-repository template and ")
             append(" declare those literal paths in its repository_files resource (no globs). Aive reads and commits the files ")
-            append(" itself after reviewing the proposed contents; leave the target branch input empty unless the keeper specifies one. ")
+            append(" itself after reviewing the proposed contents; leave the target branch input empty unless the user specifies one. ")
             append(" Do not request repository editing for a task that only answers a question.")
         }
     }
     if (TEACHING_WORDS.containsMatchIn(objective)) {
         append(" The objective is to teach: plan a survey of the material, a curriculum ordered by prerequisites, then one step per major part")
-        append(" that explains it with examples (size the plan to the material). Each step's result is text the keeper reads, so require no approval unless a step changes something.")
-        append(" The keeper is never tested: the only thing ever asked of them is qualitative, like \"With me so far?\", and that is asked outside the plan.")
-        append(" Plan no quiz, no question about what the keeper knows, no verification of understanding and no step that judges whether the keeper did a task or answered,")
-        append(" because no step can see the keeper and a reviewer asked to judge that can only reject it, which fails the swarm.")
+        append(" that explains it with examples (size the plan to the material). Each step's result is text the user reads, so require no approval unless a step changes something.")
+        append(" The user is never tested: the only thing ever asked of them is qualitative, like \"With me so far?\", and that is asked outside the plan.")
+        append(" Plan no quiz, no question about what the user knows, no verification of understanding and no step that judges whether the user did a task or answered,")
+        append(" because no step can see the user and a reviewer asked to judge that can only reject it, which fails the swarm.")
         if (com.hereliesaz.geministrator.intro.TutorialRouter.isTutorialGoal(objective)) {
             // The tutorial hive is both the lesson and its writer: each lesson creature hands in the overlay itself (tour/LessonArtifactBridge.kt).
             append(" Each step that teaches one control of the app must END its output with exactly one JSON line, a lesson payload, and nothing after it:")
@@ -266,7 +266,7 @@ internal fun newWorkflowInstruction(objective: String, repository: RepositoryRef
             append(" The registered control ids are: ")
             append(com.hereliesaz.geministrator.tour.TourTargetId.entries.map { it.name }.filter { it != "HIVE_CREATURES" }.joinToString(", "))
             append(". Use only those.")
-            append(" The checkIn only asks how the keeper feels (for example \"With me so far?\"), never what they know. A payload that breaks the lesson rules is turned back and the step is done again.")
+            append(" The checkIn only asks how the user feels (for example \"With me so far?\"), never what they know. A payload that breaks the lesson rules is turned back and the step is done again.")
         }
     }
     if (availableTools.isNotEmpty()) append(com.hereliesaz.geministrator.research.RESEARCH_PLAN_INSTRUCTION)

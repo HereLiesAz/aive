@@ -190,7 +190,7 @@ class HabitReplayPlanner(
         val habit = ledger.state.value.habits.firstOrNull { it.id == ReplayShape.classId(query.roleId, query.inputs) }
             ?: return no("no habit matches")
         if (habit.status != ReplayStatus.Active) return no("the habit is ${habit.status.name.lowercase()}")
-        if (!habit.approved) return no("the keeper has not approved this version")
+        if (!habit.approved) return no("the user has not approved this version")
         if (habit.template.digestNow() != habit.template.digest) return no("the version digest does not match")
         if (query.requiredArtifactKinds.any { it != habit.template.artifactKind }) return no("the task wants another kind of output")
         val text = habit.template.render(query.inputs) ?: return no("a slot did not bind")
@@ -231,7 +231,7 @@ object HabitCatalogue {
             .map { "- proc:${it.operation}@${it.version}: ${it.operation}, ${it.verifiedUses} reviewed and approved uses, none turned back." }
         val all = (text + steps).take(MAX_ENTRIES)
         if (all.isEmpty()) return null
-        return "Habits the keeper approved. To use one, write a line of its own: /habit <ref>. It runs only if it is still approved and its checks pass; every step keeps its normal approvals.\n" +
+        return "Habits the user approved. To use one, write a line of its own: /habit <ref>. It runs only if it is still approved and its checks pass; every step keeps its normal approvals.\n" +
             all.joinToString("\n")
     }
 }
@@ -269,7 +269,7 @@ object HabitStepReplay {
         val habit = habits.firstOrNull { it.operation == operation && it.version == version }
             ?: return HabitInvocation.Result.Refused("No habit by that name and version has formed.")
         if (operation in state.quarantinedOperations) {
-            return HabitInvocation.Result.Refused("That habit is quarantined until the keeper approves it again.")
+            return HabitInvocation.Result.Refused("That habit is quarantined until the user approves it again.")
         }
         if (!eligible(habit, state)) {
             return HabitInvocation.Result.Refused("That habit is not approved and verified at this version.")

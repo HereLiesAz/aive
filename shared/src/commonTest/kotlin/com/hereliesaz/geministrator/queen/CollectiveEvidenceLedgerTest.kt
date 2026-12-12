@@ -65,8 +65,8 @@ class CollectiveEvidenceLedgerTest {
         val evidence = restored.linkedObservations("conversation-a")
         assertEquals(listOf(citation.id, observation.id), evidence.evidenceIds)
         assertEquals(setOf("instance-a"), evidence.participantIds)
-        assertTrue("Measured zero volts." in evidence.text && "Keeper-reported Observation" in evidence.text)
-        assertTrue("Keeper recorded a retraction." in evidence.text)
+        assertTrue("Measured zero volts." in evidence.text && "User-reported Observation" in evidence.text)
+        assertTrue("The user recorded a retraction." in evidence.text)
         assertTrue("It requires 5 volts." in evidence.text && "It requires 10 volts." in evidence.text)
         assertTrue("matches bounded source excerpt=false" in evidence.text)
         assertTrue("PRIVATE" !in evidence.text && "unsupported opinion" !in evidence.text &&
@@ -147,7 +147,7 @@ class CollectiveEvidenceLedgerTest {
         assertEquals(listOf(observation.id), corrected.evidenceIds)
         assertEquals(mapOf(observation.id to retraction.id), corrected.retractionIds)
         assertEquals(setOf("instance-a", "instance-b"), corrected.participantIds)
-        assertTrue("Keeper recorded a retraction." in corrected.text)
+        assertTrue("The user recorded a retraction." in corrected.text)
         assertTrue("Private note." !in corrected.text)
         for (voice in listOf(a, b)) restored.recordAdvisory(replyIssue, "conversation-a", "Reconsider", voice,
             "Noted.", promptEvidenceIds = corrected.evidenceIds, promptEvidenceRetractions = corrected.retractionIds)

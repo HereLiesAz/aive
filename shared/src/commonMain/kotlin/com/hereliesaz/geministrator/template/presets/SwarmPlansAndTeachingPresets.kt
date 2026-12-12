@@ -13,7 +13,7 @@ internal object SwarmPlansAndTeachingPresets {
         BuiltInTemplates.WriteDocument, "swarm-plan", "worker",
         listOf(PortSpec("goal", PortType.Text, true), PortSpec("requirements", PortType.Text, true), PortSpec("roles", PortType.Any, true)),
         PresetKit.out("plan", ArtifactKind.TaskPlan, "application/json", "swarm-plan/v1", "swarm-plan-json"),
-        "Write the plan for the goal as one JSON object `{\"steps\":[{\"id\",\"name\",\"objective\",\"roleId\",\"dependsOn\",\"requiresHumanApproval\"}]}`: ordered steps, each with a role from the list given, what it depends on and whether the keeper approves it first. Meet every requirement given. Hand back the JSON and nothing else. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
+        "Write the plan for the goal as one JSON object `{\"steps\":[{\"id\",\"name\",\"objective\",\"roleId\",\"dependsOn\",\"requiresHumanApproval\"}]}`: ordered steps, each with a role from the list given, what it depends on and whether the user approves it first. Meet every requirement given. Hand back the JSON and nothing else. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
         20_000L,
     )
 
@@ -29,7 +29,7 @@ internal object SwarmPlansAndTeachingPresets {
         BuiltInTemplates.WriteDocument, "tutorial-check-in", "worker",
         listOf(PortSpec("lesson", PortType.Json, true)),
         PresetKit.out("checkin", ArtifactKind.Design, "application/json", "tutorial-check-in/v1", "lesson-json"),
-        "Write a short question that confirms the keeper saw what the lesson taught, as one JSON object in the lesson format. It is not a quiz. Hand back the JSON and nothing else. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
+        "Write a short question that confirms the user saw what the lesson taught, as one JSON object in the lesson format. It is not a quiz. Hand back the JSON and nothing else. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
         20_000L,
     )
 

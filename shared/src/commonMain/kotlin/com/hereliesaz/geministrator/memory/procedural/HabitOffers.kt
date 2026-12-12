@@ -201,7 +201,7 @@ object HabitOffers {
         } else {
             append("\n  Flags: ").append(flags.used).append(" by models that used it, ")
                 .append(flags.handled).append(" by models that handled its results, ")
-                .append(flags.keeper).append(" by the keeper. Newest, quoted as written:")
+                .append(flags.keeper).append(" by the user. Newest, quoted as written:")
             flags.newest.forEach { flag ->
                 append("\n    \"").append(quoted(flag.text)).append("\" (")
                     .append(flag.source.name.lowercase()).append(", ").append(flag.author)

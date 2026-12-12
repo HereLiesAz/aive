@@ -179,11 +179,11 @@ fun nannyDispute(definition: WorkflowDefinition, run: WorkflowRun): NannyDispute
             options = listOf(
                 DisputeOption("set-aside", "Set the Nanny's report aside and let the swarm go on", safe = true),
                 DisputeOption("revise", "Ask the Nanny for a revised report for the Antagonist to review again", safe = true),
-                DisputeOption("override", "Pass the Nanny's report to the keeper without the Antagonist's pass", safe = false),
+                DisputeOption("override", "Pass the Nanny's report to you without the Antagonist's pass", safe = false),
             ),
             facts = mapOf(
                 "f1" to "The Antagonist's latest review of the Nanny's report is a rejection.",
-                "f2" to "A report reaches the keeper's freeze only after the Antagonist has passed it.",
+                "f2" to "A report reaches the user's freeze only after the Antagonist has passed it.",
             ),
         ),
         parties = listOf(

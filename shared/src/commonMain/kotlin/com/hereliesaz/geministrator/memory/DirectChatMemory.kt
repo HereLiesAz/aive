@@ -168,7 +168,7 @@ internal class DirectChatMemory(
             return base.review(request.copy(memoryTags = cues)).also { verdict ->
                 if (captureWorkflowId != null) {
                     val text = buildString {
-                        appendLine("Reviewer opinion (not Keeper approval): " +
+                        appendLine("Reviewer opinion (not user approval): " +
                             if (verdict is PlanVerdict.Approve) "approve" else "reject")
                         appendLine(verdict.reasons)
                         verdict.suggestions.forEach { suggestion ->

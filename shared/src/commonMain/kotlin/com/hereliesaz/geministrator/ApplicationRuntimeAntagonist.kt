@@ -247,7 +247,7 @@ internal class TakeoverGates(
             .firstOrNull { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover } ?: return false
         coordinator.decide(
             id = gate.id, approved = approved, decidedByRoleId = null,
-            note = if (approved) "Approved by the keeper" else "Declined by the keeper",
+            note = if (approved) "Approved by you" else "Declined by you",
             nowEpochMillis = nowEpochMillis,
         )
         return true

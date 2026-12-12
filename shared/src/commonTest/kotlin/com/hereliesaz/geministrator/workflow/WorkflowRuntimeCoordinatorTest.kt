@@ -95,7 +95,7 @@ class WorkflowRuntimeCoordinatorTest {
         persistence.artifacts.put(report)
         restored.review(entry.id, null, com.hereliesaz.geministrator.queen.EvidenceRelation.RetractedByKeeper, "Private rationale")
         val corrected = context().single()
-        kotlin.test.assertTrue("Keeper recorded a retraction" in corrected.content)
+        kotlin.test.assertTrue("The user recorded a retraction" in corrected.content)
         kotlin.test.assertFalse("Private rationale" in corrected.content)
         val dispatched = engine.dispatchReadyTasks(project(), definition, initial, nowEpochMillis = 70L)
         assertEquals(TaskRunStatus.Running, dispatched.run.taskRuns.getValue(consumerId).status)

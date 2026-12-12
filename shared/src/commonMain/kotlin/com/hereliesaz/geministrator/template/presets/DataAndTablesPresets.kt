@@ -37,7 +37,7 @@ internal object DataAndTablesPresets {
         BuiltInTemplates.TextToTable, "spreadsheet-with-formulas", "worker",
         listOf(PortSpec("brief", PortType.Text, true), PortSpec("data", PortType.Table, false)),
         PresetKit.out("sheet", ArtifactKind.Research, "text/csv", "spreadsheet-with-formulas/v1", StepOutputValidators.TABLE_CSV_FILLED),
-        "Lay out a table for the brief, with formulas written as text (for example `=SUM(B2:B9)`) for the keeper to open in a sheet. Evaluate nothing yourself. Hand back comma-separated text: a header row naming every column, then one row per item. Quote any cell that holds a comma. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
+        "Lay out a table for the brief, with formulas written as text (for example `=SUM(B2:B9)`) for the user to open in a sheet. Evaluate nothing yourself. Hand back comma-separated text: a header row naming every column, then one row per item. Quote any cell that holds a comma. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
         20_000L,
     )
 

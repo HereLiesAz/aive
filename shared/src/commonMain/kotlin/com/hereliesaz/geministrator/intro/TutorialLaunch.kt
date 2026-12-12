@@ -56,8 +56,8 @@ internal object TutorialLaunch {
 
     /** Closed, non-identifying facts handed to the planner. Never a name, a goal, a path or a key. */
     fun facts(rows: List<TargetRow>, opened: Boolean = false): List<String> = listOfNotNull(
-        "The app is one screen, the 3D world; what the keeper is asked is drawn under it. There is no rail, no header and no settings room.",
-        if (opened) "The first chapters already showed the keeper the hive's creatures hatching, work changing hands, a creature's Work tab and the queen's Messages: go on from there and do not repeat them." else null,
+        "The app is one screen, the 3D world; what the user is asked is drawn under it. There is no rail, no header and no settings room.",
+        if (opened) "The first chapters already showed the user the hive's creatures hatching, work changing hands, a creature's Work tab and the queen's Messages: go on from there and do not repeat them." else null,
     )
 
     /** Only the fixed opening, for a keeper with no Source yet: it needs no model, so the tour still starts at once. */

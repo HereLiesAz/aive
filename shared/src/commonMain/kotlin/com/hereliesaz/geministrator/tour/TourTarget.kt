@@ -69,12 +69,12 @@ enum class TourTargetId(
 ) {
     PROMPTS(
         labelKey = "tour_target_prompts",
-        place = "under the world, when the queen or a creature asks the keeper something",
+        place = "under the world, when the queen or a creature asks the user something",
         observable = setOf(ExpectKind.Tapped),
     ),
     GOAL_FIELD(
         labelKey = "first_hive_objective",
-        place = "under the world while nothing is running, where the keeper writes the objective",
+        place = "under the world while nothing is running, where the user writes the objective",
     ),
     FEED_IT_BUTTON(
         labelKey = "first_hive_feed",

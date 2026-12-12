@@ -46,7 +46,7 @@ fun cappedModel(base: QueenModel, allows: suspend () -> Boolean): QueenModel = o
     override val uses: List<ModelUse> get() = base.uses
 
     override suspend fun answer(prompt: String): String {
-        if (!allows()) error("The keeper's spend cap leaves no room for the queen to answer")
+        if (!allows()) error("Your spend cap leaves no room for the queen to answer")
         return base.answer(prompt)
     }
 }

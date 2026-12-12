@@ -6,24 +6,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The owner renamed five words in everything the keeper reads: Timeline -> Story, Provider -> Source,
+ * The owner renamed five words in everything the person reads: Timeline -> Story, Provider -> Source,
  * Inbox -> Messages, Hall Monitor -> Nanny, Drifter -> Orphan, the Build view of a swarm -> Edit, and workflow -> swarm (a swarm is the saved workflow, a hive is the goal; docs/Vocabulary.md).
  * The rulings of the decisions page add: the creature meter is Integrity (never HP or Mood), a creature does a step (never a job), a project is a neighborhood,
  * trusted steps are Trust (not Delegations), the local queen is "Queen on this device", the app's own notes are "Good to know" (not Keeper note), the Stable is the Nursery, the Roster is Breeds,
- * the Azphalt Store is the Shop. A project is a neighborhood; MCP servers keep their engineering name. This scans the user-visible
+ * the Azphalt Store is the Shop. The person using the app is "you" (D-new, 2026-12-12, never "keeper"; "keeper" is a code name only). A project is a neighborhood; MCP servers keep their engineering name. This scans the user-visible
  * string resources (every `values*` folder of the shared module and of the Android app) for the old words, like
  * [PlaceNamesInStringsTest]. Code identifiers, resource keys, persisted keys and protocol terms are not user text
  * and are not scanned: only the text between `<string ...>` and `</string>` is.
  */
 class VocabularyInStringsTest {
-    private val retired = Regex("""\b(timelines?|providers?|inbox(es)?|hall[ -]monitors?|drifters?|build|workflows?|hp|mood|stable|roster|azphalt store|jobs?|projects?|delegations?|local planner|keeper note)\b""", RegexOption.IGNORE_CASE)
+    private val retired = Regex("""\b(timelines?|providers?|inbox(es)?|hall[ -]monitors?|drifters?|build|workflows?|hp|mood|stable|roster|azphalt store|jobs?|projects?|delegations?|local planner|keeper note|keepers?)\b""", RegexOption.IGNORE_CASE)
 
     /**
-     * Resource name -> why the old word legitimately stays in that string. Empty today: the strings that needed one went with the screens
-     * they belonged to. Add an entry only for a word that names
-     * something else (an external product's own term, a protocol field the keeper must type), and say why.
+     * Resource name -> why the old word legitimately stays in that string. Add an entry only for a word that names
+     * something else (an external product's own term, a protocol field the person must type, a place's own name), and say why.
      */
-    private val allowed: Map<String, String> = emptyMap()
+    private val allowed: Map<String, String> = mapOf(
+        "queen_say_suggest_raise_allowance" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
+        "queen_say_suggest_nanny_template" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
+    )
 
     private val stringElement = Regex("""<string\s+name="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
 

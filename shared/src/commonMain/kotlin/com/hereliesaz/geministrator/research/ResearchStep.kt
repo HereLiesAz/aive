@@ -174,7 +174,7 @@ class ConnectedServersResearch(private val host: McpHost, private val maxServers
             ResearchLead(
                 name = server.name,
                 source = ResearchSource.ConnectedServer,
-                trust = "connected by the keeper",
+                trust = "connected by the user",
                 why = "tools: " + tools.take(12).joinToString(", ") { ResearchText.clean(it.name, 40) },
                 connected = true,
             )
@@ -189,7 +189,7 @@ class AppBridgeResearch(private val enabled: () -> Boolean, private val capabili
             ResearchLead(
                 name = "This app's control interface",
                 source = ResearchSource.AppBridge,
-                trust = "this app, turned on by the keeper",
+                trust = "this app, turned on by the user",
                 why = "shows live " + capabilities.take(12).joinToString(", "),
                 connected = true,
             ),
@@ -206,7 +206,7 @@ class RepositoryDocsResearch(private val docNames: suspend () -> List<String>) :
             ResearchLead(
                 name = "Linked repository docs",
                 source = ResearchSource.Repository,
-                trust = "the keeper's own repository",
+                trust = "the user's own repository",
                 why = names.joinToString(", ") { ResearchText.clean(it, 60) },
                 connected = true,
             ),
