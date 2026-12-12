@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -182,7 +184,17 @@ internal fun WorldPrompts(
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
         if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth())
-        if (!dialogsApart) PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
+        // A message tapped in the mailbox opens the chat at its spot: a folded chat opens first; the asks are brought into view here.
+        LaunchedEffect(mailbox?.jumpLine) { if (mailbox?.jumpLine != null && folded) detent = ChatDetents.DEFAULT }
+        val cardsSpot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        LaunchedEffect(mailbox?.jumpCards) {
+            if (mailbox != null && mailbox.jumpCards > 0) {
+                if (folded) detent = ChatDetents.DEFAULT
+                withFrameNanos { }
+                cardsSpot.bringIntoView()
+            }
+        }
+        if (!dialogsApart) Box(Modifier.bringIntoViewRequester(cardsSpot)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
             HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {

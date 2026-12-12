@@ -54,6 +54,18 @@ internal class WorldMailbox {
 
     var open by mutableStateOf(false)
 
+    /** The chat line a tapped message asked to be shown at; the chat takes it, scrolls there and clears it. */
+    var jumpLine by mutableStateOf<LogLine?>(null)
+
+    /** Counts the asks to be shown: the chat scrolls to the cards that wait on an answer each time it changes. */
+    var jumpCards by mutableStateOf(0)
+
+    /** Shuts the mailbox and opens the chat at [line]. */
+    fun showLine(line: LogLine) { open = false; jumpLine = line }
+
+    /** Shuts the mailbox and opens the chat at the cards that wait on an answer. */
+    fun showCards() { open = false; jumpCards++ }
+
     /** The number on the badge: everything that needs an answer. */
     val waiting: Int get() = asking.size + creatures.size
 }
@@ -112,14 +124,15 @@ internal fun MailboxDialog(log: WorldLog) {
                         }
                     }
                     mailbox.asking.forEach { title ->
-                        Column(Modifier.fillMaxWidth().clickable(onClick = shut).padding(vertical = 4.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable { mailbox.showCards() }.padding(vertical = 4.dp)) {
                             Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 2)
                             Text("IN THE CHAT", style = hudCaps(9))
                         }
                     }
                     HudCaption("Everything said")
                     if (log.lines.isEmpty()) Text("Nothing has been said yet.", style = mailboxText)
-                    WorldLogView(log, Modifier.fillMaxWidth().border(0.dp, Color.Transparent))
+                    // A tap on a message takes you to it in the chat, where it was said.
+                    WorldLogView(log, Modifier.fillMaxWidth().border(0.dp, Color.Transparent), onJump = mailbox::showLine)
                 }
             }
         }

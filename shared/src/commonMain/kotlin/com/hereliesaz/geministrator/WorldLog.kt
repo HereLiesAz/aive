@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -233,13 +235,24 @@ internal class WorldLog {
 
 /** Every line said, oldest first: the chat scrolls (WorldPrompts), so the log does not keep a box or a scrim of its own. */
 @Composable
-internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
+internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null) {
     val visible = log.lines
     if (visible.isEmpty()) return
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
     val mailbox = LocalWorldMailbox.current
     val place = LocalWorldPlace.current
+    // In the chat, a message the mailbox was tapped on is brought into view here, then forgotten.
+    val spots = androidx.compose.runtime.remember { mutableMapOf<LogLine, BringIntoViewRequester>() }
+    val wanted = mailbox?.jumpLine
+    if (onJump == null && wanted != null) {
+        androidx.compose.runtime.LaunchedEffect(wanted) {
+            // One frame, so a log that has only just opened has laid its lines out.
+            androidx.compose.runtime.withFrameNanos { }
+            spots[wanted]?.bringIntoView()
+            mailbox?.jumpLine = null
+        }
+    }
     val follow: (LogTarget) -> Unit = { target ->
         // The mailbox shows the log too: it shuts first so the place it names is not under it.
         mailbox?.open = false
@@ -250,7 +263,9 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
     }
     Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         visible.forEach { line ->
-            Column {
+            val spot = spots.getOrPut(line) { BringIntoViewRequester() }
+            val here = Modifier.bringIntoViewRequester(spot)
+            Column(here.let { if (onJump != null) it.clickable(onClickLabel = "Show this message in the chat") { onJump(line) } else it }) {
                 val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { who ->
                     if (creatureRef != null) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
