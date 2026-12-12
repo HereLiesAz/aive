@@ -31,7 +31,7 @@ class SpatialDesktopShaderTest {
         assertTrue(vertex.contains("gl_VertexID"))
         assertTrue(fragment.contains("texelFetch(sceneDepth,p,0)"))
         assertTrue(fragment.contains("texelFetch(sceneColor,centerPixel,0)"))
-        // The circle of confusion is per pixel from the depth buffer (cocFor), not carried in the colour alpha.
+        // The circle of confusion is per pixel from the depth buffer (cocFor); the colour alpha only says "in focus" for the memory network's strands.
         assertTrue(fragment.contains("float cocFor(ivec2 p,float z)"))
         assertTrue(fragment.contains("abs(delta)-"+SPATIAL_FOCAL_SLAB))
         assertFalse(spatialDesktopShader(SPATIAL_VERTEX_SHADER).contains("blurAmount"))
@@ -63,5 +63,25 @@ class SpatialDesktopShaderTest {
         assertTrue(optics.contains("frag=vec4(resolved*vignette,1.)"))
         // The wide gather reads the colour's mip levels rather than raw pixels.
         assertTrue(optics.contains("textureLod(sceneColor"))
+    }
+
+    @Test fun theMemoryNetworkIsMarkedInFocusSoTheLensDoesNotBlurItAsTheWaterBehindIt() {
+        val fragment=spatialDesktopShader(SPATIAL_FRAGMENT_SHADER)
+        val optics=spatialDesktopShader(SPATIAL_OPTICS_FRAGMENT_SHADER)
+        assertTrue(fragment.contains("float mark=(glassGain>0.&&abs(materialResponse.x-"+SPATIAL_MYCELIUM_ROUGHNESS+")<.002)?"+SPATIAL_GLASS_SHARP_MARK+":1."))
+        assertTrue(fragment.contains("frag=vec4(shown,mark)"))
+        assertTrue(optics.contains("centerCoc=center.a<"+SPATIAL_GLASS_SHARP_ALPHA+"?0.:cocFor(centerPixel,centerZ)"))
+        // The mark reads as sharp and an ordinary pixel (alpha 1) does not.
+        assertTrue(SPATIAL_GLASS_SHARP_MARK < SPATIAL_GLASS_SHARP_ALPHA && SPATIAL_GLASS_SHARP_ALPHA < 1f)
+    }
+
+    @Test fun noOtherMaterialSharesTheMyceliumsRoughness() {
+        val others = listOf(
+            SpatialMaterials.Solid, SpatialMaterials.Membrane, SpatialMaterials.Tissue, SpatialMaterials.NeuronSkin, SpatialMaterials.PlumedSkin,
+            SpatialMaterials.QueenCore, SpatialMaterials.QueenRay, SpatialMaterials.QueenHalo, SpatialMaterials.ClerkGel, SpatialMaterials.EmberFuzz,
+            SpatialMaterials.Cornea, SpatialMaterials.Iris, SpatialMaterials.Hair, SpatialMaterials.Organelle, SpatialMaterials.Spore, SpatialMaterials.Transfer,
+        )
+        assertEquals(SPATIAL_MYCELIUM_ROUGHNESS, SpatialMaterials.Mycelium.roughness)
+        others.forEach { assertTrue(kotlin.math.abs(it.roughness - SPATIAL_MYCELIUM_ROUGHNESS) >= .002f, "a material shares the mycelium's roughness: $it") }
     }
 }

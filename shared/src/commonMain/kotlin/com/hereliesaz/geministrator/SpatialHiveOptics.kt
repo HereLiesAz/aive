@@ -23,6 +23,13 @@ internal const val SPATIAL_NEAR_BLUR_MAX_PX = 40f
 internal const val SPATIAL_FAR_BLUR_MIN_PX = 8f
 internal const val SPATIAL_FAR_BLUR_MAX_PX = 60f
 
+/**
+ * Pixels of translucent geometry that should stay sharp (the memory network) carry this alpha in the scene colour; the lens reads anything
+ * below [SPATIAL_GLASS_SHARP_ALPHA] as in focus. Everything else is written with alpha 1, and the lens writes alpha 1 to the screen.
+ */
+internal const val SPATIAL_GLASS_SHARP_MARK = .5f
+internal const val SPATIAL_GLASS_SHARP_ALPHA = .75f
+
 /** Focal element range measured from the camera, not distance between elements or eye-space Z. */
 internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)
 
@@ -199,7 +206,7 @@ void main(){
     vec2 size=vec2(extent);
     ivec2 centerPixel=clamp(ivec2(uv*size),ivec2(0),extent-1);
     vec4 center=texelFetch(sceneColor,centerPixel,0);
-    float centerZ=eyeDepth(centerPixel),centerCoc=cocFor(centerPixel,centerZ);
+    float centerZ=eyeDepth(centerPixel),centerCoc=center.a<${SPATIAL_GLASS_SHARP_ALPHA}?0.:cocFor(centerPixel,centerZ);
     float limit=clamp(size.y*${SPATIAL_NEAR_BLUR_FRACTION},${SPATIAL_NEAR_BLUR_MIN_PX},${SPATIAL_NEAR_BLUR_MAX_PX});
     // What is far away is blurred much more than what is near: a wide, soft defocus that grows with the screen, so the distance reads as water, not as small sharp things.
     float farLimit=clamp(size.y*${SPATIAL_FAR_BLUR_FRACTION},${SPATIAL_FAR_BLUR_MIN_PX},${SPATIAL_FAR_BLUR_MAX_PX});
