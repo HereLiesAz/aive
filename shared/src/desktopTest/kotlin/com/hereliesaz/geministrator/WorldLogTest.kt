@@ -154,6 +154,23 @@ class WorldLogSourcesTest {
     }
 
     @Test
+    fun runEventsAPersonNeedsJoinTheLogOnceAndBookkeepingDoesNot() {
+        val run = com.hereliesaz.geministrator.domain.WorkflowRunId("r")
+        val task = com.hereliesaz.geministrator.domain.TaskDefinitionId("t")
+        val events = listOf(
+            com.hereliesaz.geministrator.events.TaskBecameReady(run, task, 1L),
+            com.hereliesaz.geministrator.events.TaskStarted(run, task, 1, 2L),
+            com.hereliesaz.geministrator.events.RetryScheduled(run, task, 2, "the checks failed", 3L),
+            com.hereliesaz.geministrator.events.TaskFailed(run, task, "no answer", 4L),
+        )
+        val log = WorldLog()
+        log.eventsSaid(events, presentation())
+        log.eventsSaid(events, presentation())
+        assertEquals(listOf("Retry scheduled, attempt 2: the checks failed", "Failed: no answer"), log.lines.map { it.text })
+        assertEquals(listOf("Scout", "Scout"), log.lines.map { it.speaker })
+    }
+
+    @Test
     fun thoughtsStepsAndPeerNotesJoinTheLogOnceEachInTheOrderTheyWereRecorded() {
         val feeds = com.hereliesaz.geministrator.workflow.SessionActivityFeeds(nowEpochMillis = run { var t = 0L; { ++t } })
         val key = com.hereliesaz.geministrator.workflow.SessionActivityKey(

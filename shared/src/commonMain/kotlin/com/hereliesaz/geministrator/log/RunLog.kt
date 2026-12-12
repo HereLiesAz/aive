@@ -179,3 +179,23 @@ fun sessionRole(
     taskRunToRole: Map<TaskRunId, String>,
 ): (SessionActivityKey) -> String? = { key -> taskRunToRole[key.taskRunId] }
 
+
+/**
+ * Which run events the chat log says, and in whose words. The words are the event journal's own ([logText]); an event that is only
+ * bookkeeping (ready, executor assigned, started, usage, an artifact, a step done) is not said.
+ */
+internal object RunEventWords {
+    /** The line for [event], or null when it is not one a person needs said. */
+    fun wordsOf(event: WorkflowEvent): String? = when (event) {
+        is WorkflowCreated, is TaskBecameReady, is ExecutorAssigned, is AgentAssigned, is TaskStarted,
+        is ArtifactCreated, is ProviderUsageRecorded, is TaskCompleted -> null
+        is ApprovalRequired, is ApprovalDecisionReceived, is VerificationFailed, is RetryScheduled, is TaskEscalated,
+        is TaskFailed, is HumanDecisionRequired, is TaskCancelled, is ExternalRunCancelFailed, is TaskRerunRequested,
+        is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled -> event.logText()
+        // An allowance is routine; a refusal, or one that asks for approval, is said.
+        is PolicyDecisionRecorded -> if (event.effect != com.hereliesaz.geministrator.policy.PolicyEffect.Allow) event.logText() else null
+    }
+
+    /** The task an event is about, if any. */
+    fun taskOf(event: WorkflowEvent): TaskDefinitionId? = event.taskOrNull()
+}

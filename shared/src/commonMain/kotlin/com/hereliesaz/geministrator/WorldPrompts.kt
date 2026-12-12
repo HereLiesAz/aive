@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -109,7 +111,7 @@ internal fun WorldPrompts(
     // The queen's own words that ask nothing of the keeper; the ones that do stay as the prompts below.
     val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null && it.suggestion == null }.map { Triple(it.id, queenSentence(it), it.voice.isStatus()) }
     // Her "done so far" line is one living status: each new one takes the place of the last.
-    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.App, sentence, living = if (status) "queen-status" else null) } }
+    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.Queen, sentence, "Queen", living = if (status) "queen-status" else null) } }
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
     // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
     val spendReason = liveWorkflow?.run?.spendPause?.reason
@@ -182,7 +184,17 @@ internal fun WorldPrompts(
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
         if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth())
-        if (!dialogsApart) PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
+        // A message tapped in the mailbox opens the chat at its spot: a folded chat opens first; the asks are brought into view here.
+        LaunchedEffect(mailbox?.jumpLine) { if (mailbox?.jumpLine != null && folded) detent = ChatDetents.DEFAULT }
+        val cardsSpot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        LaunchedEffect(mailbox?.jumpCards) {
+            if (mailbox != null && mailbox.jumpCards > 0) {
+                if (folded) detent = ChatDetents.DEFAULT
+                withFrameNanos { }
+                cardsSpot.bringIntoView()
+            }
+        }
+        if (!dialogsApart) Box(Modifier.bringIntoViewRequester(cardsSpot)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
             HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {

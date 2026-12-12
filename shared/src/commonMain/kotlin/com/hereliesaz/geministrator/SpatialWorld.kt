@@ -157,16 +157,14 @@ internal fun SpatialWorld(
     val loadJournal by rememberUpdatedState(onLoadRunTimeline)
     // Refresh on a bounded cadence rather than on every render or progress tick.
     // Run/session matching prevents stale evidence leaking between hives.
-    val journalEvents by produceState<List<WorkflowEvent>>(emptyList(), journalRun?.id, journalRun?.status) {
+    val runEvents by produceState<List<WorkflowEvent>>(emptyList(), journalRun?.id, journalRun?.status) {
         value = emptyList()
         val observed = journalRun ?: return@produceState
         do {
             value = try {
                 // The usage the run recorded and the tasks it finished: all the spatial hive and the traits read from the journal.
-                loadJournal().filter {
-                    (it as? ProviderUsageRecorded)?.workflowRunId == observed.id ||
-                        (it as? com.hereliesaz.geministrator.events.TaskCompleted)?.workflowRunId == observed.id
-                }
+                // All of this run's events: the chat log says the ones a person needs; the hive reads usage and finished steps from them.
+                loadJournal().filter { it.workflowRunId == observed.id }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -179,6 +177,9 @@ internal fun SpatialWorld(
             )) break
             delay(2_000)
         } while (true)
+    }
+    val journalEvents = remember(runEvents) {
+        runEvents.filter { it is ProviderUsageRecorded || it is com.hereliesaz.geministrator.events.TaskCompleted }
     }
     val modelReports = remember(journalEvents) { journalEvents.filterIsInstance<ProviderUsageRecorded>() }
     // Historical balances are loaded once per shown run, never on every progress tick or GPU frame.
@@ -382,6 +383,8 @@ internal fun SpatialWorld(
             }
         }
         val log = remember { WorldLog().also { it.restore(WorldLogKeeping.saved()) } }
+        // What happened to the run that a person needs (a retry, a failure, an approval asked, an escalation) is said where they read.
+        LaunchedEffect(runEvents, liveWorkflow) { log.eventsSaid(runEvents, liveWorkflow) }
         // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
         androidx.compose.runtime.LaunchedEffect(log) {
             androidx.compose.runtime.snapshotFlow { log.lines.size to log.lines.lastOrNull() }.collectLatest {

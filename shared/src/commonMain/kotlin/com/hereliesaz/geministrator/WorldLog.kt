@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,11 +33,11 @@ import com.hereliesaz.geministrator.workflow.SessionActivityLine
 
 /**
  * The log: what has been said in the world, in the order it was said, as plain lines over the water. No card, no fill, no edge.
- * Four voices speak in it: the keeper (their own prompts), the agents (what they say as they work), the agents' thought (their reasoning, their steps
- * and the notes they pass one another), and the app (what it reports: a Source that failed, a run that ended, the queen's own words, the app's
- * own log entries). The voice shows in the type, not in a box.
+ * Five voices speak in it: you (your own prompts), the agents (what they say as they work), the agents' thought (their reasoning, their steps
+ * and what they say to one another), the queen (her own words, set larger), and the app (what it reports: a Source that failed, an install, what
+ * happened to a run, the app's own log entries). The voice shows in the type, not in a box.
  */
-internal enum class LogVoice { Keeper, Agent, App, Thought }
+internal enum class LogVoice { Keeper, Agent, App, Thought, Queen }
 
 /** One line of the log. [speaker] names an agent; the keeper and the app need none. [whole] is the full message when [text] was cut: tap the line to read it. */
 internal data class LogLine(
@@ -183,6 +185,37 @@ internal class WorldLog {
         }
     }
 
+    /** The run events already said, by run and event, and the runs seen before. */
+    private val eventsHeard = mutableSetOf<String>()
+    private val eventRunsSeen = mutableSetOf<String>()
+
+    /**
+     * What happened to the run that a person needs, as the events record it (the same words as the run's event journal): a failure with its
+     * reason, a retry, an escalation, an approval asked or given, a policy refusal, the run's end. Routine bookkeeping (a step becoming ready,
+     * an executor assigned, a start, usage, a step done) stays in the journal. A run already over when first seen is not replayed.
+     */
+    fun eventsSaid(events: List<com.hereliesaz.geministrator.events.WorkflowEvent>, presentation: LiveWorkflowPresentation?) {
+        presentation ?: return
+        val runId = presentation.run.id.value
+        val over = presentation.run.status in setOf(
+            com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
+            com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed,
+            com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled,
+        )
+        val first = eventRunsSeen.add(runId)
+        val roles = presentation.roles.associateBy { it.id }
+        val tasks = presentation.definition.tasks.associateBy { it.id }
+        for (event in events.sortedBy { it.occurredAtEpochMillis }) {
+            val words = com.hereliesaz.geministrator.log.RunEventWords.wordsOf(event) ?: continue
+            val text = com.hereliesaz.geministrator.control.ControlRedaction.scrub(words)
+            if (!eventsHeard.add("$runId/${event.occurredAtEpochMillis}/$text")) continue
+            if (first && over) continue
+            val task = com.hereliesaz.geministrator.log.RunEventWords.taskOf(event)?.let(tasks::get)
+            val speaker = task?.let { (presentation.run.taskRuns[it.id]?.assignedRoleId ?: it.roleId)?.let(roles::get)?.keeperName() ?: it.name }
+            add(LogVoice.App, text, speaker, target = task?.let { LogTarget.Creature(it.id.value) })
+        }
+    }
+
     /**
      * The app's own journal ([com.hereliesaz.geministrator.log.AppLog]): what it recorded since the world opened, each entry once, as "tag: message".
      * The first look only learns what the journal already held, so a long history is not poured into the log when it opens.
@@ -202,13 +235,24 @@ internal class WorldLog {
 
 /** Every line said, oldest first: the chat scrolls (WorldPrompts), so the log does not keep a box or a scrim of its own. */
 @Composable
-internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
+internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null) {
     val visible = log.lines
     if (visible.isEmpty()) return
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
     val mailbox = LocalWorldMailbox.current
     val place = LocalWorldPlace.current
+    // In the chat, a message the mailbox was tapped on is brought into view here, then forgotten.
+    val spots = androidx.compose.runtime.remember { mutableMapOf<LogLine, BringIntoViewRequester>() }
+    val wanted = mailbox?.jumpLine
+    if (onJump == null && wanted != null) {
+        androidx.compose.runtime.LaunchedEffect(wanted) {
+            // One frame, so a log that has only just opened has laid its lines out.
+            androidx.compose.runtime.withFrameNanos { }
+            spots[wanted]?.bringIntoView()
+            mailbox?.jumpLine = null
+        }
+    }
     val follow: (LogTarget) -> Unit = { target ->
         // The mailbox shows the log too: it shuts first so the place it names is not under it.
         mailbox?.open = false
@@ -219,7 +263,9 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier) {
     }
     Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         visible.forEach { line ->
-            Column {
+            val spot = spots.getOrPut(line) { BringIntoViewRequester() }
+            val here = Modifier.bringIntoViewRequester(spot)
+            Column(here.let { if (onJump != null) it.clickable(onClickLabel = "Show this message in the chat") { onJump(line) } else it }) {
                 val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) "You" else null)?.let { who ->
                     if (creatureRef != null) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
@@ -252,6 +298,8 @@ private val readable = Shadow(Color(0xF2000000), Offset(0f, 1f), 12f)
 private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {
     // The keeper's own words: italic serif, as the prompt field sets them.
     LogVoice.Keeper -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 17.sp, lineHeight = 24.sp, color = HudInk, shadow = readable)
+    // The queen speaks larger than the app and the agents, in the serif, and in full ink.
+    LogVoice.Queen -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 18.sp, lineHeight = 26.sp, color = HudInk, shadow = readable)
     LogVoice.Agent -> TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk, shadow = readable)
     // The app speaks quietly: dim, set in the same serif as the HUD's labels.
     LogVoice.App -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable)
