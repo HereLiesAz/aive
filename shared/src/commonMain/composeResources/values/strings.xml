@@ -127,6 +127,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="plan_size_use_one">Use one creature instead</string>
     <string name="plan_size_use_swarm">Use a swarm instead</string>
     <string name="hive_stop_run">Stop</string>
+    <string name="hive_stop_confirm">Stop this swarm? Steps in progress end now.</string>
+    <string name="hive_stop_keep">Keep going</string>
     <string name="hive_pause_run">Rest</string>
     <string name="hive_resume_run">Rested · Wake</string>
     <string name="app_pause_run_failed">Resting or waking the swarm failed</string>
