@@ -185,20 +185,18 @@ class ApplicationRuntime private constructor(
     private var queenTerminalReadForRun: String? = null
 
     /** What the queen consulted before planning each run launched here (memory only; the Story keeps the line). */
-    private val researchRecords = LinkedHashMap<String, com.hereliesaz.geministrator.research.ResearchRecord>()
+    private val researchRecords = RunBook<com.hereliesaz.geministrator.research.ResearchRecord>()
 
     internal fun rememberResearch(runId: String, record: com.hereliesaz.geministrator.research.ResearchRecord) {
-        researchRecords[runId] = record
-        while (researchRecords.size > 32) researchRecords.remove(researchRecords.keys.first())
+        researchRecords.remember(runId, record)
     }
 
     /** What the queen found missing when she staffed each run launched here (memory only; she says it once in Messages). */
-    private val queenMissing = LinkedHashMap<String, List<com.hereliesaz.geministrator.queen.Missing>>()
+    private val queenMissing = RunBook<List<com.hereliesaz.geministrator.queen.Missing>>()
 
     internal fun rememberMissing(runId: String, missing: List<com.hereliesaz.geministrator.queen.Missing>) {
         if (missing.isEmpty()) return
-        queenMissing[runId] = missing
-        while (queenMissing.size > 32) queenMissing.remove(queenMissing.keys.first())
+        queenMissing.remember(runId, missing)
     }
 
     /** What she has said in Messages while following the keeper through the tutorial, per run (memory only; see [noteTutorial]). */
@@ -304,19 +302,18 @@ class ApplicationRuntime private constructor(
         }
 
     /** What the planner named as the signs that each run's hive is reached (memory only; the default signs are checked when none are kept). */
-    private val hiveSignBook = LinkedHashMap<String, List<com.hereliesaz.geministrator.queen.HiveSign>>()
+    private val hiveSignBook = RunBook<List<com.hereliesaz.geministrator.queen.HiveSign>>()
 
     internal fun rememberHiveSigns(runId: String, signs: List<com.hereliesaz.geministrator.queen.HiveSign>) {
         if (signs.isEmpty()) return
-        hiveSignBook[runId] = signs
-        while (hiveSignBook.size > 32) hiveSignBook.remove(hiveSignBook.keys.first())
+        hiveSignBook.remember(runId, signs)
     }
 
     /**
      * What each run's hive still needs created or obtained (see queen/Blockers.kt). Kept in memory and written to the workflow
      * persistence's own durable settings at every change, so it survives a restart; read back once, the first time it is asked.
      */
-    private val blockerBook = LinkedHashMap<String, List<com.hereliesaz.geministrator.queen.Blocker>>()
+    private val blockerBook = RunBook<List<com.hereliesaz.geministrator.queen.Blocker>>()
     private var blockerBookLoaded = false
     private val blockerStore: com.hereliesaz.geministrator.queen.BlockerStore by lazy {
         com.hereliesaz.geministrator.queen.BlockerStore(
@@ -328,7 +325,7 @@ class ApplicationRuntime private constructor(
         if (blockerBookLoaded) return
         blockerBookLoaded = true
         try {
-            blockerStore.load().forEach { (runId, blockers) -> if (runId !in blockerBook) blockerBook[runId] = blockers }
+            blockerStore.load().forEach { (runId, blockers) -> blockerBook.rememberIfAbsent(runId, blockers) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -338,10 +335,9 @@ class ApplicationRuntime private constructor(
 
     private fun storeBlockers(runId: String, blockers: List<com.hereliesaz.geministrator.queen.Blocker>) {
         loadBlockerBook()
-        blockerBook[runId] = blockers
-        while (blockerBook.size > 32) blockerBook.remove(blockerBook.keys.first())
+        blockerBook.remember(runId, blockers)
         try {
-            blockerStore.save(blockerBook)
+            blockerStore.save(blockerBook.snapshot())
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -384,7 +380,7 @@ class ApplicationRuntime private constructor(
     }
 
     /** What she says about disputes she could not settle herself, per run (memory only; derived into Messages at each publish). */
-    private val queenDisputes = LinkedHashMap<String, List<com.hereliesaz.geministrator.queen.QueenNote>>()
+    private val queenDisputes = RunBook<List<com.hereliesaz.geministrator.queen.QueenNote>>()
 
     /** What the Antagonist's own reviews have left for the cycle to apply to a run ([antagonistWatchLocked]). */
     internal val antagonistWatch = AntagonistWatch()
@@ -394,9 +390,7 @@ class ApplicationRuntime private constructor(
 
     internal fun rememberDisputeNotes(runId: String, notes: List<com.hereliesaz.geministrator.queen.QueenNote>) {
         if (notes.isEmpty()) return
-        val known = queenDisputes[runId].orEmpty()
-        queenDisputes[runId] = (known + notes).distinctBy { it.id }.takeLast(8)
-        while (queenDisputes.size > 32) queenDisputes.remove(queenDisputes.keys.first())
+        queenDisputes.update(runId) { known -> (known.orEmpty() + notes).distinctBy { it.id }.takeLast(8) }
     }
 
     /**
