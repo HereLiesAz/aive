@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 
 /** Memory, traces, remote agents, chat bots and Entire are sections of Settings, each offered only where the platform has it. */
 class SettingsMoreTest {
-    private val memory = MemoryActions(MutableStateFlow(com.hereliesaz.geministrator.memory.MemoryLayerSettings())) {}
+    private val memory = MemoryActions(MutableStateFlow(com.hereliesaz.geministrator.memory.MemoryLayerSettings()), update = {})
     private val telemetry = TelemetryActions(TraceExportSettingsStore(MapSettings()))
     private val agents = AgentsActions({}, { _, _ -> true }, {})
 
