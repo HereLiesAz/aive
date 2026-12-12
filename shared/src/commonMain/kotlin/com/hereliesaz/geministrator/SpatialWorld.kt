@@ -385,6 +385,8 @@ internal fun SpatialWorld(
         val log = remember { WorldLog().also { it.restore(WorldLogKeeping.saved()) } }
         // What happened to the run that a person needs (a retry, a failure, an approval asked, an escalation) is said where they read.
         LaunchedEffect(runEvents, liveWorkflow) { log.eventsSaid(runEvents, liveWorkflow) }
+        // Selecting a creature narrows the chat to its role; letting it go (or the chat's own link) shows everything again.
+        LaunchedEffect(selectedTaskId, liveWorkflow?.definition, liveWorkflow?.roles) { log.focus = logFocusFor(liveWorkflow, selectedTaskId) }
         // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
         androidx.compose.runtime.LaunchedEffect(log) {
             androidx.compose.runtime.snapshotFlow { log.lines.size to log.lines.lastOrNull() }.collectLatest {
