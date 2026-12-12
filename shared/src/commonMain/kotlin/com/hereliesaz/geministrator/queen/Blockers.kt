@@ -244,7 +244,7 @@ object Blockers {
     ): BlockerAssignment {
         val templateId = blocker.templateId ?: return BlockerAssignment.Rejected("This blocker has no starting template.")
         val template = BuiltInTemplates.byId[templateId] ?: return BlockerAssignment.Rejected("Unknown starting template.")
-        if (template.effectful && !byKeeper) return BlockerAssignment.Rejected("Only the keeper may start a step that changes something.")
+        if (template.effectful && !byKeeper) return BlockerAssignment.Rejected("Only the user may start a step that changes something.")
         if (blocker.stepId != null && definition.tasks.any { it.id.value == blocker.stepId }) {
             return BlockerAssignment.Rejected("This blocker already has a step.")
         }

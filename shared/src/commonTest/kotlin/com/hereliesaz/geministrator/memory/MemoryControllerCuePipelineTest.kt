@@ -158,7 +158,7 @@ class MemoryControllerCuePipelineTest {
         assertTrue(plans.any { "Returned initial plan" in it.text })
         assertTrue(plans.any { "Returned repair plan" in it.text })
         val review = notes.single { it.roleId == "reviewer" }.chunks.single()
-        assertTrue("No independent sample" in review.text && "not Keeper approval" in review.text)
+        assertTrue("No independent sample" in review.text && "not user approval" in review.text)
         assertTrue(notes.all { "Host-only" !in it.chunks.single().text && "Not retained input payload" !in it.chunks.single().text })
     }
 

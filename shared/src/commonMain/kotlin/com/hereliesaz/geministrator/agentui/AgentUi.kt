@@ -42,19 +42,19 @@ object AgentUi {
     const val MAX_TABLE_ROWS: Int = 50
 
     /** First line of every structured answer sent back to the agent. */
-    const val ANSWER_HEADER: String = "The keeper answered your question (A2UI userAction):"
+    const val ANSWER_HEADER: String = "The user answered your question (A2UI userAction):"
 
     /** First line of a plain-text answer to a question that could not be shown as a form. */
-    const val PLAIN_ANSWER_HEADER: String = "The keeper answered your question:"
+    const val PLAIN_ANSWER_HEADER: String = "The user answered your question:"
 
     /**
-     * What every messaging-capable agent is told about asking the keeper. It travels in the task's
+     * What every messaging-capable agent is told about asking the user. It travels in the task's
      * prompt context beside its role (labelled [PROMPT_LABEL]).
      */
-    const val PROMPT_LABEL: String = "Asking the keeper"
+    const val PROMPT_LABEL: String = "Asking the user"
 
     val promptInstruction: String = """
-        When you need a decision or input from the keeper (the person running this work) that plain text cannot ask well, send one message containing a fenced block tagged $FENCE_TAG with an A2UI v0.8 surface, then wait for the reply. Only this subset is rendered; anything else is shown to the keeper as plain text:
+        When you need a decision or input from the user (the person running this work) that plain text cannot ask well, send one message containing a fenced block tagged $FENCE_TAG with an A2UI v0.8 surface, then wait for the reply. Only this subset is rendered; anything else is shown to the user as plain text:
         - Messages: one or more {"surfaceUpdate": {"surfaceId", "components": [...]}} and an optional {"beginRendering": {"surfaceId", "root", "catalogId": "$CATALOG_ID"}}. The root defaults to the component with id "root".
         - Each component is {"id": "...", "component": {"<Type>": {...}}}; children refer to ids. Every component must be reachable from the root exactly once.
         - Text: {"text": {"literalString": "..."}, "usageHint": "h1"|"h2"|"h3"|"h4"|"h5"|"caption"|"body"}

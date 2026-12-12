@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.tour
 /** Why the queen has a lesson step rebuilt. A closed set: a reason never carries text from the keeper or from the run. */
 enum class RedoReason(val note: String) {
     /** The keeper said they were lost and the step that follows had stopped. */
-    KeeperLost("The queen rebuilt a lesson step because the keeper was lost"),
+    KeeperLost("The queen rebuilt a lesson step because the user was lost"),
 
     /** The last checkpoint was missed and the step that follows had stopped. */
     HiveStalled("The queen rebuilt a lesson step because the swarm had stalled on it"),

@@ -18,7 +18,7 @@ import com.hereliesaz.geministrator.workflow.roleTokensSpent
 const val ANTAGONIST_TAKEOVER_RULES: String =
     "You may take over one role in this hive run, once. It ends when this run ends; a rerun starts without it, and you may not " +
         "ask for a second. You stay the Antagonist while you act: the role keeps its authorities and tools, and only work that has " +
-        "not started passes to you. It happens only if the queen or the keeper is persuaded."
+        "not started passes to you. It happens only if the queen or the user is persuaded."
 
 /** Why a takeover cannot be pleaded for now; null when it can. */
 fun takeoverRefusal(run: WorkflowRun, host: RoleDefinition?): String? = when {

@@ -239,7 +239,7 @@ object RoleInstructionProposer {
         if (corrections.size >= KEEPER_CORRECTION_THRESHOLD) {
             corrections.distinctBy { it.detail.trim().lowercase() }.takeLast(MAX_LINES_PER_KIND).forEach { correction ->
                 changes += RoleInstructionChange(
-                    line = "The keeper has corrected this before: \"${quoted(correction.detail)}\".",
+                    line = "The user has corrected this before: \"${quoted(correction.detail)}\".",
                     kind = RoleInstructionEvidenceKind.KeeperCorrection,
                     evidence = listOf(correction),
                 )

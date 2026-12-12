@@ -36,6 +36,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.tour.TourTargetId
 import com.hereliesaz.geministrator.tour.tourTarget
+import com.hereliesaz.geministrator.resources.hive_feed_continue
 import com.hereliesaz.geministrator.resources.hive_feed_launch
 import com.hereliesaz.geministrator.resources.hive_feed_placeholder
 import com.hereliesaz.geministrator.resources.hive_feed_title
@@ -207,7 +208,8 @@ internal fun WorldPrompts(
             var objective by remember(run?.id) { mutableStateOf("") }
             var repository by remember(run?.id) { mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null) }
             val field = stringResource(Res.string.hive_feed_title)
-            val send = stringResource(Res.string.hive_feed_launch)
+            // The feed continues the finished swarm it is shown over (onLaunch gets its id), so it says Continue; with none it starts a new swarm.
+            val send = stringResource(if (run != null) Res.string.hive_feed_continue else Res.string.hive_feed_launch)
             val useSuggestion = stringResource(Res.string.hive_feed_use_suggestion)
             // An empty feed offers a suggestion in its own place: the arrow beside it sends it, and tapping the line to type replaces it.
             val salt = remember { kotlin.random.Random.nextInt().toString() }

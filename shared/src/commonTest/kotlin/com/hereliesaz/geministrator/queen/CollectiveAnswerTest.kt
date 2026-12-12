@@ -236,8 +236,8 @@ class CollectiveAnswerTest {
         val result = answerCollectively("Earlier question", "", listOf(reviewer), queen,
             automaticReconsideration = true) { _, _ -> true }
         assertEquals(2, prompts.size)
-        assertTrue(prompts.all { "Host-initiated reconsideration of earlier Keeper question" in it })
-        assertTrue(prompts.all { "Current Keeper question" !in it })
+        assertTrue(prompts.all { "Host-initiated reconsideration of earlier user question" in it })
+        assertTrue(prompts.all { "Current user question" !in it })
         assertEquals("Reviewer has not changed.", result.answer)
     }
 

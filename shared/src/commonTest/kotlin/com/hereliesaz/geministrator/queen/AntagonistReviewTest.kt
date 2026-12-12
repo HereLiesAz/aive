@@ -124,7 +124,7 @@ class AntagonistReviewTest {
         assertEquals(true, parseEscalation("ESCALATE: yes"))
         assertEquals(false, parseEscalation("Thinking. ESCALATE: NO"))
         assertNull(parseEscalation("It depends."))
-        assertTrue("keeper" in queenEscalationPrompt("Engineer", "I would do it better.") && "ESCALATE: YES" in queenEscalationPrompt("Engineer", "c"))
+        assertTrue("the user" in queenEscalationPrompt("Engineer", "I would do it better.") && "ESCALATE: YES" in queenEscalationPrompt("Engineer", "c"))
     }
 
     @Test

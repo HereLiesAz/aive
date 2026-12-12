@@ -13,7 +13,7 @@ internal object WritingForPeoplePresets {
         BuiltInTemplates.WriteDocument, "email-draft", "worker",
         listOf(PortSpec("purpose", PortType.Text, true), PortSpec("recipient", PortType.Text, false), PortSpec("facts", PortType.Text, false)),
         PresetKit.out("email", ArtifactKind.Research, "text/plain", "email-draft/v1", "email-marked"),
-        "Draft the message for the purpose given, for the keeper to read and send. Use only the facts given. Begin with a `Subject:` line, then the message, in at most 4000 characters. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
+        "Draft the message for the purpose given, for the user to read and send. Use only the facts given. Begin with a `Subject:` line, then the message, in at most 4000 characters. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
         20_000L,
     )
 
@@ -45,7 +45,7 @@ internal object WritingForPeoplePresets {
         BuiltInTemplates.WriteDocument, "policy-draft", "worker",
         listOf(PortSpec("rules", PortType.Text, true), PortSpec("facts", PortType.Text, false)),
         PresetKit.out("policy", ArtifactKind.Research, "text/markdown", "policy-draft/v1", "policy-marked"),
-        "Draft a policy from the rules given. Begin with the line `DRAFT for review: not legal, tax, medical or financial advice.` Add no rule the keeper did not give. Then give it at least two headed sections. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
+        "Draft a policy from the rules given. Begin with the line `DRAFT for review: not legal, tax, medical or financial advice.` Add no rule the user did not give. Then give it at least two headed sections. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
         20_000L,
     )
 

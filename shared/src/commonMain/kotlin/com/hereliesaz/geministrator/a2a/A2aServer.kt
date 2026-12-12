@@ -301,7 +301,7 @@ class A2aServer(
             !authorized(header("Authorization")) ->
                 A2aHttpResponse(401, """{"error":"unauthorized"}""", headers = mapOf("WWW-Authenticate" to "Bearer"))
             !caller.isLoopback && !clientAllowed(caller) ->
-                A2aHttpResponse(403, """{"error":"not allowed yet: the keeper must allow this computer in The Aive"}""")
+                A2aHttpResponse(403, """{"error":"not allowed yet: the user must allow this computer in The Aive"}""")
             else -> null
         }
     }

@@ -165,10 +165,10 @@ fun trainingDefinition(
             roles.antagonist, "Cites a listed fact or says none was found.", listOf(TRAINING_RULING_ID),
         ),
         step(
-            TRAINING_OFFER_ID, "Ask the keeper",
-            "If the training report says pass and stands, offer the keeper the specialist ${parent.name} for \"$words\" with the practice results as evidence. " +
-                "Nothing is adopted until the keeper approves this step in Messages.",
-            roles.queen, "The keeper has the practice results and decides.", listOf(TRAINING_CHALLENGE_ID), ApprovalPolicy.HumanApproval,
+            TRAINING_OFFER_ID, "Ask you",
+            "If the training report says pass and stands, offer you the specialist ${parent.name} for \"$words\" with the practice results as evidence. " +
+                "Nothing is adopted until you approve this step in Messages.",
+            roles.queen, "You have the practice results and decide.", listOf(TRAINING_CHALLENGE_ID), ApprovalPolicy.HumanApproval,
         ),
     )
     return WorkflowDefinition(

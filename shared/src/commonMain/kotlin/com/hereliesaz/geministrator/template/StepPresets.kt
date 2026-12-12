@@ -199,7 +199,7 @@ object StepPresets {
         "Make the code change the brief describes, using the content given, on the dedicated branch the target names " +
             "(otherwise a new branch whose name starts with `aive/`), never on the default or a shared branch. Change only " +
             "what the brief needs, follow the style of the code around it, and write or update the tests that cover the " +
-            "change. Do not push and do not merge: the later steps that ask the keeper do that. Hand back two lines, " +
+            "change. Do not push and do not merge: the later steps that ask the user do that. Hand back two lines, " +
             "`BRANCH: <the branch>` and `FILES: <the files changed, comma-separated>`.",
         budgetTokens = 60_000L,
     )

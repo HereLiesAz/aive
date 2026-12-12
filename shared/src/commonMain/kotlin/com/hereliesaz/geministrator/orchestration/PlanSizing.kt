@@ -64,9 +64,9 @@ object PlanSizing {
     /** The sentence added to the planner's packet when the keeper asks for [choice] instead of what the queen proposed. */
     fun overrideInstruction(choice: PlanSizeChoice): String = when (choice) {
         PlanSizeChoice.One ->
-            " The keeper asked for ONE creature: return a plan with exactly one step that does all of the work."
+            " The user asked for ONE creature: return a plan with exactly one step that does all of the work."
         PlanSizeChoice.Swarm ->
-            " The keeper asked for a swarm: return a plan of two or more steps, split where the work differs in kind, needs different permissions or checks, or can run in parallel."
+            " The user asked for a swarm: return a plan of two or more steps, split where the work differs in kind, needs different permissions or checks, or can run in parallel."
     }
 
     /** The Story words for a size, e.g. "one creature" or "3 creatures". */

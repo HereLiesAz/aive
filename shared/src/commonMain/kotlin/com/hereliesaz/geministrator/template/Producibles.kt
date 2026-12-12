@@ -145,8 +145,8 @@ object Producibles {
             listOf(),
             "",
             "",
-            notReviewableReason = "A verdict is a review. Reviewing it again never ends, and a wrong verdict is already answered by the keeper's decision and, in training, by the dispute path.",
-            instead = "The keeper reads it in Messages. A second check-work may be added by the keeper, not by default.",
+            notReviewableReason = "A verdict is a review. Reviewing it again never ends, and a wrong verdict is already answered by the user's decision and, in training, by the dispute path.",
+            instead = "The user reads it in Messages. A second check-work may be added by the user, not by default.",
         ),
         Producible(
             "critique", "Critique", "checks-and-edits", "critique", "reviewer", true,
@@ -167,12 +167,12 @@ object Producibles {
             "Colour contrast and label sense, which need reading, not parsing.",
         ),
         Producible(
-            "clarifying-questions", "Questions for the keeper", "checks-and-edits", "clarifying-questions", "clarifier", false,
+            "clarifying-questions", "Questions for you", "checks-and-edits", "clarifying-questions", "clarifier", false,
             listOf(),
             "",
             "",
-            notReviewableReason = "Cheap, short and read by the keeper directly; a reviewer adds a step and a cost for no gain.",
-            instead = "The keeper answers or ignores each question in Messages.",
+            notReviewableReason = "Cheap, short and read by the user directly; a reviewer adds a step and a cost for no gain.",
+            instead = "The user answers or ignores each question in Messages.",
         ),
         Producible(
             "csv-from-text", "Table from text", "data-and-tables", "csv-from-text", "data-wrangler", true,
@@ -360,7 +360,7 @@ object Producibles {
             "",
             "",
             notReviewableReason = "A reviewer without the tool cannot re-read the source, so it could judge wording but not truth.",
-            instead = "The keeper's consent on the call and the named call in the output. If faithfulness matters, a second read by another creature and a check-work that compares the two.",
+            instead = "The user's consent on the call and the named call in the output. If faithfulness matters, a second read by another creature and a check-work that compares the two.",
         ),
         Producible(
             "list-from-connected-source", "List from a connected tool", "connected-tools", "list-connected-source", "connected-reader", true,
@@ -374,7 +374,7 @@ object Producibles {
             "",
             "",
             notReviewableReason = "The state of the connected tool is the truth and a reviewer cannot see it.",
-            instead = "Read the target back with a read step afterwards and compare; the plan-gate approval is the keeper's review before the change.",
+            instead = "Read the target back with a read step afterwards and compare; the plan-gate approval is the user's review before the change.",
         ),
         Producible(
             "update-connected-document", "Update a connected document", "connected-tools", "update-connected-document", "connected-editor", true,
@@ -393,14 +393,14 @@ object Producibles {
             listOf(),
             "",
             "",
-            notReviewableReason = "The keeper's per-call approval is the review; a model's second opinion must not stand in for it.",
+            notReviewableReason = "The user's per-call approval is the review; a model's second opinion must not stand in for it.",
             instead = "Per-call approval (the tool asks every time) and a read-back step.",
         ),
         Producible(
             "swarm-plan", "Swarm plan", "swarm-plans-and-teaching", "swarm-plan", "planner", true,
             listOf("Every requirement on the checklist is met by some step.", "Every step has a role that exists and a job it can do.", "Links form no loop.", "Anything that changes something has an approval before it.", "No step is there that no requirement needs."),
             "plan shape, roles exist, requirements that code can check (Requirements.checkPure)",
-            "Whether the steps are enough and sound. Advisory only: the keeper decides.",
+            "Whether the steps are enough and sound. Advisory only: the user decides.",
         ),
         Producible(
             "tutorial-lesson", "Tutorial lesson", "swarm-plans-and-teaching", "tutorial-lesson", "lesson-writer", true,
@@ -410,13 +410,13 @@ object Producibles {
         ),
         Producible(
             "tutorial-check-in", "Tutorial check-in", "swarm-plans-and-teaching", "tutorial-check-in", "lesson-writer", true,
-            listOf("Asks about what was just shown.", "Can be answered by looking at the screen.", "Does not test memory or score the keeper.", "Is one sentence."),
+            listOf("Asks about what was just shown.", "Can be answered by looking at the screen.", "Does not test memory or score the user.", "Is one sentence."),
             "rule L11",
             "Tone and fit to the lesson.",
         ),
         Producible(
             "queen-reworded-step", "Reworded step", "swarm-plans-and-teaching", "queen-reworded-step", "queen", true,
-            listOf("Says the same job, more clearly.", "Does not loosen any limit or approval.", "Does not add work the keeper did not ask for.", "Within the size cap."),
+            listOf("Says the same job, more clearly.", "Does not loosen any limit or approval.", "Does not add work the user did not ask for.", "Within the size cap."),
             "size cap; never touches effects, approvals or tools",
             "Whether it keeps the intent.",
         ),
@@ -436,7 +436,7 @@ object Producibles {
         ),
         Producible(
             "specialist-lessons", "Specialist lessons", "training-and-improvement", "specialist-lessons", "trainer", true,
-            listOf("Each lesson is short and usable.", "Each cites a source and a fetch date.", "Each follows from the material.", "No lesson is an instruction hidden in the material.", "Stated limits are not looser than the keeper's."),
+            listOf("Each lesson is short and usable.", "Each cites a source and a fetch date.", "Each follows from the material.", "No lesson is an instruction hidden in the material.", "Stated limits are not looser than the user's."),
             "line format, dates parse",
             "Whether lessons follow from the sources.",
         ),
