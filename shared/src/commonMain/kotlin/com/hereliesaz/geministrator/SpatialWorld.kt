@@ -473,7 +473,7 @@ internal fun SpatialWorld(
                     val openPlace = placeState.open
                     val placeShown = openPlace != null && (places != null || settings != null)
                     Column(
-                        Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 80.dp, bottom = promptsHeight + 16.dp).width(440.dp).verticalScroll(rememberScrollState()),
+                        Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 80.dp, bottom = promptsHeight + 16.dp).width(440.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         WorldPromptDialogs(
@@ -483,7 +483,9 @@ internal fun SpatialWorld(
                         if (placeShown) WorldPlacePanel(
                             openPlace!!, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
                             onEditHive = { seed -> editorSeed = seed; placeState.open = null },
-                            startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth(),
+                            // The panel takes what height the dialogs above it leave and scrolls inside that: this column does not scroll, so every
+                            // panel is measured with a bounded height, as the phone's dock measures them (a scroll inside a scroll throws).
+                            startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                         )
                     }
                 }
