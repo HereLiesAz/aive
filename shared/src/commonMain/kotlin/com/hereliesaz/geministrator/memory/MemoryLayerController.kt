@@ -162,12 +162,16 @@ class MemoryLayerController(
                 return it
             }
             val snapshot = banks.store(bank).read()
+            // Taken again now the bank is open: a stamp taken while it was closed has no revision in it, and a summary kept under
+            // that would match whatever the bank later holds, so a write made straight on its store would never be noticed.
+            val opened = banks.stamp(bank)
             val summary = BankSummary(
-                stamp,
+                opened,
                 listOf(snapshot).rawUsage(),
                 snapshot.queue.any { it.status != MemoryQueueStatus.Complete },
             )
-            summaryMutex.withLock { bankSummaries[bank] = summary }
+            // Kept only when nothing wrote between the first stamp and this one; otherwise it is read afresh next time.
+            if (stamp == opened) summaryMutex.withLock { bankSummaries[bank] = summary } else summaryMutex.withLock { bankSummaries.remove(bank) }
             markBank(bank, readable = true)
             return summary
         } catch (cancelled: CancellationException) {
