@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48932676355",
+  "attempt": "1",
+  "created_at": "2026-12-12T04:47:38Z",
+  "conclusion": "cancelled",
+  "target_sha": "bd12c500ebf3ffbeb819b884e1bdc50d03d6d3f0",
+  "target_ref": "claude/vocab-you-start-1797050216",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 39777,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 39777,
+        "sha": "61f285c041082fbbba4af1d43cb4b2b1712ef800"
+      }
+    ]
+  }
+}
