@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.agent_question_your_answer
+import com.hereliesaz.geministrator.resources.agent_question_send
+import com.hereliesaz.geministrator.resources.agent_question_asks
+import com.hereliesaz.geministrator.resources.agent_question_answer_to
+import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -93,7 +99,7 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
             busy = false
         }
     }
-    HudCaption("${question.who} asks")
+    HudCaption(stringResource(Res.string.agent_question_asks, question.who))
     when (parsed) {
         is AgentUiParse.Request -> {
             val request = parsed.request.let { r -> if (r.actions().isEmpty()) r.copy(components = r.components + (OwnSend.id to OwnSend)) else r }
@@ -107,8 +113,8 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
             val text = (parsed as? AgentUiParse.Invalid)?.text ?: question.message
             var typed by remember { mutableStateOf("") }
             Text(text, style = askText)
-            HudField(typed, { typed = it }, "Your answer", "Answer to ${question.who}", onSend = { if (typed.isNotBlank() && !busy) submit(AgentUi.encodePlainAnswer(typed)) })
-            if (typed.isNotBlank() && !busy) HudAction("Send answer", { submit(AgentUi.encodePlainAnswer(typed)) }, tag = "agent-question-send")
+            HudField(typed, { typed = it }, stringResource(Res.string.agent_question_your_answer), stringResource(Res.string.agent_question_answer_to, question.who), onSend = { if (typed.isNotBlank() && !busy) submit(AgentUi.encodePlainAnswer(typed)) })
+            if (typed.isNotBlank() && !busy) HudAction(stringResource(Res.string.agent_question_send), { submit(AgentUi.encodePlainAnswer(typed)) }, tag = "agent-question-send")
         }
     }
     problem?.let { Text(it, style = askText) }
