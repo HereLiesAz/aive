@@ -273,6 +273,15 @@ private const val PLUMED_SKIN_ROUGHNESS = .86f
 private const val VEIL_ROUGHNESS = .21f
 private const val QUEEN_HALO_ROUGHNESS = .95f
 
+/**
+ * The least radius of a mycelium strand, in world units: about 4 px across in the memory overview (a pixel there is about 2 * SPATIAL_FOCAL_SCALE * range / height
+ * = .006 units at 20 from a 1600 px screen). A strand's own radius is a fraction of its weight (.003 to .014), which is a pixel or less at that distance,
+ * and a faint additive line that thin does not read on a phone while the spores beside it (a tenth of a unit across and more) do.
+ */
+internal const val SPATIAL_MYCELIUM_MIN_RADIUS = .012f
+
+internal fun spatialMyceliumRadius(width: Float): Float = maxOf(width * .22f, SPATIAL_MYCELIUM_MIN_RADIUS)
+
 /** The mycelium's roughness, distinct from every other material's by more than the shader's .002 tolerance: the glass shader marks its pixels sharp by it. */
 internal const val SPATIAL_MYCELIUM_ROUGHNESS = .805f
 
@@ -667,9 +676,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
      */
     private fun mycelium(c: SpatialRenderCord) {
         if (c.points.size < 2) return
-        val gold = rgb(.4f,.17f,.02f); val bead = rgb(.45f,.24f,.05f); val fuzz = rgb(.22f,.08f,.22f)
+        val gold = rgb(.6f,.26f,.03f); val bead = rgb(.45f,.24f,.05f); val fuzz = rgb(.22f,.08f,.22f)
         glassly {
-            tube(c.points, c.width * .22f, gold, 3, SpatialMaterials.Mycelium)
+            tube(c.points, spatialMyceliumRadius(c.width), gold, 3, SpatialMaterials.Mycelium)
             val cinematic = quality == SpatialQuality.Cinematic
             val every = if (cinematic) .4f else .7f
             val seed = (c.points.first().x * 977f + c.points.first().z * 131f).toInt()

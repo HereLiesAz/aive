@@ -107,7 +107,9 @@ internal fun SpatialHiveField(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                // The world is drawn without its memory network, and until now nothing said why.
+                appLog("Memory web", "The memory network could not be read for this hive: ${failure::class.simpleName}: ${failure.message}".take(300))
                 value = null
             }
         }
