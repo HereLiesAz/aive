@@ -165,16 +165,22 @@ class McpStdioTransport private constructor(
 
     override suspend fun close() {
         withContext(Dispatchers.IO) {
+            // Taken first: a launcher (npx, uvx, a shell script) that exits when its input closes leaves its server running.
+            val children = runCatching { process.descendants().toList() }.getOrDefault(emptyList())
             runCatching { writer.close() }
             if (!process.waitFor(2, TimeUnit.SECONDS)) stopProcess()
+            children.forEach { child -> if (child.isAlive) runCatching { child.destroyForcibly() } }
         }
         scope.cancel()
     }
 
     /** Asks the server to end, waits a moment, then ends it for good: a server that ignores the request does not keep running. */
     private fun stopProcess() {
+        val children = runCatching { process.descendants().toList() }.getOrDefault(emptyList())
+        children.forEach { runCatching { it.destroy() } }
         process.destroy()
         if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+        children.forEach { child -> if (child.isAlive) runCatching { child.destroyForcibly() } }
     }
 
     companion object {
