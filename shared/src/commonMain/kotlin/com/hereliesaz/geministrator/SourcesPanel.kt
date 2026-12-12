@@ -7,6 +7,37 @@ import androidx.compose.ui.semantics.semantics
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_cd_source_down
 import com.hereliesaz.geministrator.resources.hud_cd_source_up
+import com.hereliesaz.geministrator.resources.mcp_elicit_on
+import com.hereliesaz.geministrator.resources.settings_sources
+import com.hereliesaz.geministrator.resources.settings_sources_add_credit
+import com.hereliesaz.geministrator.resources.settings_sources_add_key
+import com.hereliesaz.geministrator.resources.settings_sources_cap_per_hour
+import com.hereliesaz.geministrator.resources.settings_sources_cap_per_hour_cd
+import com.hereliesaz.geministrator.resources.settings_sources_cap_per_swarm
+import com.hereliesaz.geministrator.resources.settings_sources_cap_per_swarm_cd
+import com.hereliesaz.geministrator.resources.settings_sources_connect
+import com.hereliesaz.geministrator.resources.settings_sources_empty_available
+import com.hereliesaz.geministrator.resources.settings_sources_empty_enabled
+import com.hereliesaz.geministrator.resources.settings_sources_empty_saved
+import com.hereliesaz.geministrator.resources.settings_sources_get_key
+import com.hereliesaz.geministrator.resources.settings_sources_keep
+import com.hereliesaz.geministrator.resources.settings_sources_named_on
+import com.hereliesaz.geministrator.resources.settings_sources_no_safe_place
+import com.hereliesaz.geministrator.resources.settings_sources_nothing_reaches
+import com.hereliesaz.geministrator.resources.settings_sources_open_named
+import com.hereliesaz.geministrator.resources.settings_sources_order_hint
+import com.hereliesaz.geministrator.resources.settings_sources_remove_this
+import com.hereliesaz.geministrator.resources.settings_sources_replace_key
+import com.hereliesaz.geministrator.resources.settings_sources_save_key
+import com.hereliesaz.geministrator.resources.settings_sources_sign_in_again
+import com.hereliesaz.geministrator.resources.settings_sources_sign_in_to
+import com.hereliesaz.geministrator.resources.settings_sources_sign_out
+import com.hereliesaz.geministrator.resources.settings_sources_signin_window_failed
+import com.hereliesaz.geministrator.resources.settings_sources_spend_caps
+import com.hereliesaz.geministrator.resources.settings_sources_spend_caps_note
+import com.hereliesaz.geministrator.resources.settings_sources_waiting_signin
+import com.hereliesaz.geministrator.resources.settings_sources_ways_to_connect
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -112,10 +143,11 @@ internal fun sourceTab(linked: Boolean, enabled: Boolean): SourceTab = when {
 }
 
 /** What a group says when it is empty, and where to go. */
+@Composable
 private fun emptySourceTab(tab: SourceTab): String = when (tab) {
-    SourceTab.Enabled -> "Nothing is switched on. Connect one under Available, or switch a saved one on."
-    SourceTab.Saved -> "No Source is kept switched off. A Source you switch off, or one you removed with its key kept, waits here."
-    SourceTab.Available -> "Every Source is set up."
+    SourceTab.Enabled -> stringResource(Res.string.settings_sources_empty_enabled)
+    SourceTab.Saved -> stringResource(Res.string.settings_sources_empty_saved)
+    SourceTab.Available -> stringResource(Res.string.settings_sources_empty_available)
 }
 
 /** One row per Source, in three tabs (Enabled, Saved, Available), failed ones first in each. */
@@ -183,16 +215,16 @@ private fun SpendCapsRows(store: SpendCapStore) {
     val hourCap = parseCap(hour)
     val changed = run.trim() != capText(saved.runCostCapUsd) || hour.trim() != capText(saved.hourlySpendCapUsd)
     Column(Modifier.fillMaxWidth()) {
-        HudCaption("Spend caps")
+        HudCaption(stringResource(Res.string.settings_sources_spend_caps))
         Text(
-            "A run stops when what it has cost reaches the cap. Sources that are free never count.",
+            stringResource(Res.string.settings_sources_spend_caps_note),
             style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim),
         )
-        HudField(run, { run = it }, "Per run, dollars (none)", "Cap per run in dollars")
-        HudField(hour, { hour = it }, "Per hour, dollars (none)", "Cap per hour in dollars")
+        HudField(run, { run = it }, stringResource(Res.string.settings_sources_cap_per_swarm), stringResource(Res.string.settings_sources_cap_per_swarm_cd))
+        HudField(hour, { hour = it }, stringResource(Res.string.settings_sources_cap_per_hour), stringResource(Res.string.settings_sources_cap_per_hour_cd))
         // Offered only for numbers that are caps (or blanks that clear one), and only once something changed.
         if (changed && runCap.isSuccess && hourCap.isSuccess) {
-            HudAction("Keep", {
+            HudAction(stringResource(Res.string.settings_sources_keep), {
                 store.setRunCostCap(runCap.getOrNull())
                 store.setHourlySpendCap(hourCap.getOrNull())
                 saved = store.caps
@@ -218,7 +250,7 @@ private fun EnabledSourceRows(rows: List<ProviderCatalogEntry>, actions: Sources
     val moveUp = stringResource(Res.string.hud_cd_source_up)
     val moveDown = stringResource(Res.string.hud_cd_source_down)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (order.size > 1) Text("Tried in this order. Press and hold a Source, then drag it.", style = hudCaps(10))
+        if (order.size > 1) Text(stringResource(Res.string.settings_sources_order_hint), style = hudCaps(10))
         order.forEachIndexed { index, id ->
             val entry = byId[id] ?: return@forEachIndexed
             val lifted = held == id
@@ -280,13 +312,14 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
     val linked = entry.id in actions.linked
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Open ${entry.displayName}", role = Role.Button) { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    val openLabel = stringResource(Res.string.settings_sources_open_named, entry.displayName)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = openLabel, role = Role.Button) { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
             if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         }
-        if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
+        if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, stringResource(Res.string.settings_sources_named_on, entry.displayName), tag = "source-switch-${entry.id}")
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }
 }
@@ -320,28 +353,28 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     var editing by remember(entry.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HudAction("Sources", onBack, tag = "source-back")
+        HudAction(stringResource(Res.string.settings_sources), onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         if (linked) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("On", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
-                HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, "${entry.displayName} on", tag = "source-switch-${entry.id}")
+                Text(stringResource(Res.string.mcp_elicit_on), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
+                HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, stringResource(Res.string.settings_sources_named_on, entry.displayName), tag = "source-switch-${entry.id}")
             }
         }
-        HudCaption("Ways to connect")
-        if (routes.isEmpty()) Text("Nothing on this device can reach it yet.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+        HudCaption(stringResource(Res.string.settings_sources_ways_to_connect))
+        if (routes.isEmpty()) Text(stringResource(Res.string.settings_sources_nothing_reaches), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         routes.forEach { route ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(route.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk))
                 Text(route.say, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
                 when (route.kind) {
-                    SourceRouteKind.Keyless -> if (!linked) HudAction("Connect", { actions.connectFree?.invoke(entry.id) }, glyph = HudGlyph.Link, tag = "source-connect-${entry.id}")
+                    SourceRouteKind.Keyless -> if (!linked) HudAction(stringResource(Res.string.settings_sources_connect), { actions.connectFree?.invoke(entry.id) }, glyph = HudGlyph.Link, tag = "source-connect-${entry.id}")
                     SourceRouteKind.ApiKey -> {
                         val step = sourceSteps(entry, linked, failure, actions.saveKey != null, actions.connectFree != null)
-                        HudAction(if (linked && takesKey(entry)) "Replace key" else "Add a key", { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
-                        if (SourceStep.AddCredit in step) HudAction("Add credit", { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-credit-${entry.id}")
+                        HudAction(stringResource(if (linked && takesKey(entry)) Res.string.settings_sources_replace_key else Res.string.settings_sources_add_key), { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
+                        if (SourceStep.AddCredit in step) HudAction(stringResource(Res.string.settings_sources_add_credit), { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-credit-${entry.id}")
                         if (editing && actions.saveKey != null) KeyField(entry, actions.saveKey) { editing = false }
                     }
                     SourceRouteKind.LocalAgent -> statuses.firstOrNull { it.spec.id == route.agentId }?.let { status ->
@@ -349,12 +382,12 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                     }
                     SourceRouteKind.WebSession -> if (webPlatform != null) WebSignInControls(entry, linked, webPlatform, actions)
                     SourceRouteKind.WebAccountLink -> route.targetId?.let { target ->
-                        HudAction("Open ${route.title}", { onOpen(target) }, glyph = HudGlyph.Arrow, tag = "source-open-$target")
+                        HudAction(stringResource(Res.string.settings_sources_open_named, route.title), { onOpen(target) }, glyph = HudGlyph.Arrow, tag = "source-open-$target")
                     }
                 }
             }
         }
-        if (linked) HudAction("Remove this Source", {
+        if (linked) HudAction(stringResource(Res.string.settings_sources_remove_this), {
             ProviderEnablement.set(entry.id, true)
             // A web account's kept session goes with it.
             WebVendor.byProviderId(entry.id)?.let { vendor -> webPlatform?.signOut(vendor) }
@@ -384,7 +417,7 @@ private fun WebSignInControls(
             working = true
             said = null
             scope.launch {
-                val result = runCatching { platform.signIn(vendor) }.getOrElse { WebSignInResult(false, it.message ?: "The sign-in window could not open.") }
+                val result = runCatching { platform.signIn(vendor) }.getOrElse { WebSignInResult(false, it.message ?: getString(Res.string.settings_sources_signin_window_failed)) }
                 working = false
                 if (result.signedIn) {
                     actions.connectFree?.invoke(entry.id)
@@ -397,10 +430,12 @@ private fun WebSignInControls(
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HudAction(
-            if (working) "Waiting for the sign-in window" else if (linked) "Sign in again" else "Sign in to ${vendor.displayName}",
+            if (working) stringResource(Res.string.settings_sources_waiting_signin)
+            else if (linked) stringResource(Res.string.settings_sources_sign_in_again)
+            else stringResource(Res.string.settings_sources_sign_in_to, vendor.displayName),
             signIn, glyph = HudGlyph.Link, tag = "source-signin-${entry.id}",
         )
-        if (linked) HudAction("Sign out", { platform.signOut(vendor); actions.disconnect(entry.id) }, glyph = HudGlyph.Close, tag = "source-signout-${entry.id}")
+        if (linked) HudAction(stringResource(Res.string.settings_sources_sign_out), { platform.signOut(vendor); actions.disconnect(entry.id) }, glyph = HudGlyph.Close, tag = "source-signout-${entry.id}")
         said?.let { Text(it, style = hudCaps(10)) }
     }
 }
@@ -424,10 +459,10 @@ private fun KeyField(entry: ProviderCatalogEntry, save: (String, String) -> Bool
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         HudField(
             text, { text = it; couldNotSave = false }, entry.credentialLabel, entry.credentialLabel, hidden = true, onSend = submit,
-            trailing = { if (text.isNotBlank()) HudIconButton(HudGlyph.Send, "Save key", submit, tag = "source-key-save-${entry.id}") },
+            trailing = { if (text.isNotBlank()) HudIconButton(HudGlyph.Send, stringResource(Res.string.settings_sources_save_key), submit, tag = "source-key-save-${entry.id}") },
         )
-        if (couldNotSave) Text("This computer has no safe place to keep a key, so it was not saved.", style = hudCaps(10))
-        if (entry.apiKeyUrl.startsWith("http")) HudAction("Get a key", { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-site-${entry.id}")
+        if (couldNotSave) Text(stringResource(Res.string.settings_sources_no_safe_place), style = hudCaps(10))
+        if (entry.apiKeyUrl.startsWith("http")) HudAction(stringResource(Res.string.settings_sources_get_key), { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-site-${entry.id}")
     }
 }
 
