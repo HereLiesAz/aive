@@ -257,7 +257,8 @@ class PeerConsultationGatewayTest {
                 while (activity.lines(sender.activityKey()).none { it.text == "Transport accepted: Inquiry to reviewer" }) delay(10)
             }
             assertTrue(provider.deliveries.tryReceive().isFailure)
-            assertEquals(listOf("Queued Inquiry for reviewer", "Transport accepted: Inquiry to reviewer"),
+            // The message itself is logged under the sender, between the queueing and the receipt: the chat log shows what the agents say to one another.
+            assertEquals(listOf("Queued Inquiry for reviewer", "To reviewer (inquiry): Check the evidence", "Transport accepted: Inquiry to reviewer"),
                 activity.lines(sender.activityKey()).filter { it.kind == SessionActivityKind.Consultation }.map { it.text })
             assertEquals(listOf("Transport accepted: Inquiry from architect"),
                 activity.lines(recipient.activityKey()).filter { it.kind == SessionActivityKind.Consultation }.map { it.text })

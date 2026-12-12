@@ -525,7 +525,7 @@ class ProviderBackedManagedSessionGateway(
         handle: ManagedSessionHandle,
         message: String,
     ): ProviderActionResult = providerOperation("Unable to message provider session ${handle.providerRunId.value}") {
-        val text = if (message.startsWith(MEMORY_MESSAGE_MARKER)) "[Keeper message] $message" else message
+        val text = if (message.startsWith(MEMORY_MESSAGE_MARKER)) "[User message] $message" else message
         val result = providerFor(handle).sendMessage(handle.providerRunId, withIncomingMemory(handle, text))
         if (result is ProviderActionResult.Accepted) {
             recordMemory { memoryObserver.onKeeperMessage(handle, message) }
