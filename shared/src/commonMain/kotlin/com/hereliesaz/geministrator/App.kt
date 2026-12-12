@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.memory.stageWords
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
@@ -1246,7 +1247,7 @@ fun App(
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
-                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings) { change -> scope.launch { layer.updateSettings(change) } } },
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service)) },
                         telemetry = TelemetryActions(com.hereliesaz.geministrator.telemetry.WorkflowTraceExport.durable.store),
                         agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
@@ -1272,8 +1273,23 @@ fun App(
                                             val read = files.chooseAndReadSetupFile()
                                             if (read == null) SetupImportResult("Nothing was chosen.")
                                             else {
-                                                val summary = importSetupFile(activeRuntime.persistence, setupSecretStore, read.content, passphrase, crashReportingSetting?.onEnabledChange, memoryLayer)
-                                                SetupImportResult(setupSummaryWords(summary), summary.held)
+                                                // Opened and checked first, nothing written: a file that would move memory work to a hosted source waits for the keeper's yes.
+                                                val decoded = decodeSetupFile(read.content, passphrase)
+                                                val hosted = hostedMemoryStagesOf(decoded, memoryLayer)
+                                                val applyNow: suspend () -> SetupImportResult = {
+                                                    try {
+                                                        val summary = applyDecodedSetupFile(activeRuntime.persistence, setupSecretStore, decoded, crashReportingSetting?.onEnabledChange, memoryLayer)
+                                                        SetupImportResult(setupSummaryWords(summary), summary.held)
+                                                    } catch (failure: CancellationException) {
+                                                        throw failure
+                                                    } catch (failure: SetupFileException) {
+                                                        SetupImportResult(setupFailureWords(failure.failure))
+                                                    } catch (failure: Exception) {
+                                                        SetupImportResult("It could not be imported.")
+                                                    }
+                                                }
+                                                if (hosted.isEmpty()) applyNow()
+                                                else SetupImportResult("", hostedMemory = PendingHostedMemory(hosted.map { it.stageWords() }, applyNow))
                                             }
                                         } catch (failure: CancellationException) {
                                             throw failure

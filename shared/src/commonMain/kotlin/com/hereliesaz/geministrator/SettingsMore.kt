@@ -27,6 +27,12 @@ import com.hereliesaz.geministrator.chat.ChatLink
 import com.hereliesaz.geministrator.chat.ChatPlatform
 import com.hereliesaz.geministrator.chat.LocalChatBotHost
 import com.hereliesaz.geministrator.memory.MemoryLayerSettings
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.setup_memory_hosted_allow
+import com.hereliesaz.geministrator.resources.setup_memory_hosted_consent
+import com.hereliesaz.geministrator.resources.setup_memory_hosted_decline
+import com.hereliesaz.geministrator.resources.setup_memory_hosted_declined
+import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.telemetry.TraceExportSettings
 import com.hereliesaz.geministrator.telemetry.TraceExportSettingsStore
 import com.hereliesaz.geministrator.telemetry.otlpTracesUrl
@@ -38,6 +44,8 @@ import kotlinx.coroutines.launch
 internal class MemoryActions(
     val settings: StateFlow<MemoryLayerSettings>,
     val update: (transform: (MemoryLayerSettings) -> MemoryLayerSettings) -> Unit,
+    /** Forget, clear, export, how long raw history is kept, sealed backups (SettingsMemory.kt); null where the layer is not at hand. */
+    val keeper: MemoryKeeperActions? = null,
 )
 
 @Composable
@@ -54,6 +62,8 @@ internal fun MemorySection(memory: MemoryActions) {
                 detail = if (now.consolidationPaused) "What was learned waits; nothing is reworked." else "What was learned is reworked in the background.",
             ) { on -> memory.update { it.copy(consolidationPaused = on) } }
         }
+        // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
+        memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
     }
 }
 
@@ -346,7 +356,13 @@ private fun unavailableReason(status: com.hereliesaz.geministrator.providers.cli
 }
 
 /** What an import did, in words, and the pairing change it held back for the keeper to confirm. */
-internal class SetupImportResult(val message: String, val held: HeldSetupChange? = null)
+internal class SetupImportResult(val message: String, val held: HeldSetupChange? = null, val hostedMemory: PendingHostedMemory? = null)
+
+/**
+ * An import that has been opened and checked but not written: the file would send memory stages to a hosted source, and the keeper says yes before
+ * anything changes ([apply] writes it all, as an import without this would have).
+ */
+internal class PendingHostedMemory(val stages: List<String>, val apply: suspend () -> SetupImportResult)
 
 /** Carry the whole setup to another device (docs/PRIVACY.md, setup files): export seals the keys under a passphrase, import reads one back. */
 internal class SetupActions(
@@ -378,16 +394,30 @@ internal fun SetupSection(setup: SetupActions) {
     var passphrase by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<String?>(null) }
     var held by remember { mutableStateOf<HeldSetupChange?>(null) }
+    var hostedAsk by remember { mutableStateOf<PendingHostedMemory?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val declinedWords = stringResource(Res.string.setup_memory_hosted_declined)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Your sources, hives, roles and settings, in one file. The keys inside are sealed under the passphrase; keep both.", style = deviceDim)
         HudField(passphrase, { passphrase = it }, "Passphrase", "Setup file passphrase", hidden = true)
         Row {
             if (passphrase.isNotEmpty() && !busy) HudAction("Export", { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, tag = "setup-export")
-            if (passphrase.isNotEmpty() && !busy) HudAction("Import", { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; busy = false } }, tag = "setup-import")
+            if (passphrase.isNotEmpty() && !busy && hostedAsk == null) HudAction("Import", { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; hostedAsk = result.hostedMemory; busy = false } }, tag = "setup-import")
         }
         said?.let { Text(it, style = deviceDim) }
+        // The file is open and checked but nothing is written: it would hand memory work to a hosted source, and that is the keeper's call.
+        hostedAsk?.let { ask ->
+            Text(stringResource(Res.string.setup_memory_hosted_consent, ask.stages.joinToString(", ")), style = deviceDim)
+            if (!busy) {
+                HudAction(stringResource(Res.string.setup_memory_hosted_allow), {
+                    hostedAsk = null
+                    busy = true
+                    scope.launch { val result = ask.apply(); said = result.message; held = result.held; busy = false }
+                }, tag = "setup-memory-hosted-allow")
+                HudAction(stringResource(Res.string.setup_memory_hosted_decline), { hostedAsk = null; said = declinedWords }, tag = "setup-memory-hosted-decline")
+            }
+        }
         held?.let { change ->
             Text("The file would move your remote pairing to ${change.relayUrl}.", style = deviceDim)
             HudAction("Allow the move", { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")

@@ -4,6 +4,14 @@
   decrypted on another device, so they are never backed up. Downloaded models are large and
   re-downloadable. Workflow state, settings and the agent-memory databases are kept. Keep in sync
   with backup_rules.xml and docs/PRIVACY.md.
+
+  Memory is kept on purpose: it lives in the databases aive-memory*.db and aive-procedure-*.db (the
+  "database" domain), and its bank list and settings live in the app's default preferences file. Nothing
+  here excludes either, and there is no include element, because an include would drop everything else.
+  The only memory path excluded is files/aive/memory, which holds downloaded clerk models, not memory.
+  MemoryBackupRulesTest (androidApp) fails if a database or the default preferences are ever excluded,
+  or a key file stops being excluded. The keeper can also seal and save a copy of memory themselves
+  (Settings > Memory > Back up now), which does not depend on Android's backup.
 -->
 <data-extraction-rules>
     <cloud-backup>
