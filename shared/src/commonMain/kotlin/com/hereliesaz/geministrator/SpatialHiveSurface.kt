@@ -34,6 +34,8 @@ internal data class SpatialMeshSnapshot(
     val movers: FloatArray = FloatArray(0), val moverCounts: IntArray = IntArray(0),
     /** How many floats at the end of [world] are translucent: drawn last, added to what is behind, never written to depth. */
     val glassFloats: Int = 0,
+    /** The far water's cells as shapes and places: the shapes are the first floats of [world] (see [SpatialInstances]). */
+    val instances: SpatialInstances = SpatialInstances.None,
 ) {
     /** Both parts joined into one array (a copy): a surface uploads them apart, so the world is never re-sent for the movers. */
     val vertices: FloatArray get() = world + movers
@@ -70,7 +72,7 @@ internal fun rememberSpatialMesh(frame: SpatialRenderFrame): State<SpatialMeshSn
         val base = built?.takeIf { it.first == world } ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val movers = frame.moverTriangles()
-            SpatialMeshSnapshot(frame, base.second.vertices, movers.vertices, movers.counts, base.second.glassFloats)
+            SpatialMeshSnapshot(frame, base.second.vertices, movers.vertices, movers.counts, base.second.glassFloats, base.second.instances)
         }
     }
 }

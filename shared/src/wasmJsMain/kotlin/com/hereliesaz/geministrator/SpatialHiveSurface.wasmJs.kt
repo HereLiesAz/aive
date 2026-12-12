@@ -29,6 +29,7 @@ private fun spatialAvailable(): Boolean = js("!!globalThis.AiveSpatialGpu && glo
 private fun attach(canvas: HTMLCanvasElement, vertex: String, fragment: String, opticsVertex: String, opticsFragment: String): Unit = js("globalThis.AiveSpatialGpu.attach(canvas,vertex,fragment,opticsVertex,opticsFragment)")
 private fun detach(canvas: HTMLCanvasElement): Unit = js("globalThis.AiveSpatialGpu.detach(canvas)")
 private fun upload(canvas: HTMLCanvasElement, vertices: String, reserve: Int, glass: Int, gain: Float): Unit = js("globalThis.AiveSpatialGpu.frame(canvas,vertices,reserve,glass,gain)")
+private fun uploadCells(canvas: HTMLCanvasElement, places: String, table: String, templates: Int): Unit = js("globalThis.AiveSpatialGpu.cells(canvas,places,table,templates)")
 private fun uploadMovers(canvas: HTMLCanvasElement, vertices: String, counts: String): Unit = js("globalThis.AiveSpatialGpu.movers(canvas,vertices,counts)")
 private fun placeMovers(canvas: HTMLCanvasElement, offsets: String): Unit = js("globalThis.AiveSpatialGpu.offsets(canvas,offsets)")
 private fun encodeFloats(values: FloatArray): String {
@@ -65,6 +66,8 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
         val snapshot = mesh ?: return@LaunchedEffect
         if (sentWorld[0] !== snapshot.world || snapshot.movers.size > MOVER_RESERVE_FLOATS) {
             upload(mounted, encodeFloats(snapshot.world), MOVER_RESERVE_FLOATS, snapshot.glassFloats, SPATIAL_GLASS_GAIN)
+            val cells = snapshot.instances
+            uploadCells(mounted, if (cells.places.isEmpty()) "" else encodeFloats(cells.places), cells.table.joinToString(prefix = "[", postfix = "]"), cells.templateFloats / SPATIAL_VERTEX_FLOATS)
             sentWorld[0] = snapshot.world
         }
         uploadMovers(mounted, encodeFloats(snapshot.movers), snapshot.moverCounts.joinToString(prefix = "[", postfix = "]"))
