@@ -81,6 +81,7 @@ import com.hereliesaz.geministrator.resources.settings_store_not_added
 import com.hereliesaz.geministrator.resources.settings_store_not_installed
 import com.hereliesaz.geministrator.resources.settings_store_not_signed
 import com.hereliesaz.geministrator.resources.settings_store_nothing_found
+import com.hereliesaz.geministrator.resources.settings_store_search_failed
 import com.hereliesaz.geministrator.resources.settings_store_package_unreadable
 import com.hereliesaz.geministrator.resources.settings_store_prompts_go_to
 import com.hereliesaz.geministrator.resources.settings_store_publisher_changed_add
@@ -152,14 +153,18 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
+    // Why the last search failed, or null: a search that could not be made is said so, not read as "Nothing found."
+    var searchFailure by remember(query) { mutableStateOf<String?>(null) }
     val results by produceState<List<AzphaltPackageSummary>?>(null, query) {
         delay(if (query.isEmpty()) 0 else 300)
+        searchFailure = null
         value = try {
             // Workflow and role packages, models (an `asset` of the model domain) and language models the app can call directly (kind llm).
             store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || (it.kind == "asset" && "model" in it.mediaDomains) }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            searchFailure = failure.message?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(160) ?: failure::class.simpleName.orEmpty()
             emptyList()
         }
     }
@@ -313,7 +318,10 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                         pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-                if (results != null && results.orEmpty().isEmpty()) Text(stringResource(Res.string.settings_store_nothing_found), style = storeDim)
+                if (results != null && results.orEmpty().isEmpty()) {
+                    val why = searchFailure
+                    Text(if (why == null) stringResource(Res.string.settings_store_nothing_found) else stringResource(Res.string.settings_store_search_failed, why), style = storeDim)
+                }
             }
             }
             if (installed.isNotEmpty() || installedModels.isNotEmpty() || installedLlms.isNotEmpty()) {

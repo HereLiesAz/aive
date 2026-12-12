@@ -226,7 +226,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="spatial_action_reject_plan">Reject</string>
     <string name="spatial_action_retry">Try again</string>
     <string name="spatial_action_stop">Stop it</string>
-    <string name="spatial_unavailable">The living hive needs 3D graphics, and this device cannot show them. Everything else still works: Messages, each creature's panel, the Story and the controls above.</string>
+    <string name="spatial_unavailable">The living hive needs 3D graphics, and this device cannot show them. Everything else still works: the chat, each creature's card and the places along the bottom.</string>
     <string name="queen_say_practice_running">A practice swarm of one of her solutions is under way. It never changes the frozen swarm.</string>
     <string name="queen_say_practice_done">A practice swarm of one of her solutions has finished.</string>
     <string name="queen_say_practice_ended">A practice swarm of one of her solutions ended before it finished.</string>
@@ -434,6 +434,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="settings_store_search">Search the store</string>
     <string name="settings_store_search_for">Search the store for %1$s</string>
     <string name="settings_store_nothing_found">Nothing found.</string>
+    <string name="settings_store_search_failed">The store could not be searched: %1$s</string>
     <string name="settings_store_installed">Installed</string>
     <string name="settings_store_are_you_sure">Are you sure?</string>
     <string name="settings_store_remove_named">Remove %1$s.</string>
