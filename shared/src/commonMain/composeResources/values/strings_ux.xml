@@ -78,4 +78,10 @@
     <string name="queen_card_close">Close the queen's card</string>
     <string name="queen_card_about">She drafts the swarm for your approval, has it reviewed, and tells you what needs you while it works.</string>
     <string name="queen_card_how_much">How much she says</string>
+    <string name="repo_picker_label">Repository</string>
+    <string name="repo_picker_clear">No repository</string>
+    <string name="repo_picker_folder">Choose a folder</string>
+    <string name="repo_picker_search_source">Search %1$s</string>
+    <string name="repo_picker_search_hint">Search repositories</string>
+    <string name="repo_picker_failed">The search failed.</string>
 </resources>

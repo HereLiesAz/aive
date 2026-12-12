@@ -24,6 +24,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.*
+import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.normalized
 import com.hereliesaz.geministrator.domain.parseRepositoryRef
@@ -83,8 +86,8 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
     }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HudAction(chosen?.label() ?: "Repository", { open = !open }, glyph = HudGlyph.Link, tag = "world-repository")
-            if (chosen != null) HudIconButton(HudGlyph.Close, "No repository", { onChosen(null) }, tag = "world-repository-clear")
+            HudAction(chosen?.label() ?: stringResource(Res.string.repo_picker_label), { open = !open }, glyph = HudGlyph.Link, tag = "world-repository")
+            if (chosen != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.repo_picker_clear), { onChosen(null) }, tag = "world-repository-clear")
         }
         if (open) {
             if (picker.sources.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
@@ -94,7 +97,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
                 )
             }
             when (source) {
-                RepositorySource.Local -> HudAction("Choose a folder", {
+                RepositorySource.Local -> HudAction(stringResource(Res.string.repo_picker_folder), {
                     scope.launch {
                         val path = try { picker.pickLocal?.invoke() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
                         if (path != null) runCatching { parseRepositoryRef(RepositorySource.Local, path) }.getOrNull()?.let { onChosen(it); open = false }
@@ -102,8 +105,8 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
                 }, tag = "world-repository-folder")
                 null -> Unit
                 else -> {
-                    HudField(query, { query = it }, "Search ${source?.name}", "Search repositories")
-                    if (failed) Text("The search failed.", style = hudCaps(9))
+                    HudField(query, { query = it }, stringResource(Res.string.repo_picker_search_source, source?.name ?: ""), stringResource(Res.string.repo_picker_search_hint))
+                    if (failed) Text(stringResource(Res.string.repo_picker_failed), style = hudCaps(9))
                     Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                         for (hit in results) Column(Modifier.fillMaxWidth().clickable { onChosen(hit.asRepositoryRef()); open = false }.padding(vertical = 6.dp)) {
                             Text("${hit.owner}/${hit.name}", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
