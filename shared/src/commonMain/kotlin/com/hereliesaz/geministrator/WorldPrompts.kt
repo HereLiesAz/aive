@@ -43,6 +43,8 @@ import com.hereliesaz.geministrator.resources.hive_feed_launch
 import com.hereliesaz.geministrator.resources.hive_feed_placeholder
 import com.hereliesaz.geministrator.resources.hive_feed_title
 import com.hereliesaz.geministrator.resources.hive_feed_use_suggestion
+import com.hereliesaz.geministrator.resources.hive_stop_confirm
+import com.hereliesaz.geministrator.resources.hive_stop_keep
 import com.hereliesaz.geministrator.resources.hive_suggest_next_1
 import com.hereliesaz.geministrator.resources.hive_suggest_further
 import com.hereliesaz.geministrator.resources.hive_suggest_failed_step
@@ -212,7 +214,19 @@ internal fun WorldPrompts(
                     stringResource(if (rested) Res.string.hive_resume_run else Res.string.hive_pause_run), { onPauseRun(!rested) },
                     modifier = Modifier.tourTarget(TourTargetId.HIVE_PAUSE), tag = "world-rest",
                 )
-                HudAction(stringResource(Res.string.hive_stop_run), { onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
+                // Stop ends the steps in progress, so it asks once: a stray tap is not enough. Rest is gentle and needs no asking.
+                var confirmStop by remember(run.id) { mutableStateOf(false) }
+                if (confirmStop) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(Res.string.hive_stop_confirm), style = noticeStyle)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            HudAction(stringResource(Res.string.hive_stop_run), { confirmStop = false; onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop-confirm")
+                            HudAction(stringResource(Res.string.hive_stop_keep), { confirmStop = false }, tag = "world-stop-keep")
+                        }
+                    }
+                } else {
+                    HudAction(stringResource(Res.string.hive_stop_run), { confirmStop = true }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
+                }
                 if (run.spendPause != null) HudAction("Lift the spend stop", onLiftSpendStop, tag = "world-lift-spend-stop")
             }
         } else if (showField) {
