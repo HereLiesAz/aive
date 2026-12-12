@@ -22,7 +22,12 @@ class SettingsInferenceGenealogyGraph(
     private val settings: Settings,
     private val storageKey: String = DEFAULT_STORAGE_KEY,
     private val json: Json = defaultJson,
+    private val maxNodes: Int = DEFAULT_MAX_NODES,
 ) : InferenceGenealogyGraph {
+    init {
+        require(maxNodes > 0) { "Genealogy node cap must be positive" }
+    }
+
     override suspend fun register(node: InferenceGenealogyNode) {
         settingsInferenceGenealogyMutex.withLock {
             val snapshot = readUnlocked()
@@ -34,7 +39,9 @@ class SettingsInferenceGenealogyGraph(
             }
             if (existing == null) {
                 writeUnlocked(
-                    snapshot.copy(nodes = snapshot.nodes + PersistedInferenceGenealogyNode.fromDomain(node)),
+                    snapshot.copy(
+                        nodes = (snapshot.nodes + PersistedInferenceGenealogyNode.fromDomain(node)).takeLast(maxNodes),
+                    ),
                 )
             }
         }
@@ -75,6 +82,12 @@ class SettingsInferenceGenealogyGraph(
 
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
+
+        /**
+         * Oldest-first cap on persisted nodes, so the snapshot rewritten on every dispatch stays
+         * bounded. Governance reports a dropped ancestor as a `MissingGenealogy` finding.
+         */
+        const val DEFAULT_MAX_NODES: Int = 2_000
         const val DEFAULT_STORAGE_KEY: String = "aive.inference.genealogy.v1"
 
         val defaultJson: Json = Json {

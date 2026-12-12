@@ -1,0 +1,987 @@
+{
+ "creatures": [
+  {
+   "slug": "architect",
+   "name": "Caerulea 005",
+   "genus": "Caerulea",
+   "roleKinds": [
+    "Architect",
+    "WorldBuilder"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "compliance-officer"
+   ]
+  },
+  {
+   "slug": "build-engineer",
+   "name": "Violacea 060",
+   "genus": "Violacea",
+   "roleKinds": [
+    "BuildEngineer"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "test-explorer",
+    "data-miner-sheet-3-variant",
+    "observability-engineer"
+   ]
+  },
+  {
+   "slug": "business-analyst",
+   "name": "Sanguina 066",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "BusinessAnalyst"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "security-analyst",
+    "deployment-pilot",
+    "integrator"
+   ]
+  },
+  {
+   "slug": "communicator",
+   "name": "Noctua 042",
+   "genus": "Noctua",
+   "roleKinds": [
+    "Communicator",
+    "Storyteller"
+   ],
+   "rarity": "Rare",
+   "source": "store",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "compliance-officer",
+   "name": "Caerulea 063",
+   "genus": "Caerulea",
+   "roleKinds": [
+    "ComplianceOfficer",
+    "ReleaseEngineer"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "migration-engineer",
+    "ml-engineer",
+    "feedback-listener"
+   ]
+  },
+  {
+   "slug": "connector-sheet-1-variant",
+   "name": "Thalassa 020",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "Connector"
+   ],
+   "rarity": "Rare",
+   "source": "breed",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "content-strategist",
+   "name": "Viridia 067",
+   "genus": "Viridia",
+   "roleKinds": [
+    "ContentStrategist"
+   ],
+   "rarity": "Mythic",
+   "source": "breed",
+   "lottery": "mythic",
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "creative-synthesizer",
+   "name": "Iridia 031",
+   "genus": "Iridia",
+   "roleKinds": [
+    "ContentCreator",
+    "CreativeSynthesizer"
+   ],
+   "rarity": "Uncommon",
+   "source": "store",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "creature",
+   "name": "Creature",
+   "genus": null,
+   "roleKinds": [
+    "Orchestrator"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "data-miner-sheet-1-variant-1",
+   "name": "Favilla 016",
+   "genus": "Favilla",
+   "roleKinds": [],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "database-administrator",
+    "security-analyst",
+    "site-reliability-engineer"
+   ]
+  },
+  {
+   "slug": "data-miner-sheet-1-variant-2",
+   "name": "Data Miner Sheet 1 Variant 2",
+   "genus": null,
+   "roleKinds": [
+    "ImplementationEngineer"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "data-miner-sheet-3-variant",
+   "name": "Violacea 036",
+   "genus": "Violacea",
+   "roleKinds": [
+    "DataMiner"
+   ],
+   "rarity": "Rare",
+   "source": "store",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "build-engineer",
+    "knowledge-keeper-sheet-1-variant",
+    "test-explorer"
+   ]
+  },
+  {
+   "slug": "data-scientist",
+   "name": "Thalassa 069",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "DataScientist",
+    "Researcher"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "quality-guardian",
+    "connector-sheet-1-variant"
+   ]
+  },
+  {
+   "slug": "database-administrator",
+   "name": "Favilla 057",
+   "genus": "Favilla",
+   "roleKinds": [
+    "DataEngineer",
+    "DatabaseAdministrator"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "data-miner-sheet-1-variant-1",
+    "site-reliability-engineer",
+    "security-analyst"
+   ]
+  },
+  {
+   "slug": "decision-helper",
+   "name": "Favilla 034",
+   "genus": "Favilla",
+   "roleKinds": [
+    "DecisionHelper"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "scheduler-sheet-2-variant",
+    "documenter"
+   ]
+  },
+  {
+   "slug": "deployment-pilot",
+   "name": "Sanguina 048",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "DeploymentPilot"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "security-analyst",
+    "business-analyst",
+    "threat-modeler"
+   ]
+  },
+  {
+   "slug": "disassembled-glossy-slime",
+   "name": "Disassembled Glossy Slime",
+   "genus": null,
+   "roleKinds": [
+    "HallMonitor"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "documentation-specialist",
+   "name": "Thalassa 046",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "DocumentationSpecialist",
+    "TechnicalAuthor"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "test-automation-engineer",
+    "systems-analyst",
+    "pattern-seeker-sheet-1-variant"
+   ]
+  },
+  {
+   "slug": "documenter",
+   "name": "Favilla 029",
+   "genus": "Favilla",
+   "roleKinds": [
+    "Documenter"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "scheduler-sheet-2-variant",
+    "support-agent",
+    "decision-helper"
+   ]
+  },
+  {
+   "slug": "feedback-collector",
+   "name": "Violacea 050",
+   "genus": "Violacea",
+   "roleKinds": [
+    "FeedbackCollector"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "knowledge-keeper-sheet-1-variant",
+    "process-mapper",
+    "build-engineer"
+   ]
+  },
+  {
+   "slug": "feedback-listener",
+   "name": "Caerulea 033",
+   "genus": "Caerulea",
+   "roleKinds": [
+    "FeedbackListener"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "migration-engineer",
+    "monitoring-sentinel",
+    "compliance-officer"
+   ]
+  },
+  {
+   "slug": "flow-director",
+   "name": "Succina 035",
+   "genus": "Succina",
+   "roleKinds": [
+    "FlowDirector"
+   ],
+   "rarity": "Rare",
+   "source": "breed",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "sustainability-advocate",
+    "optimizer-sheet-3-variant",
+    "legal-counsel"
+   ]
+  },
+  {
+   "slug": "generic-01",
+   "name": "Generic 01",
+   "genus": null,
+   "roleKinds": [
+    "Generic"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "generic-02",
+   "name": "Generic 02",
+   "genus": null,
+   "roleKinds": [
+    "Generic"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "generic-03",
+   "name": "Generic 03",
+   "genus": null,
+   "roleKinds": [
+    "Generic"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "generic-04",
+   "name": "Generic 04",
+   "genus": null,
+   "roleKinds": [
+    "Generic"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "generic-05",
+   "name": "Generic 05",
+   "genus": null,
+   "roleKinds": [
+    "Generic"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "generic-06",
+   "name": "Generic 06",
+   "genus": null,
+   "roleKinds": [
+    "Generic"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "guardian",
+   "name": "Glacia 030",
+   "genus": "Glacia",
+   "roleKinds": [
+    "Guardian"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "network-engineer",
+    "migration-engineer"
+   ]
+  },
+  {
+   "slug": "idea-catalyst-1",
+   "name": "Idea Catalyst 1",
+   "genus": null,
+   "roleKinds": [
+    "AdversarialReviewer"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "idea-catalyst-2",
+   "name": "Sanguina 051",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "IdeaCatalyst"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "pattern-seer"
+   ]
+  },
+  {
+   "slug": "integrator",
+   "name": "Sanguina 043",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "Integrator"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "threat-modeler",
+    "security-analyst",
+    "deployment-pilot"
+   ]
+  },
+  {
+   "slug": "knowledge-keeper-sheet-1-variant",
+   "name": "Violacea 017",
+   "genus": "Violacea",
+   "roleKinds": [
+    "ProductManager"
+   ],
+   "rarity": "Rare",
+   "source": "both",
+   "lottery": "rare",
+   "starter": false,
+   "pairsWith": [
+    "test-explorer",
+    "feedback-collector",
+    "process-mapper"
+   ]
+  },
+  {
+   "slug": "knowledge-keeper-sheet-2-variant",
+   "name": "Crepuscula 022",
+   "genus": "Crepuscula",
+   "roleKinds": [
+    "KnowledgeKeeper"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "legal-counsel",
+   "name": "Succina 071",
+   "genus": "Succina",
+   "roleKinds": [
+    "LegalCounsel"
+   ],
+   "rarity": "Rare",
+   "source": "both",
+   "lottery": "rare",
+   "starter": false,
+   "pairsWith": [
+    "flow-director",
+    "optimizer-sheet-3-variant",
+    "sustainability-advocate"
+   ]
+  },
+  {
+   "slug": "migration-engineer",
+   "name": "Caerulea 064",
+   "genus": "Caerulea",
+   "roleKinds": [
+    "CodeReviewer",
+    "MigrationEngineer"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "feedback-listener",
+    "compliance-officer",
+    "monitoring-sentinel"
+   ]
+  },
+  {
+   "slug": "ml-engineer",
+   "name": "Caerulea 070",
+   "genus": "Caerulea",
+   "roleKinds": [
+    "MlEngineer",
+    "QaEngineer"
+   ],
+   "rarity": "Rare",
+   "source": "both",
+   "lottery": "rare",
+   "starter": false,
+   "pairsWith": [
+    "compliance-officer"
+   ]
+  },
+  {
+   "slug": "monitoring-sentinel",
+   "name": "Caerulea 049",
+   "genus": "Caerulea",
+   "roleKinds": [
+    "MonitoringSentinel"
+   ],
+   "rarity": "Rare",
+   "source": "store",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "feedback-listener",
+    "migration-engineer",
+    "compliance-officer"
+   ]
+  },
+  {
+   "slug": "network-engineer",
+   "name": "Glacia 058",
+   "genus": "Glacia",
+   "roleKinds": [
+    "NetworkEngineer"
+   ],
+   "rarity": "Very rare",
+   "source": "store",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "guardian"
+   ]
+  },
+  {
+   "slug": "neuron",
+   "name": "Neuron",
+   "genus": null,
+   "roleKinds": [
+    "AutomatedProcess"
+   ],
+   "rarity": null,
+   "source": "none",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "observability-engineer",
+   "name": "Violacea 065",
+   "genus": "Violacea",
+   "roleKinds": [
+    "ObservabilityEngineer"
+   ],
+   "rarity": "Very rare",
+   "source": "both",
+   "lottery": "very-rare",
+   "starter": false,
+   "pairsWith": [
+    "process-mapper",
+    "build-engineer",
+    "knowledge-keeper-sheet-1-variant"
+   ]
+  },
+  {
+   "slug": "optimizer-sheet-2-variant",
+   "name": "Succina 027",
+   "genus": "Succina",
+   "roleKinds": [
+    "EpaRepresentative"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "legal-counsel"
+   ]
+  },
+  {
+   "slug": "optimizer-sheet-3-variant",
+   "name": "Succina 039",
+   "genus": "Succina",
+   "roleKinds": [
+    "Optimizer"
+   ],
+   "rarity": "Very rare",
+   "source": "breed",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "sustainability-advocate",
+    "flow-director",
+    "legal-counsel"
+   ]
+  },
+  {
+   "slug": "pattern-seeker-sheet-1-variant",
+   "name": "Thalassa 018",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "PatternSeeker"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "test-automation-engineer"
+   ]
+  },
+  {
+   "slug": "pattern-seer",
+   "name": "Sanguina 037",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "PatternSeer"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "idea-catalyst-2",
+    "ux-designer"
+   ]
+  },
+  {
+   "slug": "process-mapper",
+   "name": "Violacea 052",
+   "genus": "Violacea",
+   "roleKinds": [
+    "ProcessMapper"
+   ],
+   "rarity": "Rare",
+   "source": "both",
+   "lottery": "rare",
+   "starter": false,
+   "pairsWith": [
+    "observability-engineer",
+    "knowledge-keeper-sheet-1-variant",
+    "feedback-collector"
+   ]
+  },
+  {
+   "slug": "quality-guardian",
+   "name": "Thalassa 045",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "QualityGuardian"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "data-scientist",
+    "test-automation-engineer",
+    "pattern-seeker-sheet-1-variant"
+   ]
+  },
+  {
+   "slug": "resource-manager-sheet-3-variant",
+   "name": "Discordia 041",
+   "genus": "Discordia",
+   "roleKinds": [
+    "ResourceManager"
+   ],
+   "rarity": "Common",
+   "source": "store",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "scheduler-sheet-2-variant",
+   "name": "Favilla 026",
+   "genus": "Favilla",
+   "roleKinds": [
+    "CrashTestDummy"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "documenter",
+    "decision-helper",
+    "support-agent"
+   ]
+  },
+  {
+   "slug": "scheduler-sheet-3-variant",
+   "name": "Favilla 040",
+   "genus": "Favilla",
+   "roleKinds": [
+    "Scheduler"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "support-agent",
+    "scheduler-sheet-2-variant"
+   ]
+  },
+  {
+   "slug": "security-analyst",
+   "name": "Sanguina 044",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "SecurityAnalyst"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "deployment-pilot",
+    "business-analyst",
+    "threat-modeler"
+   ]
+  },
+  {
+   "slug": "simulator",
+   "name": "Phosphora 028",
+   "genus": "Phosphora",
+   "roleKinds": [
+    "Simulator"
+   ],
+   "rarity": "Mythic",
+   "source": "breed",
+   "lottery": "mythic",
+   "starter": false,
+   "pairsWith": []
+  },
+  {
+   "slug": "site-reliability-engineer",
+   "name": "Favilla 059",
+   "genus": "Favilla",
+   "roleKinds": [
+    "SiteReliabilityEngineer"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "database-administrator",
+    "data-miner-sheet-1-variant-1",
+    "documenter"
+   ]
+  },
+  {
+   "slug": "strategy-scout",
+   "name": "Favilla 053",
+   "genus": "Favilla",
+   "roleKinds": [
+    "Pathfinder",
+    "StrategyScout"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "site-reliability-engineer",
+    "deployment-pilot",
+    "documenter"
+   ]
+  },
+  {
+   "slug": "support-agent",
+   "name": "Favilla 068",
+   "genus": "Favilla",
+   "roleKinds": [
+    "SupportAgent"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "scheduler-sheet-3-variant",
+    "documenter"
+   ]
+  },
+  {
+   "slug": "sustainability-advocate",
+   "name": "Succina 055",
+   "genus": "Succina",
+   "roleKinds": [
+    "RecoveryEngineer",
+    "SustainabilityAdvocate"
+   ],
+   "rarity": "Very rare",
+   "source": "breed",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "flow-director",
+    "optimizer-sheet-3-variant",
+    "legal-counsel"
+   ]
+  },
+  {
+   "slug": "system-maintainer",
+   "name": "Coronata 054",
+   "genus": "Coronata",
+   "roleKinds": [
+    "SystemMaintainer"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "decision-helper"
+   ]
+  },
+  {
+   "slug": "systems-analyst",
+   "name": "Thalassa 056",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "SystemsAnalyst"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "connector-sheet-1-variant"
+   ]
+  },
+  {
+   "slug": "test-automation-engineer",
+   "name": "Thalassa 061",
+   "genus": "Thalassa",
+   "roleKinds": [
+    "TestAutomationEngineer"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "pattern-seeker-sheet-1-variant",
+    "quality-guardian"
+   ]
+  },
+  {
+   "slug": "test-explorer",
+   "name": "Violacea 047",
+   "genus": "Violacea",
+   "roleKinds": [
+    "BugReporter",
+    "TestExplorer"
+   ],
+   "rarity": "Uncommon",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "build-engineer",
+    "knowledge-keeper-sheet-1-variant",
+    "feedback-collector"
+   ]
+  },
+  {
+   "slug": "threat-modeler",
+   "name": "Sanguina 062",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "Antagonist",
+    "ThreatModeler"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": true,
+   "pairsWith": [
+    "integrator",
+    "deployment-pilot",
+    "security-analyst"
+   ]
+  },
+  {
+   "slug": "translator-sheet-1-variant",
+   "name": "Favilla 019",
+   "genus": "Favilla",
+   "roleKinds": [
+    "Translator"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "decision-helper"
+   ]
+  },
+  {
+   "slug": "ux-designer",
+   "name": "Sanguina 002",
+   "genus": "Sanguina",
+   "roleKinds": [
+    "UxDesigner"
+   ],
+   "rarity": "Common",
+   "source": "both",
+   "lottery": null,
+   "starter": false,
+   "pairsWith": [
+    "pattern-seer"
+   ]
+  }
+ ]
+}
