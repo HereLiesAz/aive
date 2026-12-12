@@ -20,3 +20,14 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+  # npm and cargo were not covered: the site and its tooling, the connector, the relay and the memory worker (npm), and the two native crates (cargo).
+  - package-ecosystem: "npm"
+    directories: ["/", "/connector", "/relay", "/shared/memory-worker"]
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "cargo"
+    directories: ["/native/djl-tokenizer", "/native/bitcos"]
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
