@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.queen_card_role
+import com.hereliesaz.geministrator.resources.queen_card_name
+import com.hereliesaz.geministrator.resources.queen_card_how_much
+import com.hereliesaz.geministrator.resources.queen_card_close
+import com.hereliesaz.geministrator.resources.queen_card_about
+import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,16 +41,16 @@ internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modif
     HudCard(modifier.sheetHeight().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Queen", style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
-                Text("PLANNER", style = hudCaps(10))
+                Text(stringResource(Res.string.queen_card_name), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
+                Text(stringResource(Res.string.queen_card_role), style = hudCaps(10))
             }
-            HudIconButton(HudGlyph.Close, "Close the queen's card", onClose, tag = "queen-card-close")
+            HudIconButton(HudGlyph.Close, stringResource(Res.string.queen_card_close), onClose, tag = "queen-card-close")
         }
         Text(
-            "She drafts the swarm for your approval, has it reviewed, and tells you what needs you while it runs.",
+            stringResource(Res.string.queen_card_about),
             style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim),
         )
-        HudCaption("How much she says")
+        HudCaption(stringResource(Res.string.queen_card_how_much))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QueenSection(queen) }
     }
 }
