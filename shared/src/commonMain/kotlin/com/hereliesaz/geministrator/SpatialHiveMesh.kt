@@ -273,9 +273,8 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
         }
     }
     val (templates, instances) = cells.finish()
-    val body = builder.finish()
     // The shapes first, then the world's own opaque vertices, then the translucent last: a renderer draws the shapes once for each place.
-    val vertices = if (templates.isEmpty()) body else templates + body
+    val vertices = builder.finish(templates)
     return SpatialWorldMesh(vertices, builder.glassFloats, instances)
 }
 
@@ -464,9 +463,12 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     private var surfaceMaterial = SpatialMaterials.Solid
 
     /** The vertices, exactly; the builder lets go of its working array first, so the world is held once, not twice. */
-    fun finish(): FloatArray {
-        val out = data.copyOf(size + glassSize)
-        glassData.copyInto(out, size, 0, glassSize)
+    fun finish(head: FloatArray = FloatArray(0)): FloatArray {
+        // The [head] (the cell templates) is written into the one array, so the world is not copied again to put them in front.
+        val out = FloatArray(head.size + size + glassSize)
+        head.copyInto(out)
+        data.copyInto(out, head.size, 0, size)
+        glassData.copyInto(out, head.size + size, 0, glassSize)
         glassFloats = glassSize
         data = FloatArray(0); size = 0; glassData = FloatArray(0); glassSize = 0
         return out
