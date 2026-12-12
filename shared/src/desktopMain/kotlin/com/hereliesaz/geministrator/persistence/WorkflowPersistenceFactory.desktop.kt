@@ -24,8 +24,7 @@ fun desktopSqlWorkflowPersistence(
 ): SqlWorkflowPersistence {
     file?.parentFile?.mkdirs()
     val url = file?.let { "jdbc:sqlite:${it.absolutePath}" } ?: JdbcSqliteDriver.IN_MEMORY
-    return SqlWorkflowPersistence(
-        driver = JdbcSqliteDriver(url, Properties(), WorkflowDatabase.Schema.synchronous()),
-        dispatcher = dispatcher,
-    )
+    val driver = JdbcSqliteDriver(url, Properties(), WorkflowDatabase.Schema.synchronous())
+    OwnerOnlyFiles.restrict(file)
+    return SqlWorkflowPersistence(driver = driver, dispatcher = dispatcher)
 }
