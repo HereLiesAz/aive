@@ -47,6 +47,24 @@ data class MemoryActivity(
     val banked: Int = 0,
 )
 
+/** One episode the keeper can forget: where it is held, when it was banked, and the start of what was said. */
+data class MemoryEpisodeListing(
+    /** The swarm whose own bank holds it. */
+    val bank: String,
+    val id: MemoryEpisodeId,
+    val createdAtEpochMillis: Long,
+    /** The first line of the prompt, at most [EPISODE_PREVIEW_CHARS] characters; empty once the raw text was purged. */
+    val preview: String,
+    /** The raw text was removed by the retention setting; the memories made from it stay. */
+    val purged: Boolean,
+)
+
+const val EPISODE_PREVIEW_CHARS: Int = 80
+
+/** The first non-blank line of [prompt], trimmed and cut to [EPISODE_PREVIEW_CHARS] characters. */
+internal fun episodePreview(prompt: String): String =
+    prompt.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().take(EPISODE_PREVIEW_CHARS)
+
 /** One downloadable on-device model: a memory clerk, or the LiteRT-LM small-task model. */
 data class MemoryLocalModelStatus(
     /** Stable key: a clerk's role name, or a runtime model's catalog id. */
@@ -742,6 +760,128 @@ class MemoryLayerController(
     /** The selected workflow's own records (not its ancestors', which stay in their own banks). */
     suspend fun exportJson(): String =
         SettingsMemoryStore.defaultJson.encodeToString(MemorySnapshot.serializer(), requireSelectedOwnStore().read())
+
+    // ---- the keeper's controls over everything held (Settings > Memory) ---------------------------------
+
+    /**
+     * Every episode (one banked session or note) held in any swarm's own bank, newest first, for the keeper's Forget list. A bank that
+     * cannot be read is left out (and shown in [unreadableBanks]). The preview is the first line of what the keeper or agent said, cut
+     * short; it is empty once the raw text was purged by the retention setting.
+     */
+    suspend fun episodeListing(): List<MemoryEpisodeListing> {
+        val rows = mutableListOf<MemoryEpisodeListing>()
+        for (bank in banks.known()) {
+            val snapshot = try {
+                banks.store(bank).read()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                markBank(bank, readable = false)
+                continue
+            }
+            snapshot.episodes.mapTo(rows) { episode ->
+                MemoryEpisodeListing(bank, episode.id, episode.createdAtEpochMillis, episodePreview(episode.userPrompt), episode.purged != null)
+            }
+        }
+        return rows.sortedWith(compareByDescending<MemoryEpisodeListing> { it.createdAtEpochMillis }.thenBy { it.id.value })
+    }
+
+    /**
+     * How many episodes would lose their raw text if [retention] were the keeper's setting now (everything older than its age, bar what still
+     * waits for consolidation), in swarms that follow the general setting. Nothing is changed.
+     */
+    suspend fun rawHistoryThatWouldGo(retention: MemoryRawRetention): Int {
+        val current = settings.value
+        var count = 0
+        for (bank in banks.known()) {
+            val project = lineage.projectOf(bank)
+            if (project != null && project in current.rawRetentionByProject) continue
+            val snapshot = try {
+                banks.store(bank).read()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                continue
+            }
+            val pending = snapshot.queue.filter { it.status != MemoryQueueStatus.Complete }.mapTo(hashSetOf()) { it.episodeId }
+            count += rawPurgeSelection(snapshot.episodes.filter { it.id !in pending }, retention, nowEpochMillis()).size
+        }
+        return count
+    }
+
+    /** Every swarm with a memory bank, read now (unlike [knownBanks], which is as last published). */
+    suspend fun heldBanks(): List<String> = banks.known()
+
+    /** Forgets one episode of [bank]'s own records and everything derived only from it ([forgetEpisode]). */
+    suspend fun forgetEpisodeFrom(bank: String, episodeId: MemoryEpisodeId) {
+        selectBank(bank)
+        forgetEpisode(episodeId)
+    }
+
+    /** Clears every swarm's own records, bank by bank ([clearAll]); the Memory screen's selection is put back after. */
+    suspend fun clearEverything() {
+        val before = selectedBank.value
+        for (bank in banks.known()) {
+            selectBank(bank)
+            clearAll()
+        }
+        if (before != null) selectBank(before)
+    }
+
+    /**
+     * Every swarm's own records as one JSON document ([MemoryBackupPayload]), unsealed: the keeper's plain export, and what a sealed
+     * backup is made from. A bank that cannot be read is left out.
+     */
+    suspend fun exportEverythingJson(): String {
+        val held = linkedMapOf<String, MemorySnapshot>()
+        for (bank in banks.known()) {
+            val snapshot = try {
+                banks.store(bank).read()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                markBank(bank, readable = false)
+                continue
+            }
+            held[bank] = snapshot
+        }
+        return MemoryBackupPayloadJson.encodePayload(MemoryBackupPayload(banks = held))
+    }
+
+    /**
+     * Puts back the swarms' memory of an [exportEverythingJson] document, replacing what is held for each swarm named in it; other swarms'
+     * memory stays. The whole document is checked first (every note must come from an episode held in the document, and carry no other swarm's
+     * mark) and nothing is written if it does not hold together. Returns how many swarms' memory was put back.
+     */
+    suspend fun restoreEverythingJson(json: String): Int {
+        val payload = MemoryBackupPayloadJson.decodePayload(json)
+        require(payload.formatVersion == 1) { "Memory backup payload version ${payload.formatVersion} is not supported" }
+        for ((bank, snapshot) in payload.banks) {
+            requireNotNull(memoryBankKey(bank)) { "A memory bank belongs to a swarm" }
+            val others = payload.banks.filterKeys { it != bank }.values
+            snapshot.requireConsistentGraph(
+                MemoryIdIndex(
+                    MemorySnapshot(
+                        episodes = others.flatMap { it.episodes },
+                        sections = others.flatMap { it.sections },
+                        nodes = others.flatMap { it.nodes },
+                        edges = others.flatMap { it.edges },
+                    ),
+                ),
+            )
+            snapshot.nodes.forEach { node ->
+                val tagged = node.metadata[PRODUCED_BY_WORKFLOW]
+                require(tagged == null || tagged == bank) { "Memory ${node.id.value} is tagged with swarm $tagged but is restored into $bank" }
+            }
+        }
+        drainMutex.withLock {
+            for ((bank, snapshot) in payload.banks) replaceWhole(banks.store(bank), snapshot)
+            resetLayers()
+        }
+        publish()
+        drainSoon()
+        return payload.banks.size
+    }
 
     /**
      * Replaces the selected workflow's own records with an exported graph. Refused

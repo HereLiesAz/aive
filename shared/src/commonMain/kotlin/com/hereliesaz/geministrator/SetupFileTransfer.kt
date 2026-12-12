@@ -381,10 +381,36 @@ internal suspend fun importSetupFile(
     passphrase: String,
     onCrashReportingChange: ((Boolean) -> Unit)?,
     memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
-): SetupImportSummary {
-    val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+): SetupImportSummary =
+    applyDecodedSetupFile(persistence, secretStore, decodeSetupFile(encoded, passphrase), onCrashReportingChange, memoryLayer)
+
+/** The first half of an import: decrypts and validates [encoded]; throws [SetupFileException] with nothing written. */
+internal suspend fun decodeSetupFile(encoded: String, passphrase: String): DecodedSetupFile =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         SetupFileCodec.decode(encoded, passphrase)
     }
+
+/**
+ * The memory stages [decoded] would send to a hosted model they do not use now. A file can switch memory work to a hosted source with no
+ * other sign, so the screen tells the keeper before [applyDecodedSetupFile] writes anything.
+ */
+internal fun hostedMemoryStagesOf(
+    decoded: DecodedSetupFile,
+    memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
+): List<com.hereliesaz.geministrator.memory.MemoryMicroAgentRole> =
+    com.hereliesaz.geministrator.memory.newHostedMemoryStages(
+        SetupFileTransfer.importedMemorySettings(decoded.contents),
+        memoryLayer?.settings?.value,
+    )
+
+/** The second half of an import: writes the plain part, the sealed keys' contents and the settings held by live objects. */
+internal suspend fun applyDecodedSetupFile(
+    persistence: WorkflowPersistence,
+    secretStore: SetupSecretStore?,
+    decoded: DecodedSetupFile,
+    onCrashReportingChange: ((Boolean) -> Unit)?,
+    memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
+): SetupImportSummary {
     val secrets = decoded.secrets
     val summary = SetupFileTransfer(persistence).apply(decoded.contents, secrets)
     // Read before writing: write() leaves a pairing for another relay alone, and the keeper may confirm it.

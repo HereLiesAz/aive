@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.vector.FlatVectorIndex
 import com.hereliesaz.geministrator.vector.HnswVectorIndex
@@ -83,15 +85,20 @@ class GraphMemoryTool(
     /** The embedding space [vectors] belong to; when the embedder's space changes they are dropped. */
     private var vectorSpace: String? = null
 
+    /** Guards [cachedIndex], [vectors] and [vectorSpace]: concurrent recalls would otherwise mutate the plain map together. */
+    private val indexLock = Mutex()
+
     private suspend fun index(validAtEpochMillis: Long? = null): MemoryRecallIndex {
         val snapshot = store.read()
         // As of a time: memories valid then, superseded ones included. Built per call and lexical only
         // (the vector cache follows current memories).
         if (validAtEpochMillis != null) return MemoryRecallIndex(snapshot, validAtEpochMillis)
-        cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return it }
-        return MemoryRecallIndex(snapshot).also { index ->
-            index.semantic = embedder?.let { semanticIndex(it, index.active) }
-            cachedIndex = index
+        return indexLock.withLock {
+            cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return@withLock it }
+            MemoryRecallIndex(snapshot).also { index ->
+                index.semantic = embedder?.let { semanticIndex(it, index.active) }
+                cachedIndex = index
+            }
         }
     }
 

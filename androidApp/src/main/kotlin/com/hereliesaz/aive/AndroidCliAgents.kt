@@ -2,6 +2,7 @@ package com.hereliesaz.aive
 
 import android.content.Context
 import com.hereliesaz.geministrator.control.ControlRedaction
+import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.providers.cli.CliAgentHost
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpec
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
@@ -153,10 +154,14 @@ internal class AndroidCliAgents(
             ?: return CliTestResult(false, "${spec.displayName} has no known way to run on a phone yet.", now(), 0)
         val started = now()
         installing = id
+        // Everything the keeper might need to know is said in the chat log as it happens, not only on the card.
+        said("Installing ${spec.displayName}…")
         return try {
+            if (runtime.state.value != CliRuntimeState.Ready) said("Setting up the Linux runtime first (a download of about 33 MB, once).")
             val state = runtime.ensureReady()
             if (state != CliRuntimeState.Ready) {
                 val why = (state as? CliRuntimeState.Failed)?.reason ?: (state as? CliRuntimeState.NotAvailable)?.reason ?: "The Linux runtime is not ready."
+                said("The Linux runtime could not be set up: $why")
                 return CliTestResult(false, why, now(), now() - started)
             }
             val nonce = runtime.newNonce()
@@ -165,6 +170,10 @@ internal class AndroidCliAgents(
             val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS)
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             forgetProbe()
+            if (!outcome.ok || result.startFailure != null || result.timedOut) {
+                // The end of what the install printed, so a failure is read in the chat and not guessed at.
+                said("What the install printed last:\n" + result.output.trim().takeLast(INSTALL_OUTPUT_TAIL_CHARS).ifBlank { "(nothing)" })
+            }
             when {
                 result.startFailure != null -> CliTestResult(false, "Could not start the runtime: ${result.startFailure}", now(), now() - started)
                 result.timedOut -> CliTestResult(false, "Installing took too long and was stopped.", now(), now() - started)
@@ -184,6 +193,7 @@ internal class AndroidCliAgents(
             installing = null
         }.also { result ->
             tests[id] = result
+            said(if (result.ok) "${spec.displayName}: ${result.summary}" else "${spec.displayName} did not install: ${result.summary}")
             if (result.ok) installFailures.remove(id) else installFailures[id] = result.summary
             onChanged()
         }
@@ -213,6 +223,7 @@ internal class AndroidCliAgents(
             CliTestResult(false, failure.message ?: "The test failed.", now(), now() - started)
         }
         tests[id] = result
+        said(if (result.ok) "${spec.displayName} ${result.summary}" else "${spec.displayName} did not answer: ${result.summary}")
         return result
     }
 
@@ -220,7 +231,11 @@ internal class AndroidCliAgents(
 
     private fun now() = System.currentTimeMillis()
 
+    /** A line in the chat log (the journal the world mirrors into it); the journal scrubs and cuts it. */
+    private fun said(text: String) = AppLog.record("Local agents", text)
+
     private companion object {
+        const val INSTALL_OUTPUT_TAIL_CHARS = 1_500
         const val INSTALL_TIMEOUT_MILLIS = 40 * 60_000L
         const val TEST_TIMEOUT_SECONDS = 120
     }
