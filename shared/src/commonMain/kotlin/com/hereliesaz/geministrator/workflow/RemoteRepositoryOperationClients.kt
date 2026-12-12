@@ -778,12 +778,17 @@ private sealed interface RemoteRepositoryOperation {
     }
 }
 
-private class RemoteRunStore {
+/** The remote runs this launch has seen, the newest [keep] (a run that is put again moves to the newest), so it never grows without end. */
+internal class RemoteRunStore(private val keep: Int = 256) {
     private val mutex = Mutex()
-    private val runs = mutableMapOf<String, ExternalExecutionRun>()
+    private val runs = LinkedHashMap<String, ExternalExecutionRun>()
 
     suspend fun put(run: ExternalExecutionRun) {
-        mutex.withLock { runs[run.id] = run }
+        mutex.withLock {
+            runs.remove(run.id)
+            runs[run.id] = run
+            while (runs.size > keep) runs.remove(runs.keys.first())
+        }
     }
 
     suspend fun get(id: String): ExternalExecutionRun? = mutex.withLock { runs[id] }
