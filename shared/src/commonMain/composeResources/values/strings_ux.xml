@@ -48,4 +48,9 @@
     <!-- The chat narrowed to one role (WorldLog.kt): a line at the top says so; one tap shows everything. -->
     <string name="log_focus_notice">Showing only what %1$s said, was told or is about. Tap to show everything.</string>
     <string name="log_focus_empty">Nothing has been said by, to or about it yet.</string>
+    <!-- An agent's question to you (AgentQuestionCards.kt). -->
+    <string name="agent_question_asks">%1$s asks</string>
+    <string name="agent_question_your_answer">Your answer</string>
+    <string name="agent_question_answer_to">Answer to %1$s</string>
+    <string name="agent_question_send">Send answer</string>
 </resources>
