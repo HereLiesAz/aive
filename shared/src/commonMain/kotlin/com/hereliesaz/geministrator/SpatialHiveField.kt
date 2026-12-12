@@ -148,7 +148,10 @@ internal fun SpatialHiveField(
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
         var colonyFocusId by remember { mutableStateOf<String?>(null) }
-        val normalQuality = remember { defaultSpatialQuality() }
+        // What the world is built with when the keeper has not asked for Cinematic: the device's default to begin with, then what it can bear
+        // (it steps down if it cannot keep up, and a smooth phone with the memory to spare steps up): see AdaptiveQuality.
+        val adaptiveQuality = remember { AdaptiveQuality(defaultSpatialQuality()) }
+        var normalQuality by remember { mutableStateOf(defaultSpatialQuality()) }
         var quality by remember { mutableStateOf(normalQuality) }
         var hudDrag by remember { mutableStateOf(HudDrag.Orbit) }
         var memoryId by remember { mutableStateOf<String?>(null) }
@@ -242,6 +245,11 @@ internal fun SpatialHiveField(
                     motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
                     for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase
                     clock = currentEpochMillis()
+                    if (elapsed > 0f) adaptiveQuality.observe(elapsed * 1000f, ::freeHeapBytes)?.let { level ->
+                        // The keeper's own Cinematic is left alone; the level it returns to is the one the device can bear.
+                        if (quality == normalQuality) quality = level
+                        normalQuality = level
+                    }
                     focusPosition = advanceSpatialFocus(focusPosition, focusGoal, elapsed, reduced)
                 }
             }

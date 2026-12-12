@@ -17,3 +17,5 @@ internal actual fun isDesktopClassDevice(): Boolean {
     // A tablet (the shortest side of the screen at least 720dp), a freeform desktop window on one included, is desktop-class.
     return chromeOs || c.smallestScreenWidthDp >= 720
 }
+
+internal actual fun freeHeapBytes(): Long? = Runtime.getRuntime().let { it.maxMemory() - (it.totalMemory() - it.freeMemory()) }
