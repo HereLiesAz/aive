@@ -1,3 +1,5 @@
+@file:OptIn(dev.whyoleg.cryptography.DelicateCryptographyApi::class)
+
 package com.hereliesaz.geministrator.memory
 
 import kotlin.io.encoding.Base64
