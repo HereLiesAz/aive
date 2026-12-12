@@ -20,6 +20,7 @@ fun desktopSqlProcedureStore(
         Properties(),
         ProcedureDatabase.Schema.synchronous(),
     )
+    com.hereliesaz.geministrator.persistence.OwnerOnlyFiles.restrict(file)
     return SqlProcedureStore(workflowId, driver)
 }
 

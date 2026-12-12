@@ -13,7 +13,9 @@ fun desktopSqlMemoryStore(
 ): SqlMemoryStore {
     file?.parentFile?.mkdirs()
     val url = file?.let { "jdbc:sqlite:${it.absolutePath}" } ?: JdbcSqliteDriver.IN_MEMORY
-    return SqlMemoryStore(JdbcSqliteDriver(url, Properties(), MemoryDatabase.Schema.synchronous()), allowExternalReferences = allowExternalReferences)
+    val driver = JdbcSqliteDriver(url, Properties(), MemoryDatabase.Schema.synchronous())
+    com.hereliesaz.geministrator.persistence.OwnerOnlyFiles.restrict(file)
+    return SqlMemoryStore(driver, allowExternalReferences = allowExternalReferences)
 }
 
 /** Every workflow's memory bank on desktop: one SQLite database per workflow run under [directory]/banks. */
