@@ -45,4 +45,7 @@
     <string name="memory_web_group_keeper">Yours</string>
     <string name="memory_web_group_habit">Habit</string>
     <string name="memory_web_group_procedure">Procedure</string>
+    <!-- The chat narrowed to one role (WorldLog.kt): a line at the top says so; one tap shows everything. -->
+    <string name="log_focus_notice">Showing only what %1$s said, was told or is about. Tap to show everything.</string>
+    <string name="log_focus_empty">Nothing has been said by, to or about it yet.</string>
 </resources>

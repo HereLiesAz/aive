@@ -28,6 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.keeperName
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.log_focus_empty
+import com.hereliesaz.geministrator.resources.log_focus_notice
+import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.workflow.SessionActivityKey
 import com.hereliesaz.geministrator.workflow.SessionActivityKind
 import com.hereliesaz.geministrator.workflow.SessionActivityLine
@@ -325,11 +329,11 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
         if (focus != null) {
             // Said once, with the way back: the chat is narrowed, and never silently.
             Text(
-                "SHOWING ONLY WHAT ${focus.names.firstOrNull().orEmpty().uppercase()} SAID, WAS TOLD OR IS ABOUT. TAP TO SHOW EVERYTHING.",
+                stringResource(Res.string.log_focus_notice, focus.names.firstOrNull().orEmpty()).uppercase(),
                 style = hudCaps(10, HudInk).copy(shadow = readable),
                 modifier = Modifier.heightIn(min = 40.dp).clickable(onClickLabel = "Show everything said") { log.focus = null }.padding(vertical = 10.dp).testTag("log-focus-clear"),
             )
-            if (visible.isEmpty()) Text("Nothing has been said by, to or about it yet.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable))
+            if (visible.isEmpty()) Text(stringResource(Res.string.log_focus_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable))
         }
         visible.forEach { line ->
             val spot = spots.getOrPut(line) { BringIntoViewRequester() }
