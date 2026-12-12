@@ -242,11 +242,7 @@ object SetupFileCodec {
 internal fun Throwable.detail(): String = (message ?: this::class.simpleName ?: "unknown").take(300)
 
 fun String.asSetupFileName(): String {
-    val clean = trim()
-        .ifEmpty { "aive-setup" }
-        .replace(Regex("[\\/:*?\"<>|]+"), "-")
-        .trim('.', ' ')
-        .ifEmpty { "aive-setup" }
+    val clean = fileNameStem(this, "aive-setup")
     return if (clean.endsWith(SETUP_FILE_EXTENSION, ignoreCase = true)) clean else clean + SETUP_FILE_EXTENSION
 }
 
