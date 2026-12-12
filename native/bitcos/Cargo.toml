@@ -13,7 +13,7 @@ name = "aive-bitcos"
 path = "src/bin/aive-bitcos.rs"
 
 [dependencies]
-jni = { version = "0.21.1", default-features = false }
+jni = { version = "0.22.4", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
