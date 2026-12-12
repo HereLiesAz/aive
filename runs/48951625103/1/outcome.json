@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48951625103",
+  "attempt": "1",
+  "created_at": "2026-12-12T08:19:44Z",
+  "conclusion": "success",
+  "target_sha": "203c4ad07d29d3618d31ea13602df33739f45da6",
+  "target_ref": "claude/reduce-motion-switch",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24471,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24471,
+        "sha": "6e363664701114e8e6576b98ee20824641c45c3b"
+      }
+    ]
+  }
+}
