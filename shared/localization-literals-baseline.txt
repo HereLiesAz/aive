@@ -1,0 +1,28 @@
+# Literal user-facing strings in Compose UI, per file: the count LocalizationLiteralsTest allows.
+# A literal is a string with a letter in it passed to Text(, HudAction(, HudCaption(, HudField( or HudIconButton(
+# in shared/src/commonMain/kotlin. The count may only fall. Move a string to composeResources/values/strings.xml,
+# then lower (or delete) that file's line; a new literal fails the test. To rewrite this file from the sources:
+#   UPDATE_LOCALIZATION_BASELINE=1 ./gradlew :shared:desktopTest --tests '*LocalizationLiteralsTest'
+# Format: path relative to shared/src/commonMain/kotlin = count
+com/hereliesaz/geministrator/AgentQuestionCards.kt=4
+com/hereliesaz/geministrator/ComputeSection.kt=19
+com/hereliesaz/geministrator/CreatureCard.kt=24
+com/hereliesaz/geministrator/DeviceSection.kt=13
+com/hereliesaz/geministrator/HiveDependencyEditor.kt=19
+com/hereliesaz/geministrator/MemoryWebViewLogic.kt=4
+com/hereliesaz/geministrator/QueenCard.kt=5
+com/hereliesaz/geministrator/RepositoriesSection.kt=4
+com/hereliesaz/geministrator/RepositoryPickerPanel.kt=6
+com/hereliesaz/geministrator/SchedulesSection.kt=11
+com/hereliesaz/geministrator/SettingsMore.kt=64
+com/hereliesaz/geministrator/SettingsPanel.kt=3
+com/hereliesaz/geministrator/SpatialHiveField.kt=1
+com/hereliesaz/geministrator/StartupNotice.kt=10
+com/hereliesaz/geministrator/StoreSection.kt=2
+com/hereliesaz/geministrator/WorldLog.kt=4
+com/hereliesaz/geministrator/WorldMailbox.kt=7
+com/hereliesaz/geministrator/WorldPlaces.kt=10
+com/hereliesaz/geministrator/WorldPrompts.kt=3
+com/hereliesaz/geministrator/a2a/A2aProtocol.kt=2
+com/hereliesaz/geministrator/a2a/A2aServer.kt=1
+com/hereliesaz/geministrator/agentui/AgentUi.kt=2
