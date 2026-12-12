@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.repo_connect
+import com.hereliesaz.geministrator.resources.repo_make_token
+import com.hereliesaz.geministrator.resources.repo_disconnect
+import com.hereliesaz.geministrator.resources.repo_connected
+import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,19 +59,19 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row {
             Text(service.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
-            if (connected) Text("CONNECTED", style = hudCaps(10))
+            if (connected) Text(stringResource(Res.string.repo_connected), style = hudCaps(10))
         }
         Text(service.description, style = dim)
         if (connected) {
-            HudAction("Disconnect", { repositories.disconnect(service.id) }, tag = "repo-disconnect-${service.id}")
+            HudAction(stringResource(Res.string.repo_disconnect), { repositories.disconnect(service.id) }, tag = "repo-disconnect-${service.id}")
         } else {
             HudField(token, { token = it; problem = null }, service.credentialLabel, service.credentialLabel, hidden = true)
             problem?.let { Text(it, style = dim) }
             Row {
-                HudAction("Make a token", { runCatching { links.openUri(service.credentialUrl) } }, glyph = HudGlyph.Link, tag = "repo-token-${service.id}")
+                HudAction(stringResource(Res.string.repo_make_token), { runCatching { links.openUri(service.credentialUrl) } }, glyph = HudGlyph.Link, tag = "repo-token-${service.id}")
                 // Offered once there is a token to keep; before that there is nothing for it to do.
                 if (token.isNotBlank()) {
-                    HudAction("Connect", {
+                    HudAction(stringResource(Res.string.repo_connect), {
                         runCatching { repositories.save(service.id, token.trim()) }
                             .onSuccess { token = "" }
                             .onFailure { problem = "The token could not be kept on this device." }

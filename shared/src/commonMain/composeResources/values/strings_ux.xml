@@ -65,4 +65,11 @@
     <string name="log_keep_detail">On, the last %1$d lines are saved on this device, unencrypted, in the app's private settings, and put back when the app opens. Off (the default), nothing is saved.</string>
     <string name="log_clear">Clear the log</string>
     <string name="log_cleared">Cleared.</string>
+    <!-- Settings and the repository services (SettingsPanel.kt, RepositoriesSection.kt). -->
+    <string name="settings_close_named">Close %1$s</string>
+    <string name="settings_back">Back</string>
+    <string name="repo_connected">CONNECTED</string>
+    <string name="repo_disconnect">Disconnect</string>
+    <string name="repo_make_token">Make a token</string>
+    <string name="repo_connect">Connect</string>
 </resources>

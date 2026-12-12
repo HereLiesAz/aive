@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.settings_back
+import com.hereliesaz.geministrator.resources.settings_close_named
+import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -114,7 +118,7 @@ internal fun SectionMenu(
         if (current == null) {
             if (onClose != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 HudCaption(title, Modifier.weight(1f))
-                HudIconButton(HudGlyph.Close, "Close $title", onClose, tag = "settings-close")
+                HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
             header()
             Column(Modifier.fillMaxWidth().listScroll(420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -130,9 +134,9 @@ internal fun SectionMenu(
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HudAction(if (sections.size > 1) title else "Back", { open = null }, tag = "settings-back")
+                HudAction(if (sections.size > 1) title else stringResource(Res.string.settings_back), { open = null }, tag = "settings-back")
                 Spacer(Modifier.weight(1f))
-                if (onClose != null) HudIconButton(HudGlyph.Close, "Close $title", onClose, tag = "settings-close")
+                if (onClose != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
             Text(current.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
