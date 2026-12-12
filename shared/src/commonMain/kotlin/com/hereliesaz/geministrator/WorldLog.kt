@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -107,8 +108,59 @@ internal fun logText(raw: String): String {
     return cut.substring(0, cut.lastIndexOf(' ').takeIf { it > LOG_LINE_CHARS / 2 } ?: cut.length).trimEnd() + "…"
 }
 
+/**
+ * A role the chat is narrowed to: its [names] (the role's own name and its creatures' step names) and the [taskIds] of its creatures. A line
+ * is its when the role said it (the speaker), when it is about one of its creatures (the line's link), or when the words name the role, which
+ * covers what was sent to it ("To Painter (inquiry): ...") and what the queen or the log says of it.
+ */
+internal data class LogFocus(val names: Set<String>, val taskIds: Set<String>) {
+    /** True when [text] names one of [names] as a whole word (no letter or digit touching it), ignoring case. */
+    private fun mentions(text: String): Boolean = names.any { name -> name.isNotBlank() && containsWord(text, name) }
+
+    private fun containsWord(text: String, word: String): Boolean {
+        var from = 0
+        while (from <= text.length) {
+            val at = text.indexOf(word, from, ignoreCase = true)
+            if (at < 0) return false
+            val before = text.getOrNull(at - 1)
+            val after = text.getOrNull(at + word.length)
+            if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return true
+            from = at + 1
+        }
+        return false
+    }
+
+    fun matches(line: LogLine): Boolean {
+        if (line.speaker != null && names.any { it.equals(line.speaker, ignoreCase = true) }) return true
+        if ((line.target as? LogTarget.Creature)?.id in taskIds) return true
+        return mentions(line.whole ?: line.text)
+    }
+}
+
+/** The focus for the creature [taskId] of [presentation]: its role, every creature that plays the role, and their names. Null when nothing is selected. */
+internal fun logFocusFor(presentation: LiveWorkflowPresentation?, taskId: String?): LogFocus? {
+    presentation ?: return null
+    taskId ?: return null
+    val task = presentation.definition.tasks.firstOrNull { it.id.value == taskId } ?: return null
+    val roles = presentation.roles.associateBy { it.id }
+    fun roleIdOf(t: com.hereliesaz.geministrator.domain.TaskDefinition) = presentation.run.taskRuns[t.id]?.assignedRoleId ?: t.roleId
+    val roleId = roleIdOf(task)
+    val same = if (roleId == null) listOf(task) else presentation.definition.tasks.filter { roleIdOf(it) == roleId }
+    val names = buildSet {
+        roleId?.let(roles::get)?.keeperName()?.let(::add)
+        same.forEach { add(it.name) }
+    }
+    return LogFocus(names, same.mapTo(hashSetOf()) { it.id.value })
+}
+
 internal class WorldLog {
     val lines = mutableStateListOf<LogLine>()
+
+    /** The role the chat is narrowed to, or null for everything. Set when a creature is selected; cleared by the chat's own link. */
+    var focus by mutableStateOf<LogFocus?>(null)
+
+    /** What the chat shows: every line, or only those by, to or about the focused role. */
+    val shown: List<LogLine> get() = focus?.let { f -> lines.filter(f::matches) } ?: lines
 
     /** What each agent last said, so a message is logged once however often the run is published. */
     private val heard = mutableMapOf<String, String>()
@@ -236,8 +288,10 @@ internal class WorldLog {
 /** Every line said, oldest first: the chat scrolls (WorldPrompts), so the log does not keep a box or a scrim of its own. */
 @Composable
 internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null) {
-    val visible = log.lines
-    if (visible.isEmpty()) return
+    // The mailbox (onJump) lists everything; the chat is narrowed to the focused role.
+    val focus = if (onJump == null) log.focus else null
+    val visible = if (onJump == null) log.shown else log.lines
+    if (visible.isEmpty() && focus == null) return
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
     val mailbox = LocalWorldMailbox.current
@@ -249,6 +303,12 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
         androidx.compose.runtime.LaunchedEffect(wanted) {
             // One frame, so a log that has only just opened has laid its lines out.
             androidx.compose.runtime.withFrameNanos { }
+            // A message the focus hides is shown: the focus is let go, and the line is looked for once it is laid out.
+            if (spots[wanted] == null && log.focus != null) {
+                log.focus = null
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+            }
             spots[wanted]?.bringIntoView()
             mailbox?.jumpLine = null
         }
@@ -262,6 +322,15 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
         }
     }
     Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (focus != null) {
+            // Said once, with the way back: the chat is narrowed, and never silently.
+            Text(
+                "SHOWING ONLY WHAT ${focus.names.firstOrNull().orEmpty().uppercase()} SAID, WAS TOLD OR IS ABOUT. TAP TO SHOW EVERYTHING.",
+                style = hudCaps(10, HudInk).copy(shadow = readable),
+                modifier = Modifier.heightIn(min = 40.dp).clickable(onClickLabel = "Show everything said") { log.focus = null }.padding(vertical = 10.dp).testTag("log-focus-clear"),
+            )
+            if (visible.isEmpty()) Text("Nothing has been said by, to or about it yet.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable))
+        }
         visible.forEach { line ->
             val spot = spots.getOrPut(line) { BringIntoViewRequester() }
             val here = Modifier.bringIntoViewRequester(spot)
