@@ -43,6 +43,9 @@ import com.hereliesaz.geministrator.resources.hive_feed_launch
 import com.hereliesaz.geministrator.resources.hive_feed_placeholder
 import com.hereliesaz.geministrator.resources.hive_feed_title
 import com.hereliesaz.geministrator.resources.hive_feed_use_suggestion
+import com.hereliesaz.geministrator.resources.hive_lift_spend_stop
+import com.hereliesaz.geministrator.resources.hive_notice_sources
+import com.hereliesaz.geministrator.resources.hive_working_caption
 import com.hereliesaz.geministrator.resources.hive_stop_confirm
 import com.hereliesaz.geministrator.resources.hive_stop_keep
 import com.hereliesaz.geministrator.resources.hive_suggest_next_1
@@ -165,7 +168,7 @@ internal fun WorldPrompts(
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
-            HudAction("Sources", onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
+            HudAction(stringResource(Res.string.hive_notice_sources), onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
         }
         if (settings != null && settingsInline) {
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
@@ -210,7 +213,7 @@ internal fun WorldPrompts(
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
             HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
-                HudCaption("The queen is working")
+                HudCaption(stringResource(Res.string.hive_working_caption))
                 Text(launchStatus!!, style = noticeStyle)
             }
         }
@@ -237,7 +240,7 @@ internal fun WorldPrompts(
                 } else {
                     HudAction(stringResource(Res.string.hive_stop_run), { confirmStop = true }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
                 }
-                if (run.spendPause != null) HudAction("Lift the spend stop", onLiftSpendStop, tag = "world-lift-spend-stop")
+                if (run.spendPause != null) HudAction(stringResource(Res.string.hive_lift_spend_stop), onLiftSpendStop, tag = "world-lift-spend-stop")
             }
         } else if (showField) {
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
