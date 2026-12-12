@@ -27,3 +27,9 @@ internal expect fun spatialSurfaceIsBehindCompose(): Boolean
 
 /** True in the desktop app, whose window gets the workspace HUD; every other surface gets the immersive one. */
 internal expect fun isDesktopApp(): Boolean
+
+/**
+ * How much more memory this process may still take (its limit less what it holds), or null where the platform does not say (the browser).
+ * Read now and then, never per frame: it decides whether the world may be built with more detail ([AdaptiveQuality]).
+ */
+internal expect fun freeHeapBytes(): Long?

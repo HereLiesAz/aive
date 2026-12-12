@@ -18,3 +18,5 @@ internal actual fun spatialSurfaceIsBehindCompose(): Boolean = true
 internal actual fun isDesktopApp(): Boolean = false
 
 internal actual fun isDesktopClassDevice(): Boolean = jsIsDesktopClass()
+
+internal actual fun freeHeapBytes(): Long? = null

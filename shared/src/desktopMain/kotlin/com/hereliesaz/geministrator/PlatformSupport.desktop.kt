@@ -12,3 +12,5 @@ internal actual fun spatialSurfaceIsBehindCompose(): Boolean = false
 internal actual fun isDesktopApp(): Boolean = System.getProperty("aive.hud") != "immersive"
 
 internal actual fun isDesktopClassDevice(): Boolean = true
+
+internal actual fun freeHeapBytes(): Long? = Runtime.getRuntime().let { it.maxMemory() - (it.totalMemory() - it.freeMemory()) }
