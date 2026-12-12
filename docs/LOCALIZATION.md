@@ -36,14 +36,16 @@ The app's own words (Source, Rest, Wake, Nanny, Orphan, Memory, Breed) are fixed
 
 ## Not yet localized
 
-The HUD panels added by the consolidation (0.91) draw some English as literals, not resources: the Settings panel's caption and the Sources, This device, Other devices and Repositories sections (`SettingsPanel.kt`, `SourcesPanel.kt`, `DeviceSection.kt`, `ComputeSection.kt`, `RepositoriesSection.kt`), the creature card (`CreatureCard.kt`: tab names, Capabilities, measure names, Needs you, Run again from here, the Role tab) and a few verbs of the prompts and the Work panel (Merge, Done, Lift the spend stop, Sources). The Tools section, the Asks and most of the HUD read resources. Moving them is open work, and it comes before a second language ships.
+Done: the Store section (`StoreSection.kt`) and the Sources panel (`SourcesPanel.kt`), apart from `failureLabel`/`failureLabelFor` and the Sources tab titles, which unit tests read as English. Still literals, per file, in `shared/localization-literals-baseline.txt` (218 string literals in `Text(`, `HudAction(`, `HudCaption(`, `HudField(` and `HudIconButton(` calls; a few are not text, such as the `"free"` comparison in the Store list): the Settings panels `SettingsMore.kt` (the largest; its strings include retired words such as "runs" and "project" that need a vocabulary ruling first), `DeviceSection.kt`, `ComputeSection.kt`, `RepositoriesSection.kt`, `SettingsPanel.kt`, the creature card (`CreatureCard.kt`: tab names, Capabilities, measure names, Needs you, the Role tab), `HiveDependencyEditor.kt`, `SchedulesSection.kt`, `WorldPlaces.kt`, `StartupNotice.kt`, and a few verbs of the prompts and the Work panel. Moving them is open work, and it comes before a second language ships.
+
+`LocalizationLiteralsTest` keeps the count from growing: a literal with a letter in it passed to one of those calls, in a file not in the baseline or above its count, fails the test; so does a file whose count fell without its baseline line being lowered. After moving strings to `strings.xml`, run `UPDATE_LOCALIZATION_BASELINE=1 ./gradlew :shared:desktopTest --tests '*LocalizationLiteralsTest'` and commit the rewritten `shared/localization-literals-baseline.txt` (or edit its lines by hand). The scan sees only the call's own line (or the next, when the call ends its line), so a literal passed through a variable, a `label =` argument or a `DeviceSwitch(` is not counted; it still belongs in resources.
 
 ## Intentionally not localized
 
 - Prompts, system prompts and objectives sent to models, workflow/role definitions and demo workflow data, the `⟦memory⟧` marker and memory-clerk text.
 - Log messages (`platformDebugLog`), exception messages from `error(...)`/`require(...)`, protocol strings, metadata keys, IDs, file names, animation labels and composable seeds.
 - Catalog display names that are data (`ProviderCatalog`, `RepositoryServiceCatalog`, Azphalt package metadata), the theme ground names (`Mustard`, `Navy`, ...; also used as a persisted key), and the app name `The Aive` in the desktop window title.
-- Enum labels (`HudPlace` reads resources, but `SettingsSection` titles and `CardTab` titles are literals) and mascot activity labels (covered by exact-text unit tests).
+- Enum labels (`HudPlace` reads resources, but `SettingsSection`, `SourceTab` and `CardTab` titles are literals) and mascot activity labels (covered by exact-text unit tests).
 - Workflow engine text shown in the UI but produced outside the UI layer (task/artifact labels, run step messages in `workflow/` and `ApplicationRuntime*`).
 
 ## Locale-sensitive formatting
