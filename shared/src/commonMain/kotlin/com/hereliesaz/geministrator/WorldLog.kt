@@ -29,6 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.log_clear
+import com.hereliesaz.geministrator.resources.log_cleared
+import com.hereliesaz.geministrator.resources.log_keep_detail
+import com.hereliesaz.geministrator.resources.log_keep_label
+import com.hereliesaz.geministrator.resources.log_keep_saved_gone
+import com.hereliesaz.geministrator.resources.log_keep_saved_now
+import com.hereliesaz.geministrator.resources.log_keep_switch_name
+import com.hereliesaz.geministrator.resources.log_section_lead
 import com.hereliesaz.geministrator.resources.log_focus_empty
 import com.hereliesaz.geministrator.resources.log_focus_notice
 import org.jetbrains.compose.resources.stringResource
@@ -448,27 +456,27 @@ internal fun LogSection() {
     var keep by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(WorldLogKeeping.keeping) }
     var said by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val dim = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+    // Resolved here: the switch's handler is not composable.
+    val savedNow = stringResource(Res.string.log_keep_saved_now)
+    val savedGone = stringResource(Res.string.log_keep_saved_gone)
+    val clearedWord = stringResource(Res.string.log_cleared)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("The log is everything said in the world: your prompts, what the agents say and think as they work, the notes they pass one another, and what the app reports. It scrolls in the chat, and its handle makes the chat taller. It lasts until the app closes.", style = dim)
+        Text(stringResource(Res.string.log_section_lead), style = dim)
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Keep it between sessions", style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.log_keep_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), modifier = Modifier.weight(1f))
             HudSwitch(keep, {
                 keep = it
                 WorldLogKeeping.setKeeping(it)
                 // Turned on, what is shown now is saved at once; turned off, the saved copy is gone.
                 if (it) log?.let { shown -> WorldLogKeeping.save(shown.lines.toList()) }
-                said = if (it) "Saved from now on." else "The saved copy is deleted."
-            }, "Keep the log between sessions", tag = "log-keep")
+                said = if (it) savedNow else savedGone
+            }, stringResource(Res.string.log_keep_switch_name), tag = "log-keep")
         }
-        Text(
-            "On, the last ${WorldLogKeeping.KEPT_LINES} lines are saved on this device, unencrypted, in the app's private settings, and put back when the app opens. " +
-                "Off (the default), nothing is saved.",
-            style = dim,
-        )
-        HudAction("Clear the log", {
+        Text(stringResource(Res.string.log_keep_detail, WorldLogKeeping.KEPT_LINES), style = dim)
+        HudAction(stringResource(Res.string.log_clear), {
             log?.lines?.clear()
             WorldLogKeeping.clearSaved()
-            said = "Cleared."
+            said = clearedWord
         }, glyph = HudGlyph.Close, tag = "log-clear")
         said?.let { Text(it, style = hudCaps(10)) }
     }

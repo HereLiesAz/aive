@@ -53,4 +53,16 @@
     <string name="agent_question_your_answer">Your answer</string>
     <string name="agent_question_answer_to">Answer to %1$s</string>
     <string name="agent_question_send">Send answer</string>
+    <!-- The chat's own notices and the Log section of Settings (WorldPrompts.kt, WorldLog.kt). -->
+    <string name="hive_notice_sources">Sources</string>
+    <string name="hive_working_caption">The queen is working</string>
+    <string name="hive_lift_spend_stop">Lift the spend stop</string>
+    <string name="log_section_lead">The log is everything said in the world: your prompts, what the agents say and think as they work, the notes they pass one another, and what the app reports. It scrolls in the chat, and its handle makes the chat taller. It lasts until the app closes.</string>
+    <string name="log_keep_label">Keep it between sessions</string>
+    <string name="log_keep_switch_name">Keep the log between sessions</string>
+    <string name="log_keep_saved_now">Saved from now on.</string>
+    <string name="log_keep_saved_gone">The saved copy is deleted.</string>
+    <string name="log_keep_detail">On, the last %1$d lines are saved on this device, unencrypted, in the app's private settings, and put back when the app opens. Off (the default), nothing is saved.</string>
+    <string name="log_clear">Clear the log</string>
+    <string name="log_cleared">Cleared.</string>
 </resources>
