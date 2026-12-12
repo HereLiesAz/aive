@@ -84,4 +84,12 @@ class SpatialDesktopShaderTest {
         assertEquals(SPATIAL_MYCELIUM_ROUGHNESS, SpatialMaterials.Mycelium.roughness)
         others.forEach { assertTrue(kotlin.math.abs(it.roughness - SPATIAL_MYCELIUM_ROUGHNESS) >= .002f, "a material shares the mycelium's roughness: $it") }
     }
+
+    @Test fun aMyceliumStrandIsAFewPixelsAcrossInTheMemoryOverview() {
+        // The thinnest strand a recorded association draws has width .015 (weight 0); the heaviest .063. A pixel at range 20 on a 1600 px screen is 2*focal*20/1600 units.
+        val pixel = 2f * SPATIAL_FOCAL_SCALE * 20f / 1600f
+        assertTrue(spatialMyceliumRadius(.015f) == SPATIAL_MYCELIUM_MIN_RADIUS)
+        assertTrue(2f * spatialMyceliumRadius(.015f) / pixel >= 3f, "the thinnest strand is under three pixels across")
+        assertTrue(spatialMyceliumRadius(.063f) > SPATIAL_MYCELIUM_MIN_RADIUS, "a heavier strand keeps its own, larger radius")
+    }
 }
