@@ -13,7 +13,7 @@ All implement `VectorIndex` (`upsert`, `remove`, `search(query, k, filter)`), st
 | `BinaryVectorIndex` | 48 B (1 bit/dim) + optional floats | Hamming shortlist, exact re-rank | large banks; cheap first cut |
 | `HnswVectorIndex` | floats + graph links | approximate, roughly logarithmic | large banks and repository chunks |
 
-Indexes live in memory and are rebuilt from stored vectors. The stored form is the source of truth: `VectorCodec` writes a tagged little-endian BLOB (float32 or int8) into SQLite rows beside the record it describes. HNSW is seeded, so the same vectors inserted in the same order give the same graph and the same results; removal marks nodes deleted and `compact()` rebuilds without them.
+Indexes live in memory and are rebuilt by embedding the text again. Vectors are not stored in SQLite or anywhere else today (the memory bank schema, `Memory.sq`, has no vector column): `VectorCodec` defines a tagged little-endian byte form (float32 or int8) that nothing writes yet. HNSW is seeded, so the same vectors inserted in the same order give the same graph and the same results; removal marks nodes deleted and `compact()` rebuilds without them.
 
 `VectorIndexTest` asserts recall@10 against the exact index on clustered data: HNSW ≥ 0.95, int8 ≥ 0.98, binary ≥ 0.80 (with re-rank).
 
@@ -37,12 +37,12 @@ Each embedder is its own vector space, named by `TextEmbedder.space` (id, versio
 
 ## Storage
 
-Memory vectors live in each memory bank's SQLite database (new table keyed by node id, embedder id and version). Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed. On the web, the memory banks already use SQLite in OPFS through the worker driver; the workflow store stays on Settings for 1.0, so agent retrieval on the web keeps its index in memory for the session.
+Memory vectors are held in memory by the consolidator (`MemoryConsolidation`: each memory is embedded once per process and the index is rebuilt as HNSW past a threshold); they are not persisted in the memory bank's SQLite database. Persisting them (a table keyed by node id, embedder id and version, using `VectorCodec`) is not built. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed. On the web, the memory banks already use SQLite in OPFS through the worker driver; the workflow store stays on Settings for 1.0, so agent retrieval on the web keeps its index in memory for the session.
 
 ## Order of work
 
 1. Indexes and codec.
-2. Built-in embedder; vector table in memory banks; semantic recall signal.
+2. Built-in embedder; semantic recall signal (done); a vector table in memory banks (not built: vectors are held in memory).
 3. ~~Whole-bank neighbours for associations.~~ Done.
 4. ~~MiniLM adapter and Settings install.~~ Done (browser adapter outstanding).
 5. ~~Routing tie-breaks.~~ Done.

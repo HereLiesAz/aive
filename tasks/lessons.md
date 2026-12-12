@@ -205,7 +205,7 @@ I shipped gesture and animation changes verified only by compiles and unit tests
 
 The keeper's founding picture is a living flowchart that does not look like a flowchart: cards and lines are wrong, a living hive is right. I let it slide while I worked on tests, installers and error handling, and put the hive in a boxed panel with a form under it. Passing tests did not tell me the screens had stopped looking like a hive.
 
-- Before any UI work, read `tasks/hive-redesign.md`, and ask of each screen: does this look like a living hive, or like a form, a card or a diagram?
+- Before any UI work, read `docs/archive/hive-redesign.md`, and ask of each screen: does this look like a living hive, or like a form, a card or a diagram?
 - Look at the running app (desktop, at the keeper's screen size) before calling UI work done. A clean compile is not the test.
 - When the keeper restates the founding picture, record it as the first line of the plan and put it above audits and release work.
 
@@ -247,7 +247,7 @@ I made every iris an orange-red ring because every reference image shows one, an
 
 - I built the Sources panel and the prompt card out of the old pills (colourful, filled, one per state) and a "Work" button, and said nothing of the HUD concept art in `docs/references/hud/`. The keeper: the pills do not work in this UI, a line saying "not connected" beside a Connect button is waste, and the images are the specification. They are in the repo; look there first, before any control, panel or field (`hud-concept-b01` for the phone, `-b04` for the workspace).
 - The language: thin cream line glyphs, serif words with no fill ("Train…", glyph then text), spaced caps for captions, a hairline where a panel ends, no colour. State is shown by the control (a switch, a filled dot), never by a line of text beside it. A control is drawn only when it does something now: Send once there is text, Save once there is a key, "Add credit" only after credit ran out, "Replace key" only after a key was rejected.
-- Settings are the gear at the top right. A message that offers a way out names it as an action in the message, not as another permanent button.
+- Settings are the last item of the bottom rail (they were the gear at the top right when this was written). A message that offers a way out names it as an action in the message, not as another permanent button.
 - Check: before writing a control, find it in the concept art; if it is not there, use the closest thing that is, and ask.
 
 ## The HUD shows only what is pertinent, and everything pertinent is always there (2026-12-02)

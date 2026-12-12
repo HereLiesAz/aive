@@ -35,7 +35,7 @@ sealed interface RunAmendment {
  * role, executor, approval, condition and effects; an added step that can change something outside its own output carries
  * the plan gate (an injected step never bypasses an approval) and none may be a repository change; the whole is checked
  * by [WorkflowGraphValidator]. Added tasks get their `TaskRun`, then [WorkflowRunFactory.refreshReadiness] releases what
- * is ready. Nothing here approves anything, and nothing remote reaches it (docs/THREAT_MODEL.md, invariants 4a and 6).
+ * is ready. Nothing here approves anything, and nothing remote reaches it (docs/THREAT_MODEL.md, invariants 15 and 6).
  */
 object RunAmend {
     fun amend(

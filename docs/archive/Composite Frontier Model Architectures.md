@@ -1,5 +1,7 @@
 # **The Disaggregated Frontier: Architecting Next-Generation Language Models via Compound Systems and Specialized Workflows**
 
+> **Archive.** Background research, not a specification.
+
 The architectural paradigm of artificial intelligence is undergoing a profound transition. The prevailing methodology of the past half-decade—scaling monolithic large language models (LLMs) with increasingly massive parameter counts—is encountering rigid physical and economic asymptotes. Constrained by data center power limits, memory bandwidth saturation, and prohibitive inference costs, the industry is pivoting toward distributed intelligence. This new paradigm, known broadly as Compound AI Systems, moves beyond single neural networks to orchestrate specialized AI models, determinable software components, external retrieval mechanisms, and control logic into unified workflows1.
 
 If a "frontier model" were constructed entirely from smaller, specialized, and cost-effective models today, it would not resemble a neural network in the traditional sense. Instead, it would function as a highly optimized distributed microservices architecture. Operating via programmatic orchestration, dynamic routing, and multi-agent collaboration, this disaggregated frontier model would utilize mathematical routing protocols to outcompete monolithic architectures on cost, latency, and accuracy4.

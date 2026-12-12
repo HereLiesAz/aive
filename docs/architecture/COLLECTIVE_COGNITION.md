@@ -1,6 +1,6 @@
 # The Aive: collective cognition
 
-**Status:** Owner-directed architectural target, not a claim that the target is implemented. The canonical execution backlog is [TODO.md](../../TODO.md#collective-cognition--hive-mind-transition). The existing workflow runtime remains supported throughout migration. No milestone is complete without production wiring and automated verification; live acceptance is tracked separately.
+**Status:** Owner-directed architectural target, not a claim that the target is implemented. The canonical execution backlog is [roadmap](../roadmap.md#collective-cognition--hive-mind-transition). The existing workflow runtime remains supported throughout migration. No milestone is complete without production wiring and automated verification; live acceptance is tracked separately.
 
 ## 1. Product direction and rationale
 
@@ -14,7 +14,7 @@ This is a functional cognitive architecture, not a claim of sentience or access 
 
 ### Research-informed design
 
-The repository's [Research-Grade Agent Modeling in Collective Cognition](../Agent%20Models%20in%20Collective%20Cognition.md) is a design input, not a validated implementation or an assertion that every cited result has been independently reproduced. Adopt the following as engineering requirements and testable hypotheses:
+The repository's [Research-Grade Agent Modeling in Collective Cognition](../archive/Agent%20Models%20in%20Collective%20Cognition.md) is a design input, not a validated implementation or an assertion that every cited result has been independently reproduced. Adopt the following as engineering requirements and testable hypotheses:
 
 - Memory–Attention–Reasoning (MAR) is the organizing architecture: passive associative memory supplies cues, attention allocates cognitive capacity, and reasoning specialists deliberate. Use transactive memory: a specialist directory records who knows what and how to contact them, without making the directory a central authority.
 - Preserve durable specialist purposes, identity, experience and heterogeneous models/strategies. Protect independent initial assessments and skeptics against correlated errors and sycophantic convergence. Track shared source and model genealogy; do not equate different role names with independent evidence.

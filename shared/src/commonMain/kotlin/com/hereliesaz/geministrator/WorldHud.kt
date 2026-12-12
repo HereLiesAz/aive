@@ -155,7 +155,7 @@ internal data class HudCard(
     val notes: List<MemoryNoteRef> = emptyList(),
 )
 
-/** A creature waiting on the keeper, as the bell lists it. */
+/** A creature waiting on the keeper, as the mailbox lists it. */
 internal data class HudWaiting(val id: String, val title: String, val subtitle: String)
 
 internal class HudModel(
@@ -169,7 +169,7 @@ internal class HudModel(
     val qualityLabel: String,
     /** Where the selected creature is in the world's box, for the card beside it. */
     val anchor: Pair<Float, Float>?,
-    /** Everyone waiting on the keeper; the bell lists them, and carries a dot while there are any. */
+    /** Everyone waiting on the keeper; the mailbox lists them, and carries a dot while there are any. */
     val waiting: List<HudWaiting> = emptyList(),
     /** The places there is something to do in right now, in navigation order; only these are drawn. */
     val places: List<HudPlace> = listOf(HudPlace.Colony, HudPlace.Memory),
@@ -183,7 +183,7 @@ internal class HudCommands(
     val drag: (HudDrag) -> Unit,
     val quality: () -> Unit,
     val act: (CreatureAction) -> Unit,
-    /** Select a creature by id (the bell's list takes the keeper to the one waiting). */
+    /** Select a creature by id (the mailbox list takes the keeper to the one waiting). */
     val pick: (String) -> Unit = {},
     /** Runs the finished run again from the selected creature's step; null where the world has no way to. */
     val rerun: (() -> Unit)? = null,
@@ -341,7 +341,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
     // The camera's hand controls are out of the way until the keeper asks for them.
     var viewOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        // Top: the wordmark, and the view, bell and gear at the right. The places are the rail along the bottom.
+        // Top: the wordmark, and the view button and the mailbox at the right; Settings is the last item of the rail. The places are the rail along the bottom.
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             AppMark(32.dp); Spacer(Modifier.width(14.dp))
             Wordmark(TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))

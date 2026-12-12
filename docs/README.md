@@ -1,6 +1,12 @@
 # The Aive documentation
 
-These documents describe the current product on `main`. They are not a migration diary and not a record of earlier Geministrator-era experiments. Where a document describes something that is built but has no control in the world yet, or something planned, it says so near the top.
+The index to everything under `docs/`. Each entry is marked:
+
+- **current**: describes what is built on `main`. Where a part is built but has no control in the world yet, or is planned, the document says so near the top.
+- **design**: a target, a specification or a plan that is built in part or not yet. Read it for intent; check the code for what exists.
+- **archive**: history or background kept for reference, in [`archive/`](archive). It is not maintained and may name things that are gone.
+
+Open work is in one list, [`roadmap.md`](roadmap.md). What shipped, by date, is in [`../CHANGELOG.md`](../CHANGELOG.md). Start with the [README](../README.md) for what The Aive is and how to build it.
 
 ## Product model
 
@@ -10,73 +16,87 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 ## The world and what the keeper does in it
 
-- [`Keepers-Room.md`](Keepers-Room.md): the keeper's decisions. The HUD, the bottom rail of places, the log, Asks, place panels, the creature card, Settings, the camera and its controls, and what is not built yet. Includes the HUD concept plates.
-- [`Navigation-Map.md`](Navigation-Map.md) and [`nav-graph.json`](nav-graph.json): the map of the world's surfaces, checked by `tools/navigation/check_navigation.py`.
-- [`Vocabulary.md`](Vocabulary.md): the words the world shows, and the terms the code and technical docs use for them.
-- [`Platform-Parity.md`](Platform-Parity.md): what each platform has and lacks.
-- [`Agent-UI.md`](Agent-UI.md): how an agent asks the keeper a question richer than text.
-- [`LOCALIZATION.md`](LOCALIZATION.md): how user-facing strings are stored, how to add a language, what is not localized.
-- [`BRANDING.md`](BRANDING.md): the brand source assets in `branding/`, the generated icons and loaders, and the HUD's glass, ink and type.
-- [`references/README.md`](references/README.md): the HUD concept images and what each shows.
+- [`Keepers-Room.md`](Keepers-Room.md) (**current**): the keeper's decisions. The HUD (wordmark, view button, mailbox), the bottom rail of places (Colony, Train, Memory, Evolve, then Settings), the log, Asks, place panels, the creature card, Settings, the camera, and what is not built yet. Includes the HUD concept plates.
+- [`Navigation-Map.md`](Navigation-Map.md) and [`nav-graph.json`](nav-graph.json) (**current**): the map of the world's surfaces, checked by `tools/navigation/check_navigation.py`.
+- [`Vocabulary.md`](Vocabulary.md) (**current**): the words the world shows, and the terms the code and technical docs use for them.
+- [`Platform-Parity.md`](Platform-Parity.md) (**current**): what each platform has and lacks.
+- [`Agent-UI.md`](Agent-UI.md) (**current**): how an agent asks the keeper a question richer than text.
+- [`LOCALIZATION.md`](LOCALIZATION.md) (**current**): how user-facing strings are stored, how to add a language, what is not localized.
+- [`BRANDING.md`](BRANDING.md) (**current**): the brand source assets in `branding/`, the generated icons and loaders, and the HUD's glass, ink and type.
+- [`references/README.md`](references/README.md) (**current**): the HUD concept images and what each shows.
 
 ## Creatures, ecology and swarms
 
-- [`Node-Creatures.md`](Node-Creatures.md): what a creature is, its states and its verbs.
-- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): genomes, breeds, the Antagonist, what the keeper has to act with.
-- [`Creature-Art-Spec.md`](Creature-Art-Spec.md): the art specification, as built in `SpatialHiveMesh.kt`.
-- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the colony as an ecology: trophic state, Echo, reserve, pruning.
-- [`Swarm-OS.md`](Swarm-OS.md): what was built of the swarm-as-operating-system design, and what was overtaken.
-- [`Short-Film.md`](Short-Film.md): the short-film swarm.
-- [`swarm-terrarium/README.md`](swarm-terrarium/README.md): the terrarium design brief and character art; [`architecture/PUPPET_RIG_FORMAT.md`](architecture/PUPPET_RIG_FORMAT.md): the rig format.
+- [`Node-Creatures.md`](Node-Creatures.md) (**current**): what a creature is, its states and its verbs.
+- [`Node-Creature-Genome.md`](Node-Creature-Genome.md) (**current**): genomes, breeds, the Antagonist, what the keeper has to act with.
+- [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `SpatialHiveMesh.kt`.
+- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the colony as an ecology: trophic state, Echo, reserve, pruning.
+- [`Swarm-OS.md`](Swarm-OS.md) (**design**): what was built of the swarm-as-operating-system design, and what was overtaken.
+- [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
+- [`When-a-Second-Agent-Helps.md`](When-a-Second-Agent-Helps.md) (**design**): when an extra agent, reviewer or gate earns its cost; written from outside research, not measurements of The Aive.
+- [`swarm-terrarium/README.md`](swarm-terrarium/README.md) (**design**): the terrarium design brief and character art. [`archive/PUPPET_RIG_FORMAT.md`](archive/PUPPET_RIG_FORMAT.md) (**archive**): the rig format.
 
 ## Architecture
 
-- [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md): product boundaries, modules, runtime, executors, the world, providers, delivery.
-- [`architecture/PERSISTENCE.md`](architecture/PERSISTENCE.md), [`architecture/STORAGE_SCALE.md`](architecture/STORAGE_SCALE.md): what survives restarts, where, and when to migrate.
-- [`architecture/ROLE_EXECUTION_SOURCES.md`](architecture/ROLE_EXECUTION_SOURCES.md): a role's execution source kept apart from its identity.
-- [`architecture/WORKFLOW_COMPOSITION.md`](architecture/WORKFLOW_COMPOSITION.md): roles and workflows as nested graphs.
-- [`Step-Templates.md`](Step-Templates.md): step templates and revisions.
-- [`architecture/POLICY.md`](architecture/POLICY.md): the policy decision point and its audit event.
-- [`architecture/OBSERVABILITY.md`](architecture/OBSERVABILITY.md), [`architecture/PROMPT_CACHING.md`](architecture/PROMPT_CACHING.md), [`architecture/LIVE_RUNTIME_ACCEPTANCE.md`](architecture/LIVE_RUNTIME_ACCEPTANCE.md): tracing, prompt reuse, the end-to-end acceptance gate.
-- [`architecture/ADDONS.md`](architecture/ADDONS.md) and [`Azphalt-Templates.md`](Azphalt-Templates.md): Azphalt workflow and role packages (the store's panel is planned).
-- [`architecture/DISTRIBUTED_COMPUTE.md`](architecture/DISTRIBUTED_COMPUTE.md): `TaskExecutor.Distributed`, the relay, leases, `MeshCrypto`.
-- [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md): improvement proposals; only the queen's suggestion path is live.
-- [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md), [`architecture/COMPOUND_INFERENCE.md`](architecture/COMPOUND_INFERENCE.md), [`architecture/GENEALOGY_GOVERNANCE.md`](architecture/GENEALOGY_GOVERNANCE.md): collective cognition, compound inference, and the genealogy trust layer.
-- [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md): the agent directory (no surface in the world yet).
-- [`architecture/BITCOS.md`](architecture/BITCOS.md), [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md), [`Liquid-LFM3.md`](Liquid-LFM3.md): ternary-weight runtime, its benchmark, and the on-device LiteRT-LM model. [`Local-GGUF.md`](Local-GGUF.md): running a Store GGUF model on a phone through llama.cpp.
+- [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md) (**current**): product boundaries, modules, runtime, executors, the world, providers, delivery.
+- [`architecture/PERSISTENCE.md`](architecture/PERSISTENCE.md), [`architecture/STORAGE_SCALE.md`](architecture/STORAGE_SCALE.md) (**current**): what survives restarts, where, and when to migrate.
+- [`architecture/ROLE_EXECUTION_SOURCES.md`](architecture/ROLE_EXECUTION_SOURCES.md) (**current**): a role's execution source kept apart from its identity.
+- [`architecture/WORKFLOW_COMPOSITION.md`](architecture/WORKFLOW_COMPOSITION.md) (**current**): roles and workflows as nested graphs.
+- [`Step-Templates.md`](Step-Templates.md) (**current**): step templates and revisions.
+- [`architecture/POLICY.md`](architecture/POLICY.md) (**current**): the policy decision point and its audit event.
+- [`architecture/OBSERVABILITY.md`](architecture/OBSERVABILITY.md), [`architecture/PROMPT_CACHING.md`](architecture/PROMPT_CACHING.md) (**current**): tracing and prompt reuse. [`architecture/LIVE_RUNTIME_ACCEPTANCE.md`](architecture/LIVE_RUNTIME_ACCEPTANCE.md) (**current**): the end-to-end acceptance gate.
+- [`architecture/ADDONS.md`](architecture/ADDONS.md) and [`Azphalt-Templates.md`](Azphalt-Templates.md) (**current**): Azphalt workflow and role packages, and the Store (Evolve) that installs them.
+- [`architecture/DISTRIBUTED_COMPUTE.md`](architecture/DISTRIBUTED_COMPUTE.md) (**current**): `TaskExecutor.Distributed`, the relay, leases, `MeshCrypto`.
+- [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md) (**design**): improvement proposals, adopted from the Evolve dialog.
+- [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md), [`architecture/COMPOUND_INFERENCE.md`](architecture/COMPOUND_INFERENCE.md), [`architecture/GENEALOGY_GOVERNANCE.md`](architecture/GENEALOGY_GOVERNANCE.md) (**design**): collective cognition, compound inference, and the genealogy trust layer.
+- [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md) (**current**): the agent directory (engine built, no surface in the world yet).
+- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**design**): the ternary-weight runtime. [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) (**design**): its benchmark. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM model. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone through llama.cpp.
 
 ## Memory
 
-- [`Memory-layer.md`](Memory-layer.md): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
-- [`Memory-Web.md`](Memory-Web.md): the memory network in the world and its note panel.
-- [`Bisociation.md`](Bisociation.md): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.
-- [`Memory-for-agents.md`](Memory-for-agents.md), [`Memory-model-gap.md`](Memory-model-gap.md): memory for agents, and the audit of the model against the code.
-- [`architecture/MEMORY_BANKING_AND_ATTENTION.md`](architecture/MEMORY_BANKING_AND_ATTENTION.md) (normative), [`architecture/GRIP.md`](architecture/GRIP.md), [`architecture/MEMORY_DETERMINISTIC_SEMANTICS.md`](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md), [`architecture/MEMORY_LOCAL_INFERENCE.md`](architecture/MEMORY_LOCAL_INFERENCE.md), [`architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md`](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md), [`architecture/VECTOR_STORES.md`](architecture/VECTOR_STORES.md).
-- Procedural memory (reflexes and habits; partly built, no world surface): [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md`](architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md).
-- [`Orchestration_layer.md`](Orchestration_layer.md): the orchestration model family and its status.
+- [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
+- [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.
+- [`Bisociation.md`](Bisociation.md) (**current**): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.
+- [`Memory-for-agents.md`](Memory-for-agents.md) (**current**): memory for agents, what an agent sees.
+- [`architecture/MEMORY_BANKING_AND_ATTENTION.md`](architecture/MEMORY_BANKING_AND_ATTENTION.md) (**design**, normative), [`architecture/GRIP.md`](architecture/GRIP.md), [`architecture/MEMORY_DETERMINISTIC_SEMANTICS.md`](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md), [`architecture/MEMORY_LOCAL_INFERENCE.md`](architecture/MEMORY_LOCAL_INFERENCE.md), [`architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md`](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md) (**design**); [`architecture/VECTOR_STORES.md`](architecture/VECTOR_STORES.md) (**current**: vector indexes are held in memory, not stored in SQLite).
+- Procedural memory (reflexes and habits; partly built, no world surface) (**design**): [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md`](architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md).
+- [`Orchestration_layer.md`](Orchestration_layer.md) (**design**): the orchestration model family: the original training specification, then what shipped.
 
 ## Integrations and interfaces
 
-- [`architecture/MCP_HOST.md`](architecture/MCP_HOST.md): the MCP host and consent (Settings, Tools). [`MCP.md`](MCP.md): the standalone MCP bridge and control API. [`architecture/DUPLEX_MCP.md`](architecture/DUPLEX_MCP.md): the opt-in duplex MCP peer.
-- [`A2A.md`](A2A.md): Agent2Agent support and the desktop A2A server (Settings, This device).
-- [`CLI.md`](CLI.md): the independent headless engine. [`Local-CLI-Agents.md`](Local-CLI-Agents.md): local CLI agents as providers. [`Web-Sessions.md`](Web-Sessions.md): Claude, ChatGPT and Gemini through the keeper's own signed-in account.
-- [`Remote-API.md`](Remote-API.md): the Android remote API and the relay. [`Connector.md`](Connector.md): the Claude connector (`connector/`).
-- [`Repository-Services.md`](Repository-Services.md), [`Local-Git-Repository-Operations.md`](Local-Git-Repository-Operations.md), [`Entire.md`](Entire.md), [`REPOSITORY_AND_COMPANY_CUSTOMIZATION.md`](REPOSITORY_AND_COMPANY_CUSTOMIZATION.md): repository sources, their operations, Entire checkpoints, and what remains of company customization.
-- [`Chat-Bots.md`](Chat-Bots.md): the Telegram and Discord bots. [`Scheduled-Workflows.md`](Scheduled-Workflows.md): schedules. [`Coding-Workflows.md`](Coding-Workflows.md), [`Chunked-Prompts.md`](Chunked-Prompts.md), [`Artifact-Folders.md`](Artifact-Folders.md).
+- [`architecture/MCP_HOST.md`](architecture/MCP_HOST.md) (**current**): the MCP host and consent (Evolve › Tools). [`MCP.md`](MCP.md) (**current**): the standalone MCP bridge and control API. [`architecture/DUPLEX_MCP.md`](architecture/DUPLEX_MCP.md) (**current**): the opt-in duplex MCP peer.
+- [`A2A.md`](A2A.md) (**current**): Agent2Agent support and the desktop A2A server (Settings, This device).
+- [`CLI.md`](CLI.md) (**current**): the independent headless engine. [`Local-CLI-Agents.md`](Local-CLI-Agents.md) (**current**): local CLI agents as providers. [`Web-Sessions.md`](Web-Sessions.md) (**current**): Claude, ChatGPT and Gemini through the keeper's own signed-in account.
+- [`Remote-API.md`](Remote-API.md) (**current**): the Android remote API and the relay. [`Connector.md`](Connector.md) (**current**): the Claude connector (`connector/`).
+- [`Repository-Services.md`](Repository-Services.md), [`Local-Git-Repository-Operations.md`](Local-Git-Repository-Operations.md), [`Entire.md`](Entire.md) (**current**): repository sources, their operations, Entire checkpoints. [`REPOSITORY_AND_COMPANY_CUSTOMIZATION.md`](REPOSITORY_AND_COMPANY_CUSTOMIZATION.md) (**design**): what remains of company customization.
+- [`Chat-Bots.md`](Chat-Bots.md) (**current**): the Telegram and Discord bots. [`Scheduled-Workflows.md`](Scheduled-Workflows.md) (**current**): schedules. [`Coding-Workflows.md`](Coding-Workflows.md), [`Chunked-Prompts.md`](Chunked-Prompts.md), [`Artifact-Folders.md`](Artifact-Folders.md) (**current**).
 
 ## Security, privacy, releases
 
-- [`THREAT_MODEL.md`](THREAT_MODEL.md): trust boundaries, actors, invariants and open items.
-- [`PRIVACY.md`](PRIVACY.md) and [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md).
-- [`VERSIONING.md`](VERSIONING.md): build identity, tags, grouped releases, Google Play version codes.
+- [`THREAT_MODEL.md`](THREAT_MODEL.md) (**current**): trust boundaries, actors, invariants (numbered 1 to 17) and accepted risks. Its open items are in the roadmap.
+- [`PRIVACY.md`](PRIVACY.md) and [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) (**current**): published at `/privacy/` and `/terms/` of the Pages site, generated from these files by `site/legal_pages.py` at deploy time.
+- [`BUILDING.md`](BUILDING.md) (**current**): the repository map, building and testing, release signing, updating H2G2.
+- [`VERSIONING.md`](VERSIONING.md) (**current**): build identity, tags, grouped releases, Google Play version codes.
 
-## Research background
+## Open work
 
-[`Agentic Memory System Research.md`](Agentic%20Memory%20System%20Research.md), [`Composite Frontier Model Architectures.md`](Composite%20Frontier%20Model%20Architectures.md) and [`Agent Models in Collective Cognition.md`](Agent%20Models%20in%20Collective%20Cognition.md) are background reports. They are not product specifications.
+- [`roadmap.md`](roadmap.md) (**current**): the one list of open work: the product roadmap, the working list, the 1.0 readiness plan and the security open items.
 
 ## Examples and packages
 
 [`examples/`](examples) holds the example GitHub runner workflow for role scripts; [`azphalt-packages/`](azphalt-packages) is the source for the Azphalt packages packed by `tools/azp`.
+
+## Archive
+
+History and background, in [`archive/`](archive). None of it is maintained.
+
+- [`archive/consolidation-plan.md`](archive/consolidation-plan.md): the plan that turned the app into one world with three forms (built).
+- [`archive/hive-redesign.md`](archive/hive-redesign.md): the redesign checkpoints and the keeper's rulings on the world.
+- [`archive/completed-work-items.md`](archive/completed-work-items.md): the closed items of the old TODO, working list and readiness plan.
+- [`archive/project-history.md`](archive/project-history.md): how the project began, moved out of the README.
+- [`archive/PUPPET_RIG_FORMAT.md`](archive/PUPPET_RIG_FORMAT.md): the puppet-rig file format (the editor was removed).
+- [`archive/Memory-model-gap.md`](archive/Memory-model-gap.md): the audit of the memory model against the code, as of 2026-12-02.
+- [`archive/Agentic Memory System Research.md`](<archive/Agentic Memory System Research.md>), [`archive/Composite Frontier Model Architectures.md`](<archive/Composite Frontier Model Architectures.md>) and [`archive/Agent Models in Collective Cognition.md`](<archive/Agent Models in Collective Cognition.md>): background research reports. They are not product specifications.
 
 ## Naming
 

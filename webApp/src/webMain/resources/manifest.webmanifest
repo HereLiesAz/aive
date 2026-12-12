@@ -1,7 +1,7 @@
 {
   "name": "The Aive",
   "short_name": "Aive",
-  "description": "A governed workflow control room for people, agents, and automated executors.",
+  "description": "The Aive: living swarm orchestration.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#000000",

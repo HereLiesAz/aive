@@ -62,7 +62,7 @@ which other programs read.
 - A **source** is where an agent's answers come from (OpenAI, a local CLI, a remote A2A agent). Other uses of the
   word stay unambiguous: an *execution source* is how a role runs (AI, GitHub Actions, JavaScript); a *repository*
   is never called a source; "source file" and "source run" mean the code and the run a trial was copied from.
-- What waits on you is an **Ask**: a card in the world's stack, and a name in the bell's list. A message sent *to an
+- What waits on you is an **Ask**: a card in the world's stack, and a name in the mailbox's list. A message sent *to an
   agent* (Message agent, Send message) is a different thing and keeps its name.
 - A **protocol term stays technical**: the A2A `provider` field, LLM provider ids, `ProviderCatalog` and the
   `provider:<id>` Agent Card skill tags are what other programs read. THREAT_MODEL, the architecture docs and

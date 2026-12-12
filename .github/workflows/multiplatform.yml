@@ -682,7 +682,7 @@ jobs:
           make-latest: "true"
           migrate-legacy-build-releases: "true"
 
-  # The Pages site: the intro page at the root, the apps page under /apps/, the privacy page the
+  # The Pages site: the intro page at the root, the apps page under /apps/, the privacy and terms pages the
   # Android manifest names, and the Aive web app under /app/. Everything but /app/ is static and staged
   # by site/stage.sh. When the web app was not built or its artifact is missing, nothing is deployed:
   # the live site, /app/ included, stays as the last good run left it.
@@ -704,6 +704,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+
+      - name: Test the privacy and terms page generator
+        shell: bash
+        run: python3 -m unittest discover -s site -p "test_*.py"
 
       - name: Stage static site
         shell: bash

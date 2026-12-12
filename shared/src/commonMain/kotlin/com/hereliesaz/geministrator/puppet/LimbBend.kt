@@ -15,7 +15,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /*
- * Limbs bend and stretch; they never rotate (docs/architecture/PUPPET_RIG_FORMAT.md, Limbs).
+ * Limbs bend and stretch; they never rotate (docs/archive/PUPPET_RIG_FORMAT.md, Limbs).
  *
  * A limb (a tendril or a tail) runs from its pivot (its base, where it meets the body) to its tip:
  * the pivot reflected through the centre of its drawn box. Its base keeps its rest direction. Its

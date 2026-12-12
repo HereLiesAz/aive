@@ -1,6 +1,6 @@
 # Platform parity: distributed compute and remote access
 
-What each build of The Aive can do for **distributed compute** (a pool of the keeper's own devices) and **remote access** (reaching this device from another one). Written from the code and checked against `TODO.md`, `PRIVACY.md`, [DISTRIBUTED_COMPUTE](architecture/DISTRIBUTED_COMPUTE.md), [Remote API](Remote-API.md), [A2A](A2A.md) and [CLI](CLI.md).
+What each build of The Aive can do for **distributed compute** (a pool of the keeper's own devices) and **remote access** (reaching this device from another one). Written from the code and checked against the [roadmap](roadmap.md), `PRIVACY.md`, [DISTRIBUTED_COMPUTE](architecture/DISTRIBUTED_COMPUTE.md), [Remote API](Remote-API.md), [A2A](A2A.md) and [CLI](CLI.md).
 
 Legend: **yes** it works; **limit** the platform cannot do it, and the app says so in Settings (This device for remote access, Other devices for compute pools); **decision** the owner chose to leave it out of that build (a release decision, not a platform rule); **not built** it could exist and does not yet (see "What remains").
 
@@ -25,7 +25,7 @@ Builds: **Play** is the Android Google Play build; **GitHub** is the Android Git
 
 Notes.
 
-- **Why Play is a decision.** The 1.0 scope (`TODO.md`) holds distributed compute back from the Play build. An older code comment blamed the shared-token trust model; per-node identity has since replaced it, so the honest wording is "the owner has not released it in Play 1.0". The Other devices section is reduced to one line saying compute pools are not in the Play version.
+- **Why Play is a decision.** The 1.0 scope ([roadmap](roadmap.md)) holds distributed compute back from the Play build. An older code comment blamed the shared-token trust model; per-node identity has since replaced it, so the honest wording is "the owner has not released it in Play 1.0". The Other devices section is reduced to one line saying compute pools are not in the Play version.
 - **Why Web is a limit.** A browser tab cannot keep a WebSocket alive once it sleeps, cannot run the executors that use the keeper's stored tokens, and holds those tokens in page-readable storage. Publishing work to a pool *as an origin* is technically possible (the relay client is plain Ktor WebSockets), but the node signer is synchronous and Web Crypto is asynchronous; that is a redesign, not a flag (see "What remains").
 - **One rule everywhere.** `computeWorkDecision` (shared, pure, `ComputeWorkGateTest`) decides sharing, heat, network and power the same way on every platform. A platform that cannot tell passes `null`. Each hold is published as a node capability; showing the reason under the device's row in Other devices is not built.
 
@@ -51,7 +51,7 @@ Notes.
 
 | Capability | Play | GitHub | Desktop | Web | CLI |
 |---|---|---|---|---|---|
-| Vendor CLIs as agent providers (Claude Code, Codex, Gemini CLI, ...) | yes, in a hidden Linux runtime (not run on a device yet) | yes, the same | yes (the programs the keeper installed) | no (a browser cannot run a program) | not yet (`aive agents` manages them; the headless engine does not use them) |
+| Vendor CLIs as agent providers (Claude Code, Codex, Gemini CLI, ...) | yes, in a hidden Linux runtime (not run on a device yet) | yes, the same | yes (the programs the keeper installed) | no (a browser cannot run a program) | yes (the ones turned on with `aive agents enable`; the headless engine runs them only after a person-approved plan, `HeadlessEngine.kt`) |
 | Where they run | the app's private runtime (Termux bootstrap under proot), `arm64-v8a` only | same | the keeper's own computer | n/a | n/a |
 | Install a CLI | built (`CliAgentHost`: apt or npm in the runtime; the first install downloads the runtime), Settings › Local agents (Install, switch, Test, Sign in with a pasted token or key) | same | same (npm) | n/a | yes (`aive agents install`) |
 | Repository | cloned by address (GitHub or GitLab; private only with Passing keys); returned as a patch | same | a worktree of the linked Local repository, on a branch | n/a | n/a |
@@ -66,12 +66,12 @@ Notes. Play and GitHub get the same runtime. Whether Play accepts bundled GPL pr
 
 | Capability | Play | GitHub | Desktop | Web | CLI |
 |---|---|---|---|---|---|
-| Telegram bot (long polling) | limit (a phone cannot hold the connection) | limit | built, off, and nothing in the world switches it on or pairs it | limit (a browser tab cannot hold it) | yes (`aive serve`, from the environment) |
+| Telegram bot (long polling) | limit (a phone cannot hold the connection) | limit | built, off until a token is kept under Settings › Chat bots (Listen, pairing code, Unpair) | limit (a browser tab cannot hold it) | yes (`aive serve`, from the environment) |
 | Discord bot (Gateway direct messages) | limit | limit | built, off (same) | limit | yes (same) |
 | `/status`, `/hives`, `/runs`, `/run`, `/stop` (confirmed) | limit | limit | built, off | limit | yes |
 | Notifications of what needs the keeper | limit | limit | built, off | limit | yes |
 | Post to my chat step | limit | limit | built, off | limit | yes (fails with a reason until a bot is paired) |
-| Token entry and pairing code in the app | n/a | n/a | not built (the Keeper's room section went with the old shell; Settings has none yet) | n/a | n/a (token from the environment; code printed on the daemon's output) |
+| Token entry and pairing code in the app | n/a | n/a | built (Settings › Chat bots: bot token, Listen, the pairing code, Unpair, Forget token; `SettingsMore.kt`) | n/a | n/a (token from the environment; code printed on the daemon's output) |
 | Approving or rejecting from chat | never | never | never | never | never |
 
 ## Role surfaces and local scripts

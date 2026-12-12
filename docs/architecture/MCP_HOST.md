@@ -53,7 +53,7 @@ A modern server may answer `tools/call` with `resultType: "task"` and a task (`t
 
 ## Configuration
 
-Settings (the gear) › **Tools** (`ToolsSection.kt`). A server is added by address and an optional bearer token on every platform, or by command on the desktop (**Add an MCP server**). Each row has **Check** (connect and count its tools), **Always allow** or **Ask each swarm**, and **Remove** (which asks once in the row, then deletes its token). Tools also holds the **Script sandbox** switch (where a sandbox exists) and the queen's research switch.
+Evolve › **Tools** (`ToolsSection.kt`). A server is added by address and an optional bearer token on every platform, or by command on the desktop (**Add an MCP server**). Each row has **Check** (connect and count its tools), **Always allow** or **Ask each swarm**, and **Remove** (which asks once in the row, then deletes its token). Tools also holds the **Script sandbox** switch (where a sandbox exists) and the queen's research switch.
 
 - An address must be `https://`, or `http://` to this device or a private network (`CleartextPolicy`), and may not embed a user name or password.
 - A command is split into a fixed argument list (`McpCommandLine`: quotes only; no variables, globs, pipes or redirection) and started directly in the home folder, never through a shell. Its stderr is discarded.

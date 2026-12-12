@@ -1,6 +1,6 @@
 # Navigation map
 
-The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the bell), a rail of places along the bottom edge on every layout, ending with Settings, and, over the world, the creature's card, one place panel at a time, the Settings panel behind the gear, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
+The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the mailbox), a rail of places along the bottom edge on every layout (`HudPlace { Colony, Train, Memory, Evolve }`, then Settings as its last item), and, over the world, the creature's card, one place panel at a time, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
 
 | Node | What it is | Reached by |
 | --- | --- | --- |
@@ -11,13 +11,13 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
 | `world.colony` | The kept runs: open one, search (more than four runs), Merge | the Colony place |
 | `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
-| `world.evolve` | Evolve (Breed inside it): the children a finished run hatched, each with Adopt | the Evolve place, offered only while a hatched child waits unadopted |
+| `world.evolve` | Evolve (Breed inside it): the ways into a model (Sources, Local agents, Tools, Remote agents, Store), then the children a finished run hatched, each with Adopt | the Evolve place, drawn wherever the platform has places or settings to offer |
 | `world.settings` | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log (only what the platform offers; the other sections are in the Evolve, Memory and Colony dialogs) | Settings on the rail |
 | `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |
 
-The mailbox is not a node of its own: its badge counts what waits on the keeper (creatures, asks, the plan, the queen's cards), its dialog lists those and every message said, and a creature's name selects that creature. An agent's declarative question (`docs/Agent-UI.md`) makes its creature wait but has no card yet. The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
+The mailbox is not a node of its own: its badge counts what waits on the keeper (creatures, asks, the plan, the queen's cards), its dialog lists those and every message said, and a creature's name selects that creature. An agent's declarative question ([Agent-UI.md](Agent-UI.md)) makes its creature wait and is drawn as a card in the Asks stack (`AgentQuestionCards.kt`). The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
 
 A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.
 

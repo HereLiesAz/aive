@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 /**
  * Data model for the `aive-puppet-rig` format produced by `tools/puppet-rig` (the rig PWA).
  *
- * The normative description lives in `docs/architecture/PUPPET_RIG_FORMAT.md`. Summary:
+ * The normative description lives in `docs/archive/PUPPET_RIG_FORMAT.md`. Summary:
  * - all positions and sizes are in **artboard pixels** (`canvas.width` x `canvas.height`),
  *   origin top-left, +x right, +y down; rotations are degrees, positive = clockwise on screen;
  * - pivots and attachment points are **normalized** (0..1) to the part's drawn box;
