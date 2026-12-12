@@ -62,4 +62,15 @@ class LaunchStampTest {
         assertEquals("7001", persistence.uniqueLaunchStamp(7_001L, newProject = false), "a project that exists is reused, not re-made")
         assertEquals("7001-2", persistence.uniqueLaunchStamp(7_001L, newProject = true))
     }
+
+    @Test
+    fun twoLaunchesAskingBeforeEitherStoresAnythingStillGetDifferentStamps() = runBlocking<Unit> {
+        val persistence = InMemoryWorkflowPersistence()
+
+        val first = persistence.uniqueLaunchStamp(9_000L)
+        val second = persistence.uniqueLaunchStamp(9_000L)
+
+        assertEquals("9000", first)
+        assertEquals("9000-2", second, "nothing was stored between the two asks")
+    }
 }
