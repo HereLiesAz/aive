@@ -42,6 +42,8 @@ internal data class SpatialRenderFrame(
     val substrateSeed: Int? = null,
     /** How much the world is built with: [SpatialQuality.Balanced] keeps a phone smooth, [SpatialQuality.Cinematic] adds motes, tendrils and detail. */
     val quality: SpatialQuality = SpatialQuality.Balanced,
+    /** Where the keeper is looking (the selected creature or note): the bodies near it are built with the most detail ([spatialDetails]). Null: nothing selected. */
+    val focus: SpatialPoint? = null,
 ) {
     fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
 }
@@ -59,6 +61,8 @@ internal data class SpatialRenderInput(val type: String, val id: String = "", va
 internal fun SpatialHiveScene.renderFrame(
     journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
     quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null,
+    /** Where the keeper is looking (the selected creature, or a note): the memory network draws what lies near it first. Null draws the strongest. */
+    focus: SpatialPoint? = null,
 ): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
@@ -73,12 +77,9 @@ internal fun SpatialHiveScene.renderFrame(
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
             marks = body.marks)
     }
-    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws the
-    // strongest ones (the memory itself is untouched), and only the associations whose two ends are both drawn.
-    val drawn = memory.spores.sortedWith(compareByDescending<SpatialSpore> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_SPORES)
-    val drawnIds = drawn.mapTo(HashSet()) { it.id }
-    val drawnAssociations = memory.associations.filter { it.from in drawnIds && it.to in drawnIds }
-        .sortedWith(compareByDescending<SpatialAssociation> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_ASSOCIATIONS)
+    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws a budget of
+    // them (the memory itself is untouched): those nearest where the keeper is looking, and the strongest overall (see drawnMemory).
+    val (drawn, drawnAssociations) = drawnMemory(memory.spores, memory.associations, focus)
     val spores = drawn.map { spore ->
         SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
@@ -107,7 +108,7 @@ internal fun SpatialHiveScene.renderFrame(
         } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
-    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality)
+    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality, focus)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */
