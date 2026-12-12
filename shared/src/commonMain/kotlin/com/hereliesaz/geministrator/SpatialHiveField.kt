@@ -168,7 +168,10 @@ internal fun SpatialHiveField(
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
             blueSpores(clock, sporeUses, memory?.geometry?.spores.orEmpty().map { it.id }.toSet()),
         )) + listOfNotNull(marker ?: sporeMarker)
-        val frame = remember(scene, journal, movers, quality, previewStrand) { scene.renderFrame(journal, movers, quality, previewStrand) }
+        // Where the keeper is looking: the selected creature, or the selected note. Discrete (it changes with a selection, not with the camera),
+        // so the world's mesh is not rebuilt as the view moves.
+        val focusPoint = marked?.position ?: memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.position
+        val frame = remember(scene, journal, movers, quality, previewStrand, focusPoint) { scene.renderFrame(journal, movers, quality, previewStrand, focusPoint) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()

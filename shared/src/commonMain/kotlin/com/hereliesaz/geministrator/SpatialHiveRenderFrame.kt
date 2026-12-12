@@ -59,6 +59,8 @@ internal data class SpatialRenderInput(val type: String, val id: String = "", va
 internal fun SpatialHiveScene.renderFrame(
     journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
     quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null,
+    /** Where the keeper is looking (the selected creature, or a note): the memory network draws what lies near it first. Null draws the strongest. */
+    focus: SpatialPoint? = null,
 ): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
@@ -73,12 +75,9 @@ internal fun SpatialHiveScene.renderFrame(
         SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
             marks = body.marks)
     }
-    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws the
-    // strongest ones (the memory itself is untouched), and only the associations whose two ends are both drawn.
-    val drawn = memory.spores.sortedWith(compareByDescending<SpatialSpore> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_SPORES)
-    val drawnIds = drawn.mapTo(HashSet()) { it.id }
-    val drawnAssociations = memory.associations.filter { it.from in drawnIds && it.to in drawnIds }
-        .sortedWith(compareByDescending<SpatialAssociation> { it.weight }.thenBy { it.id }).take(SPATIAL_MAX_ASSOCIATIONS)
+    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws a budget of
+    // them (the memory itself is untouched): those nearest where the keeper is looking, and the strongest overall (see drawnMemory).
+    val (drawn, drawnAssociations) = drawnMemory(memory.spores, memory.associations, focus)
     val spores = drawn.map { spore ->
         SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
