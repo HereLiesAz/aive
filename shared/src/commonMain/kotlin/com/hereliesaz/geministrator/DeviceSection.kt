@@ -30,11 +30,13 @@ internal class DeviceActions(
     val remote: RemoteAccessSetting? = null,
     val crash: CrashReportingSetting? = null,
     val limits: PlatformLimits = PlatformLimits(),
+    /** Offers the Reduce motion switch: the app's own, on top of the platform's setting, kept on this device ([AzphaltMotion]). */
+    val motion: Boolean = false,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null
+            crash != null || limits.remote != null || motion
 }
 
 internal val deviceDim: TextStyle
@@ -56,6 +58,14 @@ internal fun DeviceSection(device: DeviceActions) {
         device.agentServer?.let { AgentServerRows(it) }
         device.remote?.let { RemoteRows(it) }
         device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
+        if (device.motion) {
+            // The app's own switch can only turn motion off: the platform's setting still counts when this is off.
+            DeviceSwitch(
+                "Reduce motion", AzphaltMotion.keeperReduceMotion, "device-reduce-motion",
+                detail = if (AzphaltMotion.platformReduceMotion) "The device already asks for less motion, so it stays off here." else "The hive and the creatures hold still.",
+                onChange = AzphaltMotion::updateKeeperReduceMotion,
+            )
+        }
         device.crash?.let { crash ->
             DeviceSwitch("Send crash reports", crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { "Waiting: $it" } ?: "A report is sent only after a crash.", onChange = crash.onEnabledChange)
         }

@@ -58,6 +58,8 @@ class SettingsPanelTest {
         assertEquals(false, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = false, onEnabledChange = {})).offered)
         assertEquals(true, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = true, onEnabledChange = {})).offered)
         assertEquals(true, DeviceActions(limits = PlatformLimits(remote = PlatformLimit.Browser)).offered)
+        // The Reduce motion switch is the app's own and is there on every platform, so asking for it makes the section offered.
+        assertEquals(true, DeviceActions(motion = true).offered)
         assertEquals(listOf(SettingsSection.Device), SettingsActions(device = device()).sections)
         assertEquals(emptyList(), SettingsActions(device = DeviceActions()).sections)
     }
