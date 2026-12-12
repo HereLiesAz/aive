@@ -459,20 +459,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             MailboxButton()
         }
         if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
-        if (wide) {
-            // A short run of round buttons down the left, on a gentle curve, joined by a thin line.
-            Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp, bottom = 40.dp).size(width = 80.dp, height = 250.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val path = Path().apply { moveTo(size.width * .35f, -60.dp.toPx()); cubicTo(size.width * .1f, 40.dp.toPx(), size.width * .1f, size.height * .6f, size.width * .5f, size.height) }
-                    drawPath(path, Ink.copy(alpha = .3f), style = Stroke(1f))
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    for ((i, place) in model.places.withIndex()) Box(Modifier.offset(x = if (i == 0) 0.dp else (-4).dp)) {
-                        IconButton(place.glyph(), true, place.label(), if (i == 0) 26.dp else 22.dp, selected = model.place == place) { c.place(place) }
-                    }
-                }
-            }
-        }
+        // The places are the rail along the bottom, on every layout: a second run of round buttons down the left made two navigations on a tablet and a wide page.
         // The selected creature's own card: where the desktop has it (right) on a wide window, a sheet over the bar on a phone.
         val card = model.card
         if (card != null) {
