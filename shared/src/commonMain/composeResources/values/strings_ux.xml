@@ -72,4 +72,10 @@
     <string name="repo_disconnect">Disconnect</string>
     <string name="repo_make_token">Make a token</string>
     <string name="repo_connect">Connect</string>
+    <!-- The queen's card (QueenCard.kt). -->
+    <string name="queen_card_name">Queen</string>
+    <string name="queen_card_role">PLANNER</string>
+    <string name="queen_card_close">Close the queen's card</string>
+    <string name="queen_card_about">She drafts the swarm for your approval, has it reviewed, and tells you what needs you while it works.</string>
+    <string name="queen_card_how_much">How much she says</string>
 </resources>
