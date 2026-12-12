@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48951296355",
+  "attempt": "1",
+  "created_at": "2026-12-12T08:15:55Z",
+  "conclusion": "cancelled",
+  "target_sha": "d1b1309750a15114c4e51aae09c7f050b82b3c86",
+  "target_ref": "dependabot/cargo/native/bitcos/jni-0.22.4",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4081,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4081,
+        "sha": "76f098fb9c48c641ec26ca5c2719283c3a955c29"
+      }
+    ]
+  }
+}
