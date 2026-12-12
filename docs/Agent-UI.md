@@ -8,7 +8,7 @@ Source: `shared/.../agentui/AgentUi.kt` (parsing, validation, answers, the promp
 
 ## How an agent is told
 
-Every task request to an agent the keeper can reply to mid-task (its provider declares `AgentCapability.Messaging`) carries a prompt-context block, **Asking the keeper**, beside its role (`AgentUi.promptInstruction`). It names the subset below, the catalog id `aive.keeper.v1` and the shape of the answer. Agents that cannot be replied to are not told, so they do not stop to ask.
+Every task request to an agent the keeper can reply to mid-task (its provider declares `AgentCapability.Messaging`) carries a prompt-context block, **Asking the user**, beside its role (`AgentUi.promptInstruction`). It names the subset below, the catalog id `aive.keeper.v1` and the shape of the answer. Agents that cannot be replied to are not told, so they do not stop to ask.
 
 ## The request
 
@@ -58,8 +58,8 @@ The gateway keeps an agent's latest question for its session; the engine copies 
 The keeper's answer goes back through the session's ordinary messaging (`ApplicationRuntime.answerKeeperQuestion`), as an A2UI `userAction`. Nothing in the world calls it yet; tests do.
 
 ~~~text
-The keeper answered your question (A2UI userAction):
+The user answered your question (A2UI userAction):
 {"userAction":{"name":"confirm","surfaceId":"deploy","sourceComponentId":"yes","timestamp":"2026-11-02T10:00:00Z","context":{"plan":["small"]}}}
 ~~~
 
-`context` holds every input by component id: a choice as a list of option values, a short text as a string, a number as a number (or `null` when left empty). A question shown as plain text is answered with `The keeper answered your question:` and the typed text. Once the session accepts the answer the question is marked answered (`TaskRun.answeredKeeperQuestion`), so a provider replaying its history after a restart does not ask it again. An answer to a question that has since changed is refused.
+`context` holds every input by component id: a choice as a list of option values, a short text as a string, a number as a number (or `null` when left empty). A question shown as plain text is answered with `The user answered your question:` and the typed text. Once the session accepts the answer the question is marked answered (`TaskRun.answeredKeeperQuestion`), so a provider replaying its history after a restart does not ask it again. An answer to a question that has since changed is refused.

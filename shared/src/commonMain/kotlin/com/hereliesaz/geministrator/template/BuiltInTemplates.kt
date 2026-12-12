@@ -176,7 +176,7 @@ object BuiltInTemplates {
         body = body(
             "Write the files the brief asks for, using the content given. Write them on a new dedicated branch (the target " +
                 "names it if it is given, otherwise start the name with `aive/`), never on the default or a shared branch. " +
-                "Do not push and do not merge: the later steps that ask the keeper do that. Hand back two lines, " +
+                "Do not push and do not merge: the later steps that ask the user do that. Hand back two lines, " +
                 "`BRANCH: <the branch>` and `FILES: <the files written, comma-separated>`.",
             mapOf("change" to StepOutputValidators.FILES_CHANGE),
             attempts = 1,

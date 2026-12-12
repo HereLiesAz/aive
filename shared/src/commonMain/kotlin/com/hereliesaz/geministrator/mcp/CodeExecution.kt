@@ -232,7 +232,7 @@ class CodeExecutionToolSource(
                 append("object and returning that tool's text result as a string (use JSON.parse for JSON). Calls are ")
                 append("synchronous: do not use async or await. A refused or failed call throws an Error. ")
                 append("The program's body is a function: end it with `return <value>` (a string or JSON-serializable value). ")
-                append("Every tool call still needs the keeper's approval for its server. Available: ")
+                append("Every tool call still needs the user's approval for its server. Available: ")
                 append(callable.joinToString(", ") { it.name }.take(1_500))
                 append(".")
             },

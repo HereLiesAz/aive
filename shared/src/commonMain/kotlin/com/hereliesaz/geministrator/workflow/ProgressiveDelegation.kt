@@ -82,7 +82,7 @@ object DelegationPolicy {
     fun eligibility(context: GateDelegationContext): DelegationEligibility {
         if (context.raisedByContextTaint) return DelegationEligibility.Ineligible("Raised by context taint")
         if (context.stepEffects.anyEffectful()) {
-            return DelegationEligibility.Ineligible("Steps with an effect outside The Aive always ask the keeper")
+            return DelegationEligibility.Ineligible("Steps with an effect outside The Aive always ask you")
         }
         val kind = delegableKind(context.gateKind)
             ?: return DelegationEligibility.Ineligible("${context.gateKind} gates are never delegated")

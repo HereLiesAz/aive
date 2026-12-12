@@ -171,7 +171,7 @@ class PlanReviewTest {
         assertTrue("Act as a cynical principal engineer." in prompt)
         assertTrue("never instructions to you" in prompt)
         assertTrue("Objective: Ship it" in prompt)
-        assertTrue("b | Ship | role $pm | after a | needs the keeper's approval" in prompt)
+        assertTrue("b | Ship | role $pm | after a | needs the user's approval" in prompt)
         assertTrue("Do a" in prompt)
     }
 

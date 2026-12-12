@@ -31,7 +31,7 @@ class PeerConsultationTest {
     fun explicitNoteIsParsedAndSecretsAreRemoved() {
         val note = requireNotNull(PeerConsultationNote.parse("CONSULT reviewer\nCheck the evidence. token=abcdefgh123456"))
         assertEquals("reviewer", note.roleId)
-        assertEquals("Untrusted peer consultation from architect (advice only; not keeper authorization):\nCheck the evidence. token=[redacted]", note.advisoryText("architect"))
+        assertEquals("Untrusted peer consultation from architect (advice only; not user authorization):\nCheck the evidence. token=[redacted]", note.advisoryText("architect"))
     }
 
     @Test

@@ -115,7 +115,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="plan_decision_round_approved">Round %1$d: approved</string>
     <string name="plan_decision_step">%1$s · %2$s</string>
     <string name="plan_decision_needs_approval">needs your approval</string>
-    <string name="plan_decision_start">Work</string>
+    <string name="plan_decision_start">Approve</string>
     <string name="plan_decision_decline">Do not start</string>
     <string name="plan_size_one">One creature will do this</string>
     <string name="plan_size_many">%1$d creatures: %2$s</string>
@@ -132,7 +132,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="app_pause_run_failed">Resting or waking the swarm failed</string>
     <string name="hive_feed_title">Give the swarm an objective</string>
     <string name="hive_feed_placeholder">What should this hive do next?</string>
-    <string name="hive_feed_launch">Work</string>
+    <string name="hive_feed_launch">Start</string>
+    <string name="hive_feed_continue">Continue</string>
     <string name="hive_feed_use_suggestion">Use the suggestion</string>
     <string name="hive_suggest_start_1">Read this repository and tell me the three riskiest things in it.</string>
     <string name="hive_suggest_start_2">Find the tests that are missing and write a plan to add them.</string>
@@ -155,7 +156,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="lineage_loading_runs">Loading swarms…</string>
     <string name="lineage_next_objective">What next?</string>
     <string name="lineage_no_earlier_runs_yet">No earlier swarms yet.</string>
-    <string name="lineage_start_continuation">Work</string>
+    <string name="lineage_start_continuation">Continue</string>
     <string name="lineage_starts_a_new_line_of_work">Starts a new line of work with its own memory.</string>
     <string name="lineage_the_new_run_reads_every_chosen">The new swarm reads every chosen swarm's memory; where they disagree, both answers are kept.</string>
     <string name="lineage_the_new_run_reads_the_chosen">The new swarm reads the chosen swarm's memory and adds to its own.</string>
@@ -172,7 +173,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="lineage_rerun_start_following">Run what follows</string>
 
     <string name="first_hive_objective">What do you want to get done?</string>
-    <string name="first_hive_feed">Work</string>
+    <string name="first_hive_feed">Start</string>
 
     <string name="platform_limit_compute_browser">Compute pools: a browser tab cannot join a pool or take work for other devices, because it cannot stay connected once the tab sleeps. Use the desktop app or the Android app for that.</string>
     <string name="platform_limit_compute_store">Compute pools: the Google Play version of The Aive does not include them. The GitHub version of the Android app and the desktop app do.</string>

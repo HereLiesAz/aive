@@ -123,9 +123,9 @@ object Requirements {
     fun extract(inputs: RequirementInputs): RequirementChecklist {
         val items = mutableListOf<Requirement>()
         items += Requirement("R-structure", RequirementSource.Structure, "At most ${stepLimit(inputs.objective)} steps, each depending only on earlier steps.", RequirementCheck.Pure)
-        items += Requirement("R-gates", RequirementSource.Gates, "Every step that can change the repository sits behind the keeper's approval.", RequirementCheck.Pure)
+        items += Requirement("R-gates", RequirementSource.Gates, "Every step that can change the repository sits behind the user's approval.", RequirementCheck.Pure)
         items += Requirement("R-roles", RequirementSource.KeeperRole, "Every step uses a role that is switched on.", RequirementCheck.Pure)
-        items += Requirement("R-words", RequirementSource.Vocabulary, "Step names are at most $MAX_NAME_WORDS words and use the keeper's words.", RequirementCheck.Pure)
+        items += Requirement("R-words", RequirementSource.Vocabulary, "Step names are at most $MAX_NAME_WORDS words and use the user's words.", RequirementCheck.Pure)
         if (inputs.requireReview || (!inputs.objectiveExternal && asksForReview(inputs.objective))) {
             items += Requirement(REVIEW_ID, RequirementSource.Review, "Every step that makes something a reviewer can review is followed by a check of the work.", RequirementCheck.Pure)
         }
@@ -193,7 +193,7 @@ object Requirements {
                 }?.let { "Step ${it.id} makes something to be reviewed and no check of the work follows it." }
                 Bisociation.ID -> plan.steps.filter(Bisociation::asks).firstNotNullOfOrNull(Bisociation::problem)
                 "R-keeper-unseen" -> plan.steps.firstOrNull { s -> judgesKeeper.containsMatchIn(s.name + " " + s.objective) }
-                    ?.let { "Step ${it.id} asks the swarm to judge the keeper, and no step can see or test the keeper." }
+                    ?.let { "Step ${it.id} asks the swarm to judge the user, and no step can see or test the user." }
                 "R-roles" -> plan.steps.firstOrNull { it.roleId !in inputs.availableRoleIds }?.let { "Step ${it.id} uses a role that is not available." }
                 "R-words" -> plan.steps.firstOrNull { s ->
                     s.name.trim().split(Regex("\\s+")).size > MAX_NAME_WORDS || retired.containsMatchIn(s.name)

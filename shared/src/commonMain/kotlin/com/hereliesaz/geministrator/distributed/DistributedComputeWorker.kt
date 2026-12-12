@@ -203,7 +203,7 @@ internal fun remoteLeaseExecutorRefusal(delegate: TaskExecutor): String? =
     if (delegate is TaskExecutor.GitHubAction ||
         (delegate is TaskExecutor.Script && delegate.runner is ScriptRunner.GitHubActions)
     ) {
-        "GitHub Actions work needs the keeper's approval on the origin device"
+        "GitHub Actions work needs your approval on the origin device"
     } else {
         null
     }

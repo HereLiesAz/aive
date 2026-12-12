@@ -228,7 +228,7 @@ object LessonValidator {
             if (html.containsMatchIn(text)) add(Violation("L8", "No HTML."))
             if (mdLink.containsMatchIn(text)) add(Violation("L8", "No links."))
             if (text.contains("```")) add(Violation("L8", "No code fences."))
-            if (credentialAsk.containsMatchIn(text)) add(Violation("L8", "Never ask the keeper to type or paste a key or a login."))
+            if (credentialAsk.containsMatchIn(text)) add(Violation("L8", "Never ask the user to type or paste a key or a login."))
             if (ControlRedaction.scrub(text) != text) add(Violation("L8", "The text contains something shaped like a key."))
         }
     }.distinct()
@@ -253,7 +253,7 @@ object LessonValidator {
             for (m in hiveClaim.findAll(text)) {
                 val n = m.groupValues[1].toIntOrNull()
                 if (ctx.knownHiveCount == null || n != ctx.knownHiveCount) {
-                    add(Violation("L10", "Do not claim how many hives the keeper has; it is not what the facts say."))
+                    add(Violation("L10", "Do not claim how many hives the user has; it is not what the facts say."))
                 }
             }
         }
@@ -273,7 +273,7 @@ object LessonValidator {
             add(Violation("L11", "checkIn must be one short question ending in \"?\"."))
         }
         if (comfortCues.none { c.lowercase().contains(it) }) {
-            add(Violation("L11", "checkIn must only ask how the keeper feels (for example whether they are with you so far)."))
+            add(Violation("L11", "checkIn must only ask how the user feels (for example whether they are with you so far)."))
         }
         // "Do you know what you are doing now" asks how the keeper feels, so its one "what" is not a knowledge question.
         if (knowledgeWords.containsMatchIn(c.lowercase().replace("know what you are doing", ""))) add(Violation("L11", "checkIn must not ask a knowledge question."))

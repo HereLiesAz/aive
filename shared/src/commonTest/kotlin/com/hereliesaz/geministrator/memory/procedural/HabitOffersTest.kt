@@ -170,7 +170,7 @@ class HabitOffersTest {
             ),
         )
         val text = assertNotNull(HabitOffers.render(listOf(HabitOffer(flagged, listOf("ci"))), 12 * day))
-        assertTrue("Flags: 0 by models that used it, 2 by models that handled its results, 1 by the keeper." in text)
+        assertTrue("Flags: 0 by models that used it, 2 by models that handled its results, 1 by the user." in text)
         assertTrue("\"The build assumed a 'clean' tree. Twice.\" (handled, qa-engineer, written with untrusted content in view)" in text)
         assertTrue("\"It deploys to the wrong stage.\" (keeper, keeper)" in text)
         val none = assertNotNull(HabitOffers.render(listOf(HabitOffer(habit("github-action:ci.yml"), listOf("ci"))), 12 * day))
@@ -212,6 +212,6 @@ class HabitOffersTest {
         assertEquals(2, habit.flags.keeper)
         val text = assertNotNull(controller.habitOfferText("w3", "please run CI again"))
         assertTrue("It needs a clean tree." in text)
-        assertTrue("2 by the keeper" in text)
+        assertTrue("2 by the user" in text)
     }
 }

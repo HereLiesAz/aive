@@ -195,7 +195,7 @@ class McpHost(
             val server = _servers.value.firstOrNull { it.id == offer.serverId }
                 ?: return outcome("The MCP server ${offer.serverName} was removed.", isError = true)
             if (!allowed(server, offer, arguments)) {
-                return outcome("The keeper did not allow tools from ${server.name} in this run. Continue without them.", isError = true)
+                return outcome("The user did not allow tools from ${server.name} in this run. Continue without them.", isError = true)
             }
             return try {
                 val result = client(server).callTool(offer.toolName, arguments, elicitorFor(server, offer.toolName))

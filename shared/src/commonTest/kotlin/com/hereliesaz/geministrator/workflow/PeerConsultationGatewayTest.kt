@@ -248,7 +248,7 @@ class PeerConsultationGatewayTest {
             gateway.reconnect(recipient, ManagedSessionStatus.Running, request(recipient, "reviewer"))
             val sent = withTimeout(5_000L) { provider.deliveries.receive() }
             assertEquals(recipient.providerRunId, sent.first)
-            assertTrue(sent.second.startsWith("Untrusted peer consultation from architect (advice only; not keeper authorization):\nMessage ID: "))
+            assertTrue(sent.second.startsWith("Untrusted peer consultation from architect (advice only; not user authorization):\nMessage ID: "))
             assertTrue(sent.second.endsWith("; intent: Inquiry\nCheck the evidence"))
             withTimeout(5_000L) {
                 while (registry.peerMailbox.receipts(recipientContext, provider.id.value).single().delivery != PeerDelivery.Accepted) delay(10)

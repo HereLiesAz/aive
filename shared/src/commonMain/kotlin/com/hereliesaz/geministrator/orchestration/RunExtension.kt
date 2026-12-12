@@ -46,7 +46,7 @@ object RunExtension {
         val gate = current.firstOrNull { it.id == GATE_STEP_ID }
             ?: return "This swarm did not ask for the queen to plan inside the run."
         if (!gate.requiresHumanApproval) return "The plan-approval step has no approval on it."
-        if (!gateApproved) return "The keeper has not approved the plan yet."
+        if (!gateApproved) return "You have not approved the plan yet."
         if (extension.isEmpty()) return "There is nothing to add."
         if (extension.size > MAX_ADDED) return "At most $MAX_ADDED steps can be added at once."
         val used = current.map { it.id }.toSet()
