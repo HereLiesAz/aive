@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
 import com.hereliesaz.geministrator.vector.TextEmbedder
+import kotlinx.coroutines.CancellationException
 
 /**
  * The memory layer's built-in embedder: [BuiltInTextEmbedder] with the shipped WordNet as its
@@ -18,7 +19,14 @@ class MemoryVectorEmbedder(override val dimension: Int = 384) : TextEmbedder {
     override suspend fun embed(texts: List<String>): List<FloatArray> = resolve().embed(texts)
 
     private suspend fun resolve(): BuiltInTextEmbedder = delegate ?: run {
-        val wordNet = runCatching { MemoryLanguageResources.get().wordNet }.getOrNull()
+        // A cancelled caller must not be taken for an unreadable WordNet and pin the plain space.
+        val wordNet = try {
+            MemoryLanguageResources.get().wordNet
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
         val concepts: ((String) -> IntArray)? = wordNet?.let { lexicon ->
             { word ->
                 listOf(WordNetLexicon.Pos.Noun, WordNetLexicon.Pos.Verb)
