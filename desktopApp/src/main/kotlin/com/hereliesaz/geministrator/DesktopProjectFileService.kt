@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.memory.ChatArchiveDocument
+import com.hereliesaz.geministrator.memory.MEMORY_BACKUP_EXTENSION
+import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
 import com.hereliesaz.geministrator.memory.readChatArchive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,6 +120,41 @@ internal class DesktopProjectFileService : ProjectFileService {
             descriptor = requireNotNull(descriptor(path)),
             content = Files.readString(path),
         )
+    }
+
+    override suspend fun saveMemoryBackupAs(fileName: String, content: String): ProjectFileDescriptor? {
+        val chooser = memoryBackupChooser().apply {
+            dialogTitle = "Save a sealed memory backup"
+            selectedFile = setupDirectory().resolve(fileName.asMemoryBackupFileName()).toFile()
+        }
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return null
+        var selected = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+        if (!selected.fileName.toString().endsWith(MEMORY_BACKUP_EXTENSION, ignoreCase = true)) {
+            selected = selected.resolveSibling(selected.fileName.toString().asMemoryBackupFileName())
+        }
+        selected.parent?.let(Files::createDirectories)
+        writeAtomically(selected, content)
+        return requireNotNull(descriptor(selected))
+    }
+
+    override suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? {
+        val chooser = memoryBackupChooser().apply {
+            dialogTitle = "Open a sealed memory backup"
+            currentDirectory = setupDirectory().toFile()
+        }
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return null
+        val path = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+        if (!Files.isRegularFile(path)) return null
+        return ProjectFileReadResult(
+            descriptor = requireNotNull(descriptor(path)),
+            content = Files.readString(path),
+        )
+    }
+
+    private fun memoryBackupChooser(): JFileChooser = JFileChooser().apply {
+        isAcceptAllFileFilterUsed = true
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        fileFilter = FileNameExtensionFilter("The Aive memory backup (*$MEMORY_BACKUP_EXTENSION)", MEMORY_BACKUP_EXTENSION.removePrefix("."))
     }
 
     /** Native archive chooser; files are read only, never added to project recents. */

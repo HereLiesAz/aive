@@ -16,6 +16,8 @@ import com.hereliesaz.geministrator.ProjectFileReadResult
 import com.hereliesaz.geministrator.ProjectFileService
 import com.hereliesaz.geministrator.RoleSurfaceFilePicker
 import com.hereliesaz.geministrator.SETUP_FILE_MIME_TYPE
+import com.hereliesaz.geministrator.memory.MEMORY_BACKUP_MIME_TYPE
+import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
 import com.hereliesaz.geministrator.asSetupFileName
 import com.hereliesaz.geministrator.asIveFileName
 import java.io.File
@@ -33,6 +35,7 @@ internal class AndroidProjectFileService(
     private var pendingOpen: CompletableDeferred<Uri?>? = null
     private var pendingCreate: CompletableDeferred<Uri?>? = null
     private var pendingSetupCreate: CompletableDeferred<Uri?>? = null
+    private var pendingMemoryCreate: CompletableDeferred<Uri?>? = null
 
     private val openLauncher = activity.registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -53,6 +56,13 @@ internal class AndroidProjectFileService(
     ) { uri ->
         pendingSetupCreate?.complete(uri)
         pendingSetupCreate = null
+    }
+
+    private val createMemoryLauncher = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument(MEMORY_BACKUP_MIME_TYPE),
+    ) { uri ->
+        pendingMemoryCreate?.complete(uri)
+        pendingMemoryCreate = null
     }
 
     override suspend fun detected(): List<ProjectFileDescriptor> = withContext(Dispatchers.IO) {
@@ -166,6 +176,35 @@ internal class AndroidProjectFileService(
         pendingOpen = deferred
         withContext(Dispatchers.Main.immediate) {
             openLauncher.launch(arrayOf(SETUP_FILE_MIME_TYPE, "application/json", "application/octet-stream", "*/*"))
+        }
+        val uri = deferred.await() ?: return null
+        return withContext(Dispatchers.IO) {
+            val content = readUri(uri) ?: return@withContext null
+            ProjectFileReadResult(descriptor = descriptorForUri(uri), content = content)
+        }
+    }
+
+    override suspend fun saveMemoryBackupAs(fileName: String, content: String): ProjectFileDescriptor? {
+        check(pendingMemoryCreate == null) { "A memory backup save picker is already open" }
+        val deferred = CompletableDeferred<Uri?>()
+        pendingMemoryCreate = deferred
+        withContext(Dispatchers.Main.immediate) {
+            createMemoryLauncher.launch(fileName.asMemoryBackupFileName())
+        }
+        val uri = deferred.await() ?: return null
+        return withContext(Dispatchers.IO) {
+            writeNewDocument(uri, content, "memory backup")
+            descriptorForUri(uri)
+        }
+    }
+
+    override suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? {
+        // No persistable permission and no recents: a sealed backup is read once.
+        check(pendingOpen == null) { "A document picker is already open" }
+        val deferred = CompletableDeferred<Uri?>()
+        pendingOpen = deferred
+        withContext(Dispatchers.Main.immediate) {
+            openLauncher.launch(arrayOf(MEMORY_BACKUP_MIME_TYPE, "application/json", "application/octet-stream", "*/*"))
         }
         val uri = deferred.await() ?: return null
         return withContext(Dispatchers.IO) {

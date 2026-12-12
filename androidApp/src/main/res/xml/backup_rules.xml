@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and earlier: same scope as data_extraction_rules.xml. -->
+<!--
+  Android 11 and earlier: same scope as data_extraction_rules.xml, which says why the memory databases are
+  kept (they are in the "database" domain, which nothing here excludes) and why files/aive/memory (models) is not.
+-->
+
 <full-backup-content>
     <exclude domain="sharedpref" path="aive.credentials.xml" />
     <exclude domain="sharedpref" path="aive.repository.credentials.xml" />

@@ -48,6 +48,15 @@ interface ProjectFileService {
 
     /** Open picker for a setup file; also not remembered as a project file. */
     suspend fun chooseAndReadSetupFile(): ProjectFileReadResult? = null
+
+    /**
+     * Save picker for a sealed memory backup (`.aive-memory`, [com.hereliesaz.geministrator.memory.MEMORY_BACKUP_MIME_TYPE]). Null when the keeper
+     * cancelled or the platform has no save picker. Not remembered as a project file.
+     */
+    suspend fun saveMemoryBackupAs(fileName: String, content: String): ProjectFileDescriptor? = null
+
+    /** Open picker for a sealed memory backup; read once, not remembered. Null on cancellation or where the platform has no picker. */
+    suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? = null
 }
 
 fun String.asIveFileName(): String {

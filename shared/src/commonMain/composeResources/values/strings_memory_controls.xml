@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Memory: what is held, forgetting, clearing, exporting, how long raw history is kept, and sealed backups. -->
+    <string name="memctl_held">%1$d episodes held; %2$d have had their raw text removed.</string>
+    <string name="memctl_held_none">Nothing is held.</string>
+
+    <string name="memctl_forget_title">Forget one thing</string>
+    <string name="memctl_forget_lead">Pick a session or note. It goes, and so does whatever was learned only from it.</string>
+    <string name="memctl_forget_open">Choose what to forget</string>
+    <string name="memctl_forget_close">Close the list</string>
+    <string name="memctl_forget_none">Nothing is held to forget.</string>
+    <string name="memctl_forget_row">%1$s · %2$s</string>
+    <string name="memctl_forget_row_removed">raw text removed</string>
+    <string name="memctl_forget_more">Showing the newest %1$d of %2$d.</string>
+    <string name="memctl_forget_one">Forget</string>
+    <string name="memctl_forget_confirm">Forget this? It cannot be undone.</string>
+    <string name="memctl_forget_yes">Yes, forget it</string>
+    <string name="memctl_forget_done">Forgotten.</string>
+
+    <string name="memctl_clear_open">Clear all memory</string>
+    <string name="memctl_clear_confirm">This erases everything remembered, in every swarm, and cannot be undone. Back it up first if you may want it back.</string>
+    <string name="memctl_clear_yes">Yes, clear all</string>
+    <string name="memctl_clear_done">All memory cleared.</string>
+
+    <string name="memctl_cancel">Cancel</string>
+    <string name="memctl_failed">That did not work. Nothing was changed that you can see here.</string>
+
+    <string name="memctl_export_title">Export</string>
+    <string name="memctl_export_lead">Plain copies, not sealed. Anyone who can open the file can read what was remembered. Use Back up for a sealed copy.</string>
+    <string name="memctl_export_notes">Export as notes</string>
+    <string name="memctl_export_json">Export as one file</string>
+    <string name="memctl_export_no_folder">Choose a folder to export into first.</string>
+    <string name="memctl_export_choose">Choose a folder</string>
+    <string name="memctl_export_notes_done">Wrote %1$d notes into %2$s.</string>
+    <string name="memctl_export_notes_partial">Wrote %1$d notes into %2$s; %3$d could not be written.</string>
+    <string name="memctl_export_json_done">Wrote one file into %1$s.</string>
+    <string name="memctl_export_unavailable">This device cannot write into a folder you choose.</string>
+
+    <string name="memctl_retention_title">Raw history</string>
+    <string name="memctl_retention_lead">The full text of every session is kept so memory can be rebuilt. You can have it removed after a time. What was learned from it, with its dates and counts, always stays.</string>
+    <string name="memctl_retention_now_all">Now: raw history is kept for good. Nothing is removed on its own.</string>
+    <string name="memctl_retention_now_days">Now: raw text older than %1$d days is removed, as time goes on.</string>
+    <string name="memctl_retention_now_other">Now: a size limit set elsewhere is in place. Choosing below replaces it.</string>
+    <string name="memctl_retention_keep_all">Keep everything</string>
+    <string name="memctl_retention_days">Remove after %1$d days</string>
+    <string name="memctl_retention_year">Remove after a year</string>
+    <string name="memctl_retention_confirm">Raw text older than %1$d days will be removed now and as time goes on. %2$d episodes lose theirs right away. This cannot be undone.</string>
+    <string name="memctl_retention_yes">Yes, remove it</string>
+    <string name="memctl_retention_saved_all">Raw history is kept for good. Text already removed does not come back.</string>
+    <string name="memctl_retention_saved_days">Saved. Raw text older than %1$d days is removed from now on.</string>
+
+    <string name="memctl_backup_title">Back up and restore</string>
+    <string name="memctl_backup_lead">Sealed on this device under your passphrase before it is saved, so the file is safe to keep anywhere. The passphrase is not stored: without it the file cannot be opened. Settings, keys and procedures are not in it.</string>
+    <string name="memctl_backup_passphrase_hint">Passphrase</string>
+    <string name="memctl_backup_passphrase_label">Backup passphrase</string>
+    <string name="memctl_backup_now">Back up now</string>
+    <string name="memctl_restore">Restore from a file</string>
+    <string name="memctl_restore_confirm">Restoring replaces the memory held for each swarm in the file. Swarms not in the file are left alone. Continue?</string>
+    <string name="memctl_restore_yes">Yes, restore</string>
+    <string name="memctl_backup_saved">Saved to %1$s, with the memory of %2$d swarms.</string>
+    <string name="memctl_backup_cancelled">Nothing was saved or read.</string>
+    <string name="memctl_restore_done">Put back the memory of %1$d swarms.</string>
+    <string name="memctl_backup_not_a_backup">That is not a memory backup, or it does not hold together. Nothing was changed.</string>
+    <string name="memctl_backup_newer">That backup is from a newer version of the app.</string>
+    <string name="memctl_backup_wrong_passphrase">Wrong passphrase, or the file is damaged. Nothing was changed.</string>
+    <string name="memctl_backup_no_crypto">This device cannot seal or open a backup.</string>
+    <string name="memctl_backup_unavailable">This device has no way to save or open a backup file.</string>
+    <string name="memctl_backup_clouds">Saving to Google Drive, Dropbox or a server of your own is not built yet. Save the file anywhere you like.</string>
+
+    <string name="setup_memory_hosted_consent">This file would send the work of memory stages (%1$s) to a hosted source, so what is remembered would leave this device in prompts. Nothing has been changed yet.</string>
+    <string name="setup_memory_hosted_allow">Bring it in</string>
+    <string name="setup_memory_hosted_decline">Do not bring it in</string>
+    <string name="setup_memory_hosted_declined">Nothing was brought in.</string>
+</resources>
