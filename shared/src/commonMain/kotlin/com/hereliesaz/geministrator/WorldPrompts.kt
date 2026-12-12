@@ -109,7 +109,7 @@ internal fun WorldPrompts(
     // The queen's own words that ask nothing of the keeper; the ones that do stay as the prompts below.
     val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null && it.suggestion == null }.map { Triple(it.id, queenSentence(it), it.voice.isStatus()) }
     // Her "done so far" line is one living status: each new one takes the place of the last.
-    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.App, sentence, living = if (status) "queen-status" else null) } }
+    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.Queen, sentence, "Queen", living = if (status) "queen-status" else null) } }
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
     // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
     val spendReason = liveWorkflow?.run?.spendPause?.reason

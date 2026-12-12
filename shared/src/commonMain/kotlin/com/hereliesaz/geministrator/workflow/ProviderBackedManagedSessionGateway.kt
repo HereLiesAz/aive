@@ -87,6 +87,8 @@ class ProviderBackedManagedSessionGateway(
         }
 
     private companion object {
+        /** The most of a peer message the activity (and so the chat log) keeps; the log cuts the line and opens the rest on a tap. */
+        const val PEER_TEXT_LOG_CHARS = 4_000
         const val MAX_MEMORY_QUERIES = 6
         /** Token budget for retrieved repository and artifact chunks, on top of memory's own. */
         const val RETRIEVAL_TOKENS = 1_500
@@ -1487,10 +1489,23 @@ class ProviderBackedManagedSessionGateway(
         }
     }
 
-    /** Record observed delivery metadata, never message contents or invented receiver activity. */
+    /**
+     * Record observed delivery and what was said: the chat log is where the user reads the agents talking to one another, so the message
+     * itself (scrubbed of keys, cut at [PEER_TEXT_LOG_CHARS]) is logged under the sender with who it went to. No receiver activity is invented.
+     */
     private suspend fun recordPeerDelivery(recipient: ManagedSessionHandle, mail: PeerMail, outcome: PeerDelivery) {
         val from = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.senderRole)
         val to = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.recipientRole)
+        val said = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim().take(PEER_TEXT_LOG_CHARS)
+        if (said.isNotEmpty()) {
+            val speaker = mutex.withLock {
+                consultationContexts.keys.firstOrNull {
+                    it.providerId == recipient.providerId && it.taskRunId.value == mail.senderTask &&
+                        it.providerRunId.value == mail.senderSession
+                }
+            }
+            if (speaker != null) activity.record(speaker.activityKey(), SessionActivityKind.Consultation, "To $to (${mail.intent.name.lowercase()}): $said")
+        }
         val result = when (outcome) {
             PeerDelivery.Accepted -> "Transport accepted"
             PeerDelivery.Rejected -> "Delivery rejected"
