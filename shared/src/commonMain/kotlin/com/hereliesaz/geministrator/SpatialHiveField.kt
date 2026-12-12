@@ -97,8 +97,9 @@ internal fun SpatialHiveField(
         val memory by produceState<SpatialMemoryRead?>(null, controller, revision) {
             val source = controller ?: return@produceState
             try {
-                val bank = source.webSourceForRun(run.id.value)
+                // Opening the bank reads the store (SQLite), and this runs at every change of the web's revision: off the main thread, with the rest.
                 value = withContext(Dispatchers.Default) {
+                    val bank = source.webSourceForRun(run.id.value)
                     val graph = MemoryWeb.graph(bank)
                     SpatialMemoryRead(
                         projectSpatialMemory(graph), MemoryWeb.notes(graph).associateBy { it.node.id },
