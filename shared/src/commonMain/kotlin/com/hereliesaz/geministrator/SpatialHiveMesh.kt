@@ -182,9 +182,12 @@ internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int)
 internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     // A phone's world gets lighter again once the hive is a crowd: every creature is built with less (see [SPATIAL_CROWD]).
     val sparse = quality == SpatialQuality.Lean && bodies.count { it.form == "Creature" || it.form == "ProgrammaticNeuron" } > SPATIAL_CROWD
+    // Each body is built with the detail it earns (the one being looked at and those at work get the most), not one level for the whole world.
+    val details = spatialDetails(bodies, quality, sparse, focus)
+    val baseline = spatialBaselineDetail(quality, sparse)
     val builder = SpatialMeshBuilder(quality, sparse).apply {
         cords.forEach { cord -> cord(cord) }
-        (bodies + spores).forEach(::organism)
+        (bodies + spores).forEach { body -> detail = details[body.id] ?: baseline; organism(body) }
         substrateSeed?.let { seed -> sky(); substrate(substrateLayout((bodies + spores).map { it.position }, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 2 == 0 } else near }, (bodies + spores).map { it.position }); deepSubstrate(substrateDeepLayout((bodies + spores).map { it.position }, seed, quality)); motes(seed) }
     }
     val vertices = builder.finish()
@@ -349,12 +352,17 @@ internal fun agentStalkEnds(colors: AgentColors): Pair<SpatialPoint, SpatialPoin
     return (teal + (colors.cool - teal) * .2f) to (orange + (colors.second - orange) * .3f)
 }
 
-private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced, private val sparse: Boolean = false) {
+private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced, crowded: Boolean = false) {
+    /** How much of the body now being built is kept: set by the caller for each body ([spatialDetails]); the world's baseline until it is. */
+    var detail: SpatialDetail = spatialBaselineDetail(quality, crowded)
+    private val sparse: Boolean get() = detail == SpatialDetail.Sparse
+    private val lean: Boolean get() = detail != SpatialDetail.Full
+
     /** How many of a decorative tube's points are kept: all, every second one in a Lean world, every third in a crowd. */
-    private val keepEvery = if (sparse) 3 else if (quality == SpatialQuality.Lean) 2 else 1
+    private val keepEvery: Int get() = if (sparse) 3 else if (lean) 2 else 1
 
     /** [count] hairs, or a share of them when the world is Lean (two thirds) or a crowd (a third). */
-    private fun hairs(count: Int): Int = if (sparse) (count + 2) / 3 else if (quality == SpatialQuality.Lean) (count * 2 + 2) / 3 else count
+    private fun hairs(count: Int): Int = if (sparse) (count + 2) / 3 else if (lean) (count * 2 + 2) / 3 else count
 
     private var data = FloatArray(8192)
     private var size = 0
@@ -932,8 +940,8 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         fun open(u: Float, t: Float): Boolean = holes.any { (x, y, radius) ->
             ((u - x) * .79f).pow(2) + (t - y).pow(2) < radius * radius
         }
-        val columns = if (sparse) 16 else if (quality == SpatialQuality.Lean) 24 else 40
-        val rows = if (sparse) 12 else if (quality == SpatialQuality.Lean) 18 else 28
+        val columns = if (sparse) 16 else if (lean) 24 else 40
+        val rows = if (sparse) 12 else if (lean) 18 else 28
         val grid = List(rows + 1) { i -> List(columns + 1) { j ->
             val u = 2f * j / columns - 1f
             val t = i.toFloat() / rows
@@ -989,7 +997,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         val rose = rgb(.95f, .23f, .47f)
         val cyan = rgb(.11f, .72f, .96f)
         glassly {
-            val frillSides = if (quality == SpatialQuality.Lean) 24 else 44
+            val frillSides = if (lean) 24 else 44
             val surface = tube(path, mouth, cyan, frillSides, SpatialMaterials.Frill,
                 tintAt = { t -> mix(rose, mix(violet, cyan, t), ease(.10f, .95f, t)) * .66f },
                 followProfileNormals = true,
@@ -1100,7 +1108,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             val axis = (curve[ring0 + 1] - curve[ring0 - 1]).unit()
             val first = skin[ring0][side0]
             val across = first.n.cross(axis).unit()
-            val lean = quality == SpatialQuality.Lean
+            val lean = this@SpatialMeshBuilder.lean
             val rings = if (lean) 1 else 2
             val pitch = tubeRadius * (if (lean) 1.15f else .85f)
             val half = pitch * .5f * .94f
@@ -1138,7 +1146,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             }
         }
         // Tiny armoured hitchhikers on the thread of some (two to four, five on Cinematic; none in a Lean world).
-        if (spatialAgentHasHitchhikers(b.seed) && quality != SpatialQuality.Lean) {
+        if (spatialAgentHasHitchhikers(b.seed) && !lean) {
             val riders = Random(b.seed xor 0x417C4)
             val shell = rgb(.05f, .20f, .22f); val glint = rgb(.18f, .8f, .95f)
             val from = curve.size / 2
@@ -1570,7 +1578,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
                 val down = (surfacePoint(a, (w + e).coerceAtMost(1f)) - surfacePoint(a, (w - e).coerceAtLeast(0f))).length() / (2f * e)
                 return round.coerceAtLeast(.05f * r) to down.coerceAtLeast(.05f * r)
             }
-            val lean = quality == SpatialQuality.Lean
+            val lean = this@SpatialMeshBuilder.lean
             val rings = if (lean) 1 else 2
             val pitch = r * (if (lean) .15f else .115f)
             val half = pitch * .5f * .94f
@@ -1611,7 +1619,7 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
         // Tiny armoured hitchhikers on the stalk of some (about three in ten, by seed; two to four, five on Cinematic; none in a Lean world): a
         // dark-teal shell of scalloped plates running along the thread, gripped on by two small feet, a lit rim round it and a cyan bead at its head.
-        if (spatialAgentHasHitchhikers(b.seed) && quality != SpatialQuality.Lean) {
+        if (spatialAgentHasHitchhikers(b.seed) && !lean) {
             val riders = Random(b.seed xor 0x417C4)
             val slots = (5..30).filter { j -> listOf(9, 19, 29).none { abs(it - j) < 3 } }
             val shell = rgb(.05f, .20f, .22f); val glint = rgb(.18f, .8f, .95f)

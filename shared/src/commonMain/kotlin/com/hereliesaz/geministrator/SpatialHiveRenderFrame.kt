@@ -42,6 +42,8 @@ internal data class SpatialRenderFrame(
     val substrateSeed: Int? = null,
     /** How much the world is built with: [SpatialQuality.Balanced] keeps a phone smooth, [SpatialQuality.Cinematic] adds motes, tendrils and detail. */
     val quality: SpatialQuality = SpatialQuality.Balanced,
+    /** Where the keeper is looking (the selected creature or note): the bodies near it are built with the most detail ([spatialDetails]). Null: nothing selected. */
+    val focus: SpatialPoint? = null,
 ) {
     fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
 }
@@ -106,7 +108,7 @@ internal fun SpatialHiveScene.renderFrame(
         } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
-    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality)
+    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality, focus)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */
