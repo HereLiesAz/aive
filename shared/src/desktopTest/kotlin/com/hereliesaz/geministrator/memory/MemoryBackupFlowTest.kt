@@ -1,0 +1,123 @@
+package com.hereliesaz.geministrator.memory
+
+import com.hereliesaz.geministrator.ProjectFileDescriptor
+import com.hereliesaz.geministrator.ProjectFileReadResult
+import com.hereliesaz.geministrator.ProjectFileService
+import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Backing up and restoring through a local file, end to end with the real sealing: what the file holds, that a wrong passphrase changes nothing,
+ * and that the right one brings every swarm's memory back. The file is a string held by a stand-in for the platform's pickers.
+ */
+class MemoryBackupFlowTest {
+    /** The pickers, as a keeper would use them: one saved file, offered again when asked to open. */
+    private class FakeFiles : ProjectFileService {
+        var savedName: String? = null
+        var saved: String? = null
+        override suspend fun detected(): List<ProjectFileDescriptor> = emptyList()
+        override suspend fun saveDefault(fileName: String, content: String): ProjectFileDescriptor = error("not used")
+        override suspend fun saveAs(fileName: String, content: String): ProjectFileDescriptor? = error("not used")
+        override suspend fun read(descriptor: ProjectFileDescriptor): ProjectFileReadResult? = error("not used")
+        override suspend fun chooseAndRead(): ProjectFileReadResult? = error("not used")
+
+        override suspend fun saveMemoryBackupAs(fileName: String, content: String): ProjectFileDescriptor {
+            savedName = fileName
+            saved = content
+            return ProjectFileDescriptor(id = fileName, displayName = fileName, locationLabel = "test")
+        }
+
+        override suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? =
+            saved?.let { ProjectFileReadResult(ProjectFileDescriptor("f", "f", "test"), it) }
+    }
+
+    private suspend fun MemoryStore.session(workflow: String, id: String, prompt: String, closedAt: Long) {
+        MemoryConsolidationQueue(this).enqueueSession(
+            MemorySessionEnvelope(id, workflowRunId = workflow, userPrompt = prompt, parts = emptyList(), closedAtEpochMillis = closedAt),
+        )
+    }
+
+    private val passphrase = "a long enough passphrase"
+
+    @Test
+    fun aBackupIsSealedAndRestoresEverySwarm() = runBlocking {
+        val a = InMemoryMemoryStore(allowExternalReferences = true)
+        val b = InMemoryMemoryStore(allowExternalReferences = true)
+        val memory = MemoryLayerController(
+            banks = MemoryBanks.inMemory(mapOf("wf-a" to a, "wf-b" to b)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1_000L },
+        )
+        memory.updateSettings { it.copy(consolidationPaused = true) }
+        a.session("wf-a", "a1", "The staging host is zebra-17.", 3_000L)
+        b.session("wf-b", "b1", "Deploys run from main.", 1_000L)
+        b.session("wf-b", "b2", "Signing keys live in the vault.", 2_000L)
+        val files = FakeFiles()
+        val destination = LocalFileMemoryBackupDestination(files)
+
+        // Back up: two swarms, under the file name the picker was offered, and nothing readable in the file.
+        val saved = MemoryBackup.backUp(memory, destination, passphrase, nowEpochMillis = 5_000L)
+        assertEquals(MemoryBackupOutcome.Saved("The Aive memory.aive-memory", 2), saved)
+        assertEquals("The Aive memory.aive-memory", files.savedName)
+        val file = assertNotNull(files.saved)
+        assertTrue("aive.memory-backup" in file)
+        assertFalse("zebra-17" in file, "the file must not hold the notes in the clear")
+        assertFalse("vault" in file, "the file must not hold the notes in the clear")
+
+        memory.clearEverything()
+        assertEquals(0, memory.episodeListing().size)
+
+        // A wrong passphrase changes nothing.
+        assertEquals(MemoryBackupOutcome.Failed(MemoryBackupFailure.WrongPassphrase), MemoryBackup.restore(memory, destination, "not it"))
+        assertEquals(0, memory.episodeListing().size)
+
+        // The right one brings back three episodes in two swarms.
+        assertEquals(MemoryBackupOutcome.Restored(2), MemoryBackup.restore(memory, destination, passphrase))
+        val rows = memory.episodeListing()
+        assertEquals(3, rows.size)
+        assertEquals(1, rows.count { it.bank == "wf-a" })
+        assertEquals(2, rows.count { it.bank == "wf-b" })
+    }
+
+    @Test
+    fun cancellingThePickerSavesAndReadsNothing() = runBlocking {
+        val memory = MemoryLayerController(
+            banks = MemoryBanks.inMemory(),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        val nothing = object : MemoryBackupDestination {
+            override val kind = MemoryBackupDestinationKind.LocalFile
+            override suspend fun save(suggestedName: String, sealed: String): String? = null
+            override suspend fun load(): String? = null
+        }
+        assertEquals(MemoryBackupOutcome.Cancelled, MemoryBackup.backUp(memory, nothing, passphrase, 1L))
+        assertEquals(MemoryBackupOutcome.Cancelled, MemoryBackup.restore(memory, nothing, passphrase))
+    }
+
+    @Test
+    fun aFileThatIsNotABackupChangesNothing() = runBlocking {
+        val memory = MemoryLayerController(
+            banks = MemoryBanks.inMemory(),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        val other = object : MemoryBackupDestination {
+            override val kind = MemoryBackupDestinationKind.LocalFile
+            override suspend fun save(suggestedName: String, sealed: String): String? = null
+            override suspend fun load(): String? = "just some text"
+        }
+        assertEquals(MemoryBackupOutcome.Failed(MemoryBackupFailure.NotABackup), MemoryBackup.restore(memory, other, passphrase))
+    }
+}

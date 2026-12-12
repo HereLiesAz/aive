@@ -75,7 +75,7 @@ Settings is not a catch-all. A dialog lists its sections as rows, and a row open
 - **Schedules:** hives set to run by themselves: a list with on/off, **Run now** and **Remove**, and **Schedule a hive** (a hive, what it should work on, hourly / daily / weekly and the hour). New ones are off; turning one on re-reads the hive and says why if it may not be scheduled. The ticker runs while the app is open.
 - **Remote agents:** let a remote A2A agent in by address (and token): its card is read first.
 - **Chat bots:** Telegram and Discord on the desktop: token, Listen, the pairing code, Unpair, Forget token.
-- **Memory:** **Remember** and **Pause consolidation**.
+- **Memory:** **Remember** and **Pause consolidation**, then what is held and the controls over it (`SettingsMemory.kt`). **Choose what to forget** lists the newest sessions and notes, newest first, each with **Forget** and a yes. **Clear all memory** erases every swarm's bank, after a yes. **Export as notes** (an Obsidian-style folder) and **Export as one file** (JSON) write plain copies into a folder you choose. **Raw history** keeps everything by default; 30 days, 90 days or a year removes older raw text, after saying how many sessions lose theirs now and a yes. **Back up now** and **Restore from a file** seal and open a `.aive-memory` file under a passphrase you type; the file goes wherever you save it. Google Drive, Dropbox and servers of your own are not built yet. The controls show even while Remember is off.
 - **Artifacts:** a folder for the open project's artifacts, and saving them as they are made (where the platform has a folder picker).
 - **Traces:** the OpenTelemetry collector (address, headers), **Send traces** and **Include what was said**; off until given an address.
 - **Entire:** the `entire` command's version, sign in, **Record runs** (desktop).
@@ -90,7 +90,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 ## Not built yet
 
 - A breed's body in the 3D world: the stable's 2D bodies are drawn in the Evolve picker and on the card's Role tab, not on the creatures in the world.
-- The offsets and triggers of a schedule, the engine and retention choices of the memory layer, Entire's Clone, and a swarm card's share and import.
+- The offsets and triggers of a schedule, the engine choices of the memory layer (its retention choices are built, see Memory above), backing memory up to a cloud you pick, Entire's Clone, and a swarm card's share and import.
 
 ## HUD concept plates
 
