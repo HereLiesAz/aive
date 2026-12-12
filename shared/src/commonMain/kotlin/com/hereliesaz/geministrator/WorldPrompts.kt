@@ -196,6 +196,16 @@ internal fun WorldPrompts(
                 cardsSpot.bringIntoView()
             }
         }
+        // A new ask never waits out of sight: when one arrives while the chat is scrolled back (or folded), the chat opens to it.
+        var askedBefore by remember { mutableStateOf(asking.size) }
+        LaunchedEffect(asking.size) {
+            if (asking.size > askedBefore && !dialogsApart) {
+                if (folded) detent = ChatDetents.DEFAULT
+                withFrameNanos { }
+                cardsSpot.bringIntoView()
+            }
+            askedBefore = asking.size
+        }
         if (!dialogsApart) Box(Modifier.bringIntoViewRequester(cardsSpot)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
