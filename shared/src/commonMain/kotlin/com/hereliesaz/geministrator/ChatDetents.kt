@@ -41,6 +41,9 @@ internal object ChatDetents {
     /** What the prompts' column takes besides the chat and the controls: its padding, the handle and the gaps between. The room the chat is given leaves it out. */
     val CHROME = 96.dp
 
+    /** Blank room kept under the last line of the log when it is scrolled to the end, so the text does not sit on the edge and look as if there were more below. */
+    val BOTTOM_SPACE = 16.dp
+
     /** The least a window opening over the chat squeezes it to: its handle and a line or two. */
     val YIELD_FLOOR = 120.dp
 

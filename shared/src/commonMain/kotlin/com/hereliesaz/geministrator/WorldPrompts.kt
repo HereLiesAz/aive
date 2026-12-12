@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,14 @@ import com.hereliesaz.geministrator.tour.tourTarget
 import com.hereliesaz.geministrator.resources.hive_feed_launch
 import com.hereliesaz.geministrator.resources.hive_feed_placeholder
 import com.hereliesaz.geministrator.resources.hive_feed_title
+import com.hereliesaz.geministrator.resources.hive_feed_use_suggestion
+import com.hereliesaz.geministrator.resources.hive_suggest_next_1
+import com.hereliesaz.geministrator.resources.hive_suggest_next_2
+import com.hereliesaz.geministrator.resources.hive_suggest_next_3
+import com.hereliesaz.geministrator.resources.hive_suggest_start_1
+import com.hereliesaz.geministrator.resources.hive_suggest_start_2
+import com.hereliesaz.geministrator.resources.hive_suggest_start_3
+import com.hereliesaz.geministrator.resources.hive_suggest_start_4
 import com.hereliesaz.geministrator.resources.hive_pause_run
 import com.hereliesaz.geministrator.resources.hive_resume_run
 import com.hereliesaz.geministrator.resources.hive_stop_run
@@ -173,6 +183,8 @@ internal fun WorldPrompts(
                 Text(launchStatus!!, style = noticeStyle)
             }
         }
+        // Air under the last line, so the end of the log reads as the end.
+        if (!settingsInline && !folded && log.lines.isNotEmpty()) Spacer(Modifier.height(ChatDetents.BOTTOM_SPACE))
         }
         if (running) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -189,10 +201,19 @@ internal fun WorldPrompts(
             var objective by remember(run?.id) { mutableStateOf("") }
             var repository by remember(run?.id) { mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null) }
             val field = stringResource(Res.string.hive_feed_title)
-            val placeholder = stringResource(Res.string.hive_feed_placeholder)
             val send = stringResource(Res.string.hive_feed_launch)
-            val submit = {
-                val clean = objective.trim()
+            val useSuggestion = stringResource(Res.string.hive_feed_use_suggestion)
+            // An empty feed offers a suggestion in its own place: the arrow beside it sends it, and tapping the line to type replaces it.
+            val salt = remember { kotlin.random.Random.nextInt().toString() }
+            val suggestions = if (run == null) listOf(
+                stringResource(Res.string.hive_suggest_start_1), stringResource(Res.string.hive_suggest_start_2),
+                stringResource(Res.string.hive_suggest_start_3), stringResource(Res.string.hive_suggest_start_4),
+            ) else listOf(
+                stringResource(Res.string.hive_suggest_next_1), stringResource(Res.string.hive_suggest_next_2), stringResource(Res.string.hive_suggest_next_3),
+            )
+            val suggestion = feedSuggestion((run?.id?.value ?: "") + salt, suggestions) ?: stringResource(Res.string.hive_feed_placeholder)
+            val launch = { text: String ->
+                val clean = text.trim()
                 if (clean.isNotEmpty()) {
                     log.keeperSaid(clean)
                     onLaunch(clean, listOfNotNull(run?.id), repository)
@@ -201,12 +222,15 @@ internal fun WorldPrompts(
             }
             HudCard {
                 HudField(
-                    objective, { objective = it }, placeholder, field, onSend = submit, underline = false,
+                    objective, { objective = it }, suggestion, field,
+                    // The keyboard's send acts on what was typed only; the suggestion is sent by its arrow.
+                    onSend = { if (objective.isNotBlank()) launch(objective) }, underline = false,
                     modifier = Modifier.tourTarget(TourTargetId.GOAL_FIELD),
-                    // Drawn once there is something to send; the slot it fills is always there, so the field does not shift.
+                    // Always there, so the field does not shift: it sends what was typed, or the suggestion while nothing is.
                     trailing = {
                         Box(Modifier.size(40.dp).tourTarget(TourTargetId.FEED_IT_BUTTON), contentAlignment = Alignment.Center) {
-                            if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-feed-launch")
+                            val typed = objective.isNotBlank()
+                            HudIconButton(HudGlyph.Send, if (typed) send else useSuggestion, { launch(if (typed) objective else suggestion) }, tag = "world-feed-launch")
                         }
                     },
                 )

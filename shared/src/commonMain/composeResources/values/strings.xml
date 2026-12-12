@@ -133,6 +133,14 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hive_feed_title">Give the swarm an objective</string>
     <string name="hive_feed_placeholder">What should this hive do next?</string>
     <string name="hive_feed_launch">Work</string>
+    <string name="hive_feed_use_suggestion">Use the suggestion</string>
+    <string name="hive_suggest_start_1">Read this repository and tell me the three riskiest things in it.</string>
+    <string name="hive_suggest_start_2">Find the tests that are missing and write a plan to add them.</string>
+    <string name="hive_suggest_start_3">Find out why the build is failing and fix it.</string>
+    <string name="hive_suggest_start_4">Summarize what changed this week and what it touched.</string>
+    <string name="hive_suggest_next_1">Check the last swarm's work for mistakes.</string>
+    <string name="hive_suggest_next_2">Carry on from where the last swarm stopped.</string>
+    <string name="hive_suggest_next_3">Write up what the last swarm did, in plain words.</string>
 
     <string name="lineage_a_new_run_that_reads_this">It keeps what it learned here and builds on it.</string>
     <string name="lineage_cancel_continue">Not now</string>
