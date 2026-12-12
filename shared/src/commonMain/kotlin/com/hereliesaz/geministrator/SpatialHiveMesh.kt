@@ -273,6 +273,9 @@ private const val PLUMED_SKIN_ROUGHNESS = .86f
 private const val VEIL_ROUGHNESS = .21f
 private const val QUEEN_HALO_ROUGHNESS = .95f
 
+/** The mycelium's roughness, distinct from every other material's by more than the shader's .002 tolerance: the glass shader marks its pixels sharp by it. */
+internal const val SPATIAL_MYCELIUM_ROUGHNESS = .805f
+
 
 /** How strongly translucent geometry is added to the scene (the shader's `glassGain`). */
 internal const val SPATIAL_GLASS_GAIN = .6f
@@ -306,7 +309,7 @@ internal object SpatialMaterials {
     val Spore = SpatialMaterial(.32f,.32f,.35f)
     val Transfer = SpatialMaterial(.28f,.28f,.85f)
     /** The mycelium's faint glow. */
-    val Mycelium = SpatialMaterial(.8f,0f,.05f)
+    val Mycelium = SpatialMaterial(SPATIAL_MYCELIUM_ROUGHNESS,0f,.05f)
     /** The bright highlight on a glassy eye. */
     val Catchlight = SpatialMaterial(.1f,0f,1.6f)
     /** Thin, wet membrane with a stronger interference sheen than the thicker body. */
@@ -2380,5 +2383,8 @@ void main(){
         vec3 teal=vec3(.043,.188,.220),violet=vec3(.17,.085,.24),pink=vec3(.24,.10,.15);
         shown=mix(teal,mix(violet,pink,blotch*.6),low*(.55+.35*blotch));
     }
-    frag=vec4(shown,1.);
+    // Translucent strands do not write depth, so the lens below would take their blur from the water far behind them: the memory network, which the
+    // camera focuses on, would be gathered into nothing. Its pixels carry a mark in alpha that says "in focus" (see SPATIAL_OPTICS_FRAGMENT_SHADER).
+    float mark=(glassGain>0.&&abs(materialResponse.x-${SPATIAL_MYCELIUM_ROUGHNESS})<.002)?${SPATIAL_GLASS_SHARP_MARK}:1.;
+    frag=vec4(shown,mark);
 }"""
