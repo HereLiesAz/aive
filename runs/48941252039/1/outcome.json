@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48941252039",
+  "attempt": "1",
+  "created_at": "2026-12-12T06:23:09Z",
+  "conclusion": "success",
+  "target_sha": "c0d725eeef3cda1aeb63dc266225c9c395222815",
+  "target_ref": "claude/hive-field-bank-off-ui",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51585,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51585,
+        "sha": "09fdcadc1c2937238846bbb6cf330a1e82401b05"
+      }
+    ]
+  }
+}
