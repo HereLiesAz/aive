@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/android-play-release.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48968150273",
+  "attempt": "1",
+  "created_at": "2026-12-12T11:21:36Z",
+  "conclusion": "success",
+  "target_sha": "6d4ef1e201d8a6651a8f6e1e200fb4db8e837e15",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 282809,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 282809,
+        "sha": "73e2189c9434e5e0784ee313823d5cb1133751eb"
+      }
+    ]
+  }
+}
