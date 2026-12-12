@@ -59,11 +59,19 @@ interface ProjectFileService {
     suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? = null
 }
 
-fun String.asIveFileName(): String {
-    val clean = trim()
-        .ifEmpty { "project" }
-        .replace(Regex("[\\/:*?\"<>|]+"), "-")
+/**
+ * A file name made of [text]: every path separator (`/` and `\`, which Windows treats as one), the characters Windows forbids and control
+ * characters become `-`, then leading and trailing dots and spaces go, and [fallback] stands for an empty result. The name never
+ * names a folder, so a title from outside (a keeper's project, an agent's `startRun`) cannot write elsewhere.
+ */
+internal fun fileNameStem(text: String, fallback: String): String =
+    text.trim()
+        .ifEmpty { fallback }
+        .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]+"), "-")
         .trim('.', ' ')
-        .ifEmpty { "project" }
+        .ifEmpty { fallback }
+
+fun String.asIveFileName(): String {
+    val clean = fileNameStem(this, "project")
     return if (clean.endsWith(IVE_FILE_EXTENSION, ignoreCase = true)) clean else clean + IVE_FILE_EXTENSION
 }

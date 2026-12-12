@@ -2,7 +2,7 @@
 
 The keeper can reach The Aive from a direct message to a Telegram bot or a Discord bot. There are three uses, and one thing that is never offered.
 
-1. **Notifications.** What needs the keeper (the creatures that wait on them, the ones the bell lists) and how a run ended are sent to the keeper's paired chat as short plain text.
+1. **Notifications.** What needs the keeper (the creatures that wait on them, the ones the mailbox lists) and how a run ended are sent to the keeper's paired chat as short plain text.
 2. **Status and control.** `/status`, `/hives`, `/runs`, `/run <hive> <objective>`, `/stop` then `/stop confirm`, `/help`.
 3. **A creature that talks to chat.** The step **Post to my chat** sends a bounded, scrubbed text from an earlier step to the paired chat, after the keeper allows it in the app.
 

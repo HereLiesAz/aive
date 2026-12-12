@@ -12,11 +12,10 @@ Authoritative, path-by-path license layout.
 | Layer | License |
 |---|---|
 | The app and everything in this repository not listed below: `shared`, `providers/*`, `androidApp`, `desktopApp`, `webApp`, the memory and orchestration layers, `tools/*`, docs | **Apache License 2.0** (`/LICENSE`, `/NOTICE`) |
-| `vendor/conveyance-h2g2` | Its own license, as stated in that tree |
 | Bundled third-party data: WordNet (`shared/src/commonMain/composeResources/files/aive-wordnet-v1.txt.gz`) | WordNet license (Princeton University); notice in `THIRD_PARTY_NOTICES.md` |
-| Bundled fonts: Archivo Black and DM Sans (`shared/src/commonMain/composeResources/font/`) | SIL Open Font License 1.1; text in `THIRD_PARTY_NOTICES.md` |
+| Bundled font: Azrienoch (`shared/src/commonMain/composeResources/font/azrienoch_vf.ttf`) | SIL Open Font License 1.1; text in `THIRD_PARTY_NOTICES.md` |
 | Downloaded model weights (Qwen2.5-0.5B-Instruct base and the released LoRA adapters, the Association Linker embedder) | Their upstream licenses, listed in `THIRD_PARTY_NOTICES.md`; fetched at run time, not stored in this repository |
-| Library dependencies (Gradle) | Their own upstream licenses; not relicensed |
+| Library dependencies (Gradle), including `conveyance-h2g2` and its Conveyance dependency, resolved from JitPack (no vendored copy in this repository) | Their own upstream licenses; not relicensed |
 
 ## Precedence (most specific wins)
 

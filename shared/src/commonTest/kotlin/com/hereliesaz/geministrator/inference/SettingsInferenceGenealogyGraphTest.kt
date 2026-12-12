@@ -12,6 +12,15 @@ import kotlin.test.assertTrue
 
 class SettingsInferenceGenealogyGraphTest {
     @Test
+    fun oldestNodesAreDroppedPastTheCap() = runBlocking {
+        val graph = SettingsInferenceGenealogyGraph(MapSettings(), maxNodes = 3)
+        (1..5).forEach { graph.register(InferenceGenealogyNode(invocationId = "n$it")) }
+
+        assertEquals(listOf("n3", "n4", "n5"), graph.all().map { it.invocationId })
+        assertEquals(null, graph.get("n1"))
+    }
+
+    @Test
     fun graphSurvivesRecreationWithCompleteStructuralAncestry() = runBlocking {
         val settings = MapSettings()
         val first = SettingsInferenceGenealogyGraph(settings)

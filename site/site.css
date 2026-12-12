@@ -133,3 +133,31 @@ a:focus-visible, .btn:focus-visible { outline: 2px solid var(--cream); outline-o
     section { padding: 36px 20px; }
     .hero-title img { max-height: none; }
 }
+
+/* The privacy and terms pages (site/legal_pages.py turns docs/PRIVACY.md and docs/TERMS_OF_SERVICE.md into them). */
+.legal-head { padding-top: 28px; padding-bottom: 8px; font-family: var(--display); font-stretch: 70%; font-size: 20px; }
+.legal-head a { text-decoration: none; }
+.legal { padding-top: 24px; padding-bottom: 56px; font-size: 16px; }
+.legal h1 {
+    font-family: var(--display);
+    font-weight: 250;
+    font-stretch: 50%;
+    font-size: clamp(34px, 6vw, 52px);
+    line-height: 1.1;
+    margin-bottom: 18px;
+}
+.legal h2 { margin-top: 44px; }
+.legal h3 { font-weight: 700; font-size: 18px; line-height: 1.3; margin-top: 28px; }
+.legal h4, .legal h5, .legal h6 { font-weight: 700; font-size: 16px; margin-top: 20px; }
+.legal p, .legal ul, .legal ol, .legal pre, .legal blockquote, .legal .table-scroll { margin-top: 14px; }
+.legal h2 + p, .legal h3 + p, .legal h2 + ul, .legal h3 + ul { margin-top: 10px; }
+.legal ul, .legal ol { padding-left: 1.4em; }
+.legal li + li { margin-top: 6px; }
+.legal li > ul, .legal li > ol { margin-top: 6px; }
+.legal a { text-decoration-color: var(--rose); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.legal code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; background: var(--surface); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+.legal pre { background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; overflow-x: auto; }
+.legal pre code { background: none; padding: 0; }
+.legal blockquote { border-left: 2px solid var(--glow); padding-left: 16px; color: var(--dim); }
+.legal hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
+.legal .table-scroll table { min-width: 0; }

@@ -592,7 +592,7 @@ project (`expandProject`), consolidating now (`consolidateNow`), writing a memor
 (`bankKeeperMemory`), importing chat history, reviewing habits and procedures, and the memory
 terrarium of stages (`MemoryTerrariumProjection`). Consolidation itself runs by itself after a
 session is banked. A Memory panel for the bank choice and the habits is planned
-([tasks/consolidation-plan.md](../tasks/consolidation-plan.md)); until it is built, treat the
+([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until it is built, treat the
 descriptions of these operations elsewhere in this document as the contract of the controller, not of
 a screen.
 

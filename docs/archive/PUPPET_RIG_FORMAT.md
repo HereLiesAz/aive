@@ -1,5 +1,7 @@
 # Puppet rig format (`aive-puppet-rig`, version 1)
 
+> **Archive.** the puppet-rig file format. The rig editor was removed; the rigs in `shared/src/commonMain/composeResources/files/rigs/` still follow this format.
+
 > **Removed 2026-12-11:** the puppet-rig editor and the slicing tools (`tools/puppet-rig/`, including `slice/`) were deleted; they remain in git history. The checked-in `.rig.json` files and atlases are still what the app loads.
 
 

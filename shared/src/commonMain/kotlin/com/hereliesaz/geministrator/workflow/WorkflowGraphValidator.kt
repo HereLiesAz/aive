@@ -116,7 +116,7 @@ object WorkflowGraphValidator {
                 }
             }
 
-            // A step that declares an effect is made only with an approval (invariant 4a).
+            // A step that declares an effect is made only with an approval (invariant 15).
             if (task.isEffectfulStep()) {
                 val decision = decideStepEffect(
                     task.id,

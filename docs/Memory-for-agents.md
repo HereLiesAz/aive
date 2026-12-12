@@ -49,7 +49,7 @@ Nothing in this part is for the agent prompt.
 
 ## Today the code differs (maintainers)
 
-This page states the owner's model. Full audit and change plan: [Memory-model-gap.md](Memory-model-gap.md). Built since the audit (nothing was compiled when these were written; CI verifies):
+This page states the owner's model. Full audit and change plan: [Memory-model-gap.md](archive/Memory-model-gap.md). Built since the audit (nothing was compiled when these were written; CI verifies):
 
 - **`/remindme` is built.** `MemoryRemindMeCommand` recognises a bare `/remindme` line in an agent's own message; `QueuedMemorySessionObserver` keeps a per-capture cursor (parts already sent), `/remindme` sends the parts after it (scrubbed, through `MemoryConsolidationQueue.enqueueSession`) and moves it without dropping the capture, and the end of the session sends only what came after plus the terminal status. Nothing is answered back. Episode ids stay unique per envelope (`MemorySessionEnvelope.sequence`).
 - **`/deliberate` is retired for agents.** The parser, the protocol sentence and the `⚖ to deliberate:` line are gone; `↔ diverges` stays. The protocol now says memory arrives by itself, to reason contradictions out loud and state the resolution, and what `/remindme` does. `MemoryTool.deliberate` and `MemoryDeliberationAbsorber` stay as an unused typed seam (and for tests); nothing in a session calls them. Reading a resolution out of prose is not built.

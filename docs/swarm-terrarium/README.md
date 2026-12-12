@@ -47,7 +47,7 @@ The other characters (`016`-`071`: data miner, knowledge keeper, simulator, guar
 
 ## Rigs
 
-Every node creature has a puppet rig in `shared/src/commonMain/composeResources/files/rigs/` (format: `docs/architecture/PUPPET_RIG_FORMAT.md`). `CreatureRigMapping.slugFor` (`CreatureRigs.kt`) always names a rig for a label, in this order:
+Every node creature has a puppet rig in `shared/src/commonMain/composeResources/files/rigs/` (format: `docs/archive/PUPPET_RIG_FORMAT.md`). `CreatureRigMapping.slugFor` (`CreatureRigs.kt`) always names a rig for a label, in this order:
 
 1. A label that is exactly a creature's name ("Orchestrator", "ML Engineer") gets that creature.
 2. A label that is a rig's own file name (`creature`, `idea-catalyst-1`) gets that rig.

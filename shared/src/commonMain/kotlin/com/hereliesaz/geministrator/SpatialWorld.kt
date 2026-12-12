@@ -499,7 +499,7 @@ internal fun SpatialWorld(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
                     ) else PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }) }
                 }
-                // The dock stands below the HUD's top bar (crumbs, bell): its reserve begins under the status bar and camera cutout, as the bar does.
+                // The dock stands below the HUD's top bar (crumbs, mailbox): its reserve begins under the status bar and camera cutout, as the bar does.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(start = 16.dp, end = 16.dp, top = HUD_TOP_RESERVE, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),

@@ -1,5 +1,7 @@
 # Memory model: audit and gap plan
 
+> **Archive.** the audit of the memory model against the code and its change plan, as of 2026-12-02. The current memory model is in [Memory-layer.md](../Memory-layer.md) and [Memory-for-agents.md](../Memory-for-agents.md).
+
 The owner's model (authoritative, verbatim):
 
 > Agent is supposed to reason through the contradiction out loud and that resolution will be condensed into the memory layer like everything else. The memory layer is not a tool that can be called on with a command. Keyword clouds are posted to the agents thought process as they are triggered by the thought process itself, or by what the agent says in chat. The more that the agent lingers on thoughts involving those keywords and the key phrases and the summaries that the memory layer will be injecting into the chat log where the agent can see it, the more and more precise and complete injections will come from the memory layer. Because of compounding and how memories condense around commonalities, actual precision isn't possible, just like with human memories.
@@ -10,7 +12,7 @@ The owner described the model, not the mechanism. Every mechanism below (the res
 
 Reduced to tests: (1) no retrieval commands (the only command banks the session so far, early); (2) passive and associative, triggered by the agent's own thinking and chat; (3) injects keyword clouds, key phrases and summaries into the chat log; (4) lingering on a topic (the agent's thinking and chat keep hitting its keywords) brings further, deeper injections: gist and keyword cloud first, then key phrases, then finer summaries and the detail the memories were condensed from; surfacing never changes a stored memory, and "compounding" belongs to storage (memories condense around commonalities over time, so precision is impossible), not to recall; (5) memories condense around commonalities, so recall is gist-like, never exact; (6) contradictions are reasoned out loud and the resolution is condensed like everything else.
 
-**Status, 2026-12-02.** The audit and the change plan below are the record of the gap as it stood when they were written; most of it is built (see "Status: what is built", which is current). Still open: the resolution reader (A3 to A5), D3 (`#tag` and the recall phrase as ordinary echoes, no dial bypass) and the owner's question on whether stored condensation should stop preserving claimed values. The old Memory screen this plan mentions in places no longer exists: the memory layer is seen only through the Memory place and its note panel in the world ([Memory-Web.md](Memory-Web.md)).
+**Status, 2026-12-02.** The audit and the change plan below are the record of the gap as it stood when they were written; most of it is built (see "Status: what is built", which is current). Still open: the resolution reader (A3 to A5), D3 (`#tag` and the recall phrase as ordinary echoes, no dial bypass) and the owner's question on whether stored condensation should stop preserving claimed values. The old Memory screen this plan mentions in places no longer exists: the memory layer is seen only through the Memory place and its note panel in the world ([Memory-Web.md](../Memory-Web.md)).
 
 Paths below are under `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/memory/` unless stated. Nothing was compiled or run; this is a source read.
 

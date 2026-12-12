@@ -15,7 +15,7 @@ import com.hereliesaz.geministrator.policy.PolicySubject
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 
 /*
- * The approval rule for steps that declare an effect (THREAT_MODEL invariant 4a). A step whose contract
+ * The approval rule for steps that declare an effect (THREAT_MODEL invariant 15). A step whose contract
  * declares an effect that changes something (a connected tool that writes or removes, a repository branch,
  * anything that leaves the device) is made only with an approval: the person's plan gate on the step itself
  * (no tool is offered before a person approved the plan) or an unconditional approval step before it.

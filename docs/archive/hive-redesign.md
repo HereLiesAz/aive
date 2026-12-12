@@ -1,5 +1,7 @@
 # The hive is the product: a living hive, not a flowchart
 
+> **Archive.** History: the redesign checkpoints and the keeper's rulings that led to the world. Built; the current description is in [Keepers-Room.md](../Keepers-Room.md).
+
 **Status (2026-12-02).** The keeper's ruling of 2026-11-26 is built: the 3D world is the only interface. The shell, the 2D editor and the flowchart were deleted on 2026-11-30 ("absolutely nothing about the old UI should survive"), and the screens that came back were folded into the HUD (rail of places, creature card, Asks, log, Settings; see `tasks/consolidation-plan.md`). What stays in force from this file: the picture (a living hive, not cards and lines), the "Keeper ruling" below, the rule that nothing in the world is evidence of execution unless it is read from real data, and the acceptance gates (updated below). The sections before the ruling are the founding history and describe a shell that no longer exists. The checkpoints after the gates are the build log, kept as written; each describes the state at its date.
 
 The keeper's founding picture (restated 2026-11-19, after I had drifted from it): **a living flowchart that does not look like a flowchart.** It must not be cards and lines. It must look like a living hive.

@@ -73,4 +73,4 @@ Only after those gates pass should a same-hardware performance benchmark be used
 
 ## Roadmap status
 
-The gate review is done: the candidate was compared against the released Aive family on the product's hard runtime and release requirements, failed them, and was not adopted. The same-machine quality/performance benchmark the roadmap asks for has **not** been run, because no task-equivalent BitNet specialist exists to measure. The `TODO.md` item stays open until the re-entry criteria above are met and that benchmark is recorded here; nothing here is a performance conclusion drawn from non-comparable upstream numbers.
+The gate review is done: the candidate was compared against the released Aive family on the product's hard runtime and release requirements, failed them, and was not adopted. The same-machine quality/performance benchmark the roadmap asks for has **not** been run, because no task-equivalent BitNet specialist exists to measure. The [roadmap](../roadmap.md) item stays open until the re-entry criteria above are met and that benchmark is recorded here; nothing here is a performance conclusion drawn from non-comparable upstream numbers.

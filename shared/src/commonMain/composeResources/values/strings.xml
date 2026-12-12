@@ -423,4 +423,113 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="world_train_started">Training has begun. What it learns joins the memory.</string>
     <string name="world_train_failed">Training could not start.</string>
     <string name="hud_memory_notes">%1$d notes</string>
+
+    <string name="common_yes">Yes</string>
+
+    <!-- Settings > Store (StoreSection.kt) -->
+    <string name="settings_store_working">Working…</string>
+    <string name="settings_store_search">Search the store</string>
+    <string name="settings_store_search_for">Search the store for %1$s</string>
+    <string name="settings_store_nothing_found">Nothing found.</string>
+    <string name="settings_store_installed">Installed</string>
+    <string name="settings_store_are_you_sure">Are you sure?</string>
+    <string name="settings_store_remove_named">Remove %1$s.</string>
+    <string name="settings_store_remove_named_hives">Remove %1$s. Its hives are deleted; its roles stay.</string>
+    <string name="settings_store_hives_deleted">Its hives are deleted; its roles stay.</string>
+    <string name="settings_store_remove_it">Remove it</string>
+    <string name="settings_store_keep_it">Keep it</string>
+    <string name="settings_store_removed">Removed %1$s.</string>
+    <plurals name="settings_store_removed_hives">
+        <item quantity="one">Removed %1$s (%2$d hive).</item>
+        <item quantity="other">Removed %1$s (%2$d hives).</item>
+    </plurals>
+    <string name="settings_store_listing_not_removed">%1$s could not be removed: %2$s</string>
+    <string name="settings_store_listing_not_prepared">%1$s could not be prepared: %2$s</string>
+    <string name="settings_store_could_not_remove">It could not be removed: %1$s</string>
+    <string name="settings_store_package_unreadable">The package could not be read: %1$s</string>
+    <string name="settings_store_not_a_package">it is not a package</string>
+    <string name="settings_store_added_no_key">Added %1$s to your sources. It works without a key.</string>
+    <string name="settings_store_added_needs_key">Added %1$s to your sources. Give it a key under Sources.</string>
+    <string name="settings_store_not_added">It was not added: %1$s</string>
+    <string name="settings_store_installed_package">Installed %1$s %2$s.</string>
+    <string name="settings_store_not_installed">It was not installed: %1$s</string>
+    <string name="settings_store_running">RUNNING</string>
+    <string name="settings_store_answers_as">ANSWERS AS "%1$s"</string>
+    <string name="settings_store_run_on_phone">Run on this phone</string>
+    <string name="settings_store_stopped">Stopped %1$s.</string>
+    <string name="settings_store_running_now">%1$s is running. It is now a Source under Evolve › Sources.</string>
+    <string name="settings_store_could_not_run">%1$s could not be run: %2$s</string>
+    <string name="settings_store_from_file">FROM A FILE</string>
+    <string name="settings_store_model">MODEL</string>
+    <string name="settings_store_language_model">LANGUAGE MODEL</string>
+    <string name="settings_store_not_signed">Not signed. %1$s</string>
+    <string name="settings_store_signed_trusted">Signed by a publisher this app trusts.</string>
+    <string name="settings_store_signed_untrusted">Signed, but not by a publisher this app trusts. %1$s</string>
+    <string name="settings_store_publisher_changed_install">The publisher is not the one this package had before. Install it only if you meant to change who you trust.</string>
+    <string name="settings_store_publisher_changed_add">The publisher is not the one this package had before. Add it only if you meant to change who you trust.</string>
+    <plurals name="settings_store_adds_hives">
+        <item quantity="one">%1$d hive</item>
+        <item quantity="other">%1$d hives</item>
+    </plurals>
+    <plurals name="settings_store_adds_roles">
+        <item quantity="one">%1$d role</item>
+        <item quantity="other">%1$d roles</item>
+    </plurals>
+    <plurals name="settings_store_adds_fragments">
+        <item quantity="one">%1$d fragment</item>
+        <item quantity="other">%1$d fragments</item>
+    </plurals>
+    <string name="settings_store_it_adds">It adds: %1$s.</string>
+    <string name="settings_store_installing_lets_use">Installing lets it use: %1$s.</string>
+    <string name="settings_store_also_asks_for">It also asks for %1$s, which this app does not grant.</string>
+    <string name="settings_store_needs_first">Needs %1$s first (%2$s).</string>
+    <string name="settings_store_install">Install</string>
+    <string name="settings_store_install_anyway">Install anyway</string>
+    <string name="settings_store_add_anyway">Add anyway</string>
+    <string name="settings_store_accept_publisher">Accept the new publisher</string>
+    <plurals name="settings_store_brings_files">
+        <item quantity="one">It brings %1$d file.</item>
+        <item quantity="other">It brings %1$d files.</item>
+    </plurals>
+    <plurals name="settings_store_brings_files_size">
+        <item quantity="one">It brings %1$d file, about %2$d MB.</item>
+        <item quantity="other">It brings %1$d files, about %2$d MB.</item>
+    </plurals>
+    <string name="settings_store_prompts_go_to">Your prompts go to %1$s.</string>
+    <string name="settings_store_the_address_you_give">the address you give</string>
+    <string name="settings_store_terms">Terms: %1$s</string>
+    <string name="settings_store_address_https">Address (https)</string>
+    <string name="settings_store_language_model_address">Language model address</string>
+
+    <!-- Settings > Sources (SourcesPanel.kt) -->
+    <string name="settings_sources">Sources</string>
+    <string name="settings_sources_empty_enabled">Nothing is switched on. Connect one under Available, or switch a saved one on.</string>
+    <string name="settings_sources_empty_saved">No Source is kept switched off. A Source you switch off, or one you removed with its key kept, waits here.</string>
+    <string name="settings_sources_empty_available">Every Source is set up.</string>
+    <string name="settings_sources_spend_caps">Spend caps</string>
+    <string name="settings_sources_spend_caps_note">A swarm stops when what it has cost reaches the cap. Sources that are free never count.</string>
+    <string name="settings_sources_cap_per_swarm">Per swarm, dollars (none)</string>
+    <string name="settings_sources_cap_per_swarm_cd">Cap per swarm in dollars</string>
+    <string name="settings_sources_cap_per_hour">Per hour, dollars (none)</string>
+    <string name="settings_sources_cap_per_hour_cd">Cap per hour in dollars</string>
+    <string name="settings_sources_keep">Keep</string>
+    <string name="settings_sources_order_hint">Tried in this order. Press and hold a Source, then drag it.</string>
+    <string name="settings_sources_open_named">Open %1$s</string>
+    <string name="settings_sources_named_on">%1$s on</string>
+    <string name="settings_sources_ways_to_connect">Ways to connect</string>
+    <string name="settings_sources_nothing_reaches">Nothing on this device can reach it yet.</string>
+    <string name="settings_sources_connect">Connect</string>
+    <string name="settings_sources_replace_key">Replace key</string>
+    <string name="settings_sources_add_key">Add a key</string>
+    <string name="settings_sources_add_credit">Add credit</string>
+    <string name="settings_sources_remove_this">Remove this Source</string>
+    <string name="settings_sources_signin_window_failed">The sign-in window could not open.</string>
+    <string name="settings_sources_waiting_signin">Waiting for the sign-in window</string>
+    <string name="settings_sources_sign_in_again">Sign in again</string>
+    <string name="settings_sources_sign_in_to">Sign in to %1$s</string>
+    <string name="settings_sources_sign_out">Sign out</string>
+    <string name="settings_sources_save_key">Save key</string>
+    <string name="settings_sources_no_safe_place">This computer has no safe place to keep a key, so it was not saved.</string>
+    <string name="settings_sources_get_key">Get a key</string>
+
 </resources>

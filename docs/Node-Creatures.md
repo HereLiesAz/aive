@@ -39,7 +39,7 @@ Each `TaskRunStatus` is a physiological state, so a person can read the run with
 | `Blocked` | waiting on an input or a resolvable condition | Dendrites reach toward the missing input; that branch's bead stays dark. Reaching **is** the escort to the gate: the dark branch points at what it's waiting for. |
 | `Ready` | all inputs in, threshold reached | Every bead lit, body brightening: about to fire. |
 | `Planning` | drafting its approach | Slow, deep pulses in the soma with no output yet; the nucleus works. |
-| `AwaitingApproval` | plan done, needs a person | A warm glow stands behind it. The bell lists it, and its decision waits in the Asks stack or among its card's "Needs you" actions. |
+| `AwaitingApproval` | plan done, needs a person | A warm glow stands behind it. The mailbox lists it, and its decision waits in the Asks stack or among its card's "Needs you" actions. |
 | `Running` | working | Pulses run down the tail; the tail grows; the bulb swells. |
 | `Verifying` | checking its own output | Pulses run backwards, bulb to soma. Adversaries arrive. |
 | `Retrying` | trying again after a failure | Refractory dim, then a fresh spike; a scar shows the earlier attempt (`attempt`). |

@@ -27,7 +27,7 @@ The evidence is put in the run's objective at start (`SwarmEvidence`, determinis
 
 ## 3. One ledger for every mechanism that proposes
 
-Three things notice what could be better, and they share one ledger (`ImprovementStore`) and one panel (planned: Evolve; the Keeper's room screen it was built for is gone). Each keeps making its own proposals; each is mirrored in (`ProposalMirrors`), labelled with its `ImprovementSource`, and decided in the same place:
+Three things notice what could be better, and they share one ledger (`ImprovementStore`) and one panel (the Evolve dialog, which replaced the Keeper's room screen it was first built for). Each keeps making its own proposals; each is mirrored in (`ProposalMirrors`), labelled with its `ImprovementSource`, and decided in the same place:
 
 | Source | Notices | Proposes | Adoption |
 |---|---|---|---|

@@ -1,8 +1,9 @@
 package com.hereliesaz.geministrator.vector
 
 /**
- * Vectors as SQLite BLOBs: a one-byte format tag, then the components little-endian. Indexes
- * live in memory and are rebuilt from these rows, so the stored form is the source of truth.
+ * A byte form for vectors: a one-byte format tag, then the components little-endian. Nothing
+ * stores these bytes in SQLite today (the memory bank schema has no vector column); indexes live in
+ * memory and are rebuilt by embedding the text again (docs/architecture/VECTOR_STORES.md).
  *
  * - [Format.Float32]: 4 bytes per dimension, exact.
  * - [Format.Int8]: a float scale, then 1 byte per dimension: the same per-vector scalar
