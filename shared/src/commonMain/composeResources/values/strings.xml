@@ -141,6 +141,12 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hive_suggest_next_1">Check the last swarm's work for mistakes.</string>
     <string name="hive_suggest_next_2">Carry on from where the last swarm stopped.</string>
     <string name="hive_suggest_next_3">Write up what the last swarm did, in plain words.</string>
+    <string name="hive_suggest_repo_read">Read %1$s and tell me the three riskiest things in it.</string>
+    <string name="hive_suggest_repo_tests">Find the tests %1$s is missing and plan how to add them.</string>
+    <string name="hive_suggest_repo_build">Find out why the build of %1$s is failing and fix it.</string>
+    <string name="hive_suggest_failed_why">Find out why the last swarm failed and fix it.</string>
+    <string name="hive_suggest_failed_step">Try “%1$s” again and tell me what went wrong.</string>
+    <string name="hive_suggest_further">Take “%1$s” further.</string>
 
     <string name="lineage_a_new_run_that_reads_this">It keeps what it learned here and builds on it.</string>
     <string name="lineage_cancel_continue">Not now</string>

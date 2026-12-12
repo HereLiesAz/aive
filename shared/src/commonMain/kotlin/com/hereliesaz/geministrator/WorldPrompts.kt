@@ -41,6 +41,12 @@ import com.hereliesaz.geministrator.resources.hive_feed_placeholder
 import com.hereliesaz.geministrator.resources.hive_feed_title
 import com.hereliesaz.geministrator.resources.hive_feed_use_suggestion
 import com.hereliesaz.geministrator.resources.hive_suggest_next_1
+import com.hereliesaz.geministrator.resources.hive_suggest_further
+import com.hereliesaz.geministrator.resources.hive_suggest_failed_step
+import com.hereliesaz.geministrator.resources.hive_suggest_failed_why
+import com.hereliesaz.geministrator.resources.hive_suggest_repo_build
+import com.hereliesaz.geministrator.resources.hive_suggest_repo_tests
+import com.hereliesaz.geministrator.resources.hive_suggest_repo_read
 import com.hereliesaz.geministrator.resources.hive_suggest_next_2
 import com.hereliesaz.geministrator.resources.hive_suggest_next_3
 import com.hereliesaz.geministrator.resources.hive_suggest_start_1
@@ -205,13 +211,33 @@ internal fun WorldPrompts(
             val useSuggestion = stringResource(Res.string.hive_feed_use_suggestion)
             // An empty feed offers a suggestion in its own place: the arrow beside it sends it, and tapping the line to type replaces it.
             val salt = remember { kotlin.random.Random.nextInt().toString() }
-            val suggestions = if (run == null) listOf(
-                stringResource(Res.string.hive_suggest_start_1), stringResource(Res.string.hive_suggest_start_2),
-                stringResource(Res.string.hive_suggest_start_3), stringResource(Res.string.hive_suggest_start_4),
-            ) else listOf(
-                stringResource(Res.string.hive_suggest_next_1), stringResource(Res.string.hive_suggest_next_2), stringResource(Res.string.hive_suggest_next_3),
+            val context = FeedContext(
+                status = run?.status,
+                objective = run?.objective,
+                failedStep = run?.taskRuns?.entries?.firstOrNull { it.value.status == com.hereliesaz.geministrator.domain.TaskRunStatus.Failed }?.key
+                    ?.let { id -> liveWorkflow?.definition?.tasks?.firstOrNull { it.id == id }?.name },
+                repository = (repository ?: run?.repositorySnapshot)?.let { listOf(it.owner, it.name).filter(String::isNotBlank).joinToString("/") },
             )
-            val suggestion = feedSuggestion((run?.id?.value ?: "") + salt, suggestions) ?: stringResource(Res.string.hive_feed_placeholder)
+            val suggestions = feedIdeas(context).map { pick ->
+                when (pick.idea) {
+                    FeedIdea.Generic -> when (pick.variant) {
+                        0 -> stringResource(Res.string.hive_suggest_start_1)
+                        1 -> stringResource(Res.string.hive_suggest_start_2)
+                        2 -> stringResource(Res.string.hive_suggest_start_3)
+                        else -> stringResource(Res.string.hive_suggest_start_4)
+                    }
+                    FeedIdea.ReadRepository -> stringResource(Res.string.hive_suggest_repo_read, pick.subject.orEmpty())
+                    FeedIdea.MissingTests -> stringResource(Res.string.hive_suggest_repo_tests, pick.subject.orEmpty())
+                    FeedIdea.FailingBuild -> stringResource(Res.string.hive_suggest_repo_build, pick.subject.orEmpty())
+                    FeedIdea.WhyFailed -> stringResource(Res.string.hive_suggest_failed_why)
+                    FeedIdea.RetryStep -> stringResource(Res.string.hive_suggest_failed_step, pick.subject.orEmpty())
+                    FeedIdea.CheckWork -> stringResource(Res.string.hive_suggest_next_1)
+                    FeedIdea.CarryOn -> stringResource(Res.string.hive_suggest_next_2)
+                    FeedIdea.WriteUp -> stringResource(Res.string.hive_suggest_next_3)
+                    FeedIdea.TakeFurther -> stringResource(Res.string.hive_suggest_further, pick.subject.orEmpty())
+                }
+            }
+            val suggestion = pickBySeed((run?.id?.value ?: "") + salt, suggestions) ?: stringResource(Res.string.hive_feed_placeholder)
             val launch = { text: String ->
                 val clean = text.trim()
                 if (clean.isNotEmpty()) {
