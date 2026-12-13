@@ -133,12 +133,12 @@ internal fun failureLabelFor(entry: ProviderCatalogEntry, kind: ErrorKind): Stri
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
 
 /** The Sources in three groups: the ones that are on, the ones kept but switched off, and the ones not yet set up. */
-internal enum class SourceTab(val title: String) { Enabled("Enabled"), Saved("Saved"), Available("Available") }
+internal enum class SourceTab(val title: String) { Enabled("Enabled"), Disabled("Disabled"), Available("Available") }
 
-/** Which group a Source is in: linked and on is Enabled, linked and switched off is Saved (its key or link is kept), and the rest are Available. */
+/** Which group a Source is in: linked and on is Enabled, linked and switched off is Disabled (its key or link is kept), and the rest are Available. */
 internal fun sourceTab(linked: Boolean, enabled: Boolean): SourceTab = when {
     linked && enabled -> SourceTab.Enabled
-    linked -> SourceTab.Saved
+    linked -> SourceTab.Disabled
     else -> SourceTab.Available
 }
 
@@ -146,11 +146,11 @@ internal fun sourceTab(linked: Boolean, enabled: Boolean): SourceTab = when {
 @Composable
 private fun emptySourceTab(tab: SourceTab): String = when (tab) {
     SourceTab.Enabled -> stringResource(Res.string.settings_sources_empty_enabled)
-    SourceTab.Saved -> stringResource(Res.string.settings_sources_empty_saved)
+    SourceTab.Disabled -> stringResource(Res.string.settings_sources_empty_saved)
     SourceTab.Available -> stringResource(Res.string.settings_sources_empty_available)
 }
 
-/** One row per Source, in three tabs (Enabled, Saved, Available), failed ones first in each. */
+/** One row per Source, in three tabs (Enabled, Disabled, Available), failed ones first in each. */
 @Composable
 internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
     val endpointsNow by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
@@ -164,7 +164,7 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     val entries = remember(actions.linked, actions.failed, endpointsNow, cliIds, cliOn) {
         orderedSources(ProviderCatalog.listed() + cliIds.mapNotNull(ProviderCatalog::entry), linkedAll, actions.failed.keys)
     }
-    // Read in composition: switching a Source off moves it from Enabled to Saved at once. A command-line agent is on or off in its own page.
+    // Read in composition: switching a Source off moves it from Enabled to Disabled at once. A command-line agent is on or off in its own page.
     val grouped = entries.groupBy { sourceTab(it.id in linkedAll, it.id in cliIds || ProviderEnablement.isEnabled(it.id)) }
     val detail = detailId?.let { id -> entries.firstOrNull { it.id == id } }
     if (detail != null) {
@@ -306,11 +306,9 @@ private fun EnabledSourceRows(rows: List<ProviderCatalogEntry>, actions: Sources
     }
 }
 
-/** One line of the list: the Source's name, what is wrong with it if anything, its switch when it is connected, and a way in to its page. */
+/** One line of the list: the Source's name, what is wrong with it if anything, and a way in to its page (its switch is there). */
 @Composable
 private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOpen: () -> Unit) {
-    val linked = entry.id in actions.linked
-    val enabled = ProviderEnablement.isEnabled(entry.id)
     val failure = actions.failed[entry.id]
     val openLabel = stringResource(Res.string.settings_sources_open_named, entry.displayName)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = openLabel, role = Role.Button) { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -319,7 +317,6 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
             if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
         }
-        if (linked) HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, stringResource(Res.string.settings_sources_named_on, entry.displayName), tag = "source-switch-${entry.id}")
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }
 }
