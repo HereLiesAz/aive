@@ -233,7 +233,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glGenBuffers(1, ids, 0); instanceBuffer = ids[0]
             gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
             specifyAttributes(gl)
-            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight").map {
+            uniforms = listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight","tanHalf").map {
                 gl.glGetUniformLocation(program, it)
             }.toIntArray()
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
@@ -311,6 +311,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glUniform3f(uniforms[i], p.x, p.y, p.z)
         }
         gl.glUniform1f(uniforms[4], aspect)
+        gl.glUniform1f(uniforms[8], view.tanHalf)
         gl.glUniform1f(uniforms[5], view.motionPhase)
         val params=view.optics()
         gl.glUniform1f(uniforms[6],0f)
@@ -366,7 +367,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
             gl.glUniform1f(uniforms[6], 0f); gl.glDepthMask(true); gl.glDisable(GL.GL_BLEND)
         }
-        pass?.finish(gl,params.focusDepth,params.aperture)
+        pass?.finish(gl,params.focusDepth,params.lensPx,params.maxRadiusPx,view.tanHalf)
         readBack(drawable, gl)
     }
 
@@ -403,7 +404,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
     private var ready=false
     private var previousFramebuffer=IntArray(1)
     private var previousViewport=IntArray(4)
-    private val uniforms=listOf("sceneColor","sceneDepth","focusDepth","aperture").map { initialGl.glGetUniformLocation(program,it) }.toIntArray()
+    private val uniforms=listOf("sceneColor","sceneDepth","focusDepth","lensPx","maxRadius","tanHalf").map { initialGl.glGetUniformLocation(program,it) }.toIntArray()
 
     /** Preserve the drawable's framebuffer, especially GLJPanel's nonzero backing target. */
     fun begin(gl: GL3, w: Int,h: Int): Boolean {
@@ -443,7 +444,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
         return ready
     }
 
-    fun finish(gl: GL3,focusDepth: Float,aperture: Float) {
+    fun finish(gl: GL3,focusDepth: Float,lensPx: Float,maxRadius: Float,tanHalf: Float) {
         gl.glBindFramebuffer(0x8CA9,previousFramebuffer[0])
         gl.glViewport(previousViewport[0],previousViewport[1],previousViewport[2],previousViewport[3])
         gl.glDisable(GL.GL_DEPTH_TEST)
@@ -453,7 +454,7 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
         gl.glUniform1i(uniforms[0],0)
         gl.glActiveTexture(GL.GL_TEXTURE1);gl.glBindTexture(GL.GL_TEXTURE_2D,textures[1])
         gl.glUniform1i(uniforms[1],1)
-        gl.glUniform1f(uniforms[2],focusDepth);gl.glUniform1f(uniforms[3],aperture)
+        gl.glUniform1f(uniforms[2],focusDepth);gl.glUniform1f(uniforms[3],lensPx);gl.glUniform1f(uniforms[4],maxRadius);gl.glUniform1f(uniforms[5],tanHalf)
         gl.glDrawArrays(GL.GL_TRIANGLES,0,3)
         gl.glBindTexture(GL.GL_TEXTURE_2D,0);gl.glActiveTexture(GL.GL_TEXTURE0)
         gl.glBindTexture(GL.GL_TEXTURE_2D,0)

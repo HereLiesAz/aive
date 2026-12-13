@@ -144,20 +144,17 @@ internal enum class HudDrag { Orbit, Pan }
 /** A name on a creature (or the memory): where it is in the world as fractions of the world's box, and what to say. */
 internal data class HudLabel(
     val id: String, val x: Float, val y: Float, val title: String, val subtitle: String, val selected: Boolean = false,
-    /** The lens's signed circle of confusion at the creature (-1..1; [SpatialOptics.blurAt]): the name goes out of focus with it. 0 is sharp. */
+    /** The radius, in dp, of the lens's blur disc at the creature ([SpatialOptics.radiusDpAt]; signed, in front of or behind the focus): the name blurs by the same disc. 0 is sharp. */
     val blur: Float = 0f,
 )
 
-/** The widest a name is blurred, in dp, at full defocus. */
-internal const val HUD_LABEL_MAX_BLUR_DP = 6f
-
 /**
- * How far, in dp, to blur a name whose creature has circle of confusion [blur]: the lens's own curve, scaled. The circle of confusion is already
- * the lens's smooth ramp (zero inside the sharp slab, easing in and out to one, [spatialCocRamp]), so the name's blur follows it continuously
- * with no cut-off of its own: a creature a little out of focus has a name a little soft, and the one at the focus has a sharp name.
+ * How far, in dp, to blur a name whose creature's blur disc has radius [radiusDp]: a Gaussian whose standard deviation is half the disc's radius,
+ * which spreads light about as widely as the disc does. The disc is the lens's own ([SpatialLens]), so a name is as soft as its creature, whatever the
+ * window: no ceiling or cut-off of its own.
  */
-internal fun hudLabelBlurDp(blur: Float): Float =
-    if (blur.isFinite()) kotlin.math.abs(blur).coerceIn(0f, 1f) * HUD_LABEL_MAX_BLUR_DP else 0f
+internal fun hudLabelBlurDp(radiusDp: Float): Float =
+    if (radiusDp.isFinite()) kotlin.math.abs(radiusDp) * .5f else 0f
 
 /** The selected creature, as the inspector and the card beside it show it. */
 internal data class HudCard(

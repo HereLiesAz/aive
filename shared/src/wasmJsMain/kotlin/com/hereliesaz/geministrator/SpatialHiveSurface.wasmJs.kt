@@ -40,7 +40,7 @@ private fun encodeFloats(values: FloatArray): String {
     }
     return Base64.Default.encode(bytes)
 }
-private fun view(canvas: HTMLCanvasElement, camera: String, focus: Float, aperture: Float): Unit = js("globalThis.AiveSpatialGpu.camera(canvas,camera,focus,aperture)")
+private fun view(canvas: HTMLCanvasElement, camera: String, focus: Float, lensPx: Float, maxRadius: Float, tanHalf: Float): Unit = js("globalThis.AiveSpatialGpu.camera(canvas,camera,focus,lensPx,maxRadius,tanHalf)")
 private fun setLights(canvas: HTMLCanvasElement, encoded: String): Unit = js("globalThis.AiveSpatialGpu.lights(canvas,encoded)")
 /** Eight floats a light, as the desktop surface uploads it: position and reach, then colour scaled by strength. */
 private fun lightFloats(lights: List<SpatialLight>): List<Float> = lights.take(MAX_SPATIAL_LIGHTS).flatMap { l ->
@@ -80,7 +80,7 @@ internal actual fun SpatialHiveSurface(frame: SpatialRenderFrame, camera: Spatia
     }
     LaunchedEffect(canvas, camera) {
         val optics = camera.optics()
-        canvas?.let { view(it, codec.encodeToString(camera), optics.focusDepth, optics.aperture) }
+        canvas?.let { view(it, codec.encodeToString(camera), optics.focusDepth, optics.lensPx, optics.maxRadiusPx, camera.tanHalf) }
     }
     LaunchedEffect(canvas) {
         val mounted = canvas ?: return@LaunchedEffect

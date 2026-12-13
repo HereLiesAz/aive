@@ -5,48 +5,110 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SpatialHiveOpticsTest {
-    @Test fun cocIsSmoothInDepthPastTheSharpSlab() {
-        val camera=SpatialRenderCamera(SpatialPoint(0f,0f,0f),SpatialPoint(0f,0f,5f),false)
-        val optics=camera.optics()
-        assertEquals(5f,optics.focusDepth)
-        // CoC = ramp((|focus - range| - slab) * aperture * gain), signed: positive in front of focus, negative behind.
-        val perUnit=SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN
-        val half=.5f/perUnit
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,5f)))
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB)),.0001f)
-        // Halfway up the ramp is half the blur, on either side of focus; the ramp is a smoothstep.
-        assertEquals(-.5f,optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+half)),.0001f)
-        assertEquals(spatialCocRamp(.2f),optics.blurAt(SpatialPoint(0f,0f,5f-SPATIAL_FOCAL_SLAB-.2f/perUnit)),.0001f)
-        assertEquals(-spatialCocRamp(.2f),optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+.2f/perUnit)),.0001f)
-        // Camera range, not depth along the axis or distance between elements: equal ranges are equal blur.
-        assertEquals(optics.blurAt(SpatialPoint(0f,0f,7f)),optics.blurAt(SpatialPoint(0f,7f,0f)),.0001f)
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,100f)))
-        assertEquals(-spatialCocRamp((1f-SPATIAL_FOCAL_SLAB)*SPATIAL_MEMORY_APERTURE*SPATIAL_COC_GAIN),camera.copy(memory=true).optics().blurAt(SpatialPoint(0f,0f,6f)),.0001f)
-        assertEquals(0f,optics.blurAt(SpatialPoint(Float.NaN,0f,0f)))
+    /** A camera at the origin looking down +z at [focus] units, with the lens given. */
+    private fun camera(focus: Float, focalMm: Float = 80f, memory: Boolean = false) =
+        SpatialRenderCamera(SpatialPoint(0f,0f,0f),SpatialPoint(0f,0f,focus),memory,focalMm=focalMm)
+
+    @Test fun theBlurIsTheThinLensDisc() {
+        val focus=30f
+        val optics=camera(focus).optics()
+        assertEquals(focus,optics.focusDepth)
+        // c = f^2 / (N (s1 - f)) * |s2 - s1| / s2, on the sensor, in mm; the radius in dp is half of it times the dp per mm.
+        val f=80f; val n=SpatialLens.F_NUMBER
+        val s1=focus*SpatialLens.METERS_PER_UNIT*1000f
+        val infinity=f*f/(n*(s1-f))
+        assertEquals(infinity*SpatialLens.DP_PER_MM,optics.discDp,.001f)
+        val at=45f
+        val expected=.5f*infinity*SpatialLens.DP_PER_MM*(focus-at)/at
+        assertEquals(expected,optics.radiusDpAtRange(at),.001f)
+        // In focus is exactly sharp, in front is positive, behind is negative, and the same depth difference is a smaller disc the further away it is.
+        assertEquals(0f,optics.radiusDpAtRange(focus))
+        assertTrue(optics.radiusDpAtRange(20f)>0f && optics.radiusDpAtRange(40f)<0f)
+        assertTrue(kotlin.math.abs(optics.radiusDpAtRange(focus-10f))>kotlin.math.abs(optics.radiusDpAtRange(focus+10f)),"ten units nearer blurs more than ten units farther")
     }
 
-    @Test fun theRampIsFlatAtBothEndsAndNeverSteps() {
-        assertEquals(0f,spatialCocRamp(0f));assertEquals(1f,spatialCocRamp(1f));assertEquals(.5f,spatialCocRamp(.5f),.0001f)
-        assertEquals(0f,spatialCocRamp(-3f));assertEquals(1f,spatialCocRamp(9f))
-        // Walking away from the subject, one hundredth of a unit at a time, the blur never jumps: no line shows where the lens lets go.
-        val optics=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,18f),false).optics()
-        val step=.01f
-        val steepest=1.5f*SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN*step
-        var previous=optics.blurAt(SpatialPoint(0f,0f,0f))
-        var z=step
-        while(z<=36f) {
-            val now=optics.blurAt(SpatialPoint(0f,0f,z))
-            assertTrue(kotlin.math.abs(now-previous)<=steepest+.0002f,"blur jumps by ${now-previous} at range $z")
-            previous=now;z+=step
+    @Test fun whatIsInfinitelyFarSaturatesAtTheInfinityDisc() {
+        val optics=camera(30f).optics()
+        // Half the infinity disc, unless that is wider than the renderer draws.
+        val limit=minOf(.5f*optics.discDp,SpatialLens.MAX_RADIUS_DP)
+        assertEquals(-limit,optics.radiusDpAtRange(1_000_000f),limit*.001f)
+        assertTrue(kotlin.math.abs(optics.radiusDpAtRange(300f))<=limit)
+        val wide=camera(300f,focalMm=60f,memory=true).optics()
+        assertEquals(-.5f*wide.discDp,wide.radiusDpAtRange(1_000_000f),.5f*wide.discDp*.001f)
+    }
+
+    @Test fun aLongerLensOrAWiderApertureBlursMore() {
+        val shortLens=camera(30f,focalMm=60f).optics()
+        val longLens=camera(30f,focalMm=105f).optics()
+        assertTrue(longLens.discDp>shortLens.discDp)
+        // The overview stops down, so the same camera is softer in the working view than in it.
+        assertTrue(camera(30f).optics().discDp>camera(30f,memory=true).optics().discDp)
+        // Blur follows 1/N exactly.
+        assertEquals(SpatialLens.F_NUMBER_OVERVIEW/SpatialLens.F_NUMBER,camera(30f).optics().discDp/camera(30f,memory=true).optics().discDp,.001f)
+    }
+
+    @Test fun theBlurIsAlwaysTheSameSizeInDpWhateverTheWindow_theWindowOnlyCrops() {
+        // The disc depends on the lens and the focus, never the window: only the focal length (which the frame chooses) differs.
+        val a=camera(30f,focalMm=SpatialLens.focalMm(400f,800f)).optics()
+        val b=camera(30f,focalMm=SpatialLens.focalMm(400f,800f)).copy(density=3f).optics()
+        assertEquals(a.discDp,b.discDp)
+        assertEquals(a.lensPx*3f,b.lensPx*1f,.001f*a.lensPx*3f,"pixels are dp times the density")
+        // A bigger window shows more sensor at the same scale: the same height in dp is the same field for the same lens.
+        assertTrue(SpatialLens.tanHalf(900f,60f)>SpatialLens.tanHalf(900f,105f),"a longer lens frames narrower")
+        assertEquals(SPATIAL_FOCAL_SCALE,SpatialLens.tanHalf(SpatialLens.SENSOR_HEIGHT_MM*SpatialLens.DP_PER_MM,SpatialLens.DEFAULT_FOCAL_MM),.0001f)
+    }
+
+    @Test fun theFrameChoosesTheFocalLengthAlongACurve() {
+        assertEquals(SpatialLens.FOCAL_MIN_MM,SpatialLens.focalMm(300f,500f))
+        assertEquals(SpatialLens.FOCAL_MAX_MM,SpatialLens.focalMm(2000f,1400f))
+        var last=SpatialLens.focalMm(300f,300f)
+        var biggestStep=0f
+        var side=300f
+        while(side<=1400f) {
+            val now=SpatialLens.focalMm(side,side)
+            assertTrue(now>=last-.0001f,"never shorter on a bigger frame")
+            biggestStep=maxOf(biggestStep,now-last)
+            last=now;side+=5f
         }
+        assertTrue(biggestStep<1f,"no step: $biggestStep mm")
+        assertEquals(SpatialLens.DEFAULT_FOCAL_MM,SpatialLens.focalMm(0f,100f))
+    }
+
+    @Test fun theLensCannotFocusNearerThanLifeSize() {
+        val focal=100f
+        assertEquals(SpatialLens.infinityDiscDp(2f*focal/(SpatialLens.METERS_PER_UNIT*1000f),focal,2.8f),SpatialLens.infinityDiscDp(1f,focal,2.8f),.0001f)
+        assertEquals(0f,SpatialLens.infinityDiscDp(Float.NaN,focal,2.8f))
+        assertEquals(0f,SpatialLens.infinityDiscDp(30f,focal,0f))
+    }
+
+    @Test fun theCameraRangeNotTheAxisDecidesTheBlur() {
+        val optics=camera(30f).optics()
+        assertEquals(optics.blurAt(SpatialPoint(0f,0f,45f)),optics.blurAt(SpatialPoint(0f,45f,0f)),.0001f)
+        assertEquals(0f,optics.blurAt(SpatialPoint(Float.NaN,0f,0f)))
+        assertTrue(optics.blurAt(SpatialPoint(0f,0f,1_000f))>=-1f)
+    }
+
+    @Test fun walkingAwayFromTheSubjectTheBlurNeverJumps() {
+        val optics=camera(30f).optics()
+        var previous=optics.radiusDpAtRange(.1f)
+        var z=.2f
+        var biggest=0f
+        while(z<=300f) {
+            val now=optics.radiusDpAtRange(z)
+            biggest=maxOf(biggest,kotlin.math.abs(now-previous)/.05f)
+            previous=now;z+=.05f
+        }
+        // Past the nearest 1.0 the slope is the lens's own, |A/2 * s1 / s2^2|, never a step; near the eye it is steep but finite.
+        assertTrue(biggest<2_000f,"steepest ${biggest} dp per unit")
     }
 
     @Test fun movingTheCameraMovesTheFocalPlane() {
-        val camera=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false)
+        val cam=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false)
         val point=SpatialPoint(0f,0f,6f)
-        assertTrue(camera.optics().blurAt(point)<0f)
-        // An eye halfway between focus and the point puts both within the slab of each other.
-        assertEquals(0f,camera.copy(eye=SpatialPoint(0f,0f,5.5f)).optics().blurAt(point))
+        assertTrue(cam.optics().blurAt(point)<0f)
+        // An eye halfway between focus and the point puts the point in front of the new focus by a little, behind it by nothing.
+        val moved=cam.copy(eye=SpatialPoint(0f,0f,5.5f),focusPoint=SpatialPoint(0f,0f,5.5f+.5f))
+        assertEquals(0f,moved.optics().blurAt(SpatialPoint(0f,0f,6f)),.0001f)
         assertEquals(1f,spatialBlurScale(Float.NaN))
         val next=advanceSpatialFocus(SpatialPoint.Origin,point,.1f,false)
         assertTrue(next.z in 2.35f..2.37f)
@@ -75,33 +137,6 @@ class SpatialHiveOpticsTest {
         assertEquals(0f,camera.optics().blurAt(spatialMotionPoint(target,1.3f)))
     }
 
-    @Test fun cocIsBoundedAndContinuousThroughTheSlabEdge() {
-        val optics=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,5f),false).optics()
-        // A point at the eye (range clamped to .1) is far in front of focus, but the ramp is gradual, so not yet the full blur.
-        assertEquals(spatialCocRamp((4.9f-SPATIAL_FOCAL_SLAB)*SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN),optics.blurAt(SpatialPoint.Origin),.0001f)
-        val inside=optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB-.001f))
-        val outside=optics.blurAt(SpatialPoint(0f,0f,5f+SPATIAL_FOCAL_SLAB+.001f))
-        assertTrue(inside==0f && outside in -.02f..0f)
-    }
-
-    @Test fun macroLensKeepsASubjectSharpAndDissolvesTheDeepFieldGradually() {
-        val camera=SpatialRenderCamera(SpatialPoint.Origin,SpatialPoint(0f,0f,8f),false)
-        val optics=camera.optics()
-        // Inside the slab (a subject's own depth) is sharp; just past it the blur has barely begun (no edge); about 3 units past it
-        // it is half strength; by 6 units past it the field is fully dissolved, so what is far is blurred, never gone.
-        val perUnit=SPATIAL_FOCUS_APERTURE*SPATIAL_COC_GAIN
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB*.9f)))
-        assertEquals(0f,optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB*.9f)))
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.2f)) in -.05f..0f)
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f-SPATIAL_FOCAL_SLAB-.2f) ) in 0f..1f)
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+.5f/perUnit)) in -.6f..-.4f)
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,8f+SPATIAL_FOCAL_SLAB+1.05f/perUnit)))
-        assertEquals(-1f,optics.blurAt(SpatialPoint(0f,0f,60f)))
-        assertTrue(optics.blurAt(SpatialPoint(0f,0f,1f)) in .3f..1f)
-        // Narrow field: the projection scale the shaders and framing share is a long lens.
-        assertTrue(SPATIAL_FOCAL_SCALE<.3f)
-    }
-
     @Test fun detailFallsWithDefocusAndNeverBelowTheDissolvedFloor() {
         assertEquals(1f,spatialDetailScale(0f))
         assertEquals(1f,spatialDetailScale(.1f))
@@ -114,9 +149,9 @@ class SpatialHiveOpticsTest {
 
     @Test fun peripheralCellsAreTypicallyDissolvedAndTheSubjectIsNot() {
         assertEquals(1f,spatialDetailScale(spatialTypicalBlur(0f)))
-        // The near biosphere starts 10.5 units out; by 16 it is losing detail; the deep field further falls to the floor.
-        assertTrue(spatialDetailScale(spatialTypicalBlur(16f)) < 1f)
-        assertEquals(SPATIAL_DISSOLVED_DETAIL,spatialDetailScale(spatialTypicalBlur(90f)),.0001f)
+        // Further from the subject is never sharper; the deep field is well past it.
+        assertTrue(spatialDetailScale(spatialTypicalBlur(16f)) >= spatialDetailScale(spatialTypicalBlur(40f)))
+        assertTrue(spatialDetailScale(spatialTypicalBlur(90f)) < 1f)
         assertEquals(1f,spatialDetailScale(spatialTypicalBlur(.3f)))
     }
 

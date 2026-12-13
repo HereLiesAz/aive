@@ -18,7 +18,7 @@ class SpatialDesktopShaderTest {
         val fragment = spatialDesktopShader(SPATIAL_FRAGMENT_SHADER)
         assertTrue(vertex.startsWith("#version 150\n"))
         assertTrue(fragment.startsWith("#version 150\n"))
-        assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect)"))
+        assertTrue(vertex.contains("gl_Position=vec4(dot(d,right)/(tanHalf*aspect)"))
         assertTrue(fragment.contains("mix(vec3(.041,.145,.175),lit,fog)"))
         assertTrue(fragment.contains("glassGain>0.?lit*fog*glassGain"))
         assertFalse(vertex.contains("precision highp"))
@@ -33,7 +33,9 @@ class SpatialDesktopShaderTest {
         assertTrue(fragment.contains("texelFetch(sceneColor,centerPixel,0)"))
         // The circle of confusion is per pixel from the depth buffer (cocFor); the colour alpha only says "in focus" for the memory network's strands.
         assertTrue(fragment.contains("float cocFor(ivec2 p,float z)"))
-        assertTrue(fragment.contains("abs(delta)-"+SPATIAL_FOCAL_SLAB))
+        // The thin lens, in the shader exactly as in SpatialOptics.radiusDpAtRange: .5 * lensPx * |focus - range| / range, held to the widest disc.
+        assertTrue(fragment.contains("min(.5*lensPx*abs(delta)/max(.1,range),maxRadius)"))
+        assertTrue(fragment.contains("uniform float focusDepth,lensPx,maxRadius,tanHalf;"))
         assertFalse(spatialDesktopShader(SPATIAL_VERTEX_SHADER).contains("blurAmount"))
         assertFalse(spatialDesktopShader(SPATIAL_FRAGMENT_SHADER).contains("blurAmount"))
         // Every edge of the blur is soft: a nearer tap counts by a ramp and by how far its own disc reaches, never by a hard depth threshold, and the

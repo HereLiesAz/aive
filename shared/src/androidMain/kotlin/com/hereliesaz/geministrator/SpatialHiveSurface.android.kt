@@ -230,7 +230,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 GLES30.glEnableVertexAttribArray(loc)
                 GLES30.glVertexAttribPointer(loc,if(i==3) 4 else 3,GLES30.GL_FLOAT,false,SPATIAL_VERTEX_FLOATS*4,if(i==4) 52 else i*12)
             }
-            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
+            uniforms=listOf("eye","forward","right","up","aspect","motionPhase","glassGain","highlight","tanHalf").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             lightUniforms=listOf("lightCount","lightPosition","lightColor").map { GLES30.glGetUniformLocation(p,it) }.toIntArray()
             offsetUniform=GLES30.glGetUniformLocation(p,"offset")
             placeAttribute=GLES30.glGetAttribLocation(p,"iPlace")
@@ -308,6 +308,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             GLES30.glUniform3f(uniforms[i],p.x,p.y,p.z)
         }
         GLES30.glUniform1f(uniforms[4],aspect)
+        GLES30.glUniform1f(uniforms[8],view.tanHalf)
         GLES30.glUniform1f(uniforms[5],view.motionPhase)
         val params=view.optics()
         GLES30.glUniform1f(uniforms[6],0f)
@@ -363,7 +364,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             GLES30.glUniform3f(offsetUniform,0f,0f,0f)
             GLES30.glUniform1f(uniforms[6],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
         }
-        pass?.finish(params.focusDepth,params.aperture)
+        pass?.finish(params.focusDepth,params.lensPx,params.maxRadiusPx,view.tanHalf)
     }
 }
 
@@ -377,7 +378,7 @@ private class SpatialAndroidOptics(private val program: Int) {
     private var ready=false
     private var previousFramebuffer=IntArray(1)
     private var previousViewport=IntArray(4)
-    private val uniforms=listOf("sceneColor","sceneDepth","focusDepth","aperture").map { GLES30.glGetUniformLocation(program,it) }.toIntArray()
+    private val uniforms=listOf("sceneColor","sceneDepth","focusDepth","lensPx","maxRadius","tanHalf").map { GLES30.glGetUniformLocation(program,it) }.toIntArray()
 
     /** Preserve the drawable's framebuffer, especially GLJPanel's nonzero backing target. */
     fun begin(w: Int,h: Int): Boolean {
@@ -417,7 +418,7 @@ private class SpatialAndroidOptics(private val program: Int) {
         return ready
     }
 
-    fun finish(focusDepth: Float,aperture: Float) {
+    fun finish(focusDepth: Float,lensPx: Float,maxRadius: Float,tanHalf: Float) {
         GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER,previousFramebuffer[0])
         GLES30.glViewport(previousViewport[0],previousViewport[1],previousViewport[2],previousViewport[3])
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
@@ -427,7 +428,7 @@ private class SpatialAndroidOptics(private val program: Int) {
         GLES30.glUniform1i(uniforms[0],0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,textures[1])
         GLES30.glUniform1i(uniforms[1],1)
-        GLES30.glUniform1f(uniforms[2],focusDepth);GLES30.glUniform1f(uniforms[3],aperture)
+        GLES30.glUniform1f(uniforms[2],focusDepth);GLES30.glUniform1f(uniforms[3],lensPx);GLES30.glUniform1f(uniforms[4],maxRadius);GLES30.glUniform1f(uniforms[5],tanHalf)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,3)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,0);GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,0)

@@ -52,7 +52,9 @@ internal data class SpatialRenderFrame(
 internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: SpatialPoint, val memory: Boolean,
     val motionPhase: Float = 0f, val focusPoint: SpatialPoint = gaze,
     /** The creature the keeper selected, by where it is: the shader brightens it (the selection is highlighted, nothing else is dimmed). */
-    val highlight: SpatialPoint? = null)
+    val highlight: SpatialPoint? = null,
+    /** The lens: its focal length (mm), the tan of half the field it frames (from the window's crop of the sensor), and the pixels in a dp. See [SpatialLens]. */
+    val focalMm: Float = SpatialLens.DEFAULT_FOCAL_MM, val tanHalf: Float = SPATIAL_FOCAL_SCALE, val density: Float = 1f)
 
 /** Input messages are requests for presentation changes only, never engine or memory operations. */
 @Serializable
