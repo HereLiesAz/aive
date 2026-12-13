@@ -724,6 +724,11 @@ jobs:
           name: aive-web-app
           path: ${{ runner.temp }}/aive-web-app
 
+      - name: Say so when the web app is missing
+        if: steps.web-app.outcome != 'success'
+        shell: bash
+        run: echo "::warning::The aive-web-app artifact could not be downloaded; the site is published without the web app under /app/."
+
       - name: Stage web app under /app/
         if: steps.web-app.outcome == 'success'
         shell: bash
