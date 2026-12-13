@@ -93,4 +93,67 @@ class LogSettingOfferedTest {
         assertTrue(SettingsSection.Log in SettingsActions(log = true).sections)
         assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
     }
+
+    @Test
+    fun `the reload count is every saved line until it is set, then held to what can be saved`() {
+        fresh()
+        assertEquals(WorldLogKeeping.KEPT_LINES, WorldLogKeeping.reloadLines)
+        WorldLogKeeping.setReloadLines(50)
+        assertEquals(50, WorldLogKeeping.reloadLines)
+        WorldLogKeeping.setReloadLines(10_000)
+        assertEquals(WorldLogKeeping.KEPT_LINES, WorldLogKeeping.reloadLines)
+        WorldLogKeeping.setReloadLines(-3)
+        assertEquals(0, WorldLogKeeping.reloadLines)
+    }
+
+    @Test
+    fun `the choices step through and come round again`() {
+        val seen = generateSequence(0) { WorldLogKeeping.nextReloadChoice(it) }.take(WorldLogKeeping.RELOAD_CHOICES.size + 1).toList()
+        assertEquals(WorldLogKeeping.RELOAD_CHOICES + 0, seen)
+    }
+
+    @Test
+    fun `only the last lines come back once everything is in memory`() {
+        val saved = (1..10).map { line(it).copy(committed = true) }
+        assertEquals(saved.takeLast(3), WorldLogKeeping.toReload(saved, 3))
+        assertTrue(WorldLogKeeping.toReload(saved, 0).isEmpty())
+    }
+
+    @Test
+    fun `a line memory does not hold yet is not left out of the chat however far back`() {
+        val saved = (1..10).map { line(it).copy(committed = it != 2) }
+        val back = WorldLogKeeping.toReload(saved, 3)
+        assertEquals(listOf("line 2", "line 8", "line 9", "line 10"), back.map { it.text })
+    }
+
+    @Test
+    fun `lines not yet in memory are written once, as one note, then marked`() = kotlinx.coroutines.test.runTest {
+        val saved = listOf(
+            LogLine(LogVoice.Keeper, null, "make a plan"),
+            LogLine(LogVoice.Agent, "Analyst", "reading").copy(committed = true),
+            LogLine(LogVoice.Agent, "Scout", "found it"),
+        )
+        val notes = mutableListOf<String>()
+        val after = WorldLogKeeping.commitPending(saved) { notes += it; true }
+        assertEquals(listOf("User: make a plan\nScout: found it"), notes)
+        assertTrue(after.all { it.committed })
+        WorldLogKeeping.commitPending(after) { notes += it; true }
+        assertEquals(1, notes.size, "held lines are not written again")
+    }
+
+    @Test
+    fun `a refused write leaves the lines waiting`() = kotlinx.coroutines.test.runTest {
+        val saved = listOf(line(1), line(2))
+        assertEquals(saved, WorldLogKeeping.commitPending(saved) { false })
+        assertEquals(saved, WorldLogKeeping.commitPending(saved) { false })
+    }
+
+    @Test
+    fun `which lines memory holds is kept with the saved copy`() {
+        fresh()
+        WorldLogKeeping.setKeeping(true)
+        val said = listOf(line(1).copy(committed = true), line(2))
+        WorldLogKeeping.save(said)
+        assertEquals(said, WorldLogKeeping.saved())
+    }
 }

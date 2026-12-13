@@ -84,4 +84,6 @@
     <string name="repo_picker_search_source">Search %1$s</string>
     <string name="repo_picker_search_hint">Search repositories</string>
     <string name="repo_picker_failed">The search failed.</string>
+    <string name="log_reload_label">Reload the last %1$d lines</string>
+    <string name="log_reload_detail">When the app opens, this many of the saved lines are put back in the chat; tap to step through the choices. Every saved line the memory layer does not hold yet is first written to the selected swarm's memory, once, so a line left out of the chat is not lost. With no swarm's memory selected, such lines stay in the chat until there is one.</string>
 </resources>

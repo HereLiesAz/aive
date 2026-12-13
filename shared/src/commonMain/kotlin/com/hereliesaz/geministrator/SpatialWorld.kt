@@ -382,13 +382,24 @@ internal fun SpatialWorld(
                 EmptyHive(settingUp = settingUp)
             }
         }
-        val log = remember { WorldLog().also { it.restore(WorldLogKeeping.saved()) } }
+        val log = remember { WorldLog() }
+        // What was saved is first written to the memory layer where it is not held yet, then the last lines Settings › Log asks for are put back.
+        var logRestored by remember { mutableStateOf(false) }
+        LaunchedEffect(log) {
+            val saved = WorldLogKeeping.saved()
+            val held = if (memoryLayer == null) saved else WorldLogKeeping.commitPending(saved) { note ->
+                try { memoryLayer.bankKeeperMemory(note, "Chat log") != null } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { false }
+            }
+            log.restore(WorldLogKeeping.toReload(held))
+            logRestored = true
+        }
         // What happened to the run that a person needs (a retry, a failure, an approval asked, an escalation) is said where they read.
         LaunchedEffect(runEvents, liveWorkflow) { log.eventsSaid(runEvents, liveWorkflow) }
         // Selecting a creature narrows the chat to its role; letting it go (or the chat's own link) shows everything again.
         LaunchedEffect(selectedTaskId, liveWorkflow?.definition, liveWorkflow?.roles) { log.focus = logFocusFor(liveWorkflow, selectedTaskId) }
         // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
-        androidx.compose.runtime.LaunchedEffect(log) {
+        androidx.compose.runtime.LaunchedEffect(log, logRestored) {
+            if (!logRestored) return@LaunchedEffect
             androidx.compose.runtime.snapshotFlow { log.lines.size to log.lines.lastOrNull() }.collectLatest {
                 kotlinx.coroutines.delay(1_500)
                 WorldLogKeeping.save(log.lines.toList())
