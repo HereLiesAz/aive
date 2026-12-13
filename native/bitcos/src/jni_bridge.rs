@@ -1,11 +1,12 @@
 use crate::{best_decode_backend, decode_payload, BITCOS_VERSION};
+use jni::errors::{Error, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass};
 use jni::sys::{jbyteArray, jint, jlong};
-use jni::JNIEnv;
+use jni::{Env, EnvUnowned};
 
 #[no_mangle]
 pub extern "system" fn Java_com_hereliesaz_geministrator_inference_BitcosNativeBridge_abiVersion(
-    _env: JNIEnv<'_>,
+    _env: EnvUnowned<'_>,
     _class: JClass<'_>,
 ) -> jint {
     BITCOS_VERSION as jint
@@ -13,7 +14,7 @@ pub extern "system" fn Java_com_hereliesaz_geministrator_inference_BitcosNativeB
 
 #[no_mangle]
 pub extern "system" fn Java_com_hereliesaz_geministrator_inference_BitcosNativeBridge_bestDecodeBackend(
-    _env: JNIEnv<'_>,
+    _env: EnvUnowned<'_>,
     _class: JClass<'_>,
 ) -> jint {
     best_decode_backend() as jint
@@ -23,20 +24,23 @@ pub extern "system" fn Java_com_hereliesaz_geministrator_inference_BitcosNativeB
 pub extern "system" fn Java_com_hereliesaz_geministrator_inference_BitcosNativeBridge_decodePayload<
     'local,
 >(
-    mut env: JNIEnv<'local>,
+    mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     element_count: jlong,
     presence: JByteArray<'local>,
     signs: JByteArray<'local>,
 ) -> jbyteArray {
     // Any failure hands Java a null array; no raw pointer is made or touched on this side.
-    decode_to_java(&mut env, element_count, &presence, &signs)
-        .unwrap_or_default()
-        .into_raw()
+    env.with_env(|env| -> Result<jbyteArray, Error> {
+        Ok(decode_to_java(env, element_count, &presence, &signs)
+            .unwrap_or_default()
+            .into_raw())
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 fn decode_to_java<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     element_count: jlong,
     presence: &JByteArray<'local>,
     signs: &JByteArray<'local>,
