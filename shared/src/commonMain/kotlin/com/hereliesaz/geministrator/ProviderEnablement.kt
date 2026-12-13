@@ -52,6 +52,20 @@ object ProviderEnablement {
         runCatching { store()?.putString(KEY, next.sorted().joinToString(",")) }
     }
 
+    /**
+     * Switches [failure]'s Source off when it failed conclusively (a rejected key, a spent balance: it fails the same way until the keeper acts),
+     * and says so in the log with what to do. Already off, or not conclusive: nothing.
+     */
+    fun switchOffAfter(failure: com.hereliesaz.geministrator.workflow.ProviderFailure) {
+        if (!com.hereliesaz.geministrator.workflow.ProviderFailover.isConclusive(failure.kind) || !isEnabled(failure.providerId)) return
+        set(failure.providerId, false)
+        com.hereliesaz.geministrator.log.AppLog.record(
+            "Sources",
+            "${failure.providerName} ${com.hereliesaz.geministrator.workflow.ProviderFailover.reasonPhrase(failure.kind)} and was switched off. " +
+                "${com.hereliesaz.geministrator.workflow.ProviderFailover.fixFor(failure.kind)} Then switch it on again under Sources › Disabled.",
+        )
+    }
+
     /** [linked] (a map keyed by Source id) without the Sources that are switched off. */
     fun <V> usable(linked: Map<String, V>): Map<String, V> {
         val off = disabled

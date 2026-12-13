@@ -507,8 +507,8 @@ What the server returns is treated as outside content, not instructions.</string
 
     <!-- Settings > Sources (SourcesPanel.kt) -->
     <string name="settings_sources">Sources</string>
-    <string name="settings_sources_empty_enabled">Nothing is switched on. Connect one under Available, or switch a saved one on.</string>
-    <string name="settings_sources_empty_saved">No Source is kept switched off. A Source you switch off, or one you removed with its key kept, waits here.</string>
+    <string name="settings_sources_empty_enabled">Nothing is switched on. Connect one under Available, or switch a disabled one on.</string>
+    <string name="settings_sources_empty_saved">Nothing is disabled. A Source you switch off, one that failed for good (a rejected key, a spent balance), or one you removed with its key kept, waits here.</string>
     <string name="settings_sources_empty_available">Every Source is set up.</string>
     <string name="settings_sources_spend_caps">Spend caps</string>
     <string name="settings_sources_spend_caps_note">A swarm stops when what it has cost reaches the cap. Sources that are free never count.</string>

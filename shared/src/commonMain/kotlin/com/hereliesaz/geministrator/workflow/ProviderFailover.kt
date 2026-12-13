@@ -60,6 +60,12 @@ object ProviderFailover {
     fun shouldFailOver(raw: String?): Boolean = shouldFailOver(classifyError(raw))
 
     /**
+     * Whether a failure of [kind] is conclusive: the Source will fail the same way until the keeper acts (a rejected key, a spent balance), so
+     * it is switched off rather than tried again each time. A rate limit, an outage or a timeout clears on its own and is not conclusive.
+     */
+    fun isConclusive(kind: ErrorKind): Boolean = kind == ErrorKind.KeyRejected || kind == ErrorKind.OutOfCredit
+
+    /**
      * How long a provider that failed this way is passed over while another one can do the work.
      * A spent balance or a rejected key stays that way until the keeper acts, so those wait longest;
      * a rate limit or a provider-side hiccup clears on its own.
@@ -152,6 +158,9 @@ object ProviderFailover {
  * callers hold their own lock (the registry does).
  */
 class ProviderBench @OptIn(ExperimentalTime::class) constructor(
+    /** Told of each conclusive failure ([ProviderFailover.isConclusive]) as it is benched: the app switches that Source off. */
+    private val onConclusive: (ProviderFailure) -> Unit = {},
+    // Last, so `ProviderBench { now }` (a test's clock) still means the clock.
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val until = HashMap<String, Long>()
@@ -162,6 +171,7 @@ class ProviderBench @OptIn(ExperimentalTime::class) constructor(
         last[failure.providerId] = failure
         val cooldown = ProviderFailover.cooldownMillis(failure.kind)
         if (cooldown > 0) until[failure.providerId] = now() + cooldown
+        if (ProviderFailover.isConclusive(failure.kind)) onConclusive(failure)
     }
 
     fun isBenched(providerId: String): Boolean {

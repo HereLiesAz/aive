@@ -2805,6 +2805,8 @@ class ApplicationRuntime private constructor(
                 inferenceSettings = persistence.inferenceSettings,
                 orchestrationUtilities = orchestrationUtilities,
                 localModelLibrary = localModelLibrary,
+                // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
+                bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
             )
             val gateway = ProviderBackedManagedSessionGateway(
                 providerRegistry = registry,
