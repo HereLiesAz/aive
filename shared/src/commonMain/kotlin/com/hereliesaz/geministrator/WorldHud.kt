@@ -49,7 +49,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -140,7 +142,24 @@ internal fun HudPlace.label(): String = stringResource(when (this) {
 internal enum class HudDrag { Orbit, Pan }
 
 /** A name on a creature (or the memory): where it is in the world as fractions of the world's box, and what to say. */
-internal data class HudLabel(val id: String, val x: Float, val y: Float, val title: String, val subtitle: String, val selected: Boolean = false)
+internal data class HudLabel(
+    val id: String, val x: Float, val y: Float, val title: String, val subtitle: String, val selected: Boolean = false,
+    /** The lens's signed circle of confusion at the creature (-1..1; [SpatialOptics.blurAt]): the name goes out of focus with it. 0 is sharp. */
+    val blur: Float = 0f,
+)
+
+/** The widest a name is blurred, in dp, at full defocus. */
+internal const val HUD_LABEL_MAX_BLUR_DP = 6f
+
+/** Below this much defocus a name is left sharp, so a barely soft creature does not make its name shimmer. */
+private const val HUD_LABEL_SHARP_BELOW = .12f
+
+/** How far, in dp, to blur a name whose creature has circle of confusion [blur]: none for the one selected, none when nearly in focus. */
+internal fun hudLabelBlurDp(blur: Float, selected: Boolean): Float {
+    if (selected || !blur.isFinite()) return 0f
+    val defocus = kotlin.math.abs(blur).coerceIn(0f, 1f)
+    return if (defocus < HUD_LABEL_SHARP_BELOW) 0f else defocus * HUD_LABEL_MAX_BLUR_DP
+}
 
 /** The selected creature, as the inspector and the card beside it show it. */
 internal data class HudCard(
@@ -314,8 +333,11 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
         if (placed.size >= 7) break
         if (placed.none { kotlin.math.abs(it.x - l.x) * width.value < 175f && kotlin.math.abs(it.y - l.y) * height.value < 54f }) placed += l
     }
-    Canvas(Modifier.fillMaxSize()) {
-        for (l in placed) {
+    // Each name is drawn through the same lens as the creature it names: its line and its words blur with its distance from the focus.
+    for (l in placed) {
+        val blurDp = hudLabelBlurDp(l.blur, l.selected)
+        val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
+        Canvas(Modifier.fillMaxSize().then(soft)) {
             val at = Offset(l.x * size.width, l.y * size.height)
             val corner = Offset(at.x + 34.dp.toPx(), at.y - 37.dp.toPx())
             val tone = Ink.copy(alpha = if (l.selected) .95f else .7f)
@@ -325,8 +347,10 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
         }
     }
     for (l in placed) {
+        val blurDp = hudLabelBlurDp(l.blur, l.selected)
+        val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
         Column(
-            Modifier.offset { IntOffset((l.x * width.toPx()).toInt() + 36.dp.roundToPx(), (l.y * height.toPx()).toInt() - 62.dp.roundToPx()) }.width(150.dp),
+            Modifier.then(soft).offset { IntOffset((l.x * width.toPx()).toInt() + 36.dp.roundToPx(), (l.y * height.toPx()).toInt() - 62.dp.roundToPx()) }.width(150.dp),
         ) {
             Text(l.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = if (l.selected) 22.sp else 18.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(l.subtitle.uppercase(), style = capsStyle(9), maxLines = 1, overflow = TextOverflow.Ellipsis)

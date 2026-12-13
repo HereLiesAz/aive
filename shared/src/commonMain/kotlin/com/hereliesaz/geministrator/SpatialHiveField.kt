@@ -306,11 +306,13 @@ internal fun SpatialHiveField(
             if (surfaceSize.height > 0) {
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val everyone = listOf(scene.nucleus) + scene.creatures
+                // The names go out of focus as the creatures do: the lens's own circle of confusion at each one.
+                val lens = renderCamera.optics()
                 val labels = everyone.mapNotNull { creature ->
                     renderCamera.screenOf(creature.position, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) ->
                         HudLabel(creature.id, x, y,
                             if (editingCopy) creature.taskLabel.orEmpty().ifBlank { creature.label } else creature.label.ifBlank { creature.id },
-                            if (editingCopy) "" else creature.state.name, selected = creature.id == marked?.id)
+                            if (editingCopy) "" else creature.state.name, selected = creature.id == marked?.id, blur = lens.blurAt(creature.position))
                     }
                 }.toMutableList()
                 val sporeSpots = frame.spores.map { it.position }
