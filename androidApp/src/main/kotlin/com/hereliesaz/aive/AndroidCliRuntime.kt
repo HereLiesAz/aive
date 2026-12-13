@@ -323,7 +323,7 @@ internal class AndroidCliRuntime(
      * prompt, as the run folder does) and is deleted afterwards. [extraEnvironment] is for the one-shot repository token: it is set
      * on this process only, never in an argument or on disk. One script at a time, so two runs never fight over the proot temp folder.
      */
-    suspend fun runScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap()): RuntimeExecResult =
+    suspend fun runScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult =
         runMutex.withLock {
             val folder = File(home, ".aive-scripts")
             val file = File(folder, newNonce() + ".sh")
@@ -334,7 +334,7 @@ internal class AndroidCliRuntime(
                     file.setReadable(true, true)
                 }
                 val guestPath = CliRunScript.RUNTIME_HOME + "/.aive-scripts/" + file.name
-                execGuest(listOf("${CliRunScript.RUNTIME_PREFIX}/bin/bash", guestPath), timeoutMillis, extraEnvironment)
+                execGuest(listOf("${CliRunScript.RUNTIME_PREFIX}/bin/bash", guestPath), timeoutMillis, extraEnvironment, onLine)
             } finally {
                 withContext(kotlinx.coroutines.NonCancellable) { runCatching { file.delete() } }
             }
@@ -435,7 +435,7 @@ internal class AndroidCliRuntime(
         return builder
     }
 
-    private suspend fun execGuest(guest: List<String>, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap()): RuntimeExecResult {
+    private suspend fun execGuest(guest: List<String>, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult {
         unavailableReason()?.let { return RuntimeExecResult(-1, "", false, it) }
         prootTmp.mkdirs()
         val builder = guestBuilder(guest, emptyList(), prootTmp, extraEnvironment)
@@ -447,7 +447,7 @@ internal class AndroidCliRuntime(
             }
             try {
                 process.outputStream.close()
-                val reader = async { readTail(process.inputStream, MAX_OUTPUT_BYTES) }
+                val reader = async { readTail(process.inputStream, MAX_OUTPUT_BYTES, onLine) }
                 val deadline = System.nanoTime() + timeoutMillis * 1_000_000
                 var timedOut = false
                 while (process.isAlive) {
@@ -469,12 +469,14 @@ internal class AndroidCliRuntime(
     }
 
     /** Reads [input] to its end keeping only the last [max] bytes. */
-    private fun readTail(input: java.io.InputStream, max: Int): String {
+    private fun readTail(input: java.io.InputStream, max: Int, onLine: ((String) -> Unit)? = null): String {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
+        val lines = onLine?.let { LineSplitter(it) }
         while (true) {
             val n = input.read(buffer)
             if (n < 0) break
+            lines?.feed(buffer, n)
             out.write(buffer, 0, n)
             if (out.size() > max * 2) {
                 val bytes = out.toByteArray()
@@ -482,6 +484,7 @@ internal class AndroidCliRuntime(
                 out.write(bytes, bytes.size - max, max)
             }
         }
+        lines?.finish()
         val bytes = out.toByteArray()
         return String(bytes, maxOf(0, bytes.size - max), minOf(bytes.size, max), Charsets.UTF_8)
     }
@@ -552,4 +555,30 @@ internal class AndroidCliRuntime(
             "ANDROID_STORAGE", "EXTERNAL_STORAGE", "BOOTCLASSPATH",
         )
     }
+}
+
+/**
+ * Cuts a stream of bytes into lines as they arrive (at a newline or a carriage return, so an installer's redrawn progress line counts each time),
+ * and hands each non-blank one, held to [MAX_LINE] characters, to [onLine]. A line that has not ended when the stream does is handed over by [finish].
+ */
+internal class LineSplitter(private val onLine: (String) -> Unit) {
+    private val line = ByteArrayOutputStream()
+
+    fun feed(bytes: ByteArray, count: Int) {
+        for (i in 0 until count) {
+            val b = bytes[i]
+            if (b == '\n'.code.toByte() || b == '\r'.code.toByte()) emit() else if (line.size() < MAX_LINE * 4) line.write(b.toInt())
+        }
+    }
+
+    fun finish() = emit()
+
+    private fun emit() {
+        if (line.size() == 0) return
+        val text = String(line.toByteArray(), Charsets.UTF_8).trim().take(MAX_LINE)
+        line.reset()
+        if (text.isNotEmpty()) onLine(text)
+    }
+
+    private companion object { const val MAX_LINE = 300 }
 }

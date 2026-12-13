@@ -220,4 +220,13 @@ class CliRunScriptTest {
         assertEquals(listOf("codex"), CliAgentSpecs.Codex.androidInstall?.aptPackages)
         assertNull(CliAgentSpecs.Grok.androidInstall, "no known route to Android: it is not offered on a phone")
     }
+
+    @Test
+    fun theInstallStreamsWhatItPrintsAndKeepsItsExitCode() {
+        val script = CliRunScript.installScript("a".repeat(32), listOf("git"), "pkg", true)!!
+        assertTrue(script.contains("tee -a"), "output goes out as it happens")
+        assertTrue(script.contains("PIPESTATUS[0]"), "the installer's own exit code, not tee's")
+        assertTrue(script.contains("--loglevel=http"), "npm says what it fetches")
+        assertTrue(script.indexOf("AIVE-INSTALL %s %s") > script.indexOf("npm install"))
+    }
 }

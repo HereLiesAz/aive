@@ -163,10 +163,11 @@ internal class AndroidCliAgents(
         // Everything the keeper might need to know is said in the chat log as it happens, not only on the card.
         val waitingFor = synchronized(installQueue) { installQueue.takeWhile { it != id }.firstOrNull() }?.let { CliAgentSpecs.byId(it)?.displayName ?: it }
         said(if (waitingFor == null) "Installing ${spec.displayName}…" else "${spec.displayName} is waiting for $waitingFor to finish installing: the Linux runtime does one install at a time.")
-        // A long install is not silent: a line a minute says it is still going, and the runtime's own steps are said as they change.
+        // A long install is not silent: what the installer prints is said as it goes (see [progress]), and where it goes quiet a line a minute says it is still at it.
+        val progress = InstallProgress(spec.displayName, ::said)
         val heartbeat = scope.launch {
             var minutes = 0
-            while (true) { kotlinx.coroutines.delay(60_000); minutes++; said("Still installing ${spec.displayName} (${minutes} min)…") }
+            while (true) { kotlinx.coroutines.delay(60_000); minutes++; if (progress.quietFor() >= 55_000) said("Still installing ${spec.displayName} (${minutes} min)…") }
         }
         val stages = scope.launch {
             var last = ""
@@ -188,7 +189,8 @@ internal class AndroidCliAgents(
             val nonce = runtime.newNonce()
             val script = CliRunScript.installScript(nonce, recipe.aptPackages, recipe.npmSpec, update = false)
                 ?: return CliTestResult(false, "That install is not a plain package name.", now(), 0)
-            val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS)
+            val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS, onLine = progress::line)
+            progress.flush()
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             forgetProbe()
             if (!outcome.ok || result.startFailure != null || result.timedOut) {
@@ -291,3 +293,38 @@ private fun failedResult(reason: String, refused: Boolean = false) = CliRunResul
     status = if (refused) CliRunStatus.Refused else CliRunStatus.Failed, exitCode = -1, reason = reason, branch = "", commit = "", answer = "",
     answerIsError = true, stderrTail = "", patch = "", patchTruncated = false,
 )
+
+/**
+ * What an install prints, said in the chat as it goes without drowning it: the installer's chatter is thinned to one line in [EVERY_MILLIS],
+ * the latest, and its errors are always said. The script's own markers (`AIVE-...`) are never said. [flush] says the last line held back.
+ */
+internal class InstallProgress(private val name: String, private val say: (String) -> Unit, private val clock: () -> Long = System::currentTimeMillis) {
+    private var lastSaid = clock()
+    private var held: String? = null
+
+    /** How long since this install last said anything. */
+    fun quietFor(): Long = clock() - lastSaid
+
+    /** Once the script has printed its result, what follows is the end of the log again: said once already. */
+    private var finished = false
+
+    fun line(text: String) {
+        if (text.startsWith("AIVE-INSTALL ")) finished = true
+        if (finished || text.startsWith("AIVE-")) return
+        if (ERROR.containsMatchIn(text)) { say("$name: $text"); lastSaid = clock(); held = null; return }
+        held = text
+        if (clock() - lastSaid >= EVERY_MILLIS) flush()
+    }
+
+    fun flush() {
+        val text = held ?: return
+        held = null
+        lastSaid = clock()
+        say("$name: $text")
+    }
+
+    private companion object {
+        const val EVERY_MILLIS = 3_000L
+        val ERROR = Regex("^(E:|Err:|W: Failed|npm ERR|dpkg: error)|\\bE404\\b|\\bENOTFOUND\\b|\\bETIMEDOUT\\b|\\bEAI_AGAIN\\b")
+    }
+}
