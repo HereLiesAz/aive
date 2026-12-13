@@ -32,6 +32,8 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.log_clear
 import com.hereliesaz.geministrator.resources.log_cleared
 import com.hereliesaz.geministrator.resources.log_keep_detail
+import com.hereliesaz.geministrator.resources.log_reload_detail
+import com.hereliesaz.geministrator.resources.log_reload_label
 import com.hereliesaz.geministrator.resources.log_keep_label
 import com.hereliesaz.geministrator.resources.log_keep_saved_gone
 import com.hereliesaz.geministrator.resources.log_keep_saved_now
