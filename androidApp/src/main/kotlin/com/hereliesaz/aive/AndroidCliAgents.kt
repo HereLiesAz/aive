@@ -20,6 +20,7 @@ import com.hereliesaz.geministrator.providers.cli.CliTestResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -52,7 +53,8 @@ internal class AndroidCliAgents(
     private val tests = mutableMapOf<String, CliTestResult>()
     private val probeLock = Mutex()
     private var probe: CliProbe? = null
-    @Volatile private var installing: String? = null
+    /** The installs pressed and not finished, oldest first: the first holds the Linux runtime, the rest wait their turn (it runs one script at a time). */
+    private val installQueue = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val installFailures = mutableMapOf<String, String>()
 
     private val probeNames: List<String> by lazy {
@@ -76,10 +78,13 @@ internal class AndroidCliAgents(
         return CliAgentSpecs.all.map { spec ->
             val recipe = spec.androidInstall
             val path = if (recipe != null && state == CliRuntimeState.Ready) locate(spec) else null
-            val working = installing == spec.id
+            val queue = synchronized(installQueue) { installQueue.toList() }
+            val working = spec.id in queue
+            val ahead = queue.takeWhile { it != spec.id }.firstOrNull()?.let { CliAgentSpecs.byId(it)?.displayName ?: it }
             val note = when {
                 recipe == null -> "${spec.displayName} has no known way to run on a phone yet: its maker installs it another way."
                 state is CliRuntimeState.NotAvailable -> state.reason
+                working && ahead != null -> "Waiting for $ahead to finish installing: the Linux runtime does one install at a time. ${spec.displayName} follows."
                 working -> "Installing ${spec.displayName} in the Linux runtime. This can take several minutes."
                 state is CliRuntimeState.Working -> state.stage + (state.percent?.let { " ($it%)" } ?: "") + "..."
                 state is CliRuntimeState.Failed -> state.reason
@@ -153,9 +158,25 @@ internal class AndroidCliAgents(
         val recipe = spec.androidInstall
             ?: return CliTestResult(false, "${spec.displayName} has no known way to run on a phone yet.", now(), 0)
         val started = now()
-        installing = id
+        synchronized(installQueue) { if (id !in installQueue) installQueue += id }
+        onChanged()
         // Everything the keeper might need to know is said in the chat log as it happens, not only on the card.
-        said("Installing ${spec.displayName}…")
+        val waitingFor = synchronized(installQueue) { installQueue.takeWhile { it != id }.firstOrNull() }?.let { CliAgentSpecs.byId(it)?.displayName ?: it }
+        said(if (waitingFor == null) "Installing ${spec.displayName}…" else "${spec.displayName} is waiting for $waitingFor to finish installing: the Linux runtime does one install at a time.")
+        // A long install is not silent: a line a minute says it is still going, and the runtime's own steps are said as they change.
+        val heartbeat = scope.launch {
+            var minutes = 0
+            while (true) { kotlinx.coroutines.delay(60_000); minutes++; said("Still installing ${spec.displayName} (${minutes} min)…") }
+        }
+        val stages = scope.launch {
+            var last = ""
+            runtime.state.collect { st ->
+                if (st is CliRuntimeState.Working) {
+                    val line = "Linux runtime: " + st.stage + (st.percent?.let { " ${it / 10 * 10}%" } ?: "")
+                    if (line != last) { last = line; said(line) }
+                }
+            }
+        }
         return try {
             if (runtime.state.value != CliRuntimeState.Ready) said("Setting up the Linux runtime first (a download of about 33 MB, once).")
             val state = runtime.ensureReady()
@@ -190,7 +211,8 @@ internal class AndroidCliAgents(
         } catch (failure: Exception) {
             CliTestResult(false, failure.message ?: "The install failed.", now(), now() - started)
         } finally {
-            installing = null
+            heartbeat.cancel(); stages.cancel()
+            synchronized(installQueue) { installQueue.remove(id) }
         }.also { result ->
             tests[id] = result
             said(if (result.ok) "${spec.displayName}: ${result.summary}" else "${spec.displayName} did not install: ${result.summary}")
