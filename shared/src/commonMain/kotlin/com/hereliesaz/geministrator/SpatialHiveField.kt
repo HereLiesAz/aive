@@ -209,8 +209,17 @@ internal fun SpatialHiveField(
         val reduced = AzphaltMotion.reduceMotion
         var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         // How far back this surface needs the camera to hold the colony (the notes too, in memory): the camera's destination, travelled to.
-        val fit = remember(frame, surfaceSize, camera.mode) {
-            if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height, includeSpores = camera.mode == SpatialCameraMode.Memory) else 0f
+        // The lens: the window is a crop of the sensor at a fixed scale, and its size picks the focal length (SpatialLens), so the field the colony must fit follows from both.
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val lensFrame = remember(surfaceSize, density) {
+            val widthDp = surfaceSize.width / density
+            val heightDp = surfaceSize.height / density
+            val focalMm = SpatialLens.focalMm(widthDp, heightDp)
+            focalMm to SpatialLens.tanHalf(heightDp, focalMm)
+        }
+        val (focalMm, tanHalf) = lensFrame
+        val fit = remember(frame, surfaceSize, camera.mode, tanHalf) {
+            if (surfaceSize.height > 0) fitDistance(frame, surfaceSize.width.toFloat() / surfaceSize.height, includeSpores = camera.mode == SpatialCameraMode.Memory, tanHalf = tanHalf) else 0f
         }
         val currentFit by rememberUpdatedState(fit)
         // The keeper pinches or wheels to zoom at any time; [avoiding] still keeps the eye clear of anything it would pass through.
@@ -257,7 +266,7 @@ internal fun SpatialHiveField(
         Column(modifier.fillMaxSize()) {
             val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position)
+            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
             val queenSelection = LocalQueenSelection.current
@@ -306,13 +315,13 @@ internal fun SpatialHiveField(
             if (surfaceSize.height > 0) {
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val everyone = listOf(scene.nucleus) + scene.creatures
-                // The names go out of focus as the creatures do: the lens's own circle of confusion at each one.
+                // The names go out of focus as the creatures do: the lens's own blur disc, in dp, at each one.
                 val lens = renderCamera.optics()
                 val labels = everyone.mapNotNull { creature ->
                     renderCamera.screenOf(creature.position, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) ->
                         HudLabel(creature.id, x, y,
                             if (editingCopy) creature.taskLabel.orEmpty().ifBlank { creature.label } else creature.label.ifBlank { creature.id },
-                            if (editingCopy) "" else creature.state.name, selected = creature.id == marked?.id, blur = lens.blurAt(creature.position))
+                            if (editingCopy) "" else creature.state.name, selected = creature.id == marked?.id, blur = lens.radiusDpAt(creature.position))
                     }
                 }.toMutableList()
                 val sporeSpots = frame.spores.map { it.position }

@@ -3,45 +3,58 @@ package com.hereliesaz.geministrator
 import kotlin.math.exp
 
 /**
- * Macro-lens tuning. The aperture sets how quickly the blur grows with camera range past the sharp slab: the blur reaches full strength
- * 1 / (aperture * gain) units beyond it, along a smooth S ([spatialCocRamp]), so at 1.4 (gain .12) it takes about 6 units, and the blur's reach is capped small enough that a far thing is blurred but still there, and a surface that
- * crosses the focal plane softens gradually instead of being sharp on one side of a line and smeared on the other. The memory overview
- * keeps its wide focus. Gain is shared with the GLSL.
- */
-internal const val SPATIAL_FOCUS_APERTURE = 1.4f
-
-/** Half-thickness, in world units, of the sharp slab round the focal plane: a subject's own depth, so only what is beyond its skin blurs. */
-internal const val SPATIAL_FOCAL_SLAB = .6f
-internal const val SPATIAL_MEMORY_APERTURE = .35f
-internal const val SPATIAL_COC_GAIN = .05f
-
-/** Maximum blur radius as a fraction of surface height, and its pixel clamps: near (in front of focus) and far (behind it). */
-internal const val SPATIAL_NEAR_BLUR_FRACTION = .035f
-internal const val SPATIAL_FAR_BLUR_FRACTION = .05f
-internal const val SPATIAL_NEAR_BLUR_MIN_PX = 8f
-internal const val SPATIAL_NEAR_BLUR_MAX_PX = 40f
-internal const val SPATIAL_FAR_BLUR_MIN_PX = 8f
-internal const val SPATIAL_FAR_BLUR_MAX_PX = 60f
-
-/**
  * Pixels of translucent geometry that should stay sharp (the memory network) carry this alpha in the scene colour; the lens reads anything
  * below [SPATIAL_GLASS_SHARP_ALPHA] as in focus. Everything else is written with alpha 1, and the lens writes alpha 1 to the screen.
  */
 internal const val SPATIAL_GLASS_SHARP_MARK = .5f
 internal const val SPATIAL_GLASS_SHARP_ALPHA = .75f
 
-/** Focal element range measured from the camera, not distance between elements or eye-space Z. */
-internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val aperture: Float)
+/**
+ * The lens, as the blur needs it: where the eye is, how far away the focus is, and the disc ([discDp], on the sensor, in dp) a point at infinity makes
+ * ([SpatialLens.infinityDiscDp]). [density] turns dp into the pixels the renderer works in. Everything else follows from the thin-lens equation.
+ */
+internal data class SpatialOptics(val eye: SpatialPoint, val focusDepth: Float, val discDp: Float, val density: Float = 1f) {
+    /** [discDp] in pixels: the one number the optics shader needs from the lens. */
+    val lensPx: Float get() = discDp * density
 
-/** Retain the wider focus range of the memory overview. */
-internal fun SpatialRenderCamera.optics(): SpatialOptics {
-    val distance = (focusPoint-eye).length()
-    return SpatialOptics(eye, if(distance.isFinite()) distance else (gaze-eye).length(),
-        if(memory) SPATIAL_MEMORY_APERTURE else SPATIAL_FOCUS_APERTURE)
+    /** The widest disc radius drawn, in pixels. */
+    val maxRadiusPx: Float get() = SpatialLens.MAX_RADIUS_DP * density
 }
 
-/** Camera-to-subject range the world is framed at (fitDistance on a phone is about this); the typical-blur estimate below is taken there. */
-internal const val SPATIAL_NOMINAL_FOCUS_RANGE = 18f
+/** The lens the camera has: its focal length and f-number (the overview stops down), focused where the camera is looking. */
+internal fun SpatialRenderCamera.optics(): SpatialOptics {
+    val distance = (focusPoint-eye).length()
+    val focus = if(distance.isFinite()) distance else (gaze-eye).length()
+    val fNumber = if(memory) SpatialLens.F_NUMBER_OVERVIEW else SpatialLens.F_NUMBER
+    return SpatialOptics(eye, focus, SpatialLens.infinityDiscDp(focus, focalMm, fNumber), density)
+}
+
+/**
+ * Radius, in dp, of the blur disc of a point [range] from the eye: the thin-lens disc `c = A |s2 - s1| / s2` (A the infinity disc), halved to a
+ * radius, positive in front of the focus and negative behind it, held to the widest the renderer draws. Not finite is no blur. The optics pass
+ * computes exactly this per pixel from the depth buffer ([SPATIAL_COC_GLSL]).
+ */
+internal fun SpatialOptics.radiusDpAtRange(range: Float): Float {
+    if(!range.isFinite() || !focusDepth.isFinite() || !discDp.isFinite()) return 0f
+    val focus=focusDepth.coerceAtLeast(.1f)
+    val at=range.coerceAtLeast(.1f)
+    val radius=.5f*discDp*kotlin.math.abs(focus-at)/at
+    return kotlin.math.sign(focus-at)*minOf(radius,SpatialLens.MAX_RADIUS_DP)
+}
+
+/** The same, as a share of the widest disc, -1 to 1: what the level-of-detail and the name labels' fade want. */
+internal fun SpatialOptics.cocAtRange(range: Float): Float = radiusDpAtRange(range)/SpatialLens.MAX_RADIUS_DP
+
+/** The circle of confusion of a point in the world. */
+internal fun SpatialOptics.blurAt(anchor: SpatialPoint): Float =
+    if(anchor.finite() && eye.finite()) cocAtRange((anchor-eye).length()) else 0f
+
+/** The blur disc's radius in dp of a point in the world. */
+internal fun SpatialOptics.radiusDpAt(anchor: SpatialPoint): Float =
+    if(anchor.finite() && eye.finite()) radiusDpAtRange((anchor-eye).length()) else 0f
+
+/** Camera-to-subject range the world is framed at, with the middle of the macro range on a typical window; the typical-blur estimate below is taken there. */
+internal const val SPATIAL_NOMINAL_FOCUS_RANGE = 28f
 
 /** The share of mesh detail a fully dissolved element keeps. Its fine structure is invisible under the blur, so it is not built. */
 internal const val SPATIAL_DISSOLVED_DETAIL = .4f
@@ -64,7 +77,8 @@ internal fun spatialDetailScale(blur: Float): Float {
  */
 internal fun spatialTypicalBlur(distanceFromSubject: Float): Float {
     if (!distanceFromSubject.isFinite()) return 0f
-    val optics = SpatialOptics(SpatialPoint.Origin, SPATIAL_NOMINAL_FOCUS_RANGE, SPATIAL_FOCUS_APERTURE)
+    val focalMm = (SpatialLens.FOCAL_MIN_MM + SpatialLens.FOCAL_MAX_MM) / 2f
+    val optics = SpatialOptics(SpatialPoint.Origin, SPATIAL_NOMINAL_FOCUS_RANGE, SpatialLens.infinityDiscDp(SPATIAL_NOMINAL_FOCUS_RANGE, focalMm, SpatialLens.F_NUMBER))
     val range = kotlin.math.sqrt(SPATIAL_NOMINAL_FOCUS_RANGE * SPATIAL_NOMINAL_FOCUS_RANGE + distanceFromSubject * distanceFromSubject)
     return optics.cocAtRange(range)
 }
@@ -80,41 +94,19 @@ internal fun advanceSpatialFocus(from: SpatialPoint, to: SpatialPoint, seconds: 
 /** Zero stays sharp; one is the normal response. Each element independently controls this scale. */
 internal fun spatialBlurScale(value: Float): Float = if(value.isFinite()) value.coerceIn(0f,4f) else 1f
 
-/** The blur's growth with defocus: 0 at the edge of the sharp slab, 1 at full defocus, flat at both ends (smoothstep), so no line shows where it starts. */
-internal fun spatialCocRamp(defocus: Float): Float {
-    val t=defocus.coerceIn(0f,1f)
-    return t*t*(3f-2f*t)
-}
-
-/**
- * Signed, normalized circle of confusion of a surface [range] from the eye: positive in front of focus, negative behind it,
- * CoC = ramp((|focus - range| - slab) * aperture * gain), zero inside the sharp slab, smooth, bounded to +-1.
- * The optics pass computes exactly this per pixel from the depth buffer ([SPATIAL_COC_GLSL]).
- */
-internal fun SpatialOptics.cocAtRange(range: Float): Float {
-    if(!range.isFinite() || !focusDepth.isFinite()) return 0f
-    val delta=focusDepth.coerceAtLeast(.1f)-range.coerceAtLeast(.1f)
-    val off=maxOf(0f,kotlin.math.abs(delta)-SPATIAL_FOCAL_SLAB)
-    if(off==0f) return 0f // inside the slab: a clean zero, not the negative zero sign(delta) would bring
-    return kotlin.math.sign(delta)*spatialCocRamp(off*aperture*SPATIAL_COC_GAIN)
-}
-
-/** The circle of confusion of a point in the world. */
-internal fun SpatialOptics.blurAt(anchor: SpatialPoint): Float =
-    if(anchor.finite() && eye.finite()) cocAtRange((anchor-eye).length()) else 0f
-
 /** Distance from the eye of a surface at view depth [z] seen at normalized device coordinates ([ex], [ey]); what `cocFor` reconstructs per pixel. */
-internal fun spatialRangeFromDepth(z: Float, ex: Float, ey: Float, aspect: Float): Float {
-    val x=ex*SPATIAL_FOCAL_SCALE*aspect; val y=ey*SPATIAL_FOCAL_SCALE
+internal fun spatialRangeFromDepth(z: Float, ex: Float, ey: Float, aspect: Float, tanHalf: Float = SPATIAL_FOCAL_SCALE): Float {
+    val x=ex*tanHalf*aspect; val y=ey*tanHalf
     return z*kotlin.math.sqrt(x*x+y*y+1f)
 }
 
 /** The same expression in GLSL; [range] is the distance from the eye, not the view depth. */
 internal const val SPATIAL_COC_GLSL = """
-float cocOf(float range,float focusDepth,float aperture){
+// The thin lens: a point [range] from the eye, the focus at [focusDepth], makes a disc of radius .5 * lensPx * |focus - range| / range
+// (lensPx is the disc of a point at infinity, in pixels). Positive in front of the focus, negative behind it, held to [maxRadius].
+float cocOf(float range,float focusDepth,float lensPx,float maxRadius){
     float delta=max(.1,focusDepth)-max(.1,range);
-    float t=clamp(max(0.,abs(delta)-${SPATIAL_FOCAL_SLAB})*aperture*${SPATIAL_COC_GAIN},0.,1.);
-    return sign(delta)*t*t*(3.-2.*t);
+    return sign(delta)*min(.5*lensPx*abs(delta)/max(.1,range),maxRadius);
 }
 """
 
@@ -162,7 +154,7 @@ precision highp int;
 precision highp sampler2D;
 in vec2 uv;
 uniform sampler2D sceneColor,sceneDepth;
-uniform float focusDepth,aperture;
+uniform float focusDepth,lensPx,maxRadius,tanHalf;
 out vec4 frag;
 float eyeDepth(ivec2 p){
     float ndc=texelFetch(sceneDepth,p,0).r*2.-1.;
@@ -173,8 +165,8 @@ ${SPATIAL_COC_GLSL}
 float cocFor(ivec2 p,float z){
     vec2 size=vec2(textureSize(sceneColor,0));
     vec2 e=(vec2(p)+.5)/size*2.-1.;
-    float range=z*length(vec3(e.x*${SPATIAL_FOCAL_SCALE}*size.x/size.y,e.y*${SPATIAL_FOCAL_SCALE},1.));
-    return cocOf(range,focusDepth,aperture);
+    float range=z*length(vec3(e.x*tanHalf*size.x/size.y,e.y*tanHalf,1.));
+    return cocOf(range,focusDepth,lensPx,maxRadius);
 }
 vec3 farHighlight(vec3 color,float defocus){
     float luminance=dot(color,vec3(.2126,.7152,.0722));
@@ -207,11 +199,11 @@ void main(){
     ivec2 centerPixel=clamp(ivec2(uv*size),ivec2(0),extent-1);
     vec4 center=texelFetch(sceneColor,centerPixel,0);
     float centerZ=eyeDepth(centerPixel),centerCoc=center.a<${SPATIAL_GLASS_SHARP_ALPHA}?0.:cocFor(centerPixel,centerZ);
-    float limit=clamp(size.y*${SPATIAL_NEAR_BLUR_FRACTION},${SPATIAL_NEAR_BLUR_MIN_PX},${SPATIAL_NEAR_BLUR_MAX_PX});
+    // The widest a disc is drawn, in pixels (a limit of the gather: the lens itself has none). Its radius is the lens's, in pixels, whatever the window is.
     // What is far away is blurred much more than what is near: a wide, soft defocus that grows with the screen, so the distance reads as water, not as small sharp things.
-    float farLimit=clamp(size.y*${SPATIAL_FAR_BLUR_FRACTION},${SPATIAL_FAR_BLUR_MIN_PX},${SPATIAL_FAR_BLUR_MAX_PX});
-    float nearReach=limit*1.15;
-    float centerRadius=abs(centerCoc)*(centerCoc<0.?farLimit:nearReach);
+    float nearReach=maxRadius;
+    float limit=max(8.,maxRadius*.3);
+    float centerRadius=abs(centerCoc);
     // A per-pixel turn of the sample spiral turns its structure into fine noise, which a wide blur would otherwise show as rings.
     float turn=fract(sin(dot(vec2(centerPixel),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
     vec2 edge=uv*2.-1.;
@@ -219,7 +211,7 @@ void main(){
     float compression=1.-.35*smoothstep(.35,1.25,length(edge));
     // 1. The surface's own disc.
     float centerLight=highlight(center.rgb);
-    vec3 base=farHighlight(center.rgb,max(0.,-centerCoc))*centerLight;
+    vec3 base=farHighlight(center.rgb,clamp(-centerCoc/maxRadius,0.,1.))*centerLight;
     float baseWeight=centerLight;
     if(centerRadius>.5){
         float lod=tapLod(centerRadius,${SPATIAL_OPTICS_OWN_TAPS}.);
@@ -235,12 +227,12 @@ void main(){
             vec2 at=vec2(centerPixel)+.5+offset;
             ivec2 p=clamp(ivec2(at),ivec2(0),extent-1);
             float z=eyeDepth(p),sampleCoc=cocFor(p,z);
-            float sampleRadius=abs(sampleCoc)*(sampleCoc<0.?farLimit:nearReach);
+            float sampleRadius=abs(sampleCoc);
             // Not nearer: the centre's own disc decides, and this tap is inside it. Nearer: only if its own disc reaches here.
             float w=mix(1.,reaches(sampleRadius,radius),nearer(centerZ,z))/(edgeScale*edgeScale);
             vec3 tap=textureLod(sceneColor,at/size,lod).rgb;
             float light=highlight(tap);
-            base+=farHighlight(tap,max(0.,-sampleCoc))*w*light;
+            base+=farHighlight(tap,clamp(-sampleCoc/maxRadius,0.,1.))*w*light;
             baseWeight+=w*light;
         }
     }
@@ -265,7 +257,7 @@ void main(){
         glow+=glowColor*max(0.,brightness-.72)*scatter;
         glowWeight+=scatter;
         if(sampleCoc>0.){
-            float sampleRadius=sampleCoc*nearReach;
+            float sampleRadius=sampleCoc;
             float covered=reaches(sampleRadius,radius)*nearer(centerZ,z);
             if(covered>0.){
                 foreground+=textureLod(sceneColor,at/size,tapLod(sampleRadius,${SPATIAL_OPTICS_NEAR_TAPS}.)).rgb*covered;
@@ -284,7 +276,7 @@ void main(){
     vec3 chroma=resolved-vec3(lum);
     float vivid=length(chroma);
     // What is out of focus is pushed less: averaging has already mixed its colours, and a lens leaves the distance quieter than the subject.
-    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid))*mix(1.,${SPATIAL_DEFOCUS_CHROMA},clamp(abs(centerCoc),0.,1.));
+    float boost=2.3*(1.-.4*smoothstep(.3,.8,vivid))*mix(1.,${SPATIAL_DEFOCUS_CHROMA},clamp(abs(centerCoc)/maxRadius,0.,1.));
     resolved=max(vec3(0.),vec3(lum)+chroma*boost);
     // The prototype's vignette: the corners fall away toward the deep water.
     float vignette=1.-.55*smoothstep(.55,1.45,length(uv*2.-1.));

@@ -142,7 +142,7 @@ private fun dot(a: SpatialPoint, b: SpatialPoint): Float = a.x*b.x + a.y*b.y + a
 internal fun SpatialRenderFrame.pick(camera: SpatialRenderCamera, x: Float, y: Float, aspect: Float): SpatialRenderBody? {
     if (!x.isFinite() || !y.isFinite() || !aspect.isFinite() || aspect <= 0f) return null
     val view = camera.basis()
-    val ray = (view.forward + view.right*(x*aspect*SPATIAL_FOCAL_SCALE) + view.up*(y*SPATIAL_FOCAL_SCALE)).unit()
+    val ray = (view.forward + view.right*(x*aspect*camera.tanHalf) + view.up*(y*camera.tanHalf)).unit()
     var nearest = Float.POSITIVE_INFINITY
     var hit: SpatialRenderBody? = null
     val candidates = if (camera.memory) spores else bodies + spores
@@ -2273,7 +2273,7 @@ in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 in vec4 iPlace;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
-uniform float aspect,motionPhase;
+uniform float aspect,motionPhase,tanHalf;
 out vec3 normal,color,world,rest,materialResponse,anchorRest;
 ${SPATIAL_MOTION_GLSL}
 void main(){
@@ -2286,7 +2286,7 @@ void main(){
         moved+=vec3(sin(motionPhase*9.+pw.y*3.),cos(motionPhase*7.+pw.x*3.),sin(motionPhase*8.+pw.z*3.))*.06*w;
     }
     vec3 d=moved-eye; float z=dot(d,forward);
-    gl_Position=vec4(dot(d,right)/(${SPATIAL_FOCAL_SCALE}*aspect),dot(d,up)/${SPATIAL_FOCAL_SCALE},1.0002*z-.20002,z);
+    gl_Position=vec4(dot(d,right)/(tanHalf*aspect),dot(d,up)/tanHalf,1.0002*z-.20002,z);
     normal=n; color=c; world=moved; rest=pw; materialResponse=material; anchorRest=aw;
 }"""
 

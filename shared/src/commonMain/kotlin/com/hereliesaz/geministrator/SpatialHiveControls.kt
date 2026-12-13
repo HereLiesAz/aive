@@ -39,8 +39,8 @@ internal fun SpatialRenderCamera.screenOf(point: SpatialPoint, aspect: Float): P
     val d = point - view.eye
     val z = d.x * view.forward.x + d.y * view.forward.y + d.z * view.forward.z
     if (z < .1f) return null
-    val x = (d.x * view.right.x + d.y * view.right.y + d.z * view.right.z) / (SPATIAL_FOCAL_SCALE * aspect) / z
-    val y = (d.x * view.up.x + d.y * view.up.y + d.z * view.up.z) / SPATIAL_FOCAL_SCALE / z
+    val x = (d.x * view.right.x + d.y * view.right.y + d.z * view.right.z) / (tanHalf * aspect) / z
+    val y = (d.x * view.up.x + d.y * view.up.y + d.z * view.up.z) / tanHalf / z
     val fx = x * .5f + .5f
     val fy = 1f - (y * .5f + .5f)
     return if (fx in -.15f..1.15f && fy in -.15f..1.15f) fx to fy else null
@@ -76,10 +76,10 @@ internal val LocalSpatialCreatureActions = androidx.compose.runtime.staticCompos
 
 /**
  * How far back the camera must be for [frame]'s whole world to fit a surface of this [aspect] (width over height): the shader's field
- * is SPATIAL_FOCAL_SCALE of the distance tall and that times the aspect wide, so a narrow surface needs more distance than a wide one. Zero for an
+ * is [tanHalf] of the distance tall and that times the aspect wide, so a narrow surface needs more distance than a wide one. Zero for an
  * empty world or an unusable aspect. A little air is left around the edge.
  */
-internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float, includeSpores: Boolean = true): Float {
+internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float, includeSpores: Boolean = true, tanHalf: Float = SPATIAL_FOCAL_SCALE): Float {
     if (!aspect.isFinite() || aspect <= 0f) return 0f
     val all = if (includeSpores) frame.bodies + frame.spores else frame.bodies
     if (all.isEmpty()) return 0f
@@ -87,7 +87,7 @@ internal fun fitDistance(frame: SpatialRenderFrame, aspect: Float, includeSpores
     fun reach(b: SpatialRenderBody) = if (b.form == "Antagonist") b.radius * SPATIAL_ANTAGONIST_REACH else b.radius
     val across = all.maxOf { kotlin.math.max(kotlin.math.abs(it.position.x), kotlin.math.abs(it.position.z)) + reach(it) }
     val tall = all.maxOf { kotlin.math.abs(it.position.y) + reach(it) }
-    return 1.0f * kotlin.math.max(across / (SPATIAL_FOCAL_SCALE * aspect), tall / SPATIAL_FOCAL_SCALE)
+    return 1.0f * kotlin.math.max(across / (tanHalf * aspect), tall / tanHalf)
 }
 
 /**
@@ -100,7 +100,7 @@ internal fun SpatialRenderCamera.spotRect(point: SpatialPoint, radius: Float, wi
     val view = basis()
     val d = point - view.eye
     val z = d.x * view.forward.x + d.y * view.forward.y + d.z * view.forward.z
-    val half = kotlin.math.max(radius / (SPATIAL_FOCAL_SCALE * z) * (height / 2f) * 1.25f, 28f)
+    val half = kotlin.math.max(radius / (tanHalf * z) * (height / 2f) * 1.25f, 28f)
     val cx = centre.first * width
     val cy = centre.second * height
     return androidx.compose.ui.geometry.Rect(cx - half, cy - half, cx + half, cy + half)

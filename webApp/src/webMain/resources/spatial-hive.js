@@ -37,7 +37,7 @@
             if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error("Optics link");
         }catch(e){if(program)gl.deleteProgram(program);return null;}
         finally{if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}
-        const uniforms=Object.fromEntries(["sceneColor","sceneDepth","focusDepth","aperture"].map(n=>[n,gl.getUniformLocation(program,n)]));
+        const uniforms=Object.fromEntries(["sceneColor","sceneDepth","focusDepth","lensPx","maxRadius","tanHalf"].map(n=>[n,gl.getUniformLocation(program,n)]));
         let framebuffer=null,color=null,depth=null,width=0,height=0,ready=false;
         function release(){
             if(framebuffer)gl.deleteFramebuffer(framebuffer);
@@ -76,12 +76,12 @@
             gl.bindFramebuffer(gl.FRAMEBUFFER,ready?framebuffer:null);
             return ready;
         }
-        function finish(focusDepth,aperture){
+        function finish(focusDepth,lensPx,maxRadius,tanHalf){
             gl.bindFramebuffer(gl.FRAMEBUFFER,null);
             gl.disable(gl.DEPTH_TEST);
             gl.useProgram(program);
             gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,color);gl.generateMipmap(gl.TEXTURE_2D);gl.uniform1i(uniforms.sceneColor,0);
-            gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);gl.uniform1i(uniforms.sceneDepth,1);gl.uniform1f(uniforms.focusDepth,focusDepth);gl.uniform1f(uniforms.aperture,aperture);
+            gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);gl.uniform1i(uniforms.sceneDepth,1);gl.uniform1f(uniforms.focusDepth,focusDepth);gl.uniform1f(uniforms.lensPx,lensPx);gl.uniform1f(uniforms.maxRadius,maxRadius);gl.uniform1f(uniforms.tanHalf,tanHalf);
             gl.drawArrays(gl.TRIANGLES,0,3);
             gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
             gl.enable(gl.DEPTH_TEST);
@@ -104,7 +104,7 @@
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
             s.place=gl.getAttribLocation(p,"iPlace");s.instanceBuffer=gl.createBuffer();s.templates=0;s.table=[];
-            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","glassGain","highlight","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
+            s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","glassGain","highlight","tanHalf","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
         s.optics=createOptics(gl,opticsVertex,opticsFragment);
@@ -143,7 +143,7 @@
             gl.useProgram(s.program);gl.bindVertexArray(s.vao);
             const {eye,f,r,u}=basis(s.camera);const hl=s.camera.highlight;gl.uniform4f(s.uniforms.highlight,hl?hl.x:0,hl?hl.y:0,hl?hl.z:0,hl?1:0);
             for(const [name,value] of [["eye",eye],["forward",f],["right",r],["up",u]])gl.uniform3fv(s.uniforms[name],value);
-            gl.uniform1f(s.uniforms.aspect,w/h);gl.uniform1f(s.uniforms.motionPhase,s.camera.motionPhase||0);
+            gl.uniform1f(s.uniforms.aspect,w/h);gl.uniform1f(s.uniforms.tanHalf,s.tanHalf||.24);gl.uniform1f(s.uniforms.motionPhase,s.camera.motionPhase||0);
             
             // The run's own signals, drawn as soft light: none counts as none (SpatialLights.kt).
             const L=s.lights||{n:0};gl.uniform1i(s.uniforms.lightCount,L.n);
@@ -171,7 +171,7 @@
                 if(glassVerts>0)gl.drawArrays(gl.TRIANGLES,worldVerts-glassVerts,glassVerts);
                 for(let i=half;i<mc.length;i++){const n=mc[i],k=i-half;if(n>0&&at.length>=k*3+3){gl.uniform3f(s.uniforms.offset,at[k*3],at[k*3+1],at[k*3+2]);gl.drawArrays(gl.TRIANGLES,first,n);}first+=n;}
                 gl.uniform3f(s.uniforms.offset,0,0,0);gl.uniform1f(s.uniforms.glassGain,0);gl.depthMask(true);gl.disable(gl.BLEND);}
-            if(blurred)s.optics.finish(s.focusDepth,s.aperture);
+            if(blurred)s.optics.finish(s.focusDepth,s.lensPx,s.maxRadius,s.tanHalf);
         }
         s.raf=root.requestAnimationFrame(draw);
     }
@@ -184,7 +184,7 @@
     function movers(canvas,encoded,counts){const s=instances.get(canvas);if(!s||!s.program||s.world===undefined)return;try{const data=decodeMesh(encoded);if(data.length>s.room)return;s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,s.world*4,data);s.moverCounts=JSON.parse(counts);}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // Where each mover is this frame: three floats apiece. Cheap; sent as often as the clock moves.
     function offsets(canvas,encoded){const s=instances.get(canvas);if(!s)return;try{s.offsets=JSON.parse(encoded);}catch(e){s.offsets=[];}}
-    function camera(canvas,encoded,focusDepth,aperture){const s=instances.get(canvas);if(s){s.camera=JSON.parse(encoded);s.focusDepth=focusDepth;s.aperture=aperture;}}
+    function camera(canvas,encoded,focusDepth,lensPx,maxRadius,tanHalf){const s=instances.get(canvas);if(s){s.camera=JSON.parse(encoded);s.focusDepth=focusDepth;s.lensPx=lensPx;s.maxRadius=maxRadius;s.tanHalf=tanHalf;}}
     // Eight floats a light: its position and reach, then its colour already scaled by its strength (the desktop surface's layout).
     function lights(canvas,encoded){const s=instances.get(canvas);if(!s)return;try{
         const v=JSON.parse(encoded),n=Math.min(48,Math.floor(v.length/8)),position=new Float32Array(n*4),color=new Float32Array(n*4);
