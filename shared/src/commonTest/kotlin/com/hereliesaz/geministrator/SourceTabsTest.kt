@@ -15,6 +15,6 @@ class SourceTabsTest {
 
     @Test
     fun theTabsAreNamedAsTheKeeperAskedAndInThatOrder() {
-        assertEquals(listOf("Enabled", "Saved", "Available"), SourceTab.entries.map { it.title })
+        assertEquals(listOf("Enabled", "Disabled", "Available"), SourceTab.entries.map { it.title })
     }
 }
