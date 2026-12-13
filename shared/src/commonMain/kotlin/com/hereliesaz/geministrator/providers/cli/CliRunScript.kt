@@ -229,23 +229,25 @@ done
     private const val INSTALL_BODY = """
 export DEBIAN_FRONTEND=noninteractive
 CODE=0
-OUT=""
+# Everything an installer prints goes to the run's output as it happens (so the app can say what is being done) and to a file kept for the end.
+LOG="§{HOME:-/tmp}/.aive-install.§§.log"
+: > "§LOG"
 APT_DIR_OPTIONS=(-o "Dir::Cache::archives=§APT_ARCHIVES/" -o "Dir::State::lists=§APT_LISTS/")
 if [ "§UPDATE" = 1 ] || [ "§{#APTPKGS[@]}" -gt 0 ]; then
-  OUT="§(mkdir -p -- "§APT_ARCHIVES/partial" "§APT_LISTS/partial" 2>&1)"; CODE=§?
+  mkdir -p -- "§APT_ARCHIVES/partial" "§APT_LISTS/partial" 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
 fi
 if [ "§CODE" = 0 ] && [ "§UPDATE" = 1 ]; then
-  OUT="§OUT§(timeout -k 10 600 apt-get "§{APT_DIR_OPTIONS[@]}" update 2>&1)"; CODE=§?
+  timeout -k 10 600 apt-get "§{APT_DIR_OPTIONS[@]}" update 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
 fi
 if [ "§CODE" = 0 ] && [ "§{#APTPKGS[@]}" -gt 0 ]; then
-  OUT="§OUT§(timeout -k 10 1500 apt-get "§{APT_DIR_OPTIONS[@]}" install -y -o Dpkg::Options::=--force-confold -- "§{APTPKGS[@]}" 2>&1)"; CODE=§?
+  timeout -k 10 1500 apt-get "§{APT_DIR_OPTIONS[@]}" install -y -o Dpkg::Options::=--force-confold -- "§{APTPKGS[@]}" 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
 fi
 if [ "§CODE" = 0 ] && [ -n "§NPMSPEC" ]; then
-  if ! command -v npm >/dev/null 2>&1; then printf 'AIVE-NONPM %s\n' "§NONCE"; exit 0; fi
-  OUT="§OUT§(timeout -k 10 900 npm install -g --no-audit --no-fund -- "§NPMSPEC" 2>&1)"; CODE=§?
+  if ! command -v npm >/dev/null 2>&1; then printf 'AIVE-NONPM %s\n' "§NONCE"; rm -f "§LOG"; exit 0; fi
+  timeout -k 10 900 npm install -g --no-audit --no-fund --loglevel=http -- "§NPMSPEC" 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
 fi
 printf 'AIVE-INSTALL %s %s\n' "§NONCE" "§CODE"
-printf '%s\n' "§OUT" | tail -c 2000
+tail -c 2000 "§LOG"; rm -f "§LOG"
 printf '\nAIVE-INSTALL-END %s\n' "§NONCE"
 """
 

@@ -137,4 +137,14 @@ class CliRunResultParserTest {
         assertFalse(CliRunResultParser.parseInstall(null, nonce).ok)
         assertFalse(CliRunResultParser.parseInstall("AIVE-INSTALL $nonce x", nonce).ok)
     }
+
+    @Test
+    fun anInstallResultIsStillReadAfterStreamedOutput() {
+        val nonce = "a".repeat(32)
+        val streamed = "Get:1 http://x a\nUnpacking a\nE: Failed to fetch b\nAIVE-INSTALL $nonce 100\nE: Failed to fetch b\n\nAIVE-INSTALL-END $nonce\n"
+        val outcome = CliRunResultParser.parseInstall(streamed, nonce)
+        assertFalse(outcome.ok)
+        assertTrue(outcome.summary.startsWith("exit 100"), outcome.summary)
+        assertTrue(CliRunResultParser.parseInstall("Setting up a\nAIVE-INSTALL $nonce 0\nok\n\nAIVE-INSTALL-END $nonce\n", nonce).ok)
+    }
 }
