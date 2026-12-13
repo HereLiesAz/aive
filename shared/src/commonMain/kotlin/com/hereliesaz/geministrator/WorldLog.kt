@@ -59,6 +59,8 @@ internal data class LogLine(
     val living: String? = null,
     /** What the line is about, so the keeper can go there from it. Not kept between sessions (a saved line has none). */
     val target: LogTarget? = null,
+    /** Whether the memory layer already holds this line (see [WorldLogKeeping.pending]); said once, never twice. */
+    val committed: Boolean = false,
 )
 
 /** Where a log line can take the keeper: the creature that said it (its card holds its role's instructions and the Source it works with), or the Sources. */
@@ -186,6 +188,12 @@ internal class WorldLog {
 
     /** The queen's notes already logged, by their stable id. */
     val queenHeard = mutableSetOf<String>()
+
+    /** Marks the lines equal to [done] as held by the memory layer; the saved copy then says so. */
+    fun markCommitted(done: Collection<LogLine>) {
+        val set = done.toHashSet()
+        for (i in lines.indices) if (!lines[i].committed && lines[i] in set) lines[i] = lines[i].copy(committed = true)
+    }
 
     /** Puts back lines saved by [WorldLogKeeping] (the oldest first), ahead of anything already said. */
     fun restore(saved: List<LogLine>) {
@@ -411,7 +419,7 @@ internal object WorldLogKeeping {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     @kotlinx.serialization.Serializable
-    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null)
+    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false)
 
     val keeping: Boolean get() = store.getBoolean(KEEP_KEY) == true
 
@@ -426,7 +434,7 @@ internal object WorldLogKeeping {
     fun encode(lines: List<LogLine>): String = json.encodeToString(
         kotlinx.serialization.builtins.ListSerializer(Saved.serializer()),
         lines.takeLast(KEPT_LINES).map { line ->
-            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living)
+            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living, line.committed)
         },
     )
 
@@ -435,10 +443,49 @@ internal object WorldLogKeeping {
         runCatching {
             json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Saved.serializer()), it).mapNotNull { saved ->
                 val voice = LogVoice.entries.firstOrNull { v -> v.name == saved.voice } ?: return@mapNotNull null
-                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living)
+                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed)
             }
         }.getOrNull()
     }.orEmpty()
+
+    private const val RELOAD_KEY = "log.reload"
+
+    /** The step the setting takes: none, or this many of the saved lines. */
+    val RELOAD_CHOICES = listOf(0, 25, 50, 100, KEPT_LINES)
+
+    /** How many of the saved lines are put back when the app opens (Settings › Log): all of them until it is set. */
+    val reloadLines: Int get() = store.getString(RELOAD_KEY)?.toIntOrNull()?.coerceIn(0, KEPT_LINES) ?: KEPT_LINES
+
+    fun setReloadLines(count: Int) = store.putString(RELOAD_KEY, count.coerceIn(0, KEPT_LINES).toString())
+
+    /** The next choice after [current] (the first again after the last), for the button that steps through them. */
+    fun nextReloadChoice(current: Int): Int = RELOAD_CHOICES.firstOrNull { it > current } ?: RELOAD_CHOICES.first()
+
+    /** The lines of [saved] the memory layer does not hold yet. */
+    fun pending(saved: List<LogLine>): List<LogLine> = saved.filter { !it.committed }
+
+    /** [lines] as one note for the memory layer: who said it, then what. */
+    fun noteFor(lines: List<LogLine>): String = lines.joinToString("\n") { line ->
+        val who = line.speaker ?: when (line.voice) { LogVoice.Keeper -> "User"; LogVoice.App -> "App"; else -> line.voice.name }
+        "$who: ${line.text}"
+    }
+
+    /**
+     * What to put back of [saved]: the last [reloadLines] lines, and any line the memory layer does not hold yet however far back (so a line
+     * left out of the chat is never also left out of memory). Everything is held once [saved] has been committed, so then it is the last [reloadLines].
+     */
+    fun toReload(saved: List<LogLine>, reloadLines: Int = this.reloadLines): List<LogLine> =
+        saved.filterIndexed { i, line -> i >= saved.size - reloadLines || !line.committed }
+
+    /**
+     * Writes every saved line the memory layer does not hold yet to it as one note (through [commit], which says whether it was taken), and
+     * returns [saved] with those lines marked held. Unchanged when there is nothing to write or [commit] refuses.
+     */
+    suspend fun commitPending(saved: List<LogLine>, commit: suspend (String) -> Boolean): List<LogLine> {
+        val waiting = pending(saved)
+        if (waiting.isEmpty() || !commit(noteFor(waiting))) return saved
+        return saved.map { it.copy(committed = true) }
+    }
 
     /** What to put back at start-up: the saved lines when the log is kept, else none. */
     fun saved(): List<LogLine> = if (keeping) decode(store.getString(SAVED_KEY)) else emptyList()
@@ -473,6 +520,12 @@ internal fun LogSection() {
             }, stringResource(Res.string.log_keep_switch_name), tag = "log-keep")
         }
         Text(stringResource(Res.string.log_keep_detail, WorldLogKeeping.KEPT_LINES), style = dim)
+        var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(WorldLogKeeping.reloadLines) }
+        HudAction(stringResource(Res.string.log_reload_label, reload), {
+            reload = WorldLogKeeping.nextReloadChoice(reload)
+            WorldLogKeeping.setReloadLines(reload)
+        }, glyph = HudGlyph.Link, tag = "log-reload")
+        Text(stringResource(Res.string.log_reload_detail), style = dim)
         HudAction(stringResource(Res.string.log_clear), {
             log?.lines?.clear()
             WorldLogKeeping.clearSaved()
