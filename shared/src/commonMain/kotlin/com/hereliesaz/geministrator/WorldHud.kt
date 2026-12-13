@@ -151,15 +151,13 @@ internal data class HudLabel(
 /** The widest a name is blurred, in dp, at full defocus. */
 internal const val HUD_LABEL_MAX_BLUR_DP = 6f
 
-/** Below this much defocus a name is left sharp, so a barely soft creature does not make its name shimmer. */
-private const val HUD_LABEL_SHARP_BELOW = .12f
-
-/** How far, in dp, to blur a name whose creature has circle of confusion [blur]: none for the one selected, none when nearly in focus. */
-internal fun hudLabelBlurDp(blur: Float, selected: Boolean): Float {
-    if (selected || !blur.isFinite()) return 0f
-    val defocus = kotlin.math.abs(blur).coerceIn(0f, 1f)
-    return if (defocus < HUD_LABEL_SHARP_BELOW) 0f else defocus * HUD_LABEL_MAX_BLUR_DP
-}
+/**
+ * How far, in dp, to blur a name whose creature has circle of confusion [blur]: the lens's own curve, scaled. The circle of confusion is already
+ * the lens's smooth ramp (zero inside the sharp slab, easing in and out to one, [spatialCocRamp]), so the name's blur follows it continuously
+ * with no cut-off of its own: a creature a little out of focus has a name a little soft, and the one at the focus has a sharp name.
+ */
+internal fun hudLabelBlurDp(blur: Float): Float =
+    if (blur.isFinite()) kotlin.math.abs(blur).coerceIn(0f, 1f) * HUD_LABEL_MAX_BLUR_DP else 0f
 
 /** The selected creature, as the inspector and the card beside it show it. */
 internal data class HudCard(
@@ -335,7 +333,7 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
     }
     // Each name is drawn through the same lens as the creature it names: its line and its words blur with its distance from the focus.
     for (l in placed) {
-        val blurDp = hudLabelBlurDp(l.blur, l.selected)
+        val blurDp = hudLabelBlurDp(l.blur)
         val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
         Canvas(Modifier.fillMaxSize().then(soft)) {
             val at = Offset(l.x * size.width, l.y * size.height)
@@ -347,7 +345,7 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
         }
     }
     for (l in placed) {
-        val blurDp = hudLabelBlurDp(l.blur, l.selected)
+        val blurDp = hudLabelBlurDp(l.blur)
         val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
         Column(
             Modifier.then(soft).offset { IntOffset((l.x * width.toPx()).toInt() + 36.dp.roundToPx(), (l.y * height.toPx()).toInt() - 62.dp.roundToPx()) }.width(150.dp),

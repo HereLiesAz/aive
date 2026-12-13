@@ -4,30 +4,38 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A creature's name goes out of focus with the creature: the lens's circle of confusion, as a blur in dp. */
+/** A creature's name goes out of focus with the creature, along the lens's own curve: no step anywhere between sharp and soft. */
 class HudLabelBlurTest {
     @Test
-    fun aNameInFocusOrSelectedIsSharp() {
-        assertEquals(0f, hudLabelBlurDp(0f, selected = false))
-        assertEquals(0f, hudLabelBlurDp(.05f, selected = false), "barely soft stays sharp")
-        assertEquals(0f, hudLabelBlurDp(1f, selected = true), "the selected one is the subject")
-        assertEquals(0f, hudLabelBlurDp(Float.NaN, selected = false))
+    fun inFocusIsSharpAndFullDefocusIsTheWidest_inFrontBlursLikeBehind() {
+        assertEquals(0f, hudLabelBlurDp(0f))
+        assertEquals(HUD_LABEL_MAX_BLUR_DP, hudLabelBlurDp(1f))
+        assertEquals(HUD_LABEL_MAX_BLUR_DP, hudLabelBlurDp(-1f))
+        assertEquals(HUD_LABEL_MAX_BLUR_DP, hudLabelBlurDp(5f), "held to the widest")
+        assertEquals(0f, hudLabelBlurDp(Float.NaN))
     }
 
     @Test
-    fun theFurtherFromFocusTheSofter_andInFrontBlursLikeBehind() {
-        val near = hudLabelBlurDp(.3f, false)
-        val far = hudLabelBlurDp(.9f, false)
-        assertTrue(near > 0f && far > near)
-        assertEquals(far, hudLabelBlurDp(-.9f, false))
-        assertEquals(HUD_LABEL_MAX_BLUR_DP, hudLabelBlurDp(1f, false))
-        assertEquals(HUD_LABEL_MAX_BLUR_DP, hudLabelBlurDp(5f, false), "held to the widest")
+    fun theBlurGrowsWithoutAStep() {
+        var last = hudLabelBlurDp(0f)
+        var biggestStep = 0f
+        for (i in 1..100) {
+            val now = hudLabelBlurDp(i / 100f)
+            assertTrue(now >= last, "never softer as defocus grows")
+            biggestStep = maxOf(biggestStep, now - last)
+            last = now
+        }
+        assertTrue(biggestStep < HUD_LABEL_MAX_BLUR_DP / 50f, "no step: the biggest is $biggestStep")
+        assertTrue(hudLabelBlurDp(.01f) > 0f, "a little out of focus is a little soft, not sharp")
     }
 
     @Test
-    fun theLensGivesTheCreatureItsBlurAtItsRange() {
+    fun theNameFollowsTheLensesCurveAcrossRange() {
         val optics = SpatialOptics(SpatialPoint.Origin, focusDepth = 10f, aperture = SPATIAL_FOCUS_APERTURE)
-        assertEquals(0f, optics.blurAt(SpatialPoint(0f, 0f, 10f)))
-        assertTrue(optics.blurAt(SpatialPoint(0f, 0f, 40f)) != 0f)
+        val ranges = (0..60).map { 10f + it * .5f }
+        val blurs = ranges.map { hudLabelBlurDp(optics.blurAt(SpatialPoint(0f, 0f, it))) }
+        assertEquals(0f, blurs.first())
+        assertTrue(blurs.zipWithNext().all { (a, b) -> b >= a }, "softer the further from focus")
+        assertTrue(blurs.last() > blurs[blurs.size / 2], "and still softer further out")
     }
 }
