@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49242118259",
+  "attempt": "1",
+  "created_at": "2026-12-14T08:13:41Z",
+  "conclusion": "cancelled",
+  "target_sha": "38f9f243c0ec9c79cdd0ea6157e0cae9e13b75cb",
+  "target_ref": "claude/vendor-ways-to-connect",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4074,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4074,
+        "sha": "d32fffabb2b4a0125322c083311fe5b35f73a695"
+      }
+    ]
+  }
+}
