@@ -4,6 +4,22 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.hereliesaz.geministrator.resources.card_focus
+import com.hereliesaz.geministrator.resources.card_capabilities
+import com.hereliesaz.geministrator.resources.card_rerun
+import com.hereliesaz.geministrator.resources.card_needs_you
+import com.hereliesaz.geministrator.resources.card_assign
+import com.hereliesaz.geministrator.resources.card_send
+import com.hereliesaz.geministrator.resources.card_sent
+import com.hereliesaz.geministrator.resources.card_instructions
+import com.hereliesaz.geministrator.resources.card_works_with
+import com.hereliesaz.geministrator.resources.card_applies_later
+import com.hereliesaz.geministrator.resources.card_keep
+import com.hereliesaz.geministrator.resources.card_kept
+import com.hereliesaz.geministrator.resources.card_not_kept
+import com.hereliesaz.geministrator.resources.card_body
+import com.hereliesaz.geministrator.resources.card_linked
+import com.hereliesaz.geministrator.resources.card_more_notes
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
 import org.jetbrains.compose.resources.stringResource
@@ -170,12 +186,12 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
             // What it last said runs long, so it stacks under its name: beside it, the name was squeezed to a letter a line.
             if (card.focus.isNotBlank()) Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
-                Text("Focus", style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.padding(top = 9.dp))
+                Text(stringResource(Res.string.card_focus), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.padding(top = 9.dp))
                 Text(card.focus, style = cardSerif, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 9.dp))
             }
-            CardLine("Collaboration") { Text("${card.linked} linked", style = cardSerif) }
+            CardLine("Collaboration") { Text(stringResource(Res.string.card_linked, card.linked), style = cardSerif) }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
-                Text("Capabilities", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }
                 // What the role is made of runs long, so its line stacks: the name over the text, not squeezed beside it.
                 card.facts.roleLines.forEach { (label, text) ->
@@ -195,19 +211,19 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                     Text(if (note.wrote) "WROTE" else "READ", style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
                 }
             }
-            if (card.notes.size > MAX_NOTES_SHOWN) Text("and ${card.notes.size - MAX_NOTES_SHOWN} more", style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
+            if (card.notes.size > MAX_NOTES_SHOWN) Text(stringResource(Res.string.card_more_notes, card.notes.size - MAX_NOTES_SHOWN), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
         }
     }
     }
     }
     if (card.canRerun && c.rerun != null) {
         Spacer(Modifier.height(12.dp))
-        HudAction("Run again from here", { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
+        HudAction(stringResource(Res.string.card_rerun), { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
     }
     if (card.canMessage && c.message != null) AssignWork(c.message)
     if (card.actions.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
-        Text("Needs you", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        Text(stringResource(Res.string.card_needs_you), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
     }
@@ -220,10 +236,10 @@ private fun AssignWork(send: (String) -> Unit) {
     var sent by remember { mutableStateOf(false) }
     fun go() { val words = text.trim(); if (words.isNotEmpty()) { send(words); text = ""; sent = true } }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Text("Assign work", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        Text(stringResource(Res.string.card_assign), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         HudField(text, { text = it.take(MAX_ASSIGN_CHARS); sent = false }, "What it should do next", "Tell this creature what to do next", onSend = ::go)
-        if (text.isNotBlank()) HudAction("Send", ::go, glyph = HudGlyph.Arrow, tag = "card-assign")
-        if (sent) Text("SENT", style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
+        if (text.isNotBlank()) HudAction(stringResource(Res.string.card_send), ::go, glyph = HudGlyph.Arrow, tag = "card-assign")
+        if (sent) Text(stringResource(Res.string.card_sent), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -303,23 +319,23 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val changed = text.trim() != edit.keeperInstructions || provider != edit.preferredProviderId
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Text("Your instructions", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        Text(stringResource(Res.string.card_instructions), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, "How this role should work", "Your instructions for this role")
-        Text("Works with", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+        Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
         (listOf<Pair<String?, String>>(null to "Any Source") + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (provider == id) HudInk else HudDim), modifier = Modifier.weight(1f))
                 if (provider == id) Glyph(HudGlyph.Check, 16.dp)
             }
         }
-        Text("Applies to runs that start after this.", style = hudCaps(9), modifier = Modifier.padding(top = 6.dp))
+        Text(stringResource(Res.string.card_applies_later), style = hudCaps(9), modifier = Modifier.padding(top = 6.dp))
         BodyChooser(edit.roleId)
-        if (changed) HudAction("Keep", {
+        if (changed) HudAction(stringResource(Res.string.card_keep), {
             scope.launch { outcome = runCatching { editor.save(edit.roleId, text.trim(), provider) }.getOrDefault(false) }
         }, glyph = HudGlyph.Check, tag = "role-keep")
         when (outcome) {
-            true -> Text("Kept", style = hudCaps(9))
-            false -> Text("Could not be kept", style = hudCaps(9))
+            true -> Text(stringResource(Res.string.card_kept), style = hudCaps(9))
+            false -> Text(stringResource(Res.string.card_not_kept), style = hudCaps(9))
             null -> Unit
         }
     }
@@ -333,7 +349,7 @@ private fun BodyChooser(roleId: String) {
     val state = stable.stable()
     if (state.starter == null) return
     val worn = state.creatureOf(role)
-    Text("Body", style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+    Text(stringResource(Res.string.card_body), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
     heldCreatures(state, stable.catalog(), role).forEach { creature ->
         StableCreatureRow(creature, chosen = creature.key == worn, enabled = creature.count != 0, tag = "body-${creature.key}") { stable.assign(roleId, creature.key) }
     }
