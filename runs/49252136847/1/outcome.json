@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49252136847",
+  "attempt": "1",
+  "created_at": "2026-12-14T09:15:00Z",
+  "conclusion": "cancelled",
+  "target_sha": "33ecd5749e92167b2bc1de4a40e711d8f91dc83e",
+  "target_ref": "claude/memory-recall-off-main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 39883,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 39883,
+        "sha": "fec2190dfdf880e735fce31c447875769a6aec7c"
+      }
+    ]
+  }
+}
