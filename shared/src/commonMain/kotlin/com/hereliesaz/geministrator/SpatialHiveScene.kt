@@ -96,7 +96,7 @@ internal fun projectSpatialMemory(graph: WebGraph): SpatialMemoryProjection {
         occurrences[key] = occurrence + 1
         val id = "$key:$occurrence"
         SpatialAssociation(id, edge.from, edge.to, edge.relation, edge.weight,
-            spatialHyphaPoints(id, points.getValue(edge.from), points.getValue(edge.to)))
+            lazyHyphaPoints(id, points.getValue(edge.from), points.getValue(edge.to)))
     }
     return SpatialMemoryProjection(spores, associations)
 }
