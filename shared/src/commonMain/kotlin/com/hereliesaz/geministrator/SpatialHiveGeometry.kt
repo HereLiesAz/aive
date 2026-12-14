@@ -76,6 +76,17 @@ internal fun spatialSporePosition(id: String, x: Float, y: Float, extent: Float)
     return SpatialPoint(x * scale, -2.3f + (rng.nextFloat() - .5f) * 1.4f, y * scale)
 }
 
+/**
+ * The same points as [spatialHyphaPoints], worked out the first time they are read. A long-lived memory has tens of thousands of associations
+ * and the world draws only a budget of them (see `drawnMemory`): building thirteen points for each one up front held hundreds of megabytes
+ * for strands that were never drawn, and a phone ran out of heap on it.
+ */
+internal fun lazyHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> = object : AbstractList<SpatialPoint>() {
+    private val points by lazy(LazyThreadSafetyMode.PUBLICATION) { spatialHyphaPoints(id, from, to) }
+    override val size: Int get() = points.size
+    override fun get(index: Int): SpatialPoint = points[index]
+}
+
 /** Transverse deviations vanish at both ends; the cord remains physically attached to its spores. */
 internal fun spatialHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> {
     val direction = (to - from).unit()

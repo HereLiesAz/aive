@@ -58,4 +58,11 @@ class SpatialHiveGeometryTest {
         assertEquals(scene.spores.single { it.id == "a" }.position, link.points.first())
         assertEquals(scene.spores.single { it.id == "b" }.position, link.points.last())
     }
+
+    @Test
+    fun `a link's points are worked out when first read and match the eager ones`() {
+        val from = SpatialPoint(0f, 0f, 0f); val to = SpatialPoint(3f, 1f, -2f)
+        assertEquals(spatialHyphaPoints("x", from, to), lazyHyphaPoints("x", from, to))
+        assertEquals(listOf(from, from), lazyHyphaPoints("same", from, from))
+    }
 }
