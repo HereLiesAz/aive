@@ -12,6 +12,7 @@ class HudLabelBlurTest {
         assertEquals(10f, hudLabelBlurDp(20f))
         assertEquals(10f, hudLabelBlurDp(-20f))
         assertEquals(0f, hudLabelBlurDp(Float.NaN))
+        assertEquals(HUD_LABEL_MAX_BLUR_DP, hudLabelBlurDp(500f), "held to the widest a layer is blurred")
     }
 
     @Test

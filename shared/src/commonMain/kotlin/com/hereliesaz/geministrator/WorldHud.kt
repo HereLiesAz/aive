@@ -148,13 +148,16 @@ internal data class HudLabel(
     val blur: Float = 0f,
 )
 
+/** The widest a name is blurred, in dp: past this its words are gone and the blur only costs; a limit of the renderer, as the lens's own widest disc is. */
+internal const val HUD_LABEL_MAX_BLUR_DP = 20f
+
 /**
  * How far, in dp, to blur a name whose creature's blur disc has radius [radiusDp]: a Gaussian whose standard deviation is half the disc's radius,
- * which spreads light about as widely as the disc does. The disc is the lens's own ([SpatialLens]), so a name is as soft as its creature, whatever the
- * window: no ceiling or cut-off of its own.
+ * which spreads light about as widely as the disc does, held to [HUD_LABEL_MAX_BLUR_DP]. The disc is the lens's own ([SpatialLens]), so a name is as
+ * soft as its creature, whatever the window; below the cap there is no cut-off or step.
  */
 internal fun hudLabelBlurDp(radiusDp: Float): Float =
-    if (radiusDp.isFinite()) kotlin.math.abs(radiusDp) * .5f else 0f
+    if (radiusDp.isFinite()) minOf(kotlin.math.abs(radiusDp) * .5f, HUD_LABEL_MAX_BLUR_DP) else 0f
 
 /** The selected creature, as the inspector and the card beside it show it. */
 internal data class HudCard(
@@ -328,30 +331,36 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
         if (placed.size >= 7) break
         if (placed.none { kotlin.math.abs(it.x - l.x) * width.value < 175f && kotlin.math.abs(it.y - l.y) * height.value < 54f }) placed += l
     }
-    // Each name is drawn through the same lens as the creature it names: its line and its words blur with its distance from the focus.
+    // Each name is drawn through the same lens as the creature it names: its line and its words blur with its distance from the focus. Each name is
+    // one small layer (its own box, not the screen) so the blur costs a few hundred pixels, not a screen's worth, every frame the names move.
     for (l in placed) {
         val blurDp = hudLabelBlurDp(l.blur)
         val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
-        Canvas(Modifier.fillMaxSize().then(soft)) {
-            val at = Offset(l.x * size.width, l.y * size.height)
-            val corner = Offset(at.x + 34.dp.toPx(), at.y - 37.dp.toPx())
-            val tone = Ink.copy(alpha = if (l.selected) .95f else .7f)
-            drawLine(tone, at, corner, strokeWidth = 1f)
-            drawLine(tone, corner, Offset(corner.x + 120.dp.toPx(), corner.y), strokeWidth = 1f)
-            drawCircle(tone, 2.5.dp.toPx(), at)
-        }
-    }
-    for (l in placed) {
-        val blurDp = hudLabelBlurDp(l.blur)
-        val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
-        Column(
-            Modifier.then(soft).offset { IntOffset((l.x * width.toPx()).toInt() + 36.dp.roundToPx(), (l.y * height.toPx()).toInt() - 62.dp.roundToPx()) }.width(150.dp),
+        Box(
+            Modifier.offset { IntOffset((l.x * width.toPx()).toInt() - LABEL_ANCHOR_X.roundToPx(), (l.y * height.toPx()).toInt() - LABEL_ANCHOR_Y.roundToPx()) }
+                .size(LABEL_BOX_WIDTH, LABEL_BOX_HEIGHT).then(soft),
         ) {
-            Text(l.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = if (l.selected) 22.sp else 18.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(l.subtitle.uppercase(), style = capsStyle(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Canvas(Modifier.fillMaxSize()) {
+                val at = Offset(LABEL_ANCHOR_X.toPx(), LABEL_ANCHOR_Y.toPx())
+                val corner = Offset(at.x + 34.dp.toPx(), at.y - 37.dp.toPx())
+                val tone = Ink.copy(alpha = if (l.selected) .95f else .7f)
+                drawLine(tone, at, corner, strokeWidth = 1f)
+                drawLine(tone, corner, Offset(corner.x + 120.dp.toPx(), corner.y), strokeWidth = 1f)
+                drawCircle(tone, 2.5.dp.toPx(), at)
+            }
+            Column(Modifier.offset(LABEL_ANCHOR_X + 36.dp, LABEL_ANCHOR_Y - 62.dp).width(150.dp)) {
+                Text(l.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = if (l.selected) 22.sp else 18.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(l.subtitle.uppercase(), style = capsStyle(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
+
+/** Where a name's anchor (the creature) sits inside the name's own box, and the box's size: the line, the dot and the words, with room for the blur's edge. */
+private val LABEL_ANCHOR_X = 24.dp
+private val LABEL_ANCHOR_Y = 72.dp
+private val LABEL_BOX_WIDTH = 230.dp
+private val LABEL_BOX_HEIGHT = 96.dp
 
 // ---- Workspace (desktop window) ------------------------------------------------------------------------------------------------
 
