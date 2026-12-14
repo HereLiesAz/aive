@@ -558,6 +558,31 @@ class MemoryLayerController(
             error("Recall cannot replace a shared bank")
     }
 
+    private val readOnlyToolsLock = kotlinx.coroutines.sync.Mutex()
+    private val readOnlyTools = LinkedHashMap<String, ReadOnlyRecall>()
+
+    private class ReadOnlyRecall(val agents: Any?, val tool: GraphMemoryTool, val triggers: MemoryKeywordTriggers = MemoryKeywordTriggers())
+
+    /**
+     * A recall tool over another bank, kept so its recall index is built once and reused until that bank changes (the tool checks the snapshot
+     * itself). Making a new tool per call rebuilt and tokenized the whole bank every time, which a phone's log showed filling a 512 MB heap.
+     * At most [MAX_READ_ONLY_TOOLS] are kept, least recently used out first, since each holds an index; they are dropped when the engines change.
+     */
+    private suspend fun readOnlyTool(bank: String, withEmbedder: Boolean): GraphMemoryTool = readOnlyRecall(bank, withEmbedder).tool
+
+    private suspend fun readOnlyRecall(bank: String, withEmbedder: Boolean): ReadOnlyRecall = readOnlyToolsLock.withLock {
+        val agents = mutableEngines.value.agents
+        val key = if (withEmbedder) "$bank\u0000e" else bank
+        readOnlyTools.remove(key)?.takeIf { it.agents === agents }?.let { readOnlyTools[key] = it; return@withLock it }
+        val store = readOnlyBank(banks.store(bank))
+        val tool = if (withEmbedder) GraphMemoryTool(store, MemoryConsolidationQueue(store), embedder = AgentMemoryLayer.embedderFor(agents))
+            else GraphMemoryTool(store, MemoryConsolidationQueue(store))
+        val recall = ReadOnlyRecall(agents, tool)
+        readOnlyTools[key] = recall
+        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())
+        recall
+    }
+
     /** Appends: [projectId] now also includes every workflow of [incorporatesProjectId]. */
     suspend fun expandProject(projectId: String, incorporatesProjectId: String, by: String, reason: String): MemoryProjectExpansion =
         lineage.expandProject(projectId, incorporatesProjectId, by, reason, nowEpochMillis()).also { publish() }
@@ -1879,9 +1904,7 @@ class MemoryLayerController(
      */
     private suspend fun readOnlyHits(reader: String, search: suspend (MemoryTool) -> List<MemoryRecallHit>): List<MemoryRecallHit> =
         sharedRecallBanks(listOf(reader)).flatMap { other ->
-            val store = readOnlyBank(banks.store(other))
-            search(GraphMemoryTool(store, MemoryConsolidationQueue(store),
-                embedder = AgentMemoryLayer.embedderFor(mutableEngines.value.agents)))
+            search(readOnlyTool(other, withEmbedder = true))
                 .groupBy { it.node.id }.values.map { group -> group.maxBy(MemoryRecallHit::score) }
                 .sortedWith(compareByDescending<MemoryRecallHit> { it.score }.thenBy { it.node.id.value })
                 .take(MAX_RECALL_RESULTS)
@@ -1952,8 +1975,7 @@ class MemoryLayerController(
         if (counts.isEmpty()) return counts
         for (bank in banks.known()) {
             if (summaryOf(bank) == null) continue
-            val store = readOnlyBank(banks.store(bank))
-            val tool = GraphMemoryTool(store, MemoryConsolidationQueue(store))
+            val tool = readOnlyTool(bank, withEmbedder = false)
             for (word in words) {
                 val old = counts.getValue(word)
                 val frequency = tool.termFrequency(word)
@@ -2137,13 +2159,10 @@ class MemoryLayerController(
 
     private suspend fun tagCandidatesNow(workflow: String, text: String, agentId: String?,
         physicalOnly: Boolean = false): List<MemoryRecallHit> {
-        val physical = if (physicalOnly) readOnlyBank(banks.store(workflow)) else null
-        val tool = if (physical == null) layerFor(workflow).tool else GraphMemoryTool(
-            physical, MemoryConsolidationQueue(physical),
-            embedder = AgentMemoryLayer.embedderFor(mutableEngines.value.agents),
-        )
+        val physical = if (physicalOnly) readOnlyRecall(workflow, withEmbedder = true) else null
+        val tool = physical?.tool ?: layerFor(workflow).tool
         val triggers = if (physical == null) triggersFor(workflow)
-            else MemoryKeywordTriggers().also { it.ensureCurrent(physical.read()) }
+            else physical.triggers.also { it.ensureCurrent(readOnlyBank(banks.store(workflow)).read()) }
         val words = CONTENT_WORD.findAll(text.lowercase()).map { it.value }.filter { it !in CLOUD_STOPWORDS }.distinct().toList()
         val cueWords = words.filterNot { isCommonWord(tool, it) }.take(MAX_CLOUD_QUERY_WORDS)
         // Keyword triggers: the text's words and 2–3 word phrases looked up in the table held ready
@@ -2355,6 +2374,8 @@ class MemoryLayerController(
         const val DEEPER_EXTRA_SUMMARIES = 2
         const val MAX_PENDING_RECALLS = 8
         const val MAX_CLOUD_QUERY_WORDS = 12
+        /** Other banks whose recall index is kept ready (each holds one). */
+        const val MAX_READ_ONLY_TOOLS = 4
         /** Three-letter function words, which keyword lookup (unlike the searched cue words) would otherwise keep. */
         val SHORT_STOPWORDS = setOf(
             "the", "and", "for", "but", "not", "you", "are", "was", "can", "has", "had", "its", "our", "out", "all",
