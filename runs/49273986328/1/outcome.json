@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49273986328",
+  "attempt": "1",
+  "created_at": "2026-12-14T11:17:58Z",
+  "conclusion": "success",
+  "target_sha": "a6c530de09984ce4fec757071316bb03cc01f9f3",
+  "target_ref": "claude/reuse-read-only-recall",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51789,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51789,
+        "sha": "8ca0629e99b9ef8b923bbd562f67b0495dab6226"
+      }
+    ]
+  }
+}
