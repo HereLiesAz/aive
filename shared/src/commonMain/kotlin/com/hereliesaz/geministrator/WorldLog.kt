@@ -261,6 +261,9 @@ internal class WorldLog {
 
     /** The run events already said, by run and event, and the runs seen before. */
     private val eventsHeard = mutableSetOf<String>()
+
+    /** The reason each step's last event gave, so the next event with the same one does not say it again (an approval asked and an escalation, for one failure). */
+    private val reasonsSaid = mutableMapOf<String, String>()
     private val eventRunsSeen = mutableSetOf<String>()
 
     /**
@@ -286,8 +289,20 @@ internal class WorldLog {
             if (first && over) continue
             val task = com.hereliesaz.geministrator.log.RunEventWords.taskOf(event)?.let(tasks::get)
             val speaker = task?.let { (presentation.run.taskRuns[it.id]?.assignedRoleId ?: it.roleId)?.let(roles::get)?.keeperName() ?: it.name }
-            add(LogVoice.App, text, speaker, target = task?.let { LogTarget.Creature(it.id.value) })
+            add(LogVoice.App, withoutRepeatedReason(task?.id?.value ?: runId, text), speaker, target = task?.let { LogTarget.Creature(it.id.value) })
         }
+    }
+
+    /** [text] ("Label: reason") with its reason said as "the same reason" when [step]'s last event gave exactly it. */
+    private fun withoutRepeatedReason(step: String, text: String): String {
+        val at = text.indexOf(": ")
+        if (at <= 0) return text
+        val label = text.substring(0, at)
+        val reason = text.substring(at + 2)
+        if (reason.isBlank()) return text
+        val repeated = reasonsSaid[step] == reason
+        reasonsSaid[step] = reason
+        return if (repeated) "$label (the same reason)" else text
     }
 
     /**

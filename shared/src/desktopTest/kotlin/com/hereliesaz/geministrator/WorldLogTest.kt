@@ -172,6 +172,21 @@ class WorldLogSourcesTest {
     }
 
     @Test
+    fun aFailureAnApprovalAndAnEscalationShareOneReasonAndSayItOnce() {
+        val run = com.hereliesaz.geministrator.domain.WorkflowRunId("r")
+        val task = com.hereliesaz.geministrator.domain.TaskDefinitionId("t")
+        val reason = "Executor failed. Last status: Claude's page did not show its question box in time"
+        val events = listOf(
+            com.hereliesaz.geministrator.events.ApprovalRequired(run, task, com.hereliesaz.geministrator.domain.ApprovalGateId("g"), reason, 1L),
+            com.hereliesaz.geministrator.events.TaskEscalated(run, task, reason, null, 2L),
+            com.hereliesaz.geministrator.events.TaskFailed(run, task, "a different reason", 3L),
+        )
+        val log = WorldLog()
+        log.eventsSaid(events, presentation())
+        assertEquals(listOf("Approval required: $reason", "Escalated (the same reason)", "Failed: a different reason"), log.lines.map { it.text })
+    }
+
+    @Test
     fun thoughtsStepsAndPeerNotesJoinTheLogOnceEachInTheOrderTheyWereRecorded() {
         val feeds = com.hereliesaz.geministrator.workflow.SessionActivityFeeds(nowEpochMillis = run { var t = 0L; { ++t } })
         val key = com.hereliesaz.geministrator.workflow.SessionActivityKey(

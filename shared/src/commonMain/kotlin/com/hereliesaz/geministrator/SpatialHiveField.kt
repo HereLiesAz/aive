@@ -332,7 +332,7 @@ internal fun SpatialHiveField(
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
                 // On a phone one sheet stands at a time: a creature's card gives way to an open place's panel or a note being read, instead of being drawn under them.
-                val cardYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
+                val cardYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null, LocalQueenSelection.current?.open == true)
                 val card = marked?.takeUnless { editingCopy || cardYields }?.let { cr ->
                     val facts = creatureFacts(run, cr.id)
                     // Where its task stands, in words; a creature the run holds no task for falls back to what the scene knows.
@@ -456,7 +456,7 @@ internal fun SpatialHiveField(
  * stand over the same edge and used to draw through each other (the creature's card, the memory search line, the place's dialog,
  * the note); a desktop window has room for them side by side.
  */
-internal fun sheetYieldsToPlaceOrNote(desktop: Boolean, placeOpen: Boolean, noteOpen: Boolean): Boolean = !desktop && (placeOpen || noteOpen)
+internal fun sheetYieldsToPlaceOrNote(desktop: Boolean, placeOpen: Boolean, noteOpen: Boolean, queenOpen: Boolean = false): Boolean = !desktop && (placeOpen || noteOpen || queenOpen)
 
 /** How near and how far the zoom slider reaches, in world units from the orbit centre. */
 private const val HUD_NEAR = 2.5f
