@@ -23,7 +23,7 @@ internal class AndroidOrchestrationDecisionModel(
     /** The installed model directory, or null when it is not released or not installed. */
     private val installedRoot: () -> File?,
 ) : OrchestrationDecisionModel, AutoCloseable {
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment by lazy { OrtEnvironment.getEnvironment() }
     private var loaded: Loaded? = null
 
     private class Loaded(

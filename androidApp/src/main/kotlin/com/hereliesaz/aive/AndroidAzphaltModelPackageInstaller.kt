@@ -43,7 +43,7 @@ internal class AndroidAzphaltModelPackageInstaller(
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val downloader = AndroidResumableFileDownloader(httpClient)
     private val inferenceState = SettingsInferenceStateStore.createDurable()
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment by lazy { OrtEnvironment.getEnvironment() }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override suspend fun installed(): List<InstalledAzphaltModelPackage> = withContext(Dispatchers.IO) {

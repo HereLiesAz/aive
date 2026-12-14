@@ -272,7 +272,7 @@ internal class InstallingAndroidMemoryArtifactResolver(
 internal class AndroidEpoch8GenerativeAdapter(
     private val installer: AndroidMemoryModelInstaller,
 ) : AndroidOrtGenerativeModelAdapter {
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment by lazy { OrtEnvironment.getEnvironment() }
 
     // Serialized: an adapter's tensors must not be evicted while a run still reads them.
     private val adapterLock = Mutex()
@@ -463,7 +463,7 @@ internal class AndroidEpoch8GenerativeAdapter(
 internal class AndroidEpoch8EmbeddingAdapter(
     private val installer: AndroidMemoryModelInstaller,
 ) : AndroidOrtEmbeddingModelAdapter {
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment by lazy { OrtEnvironment.getEnvironment() }
 
     override suspend fun embed(session: OrtSession, request: MemoryEmbeddingInferenceRequest): List<List<Float>> {
         val installed = installer.ensureInstalled(request.artifact)

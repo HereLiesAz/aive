@@ -64,8 +64,13 @@ internal fun rememberSpatialMesh(frame: SpatialRenderFrame): State<SpatialMeshSn
     // at which to stop), so building on every change put several 40 MB meshes in memory at once on a phone, and the app ran out of it.
     val latest = rememberUpdatedState(world)
     val built by produceState<Pair<SpatialRenderFrame, SpatialWorldMesh>?>(null) {
+        var builds = 0
         snapshotFlow { latest.value }.conflate().collect { next ->
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
             value = withContext(Dispatchers.Default) { next to next.staticMesh() }
+            // Said to the system log (tag System.out): how often the world is rebuilt and what it costs, since a rebuild every few frames is a freeze.
+            builds++
+            println("AiveWorld build #$builds took ${started.elapsedNow().inWholeMilliseconds} ms: ${value?.second?.vertices?.size?.times(4L)?.div(1_000_000L)} MB")
         }
     }
     return produceState<SpatialMeshSnapshot?>(null, frame, built) {
