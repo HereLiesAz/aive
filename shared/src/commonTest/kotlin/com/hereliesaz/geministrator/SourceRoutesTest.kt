@@ -96,8 +96,8 @@ class SourceRoutesTest {
             val routes = sourceRoutes(entry, canSaveKey = true, canConnectFree = true, localAgents = everyAgent, canSignIn = true)
             // Each of the vendor's agents has a route of its own.
             assertEquals(cliAgentsFor(vendor), routes.filter { it.kind == SourceRouteKind.LocalAgent }.mapNotNull { it.agentId }, vendor)
-            // Its signed-in account, where there is one, is a route (drawn on this page).
-            assertEquals(webAccountFor(vendor), routes.singleOrNull { it.kind == SourceRouteKind.WebAccountLink }?.targetId, vendor)
+            // Its signed-in account, where there is one and the platform offers web accounts at all, is a route (drawn on this page).
+            assertEquals(webAccountFor(vendor)?.takeIf { ProviderCatalog.entry(it) != null }, routes.singleOrNull { it.kind == SourceRouteKind.WebAccountLink }?.targetId, vendor)
             // And a key, where the vendor takes one.
             assertEquals(takesKey(entry), routes.any { it.kind == SourceRouteKind.ApiKey }, vendor)
             // Every member Source the catalog has is a route (Google's search route depends on the platform offering it).
