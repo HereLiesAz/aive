@@ -86,4 +86,16 @@
     <string name="repo_picker_failed">The search failed.</string>
     <string name="log_reload_label">Reload the last %1$d lines</string>
     <string name="log_reload_detail">When the app opens, this many of the saved lines are put back in the chat; tap to step through the choices. Every saved line the memory layer does not hold yet is first written to the selected swarm's memory, once, so a line left out of the chat is not lost. With no swarm's memory selected, such lines stay in the chat until there is one.</string>
+    <string name="device_token_temporary">The token changes with every start: this computer's keychain cannot keep it.</string>
+    <string name="device_token_copy">Copy token</string>
+    <string name="device_token_new">New token</string>
+    <string name="device_lan_allow">Allow</string>
+    <string name="device_lan_forget">Forget</string>
+    <string name="device_pair_copy">Copy</string>
+    <string name="device_pair_share">Share</string>
+    <string name="device_pair_again">Pair again</string>
+    <string name="device_lan_pin">Pin this certificate: %1$s</string>
+    <string name="device_lan_asking">%1$s is asking</string>
+    <string name="device_lan_allowed">%1$s allowed</string>
+    <string name="device_pair_code">Pairing code: %1$s</string>
 </resources>
