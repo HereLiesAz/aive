@@ -185,4 +185,9 @@
     <string name="more_a_model_you_run_or_reach_oll">A model you run or reach: Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), a server on your network, or any OpenAI-compatible service. On your own machine or network it costs nothing per call.</string>
     <string name="more_add">Add</string>
     <string name="more_not_now">Not now</string>
+    <string name="more_entire_missing">The entire command is not installed. See %1$s</string>
+    <string name="more_entire_account">Signed in as %1$s</string>
+    <string name="more_chat_pair_code">Send this in the chat to pair: %1$s</string>
+    <string name="more_import_relay">The file would move your remote pairing to %1$s.</string>
+    <string name="more_endpoint_line">%1$s · %2$s</string>
 </resources>

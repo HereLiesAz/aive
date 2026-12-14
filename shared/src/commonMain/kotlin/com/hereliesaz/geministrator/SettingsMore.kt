@@ -24,6 +24,11 @@ import com.hereliesaz.geministrator.resources.more_allow_the_move
 import com.hereliesaz.geministrator.resources.more_add_my_own_endpoint
 import com.hereliesaz.geministrator.resources.more_my_own_endpoint
 import com.hereliesaz.geministrator.resources.more_a_model_you_run_or_reach_oll
+import com.hereliesaz.geministrator.resources.more_entire_missing
+import com.hereliesaz.geministrator.resources.more_entire_account
+import com.hereliesaz.geministrator.resources.more_chat_pair_code
+import com.hereliesaz.geministrator.resources.more_import_relay
+import com.hereliesaz.geministrator.resources.more_endpoint_line
 import com.hereliesaz.geministrator.resources.more_add
 import com.hereliesaz.geministrator.resources.more_not_now
 import androidx.compose.foundation.layout.Arrangement
@@ -139,11 +144,11 @@ internal fun EntireSection(actions: EntireActions) {
         val s = status
         when {
             s == null -> Text(stringResource(Res.string.more_looking), style = deviceDim)
-            !s.installed -> Text("The entire command is not installed. See $ENTIRE_INSTALL_URL", style = deviceDim)
+            !s.installed -> Text(stringResource(Res.string.more_entire_missing, ENTIRE_INSTALL_URL), style = deviceDim)
             else -> {
                 Text(s.version.orEmpty(), style = deviceDim)
                 if (s.account == null) HudAction(stringResource(Res.string.more_sign_in), { scope.launch { said = actions.entire.logIn(); reload++ } }, tag = "entire-login")
-                else Text("Signed in as ${s.account}", style = deviceDim)
+                else Text(stringResource(Res.string.more_entire_account, s.account), style = deviceDim)
                 DeviceSwitch("Record runs", s.recordRuns, "entire-record", detail = "Local Git runs become Entire checkpoints, where Entire is set up.") { on ->
                     actions.entire.setRecordRuns(on); reload++
                 }
@@ -250,7 +255,7 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
             } else Text(stringResource(Res.string.more_the_token_comes_from_the_env), style = deviceDim)
         } else {
             DeviceSwitch("Listen", status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
-            status.pairingCode?.let { Text("Send this in the chat to pair: $it", style = deviceDim) }
+            status.pairingCode?.let { Text(stringResource(Res.string.more_chat_pair_code, it), style = deviceDim) }
             if (status.paired) HudAction(stringResource(Res.string.more_unpair), { host.unpair(platform) }, tag = "chat-unpair-$tag")
             if (host.canStoreTokens) HudAction(stringResource(Res.string.more_forget_token), { host.clearToken(platform) }, tag = "chat-forget-$tag")
         }
@@ -445,7 +450,7 @@ internal fun SetupSection(setup: SetupActions) {
             }
         }
         held?.let { change ->
-            Text("The file would move your remote pairing to ${change.relayUrl}.", style = deviceDim)
+            Text(stringResource(Res.string.more_import_relay, change.relayUrl), style = deviceDim)
             HudAction(stringResource(Res.string.more_allow_the_move), { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")
         }
     }
@@ -464,7 +469,7 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         endpoints.forEach { endpoint ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${endpoint.name} · ${endpoint.baseUrl}", style = deviceDim, modifier = Modifier.weight(1f), maxLines = 2)
+                Text(stringResource(Res.string.more_endpoint_line, endpoint.name, endpoint.baseUrl), style = deviceDim, modifier = Modifier.weight(1f), maxLines = 2)
                 HudIconButton(HudGlyph.Close, "Remove ${endpoint.name}", {
                     actions.disconnect(endpoint.providerId)
                     com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
