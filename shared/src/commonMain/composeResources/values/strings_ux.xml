@@ -107,7 +107,7 @@
     <string name="card_sent">SENT</string>
     <string name="card_instructions">Your instructions</string>
     <string name="card_works_with">Works with</string>
-    <string name="card_applies_later">Applies to runs that start after this.</string>
+    <string name="card_applies_later">Applies to swarms that start after this.</string>
     <string name="card_keep">Keep</string>
     <string name="card_kept">Kept</string>
     <string name="card_not_kept">Could not be kept</string>
@@ -159,7 +159,7 @@
     <string name="mailbox_in_the_chat">IN THE CHAT</string>
     <string name="mailbox_everything_said">Everything said</string>
     <string name="mailbox_nothing_has_been_said_yet">Nothing has been said yet.</string>
-    <string name="more_finished_runs_as_opentelemet">Finished runs, as OpenTelemetry traces, sent to a collector you name. Only runs that end after you turn it on.</string>
+    <string name="more_finished_runs_as_opentelemet">Finished swarms, as OpenTelemetry traces, sent to a collector you name. Only swarms that end after you turn it on.</string>
     <string name="more_that_is_not_an_address_the_e">That is not an address the exporter will use: https, or a loopback address.</string>
     <string name="more_headers_are_name_value_separ">Headers are name=value, separated by commas.</string>
     <string name="more_save">Save</string>
