@@ -179,6 +179,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // If the main thread stops answering, logcat (tag AiveWatchdog) says where it is stuck.
+        MainThreadWatchdog().start()
         // Draw behind system bars on every API level; the shared Scaffold pads content by its insets.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
