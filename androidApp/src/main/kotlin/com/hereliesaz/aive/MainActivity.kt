@@ -181,6 +181,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // If the main thread stops answering, logcat (tag AiveWatchdog) says where it is stuck.
         MainThreadWatchdog().start()
+        StartupTrace.mark("onCreate begins")
         // Draw behind system bars on every API level; the shared Scaffold pads content by its insets.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -191,6 +192,7 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         // Before anything opens the workflow store (WorkflowPersistenceFactory.durable).
         com.hereliesaz.geministrator.persistence.AndroidWorkflowPersistence.install(this)
+        StartupTrace.mark("workflow persistence installed")
         // Gemini in Google Search needs a browser view; this device has one (a Source the keeper adds on purpose).
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(AndroidAiModeBrowser(applicationContext))
         // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): sign-in window, Keystore-sealed session, unseen WebView.
@@ -200,6 +202,7 @@ class MainActivity : ComponentActivity() {
         AiveRemoteBridge.pruneExpired()
         // Remote access is opt-in; this only restarts a link the user already turned on.
         remoteAccessController.resumeIfEnabled()
+        StartupTrace.mark("remote access resumed")
         val providerCredentialStore = AndroidProviderCredentialStore(this)
         val openRouterAuthorization = AndroidOpenRouterAccountAuthorization(repositoryHttpClient)
         val deviceAuthorization = AndroidProviderDeviceAuthorization(
@@ -240,17 +243,21 @@ class MainActivity : ComponentActivity() {
             computeConfigurationStore.write(initialComputeConfiguration)
         }
         val initialComputeToken = computeCredentialStore.readToken()
+        StartupTrace.mark("stored keys and tokens read")
         azphaltHost.handleIntent(intent)
 
         refreshReducedMotion()
+        StartupTrace.mark("setContent next")
         setContent {
             var startupReady by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
                 val initialized = withContext(Dispatchers.IO) {
-                    memoryRuntime
+                    StartupTrace.mark("memory runtime: building")
+                    memoryRuntime.also { StartupTrace.mark("memory runtime: built") }
                 }
                 initialized.attach()
+                StartupTrace.mark("memory runtime attached; the app can draw")
                 startupReady = true
             }
             DisposableEffect(Unit) {

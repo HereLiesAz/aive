@@ -448,11 +448,9 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     /** [count] hairs, or a share of them when the world is Lean (two thirds) or a crowd (a third). */
     private fun hairs(count: Int): Int = if (sparse) (count + 2) / 3 else if (lean) (count * 2 + 2) / 3 else count
 
-    private var data = FloatArray(8192)
-    private var size = 0
+    private var chunks = FloatChunks()
     /** Translucent geometry (shells, haze, motes) is kept apart and joined after the opaque, so a surface can draw it last, glowing and unwritten to depth. */
-    private var glassData = FloatArray(0)
-    private var glassSize = 0
+    private var glassChunks = FloatChunks()
     private var glass = false
     /** How many floats at the end of the finished array are translucent. */
     var glassFloats = 0
@@ -465,12 +463,13 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     /** The vertices, exactly; the builder lets go of its working array first, so the world is held once, not twice. */
     fun finish(head: FloatArray = FloatArray(0)): FloatArray {
         // The [head] (the cell templates) is written into the one array, so the world is not copied again to put them in front.
-        val out = FloatArray(head.size + size + glassSize)
+        val out = FloatArray(head.size + chunks.size + glassChunks.size)
         head.copyInto(out)
-        data.copyInto(out, head.size, 0, size)
-        glassData.copyInto(out, head.size + size, 0, glassSize)
-        glassFloats = glassSize
-        data = FloatArray(0); size = 0; glassData = FloatArray(0); glassSize = 0
+        chunks.copyInto(out, head.size)
+        glassChunks.copyInto(out, head.size + chunks.size)
+        glassFloats = glassChunks.size
+        // What was built is let go before the caller holds the whole: the world is in memory once, not once as chunks and once as the array.
+        chunks = FloatChunks(); glassChunks = FloatChunks()
         return out
     }
 
@@ -478,19 +477,19 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
     private inline fun glassly(block: () -> Unit) { val before = glass; glass = true; block(); glass = before }
 
     /** How many vertices have been built so far. */
-    fun vertexCount(): Int = size / SPATIAL_VERTEX_FLOATS
+    fun vertexCount(): Int = chunks.size / SPATIAL_VERTEX_FLOATS
 
     /** How many translucent vertices have been built so far. */
-    fun glassVertexCount(): Int = glassSize / SPATIAL_VERTEX_FLOATS
+    fun glassVertexCount(): Int = glassChunks.size / SPATIAL_VERTEX_FLOATS
 
     private fun vertex(p: SpatialPoint, n: SpatialPoint, c: SpatialPoint, material: SpatialMaterial) {
         val anchor = opticalAnchor ?: p
         if (glass) {
-            if (glassSize + SPATIAL_VERTEX_FLOATS > glassData.size) glassData = glassData.copyOf(maxOf(4096, glassData.size + glassData.size / 2))
-            writeVertex(glassData, glassSize, p, n, c, anchor, material); glassSize += SPATIAL_VERTEX_FLOATS
+            val at = glassChunks.reserve(SPATIAL_VERTEX_FLOATS)
+            writeVertex(glassChunks.array, at, p, n, c, anchor, material)
         } else {
-            if (size + SPATIAL_VERTEX_FLOATS > data.size) data = data.copyOf(maxOf(8192, data.size + data.size / 2))
-            writeVertex(data, size, p, n, c, anchor, material); size += SPATIAL_VERTEX_FLOATS
+            val at = chunks.reserve(SPATIAL_VERTEX_FLOATS)
+            writeVertex(chunks.array, at, p, n, c, anchor, material)
         }
     }
 
@@ -2508,3 +2507,50 @@ void main(){
     float mark=(glassGain>0.&&abs(materialResponse.x-${SPATIAL_MYCELIUM_ROUGHNESS})<.002)?${SPATIAL_GLASS_SHARP_MARK}:1.;
     frag=vec4(shown,mark);
 }"""
+
+
+/**
+ * Floats appended without ever copying what is already there. The world's vertices were kept in one array that grew by half each time it filled,
+ * and every growth copied it (a 40 MB world was written about three times over, and the copy wanted the old and the new array at once, a 48 MB
+ * block, which a phone's heap did not always have). Here they go into chunks that start small, double up to [MAX_CHUNK_FLOATS] (4 MB) and stay
+ * that size, so nothing is copied until the one copy out, and no block asked of the heap is larger than four megabytes. Every chunk holds a whole number
+ * of vertices ([SPATIAL_VERTEX_FLOATS] divides each size).
+ */
+internal class FloatChunks {
+    private val full = ArrayList<FloatArray>()
+    private val fullUsed = ArrayList<Int>()
+    private var current = FloatArray(0)
+    private var used = 0
+
+    /** How many floats have been reserved. */
+    var size = 0
+        private set
+
+    /** The chunk the last [reserve]d floats are in. */
+    val array: FloatArray get() = current
+
+    /** Makes room for [count] floats (at most [MAX_CHUNK_FLOATS]) and returns where they start in [array]. */
+    fun reserve(count: Int): Int {
+        if (used + count > current.size) {
+            if (current.isNotEmpty()) { full += current; fullUsed += used }
+            current = FloatArray(if (current.isEmpty()) FIRST_CHUNK_FLOATS else minOf(current.size * 2, MAX_CHUNK_FLOATS))
+            used = 0
+        }
+        val at = used
+        used += count
+        size += count
+        return at
+    }
+
+    /** Writes every float, in order, into [out] from [at]. */
+    fun copyInto(out: FloatArray, at: Int) {
+        var to = at
+        for (i in full.indices) { full[i].copyInto(out, to, 0, fullUsed[i]); to += fullUsed[i] }
+        current.copyInto(out, to, 0, used)
+    }
+
+    companion object {
+        const val FIRST_CHUNK_FLOATS = 4_096
+        const val MAX_CHUNK_FLOATS = 1_048_576
+    }
+}

@@ -1,0 +1,5 @@
+# Baseline profile: the app's own code is compiled ahead of time at install, not interpreted and JIT-compiled on first use. Without one the
+# cold start ran in the interpreter (logcat: "ProfileInstaller: Skipping profile installation"), which costs CPU in the first seconds.
+# H = hot, S = startup, P = post-startup. The wildcards cover the app's own packages; the libraries ship their own profiles.
+HSPLcom/hereliesaz/aive/**;->**(**)**
+HSPLcom/hereliesaz/geministrator/**;->**(**)**
