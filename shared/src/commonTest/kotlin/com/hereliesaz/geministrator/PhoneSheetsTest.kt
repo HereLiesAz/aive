@@ -16,4 +16,10 @@ class PhoneSheetsTest {
     fun aDesktopWindowKeepsThemSideBySide() {
         assertFalse(sheetYieldsToPlaceOrNote(desktop = true, placeOpen = true, noteOpen = true))
     }
+
+    @Test
+    fun onAPhoneTheCreatureCardGivesWayToTheQueensCardAndOnADesktopTheyStandApart() {
+        assertTrue(sheetYieldsToPlaceOrNote(desktop = false, placeOpen = false, noteOpen = false, queenOpen = true))
+        assertFalse(sheetYieldsToPlaceOrNote(desktop = true, placeOpen = false, noteOpen = false, queenOpen = true))
+    }
 }
