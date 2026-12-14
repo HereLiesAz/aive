@@ -159,4 +159,30 @@
     <string name="mailbox_in_the_chat">IN THE CHAT</string>
     <string name="mailbox_everything_said">Everything said</string>
     <string name="mailbox_nothing_has_been_said_yet">Nothing has been said yet.</string>
+    <string name="more_finished_runs_as_opentelemet">Finished runs, as OpenTelemetry traces, sent to a collector you name. Only runs that end after you turn it on.</string>
+    <string name="more_that_is_not_an_address_the_e">That is not an address the exporter will use: https, or a loopback address.</string>
+    <string name="more_headers_are_name_value_separ">Headers are name=value, separated by commas.</string>
+    <string name="more_save">Save</string>
+    <string name="more_looking">Looking…</string>
+    <string name="more_sign_in">Sign in</string>
+    <string name="more_keep_token">Keep token</string>
+    <string name="more_that_does_not_look_like_a_bo">That does not look like a bot token.</string>
+    <string name="more_the_token_comes_from_the_env">The token comes from the environment; none is set.</string>
+    <string name="more_unpair">Unpair</string>
+    <string name="more_forget_token">Forget token</string>
+    <string name="more_stop_saving_here">Stop saving here</string>
+    <string name="more_install">Install</string>
+    <string name="more_sign_in2">Sign in</string>
+    <string name="more_sign_out">Sign out</string>
+    <string name="more_test">Test</string>
+    <string name="more_testing">Testing…</string>
+    <string name="more_your_sources_hives_roles_and">Your sources, hives, roles and settings, in one file. The keys inside are sealed under the passphrase; keep both.</string>
+    <string name="more_export">Export</string>
+    <string name="more_import">Import</string>
+    <string name="more_allow_the_move">Allow the move</string>
+    <string name="more_add_my_own_endpoint">Add my own endpoint</string>
+    <string name="more_my_own_endpoint">My own endpoint</string>
+    <string name="more_a_model_you_run_or_reach_oll">A model you run or reach: Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), a server on your network, or any OpenAI-compatible service. On your own machine or network it costs nothing per call.</string>
+    <string name="more_add">Add</string>
+    <string name="more_not_now">Not now</string>
 </resources>

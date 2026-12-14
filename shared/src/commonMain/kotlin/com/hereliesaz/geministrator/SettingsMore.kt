@@ -1,5 +1,31 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.more_finished_runs_as_opentelemet
+import com.hereliesaz.geministrator.resources.more_that_is_not_an_address_the_e
+import com.hereliesaz.geministrator.resources.more_headers_are_name_value_separ
+import com.hereliesaz.geministrator.resources.more_save
+import com.hereliesaz.geministrator.resources.more_looking
+import com.hereliesaz.geministrator.resources.more_sign_in
+import com.hereliesaz.geministrator.resources.more_keep_token
+import com.hereliesaz.geministrator.resources.more_that_does_not_look_like_a_bo
+import com.hereliesaz.geministrator.resources.more_the_token_comes_from_the_env
+import com.hereliesaz.geministrator.resources.more_unpair
+import com.hereliesaz.geministrator.resources.more_forget_token
+import com.hereliesaz.geministrator.resources.more_stop_saving_here
+import com.hereliesaz.geministrator.resources.more_install
+import com.hereliesaz.geministrator.resources.more_sign_in2
+import com.hereliesaz.geministrator.resources.more_sign_out
+import com.hereliesaz.geministrator.resources.more_test
+import com.hereliesaz.geministrator.resources.more_testing
+import com.hereliesaz.geministrator.resources.more_your_sources_hives_roles_and
+import com.hereliesaz.geministrator.resources.more_export
+import com.hereliesaz.geministrator.resources.more_import
+import com.hereliesaz.geministrator.resources.more_allow_the_move
+import com.hereliesaz.geministrator.resources.more_add_my_own_endpoint
+import com.hereliesaz.geministrator.resources.more_my_own_endpoint
+import com.hereliesaz.geministrator.resources.more_a_model_you_run_or_reach_oll
+import com.hereliesaz.geministrator.resources.more_add
+import com.hereliesaz.geministrator.resources.more_not_now
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,14 +107,14 @@ internal fun TelemetrySection(telemetry: TelemetryActions) {
         saved = change(telemetry.store.load()).also(telemetry.store::save)
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Finished runs, as OpenTelemetry traces, sent to a collector you name. Only runs that end after you turn it on.", style = deviceDim)
+        Text(stringResource(Res.string.more_finished_runs_as_opentelemet), style = deviceDim)
         HudField(endpoint, { endpoint = it }, "https://collector.example.com", "Trace endpoint")
-        if (!endpointOk) Text("That is not an address the exporter will use: https, or a loopback address.", style = deviceDim)
+        if (!endpointOk) Text(stringResource(Res.string.more_that_is_not_an_address_the_e), style = deviceDim)
         HudField(headers, { headers = it }, "authorization=Bearer …", "Trace headers")
-        if (!headersOk) Text("Headers are name=value, separated by commas.", style = deviceDim)
+        if (!headersOk) Text(stringResource(Res.string.more_headers_are_name_value_separ), style = deviceDim)
         val ready = endpoint.isNotBlank() && endpointOk && headersOk
         if (endpoint != saved.endpoint || headers != saved.headers) {
-            if (endpointOk && headersOk) HudAction("Save", { commit { it.copy(endpoint = endpoint.trim(), headers = headers.trim()) } }, tag = "telemetry-save")
+            if (endpointOk && headersOk) HudAction(stringResource(Res.string.more_save), { commit { it.copy(endpoint = endpoint.trim(), headers = headers.trim()) } }, tag = "telemetry-save")
         }
         DeviceSwitch("Send traces", saved.enabled, "telemetry-enabled", detail = if (ready || saved.enabled) null else "Give an endpoint first.") { on ->
             if (on && !ready) return@DeviceSwitch
@@ -112,11 +138,11 @@ internal fun EntireSection(actions: EntireActions) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val s = status
         when {
-            s == null -> Text("Looking…", style = deviceDim)
+            s == null -> Text(stringResource(Res.string.more_looking), style = deviceDim)
             !s.installed -> Text("The entire command is not installed. See $ENTIRE_INSTALL_URL", style = deviceDim)
             else -> {
                 Text(s.version.orEmpty(), style = deviceDim)
-                if (s.account == null) HudAction("Sign in", { scope.launch { said = actions.entire.logIn(); reload++ } }, tag = "entire-login")
+                if (s.account == null) HudAction(stringResource(Res.string.more_sign_in), { scope.launch { said = actions.entire.logIn(); reload++ } }, tag = "entire-login")
                 else Text("Signed in as ${s.account}", style = deviceDim)
                 DeviceSwitch("Record runs", s.recordRuns, "entire-record", detail = "Local Git runs become Entire checkpoints, where Entire is set up.") { on ->
                     actions.entire.setRecordRuns(on); reload++
@@ -219,14 +245,14 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
         if (!status.hasToken) {
             if (host.canStoreTokens) {
                 HudField(token, { token = it; refused = false }, "Bot token", "${platform.displayName} bot token", hidden = true)
-                if (token.isNotBlank()) HudAction("Keep token", { refused = !host.setToken(platform, token.trim()); if (!refused) token = "" }, tag = "chat-token-$tag")
-                if (refused) Text("That does not look like a bot token.", style = deviceDim)
-            } else Text("The token comes from the environment; none is set.", style = deviceDim)
+                if (token.isNotBlank()) HudAction(stringResource(Res.string.more_keep_token), { refused = !host.setToken(platform, token.trim()); if (!refused) token = "" }, tag = "chat-token-$tag")
+                if (refused) Text(stringResource(Res.string.more_that_does_not_look_like_a_bo), style = deviceDim)
+            } else Text(stringResource(Res.string.more_the_token_comes_from_the_env), style = deviceDim)
         } else {
             DeviceSwitch("Listen", status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
             status.pairingCode?.let { Text("Send this in the chat to pair: $it", style = deviceDim) }
-            if (status.paired) HudAction("Unpair", { host.unpair(platform) }, tag = "chat-unpair-$tag")
-            if (host.canStoreTokens) HudAction("Forget token", { host.clearToken(platform) }, tag = "chat-forget-$tag")
+            if (status.paired) HudAction(stringResource(Res.string.more_unpair), { host.unpair(platform) }, tag = "chat-unpair-$tag")
+            if (host.canStoreTokens) HudAction(stringResource(Res.string.more_forget_token), { host.clearToken(platform) }, tag = "chat-forget-$tag")
         }
     }
 }
@@ -257,7 +283,7 @@ internal fun ArtifactsSection(actions: ArtifactsActions) {
             DeviceSwitch("Save as they are made", ArtifactFolderSettings.automatic(actions.projectId), "artifacts-auto", detail = "Each artifact is written once, nothing is overwritten.") {
                 ArtifactFolderSettings.setAutomatic(actions.projectId, it)
             }
-            HudAction("Stop saving here", { ArtifactFolderSettings.setFolder(actions.projectId, null) }, tag = "artifacts-clear")
+            HudAction(stringResource(Res.string.more_stop_saving_here), { ArtifactFolderSettings.setFolder(actions.projectId, null) }, tag = "artifacts-clear")
         }
     }
 }
@@ -321,7 +347,7 @@ internal fun CliAgentEntry(
             if (status.path == null) {
                 Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
                 Text(status.note ?: "Not installed.", style = deviceDim)
-                if (status.canInstall && !status.busy) HudAction("Install", { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
+                if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
                 if (status.enabled) {
@@ -331,14 +357,14 @@ internal fun CliAgentEntry(
                         if (!status.signedIn) {
                             HudField(pasted, { pasted = it }, signIn.label, "${status.spec.displayName} ${signIn.label}", hidden = true)
                             val cleaned = com.hereliesaz.geministrator.providers.cli.CliPhoneSignIn.clean(pasted)
-                            if (cleaned != null) HudAction("Sign in", { host.setSignIn(id, cleaned); pasted = ""; reload() }, tag = "cli-signin-$id")
+                            if (cleaned != null) HudAction(stringResource(Res.string.more_sign_in2), { host.setSignIn(id, cleaned); pasted = ""; reload() }, tag = "cli-signin-$id")
                         } else {
-                            HudAction("Sign out", { host.setSignIn(id, null); reload() }, tag = "cli-signout-$id")
+                            HudAction(stringResource(Res.string.more_sign_out), { host.setSignIn(id, null); reload() }, tag = "cli-signout-$id")
                         }
                     }
                     status.lastTest?.let { Text((if (it.ok) "Answered: " else "Did not answer: ") + it.summary, style = deviceDim) }
-                    if (!status.busy && !testing) HudAction("Test", { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
-                    if (testing) Text("Testing…", style = deviceDim)
+                    if (!status.busy && !testing) HudAction(stringResource(Res.string.more_test), { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
+                    if (testing) Text(stringResource(Res.string.more_testing), style = deviceDim)
                     if (status.spec.optionalKeyEnvironment.isNotEmpty()) {
                         DeviceSwitch("Pass its key variable", status.passKeys, "cli-keys-$id", detail = "Off: it uses its own login.") { host.setPassKeys(id, it); reload() }
                     }
@@ -399,11 +425,11 @@ internal fun SetupSection(setup: SetupActions) {
     val scope = rememberCoroutineScope()
     val declinedWords = stringResource(Res.string.setup_memory_hosted_declined)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Your sources, hives, roles and settings, in one file. The keys inside are sealed under the passphrase; keep both.", style = deviceDim)
+        Text(stringResource(Res.string.more_your_sources_hives_roles_and), style = deviceDim)
         HudField(passphrase, { passphrase = it }, "Passphrase", "Setup file passphrase", hidden = true)
         Row {
-            if (passphrase.isNotEmpty() && !busy) HudAction("Export", { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, tag = "setup-export")
-            if (passphrase.isNotEmpty() && !busy && hostedAsk == null) HudAction("Import", { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; hostedAsk = result.hostedMemory; busy = false } }, tag = "setup-import")
+            if (passphrase.isNotEmpty() && !busy) HudAction(stringResource(Res.string.more_export), { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, tag = "setup-export")
+            if (passphrase.isNotEmpty() && !busy && hostedAsk == null) HudAction(stringResource(Res.string.more_import), { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; hostedAsk = result.hostedMemory; busy = false } }, tag = "setup-import")
         }
         said?.let { Text(it, style = deviceDim) }
         // The file is open and checked but nothing is written: it would hand memory work to a hosted source, and that is the keeper's call.
@@ -420,7 +446,7 @@ internal fun SetupSection(setup: SetupActions) {
         }
         held?.let { change ->
             Text("The file would move your remote pairing to ${change.relayUrl}.", style = deviceDim)
-            HudAction("Allow the move", { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")
+            HudAction(stringResource(Res.string.more_allow_the_move), { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")
         }
     }
 }
@@ -446,16 +472,16 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
             }
         }
         if (!open) {
-            HudAction("Add my own endpoint", { open = true }, tag = "endpoint-new")
+            HudAction(stringResource(Res.string.more_add_my_own_endpoint), { open = true }, tag = "endpoint-new")
         } else {
-            HudCaption("My own endpoint")
-            Text("A model you run or reach: Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), a server on your network, or any OpenAI-compatible service. On your own machine or network it costs nothing per call.", style = deviceDim)
+            HudCaption(stringResource(Res.string.more_my_own_endpoint))
+            Text(stringResource(Res.string.more_a_model_you_run_or_reach_oll), style = deviceDim)
             HudField(name, { name = it; said = null }, "Name", "Endpoint name")
             HudField(address, { address = it; said = null }, "Address", "Endpoint address")
             HudField(model, { model = it; said = null }, "Model", "Model to ask for")
             HudField(key, { key = it }, "Key, if it asks for one", "Endpoint key", hidden = true)
             Row {
-                if (name.isNotBlank() && address.isNotBlank() && model.isNotBlank()) HudAction("Add", {
+                if (name.isNotBlank() && address.isNotBlank() && model.isNotBlank()) HudAction(stringResource(Res.string.more_add), {
                     said = try {
                         val added = com.hereliesaz.geministrator.providers.MyEndpoints.add(name, address, model)
                         if (key.isNotBlank()) actions.saveKey?.invoke(added.providerId, key.trim()) else actions.connectFree?.invoke(added.providerId)
@@ -465,7 +491,7 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
                         failure.message
                     }
                 }, tag = "endpoint-add")
-                HudAction("Not now", { open = false }, tag = "endpoint-cancel")
+                HudAction(stringResource(Res.string.more_not_now), { open = false }, tag = "endpoint-cancel")
             }
             said?.let { Text(it, style = deviceDim) }
         }
