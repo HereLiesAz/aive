@@ -114,4 +114,17 @@
     <string name="card_body">Body</string>
     <string name="card_linked">%1$d linked</string>
     <string name="card_more_notes">and %1$d more</string>
+    <string name="compute_save">Save</string>
+    <string name="compute_remove">Remove</string>
+    <string name="compute_leave_the_pool">Leave the pool</string>
+    <string name="compute_this_device_forgets_the_pool">This device forgets the pool token and stops taking work.</string>
+    <string name="compute_leave">Leave</string>
+    <string name="compute_stay">Stay</string>
+    <string name="hive_dep_editing_copy">Editing copy</string>
+    <string name="hive_dep_pick_which_step_should_wait">Pick which step should wait.</string>
+    <string name="hive_dep_add_strand">Add strand</string>
+    <string name="hive_dep_no_prerequisites">No prerequisites</string>
+    <string name="hive_dep_add_prerequisite">Add prerequisite</string>
+    <string name="hive_dep_cancel">Cancel</string>
+    <string name="hive_dep_undo">Undo</string>
 </resources>

@@ -4,10 +4,10 @@
 # then lower (or delete) that file's line; a new literal fails the test. To rewrite this file from the sources:
 #   UPDATE_LOCALIZATION_BASELINE=1 ./gradlew :shared:desktopTest --tests '*LocalizationLiteralsTest'
 # Format: path relative to shared/src/commonMain/kotlin = count
-com/hereliesaz/geministrator/ComputeSection.kt=19
+com/hereliesaz/geministrator/ComputeSection.kt=13
 com/hereliesaz/geministrator/CreatureCard.kt=8
 com/hereliesaz/geministrator/DeviceSection.kt=1
-com/hereliesaz/geministrator/HiveDependencyEditor.kt=19
+com/hereliesaz/geministrator/HiveDependencyEditor.kt=12
 com/hereliesaz/geministrator/MemoryWebViewLogic.kt=4
 com/hereliesaz/geministrator/SchedulesSection.kt=11
 com/hereliesaz/geministrator/SettingsMore.kt=64
