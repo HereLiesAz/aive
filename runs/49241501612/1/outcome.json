@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/relay-deploy.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49241501612",
+  "attempt": "1",
+  "created_at": "2026-12-14T08:09:44Z",
+  "conclusion": "success",
+  "target_sha": "3288fb8821b16c3abe61e835842749e1b9e0d2b6",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 64554,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 64554,
+        "sha": "d313c1a73f8c6aa9402568c4801a1077c3557857"
+      }
+    ]
+  }
+}
