@@ -80,6 +80,7 @@ class VocabularyInStringsTest {
             "queen_say_research_consulted",
             "queen_say_research_skipped",
             "gemini_bridge_disclosure_body",
+            "more_a_model_you_run_or_reach_oll",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
         for (key in listOf(
             "lineage_rerun_from_here",
@@ -87,6 +88,8 @@ class VocabularyInStringsTest {
             "lineage_rerun_start_following",
             "settings_store_run_on_phone",
             "settings_store_could_not_run",
+            "card_rerun",
+            "schedules_run_now",
         )) put(key, "the verb on an action (Run now, Run a cycle now, Run again, Run tests, Run a review, Run on this phone)")
     }
 
