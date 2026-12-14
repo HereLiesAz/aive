@@ -332,6 +332,8 @@ internal fun SpatialHiveField(
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
                 // On a phone one sheet stands at a time: a creature's card gives way to an open place's panel or a note being read, instead of being drawn under them.
+                // On a phone the queen's card covers the world: the names would show through it, so they wait.
+                val queenCardOver = !isDesktopApp() && LocalQueenSelection.current?.open == true
                 val cardYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null, LocalQueenSelection.current?.open == true)
                 val card = marked?.takeUnless { editingCopy || cardYields }?.let { cr ->
                     val facts = creatureFacts(run, cr.id)
@@ -360,7 +362,7 @@ internal fun SpatialHiveField(
                     HudModel(
                         place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
                         places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
-                        crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = labels, card = card, drag = hudDrag,
+                        crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = if (queenCardOver) emptyList() else labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
                         qualityLabel = stringResource(if (quality != SpatialQuality.Cinematic) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },
