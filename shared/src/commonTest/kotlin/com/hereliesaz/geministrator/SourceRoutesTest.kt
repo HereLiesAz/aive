@@ -48,7 +48,7 @@ class SourceRoutesTest {
         val ids = standaloneCliAgents(all).map { it.spec.id }
         assertTrue("cli-qwen" in ids && "cli-amp" in ids && "cli-copilot" in ids)
         // The four a vendor Source already carries are not listed twice.
-        listOf("cli-claude", "cli-codex", "cli-gemini", "cli-grok").forEach { assertTrue(it !in ids, it) }
+        listOf("cli-claude", "cli-codex", "cli-gemini", "cli-antigravity", "cli-grok", "cli-kilo").forEach { assertTrue(it !in ids, it) }
     }
 
     @Test
@@ -65,5 +65,44 @@ class SourceRoutesTest {
         assertEquals("cli-qwen", routes.single().agentId)
         // Where the host does not know it, the page offers nothing rather than a free link or a key that does not apply.
         assertTrue(sourceRoutes(entry, canSaveKey = true, canConnectFree = true, localAgents = emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun aVendorsPageOwnsItsKeyItsAccountItsFreeLinkAndItsAgents() {
+        assertEquals(listOf("anthropic", "claude-web", "cli-claude"), vendorIds(ProviderCatalog.ANTHROPIC_ID))
+        assertEquals(listOf("openai", "chatgpt-web", "cli-codex"), vendorIds(ProviderCatalog.OPENAI_ID))
+        assertEquals(listOf("gemini", "gemini-web", "google-ai-mode", "cli-gemini", "cli-antigravity"), vendorIds(ProviderCatalog.GEMINI_ID))
+        assertEquals(listOf("xai", "cli-grok"), vendorIds(ProviderCatalog.XAI_ID))
+        assertEquals(listOf("kilo", "cli-kilo"), vendorIds(ProviderCatalog.KILO_ID))
+    }
+
+    @Test
+    fun theWaysInAreNotRowsOfTheirOwnAndTheVendorIsNone() {
+        assertEquals(ProviderCatalog.ANTHROPIC_ID, vendorOf(ProviderCatalog.CLAUDE_WEB_ID))
+        assertEquals(ProviderCatalog.ANTHROPIC_ID, vendorOf("cli-claude"))
+        assertEquals(ProviderCatalog.GEMINI_ID, vendorOf(ProviderCatalog.GOOGLE_AI_MODE_ID))
+        assertEquals(ProviderCatalog.GEMINI_ID, vendorOf("cli-antigravity"))
+        assertEquals(ProviderCatalog.KILO_ID, vendorOf("cli-kilo"))
+        assertEquals(null, vendorOf(ProviderCatalog.ANTHROPIC_ID), "a vendor is its own row")
+        assertEquals(null, vendorOf(ProviderCatalog.GROQ_ID))
+        assertEquals(null, vendorOf("cli-qwen"))
+    }
+
+    @Test
+    fun everyWayInToAVendorIsOnItsPageWhereTheDeviceCanTakeIt() {
+        val everyAgent = CliAgentSpecs.all.associate { it.id to it.displayName }
+        for (vendor in SOURCE_VENDORS) {
+            val entry = entry(vendor)
+            val routes = sourceRoutes(entry, canSaveKey = true, canConnectFree = true, localAgents = everyAgent, canSignIn = true)
+            // Each of the vendor's agents has a route of its own.
+            assertEquals(cliAgentsFor(vendor), routes.filter { it.kind == SourceRouteKind.LocalAgent }.mapNotNull { it.agentId }, vendor)
+            // Its signed-in account, where there is one, is a route (drawn on this page).
+            assertEquals(webAccountFor(vendor), routes.singleOrNull { it.kind == SourceRouteKind.WebAccountLink }?.targetId, vendor)
+            // And a key, where the vendor takes one.
+            assertEquals(takesKey(entry), routes.any { it.kind == SourceRouteKind.ApiKey }, vendor)
+            // Every member Source the catalog has is a route (Google's search route depends on the platform offering it).
+            memberSourcesOf(vendor).filter { ProviderCatalog.entry(it) != null && !ProviderCatalog.isWebSession(it) }
+                .forEach { member -> assertTrue(routes.any { it.targetId == member && it.kind == SourceRouteKind.KeylessMember }, "$vendor lacks $member") }
+        }
     }
 }

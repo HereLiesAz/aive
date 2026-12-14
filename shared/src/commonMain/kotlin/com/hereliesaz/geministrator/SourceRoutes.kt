@@ -3,13 +3,36 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.providers.cli.CliAgentStatus
 
 /** The ways to hook into a Source that exist today. A way that is not built is not listed (a control with nothing behind it is not drawn). */
-internal enum class SourceRouteKind { ApiKey, Keyless, LocalAgent, WebSession, WebAccountLink }
+internal enum class SourceRouteKind { ApiKey, Keyless, LocalAgent, WebSession, WebAccountLink, KeylessMember }
 
 /**
  * One way to hook into a Source, as its page says it. [agentId] names the local agent behind a [SourceRouteKind.LocalAgent] route, and [targetId]
  * the Source a [SourceRouteKind.WebAccountLink] route opens (the vendor's signed-in web account, which is a Source of its own).
  */
 internal data class SourceRoute(val kind: SourceRouteKind, val title: String, val say: String, val agentId: String? = null, val targetId: String? = null)
+
+/**
+ * The vendors whose page holds every way in to them: their own Source (a key), their signed-in web account, their command-line agents, and any free
+ * link of theirs. Claude, ChatGPT, Gemini, Grok and Kilo, so far; a vendor with one way in is just its Source.
+ */
+internal val SOURCE_VENDORS: List<String> = listOf(
+    ProviderCatalog.ANTHROPIC_ID, ProviderCatalog.OPENAI_ID, ProviderCatalog.GEMINI_ID, ProviderCatalog.XAI_ID, ProviderCatalog.KILO_ID,
+)
+
+/**
+ * The Sources that are ways in to [sourceId]'s vendor rather than rows of their own: its signed-in web account, and Google's search route for Gemini
+ * (a free link). They are connected, switched on and off, and removed on the vendor's page.
+ */
+internal fun memberSourcesOf(sourceId: String): List<String> = buildList {
+    webAccountFor(sourceId)?.let(::add)
+    if (sourceId == ProviderCatalog.GEMINI_ID) add(ProviderCatalog.GOOGLE_AI_MODE_ID)
+}
+
+/** Every Source id [sourceId]'s page owns: itself, its member Sources and its command-line agents. */
+internal fun vendorIds(sourceId: String): List<String> = listOf(sourceId) + memberSourcesOf(sourceId) + cliAgentsFor(sourceId)
+
+/** The vendor whose page [id] is a way in to, or null when [id] is a row of its own. */
+internal fun vendorOf(id: String): String? = SOURCE_VENDORS.firstOrNull { it != id && id in vendorIds(it) }
 
 /** The web-account Source of a vendor's own Source (Anthropic's is Claude on the web), or null for a vendor with no chat site Aive signs in to. */
 internal fun webAccountFor(sourceId: String): String? = when (sourceId) {
@@ -27,8 +50,9 @@ internal fun webAccountFor(sourceId: String): String? = when (sourceId) {
 internal fun cliAgentsFor(sourceId: String): List<String> = when (sourceId) {
     ProviderCatalog.ANTHROPIC_ID -> listOf("cli-claude")
     ProviderCatalog.OPENAI_ID -> listOf("cli-codex")
-    ProviderCatalog.GEMINI_ID -> listOf("cli-gemini")
+    ProviderCatalog.GEMINI_ID -> listOf("cli-gemini", "cli-antigravity")
     ProviderCatalog.XAI_ID -> listOf("cli-grok")
+    ProviderCatalog.KILO_ID -> listOf("cli-kilo")
     else -> emptyList()
 }
 
@@ -37,7 +61,7 @@ internal fun cliAgentsFor(sourceId: String): List<String> = when (sourceId) {
  * Source of its own in the list (its page holds the agent's own controls), on a phone as on a computer, so it can be found without Settings.
  */
 internal fun standaloneCliAgents(statuses: List<CliAgentStatus>): List<CliAgentStatus> {
-    val vendors = listOf(ProviderCatalog.ANTHROPIC_ID, ProviderCatalog.OPENAI_ID, ProviderCatalog.GEMINI_ID, ProviderCatalog.XAI_ID).flatMap(::cliAgentsFor).toSet()
+    val vendors = SOURCE_VENDORS.flatMap(::cliAgentsFor).toSet()
     return statuses.filter { it.offered && it.spec.id !in vendors }
 }
 
@@ -72,9 +96,13 @@ internal fun sourceRoutes(
     if (web && canSignIn && canConnectFree) {
         add(SourceRoute(SourceRouteKind.WebSession, "Your ${entry.displayName.substringBefore(" (")} account", "Sign in once on its own website. Aive keeps only the session, in this device's secure store, and uses your subscription: nothing is billed per call."))
     }
-    if (canSignIn && canConnectFree) webAccountFor(entry.id)?.let { target ->
-        ProviderCatalog.entry(target)?.let { account ->
-            add(SourceRoute(SourceRouteKind.WebAccountLink, account.displayName, "The same subscription, through its website instead of its command line or a key.", targetId = target))
+    // Its own member Sources are ways in on this page: the signed-in account (its controls are drawn here) and a free link.
+    memberSourcesOf(entry.id).forEach { target ->
+        val member = ProviderCatalog.entry(target) ?: return@forEach
+        when {
+            ProviderCatalog.isWebSession(target) ->
+                if (canSignIn && canConnectFree) add(SourceRoute(SourceRouteKind.WebAccountLink, member.displayName, "The same subscription, through its website instead of its command line or a key: nothing is billed per call.", targetId = target))
+            canConnectFree -> add(SourceRoute(SourceRouteKind.KeylessMember, member.displayName, member.description, targetId = target))
         }
     }
     if (takesKey(entry) && canSaveKey) {

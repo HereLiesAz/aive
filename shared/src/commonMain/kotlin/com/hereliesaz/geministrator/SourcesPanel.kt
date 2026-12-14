@@ -157,15 +157,22 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     // A tap on a Source opens its page: every way there is to hook into it.
     var detailId by remember { mutableStateOf<String?>(null) }
     // Command-line agents with no vendor Source are Sources of their own; read again whenever a page closes, since its controls change them.
-    val cliRows = standaloneCliAgents(rememberCliStatuses(com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current, detailId).first)
-    val cliOn = cliRows.filter { it.enabled }.map { it.spec.id }.toSet()
+    val cliStatuses = rememberCliStatuses(com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current, detailId).first
+    val cliRows = standaloneCliAgents(cliStatuses)
+    // Every agent that is on counts, a vendor's own too: it is one of the ways in to that vendor's row.
+    val cliOn = cliStatuses.filter { it.enabled && it.offered }.map { it.spec.id }.toSet()
     val linkedAll = actions.linked + cliOn
     val cliIds = cliRows.map { it.spec.id }
     val entries = remember(actions.linked, actions.failed, endpointsNow, cliIds, cliOn) {
-        orderedSources(ProviderCatalog.listed() + cliIds.mapNotNull(ProviderCatalog::entry), linkedAll, actions.failed.keys)
+        // A vendor's web account and free link are ways in on its page, not rows of their own.
+        orderedSources(ProviderCatalog.listed().filter { vendorOf(it.id) == null } + cliIds.mapNotNull(ProviderCatalog::entry), linkedAll, actions.failed.keys.map { vendorOf(it) ?: it }.toSet())
     }
     // Read in composition: switching a Source off moves it from Enabled to Disabled at once. A command-line agent is on or off in its own page.
-    val grouped = entries.groupBy { sourceTab(it.id in linkedAll, it.id in cliIds || ProviderEnablement.isEnabled(it.id)) }
+    // A vendor is linked and on when any way in to it is: its key, its signed-in account, its free link or its agent.
+    val grouped = entries.groupBy { entry ->
+        val ways = vendorIds(entry.id)
+        sourceTab(ways.any { it in linkedAll }, ways.any { it in linkedAll && (it in cliIds || ProviderEnablement.isEnabled(it)) })
+    }
     val detail = detailId?.let { id -> entries.firstOrNull { it.id == id } }
     if (detail != null) {
         SourceDetail(detail, actions, onBack = { detailId = null }, onOpen = { detailId = it }, modifier = modifier)
@@ -309,13 +316,16 @@ private fun EnabledSourceRows(rows: List<ProviderCatalogEntry>, actions: Sources
 /** One line of the list: the Source's name, what is wrong with it if anything, and a way in to its page (its switch is there). */
 @Composable
 private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOpen: () -> Unit) {
-    val failure = actions.failed[entry.id]
+    // What went wrong with any way in to this vendor is said on its row.
+    val failedWay = vendorIds(entry.id).firstOrNull { it in actions.failed }
+    val failure = failedWay?.let { actions.failed[it] }
+    val failureEntry = failedWay?.let(ProviderCatalog::entry) ?: entry
     val openLabel = stringResource(Res.string.settings_sources_open_named, entry.displayName)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = openLabel, role = Role.Button) { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
+            if (failure != null) Text(failureLabelFor(failureEntry, failure), style = hudCaps(10))
         }
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }
@@ -342,7 +352,9 @@ private fun rememberCliStatuses(host: com.hereliesaz.geministrator.providers.cli
 private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, onBack: () -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val linked = entry.id in actions.linked
     val enabled = ProviderEnablement.isEnabled(entry.id)
-    val failure = actions.failed[entry.id]
+    val failedWay = vendorIds(entry.id).firstOrNull { it in actions.failed }
+    val failure = failedWay?.let { actions.failed[it] }
+    val failureEntry = failedWay?.let(ProviderCatalog::entry) ?: entry
     val host = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current
     val (statuses, reloadNow) = rememberCliStatuses(host)
     val webPlatform = WebSessionAccountsHost.accounts
@@ -353,7 +365,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         HudAction(stringResource(Res.string.settings_sources), onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-        if (failure != null) Text(failureLabelFor(entry, failure), style = hudCaps(10))
+        if (failure != null) Text(failureLabelFor(failureEntry, failure), style = hudCaps(10))
         if (linked) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.mcp_elicit_on), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -378,8 +390,25 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                         if (host != null) CliAgentEntry(status, host) { reloadNow() }
                     }
                     SourceRouteKind.WebSession -> if (webPlatform != null) WebSignInControls(entry, linked, webPlatform, actions)
+                    // The vendor's signed-in account is a way in on this page: its sign-in, its switch and its failure are here, not on a page of its own.
                     SourceRouteKind.WebAccountLink -> route.targetId?.let { target ->
-                        HudAction(stringResource(Res.string.settings_sources_open_named, route.title), { onOpen(target) }, glyph = HudGlyph.Arrow, tag = "source-open-$target")
+                        ProviderCatalog.entry(target)?.let { member ->
+                            val memberLinked = target in actions.linked
+                            if (memberLinked) MemberSwitch(member)
+                            actions.failed[target]?.let { Text(failureLabelFor(member, it), style = hudCaps(10)) }
+                            if (webPlatform != null) WebSignInControls(member, memberLinked, webPlatform, actions)
+                        }
+                    }
+                    SourceRouteKind.KeylessMember -> route.targetId?.let { target ->
+                        ProviderCatalog.entry(target)?.let { member ->
+                            if (target !in actions.linked) {
+                                HudAction(stringResource(Res.string.settings_sources_connect), { actions.connectFree?.invoke(target) }, glyph = HudGlyph.Link, tag = "source-connect-$target")
+                            } else {
+                                MemberSwitch(member)
+                                HudAction(stringResource(Res.string.settings_sources_remove_this), { ProviderEnablement.set(target, true); actions.disconnect(target) }, glyph = HudGlyph.Close, tag = "source-disconnect-$target")
+                            }
+                            actions.failed[target]?.let { Text(failureLabelFor(member, it), style = hudCaps(10)) }
+                        }
                     }
                 }
             }
@@ -474,3 +503,12 @@ internal fun launchFailureIsSourceProblem(failure: Throwable, raw: String?): Boo
     failure.failedSources().isNotEmpty() ||
         raw?.startsWith(com.hereliesaz.geministrator.workflow.ProviderFailover.ALL_FAILED_PREFIX) == true ||
         classifyError(raw) in setOf(ErrorKind.KeyRejected, ErrorKind.OutOfCredit, ErrorKind.RateLimited)
+
+/** The on / off switch of one way in to a vendor (its signed-in account, its free link), drawn on the vendor's page. */
+@Composable
+private fun MemberSwitch(member: ProviderCatalogEntry) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.mcp_elicit_on), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
+        HudSwitch(ProviderEnablement.isEnabled(member.id), { ProviderEnablement.set(member.id, it) }, stringResource(Res.string.settings_sources_named_on, member.displayName), tag = "source-switch-${member.id}")
+    }
+}
