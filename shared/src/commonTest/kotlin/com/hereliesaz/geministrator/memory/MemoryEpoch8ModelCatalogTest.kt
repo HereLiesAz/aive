@@ -19,7 +19,7 @@ class MemoryEpoch8ModelCatalogTest {
         )
         assertTrue(bundles.all { it.releaseAssetSha256.matches(Regex("[0-9a-f]{64}")) })
         assertEquals(
-            "aive-specialist_08_association_linker-onnx-epoch8.tar.gz",
+            "haive-specialist_08_association_linker-onnx-epoch8.tar.gz",
             MemoryEpoch8ModelCatalog.bundleFor(MemoryMicroAgentRole.AssociationLinker)?.releaseAssetName,
         )
     }
