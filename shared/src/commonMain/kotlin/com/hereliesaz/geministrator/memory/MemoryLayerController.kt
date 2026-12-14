@@ -2131,6 +2131,11 @@ class MemoryLayerController(
 
     /** Shared tag lookup; external banks are read physically, not through their lineage. No passages returned. */
     private suspend fun tagCandidates(workflow: String, text: String, agentId: String?,
+        physicalOnly: Boolean = false): List<MemoryRecallHit> =
+        // Reads the memory's index and scores every uncommon word against it: never on the caller's thread (a phone's log showed the main thread held here).
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tagCandidatesNow(workflow, text, agentId, physicalOnly) }
+
+    private suspend fun tagCandidatesNow(workflow: String, text: String, agentId: String?,
         physicalOnly: Boolean = false): List<MemoryRecallHit> {
         val physical = if (physicalOnly) readOnlyBank(banks.store(workflow)) else null
         val tool = if (physical == null) layerFor(workflow).tool else GraphMemoryTool(

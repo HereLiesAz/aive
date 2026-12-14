@@ -43,7 +43,10 @@ class LexicalMemoryTool(
 
     /** Normalized cues not already among the query's own words. */
     private fun String.lexicalCues(): List<String> {
-        val own = lowercase().split(Regex("[^a-z0-9_-]+")).toSet()
+        val own = lowercase().split(LEXICAL_CUE_SEPARATOR).toSet()
         return memoryLexicalTerms(lexicon).filterNot { cue -> cue.equals(trim(), ignoreCase = true) || cue in own }
     }
 }
+
+/** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
+private val LEXICAL_CUE_SEPARATOR = Regex("[^a-z0-9_-]+")

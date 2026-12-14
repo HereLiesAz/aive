@@ -260,7 +260,7 @@ private fun String.memoryLexicalToken(): String? =
     trim().lowercase().trim { !it.isLetterOrDigit() && it != '_' && it != '-' }.takeIf(String::isNotBlank)
 
 internal fun String.memorySemanticKey(): String =
-    trim().lowercase().replace(Regex("\\s+"), " ")
+    trim().lowercase().replace(LEXICAL_WHITESPACE, " ")
 
 private val VERB_DETACHMENT_RULES = listOf(
     "ies" to "y",
@@ -322,3 +322,6 @@ private val TECHNICAL_COMMAND = Regex(
     "\\b(?:git|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|GET|POST|PUT|PATCH|DELETE)\\b",
     RegexOption.IGNORE_CASE,
 )
+
+/** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
+private val LEXICAL_WHITESPACE = Regex("\\s+")

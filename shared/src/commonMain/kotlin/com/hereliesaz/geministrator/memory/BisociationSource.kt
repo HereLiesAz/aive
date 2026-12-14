@@ -119,8 +119,12 @@ object BisociationSource {
     }
 
     private fun words(text: String): Set<String> =
-        text.lowercase().split(Regex("[^a-z0-9']+")).filter { it.length > 3 }.toSet()
+        text.lowercase().split(BISOCIATION_WORD_BREAK).filter { it.length > 3 }.toSet()
 
     private fun clean(text: String): String =
-        text.filter { !it.isISOControl() && it !in "`*_#<>[]|" }.replace(Regex("\\s+"), " ").trim().take(LINE_CHARS)
+        text.filter { !it.isISOControl() && it !in "`*_#<>[]|" }.replace(BISOCIATION_WHITESPACE, " ").trim().take(LINE_CHARS)
 }
+
+/** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
+private val BISOCIATION_WORD_BREAK = Regex("[^a-z0-9']+")
+private val BISOCIATION_WHITESPACE = Regex("\\s+")

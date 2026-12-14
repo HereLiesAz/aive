@@ -540,7 +540,7 @@ private fun MemoryNode.singleProjectNamespace(
     .singleOrNull()
 
 private fun String.normalizedMemoryKey(): String =
-    trim().lowercase().replace(Regex("\\s+"), " ")
+    trim().lowercase().replace(PROGRAMMATIC_WHITESPACE, " ")
 
 internal enum class IdentifierScope {
     Global,
@@ -609,3 +609,6 @@ private fun String.exactMemoryIdentifiers(): Set<ExactMemoryIdentifier> {
 
     return identifiers
 }
+
+/** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
+private val PROGRAMMATIC_WHITESPACE = Regex("\\s+")
