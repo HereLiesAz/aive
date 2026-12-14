@@ -1,5 +1,14 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.hive_dep_editing_copy
+import com.hereliesaz.geministrator.resources.hive_dep_pick_which_step_should_wait
+import com.hereliesaz.geministrator.resources.hive_dep_add_strand
+import com.hereliesaz.geministrator.resources.hive_dep_no_prerequisites
+import com.hereliesaz.geministrator.resources.hive_dep_add_prerequisite
+import com.hereliesaz.geministrator.resources.hive_dep_cancel
+import com.hereliesaz.geministrator.resources.hive_dep_undo
+import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -156,15 +165,15 @@ internal fun HiveDependencyEditor(
         HudCard(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).safeDrawingPadding().imePadding()
             .padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = if (wide) 380.dp else 460.dp)) {
             Column(Modifier.heightIn(max = maxHeight * 0.53f).verticalScroll(rememberScrollState())) {
-                HudCaption("Editing copy")
+                HudCaption(stringResource(Res.string.hive_dep_editing_copy))
                 if (downstream == null) {
-                    Text("Pick which step should wait.", color = HudInk)
+                    Text(stringResource(Res.string.hive_dep_pick_which_step_should_wait), color = HudInk)
                 } else if (picking) {
                     val from = pending
                     if (from == null) Text("Pick what ${name(downstream.id)} should wait for.", color = HudInk)
                     else {
                         Text("${name(downstream.id)} waits for ${name(from)}.", color = HudInk)
-                        HudAction("Add strand", { change(downstream.id, from, add = true) }, enabled = !saving)
+                        HudAction(stringResource(Res.string.hive_dep_add_strand), { change(downstream.id, from, add = true) }, enabled = !saving)
                     }
                     HudAction("Back to ${name(downstream.id)}", {
                         picking = false; pending = null; listOpen = false; feedback = null
@@ -178,7 +187,7 @@ internal fun HiveDependencyEditor(
                         is TaskCondition.OnFailure -> "Failure of ${name(condition.ofTask)} (kept)"
                     }
                     if (conditionWords != null) Text(conditionWords, color = HudDim)
-                    if (downstream.dependsOn.isEmpty() && conditionWords == null) Text("No prerequisites", color = HudDim)
+                    if (downstream.dependsOn.isEmpty() && conditionWords == null) Text(stringResource(Res.string.hive_dep_no_prerequisites), color = HudDim)
                     for (from in downstream.dependsOn) {
                         if (eligible.any { it.id == from }) {
                             HudAction(name(from), { strandPicked = from; feedback = null }, enabled = !saving,
@@ -191,7 +200,7 @@ internal fun HiveDependencyEditor(
                             Text("${name(from)} (kept)", color = HudDim)
                         }
                     }
-                    HudAction("Add prerequisite", { picking = true; strandPicked = null; feedback = null }, enabled = !saving, tag = "hive-edit-prerequisite")
+                    HudAction(stringResource(Res.string.hive_dep_add_prerequisite), { picking = true; strandPicked = null; feedback = null }, enabled = !saving, tag = "hive-edit-prerequisite")
                 }
                 if (spatialHiveSupported && !renderFailed) {
                     HudAction(if (listOpen) "Hide step list" else "Pick from step list", { listOpen = !listOpen }, enabled = !saving)
@@ -206,8 +215,8 @@ internal fun HiveDependencyEditor(
                 feedback?.let { Text(it, color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 HudField(name, { if (!saving) name = it }, "New hive name", "New hive name")
                 Row {
-                    HudAction("Cancel", onCancel, enabled = !saving)
-                    HudAction("Undo", { draft.undo(); strandPicked = null; pending = null; picking = false; feedback = null }, enabled = !saving && draft.canUndo)
+                    HudAction(stringResource(Res.string.hive_dep_cancel), onCancel, enabled = !saving)
+                    HudAction(stringResource(Res.string.hive_dep_undo), { draft.undo(); strandPicked = null; pending = null; picking = false; feedback = null }, enabled = !saving && draft.canUndo)
                 }
                 HudAction(if (saving) "Saving…" else "Save as new hive", {
                     if (!saving) {

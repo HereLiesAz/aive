@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.mailbox_messages
+import com.hereliesaz.geministrator.resources.mailbox_needs_you
+import com.hereliesaz.geministrator.resources.mailbox_nothing_is_waiting_for_you
+import com.hereliesaz.geministrator.resources.mailbox_in_the_chat
+import com.hereliesaz.geministrator.resources.mailbox_everything_said
+import com.hereliesaz.geministrator.resources.mailbox_nothing_has_been_said_yet
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -111,12 +117,12 @@ internal fun MailboxDialog(log: WorldLog) {
         ) {
             HudCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("MESSAGES", style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.mailbox_messages), style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
                     HudIconButton(HudGlyph.Close, "Close the mailbox", shut, tag = "mailbox-close")
                 }
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HudCaption("Needs you")
-                    if (mailbox.waiting == 0) Text("Nothing is waiting for you.", style = mailboxText)
+                    HudCaption(stringResource(Res.string.mailbox_needs_you))
+                    if (mailbox.waiting == 0) Text(stringResource(Res.string.mailbox_nothing_is_waiting_for_you), style = mailboxText)
                     mailbox.creatures.forEach { w ->
                         Column(Modifier.fillMaxWidth().clickable { shut(); mailbox.pick(w.id) }.padding(vertical = 4.dp)) {
                             RefText(w.title, Ref.Creature(w.id), TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, afterGo = shut)
@@ -126,11 +132,11 @@ internal fun MailboxDialog(log: WorldLog) {
                     mailbox.asking.forEach { title ->
                         Column(Modifier.fillMaxWidth().clickable { mailbox.showCards() }.padding(vertical = 4.dp)) {
                             Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 2)
-                            Text("IN THE CHAT", style = hudCaps(9))
+                            Text(stringResource(Res.string.mailbox_in_the_chat), style = hudCaps(9))
                         }
                     }
-                    HudCaption("Everything said")
-                    if (log.lines.isEmpty()) Text("Nothing has been said yet.", style = mailboxText)
+                    HudCaption(stringResource(Res.string.mailbox_everything_said))
+                    if (log.lines.isEmpty()) Text(stringResource(Res.string.mailbox_nothing_has_been_said_yet), style = mailboxText)
                     // A tap on a message takes you to it in the chat, where it was said.
                     WorldLogView(log, Modifier.fillMaxWidth().border(0.dp, Color.Transparent), onJump = mailbox::showLine)
                 }

@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.places_edit_a_copy
+import com.hereliesaz.geministrator.resources.places_still_missing
+import com.hereliesaz.geministrator.resources.places_done
+import com.hereliesaz.geministrator.resources.places_drop
+import com.hereliesaz.geministrator.resources.places_not_added_it_is_already_ther
+import com.hereliesaz.geministrator.resources.places_choose_your_first_creature
+import com.hereliesaz.geministrator.resources.places_every_agent_wears_it_until_y
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -263,7 +270,7 @@ private fun WorkPanel(
             chosen?.let { hive ->
                 val editor = actions.editor
                 if (editor != null) {
-                    HudAction("Edit a copy", {
+                    HudAction(stringResource(Res.string.places_edit_a_copy), {
                         if (!openingEditor) {
                             openingEditor = true
                             editorError = null
@@ -363,19 +370,19 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
     }
     val unmet = blockers.filter { it.unmet }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        if (unmet.isNotEmpty()) HudCaption("Still missing")
+        if (unmet.isNotEmpty()) HudCaption(stringResource(Res.string.places_still_missing))
         for (blocker in unmet) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Text(blocker.sentence, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                HudAction("Done", { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Done) }, glyph = HudGlyph.Check, tag = "blocker-done-${blocker.id}")
-                HudAction("Drop", { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Dropped) }, tag = "blocker-drop-${blocker.id}")
+                HudAction(stringResource(Res.string.places_done), { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Done) }, glyph = HudGlyph.Check, tag = "blocker-done-${blocker.id}")
+                HudAction(stringResource(Res.string.places_drop), { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Dropped) }, tag = "blocker-drop-${blocker.id}")
             }
         }
         HudField(
             line, { line = it; outcome = null }, "Something this hive still needs", "Name something this hive still needs", onSend = add,
             trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
         )
-        if (outcome == false) Text("NOT ADDED: IT IS ALREADY THERE, OR THE LIST IS FULL", style = hudCaps(9))
+        if (outcome == false) Text(stringResource(Res.string.places_not_added_it_is_already_ther), style = hudCaps(9))
     }
 }
 
@@ -471,8 +478,8 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         extra()
         // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
         if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text("Choose your first creature", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-            Text("Every agent wears it until you give it another.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+            Text(stringResource(Res.string.places_choose_your_first_creature), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+            Text(stringResource(Res.string.places_every_agent_wears_it_until_y), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
             Column(Modifier.listScroll(300.dp)) {
                 for (choice in starterChoices(stableActions.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
                     stableActions.chooseStarter(choice.key); state?.let { it.revision++ }

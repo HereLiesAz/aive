@@ -1,5 +1,13 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.compute_save
+import com.hereliesaz.geministrator.resources.compute_remove
+import com.hereliesaz.geministrator.resources.compute_leave_the_pool
+import com.hereliesaz.geministrator.resources.compute_this_device_forgets_the_pool
+import com.hereliesaz.geministrator.resources.compute_leave
+import com.hereliesaz.geministrator.resources.compute_stay
+import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,7 +73,7 @@ internal fun ComputeSection(compute: ComputeActions) {
         val complete = relay.isNotBlank() && pool.isNotBlank() && name.isNotBlank() && (token.isNotBlank() || state.tokenConfigured)
         // Saving is offered only when there is something to save and it is whole; a half-filled form shows no dead verb.
         if (changed && complete) {
-            HudAction("Save", {
+            HudAction(stringResource(Res.string.compute_save), {
                 val nodeId = config.nodeId.ifBlank { name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }
                 compute.onSave(config.copy(relayUrl = relay.trim(), poolId = pool.trim(), displayName = name.trim(), nodeId = nodeId), token.trim().ifBlank { null })
                 owner.trim().takeIf(String::isNotEmpty)?.let(state.onSaveOwnerToken)
@@ -83,17 +91,17 @@ internal fun ComputeSection(compute: ComputeActions) {
         state.enrolledNodes.filterNot { it.revoked }.forEach { node ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(node.displayName + if (node.nodeId == config.nodeId) " (this device)" else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
-                if (node.nodeId != config.nodeId) HudAction("Remove", { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
+                if (node.nodeId != config.nodeId) HudAction(stringResource(Res.string.compute_remove), { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
             }
         }
         if (state.tokenConfigured) {
             var confirming by remember { mutableStateOf(false) }
-            if (!confirming) HudAction("Leave the pool", { confirming = true }, tag = "compute-leave")
+            if (!confirming) HudAction(stringResource(Res.string.compute_leave_the_pool), { confirming = true }, tag = "compute-leave")
             else {
-                Text("This device forgets the pool token and stops taking work.", style = dim)
+                Text(stringResource(Res.string.compute_this_device_forgets_the_pool), style = dim)
                 Row {
-                    HudAction("Leave", { confirming = false; compute.onDisconnect() }, tag = "compute-leave-confirm")
-                    HudAction("Stay", { confirming = false }, tag = "compute-leave-cancel")
+                    HudAction(stringResource(Res.string.compute_leave), { confirming = false; compute.onDisconnect() }, tag = "compute-leave-confirm")
+                    HudAction(stringResource(Res.string.compute_stay), { confirming = false }, tag = "compute-leave-cancel")
                 }
             }
         }

@@ -1,5 +1,16 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.schedules_the_saved_schedules_could_no
+import com.hereliesaz.geministrator.resources.schedules_discard_them
+import com.hereliesaz.geministrator.resources.schedules_run_now
+import com.hereliesaz.geministrator.resources.schedules_remove
+import com.hereliesaz.geministrator.resources.schedules_nothing_is_scheduled
+import com.hereliesaz.geministrator.resources.schedules_schedule_a_hive
+import com.hereliesaz.geministrator.resources.schedules_new_schedule
+import com.hereliesaz.geministrator.resources.schedules_make_it
+import com.hereliesaz.geministrator.resources.schedules_not_now
+import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,8 +75,8 @@ internal fun SchedulesSection(actions: SchedulesActions) {
     var said by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (unreadable) {
-            Text("The saved schedules could not be read, so none will start.", style = deviceDim)
-            HudAction("Discard them", { scope.launch { actions.store.discardUnreadable(); reload++ } }, tag = "schedules-discard")
+            Text(stringResource(Res.string.schedules_the_saved_schedules_could_no), style = deviceDim)
+            HudAction(stringResource(Res.string.schedules_discard_them), { scope.launch { actions.store.discardUnreadable(); reload++ } }, tag = "schedules-discard")
         }
         schedules.forEach { schedule ->
             Column(Modifier.fillMaxWidth()) {
@@ -85,12 +96,12 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                 Text(scheduleCadenceWords(schedule.cadence) + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
                 schedule.lastNote?.let { Text(it, style = deviceDim) }
                 Row {
-                    HudAction("Run now", { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
-                    HudAction("Remove", { scope.launch { actions.store.remove(schedule.id); reload++ } }, tag = "schedule-remove-${schedule.id}")
+                    HudAction(stringResource(Res.string.schedules_run_now), { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
+                    HudAction(stringResource(Res.string.schedules_remove), { scope.launch { actions.store.remove(schedule.id); reload++ } }, tag = "schedule-remove-${schedule.id}")
                 }
             }
         }
-        if (schedules.isEmpty() && !unreadable) Text("Nothing is scheduled.", style = deviceDim)
+        if (schedules.isEmpty() && !unreadable) Text(stringResource(Res.string.schedules_nothing_is_scheduled), style = deviceDim)
         said?.let { Text(it, style = deviceDim) }
         NewSchedule(actions) { reload++ }
     }
@@ -113,7 +124,7 @@ internal suspend fun setScheduleOn(actions: SchedulesActions, schedule: Workflow
 private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     if (!open) {
-        HudAction("Schedule a hive", { open = true }, tag = "schedule-new")
+        HudAction(stringResource(Res.string.schedules_schedule_a_hive), { open = true }, tag = "schedule-new")
         return
     }
     val hives by produceState<List<HiveChoice>>(emptyList()) { value = runCatching { actions.hives() }.getOrDefault(emptyList()) }
@@ -126,7 +137,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        HudCaption("New schedule")
+        HudCaption(stringResource(Res.string.schedules_new_schedule))
         hives.forEach { choice ->
             Text(
                 choice.name,
@@ -149,8 +160,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
             }
         }
         Row {
-            HudAction(
-                "Make it", {
+            HudAction(stringResource(Res.string.schedules_make_it), {
                     val chosen = hive ?: return@HudAction
                     scope.launch {
                         val vetting = actions.vet(chosen.id)
@@ -173,7 +183,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
                 },
                 enabled = hive != null && objective.isNotBlank(), tag = "schedule-make",
             )
-            HudAction("Not now", { open = false }, tag = "schedule-cancel")
+            HudAction(stringResource(Res.string.schedules_not_now), { open = false }, tag = "schedule-cancel")
         }
         said?.let { Text(it, style = deviceDim) }
     }

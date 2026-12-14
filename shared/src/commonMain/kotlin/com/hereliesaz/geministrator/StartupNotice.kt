@@ -1,5 +1,17 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.startup_please_wait
+import com.hereliesaz.geministrator.resources.startup_opening_your_saved_hives
+import com.hereliesaz.geministrator.resources.startup_are_you_sure
+import com.hereliesaz.geministrator.resources.startup_every_saved_hive_is_erased_a
+import com.hereliesaz.geministrator.resources.startup_yes
+import com.hereliesaz.geministrator.resources.startup_no
+import com.hereliesaz.geministrator.resources.startup_something_went_wrong
+import com.hereliesaz.geministrator.resources.startup_your_saved_hives_could_not_b
+import com.hereliesaz.geministrator.resources.startup_try_again
+import com.hereliesaz.geministrator.resources.startup_start_fresh
+import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -61,28 +73,27 @@ internal fun StartupNoticeCard(
         HudCard(Modifier.widthIn(max = 440.dp)) {
             when (notice) {
                 StartupNotice.Opening -> {
-                    HudCaption("Please wait")
-                    Text("Opening your saved hives…", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+                    HudCaption(stringResource(Res.string.startup_please_wait))
+                    Text(stringResource(Res.string.startup_opening_your_saved_hives), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
                 }
                 is StartupNotice.Failed -> if (confirming) {
-                    Text("Are you sure?", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
-                    Text(
-                        "Every saved hive is erased and you start fresh. A copy of the damaged data is kept aside.",
+                    Text(stringResource(Res.string.startup_are_you_sure), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+                    Text(stringResource(Res.string.startup_every_saved_hive_is_erased_a),
                         style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HudAction("Yes", { confirming = false; onStartFresh?.invoke() }, tag = "startup-reset-yes")
-                        HudAction("No", { confirming = false }, tag = "startup-reset-no")
+                        HudAction(stringResource(Res.string.startup_yes), { confirming = false; onStartFresh?.invoke() }, tag = "startup-reset-yes")
+                        HudAction(stringResource(Res.string.startup_no), { confirming = false }, tag = "startup-reset-no")
                     }
                 } else {
-                    HudCaption("Something went wrong")
-                    Text("Your saved hives could not be opened.", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+                    HudCaption(stringResource(Res.string.startup_something_went_wrong))
+                    Text(stringResource(Res.string.startup_your_saved_hives_could_not_b), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
                     if (notice.reason.isNotEmpty()) {
                         Text(notice.reason, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HudAction("Try again", onRetry, tag = "startup-retry")
-                        if (notice.canReset && onStartFresh != null) HudAction("Start fresh", { confirming = true }, tag = "startup-reset")
+                        HudAction(stringResource(Res.string.startup_try_again), onRetry, tag = "startup-retry")
+                        if (notice.canReset && onStartFresh != null) HudAction(stringResource(Res.string.startup_start_fresh), { confirming = true }, tag = "startup-reset")
                     }
                 }
             }

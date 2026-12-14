@@ -1,5 +1,19 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.device_token_temporary
+import com.hereliesaz.geministrator.resources.device_token_copy
+import com.hereliesaz.geministrator.resources.device_token_new
+import com.hereliesaz.geministrator.resources.device_lan_allow
+import com.hereliesaz.geministrator.resources.device_lan_forget
+import com.hereliesaz.geministrator.resources.device_pair_copy
+import com.hereliesaz.geministrator.resources.device_pair_share
+import com.hereliesaz.geministrator.resources.device_pair_again
+import com.hereliesaz.geministrator.resources.device_lan_pin
+import com.hereliesaz.geministrator.resources.device_lan_asking
+import com.hereliesaz.geministrator.resources.device_lan_allowed
+import com.hereliesaz.geministrator.resources.device_pair_code
+import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -130,10 +144,10 @@ private fun AgentServerRows(server: A2aServerSetting) {
     DeviceSwitch("Agent server", server.enabled, "device-agent-server", detail = state ?: "Other agents can call The Aive on this computer, each with the token.", onChange = server.onEnabledChange)
     if (!server.enabled) return
     server.agentCardUrl?.let { Text(it, style = deviceDim) }
-    if (server.tokenIsTemporary) Text("The token changes with every start: this computer's keychain cannot keep it.", style = deviceDim)
+    if (server.tokenIsTemporary) Text(stringResource(Res.string.device_token_temporary), style = deviceDim)
     Row {
-        HudAction("Copy token", server.onCopyToken, tag = "device-token-copy")
-        HudAction("New token", server.onResetToken, tag = "device-token-reset")
+        HudAction(stringResource(Res.string.device_token_copy), server.onCopyToken, tag = "device-token-copy")
+        HudAction(stringResource(Res.string.device_token_new), server.onResetToken, tag = "device-token-reset")
     }
     server.providerCard?.let { card ->
         DeviceSwitch("Describe my providers in the card", card.described, "device-provider-card", onChange = card.onChange)
@@ -142,17 +156,17 @@ private fun AgentServerRows(server: A2aServerSetting) {
         DeviceSwitch("Open to this network", lan.enabled, "device-lan", detail = if (lan.enabled) "Other computers still need the token and your allowance." else null, onChange = lan.onEnabledChange)
         if (lan.enabled) {
             lan.agentCardUrls.forEach { Text(it, style = deviceDim) }
-            lan.certificateFingerprint?.let { Text("Pin this certificate: $it", style = deviceDim) }
+            lan.certificateFingerprint?.let { Text(stringResource(Res.string.device_lan_pin, it), style = deviceDim) }
             lan.waitingClients.forEach { addr ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$addr is asking", style = deviceDim, modifier = Modifier.weight(1f))
-                    HudAction("Allow", { lan.onAllowClient(addr) }, tag = "device-allow-$addr")
+                    Text(stringResource(Res.string.device_lan_asking, addr), style = deviceDim, modifier = Modifier.weight(1f))
+                    HudAction(stringResource(Res.string.device_lan_allow), { lan.onAllowClient(addr) }, tag = "device-allow-$addr")
                 }
             }
             lan.allowedClients.forEach { addr ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$addr allowed", style = deviceDim, modifier = Modifier.weight(1f))
-                    HudAction("Forget", { lan.onForgetClient(addr) }, tag = "device-forget-$addr")
+                    Text(stringResource(Res.string.device_lan_allowed, addr), style = deviceDim, modifier = Modifier.weight(1f))
+                    HudAction(stringResource(Res.string.device_lan_forget), { lan.onForgetClient(addr) }, tag = "device-forget-$addr")
                 }
             }
         }
@@ -168,11 +182,11 @@ private fun RemoteRows(remote: RemoteAccessSetting) {
         return
     }
     remote.pairingCode?.let { code ->
-        Text("Pairing code: $code", style = deviceDim)
+        Text(stringResource(Res.string.device_pair_code, code), style = deviceDim)
         Row {
-            HudAction("Copy", { remote.onCopyPairingCode(code) }, tag = "device-pair-copy")
-            HudAction("Share", { remote.onSharePairingCode(code) }, tag = "device-pair-share")
-            HudAction("Pair again", remote.onResetPairing, tag = "device-pair-reset")
+            HudAction(stringResource(Res.string.device_pair_copy), { remote.onCopyPairingCode(code) }, tag = "device-pair-copy")
+            HudAction(stringResource(Res.string.device_pair_share), { remote.onSharePairingCode(code) }, tag = "device-pair-share")
+            HudAction(stringResource(Res.string.device_pair_again), remote.onResetPairing, tag = "device-pair-reset")
         }
     }
     remote.statusDetails?.let { Text(it, style = deviceDim) }
