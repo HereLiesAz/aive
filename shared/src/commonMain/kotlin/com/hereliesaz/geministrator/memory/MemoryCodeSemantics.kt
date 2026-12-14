@@ -104,9 +104,9 @@ private fun identifierTerms(identifier: String): List<String> {
         .replace('/', ' ')
         .replace('-', ' ')
         .replace('_', ' ')
-        .replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
+        .replace(CAMEL_BOUNDARY, "$1 $2")
         .lowercase()
-    return expanded.split(Regex("\\s+"))
+    return expanded.split(CODE_WHITESPACE)
         .map(String::trim)
         .filter { it.length > 1 }
 }
@@ -171,3 +171,7 @@ private val ACTION_TERMS = ACTION_WORD.pattern
     .map(String::lowercase)
     .toSet()
 private val CONTROL_WORDS = setOf("if", "for", "while", "when", "switch", "catch", "return", "super", "this")
+
+/** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
+private val CAMEL_BOUNDARY = Regex("([a-z0-9])([A-Z])")
+private val CODE_WHITESPACE = Regex("\\s+")

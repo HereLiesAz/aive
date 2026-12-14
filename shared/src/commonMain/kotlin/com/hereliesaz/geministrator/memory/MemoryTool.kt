@@ -88,14 +88,20 @@ class GraphMemoryTool(
     /** Guards [cachedIndex], [vectors] and [vectorSpace]: concurrent recalls would otherwise mutate the plain map together. */
     private val indexLock = Mutex()
 
+    /**
+     * Where a recall index is built. It reads and tokenizes every memory in the bank (seconds, for a large one), so it is never built on the
+     * caller's thread: a phone's log showed the main thread held for 18 seconds inside it. Tests set it to see where the work goes.
+     */
+    internal var indexDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
+
     private suspend fun index(validAtEpochMillis: Long? = null): MemoryRecallIndex {
         val snapshot = store.read()
         // As of a time: memories valid then, superseded ones included. Built per call and lexical only
         // (the vector cache follows current memories).
-        if (validAtEpochMillis != null) return MemoryRecallIndex(snapshot, validAtEpochMillis)
+        if (validAtEpochMillis != null) return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot, validAtEpochMillis) }
         return indexLock.withLock {
             cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return@withLock it }
-            MemoryRecallIndex(snapshot).also { index ->
+            kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot) }.also { index ->
                 index.semantic = embedder?.let { semanticIndex(it, index.active) }
                 cachedIndex = index
             }
@@ -446,7 +452,7 @@ private class MemoryRecallIndex(
      */
     fun keywordMatches(query: MemoryQuery, terms: Collection<String>, scoped: List<MemoryNode>): Map<MemoryNodeId, Float> {
         if (terms.isEmpty() || keywords.isEmpty) return emptyMap()
-        val tokens = query.text.lowercase().split(Regex("[^\\p{L}\\p{N}_-]+")).filter(String::isNotEmpty)
+        val tokens = query.text.lowercase().split(QUERY_TOKEN_BREAK).filter(String::isNotEmpty)
         val phrases = (2..3).flatMap { n -> tokens.windowed(n).map { it.joinToString(" ") } }
         val wordNet = MemoryLanguageResources.loadedOrNull()?.wordNet
         val scopedIds = if (scoped === active) activeIds else scoped.mapTo(hashSetOf(), MemoryNode::id)
@@ -1051,3 +1057,6 @@ private fun String.memoryTerms(): List<String> {
 
 /** The summary-tree levels above [node] (root first), as recall shows them under a hit. */
 internal fun MemorySnapshot.outlineAbove(node: MemoryNode): List<MemoryNode> = MemoryRecallIndex(this).outlineFor(node)
+
+/** Compiled once: every recall query splits its text with it. */
+private val QUERY_TOKEN_BREAK = Regex("[^\\p{L}\\p{N}_-]+")

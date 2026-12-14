@@ -12,7 +12,7 @@ internal const val DETAIL_GIST_CHARS = 400
 
 /** [text] on one line, cut at a word boundary to at most [maxChars] (plus an ellipsis when cut). */
 internal fun gistOf(text: String, maxChars: Int = GIST_CHARS): String {
-    val flat = text.trim().replace(Regex("\\s+"), " ")
+    val flat = text.trim().replace(GIST_WHITESPACE, " ")
     if (flat.length <= maxChars) return flat
     val head = flat.substring(0, maxChars)
     val cut = if (flat[maxChars] == ' ' || !head.contains(' ')) head else head.substring(0, head.lastIndexOf(' '))
@@ -68,3 +68,6 @@ internal fun cueCloudText(cues: List<String>, phrases: List<String>): String {
     val tags = "$MEMORY_MESSAGE_MARKER " + cues.joinToString(" ") { MemoryCueWatcher.hashtag(it) }
     return if (phrases.isEmpty()) tags else tags + phrases.joinToString("") { "\n- $it" }
 }
+
+/** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
+private val GIST_WHITESPACE = Regex("\\s+")
