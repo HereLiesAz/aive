@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49244805257",
+  "attempt": "1",
+  "created_at": "2026-12-14T08:30:39Z",
+  "conclusion": "success",
+  "target_sha": "2948e583e035a548de4703a40654978fb80313f1",
+  "target_ref": "claude/fix-vendor-routes-test",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51647,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51647,
+        "sha": "b07d07c4024cac2d2cb96b01c6dfff1480f9a681"
+      }
+    ]
+  }
+}
