@@ -84,15 +84,6 @@ class WorldLogKeepingTest {
         log.restore(listOf(line(1), line(2)))
         assertEquals(listOf("line 1", "line 2", "new"), log.lines.map { it.text })
     }
-}
-
-class LogSettingOfferedTest {
-    @Test
-    fun `the log setting is a section only where the app offers it`() {
-        assertFalse(SettingsSection.Log in SettingsActions().sections)
-        assertTrue(SettingsSection.Log in SettingsActions(log = true).sections)
-        assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
-    }
 
     @Test
     fun `the reload count is every saved line until it is set, then held to what can be saved`() {
@@ -156,4 +147,15 @@ class LogSettingOfferedTest {
         WorldLogKeeping.save(said)
         assertEquals(said, WorldLogKeeping.saved())
     }
+
+}
+
+class LogSettingOfferedTest {
+    @Test
+    fun `the log setting is a section only where the app offers it`() {
+        assertFalse(SettingsSection.Log in SettingsActions().sections)
+        assertTrue(SettingsSection.Log in SettingsActions(log = true).sections)
+        assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
+    }
+
 }
