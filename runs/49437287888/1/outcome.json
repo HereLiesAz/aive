@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49437287888",
+  "attempt": "1",
+  "created_at": "2026-12-15T01:20:08Z",
+  "conclusion": "success",
+  "target_sha": "025e4073de83dbb9758310c163a2ecf98c4c3093",
+  "target_ref": "claude/bank-counts-and-heap-test",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 51708,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 51708,
+        "sha": "70bff12ea68022d505cd91c3c9dd1873306e5e35"
+      }
+    ]
+  }
+}
