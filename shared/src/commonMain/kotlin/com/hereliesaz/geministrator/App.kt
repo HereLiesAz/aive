@@ -1029,7 +1029,9 @@ fun App(
                             } catch (failure: CancellationException) {
                                 throw failure
                             } catch (failure: Exception) {
-                                failure.message ?: "It could not be sent."
+                                // Said plainly; the raw text rides behind it for Technical details, as a failed launch does.
+                                val raw = failure.message?.takeIf(String::isNotBlank)
+                                packFailureText(plainFailureLineOutsideComposition(raw), raw.takeUnless(::isPlainReason))
                             }
                         },
                     ),
