@@ -61,6 +61,10 @@ internal data class SpecialistRelationship(
     val acknowledged: Long = 0,
 )
 
+/** Skill kind for a task that passed an independent deterministic check: the role plus the check, never a model claim. */
+internal fun verifiedSkillKind(roleId: String?, validatorId: String): String =
+    "${roleId?.takeIf { it.isNotBlank() } ?: "unassigned"}:$validatorId".take(64)
+
 /**
  * One observed skill entry: how often an instance finished a kind of task, and how often a result
  * was verified by something other than the instance itself. Counts of observed outcomes only; never accuracy.
