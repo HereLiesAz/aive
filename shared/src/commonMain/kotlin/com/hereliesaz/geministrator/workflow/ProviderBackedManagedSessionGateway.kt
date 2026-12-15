@@ -1423,10 +1423,15 @@ class ProviderBackedManagedSessionGateway(
         // Order only within the already eligible, consented pool; attention may drop a saturated
         // recipient but never adds one.
         val pool = experienced.ifEmpty { roster }.associateBy { it.id.value }
+        // Partner uncertainty from observed events only; a partner never written to is explored within a small budget.
+        val partnerUncertainty = PartnerUncertainty.uncertaintyFor(
+            PartnerUncertainty.estimates(runCatchingCancellable { providerRegistry.cognitiveEvents.recent() }.getOrDefault(emptyList()), origin.roleId),
+            pool.keys,
+        )
         val ranked = PeerAttention.rank(expertise, pool.values.map { role ->
             PeerAttentionCandidate(role.id.value, "${role.name} ${role.description}".take(1024),
                 pendingNotes = providerRegistry.peerMailbox.pendingCount(origin.copy(roleId = role.id.value), sender.providerId.value))
-        })
+        }, uncertainty = partnerUncertainty, explorationBudget = PeerAttention.EXPLORATION_BUDGET)
         val selected = ranked.firstOrNull()?.let { pool[it.id] } ?: return null
         if (peerRoster().singleOrNull { it.id == selected.id } != selected) return null
         val grant = grants.single { it.route.targetRole == selected.id.value &&
