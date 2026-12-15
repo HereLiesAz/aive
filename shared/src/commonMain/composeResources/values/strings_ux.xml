@@ -798,6 +798,8 @@
     <string name="rt_question_changed">The question changed; answer the new one</string>
     <string name="rt_rework_unusable">The reworked draft could not be used, so this is the first draft.</string>
     <string name="settings_menu_title">Settings</string>
+    <string name="card_peer_notes">Notes to peers</string>
+    <string name="card_peer_notes_line">Sent %1$d, acknowledged %2$d, refused %3$d, unconfirmed %4$d. Received %5$d; %6$d of those not yet acknowledged.</string>
     <string name="card_collaboration">Collaboration</string>
     <string name="compute_revoked">This device was removed from the pool by another member.</string>
     <string name="compute_ready_offline">Set up, offline.</string>

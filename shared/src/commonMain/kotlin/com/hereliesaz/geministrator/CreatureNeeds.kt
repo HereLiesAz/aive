@@ -179,6 +179,9 @@ internal fun reportedReviewVerdict(
 }
 
 /** Shared run-correlated journal projection for the inspector and tissue, never the GPU. */
+/** The newest observed peer-note events, for a creature card's Collaboration line (empty where none are served). */
+internal val LocalPeerEvents = staticCompositionLocalOf<List<com.hereliesaz.geministrator.workflow.CognitiveEvent>> { emptyList() }
+
 internal val LocalModelUsageReports = staticCompositionLocalOf<List<ProviderUsageRecorded>> { emptyList() }
 
 /** Observed operational traits per agent role (OperationalGenome.kt), rebuilt like Echo. */

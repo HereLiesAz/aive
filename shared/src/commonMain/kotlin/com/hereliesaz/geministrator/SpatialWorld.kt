@@ -338,7 +338,15 @@ internal fun SpatialWorld(
         return
     }
     val driver = remember { SpatialCameraDriver() }
+    val peerEvents by produceState<List<com.hereliesaz.geministrator.workflow.CognitiveEvent>>(emptyList(), places) {
+        val source = places?.peerEvents ?: return@produceState
+        while (true) {
+            value = runCatching { source() }.getOrDefault(emptyList())
+            delay(4_000)
+        }
+    }
     CompositionLocalProvider(
+        LocalPeerEvents provides peerEvents,
         LocalReleaseCreature provides releaseCreature,
         LocalWorldPlace provides placeState,
         LocalSpatialHiveMemory provides memoryLayer,
