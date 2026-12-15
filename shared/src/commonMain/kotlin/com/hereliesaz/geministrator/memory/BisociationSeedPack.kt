@@ -24,6 +24,12 @@ class BisociationSeedPack private constructor(
     fun promptContext(): PromptContext = PromptContext(definitions = definitionsTsv)
 
     companion object {
+        /** Reads the seed pack from an installed text package's files (by file name, wherever the package put them); null if any is missing or malformed. */
+        fun fromInstalled(files: Map<String, String>): BisociationSeedPack? {
+            fun find(name: String) = files.entries.firstOrNull { it.key.substringAfterLast('/') == name }?.value
+            return parse(find("system-archetypes.rows.tsv") ?: return null, find("system-archetypes.definitions.tsv") ?: return null, find("rhetorical-devices.tsv") ?: return null)
+        }
+
         /** Null when any file is malformed: a half-read pack is never used. */
         fun parse(rowsTsv: String, definitionsTsv: String, devicesTsv: String): BisociationSeedPack? = runCatching {
             val archetypes = ConceptRows.parse(rowsTsv).map { it.split('\t')[0] }

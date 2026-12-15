@@ -178,6 +178,41 @@ class ApplicationRuntimePlanRejectionTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun aProposedStepRunsNothingUntilTheKeeperApprovesAndDeclineChangesNothing() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val runtime = liveRuntime(scope)
+            val live = assertIs<ApplicationRuntimeState.Live>(runtime.state.value)
+            val before = live.presentation.run.taskRuns.keys
+            val role = runtime.persistence.roles.all().first { it.enabled && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
+            val box = runtime.providerRegistry.delegationProposals
+            val parsed = com.hereliesaz.geministrator.workflow.ParsedDelegation("${role.id.value}", "Proposed check", "Look it over.")
+            assertTrue(box.submit("project", live.presentation.run.id.value, "someone-else", parsed))
+            val id = box.pending.value.single().id
+            // Submitted is only text: the run has exactly the steps it had.
+            assertEquals(before, (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys)
+            // Declining forgets it and changes nothing.
+            runtime.declineDelegation(id)
+            assertTrue(box.pending.value.isEmpty())
+            assertEquals(before, (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys)
+            // A proposal for another run cannot be approved into this one.
+            assertTrue(box.submit("project", "some-other-run", "someone-else", parsed))
+            val stray = box.pending.value.single().id
+            assertTrue(runtime.approveDelegation(stray) != null)
+            assertEquals(before, (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys)
+            box.clear()
+            // Approving adds exactly one new step.
+            assertTrue(box.submit("project", live.presentation.run.id.value, "someone-else", parsed))
+            assertEquals(null, runtime.approveDelegation(box.pending.value.single().id))
+            val after = (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys
+            assertEquals(1, (after - before).size)
+            assertTrue(box.pending.value.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
 }
 
 private class RejectablePlanProvider : AgentProvider {

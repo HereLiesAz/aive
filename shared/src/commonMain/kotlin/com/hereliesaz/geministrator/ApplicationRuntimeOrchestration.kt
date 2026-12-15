@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.rt_rework_unusable
+import org.jetbrains.compose.resources.getString
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.isUntrusted
 import com.hereliesaz.geministrator.domain.Project
@@ -794,7 +797,7 @@ internal suspend fun ApplicationRuntime.draftSwarm(
             if (swarmDraftFromPlan(prompt, outcome.plan, staffable) is SwarmDraftResult.Ready) {
                 chosen = outcome.plan
             } else if (outcome.plan !== plan) {
-                notes += "The reworked draft could not be used, so this is the first draft."
+                notes += getString(Res.string.rt_rework_unusable)
             }
         }
         return swarmDraftFromPlan(prompt, chosen, staffable).let { if (it is SwarmDraftResult.Ready) it.copy(notes = notes.toList()) else it }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.error_bad_request
+import com.hereliesaz.geministrator.resources.error_blocked
 import com.hereliesaz.geministrator.resources.error_key_rejected
 import com.hereliesaz.geministrator.resources.error_no_agent
 import com.hereliesaz.geministrator.resources.error_offline

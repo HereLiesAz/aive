@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.settings_menu_title
 import androidx.compose.ui.semantics.Role
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.settings_back
@@ -126,7 +127,7 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
-    SectionMenu("Settings", settings, SettingsGroup.Settings, onClose, modifier, startOn)
+    SectionMenu(stringResource(Res.string.settings_menu_title), settings, SettingsGroup.Settings, onClose, modifier, startOn)
 }
 
 /**
@@ -165,7 +166,7 @@ internal fun SectionMenu(
                 Spacer(Modifier.weight(1f))
                 if (onClose != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
-            Text(current.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
+            Text(stringResource(current.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
         }
     }

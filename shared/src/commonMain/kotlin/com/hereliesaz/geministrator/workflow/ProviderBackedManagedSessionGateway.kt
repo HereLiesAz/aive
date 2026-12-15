@@ -1033,6 +1033,20 @@ class ProviderBackedManagedSessionGateway(
 
     /** Queue advisory notes even when a recipient is temporarily absent. */
     private suspend fun routePeerConsultation(sender: ManagedSessionHandle, content: String) {
+        ParsedDelegation.parse(content)?.let { parsed ->
+            // A proposal is for the keeper, not a peer: it is held as text, never queued or sent, and counts against the same per-session limit.
+            val origin = mutex.withLock {
+                val context = consultationContexts[sender] ?: return@withLock null
+                if (snapshots[sender]?.status != ManagedSessionStatus.Running || (consultationCounts[sender] ?: 0) >= 4) return@withLock null
+                consultationCounts[sender] = (consultationCounts[sender] ?: 0) + 1
+                context
+            } ?: return
+            if (providerRegistry.delegationProposals.submit(origin.projectId, origin.runId, origin.roleId, parsed)) {
+                activity.record(sender.activityKey(), SessionActivityKind.Consultation,
+                    "Proposed a step for ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(parsed.roleId)} to the keeper; nothing runs unless the keeper approves")
+            }
+            return
+        }
         val requested = PeerConsultationNote.parse(content) ?: return
         val origin = mutex.withLock {
             val context = consultationContexts[sender] ?: return@withLock null
@@ -1520,7 +1534,7 @@ class ProviderBackedManagedSessionGateway(
                 at = Clock.System.now().toEpochMilliseconds(), kind = kind,
                 fromRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.senderRole),
                 toRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.recipientRole),
-                noteId = mail.id, replyTo = mail.replyTo, intent = mail.intent,
+                noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
             ))
@@ -1565,7 +1579,7 @@ class ProviderBackedManagedSessionGateway(
                     continue
                 }
                 val note = PeerConsultationNote(mail.recipientRole, mail.text, mail.intent, mail.replyTo,
-                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence, basis = mail.basis)
+                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence, basis = mail.basis, alsoCauses = mail.alsoCauses)
                 val outcome = try {
                     when (withTimeout(PEER_SEND_TIMEOUT_MILLIS) {
                         val advisory = note.advisoryText(mail.senderRole, mail.id) +

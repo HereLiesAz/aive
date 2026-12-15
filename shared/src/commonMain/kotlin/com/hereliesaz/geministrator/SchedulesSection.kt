@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.schedules_at
+import com.hereliesaz.geministrator.resources.schedules_daily
+import com.hereliesaz.geministrator.resources.schedules_every
+import com.hereliesaz.geministrator.resources.schedules_hourly
+import com.hereliesaz.geministrator.resources.schedules_on
+import com.hereliesaz.geministrator.resources.schedules_weekly
 import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.schedules_objective_hint
 import com.hereliesaz.geministrator.resources.schedules_objective_field
@@ -150,16 +156,16 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
         }
         HudField(objective, { objective = it }, stringResource(Res.string.schedules_objective_hint), stringResource(Res.string.schedules_objective_field))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to "Hourly", ScheduleCadence.Kind.Daily to "Daily", ScheduleCadence.Kind.Weekly to "Weekly")) {
+            for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to stringResource(Res.string.schedules_hourly), ScheduleCadence.Kind.Daily to stringResource(Res.string.schedules_daily), ScheduleCadence.Kind.Weekly to stringResource(Res.string.schedules_weekly))) {
                 Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (kind == k) HudInk else HudDim), modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { kind = k })
             }
         }
         when (kind) {
-            ScheduleCadence.Kind.EveryHours -> Stepper("Every", "$hours h", { hours = (hours - 1).coerceAtLeast(1) }, { hours = (hours + 1).coerceAtMost(24 * 7) })
-            ScheduleCadence.Kind.Daily -> Stepper("At", hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
+            ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), "$hours h", { hours = (hours - 1).coerceAtLeast(1) }, { hours = (hours + 1).coerceAtMost(24 * 7) })
+            ScheduleCadence.Kind.Daily -> Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
             ScheduleCadence.Kind.Weekly -> {
-                Stepper("On", WEEKDAYS[day - 1], { day = (day + 5) % 7 + 1 }, { day = day % 7 + 1 })
-                Stepper("At", hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
+                Stepper(stringResource(Res.string.schedules_on), WEEKDAYS[day - 1], { day = (day + 5) % 7 + 1 }, { day = day % 7 + 1 })
+                Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
             }
         }
         Row {

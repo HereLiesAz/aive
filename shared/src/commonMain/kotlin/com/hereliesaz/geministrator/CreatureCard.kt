@@ -1,5 +1,16 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.card_line_state
+import com.hereliesaz.geministrator.resources.card_tab_memory
+import com.hereliesaz.geministrator.resources.card_tab_overview
+import com.hereliesaz.geministrator.resources.card_tab_role
+import com.hereliesaz.geministrator.resources.card_tab_steps
+import com.hereliesaz.geministrator.resources.card_collaboration
+import com.hereliesaz.geministrator.resources.card_any_source
+import com.hereliesaz.geministrator.resources.card_measure_budget
+import com.hereliesaz.geministrator.resources.card_measure_echo
+import com.hereliesaz.geministrator.resources.card_measure_integrity
+import com.hereliesaz.geministrator.resources.card_measure_reserve
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,7 +79,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 
 /** One measured thing about a creature, 0 to 100, with the word the app already uses for where that puts it. */
-internal data class CardMeasure(val label: String, val value: Int, val word: String)
+internal data class CardMeasure(val label: org.jetbrains.compose.resources.StringResource, val value: Int, val word: String)
 
 /**
  * What the selected creature's card says beyond its state, every part from the run and nothing invented ([creatureNeeds]; the
@@ -105,10 +116,10 @@ internal fun creatureCardFacts(
     val roleId = taskRun?.assignedRoleId ?: definition.tasks.firstOrNull { it.id == id }?.roleId
     val role = roleId?.let { r -> run.roleSnapshot.firstOrNull { it.id == r } ?: BuiltInRoles.all.firstOrNull { it.id == r } }
     val measures = listOfNotNull(
-        needs?.let { CardMeasure("Integrity", it.integrity, "") },
-        needs?.echoHundredths?.let { CardMeasure("Echo", (it / 100).coerceIn(0, 100), echoStateOf(it / 100).name) },
-        needs?.trophicHundredths?.let { CardMeasure("Reserve", (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
-        needs?.budget?.let { CardMeasure("Budget left", it.coerceIn(0, 100), "") },
+        needs?.let { CardMeasure(Res.string.card_measure_integrity, it.integrity, "") },
+        needs?.echoHundredths?.let { CardMeasure(Res.string.card_measure_echo, (it / 100).coerceIn(0, 100), echoStateOf(it / 100).name) },
+        needs?.trophicHundredths?.let { CardMeasure(Res.string.card_measure_reserve, (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
+        needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )
     val roleLines = listOfNotNull(
         role?.authorities?.takeIf { it.isNotEmpty() }?.let { "Authority" to it.map { a -> a.name }.sorted().joinToString(", ") },
@@ -148,7 +159,9 @@ internal fun memoryNoteRefs(
 }
 
 /** The card's tabs: Overview always; Steps only once the step has something to say; Role only where the role can be edited; Memory only with notes. */
-internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps"), Role("Role"), Memory("Memory") }
+internal enum class CardTab(val title: org.jetbrains.compose.resources.StringResource) {
+    Overview(Res.string.card_tab_overview), Steps(Res.string.card_tab_steps), Role(Res.string.card_tab_role), Memory(Res.string.card_tab_memory),
+}
 
 internal fun cardTabs(facts: CreatureCardFacts, canEdit: Boolean = false, hasNotes: Boolean = false): List<CardTab> =
     listOfNotNull(
@@ -162,7 +175,7 @@ private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudS
 
 /** Tabs stood one above another down the side of a dialog, the open one marked by a rule at its edge; the content goes beside them. */
 @Composable
-internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: @Composable (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (t in tabs) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = t == shown, role = Role.Tab) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(1.dp).height(20.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
@@ -179,13 +192,13 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
     var tab by remember(card.id) { mutableStateOf(startOn) }
     val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-    if (tabs.size > 1) { SideTabRail(tabs, shown, { it.title }) { tab = it }; Spacer(Modifier.width(14.dp)) }
+    if (tabs.size > 1) { SideTabRail(tabs, shown, { stringResource(it.title) }) { tab = it }; Spacer(Modifier.width(14.dp)) }
     Column(Modifier.weight(1f)) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(HudLine))
     when (shown) {
         CardTab.Overview -> {
             if (card.description.isNotBlank()) Text(card.description, style = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, color = HudInk.copy(alpha = .9f)), modifier = Modifier.padding(vertical = 14.dp))
-            CardLine("State") {
+            CardLine(stringResource(Res.string.card_line_state)) {
                 Box(Modifier.width(7.dp).height(7.dp).background(card.stateColor, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
                 Text(card.state, style = cardSerif)
             }
@@ -195,7 +208,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 Text(stringResource(Res.string.card_focus), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.padding(top = 9.dp))
                 Text(card.focus, style = cardSerif, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 9.dp))
             }
-            CardLine("Collaboration") { Text(stringResource(Res.string.card_linked, card.linked), style = cardSerif) }
+            CardLine(stringResource(Res.string.card_collaboration)) { Text(stringResource(Res.string.card_linked, card.linked), style = cardSerif) }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
                 Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }
@@ -307,7 +320,7 @@ private fun CardLine(label: String, content: @Composable () -> Unit) {
 @Composable
 private fun Measure(m: CardMeasure) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(m.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
+        Text(stringResource(m.label), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
         Box(Modifier.width(92.dp).height(3.dp).background(HudLine)) {
             Box(Modifier.width((92 * m.value.coerceIn(0, 100) / 100f).dp).height(3.dp).background(HudInk))
         }
@@ -328,7 +341,7 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
         Text(stringResource(Res.string.card_instructions), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, stringResource(Res.string.card_role_hint), stringResource(Res.string.card_role_field))
         Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-        (listOf<Pair<String?, String>>(null to "Any Source") + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
+        (listOf<Pair<String?, String>>(null to stringResource(Res.string.card_any_source)) + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (provider == id) HudInk else HudDim), modifier = Modifier.weight(1f))
                 if (provider == id) Glyph(HudGlyph.Check, 16.dp)

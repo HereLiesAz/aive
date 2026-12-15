@@ -1,5 +1,26 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.rt_blocker_settled
+import com.hereliesaz.geministrator.resources.rt_cannot_review_now
+import com.hereliesaz.geministrator.resources.rt_changed_during_negotiation
+import com.hereliesaz.geministrator.resources.rt_no_acceptable_revision
+import com.hereliesaz.geministrator.resources.rt_no_planner
+import com.hereliesaz.geministrator.resources.rt_no_review_role
+import com.hereliesaz.geministrator.resources.rt_no_reviewer
+import com.hereliesaz.geministrator.resources.rt_no_such_blocker
+import com.hereliesaz.geministrator.resources.rt_no_workflow
+import com.hereliesaz.geministrator.resources.rt_not_the_running_swarm
+import com.hereliesaz.geministrator.resources.rt_only_running_more_steps
+import com.hereliesaz.geministrator.resources.rt_only_running_replan
+import com.hereliesaz.geministrator.resources.rt_paused_or_stopped
+import com.hereliesaz.geministrator.resources.rt_plan_adds_nothing
+import com.hereliesaz.geministrator.resources.rt_plan_not_approved
+import com.hereliesaz.geministrator.resources.rt_queen_away
+import com.hereliesaz.geministrator.resources.rt_revision_waits
+import com.hereliesaz.geministrator.resources.rt_say_objection
+import com.hereliesaz.geministrator.resources.rt_steps_not_accepted
+import org.jetbrains.compose.resources.getString
 import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.BuiltInRoles
@@ -480,6 +501,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.facilitationStore.clear()
             providerRegistry.conversationAliases.clear()
             providerRegistry.persuasionStore.clear()
+            providerRegistry.delegationProposals.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
@@ -1542,10 +1564,10 @@ class ApplicationRuntime private constructor(
      * added, or why they were not (nothing is applied then). Never reachable from a remote interface: only the app calls it.
      */
     suspend fun extendRun(extension: List<com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep>): String? = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock "No active workflow is loaded."
+        val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running) return@withLock "Only a swarm that is running can take more steps."
-        if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return@withLock "The swarm is paused or stopped."
+        if (run.status != WorkflowRunStatus.Running) return@withLock getString(Res.string.rt_only_running_more_steps)
+        if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return@withLock getString(Res.string.rt_paused_or_stopped)
         val definition = snapshot.definition
         val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
             ?: return@withLock "A step of this swarm has no role, so it cannot be extended."
@@ -1577,7 +1599,7 @@ class ApplicationRuntime private constructor(
                 templates = com.hereliesaz.geministrator.template.DeviceTemplates.catalog(),
             )
         } catch (failure: IllegalArgumentException) {
-            return@withLock failure.message ?: "The steps were not accepted."
+            return@withLock failure.message ?: getString(Res.string.rt_steps_not_accepted)
         }
         val appended = com.hereliesaz.geministrator.orchestration.RunExtension.append(definition, built, extension.map { it.id }.toSet())
         val ready = when (appended) {
@@ -1646,10 +1668,10 @@ class ApplicationRuntime private constructor(
         fallbackReviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer?,
     ): String? {
         val live = current?.state?.run?.let { newestRun(it) }
-        if (live == null || live.id != runId) return "That swarm is not the one running."
+        if (live == null || live.id != runId) return getString(Res.string.rt_not_the_running_swarm)
         val kept = planningContexts.lookup(runId.value) { live.status == WorkflowRunStatus.Running }
-        val planner = kept?.first ?: fallbackPlanner ?: return "No planner is set up, so the swarm is not re-planned."
-        val reviewer = kept?.second ?: fallbackReviewer ?: return "No reviewer is set up, so the swarm is not re-planned."
+        val planner = kept?.first ?: fallbackPlanner ?: return getString(Res.string.rt_no_planner)
+        val reviewer = kept?.second ?: fallbackReviewer ?: return getString(Res.string.rt_no_reviewer)
         return replanRunWith(planner, reviewer)
     }
 
@@ -1663,12 +1685,12 @@ class ApplicationRuntime private constructor(
         planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
         reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer,
     ): String? {
-        val snapshot = current ?: return "No active workflow is loaded."
+        val snapshot = current ?: return getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running) return "Only a swarm that is running can be re-planned."
+        if (run.status != WorkflowRunStatus.Running) return getString(Res.string.rt_only_running_replan)
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
-        val role = com.hereliesaz.geministrator.orchestration.planReviewerRole(rolesNow) ?: return "No role may review a plan, so the swarm is not re-planned."
-        if (reviewGateFor(reviewer, 1) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return "The plan cannot be reviewed now, so the swarm is not re-planned."
+        val role = com.hereliesaz.geministrator.orchestration.planReviewerRole(rolesNow) ?: return getString(Res.string.rt_no_review_role)
+        if (reviewGateFor(reviewer, 1) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return getString(Res.string.rt_cannot_review_now)
         val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
             objective = run.objective,
             currentState = "re-plan: steps now " + snapshot.definition.tasks.joinToString(", ") { it.id.value + "=" + (run.taskRuns[it.id]?.status?.name ?: "?") }.take(1500),
@@ -1702,20 +1724,20 @@ class ApplicationRuntime private constructor(
         plan: com.hereliesaz.geministrator.orchestration.OrchestrationPlan,
         review: com.hereliesaz.geministrator.orchestration.PlanReviewOutcome,
     ): String? = runtimeMutex.withLock {
-        if (!review.approved) return@withLock "The plan was not approved by its review."
-        val snapshot = current ?: return@withLock "No active workflow is loaded."
+        if (!review.approved) return@withLock getString(Res.string.rt_plan_not_approved)
+        val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running) return@withLock "Only a swarm that is running can take more steps."
+        if (run.status != WorkflowRunStatus.Running) return@withLock getString(Res.string.rt_only_running_more_steps)
         val definition = snapshot.definition
         val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
             ?: return@withLock "A step of this swarm has no role, so it cannot be changed."
         val known = currentSteps.map { it.id }.toSet()
         val extension = plan.steps.filter { it.id !in known }
-        if (extension.isEmpty()) return@withLock "The plan adds no steps."
+        if (extension.isEmpty()) return@withLock getString(Res.string.rt_plan_adds_nothing)
         val tasks = try {
             extendedTasksFor(definition, run, currentSteps, extension, "Add the steps of the approved plan to the run.")
         } catch (failure: IllegalArgumentException) {
-            return@withLock failure.message ?: "The steps were not accepted."
+            return@withLock failure.message ?: getString(Res.string.rt_steps_not_accepted)
         }
         amendRunLocked(tasks)
     }
@@ -1765,8 +1787,8 @@ class ApplicationRuntime private constructor(
      * is away: no model is set up).
      */
     suspend fun reviseRunWithQueenModel(objection: String): String? {
-        if (objection.isBlank()) return "Say what you object to first."
-        val model = resolveDisputeModels()?.queen ?: return "The queen is away: no model is set up for her."
+        if (objection.isBlank()) return getString(Res.string.rt_say_objection)
+        val model = resolveDisputeModels()?.queen ?: return getString(Res.string.rt_queen_away)
         return reviseRunWithQueen(objection, model)
     }
 
@@ -1779,7 +1801,7 @@ class ApplicationRuntime private constructor(
      */
     suspend fun reviseRunWithQueen(objection: String, model: com.hereliesaz.geministrator.queen.QueenModel): String? {
         val seen = runtimeMutex.withLock { current?.let { it.definition to newestRun(it.state.run) } }
-            ?: return "No active workflow is loaded."
+            ?: return getString(Res.string.rt_no_workflow)
         val (_, run) = seen
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled)
         val offered = rolesNow.map { role ->
@@ -1820,25 +1842,25 @@ class ApplicationRuntime private constructor(
         ) -> com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal?,
     ): String? {
         val (base, roles) = runtimeMutex.withLock {
-            val snapshot = current ?: return "No active workflow is loaded."
+            val snapshot = current ?: return getString(Res.string.rt_no_workflow)
             val run = newestRun(snapshot.state.run)
             snapshot.definition to run.roleSnapshot.filter(RoleDefinition::enabled)
         }
         val outcome = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.negotiate(base, roles, maxRounds, proposer)
         return when (outcome) {
             is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Failed ->
-                "No acceptable revision after ${outcome.rounds} round(s): " + outcome.reasons.joinToString(" ")
+                getString(Res.string.rt_no_acceptable_revision, outcome.rounds, outcome.reasons.joinToString(" "))
             is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.NeedsKeeper -> runtimeMutex.withLock {
                 val run = current?.let { newestRun(it.state.run) }
                 if (run != null) {
                     revisionAdvisories[run.id.value] = (revisionAdvisories[run.id.value].orEmpty() + outcome.findings.map { it.message }).takeLast(32)
                 }
-                "The revision widens what the swarm may do, so it waits for the keeper: " + outcome.findings.joinToString(" ") { it.message }
+                getString(Res.string.rt_revision_waits, outcome.findings.joinToString(" ") { it.message })
             }
             is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Accepted -> runtimeMutex.withLock {
-                val snapshot = current ?: return@withLock "No active workflow is loaded."
+                val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
                 if (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.hashOf(snapshot.definition) != outcome.proposal.baseDefinitionHash) {
-                    return@withLock "The swarm changed while the revision was negotiated; ask again."
+                    return@withLock getString(Res.string.rt_changed_during_negotiation)
                 }
                 amendRunLocked(outcome.proposal.proposed.tasks)
             }
@@ -1846,9 +1868,9 @@ class ApplicationRuntime private constructor(
     }
 
     private suspend fun amendRunLocked(tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? {
-        val snapshot = current ?: return "No active workflow is loaded."
+        val snapshot = current ?: return getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
-        if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return "The swarm is paused or stopped."
+        if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return getString(Res.string.rt_paused_or_stopped)
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled)
             .ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
         val now = decisionTime(nowEpochMillis(), run)
@@ -1876,6 +1898,37 @@ class ApplicationRuntime private constructor(
         return null
     }
 
+    /** What specialists asked the keeper to add; text until [approveDelegation]. */
+    internal val delegationProposals get() = providerRegistry.delegationProposals.pending
+
+    /**
+     * The keeper approves a specialist's proposed step: it becomes an ordinary step of the swarm on screen (waiting for the keeper's own
+     * go-ahead at its approval gate before it runs) through [amendRunFromPlan], so the revision gate, the requirements checks and
+     * `RunAmend` all apply. The proposal is kept, with the reason, when it cannot be added. Returns null when added, or why not.
+     */
+    internal suspend fun approveDelegation(id: String): String? {
+        val proposal = providerRegistry.delegationProposals.get(id) ?: return "That proposal is gone."
+        val (definition, run) = runtimeMutex.withLock { current?.let { it.definition to newestRun(it.state.run) } } ?: return "No active workflow is loaded."
+        if (run.id.value != proposal.run) return "That proposal was for a swarm that is not the one on screen."
+        val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition) ?: return "A step of this swarm has no role, so it cannot be changed."
+        val taken = steps.map { it.id }.toSet()
+        val stem = proposal.title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "proposed-step" }
+        val stepId = generateSequence(1) { it + 1 }.map { if (it == 1) stem else "$stem-$it" }.first { it !in taken }
+        val plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(steps + com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep(
+            id = stepId, name = proposal.title, objective = proposal.objective, roleId = proposal.recipientRole, requiresHumanApproval = true,
+        ))
+        val approved = com.hereliesaz.geministrator.orchestration.PlanReviewOutcome(
+            plan, listOf(com.hereliesaz.geministrator.orchestration.PlanReviewRound(plan,
+                com.hereliesaz.geministrator.orchestration.PlanVerdict.Approve("The keeper approved a proposal from ${proposal.senderRole}.", answeredBy = "keeper"))),
+        )
+        val problem = amendRunFromPlan(plan, approved)
+        if (problem == null) providerRegistry.delegationProposals.remove(id) else providerRegistry.delegationProposals.markProblem(id, problem)
+        return problem
+    }
+
+    /** The keeper declines it: it is forgotten and nothing changes. */
+    internal fun declineDelegation(id: String) = providerRegistry.delegationProposals.remove(id)
+
     /**
      * The queen gives blocker [blockerId] of run [runId] a step made from its starting template, in the swarm that is running
      * ([com.hereliesaz.geministrator.queen.Blockers.assignStep] with `byKeeper` false, so only a template that changes nothing outside its
@@ -1884,12 +1937,12 @@ class ApplicationRuntime private constructor(
      * leaves everything as it was and the blocker open.
      */
     suspend fun assignBlockerStep(runId: WorkflowRunId, blockerId: String): String? = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock "No active workflow is loaded."
-        if (snapshot.state.run.id != runId) return@withLock "That swarm is not the one running."
+        val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
+        if (snapshot.state.run.id != runId) return@withLock getString(Res.string.rt_not_the_running_swarm)
         loadBlockerBook()
         val blocker = blockerBook[runId.value].orEmpty().firstOrNull { it.id == blockerId }
-            ?: return@withLock "There is no such blocker."
-        if (!blocker.unmet) return@withLock "This blocker is already settled."
+            ?: return@withLock getString(Res.string.rt_no_such_blocker)
+        if (!blocker.unmet) return@withLock getString(Res.string.rt_blocker_settled)
         val assignment = com.hereliesaz.geministrator.queen.Blockers.assignStep(snapshot.definition, blocker, byKeeper = false)
         val assigned = when (assignment) {
             is com.hereliesaz.geministrator.queen.BlockerAssignment.Rejected -> return@withLock assignment.reason

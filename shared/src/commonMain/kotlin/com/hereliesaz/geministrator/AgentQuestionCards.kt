@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.agent_answer_number
+import com.hereliesaz.geministrator.resources.agent_answer_other
+import com.hereliesaz.geministrator.resources.agent_answer_send
+import com.hereliesaz.geministrator.resources.agent_answer_too_long
+import com.hereliesaz.geministrator.resources.agent_answer_too_many
 import androidx.compose.ui.semantics.Role
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.agent_question_your_answer
@@ -61,13 +66,21 @@ private val OwnSend = AgentUiComponent.Action("aive-send", "", AgentUiRequest.DE
 /** The answer to [request] for [action] with what the keeper gave, ready to send; the words for what is wrong when it cannot be. */
 internal fun encodeAgentAnswer(request: AgentUiRequest, action: AgentUiComponent.Action, values: Map<String, AgentUiValue>): Result<String> =
     runCatching { AgentUi.encodeAnswer(request, action, values, timestampNow()) }
-        .recoverCatching { failure -> throw IllegalArgumentException(agentAnswerProblem(failure.message.orEmpty()), failure) }
+        .recoverCatching { failure -> throw AgentAnswerProblem(agentAnswerProblem(failure.message.orEmpty()), failure) }
 
-internal fun agentAnswerProblem(raw: String): String = when {
-    "is not a number" in raw -> "A number was asked for."
-    "too long" in raw -> "That is too long."
-    "at most" in raw -> "Too many were chosen."
-    else -> "That cannot be sent as it is."
+/** Why an answer cannot be sent: the kind of problem, said in the person's language where it is shown. */
+internal class AgentAnswerProblem(val kind: AgentAnswerProblemKind, cause: Throwable) : IllegalArgumentException(kind.name, cause)
+
+internal enum class AgentAnswerProblemKind(val words: org.jetbrains.compose.resources.StringResource) {
+    NotANumber(Res.string.agent_answer_number), TooLong(Res.string.agent_answer_too_long),
+    TooMany(Res.string.agent_answer_too_many), Other(Res.string.agent_answer_other),
+}
+
+internal fun agentAnswerProblem(raw: String): AgentAnswerProblemKind = when {
+    "is not a number" in raw -> AgentAnswerProblemKind.NotANumber
+    "too long" in raw -> AgentAnswerProblemKind.TooLong
+    "at most" in raw -> AgentAnswerProblemKind.TooMany
+    else -> AgentAnswerProblemKind.Other
 }
 
 @OptIn(ExperimentalTime::class)
@@ -91,6 +104,7 @@ internal fun AgentQuestionCards(live: LiveWorkflowPresentation?, asks: WorldAsks
 internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -> String?) {
     val parsed = remember(question.message) { AgentUi.parseStored(question.message) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val problemWords = AgentAnswerProblemKind.entries.associateWith { stringResource(it.words) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberLoggedScope()
     fun submit(text: String) {
@@ -107,7 +121,7 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
             val values = remember(question.message) { mutableStateMapOf<String, AgentUiValue>() }
             if (request.lead.isNotBlank()) Text(request.lead, style = askText)
             AgentUiNode(request, request.rootId, values, enabled = !busy) { action ->
-                encodeAgentAnswer(request, action, values).fold({ submit(it) }, { problem = it.message })
+                encodeAgentAnswer(request, action, values).fold({ submit(it) }, { problem = (it as? AgentAnswerProblem)?.let { p -> problemWords[p.kind] } ?: it.message })
             }
         }
         is AgentUiParse.Invalid, AgentUiParse.None -> {
@@ -165,7 +179,7 @@ private fun AgentUiNode(
             HudField(text, { values[component.id] = AgentUiValue.Text(it) }, component.label, component.label)
         }
         is AgentUiComponent.Action -> {
-            val label = (request.components[component.childId] as? AgentUiComponent.Text)?.text ?: "Send answer"
+            val label = (request.components[component.childId] as? AgentUiComponent.Text)?.text ?: stringResource(Res.string.agent_answer_send)
             HudAction(label, { onAction(component) }, enabled = enabled, tag = "agent-question-${component.name}")
         }
         is AgentUiComponent.Table -> Column(Modifier.fillMaxWidth()) {
