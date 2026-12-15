@@ -1337,13 +1337,13 @@ class MemoryLayerController(
      */
     private suspend fun replaceWhole(own: MemoryStore, snapshot: MemorySnapshot) {
         while (true) {
-            val revision = try {
-                own.read().revision
+            // The revision is a one-row read; a bank that cannot be decoded shows itself when the compare-and-set loads it.
+            try {
+                if (own.replaceIfRevision(own.revision(), snapshot)) return
             } catch (_: MemoryStoreCorruptionException) {
                 own.replace(snapshot)
                 return
             }
-            if (own.replaceIfRevision(revision, snapshot)) return
         }
     }
 

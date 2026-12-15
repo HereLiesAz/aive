@@ -70,6 +70,9 @@ interface MemoryStore {
         return read().episodes.filter { it.id in wanted }
     }
 
+    /** The store's revision without reading its records: a database store reads one row (or its cache). Default reads the snapshot. */
+    suspend fun revision(): Long = read().revision
+
     /** Every episode id, without reading the bank's records: a database store reads one column. Default reads the snapshot. */
     suspend fun episodeIds(): List<MemoryEpisodeId> = read().episodes.map { it.id }
 
