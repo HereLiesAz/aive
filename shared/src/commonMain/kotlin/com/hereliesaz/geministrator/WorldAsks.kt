@@ -123,7 +123,7 @@ internal fun WorldAskCards(asks: WorldAsks?) {
             // A long argument scrolls inside the card, so the three answers always stay on screen.
             Text(
                 stringResource(Res.string.mcp_consent_body, current.toolName, current.serverName, current.serverLocation, current.argumentsPreview),
-                style = askText, modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                style = askText, modifier = Modifier.heightIn(max = 240.dp).scrollWithArrows(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 HudAction(stringResource(Res.string.mcp_consent_allow_run), { gate.answer(McpConsentDecision.AllowForRun) }, tag = "mcp-consent-allow-run")
@@ -162,7 +162,7 @@ private fun AskFrame(
 ) {
     HudCard {
         HudCaption(title)
-        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { body() }
+        Column(Modifier.heightIn(max = 360.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(8.dp)) { body() }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             HudAction(confirmLabel, onConfirm, tag = "mcp-elicit-confirm")
             HudAction(stringResource(Res.string.mcp_elicit_decline), onDecline, tag = "mcp-elicit-decline")

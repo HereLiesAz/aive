@@ -38,7 +38,7 @@ internal val LocalQueenSelection = compositionLocalOf<QueenSelection?> { null }
 /** The queen's card: who she is, and the options that are hers (how much she says). Where the settings used to hold them. */
 @Composable
 internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    HudCard(modifier.sheetHeight().verticalScroll(rememberScrollState())) {
+    HudCard(modifier.sheetHeight().scrollWithArrows()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Res.string.queen_card_name), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
