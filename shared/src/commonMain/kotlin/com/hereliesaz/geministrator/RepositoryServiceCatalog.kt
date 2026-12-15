@@ -1,6 +1,10 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.repo_service_github_id_credential
+import com.hereliesaz.geministrator.resources.repo_service_github_id_description
+import com.hereliesaz.geministrator.resources.repo_service_gitlab_id_credential
+import com.hereliesaz.geministrator.resources.repo_service_gitlab_id_description
 
 data class RepositoryServiceCatalogEntry(
     val id: String,
