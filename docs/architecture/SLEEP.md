@@ -13,6 +13,19 @@ The owner's model (see [`RECONSOLIDATION.md`](RECONSOLIDATION.md)): consolidatio
 
 On the phone, the memory layer's own consolidation (`MemoryLayerController.drainBank` looping `consolidateOne` while the app is open) is what filled the heap and froze the screen. Whole-bank passes (pair summaries, associators, rewrites) ran beside the keeper's work. Moving them out of the foreground removes the contention rather than tuning it.
 
+## Short-term is the workflow's own bank; long-term is read, not loaded
+
+The owner's refinement (2026-12-15): consolidation while the app runs concerns only what happened during that time, and may *read* the long-term bank without loading it. This is the structure the memory layer already has on paper ([`Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage)): a workflow writes only its own bank (short-term), and reads its ancestors' banks through (long-term), never writing into them.
+
+What does not match yet is the implementation. `LineageMemoryStore.read()` merges every ancestor's lists into one snapshot, and the awake consolidators are handed that merged snapshot, so the whole long-term history sits in RAM whenever a run is working. The change this asks for:
+
+- Awake consolidators take the workflow's **own** bank as their snapshot (small, bounded by what this run did).
+- Whatever they need from long-term they ask for by key: `MemoryStore.nodesByIds`, `edgesTouching`, the keyword-trigger table, and the vector index (`MemoryVectorStore.fetch`). The reads that exist for this are [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md) steps 4 and 5.
+- What they need from long-term is narrow: is this memory an exact repeat of an old one, which old memories does it associate with, does it diverge from one, which old memory does it supersede.
+- Writes stay in the workflow's own bank, as now.
+
+Sleep is then the pass that works across the lineage: it opens the long-term banks, consolidates the finished short-term records into them (condensation across old and new, pair summaries, associators over the whole), and is the only time the long-term bank is read whole.
+
 ## What stays awake and what sleeps
 
 Awake (cheap, bounded, per episode): deposit the episode and its sections; the quick clerks that give an episode its first tags and phrases; recall by recency, keyword triggers and the saved vectors; the recollection record (what was recalled is banked with the session).
