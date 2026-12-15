@@ -51,7 +51,17 @@ fun interface DirectChatCueSession {
  * Query-local transactive directory pointer. Counts distinct retained agent episodes associated
  * with the query, not verified facts, competence, consensus or collaboration quality.
  */
-data class CollectiveExpertiseMatch(val roleId: String, val specialistId: String, val matchedEpisodes: Int)
+data class CollectiveExpertiseMatch(
+    val roleId: String,
+    val specialistId: String,
+    val matchedEpisodes: Int,
+    /** When the newest matching retained episode was recorded; null when unknown. Used only to age a pointer, never to discard it. */
+    val lastEpisodeAtEpochMillis: Long? = null,
+) {
+    /** A pointer whose newest matching episode is older than [horizonMillis]. Unknown age is not stale. */
+    fun isStale(nowEpochMillis: Long, horizonMillis: Long): Boolean =
+        lastEpisodeAtEpochMillis?.let { nowEpochMillis - it > horizonMillis } ?: false
+}
 
 fun interface MemoryPromptContextProvider {
     suspend fun recallFor(request: AgentTaskRequest, queryPlan: MemoryQueryPlan): MemoryPromptRecall

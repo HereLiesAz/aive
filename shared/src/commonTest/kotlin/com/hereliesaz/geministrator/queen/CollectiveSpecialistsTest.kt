@@ -129,6 +129,37 @@ class CollectiveSpecialistsTest {
     }
 
     @Test
+    fun aFresherPointerBeatsAStaleOneOnlyWhenRelevanceAndSkillTie() {
+        val a = RoleDefinition(RoleDefinitionId("a"), "Indexing", "indexing", "")
+        val b = a.copy(id = RoleDefinitionId("b"))
+        val m = model("a")
+        val fallback = mapOf("a" to m, "b" to m)
+        val day = 24L * 60 * 60 * 1000
+        val now = 1_000 * day
+        fun pointers(aAt: Long?, bAt: Long?) = listOf(
+            com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch("a", specialistInstanceId(a, m.uses), 1, aAt),
+            com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch("b", specialistInstanceId(b, m.uses), 1, bAt),
+        )
+        val fresh = selectCollectiveSpecialists("indexing", listOf(a, b), m.uses, null, fallback, pointers(now - 200 * day, now - day), nowEpochMillis = now)
+        assertEquals("b", fresh.first().first.id.value)
+        assertEquals(2, fresh.size)
+        // Without a clock, or with unknown ages, nothing is aged and the earlier order stands.
+        assertEquals("a", selectCollectiveSpecialists("indexing", listOf(a, b), m.uses, null, fallback, pointers(null, null), nowEpochMillis = now).first().first.id.value)
+        // Verified skill still outranks freshness.
+        val skilled = selectCollectiveSpecialists("indexing", listOf(a, b), m.uses, null, fallback, pointers(now - 200 * day, now - day),
+            verifiedSkills = mapOf(specialistInstanceId(a, m.uses) to 4L), nowEpochMillis = now)
+        assertEquals("a", skilled.first().first.id.value)
+    }
+
+    @Test
+    fun aPointerIsStaleOnlyWhenItsAgeIsKnownAndPastTheHorizon() {
+        val m = com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch("a", "x", 1, 100L)
+        assertTrue(m.isStale(1_000L, 500L))
+        assertTrue(!m.isStale(1_000L, 900L))
+        assertTrue(!m.copy(lastEpisodeAtEpochMillis = null).isStale(1_000L, 1L))
+    }
+
+    @Test
     fun verifiedSkillCountSumsOnlyMatchingRoleKinds() {
         val id = "e".repeat(64)
         val skills = listOf(
