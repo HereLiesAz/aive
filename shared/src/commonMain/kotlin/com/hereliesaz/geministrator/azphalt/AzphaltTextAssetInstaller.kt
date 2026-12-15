@@ -16,6 +16,8 @@ interface AzphaltTextAssetStore {
     suspend fun files(packageId: String): Map<String, String>
     suspend fun version(packageId: String): String?
     suspend fun remove(packageId: String)
+    /** Every installed package id with its version. */
+    suspend fun installed(): List<Pair<String, String>>
 }
 
 class SettingsAzphaltTextAssetStore(private val settings: Settings) : AzphaltTextAssetStore {
@@ -26,6 +28,7 @@ class SettingsAzphaltTextAssetStore(private val settings: Settings) : AzphaltTex
     override suspend fun put(packageId: String, version: String, files: Map<String, String>) = mutex.withLock {
         settings.putString("$PREFIX$packageId.files", json.encodeToString(serializer, files))
         settings.putString("$PREFIX$packageId.version", version)
+        indexPut(packageId, version)
     }
 
     override suspend fun files(packageId: String): Map<String, String> = mutex.withLock {
@@ -37,9 +40,20 @@ class SettingsAzphaltTextAssetStore(private val settings: Settings) : AzphaltTex
     override suspend fun remove(packageId: String) = mutex.withLock {
         settings.remove("$PREFIX$packageId.files")
         settings.remove("$PREFIX$packageId.version")
+        indexPut(packageId, null)
     }
 
-    private companion object { const val PREFIX = "azphalt.textasset." }
+    override suspend fun installed(): List<Pair<String, String>> = mutex.withLock {
+        (settings.getStringOrNull(INDEX)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()).toList()
+    }
+
+    private fun indexPut(packageId: String, version: String?) {
+        val now = settings.getStringOrNull(INDEX)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty().toMutableMap()
+        if (version == null) now.remove(packageId) else now[packageId] = version
+        settings.putString(INDEX, json.encodeToString(serializer, now))
+    }
+
+    private companion object { const val INDEX = "azphalt.textasset.index"; const val PREFIX = "azphalt.textasset." }
 }
 
 /**
@@ -57,6 +71,7 @@ class AzphaltTextAssetInstaller(
         bytes: ByteArray,
         trustedKeys: Collection<AzphaltSigningKey> = emptyList(),
         allowUntrusted: Boolean = false,
+        allowPublisherChange: Boolean = false,
     ): String {
         val verification = verifier.verify(bytes, trustedKeys)
         val manifest = verification.packageContents.manifest
@@ -65,12 +80,12 @@ class AzphaltTextAssetInstaller(
         val compat = azphaltCompatSatisfies(manifest.compat)
         require(compat == true) { "Package ${manifest.id} has an unusable compat expression or needs a newer host" }
         require(verification.trusted || allowUntrusted) { "Package ${manifest.id} is not signed by a trusted publisher: ${verification.trustReason}" }
-        require(!verification.publisherChanged) { "Package ${manifest.id} is signed by a different publisher than before" }
+        require(!verification.publisherChanged || allowPublisherChange) { "Package ${manifest.id} is signed by a different publisher than before" }
         val assets = manifest.assets.orEmpty()
         require(assets.isNotEmpty() && assets.size <= MAX_FILES) { "Package ${manifest.id} lists no assets or too many" }
         val files = LinkedHashMap<String, String>()
         for (asset in assets) {
-            require(asset.type.isBlank() || asset.type.equals("text", true) || asset.type.equals("tsv", true) || asset.type.equals("data", true) || asset.type.equals("seed", true)) {
+            require(asset.type.isBlank() || asset.type.lowercase() in AZPHALT_TEXT_ASSET_TYPES) {
                 "Asset ${asset.path} has type ${asset.type}; only text data is installed here"
             }
             require(asset.remoteUrl == null && asset.files.isEmpty() && asset.path.isNotBlank()) { "Asset ${asset.path} must be one bundled file" }
@@ -82,6 +97,7 @@ class AzphaltTextAssetInstaller(
         val installed = store.version(manifest.id)
         require(installed == null || compareVersions(manifest.version, installed) >= 0) { "Package ${manifest.id} $installed is already installed and newer" }
         store.put(manifest.id, manifest.version, files)
+        if (allowPublisherChange) verifier.approvePublisher(verification)
         return manifest.id
     }
 

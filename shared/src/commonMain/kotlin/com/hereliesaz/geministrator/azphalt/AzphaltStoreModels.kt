@@ -164,6 +164,12 @@ internal fun AzphaltPackageSummary.isModelAssetPackage(): Boolean =
             types.any { type -> AZPHALT_MODEL_ASSET_TYPES.any { it.equals(type, ignoreCase = true) } }
         )
 
+/** A non-model `asset` package of plain text data (the Bisociation seed pack and lexicon), installed by `AzphaltTextAssetInstaller`. */
+internal fun AzphaltPackageSummary.isTextAssetPackage(): Boolean =
+    kind == "asset" && !isModelAssetPackage() && types.any { type -> type.lowercase() in AZPHALT_TEXT_ASSET_TYPES }
+
+internal val AZPHALT_TEXT_ASSET_TYPES: Set<String> = setOf("seed", "text", "tsv", "data")
+
 /** Package kinds the Shop never shows in Aive (decision D30): companion apps, scripts, composables, fonts and editors. */
 private val AZPHALT_SHOP_HIDDEN_KINDS: Set<String> = setOf("app", "script", "composable", "font", "editor")
 
