@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Expected-but-unqueued work carries a negative weight.** `MemoryWorkPlanner.next` takes `upcomingInMillis` (one entry per live session, the time until it is expected to bank its packet, from `MemoryLayerController.upcomingPackets`); each adds minus one point per minute to the packets' side of the comparison, shrinking as it nears. My reading of "negative weights for upcoming tasks": it keeps work that has not arrived from pushing queued work forward. Test `expectedButUnqueuedWorkWeighsNegativeAndShrinksAsItNears`. Not compiled or run.
+
 - **The second embedding stage exists as a unit: `MemoryReembedder`.** Given a better embedder (MiniLM), it gives memories that lack a vector in that embedder's own space one, a bounded batch at a time, stopping between batches when told to and resuming from whatever still lacks one. It is not wired into the drain or sleep yet, and no platform offers the embedder as a second stage yet. Tests `MemoryReembedderTest`. Not compiled or run.
 
 - **The drain adds the small tasks' weights together before weighing them against the large one.** `MemoryWorkPlanner.next` takes `packetsWaitingSince` (every workable packet across banks, from the new `MemorySnapshot.workable`) and compares their summed weight (1 + 1 per minute waited each) with the longest-waiting upkeep's, instead of only the first packet's. Test `theCombinedWeightOfManySmallPacketsIsComparedToTheOneLargeTask`. Not compiled or run.
