@@ -804,6 +804,7 @@ class MemoryLayerController(
                     // Idle: the second embedding stage gets the time, a batch at a time, and stops the moment a packet is waiting.
                     if (reembedWhileIdle()) continue
                     if (mutableSleep.value.allowsHeavyLong && buildMycelium(meshed)) continue
+                    if (runResponsibilityWhileIdle()) continue
                     if (waiting.isEmpty()) break
                     pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS))
                 }
@@ -907,6 +908,34 @@ class MemoryLayerController(
         val linker = engineProvider.localAgent(MemoryMicroAgentRole.AssociationLinker) as? EmbeddingAssociationLinkerMicroAgent ?: return null
         return SecondModelEmbedder.open(linker.model.modelId, linker::embedTexts)?.also { openedSecond = it }
     }
+
+    private val responsibilityLedger = MemoryResponsibilityLedger({ null }, { }).also(MemoryResponsibilityDefaults::ensure)
+    private var lastHabitReviewNote: String? = null
+
+    private val responsibilityRunner by lazy {
+        MemoryResponsibilityRunner(
+            responsibilityLedger,
+            mapOf(
+                MemoryResponsibilityDefaults.HABIT_REVIEW to { _: Int ->
+                    val flagged = MemoryRuntimeBridge.replayLedger?.state?.value?.let(HabitReview::flagged).orEmpty()
+                    val note = HabitReview.note(flagged)
+                    if (note != null && note != lastHabitReviewNote) journal.record("habits", note)
+                    lastHabitReviewNote = note
+                    flagged.size
+                },
+                MemoryResponsibilityDefaults.RECOLLECTION_LINK to { _: Int ->
+                    // Only adds Recalled/AssociatedWith edges; nothing is merged, discarded or resolved.
+                    banks.known().sumOf { workflow -> MemoryRecollectionLinker(layerFor(workflow).store).refresh(nowEpochMillis()) }
+                },
+            ),
+            nowEpochMillis,
+            onFailure = { id, f -> journal.record("responsibility:$id", "Responsibility stopped: ${f.message ?: f::class.simpleName}".take(500)) },
+        )
+    }
+
+    /** Runs the one idle responsibility that is due (see [MemoryResponsibilityScheduler]); true when one ran. */
+    private suspend fun runResponsibilityWhileIdle(): Boolean =
+        responsibilityRunner.runOne(mutableSleep.value, RESPONSIBILITY_UNITS_PER_PASS)
 
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
@@ -2845,6 +2874,7 @@ private const val DEFAULT_PACKET_MILLIS = 800L
 private const val MINIMUM_UNTIL_READY_MILLIS = 1_000L
 private const val OPEN_SESSION_BANKS_PROBABILITY = 0.9
 private const val MINIMUM_PAUSE_MILLIS = 250L
+private const val RESPONSIBILITY_UNITS_PER_PASS = 500
 
 /** Of two packets, the more urgent: the higher priority, then the one queued earlier. */
 internal fun mostUrgent(a: Pair<String, MemoryQueueEntry>?, b: Pair<String, MemoryQueueEntry>): Pair<String, MemoryQueueEntry> {

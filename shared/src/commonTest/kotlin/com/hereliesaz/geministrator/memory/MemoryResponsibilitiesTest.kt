@@ -58,3 +58,61 @@ class MemoryResponsibilitiesTest {
         assertFailsWith<IllegalArgumentException> { MemoryResponsibility("a", "d", 1L, 1) }
     }
 }
+
+class MemoryResponsibilityRunnerTest {
+    private var clock = 1_000_000L
+    private fun ledger(vararg ids: String): MemoryResponsibilityLedger {
+        val l = MemoryResponsibilityLedger({ null }, { })
+        ids.forEach { l.define(MemoryResponsibility(it, "review $it", 60_000L, 100)) }
+        return l
+    }
+
+    @Test
+    fun runsDueOnceThenWaitsForTheInterval() = kotlinx.coroutines.test.runTest {
+        val l = ledger("a")
+        var calls = 0
+        val runner = MemoryResponsibilityRunner(l, mapOf("a" to { _: Int -> calls++; 7 }), { clock })
+        assertTrue(runner.runOne(SleepState.Sleeping, 50))
+        assertFalse(runner.runOne(SleepState.Sleeping, 50))
+        clock += 60_000
+        assertTrue(runner.runOne(SleepState.Sleeping, 50))
+        assertEquals(2, calls)
+        assertEquals(7, l.all.single().lastUnitsSpent)
+    }
+
+    @Test
+    fun awakeNeverRunsAndUnknownIdsAreSkipped() = kotlinx.coroutines.test.runTest {
+        val l = ledger("a", "removed")
+        var calls = 0
+        val runner = MemoryResponsibilityRunner(l, mapOf("a" to { _: Int -> calls++; 1 }), { clock })
+        assertFalse(runner.runOne(SleepState.Awake, 50))
+        assertTrue(runner.runOne(SleepState.Napping, 50))
+        assertFalse(runner.runOne(SleepState.Napping, 50))
+        assertEquals(1, calls)
+        assertEquals(null, l.all.single { it.id == "removed" }.lastRunAtEpochMillis)
+    }
+
+    @Test
+    fun aThrowingActionIsLoggedAndMarkedRunSoItCannotLoop() = kotlinx.coroutines.test.runTest {
+        val l = ledger("a")
+        val failures = mutableListOf<String>()
+        val runner = MemoryResponsibilityRunner(l, mapOf("a" to { _: Int -> error("boom") }), { clock }, { id, _ -> failures += id })
+        assertTrue(runner.runOne(SleepState.Sleeping, 50))
+        assertFalse(runner.runOne(SleepState.Sleeping, 50))
+        assertEquals(listOf("a"), failures)
+        assertEquals(clock, l.all.single().lastRunAtEpochMillis)
+    }
+
+    @Test
+    fun defaultsAreAddedOnceAndHabitReviewListsOnlyWhatIsSetAside() {
+        val l = MemoryResponsibilityLedger({ null }, { })
+        MemoryResponsibilityDefaults.ensure(l)
+        l.recordRun(MemoryResponsibilityDefaults.HABIT_REVIEW, 5, 1)
+        MemoryResponsibilityDefaults.ensure(l)
+        assertEquals(2, l.all.size)
+        assertEquals(5L, l.all.single { it.id == MemoryResponsibilityDefaults.HABIT_REVIEW }.lastRunAtEpochMillis)
+        val state = com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState(quarantinedOperations = listOf("github-action:ci.yml"))
+        assertEquals(listOf("github-action:ci.yml (operation quarantined)"), HabitReview.flagged(state))
+        assertEquals(null, HabitReview.note(HabitReview.flagged(com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState())))
+    }
+}
