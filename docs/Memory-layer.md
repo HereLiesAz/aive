@@ -576,25 +576,30 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings › Memory** has two switches: **Remember** (`enabled`) and **Pause consolidation**
-  (`consolidationPaused`); a change rebuilds the layer. The engine per stage, the consolidation `policy` and
-  raw retention have no control; `MemoryLayerSettings` is kept on the device and travels in the
-  setup file (`SetupFileTransfer`), which can replace it. Defaults: on,
-  programmatic clerks, keep all raw history.
+- **Settings › Memory** (`SettingsMemory.kt`) has two switches, **Remember** (`enabled`) and **Pause
+  consolidation** (`consolidationPaused`; a change rebuilds the layer), and the keeper's controls over what
+  is held: **Choose what to forget** (`forgetEpisodeFrom`, the newest sessions and notes, after a yes),
+  **Clear all memory** (`clearEverything`), **Export as notes** (`MemoryWebExport`) and **Export as one
+  file** (JSON), **Raw history** retention (keep all, 30 days, 90 days or a year, saying how many sessions
+  lose their raw text and asking first), and a passphrase-sealed **Back up now** and **Restore from a
+  file** (`MemoryBackup`). See [Keepers-Room.md](Keepers-Room.md). `MemoryLayerSettings` is kept on the
+  device and travels in the setup file (`SetupFileTransfer`), which can replace it. Defaults: on,
+  programmatic clerks, keep all raw history. The engine per stage and the consolidation `policy` have no
+  control.
 
 **Operations with no surface today.** The controller still offers them, tested, and no production code
-outside it calls them: choosing a stage's engine (Programmatic, Local model, Hosted), the queue (retry,
-discard parked entries), tuning (attempts, packet size, similarity to condense, batch size),
-installing or removing a clerk's on-device model, choosing a bank, forgetting an episode, JSON
-export, import and clear, raw-history usage and retention (global and per project), the summarizer's
-cost (`MemorySummaryMetrics`), the summary-tree, link and history inspection (`history`), expanding a
-project (`expandProject`), consolidating now (`consolidateNow`), writing a memory of the keeper's own
-(`bankKeeperMemory`), importing chat history, reviewing habits and procedures, and the memory
-terrarium of stages (`MemoryTerrariumProjection`). Consolidation itself runs by itself after a
-session is banked. A Memory panel for the bank choice and the habits is planned
-([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until it is built, treat the
-descriptions of these operations elsewhere in this document as the contract of the controller, not of
-a screen.
+outside it calls them (checked by searching the production source sets): choosing a stage's engine
+(Programmatic, Local model, Hosted), the queue (retry, discard parked entries), tuning (attempts, packet
+size, similarity to condense, batch size), installing or removing a clerk's or the embedder's on-device
+model, choosing a bank (`selectBank`), JSON import (`importJson`), the summarizer's cost
+(`MemorySummaryMetrics`), the summary-tree, link and history inspection (`history`), expanding a project
+(`expandProject`), consolidating now (`consolidateNow`), importing chat history (`importChatArchives`),
+and reviewing habits and procedures. The keeper's own text reaches memory in one place: the world chat log
+(`SpatialWorld`) banks what is committed to it through `bankKeeperMemory`, and there is no control to write
+a memory by hand. Consolidation itself runs by itself after a session is banked. A Memory panel for the
+bank choice and the habits is planned ([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until
+it is built, treat the descriptions of these operations elsewhere in this document as the contract of the
+controller, not of a screen.
 
 ### Engines
 
