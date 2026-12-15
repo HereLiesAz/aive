@@ -111,6 +111,9 @@ SELECT id, body FROM memory_episode WHERE source_session_id IS NULL AND id > ? O
 setEpisodeSource:
 UPDATE memory_episode SET source_session_id = ? WHERE id = ?;
 
+firstNodeId:
+SELECT id FROM memory_node ORDER BY rowid LIMIT 1;
+
 allEpisodeIds:
 SELECT id FROM memory_episode ORDER BY rowid;
 
