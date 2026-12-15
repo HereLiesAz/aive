@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hive_deleted_description
+import com.hereliesaz.geministrator.resources.hive_deleted_name
 import com.hereliesaz.geministrator.resources.rt_blocker_settled
 import com.hereliesaz.geministrator.resources.rt_cannot_review_now
 import com.hereliesaz.geministrator.resources.rt_changed_during_negotiation
