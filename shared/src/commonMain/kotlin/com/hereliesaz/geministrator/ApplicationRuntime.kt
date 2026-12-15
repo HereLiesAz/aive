@@ -1588,12 +1588,6 @@ class ApplicationRuntime private constructor(
 
     suspend fun revisionAdvisoriesOf(runId: WorkflowRunId): List<String> = runtimeMutex.withLock { revisionAdvisories[runId.value].orEmpty() }
 
-    /**
-     * The keeper asks for a re-plan of the running swarm. [planner] drafts a plan for what the run still needs, the reviewer
-     * reads it ([com.hereliesaz.geministrator.orchestration.reviewUntilApproved], gated like a launch review: no review, no
-     * plan), and only an approved plan reaches [amendRunFromPlan]. Returns null when steps were added, or why not.
-     * Only the app calls it; no remote interface reaches it.
-     */
     private val planningContexts = com.hereliesaz.geministrator.orchestration.RunPlanningContexts<
         com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime, com.hereliesaz.geministrator.orchestration.PlanReviewer>()
 
@@ -1624,6 +1618,12 @@ class ApplicationRuntime private constructor(
         return replanRunWith(planner, reviewer)
     }
 
+    /**
+     * The keeper asks for a re-plan of the running swarm. [planner] drafts a plan for what the run still needs, the reviewer
+     * reads it ([com.hereliesaz.geministrator.orchestration.reviewUntilApproved], gated like a launch review: no review, no
+     * plan), and only an approved plan reaches [amendRunFromPlan]. Returns null when steps were added, or why not.
+     * Only the app calls it; no remote interface reaches it.
+     */
     private suspend fun replanRunWith(
         planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
         reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer,
