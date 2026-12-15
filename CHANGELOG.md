@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The peer mailbox's retention is a setting of its constructor.** `PeerMailbox(settings, now, retentionMillis)` keeps notes, receipts and group invitations for that long, clamped between one hour and thirty days; the default stays one day. No screen sets it yet. Test added. *Not compiled or run.*
+
 - **Peer envelopes carry a schema version.** `PeerMail.schemaVersion` (1); older stored records read as 1 and the content-derived ID ignores it, so deduplication is unchanged. Test added. *Not compiled or run.*
 
 - **Fixes from the memory and scheduling static review.** The re-embedder's `shouldYield` may suspend (the idle drain calls a suspending check); `awaitAsOne` imported in `SqlMemoryStore`; a test no longer builds a self-linked edge the model forbids. *Not compiled or run.*
