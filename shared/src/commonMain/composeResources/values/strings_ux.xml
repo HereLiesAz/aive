@@ -421,4 +421,12 @@
     <string name="hive_dep_new_name">New hive name</string>
     <string name="hive_dep_saving">Saving…</string>
     <string name="hive_dep_save">Save as new hive</string>
+    <string name="compute_relay_address">Relay address</string>
+    <string name="compute_pool">Pool</string>
+    <string name="compute_device_name">Name of this device</string>
+    <string name="compute_token_kept">Token kept; type to replace</string>
+    <string name="compute_pool_token">Pool token</string>
+    <string name="compute_owner_token_kept">Owner token kept; type to replace</string>
+    <string name="compute_owner_token">Owner token</string>
+    <string name="compute_this_device">(this device)</string>
 </resources>
