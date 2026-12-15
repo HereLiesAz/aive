@@ -909,7 +909,7 @@ class MemoryLayerController(
         return SecondModelEmbedder.open(linker.model.modelId, linker::embedTexts)?.also { openedSecond = it }
     }
 
-    private val responsibilityLedger = settingsStore.responsibilities.also(MemoryResponsibilityDefaults::ensure)
+    private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
     private var lastHabitReviewNote: String? = null
 
     private val responsibilityRunner by lazy {
