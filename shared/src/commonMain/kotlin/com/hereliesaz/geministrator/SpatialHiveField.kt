@@ -258,6 +258,7 @@ internal fun SpatialHiveField(
                     motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
                     for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase
                     clock = currentEpochMillis()
+                    if (elapsed > 0f) MotionFit.observe(elapsed * 1000f, AzphaltMotion.motionScale, powerSaver = DeviceResources.levers.why?.contains("saver") == true)
                     if (elapsed > 0f) adaptiveQuality.observe(elapsed * 1000f, ::freeHeapBytes)?.let { level ->
                         // The keeper's own Cinematic is left alone; the level it returns to is the one the device can bear.
                         if (quality == normalQuality) quality = level
