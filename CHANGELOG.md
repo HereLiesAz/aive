@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The memory drain follows a plan, and upkeep cannot be starved.** `MemoryWorkPlanner` is one pure function that picks the next unit: the keeper's own packet first; upkeep that has waited five minutes ahead of the ordinary backlog; any other packet; then upkeep, longest-waiting first, with requests for one bank merged into one that keeps the earliest time. Before this a steady stream of packets kept upkeep waiting for ever. `MemoryWorkPlannerTest`. Not compiled or run here.
+
 - **A laptop tells the app how it is doing.** `DesktopDeviceConditions` reads the battery and heat on Linux (the kernel's `power_supply` and `thermal` files) and the battery on macOS (`pmset -g batt`) and hands it to the resource governor at start; Windows reads nothing yet, so only memory headroom steers there. `DesktopDeviceConditionsTest` (parsing, and a fake sysfs tree). Not compiled or run here.
 
 - **The phone tells the app how it is doing.** `AndroidDeviceConditions` reads the battery level and whether it is charging, battery saver, the thermal status (Android 10 and up) and whether the connection is metered, and `MainActivity` hands it to the resource governor at start, so a low battery, a hot phone or battery saver now turn the heavy options down on Android (`docs/architecture/ADAPTIVE_RESOURCES.md`). `AndroidDeviceConditionsTest` covers the thermal mapping. Not compiled or run here and not tried on a phone.

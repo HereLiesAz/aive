@@ -1,0 +1,47 @@
+package com.hereliesaz.geministrator.memory
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class MemoryWorkPlannerTest {
+    private val minute = 60_000L
+
+    private fun packet(bank: String, priority: MemoryQueuePriority = MemoryQueuePriority.Normal) = bank to MemoryQueueEntry(
+        id = MemoryQueueId("q-$bank"), sequence = 1L, episodeId = MemoryEpisodeId("e-$bank"), priority = priority, createdAtEpochMillis = 1L,
+    )
+
+    private fun up(bank: String, since: Long) = MemoryWorkPlanner.UpkeepRequest(bank, since)
+
+    @Test
+    fun aWaitingPacketGoesBeforeUpkeep() {
+        assertEquals(MemoryWorkPlanner.Choice.Packet("a"), MemoryWorkPlanner.next(packet("a"), listOf(up("b", 0L)), now = minute))
+    }
+
+    @Test
+    fun withNoPacketUpkeepGoesTheOldestFirst() {
+        assertEquals(MemoryWorkPlanner.Choice.Upkeep("b"), MemoryWorkPlanner.next(null, listOf(up("a", 5L), up("b", 2L)), now = 10L))
+    }
+
+    @Test
+    fun theKeepersOwnPacketBeatsEvenUpkeepThatHasWaitedTooLong() {
+        val choice = MemoryWorkPlanner.next(packet("a", MemoryQueuePriority.Next), listOf(up("b", 0L)), now = 99 * minute)
+        assertEquals(MemoryWorkPlanner.Choice.Packet("a"), choice)
+    }
+
+    @Test
+    fun upkeepThatHasWaitedTooLongGoesAheadOfAnOrdinaryBacklog() {
+        val choice = MemoryWorkPlanner.next(packet("a"), listOf(up("b", 0L)), now = 6 * minute)
+        assertEquals(MemoryWorkPlanner.Choice.Upkeep("b"), choice)
+    }
+
+    @Test
+    fun severalRequestsForOneBankAreOneWithTheEarliestTime() {
+        val merged = MemoryWorkPlanner.merge(listOf(up("a", 9L), up("b", 4L), up("a", 3L)))
+        assertEquals(listOf(up("a", 3L), up("b", 4L)), merged)
+    }
+
+    @Test
+    fun nothingWaitingIsNothing() {
+        assertEquals(MemoryWorkPlanner.Choice.Nothing, MemoryWorkPlanner.next(null, emptyList(), now = 1L))
+    }
+}
