@@ -121,7 +121,10 @@ class GraphMemoryTool(
             indexedText.clear()
             vectorSpace = embedder.space
         }
-        val index = semantic ?: newSemanticIndex(embedder.dimension, active.size).also { semantic = it }
+        var created = false
+        val index = semantic ?: newSemanticIndex(embedder.dimension, active.size).also { semantic = it; created = true }
+        // A fresh index starts from the vectors the bank saved last time, so a restart embeds only what is new.
+        if (created) loadSavedVectors(embedder, index, active)
         // Superseded memories leave the index; only current ones are searched.
         val gone = indexedText.keys.filter { it !in activeIds }
         gone.forEach { id -> index.remove(id.value); indexedText.remove(id) }
@@ -139,6 +142,7 @@ class GraphMemoryTool(
                 index.upsert(node.id.value, embedded[i])
                 indexedText[node.id] = node.text.hashCode()
             }
+            saveVectors(embedder.space, stale.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
         }
         // Exact search is fast enough for an ordinary bank; a graph index takes over beyond that, and sheds what it dropped when much of it is gone.
         val sized = when {
@@ -149,6 +153,27 @@ class GraphMemoryTool(
         }
         semantic = sized
         return sized
+    }
+
+    /** Loads what the bank saved for [embedder]'s space into [index]: only vectors made from the memory's text as it is now. A failure is a cache miss. */
+    private suspend fun loadSavedVectors(embedder: TextEmbedder, index: VectorIndex, active: List<MemoryNode>) {
+        val saved = store.vectors ?: return
+        val wanted = HashMap<String, Int>(active.size * 2)
+        active.forEach { wanted[it.id.value] = it.text.hashCode() }
+        runCatchingCancellable {
+            saved.load(embedder.space) { id, hash, vector ->
+                if (wanted[id] == hash && vector.size == embedder.dimension) {
+                    index.upsert(id, vector)
+                    indexedText[MemoryNodeId(id)] = hash
+                }
+            }
+        }
+    }
+
+    /** Saves vectors just made, so the next start does not make them again. A failure only costs that. */
+    private suspend fun saveVectors(space: String, vectors: List<StoredVector>) {
+        val target = store.vectors ?: return
+        runCatchingCancellable { target.save(space, vectors) }
     }
 
     private fun newSemanticIndex(dimension: Int, expected: Int): VectorIndex =

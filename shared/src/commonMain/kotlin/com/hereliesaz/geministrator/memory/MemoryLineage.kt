@@ -288,6 +288,9 @@ class LineageMemoryStore(
     private var cacheKey: List<MemorySnapshot>? = null
     private var cached: MemorySnapshot? = null
 
+    /** The vectors of a workflow's lineage view are saved in its own bank, whichever bank a memory came from: they are a cache. */
+    override val vectors: MemoryVectorStore? get() = own.vectors
+
     override suspend fun read(): MemorySnapshot {
         val parts = listOf(own.read()) + ancestors().map { it.read() }
         // A workflow with no ancestors reads just its own bank: the union is that bank, so hand it back as it is, not as a copy of every list.

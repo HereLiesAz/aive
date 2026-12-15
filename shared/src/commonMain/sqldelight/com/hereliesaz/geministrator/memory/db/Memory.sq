@@ -1,4 +1,4 @@
--- The memory graph. Rows are append-only except queue entries and the revision.
+-- The memory graph. Rows are append-only except queue entries and the revision. (memory_vector is a cache of recall's work, replaced row by row.)
 -- `body` holds the complete record as JSON; the other columns exist to be queried and indexed.
 -- Row order (rowid) is insertion order, which the snapshot preserves.
 
@@ -51,6 +51,14 @@ CREATE TABLE memory_queue (
     stage TEXT NOT NULL,
     status TEXT NOT NULL,
     body TEXT NOT NULL
+);
+
+CREATE TABLE memory_vector (
+    node_id TEXT NOT NULL,
+    space TEXT NOT NULL,
+    text_hash INTEGER NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (node_id, space)
 );
 
 CREATE TABLE memory_declined_condensation (
@@ -119,3 +127,12 @@ DELETE FROM memory_queue;
 
 deleteDeclined:
 DELETE FROM memory_declined_condensation;
+
+vectorsOfSpace:
+SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ? AND node_id > ? ORDER BY node_id LIMIT ?;
+
+upsertVector:
+INSERT OR REPLACE INTO memory_vector(node_id, space, text_hash, bytes) VALUES (?, ?, ?, ?);
+
+deleteVectors:
+DELETE FROM memory_vector;

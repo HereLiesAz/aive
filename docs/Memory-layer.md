@@ -595,19 +595,24 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   programmatic clerks, keep all raw history. The engine per stage and the consolidation `policy` have no
   control.
 
-**Operations with no surface today.** The controller still offers them, tested, and no production code
-outside it calls them (checked by searching the production source sets): choosing a stage's engine
-(Programmatic, Local model, Hosted), the queue (retry, discard parked entries), tuning (attempts, packet
-size, similarity to condense, batch size), installing or removing a clerk's or the embedder's on-device
-model, choosing a bank (`selectBank`), JSON import (`importJson`), the summarizer's cost
-(`MemorySummaryMetrics`), the summary-tree, link and history inspection (`history`), expanding a project
-(`expandProject`), consolidating now (`consolidateNow`), importing chat history (`importChatArchives`),
-and reviewing habits and procedures. The keeper's own text reaches memory in one place: the world chat log
-(`SpatialWorld`) banks what is committed to it through `bankKeeperMemory`, and there is no control to write
-a memory by hand. Consolidation itself runs by itself after a session is banked. A Memory panel for the
-bank choice and the habits is planned ([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until
-it is built, treat the descriptions of these operations elsewhere in this document as the contract of the
-controller, not of a screen.
+**Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
+engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity to condense, batch
+size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
+local model so the neural embedding space is used; a removal returns it to the built-in space), the generative clerks
+shown as not released yet, raw history per neighborhood, and the default attention level (kept until the app closes).
+The web has no model manager, so it offers no on-device engine.
+
+**Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
+
+- The queue: retry, discard, retry all, consolidate now, and the activity line (`SettingsMemoryQueue.kt`).
+- Banks: choosing a bank, the banks that cannot be read, the lineage log, and widening a neighborhood (`selectBank`, `expandProject`; `SettingsMemoryBanks.kt`).
+- Inspection: a memory's history, links and summary levels, and the summarizer's cost (`history`, `MemoryInspection`, `MemorySummaryMetrics`; `SettingsMemoryInspect.kt`).
+- JSON import of one bank (`importJson`; `SettingsMemoryImport.kt`).
+- Chat-history import and writing a memory by hand (`importChatArchives`, `bankKeeperMemory`; `SettingsMemoryWrite.kt`).
+- Habits and procedures (`MemoryHabitsPanel.kt`).
+- Engines, tuning and models (`MemoryModelsPanel.kt`, above).
+
+The world chat log (`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. Not built: a history and links view inside the Memory place's note panel (the Settings sections cover it), and a clerk install, since no clerk is released.
 
 ### Engines
 
@@ -964,4 +969,4 @@ THEY DO NOT DECIDE WHAT SHOULD BE THOUGHT.
 
 ### Import external chat history
 
-The chat-history import (`MemoryLayerController.importChatArchives`) has no surface in the world today (the Memory screen's Import chat history was deleted; planned with the Memory panel). It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. An exact document retry skips retained utterances; a deliberately forgotten source can be re-imported only through another explicit import. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; retrying the same document continues without duplicating retained records. No existing graph is replaced.
+The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and skipped and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. An exact document retry skips retained utterances; a deliberately forgotten source can be re-imported only through another explicit import. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; retrying the same document continues without duplicating retained records. No existing graph is replaced.

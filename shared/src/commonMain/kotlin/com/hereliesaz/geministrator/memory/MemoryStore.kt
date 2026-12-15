@@ -32,6 +32,9 @@ interface MemoryStore {
      * [replace] there silently dropped whatever was banked in between.
      */
     suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean
+
+    /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */
+    val vectors: MemoryVectorStore? get() = null
 }
 
 /**
@@ -46,6 +49,8 @@ class InMemoryMemoryStore(
     initial: MemorySnapshot = MemorySnapshot(),
     /** A workflow's own records in a lineage bank: may reference its ancestors' records (see [LineageMemoryStore]). */
     private val allowExternalReferences: Boolean = false,
+    /** The vectors recall saves for this bank; null (the default) keeps none, as before. */
+    override val vectors: MemoryVectorStore? = null,
 ) : MemoryStore {
     private val mutex = Mutex()
     private var snapshot = initial
