@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49449642400",
+  "attempt": "1",
+  "created_at": "2026-12-15T02:47:11Z",
+  "conclusion": "cancelled",
+  "target_sha": "86639efa18c3a094ed36cae0af668bb9cd300562",
+  "target_ref": "claude/trigger-lineage-staleness",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 17141,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 17141,
+        "sha": "1ef9ffcfaf0d954515a50ccdb5d9e0189019e384"
+      }
+    ]
+  }
+}
