@@ -56,7 +56,7 @@ private val queueTitle: TextStyle
 @Composable
 internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
     val controller = keeper.controller
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val activity by controller.activity.collectAsState()
     val snapshot by controller.snapshot.collectAsState()
     var said by remember { mutableStateOf<StringResource?>(null) }

@@ -73,7 +73,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
     LaunchedEffect(Unit) { while (true) { delay(5_000); reload++ } }
     val schedules by produceState<List<WorkflowSchedule>>(emptyList(), reload) { value = runCatching { actions.store.all() }.getOrDefault(emptyList()) }
     val unreadable by produceState(false, reload) { value = runCatching { actions.store.unreadable() }.getOrDefault(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var said by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (unreadable) {
@@ -137,7 +137,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     var hour by remember { mutableIntStateOf(7) }
     var day by remember { mutableIntStateOf(1) }
     var said by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HudCaption(stringResource(Res.string.schedules_new_schedule))
         hives.forEach { choice ->

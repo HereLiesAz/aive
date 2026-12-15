@@ -48,7 +48,7 @@ private val bankTitle: TextStyle
 @Composable
 internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
     val controller = keeper.controller
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val known by controller.knownBanks.collectAsState()
     val selected by controller.selectedBank.collectAsState()
     val unreadable by controller.unreadableBanks.collectAsState()

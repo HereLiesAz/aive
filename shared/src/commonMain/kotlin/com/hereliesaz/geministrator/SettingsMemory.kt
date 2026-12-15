@@ -63,7 +63,7 @@ private val sectionTitle: TextStyle
 
 @Composable
 internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLayerSettings, update: ((MemoryLayerSettings) -> MemoryLayerSettings) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val usage by keeper.controller.rawUsage.collectAsState()
     var said by remember { mutableStateOf<Said?>(null) }
     var pending by remember { mutableStateOf<Pending?>(null) }

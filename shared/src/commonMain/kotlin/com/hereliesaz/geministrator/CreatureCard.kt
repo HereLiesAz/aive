@@ -322,7 +322,7 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
     var text by remember(edit) { mutableStateOf(edit.keeperInstructions) }
     var provider by remember(edit) { mutableStateOf(edit.preferredProviderId) }
     var outcome by remember(edit) { mutableStateOf<Boolean?>(null) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val changed = text.trim() != edit.keeperInstructions || provider != edit.preferredProviderId
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text(stringResource(Res.string.card_instructions), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))

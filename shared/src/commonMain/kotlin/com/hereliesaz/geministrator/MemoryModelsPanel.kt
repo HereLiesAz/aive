@@ -104,7 +104,7 @@ private class Told(val res: StringResource, val args: List<Any> = emptyList())
 
 @Composable
 internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: MemoryLayerSettings) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val manager = controller.localModels
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     val assembly by controller.engines.collectAsState()
@@ -239,7 +239,7 @@ private fun attentionLabel(choice: MemoryAttentionChoice): String = when (choice
 /** Raw history kept for a different time in one neighborhood than in the rest (setProjectRawRetention). */
 @Composable
 private fun NeighborhoodRetention(controller: MemoryLayerController, settings: MemoryLayerSettings) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val banks by controller.knownBanks.collectAsState()
     val hoods by produceState(emptyList<String>(), banks, settings.rawRetentionByProject) {
         value = (banks.mapNotNull { runCatching { controller.lineage.projectOf(it) }.getOrNull() } + settings.rawRetentionByProject.keys).distinct().sorted()

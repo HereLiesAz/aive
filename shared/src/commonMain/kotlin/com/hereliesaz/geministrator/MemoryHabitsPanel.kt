@@ -118,7 +118,7 @@ private enum class HabitWords { Flag, Stands, Replace, Override }
 @Composable
 internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, settings: MemoryLayerSettings) {
     val controller = keeper.controller
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val knownBanks by controller.knownBanks.collectAsState()
     val selectedBank by controller.selectedBank.collectAsState()
     val snapshot by controller.snapshot.collectAsState()
@@ -356,7 +356,7 @@ private fun ProcedureLibrary(
     bank: String,
     snapshot: Any,
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var patterns by remember { mutableStateOf<List<ProcedurePattern>?>(null) }
     var draft by remember { mutableStateOf<ProcedurePattern?>(null) }
     var draftName by remember { mutableStateOf("") }
