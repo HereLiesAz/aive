@@ -239,6 +239,7 @@ internal fun MemorySection(memory: MemoryActions) {
         memory.keeper?.let { MemoryModelsPanel(it.controller, now) }
         memory.keeper?.let { MemoryHabitsPanel(it, now) }
         memory.keeper?.let { MemoryQueuePanel(it) }
+        memory.keeper?.let { MemoryResponsibilitiesPanel(it) }
         memory.keeper?.let { MemoryBankPanel(it) }
         memory.keeper?.let { MemoryInspectPanel(it) }
         memory.keeper?.let { MemoryImportPanel(it) }
