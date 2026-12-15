@@ -404,4 +404,10 @@
     <string name="mempanel_import_no_bank">Choose a swarm above first.</string>
     <string name="mempanel_import_unavailable">This device cannot open files here.</string>
     <string name="mempanel_import_failed">That did not work. Nothing was replaced.</string>
+    <string name="card_note_wrote">WROTE</string>
+    <string name="card_note_read">READ</string>
+    <string name="card_assign_hint">What it should do next</string>
+    <string name="card_assign_field">Tell this creature what to do next</string>
+    <string name="card_role_hint">How this role should work</string>
+    <string name="card_role_field">Your instructions for this role</string>
 </resources>

@@ -10,6 +10,12 @@ import com.hereliesaz.geministrator.resources.card_rerun
 import com.hereliesaz.geministrator.resources.card_needs_you
 import com.hereliesaz.geministrator.resources.card_assign
 import com.hereliesaz.geministrator.resources.card_send
+import com.hereliesaz.geministrator.resources.card_note_wrote
+import com.hereliesaz.geministrator.resources.card_note_read
+import com.hereliesaz.geministrator.resources.card_assign_hint
+import com.hereliesaz.geministrator.resources.card_assign_field
+import com.hereliesaz.geministrator.resources.card_role_hint
+import com.hereliesaz.geministrator.resources.card_role_field
 import com.hereliesaz.geministrator.resources.card_sent
 import com.hereliesaz.geministrator.resources.card_instructions
 import com.hereliesaz.geministrator.resources.card_works_with
@@ -208,7 +214,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
             card.notes.take(MAX_NOTES_SHOWN).forEach { note ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { c.openNote(note.id) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(note.title, style = cardSerif.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(if (note.wrote) "WROTE" else "READ", style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
+                    Text(stringResource(if (note.wrote) Res.string.card_note_wrote else Res.string.card_note_read), style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
                 }
             }
             if (card.notes.size > MAX_NOTES_SHOWN) Text(stringResource(Res.string.card_more_notes, card.notes.size - MAX_NOTES_SHOWN), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
@@ -237,7 +243,7 @@ private fun AssignWork(send: (String) -> Unit) {
     fun go() { val words = text.trim(); if (words.isNotEmpty()) { send(words); text = ""; sent = true } }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Text(stringResource(Res.string.card_assign), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
-        HudField(text, { text = it.take(MAX_ASSIGN_CHARS); sent = false }, "What it should do next", "Tell this creature what to do next", onSend = ::go)
+        HudField(text, { text = it.take(MAX_ASSIGN_CHARS); sent = false }, stringResource(Res.string.card_assign_hint), stringResource(Res.string.card_assign_field), onSend = ::go)
         if (text.isNotBlank()) HudAction(stringResource(Res.string.card_send), ::go, glyph = HudGlyph.Arrow, tag = "card-assign")
         if (sent) Text(stringResource(Res.string.card_sent), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
     }
@@ -320,7 +326,7 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
     val changed = text.trim() != edit.keeperInstructions || provider != edit.preferredProviderId
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text(stringResource(Res.string.card_instructions), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
-        HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, "How this role should work", "Your instructions for this role")
+        HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, stringResource(Res.string.card_role_hint), stringResource(Res.string.card_role_field))
         Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
         (listOf<Pair<String?, String>>(null to "Any Source") + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {

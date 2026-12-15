@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Creature card strings are localized.** The note marks (WROTE, READ) and the two field hints on the card (assign a task, instruct a role) moved to `strings_ux.xml`; the literal ratchet for `CreatureCard.kt` falls from 8 to 2. Not compiled or run here.
+
 - **Roadmap: bounded memory.** One open item names what is built and what still loads a whole bank. Docs only.
 
 - **Stores can be asked for part of a bank.** `MemoryStore.nodesByIds` and `edgesTouching` answer from the snapshot by default and from indexed queries in `SqlMemoryStore` (`nodesByIds` in chunks of 500, `edgesTouching` through the `from_id`/`to_id` indexes); the workflow-bank and keyword-trigger wrappers forward them. Nothing calls them yet: they are the first step of `docs/architecture/BOUNDED_MEMORY.md` step 4. `MemoryIndexedReadsTest`. Not compiled or run here.
