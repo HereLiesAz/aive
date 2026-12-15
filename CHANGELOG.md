@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The bisociation prompt test follows the engine's quoting.** Running the new tests found `theWritingStepsOwnPromptCarriesThePairItRecorded` still asserting the unquoted `Anchor: tides` lines; with `otherwise` 0.6.0's untrusted-text form the names are written as quoted strings (`Anchor: "tides"`). The assertion now expects that. Run: `BisociationRequirementTest` on desktop.
 - **Fixed a typo in the verified-skill tie-break wiring.** `ApplicationRuntime` passed `verifiedSkills` through a `queen.let { ... }` that is not valid Kotlin; it is now `run { ... }`. Not compiled and not run: written without a build.
 
 - **Verified skill is an additive tie-break in the specialist directory.** In the collective advisory, among pointers exactly as relevant as the best match, the instance with the most verified completions for that role is preferred (`selectCollectiveSpecialists(verifiedSkills = ...)`); in managed RECRUIT it is the last tie-break, after relevance, closed-loop and attention evidence, and only for a unique highest count above zero (`verifiedSkillCount`). Verified counts only (passed deterministic checks), never inferred quality; nothing gates who may be addressed. The Keeper already sees each skill row with its verified count in the specialists panel. Added two tests to `CollectiveSpecialistsTest`. Not compiled and not run: written without a build.
