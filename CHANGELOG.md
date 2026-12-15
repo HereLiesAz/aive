@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Dispute anchor note: the note-building moved into a pure `anchorNoteFor` (the runtime only supplies the evidence book) and is tested for agreed-with-facts, nothing cited and escalated cases. The repo has a single `values/strings.xml` and `QueenStringsTest` already checks every `QueenVoice` has a `queen_say_*` string, so no other locale needed the new strings. NOT compiled and NOT run: the new `ExternalAnchorsTest` case was not executed.
+
 - External anchors are wired into disputes: when a ruling is agreed and cites facts, `raiseDispute` checks them against the runtime's evidence book (`ExternalAnchors`) and adds one advisory Messages note (`QueenVoice.AnchorsAdvisory`, new string `queen_say_anchors_advisory`, default locale only). It changes no ruling. NOT compiled and NOT run: the added `ExternalAnchorsTest` case and the runtime wiring were not executed.
 
 - **Re-plan button on a live hive.** The Places screen's live-hive section has **Re-plan**: it calls `ApplicationRuntime.replanRun(runId, ...)`, which uses the planner and reviewer the run was launched with (kept in memory per run id by `RunPlanningContexts`, dropped once the run is not running) or, after a restart, the app's own, then reviews and applies the plan through `amendRunFromPlan`. It is never triggered automatically, because a re-plan spends budget. Strings `places_replan` and `places_replanned` added. Test: `RunPlanningContextsTest`. The roadmap line 'Plan review, run-time orchestration' is checked off. Nothing was compiled and no test was run.
