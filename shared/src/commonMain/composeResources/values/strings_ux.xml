@@ -5,6 +5,7 @@
     <string name="error_rate_limited">Rate limited. Wait a minute, or switch to another source.</string>
     <string name="error_offline">Can't reach the service. Check your internet connection, then retry.</string>
     <string name="error_timed_out">The service took too long to answer. Retry, or switch to another source.</string>
+    <string name="error_blocked">This source refused the request (the network address or the app, not a key). Try again later or from another network, or switch to another source.</string>
     <string name="error_server_error">The service is having trouble right now. Retry in a moment, or switch to another source.</string>
     <string name="error_no_agent">No connected agent can do this work. Connect an AI source, or give the neighborhood a repository its agent works in.</string>
     <string name="error_output_too_long">The plan was too long for the source's output limit. Try a shorter description, or a source with a larger limit.</string>
@@ -143,6 +144,16 @@
     <string name="hive_dep_no_prerequisites">No prerequisites</string>
     <string name="hive_dep_add_prerequisite">Add prerequisite</string>
     <string name="hive_dep_cancel">Cancel</string>
+    <string name="hive_edit_rename_hint">New name for this step</string>
+    <string name="hive_edit_rename">Rename</string>
+    <string name="hive_edit_duplicate">Duplicate</string>
+    <string name="hive_edit_remove_step">Remove</string>
+    <string name="hive_edit_add_step">Add a step</string>
+    <string name="hive_edit_adding_hide">Cancel adding</string>
+    <string name="hive_edit_new_step_hint">Name of the new step (it waits for the selected one)</string>
+    <string name="hive_edit_copy_card">Copy as a card</string>
+    <string name="hive_edit_card_copied">Copied. The card has no keys, paths or memory in it.</string>
+    <string name="hive_edit_card_refused">This hive cannot be made into a card (a card holds at most 12 steps, with safe names).</string>
     <string name="hive_dep_undo">Undo</string>
     <string name="schedules_the_saved_schedules_could_no">The saved schedules could not be read, so none will start.</string>
     <string name="schedules_discard_them">Discard them</string>

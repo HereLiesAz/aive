@@ -131,7 +131,7 @@ Moved from `tasks/todo.md` (open items only).
 
 ### Open with the keeper
 - The graph icon (what it opens; the button was removed with the old HUD) and window controls (the OS title bar owns them today); both are unchanged from this file's earlier list and the consolidation plan.
-- **Hive editing beyond dependencies.** Colony › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. Step creation and removal, general rename/duplicate, and share-as-card are still open.
+- **Hive editing beyond dependencies.** Colony › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. It can also rename, duplicate, add (from the agent roles) and remove steps in the copy (`HiveStructureEdits`: every edit goes through the revision gate, so the validator and the approval, verification and approval-step gates still hold; removal bridges what waited on the step or refuses, never orphaning a wait), and copy the hive as a redacted card (`A2aHiveCard.export`, at most 12 steps) to the clipboard. Not done: sharing the card through a platform share sheet (there is no share-sheet abstraction yet; the clipboard is the existing mechanism), and editing a step's role, objective or acceptance criteria in the copy.
 
 ## 1.0 readiness
 
