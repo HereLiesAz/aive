@@ -63,3 +63,13 @@ Memory is add-only; clerks add and never judge truth; a memory never grows; ever
 `MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (none on any platform yet, so nothing runs). A waiting packet stops it between batches. Recall re-ranks its top seeds with the second vectors where they exist (`GraphMemoryTool.secondEmbedder`: a seed with a second vector gains a quarter of its similarity to the query; one without keeps its score). Not yet: association links from the second vectors.
 `MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (by default the installed MiniLM, taken from the platform's AssociationLinker agent through `SecondModelEmbedder`, which returns nothing until the model can answer, so nothing runs without it). A waiting packet stops it between batches. Not yet: re-ranking recall with the second vectors, and association links from them.
 `MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (none on any platform yet, so nothing runs). A waiting packet stops it between batches. Not yet: re-ranking recall with the second vectors, and association links from them.
+
+## Three kinds of sleep (the owner, 2026-12-15)
+
+Sleep is what the app and the swarm are doing (`SleepState`):
+
+- **Sleeping**: the app is running and the swarm is not performing a run.
+- **Napping**: the app is running and the swarm is paused (a run waits on the keeper: `AwaitingHuman`).
+- **Deep REM**: the app is not running and a notification service is.
+
+While the swarm performs a run the layer is **awake**: short-term work only. My assignment of work to state, for the owner to correct: whole-bank consolidation from sleeping on; the second embedding stage (MiniLM) from napping on; passes that open the long-term banks across the lineage only in deep REM. Built: the state, the app's feed of it (`MemoryLayerController.setSwarm`, polled every 5 s from `App.kt`), and the second stage's gate. Not built: deep REM itself (the background service) and the long-term passes it would run; the drain still runs heavy work whenever it is not paused, awake included.

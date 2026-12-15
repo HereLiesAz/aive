@@ -529,6 +529,16 @@ fun App(
 
     // Where an adopted specialist's lessons are banked: the memory layer's per-role bank.
     LaunchedEffect(runtime, memoryLayer) { runtime?.attachRoleLessonBank(memoryLayer) }
+    // What the swarm is doing sets how asleep the memory layer may be (docs/architecture/SLEEP.md).
+    LaunchedEffect(runtime, memoryLayer) {
+        val activeRuntime = runtime ?: return@LaunchedEffect
+        val layer = memoryLayer ?: return@LaunchedEffect
+        while (true) {
+            val (running, paused) = activeRuntime.swarmActivity()
+            layer.setSwarm(running, paused)
+            kotlinx.coroutines.delay(5_000)
+        }
+    }
 
     // Her models for disputes between creatures (queen/Disputes.kt): the keeper's linked Sources, the research she may commission.
     LaunchedEffect(runtime, researchStep, researchContext, queenModelFor) {

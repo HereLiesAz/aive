@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Sleep has three states: sleeping, napping, deep REM.** `SleepState` (owner's definition: sleeping = app running and the swarm not performing a run; napping = app running and the swarm paused; deep REM = app closed, notification service running; awake = a run in progress). `ApplicationRuntime.swarmActivity()` and a 5-second poll in `App.kt` feed `MemoryLayerController.setSwarm`; the second embedding stage now runs only when napping or in deep REM. My assignment of work to state is written in SLEEP.md for correction. Deep REM's service and the long-term passes are not built, and heavy drain work is not yet held back while awake. Tests `SleepStateTest`. Not compiled or run.
+
 - **The orchestration specialists wait their turn on the CPU lane.** The desktop and Android specialist runtimes' `generate` now takes a slot on `ComputeScheduler.shared`'s CPU lane before the model run (blocking the calling thread, as the contract is synchronous; the old body is `generateNow`, still synchronized with `reset`). Not compiled or run.
 
 - **The roadmap's computeRelay line is corrected against the code.** The shared token only enrols public keys, sessions are signed per node, and only the pool owner's token can revoke another node; the one open item is that lease envelopes reach the relay in plaintext (end-to-end encryption needs a per-node encryption key and sealing per recipient, not designed yet). Documentation only.

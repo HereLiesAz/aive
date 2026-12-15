@@ -946,6 +946,12 @@ class ApplicationRuntime private constructor(
     }
 
     /** True while the active run has not finished: a new launch would take its place. */
+    /** What the swarm is doing: whether a run is unfinished, and whether it waits on the keeper (the memory layer's sleep state). */
+    suspend fun swarmActivity(): Pair<Boolean, Boolean> = runtimeMutex.withLock {
+        val status = current?.state?.run?.status
+        (status?.isTerminal() == false) to (status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.AwaitingHuman)
+    }
+
     suspend fun hasUnfinishedActiveRun(): Boolean =
         runtimeMutex.withLock { current?.state?.run?.status?.isTerminal() == false }
 
