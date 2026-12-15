@@ -53,4 +53,21 @@ class DesktopComputeNodeSignerTest {
         }
         assertEquals(0, writes)
     }
+
+    @Test
+    fun anIdentityKeepsItsEncryptionKeyAndAnOlderOneIsUpgraded() {
+        val fresh = DesktopComputeNodeSigner.generate()
+        val again = DesktopComputeNodeSigner.decode(fresh.encoded())!!
+        assertEquals(fresh.encryption!!.publicKey, again.encryption!!.publicKey)
+
+        val olderValue = fresh.encoded().split(".").take(2).joinToString(".")
+        var written: String? = null
+        val upgraded = DesktopComputeNodeSigner.loadOrCreate(
+            read = { StoredSecret.Found(olderValue) },
+            write = { written = it },
+        )
+        assertEquals(fresh.publicKey, upgraded.publicKey)
+        assertNotNull(upgraded.encryption)
+        assertNotNull(written)
+    }
 }

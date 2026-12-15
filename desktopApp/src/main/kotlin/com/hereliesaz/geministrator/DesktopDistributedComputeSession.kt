@@ -52,6 +52,14 @@ internal class DesktopDistributedComputeSession(
         signer = signer,
         enrolmentLedger = SettingsComputeNodeEnrolmentLedger(),
         ownerToken = ownerToken,
+        // Tasks are sealed for the nodes the keeper allowed, when this identity has the key for it (docs/architecture/COMPUTE_RELAY_E2E.md).
+        sealing = signer.encryption?.let { agreement ->
+            com.hereliesaz.geministrator.distributed.LeaseSealing(
+                agreement = agreement,
+                crypto = com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto,
+                allowedNodeIds = { configuration.allowedNodeIds },
+            )
+        },
     )
 
     private val gateway = RelayDistributedComputeGateway(client, currentNode.nodeId)

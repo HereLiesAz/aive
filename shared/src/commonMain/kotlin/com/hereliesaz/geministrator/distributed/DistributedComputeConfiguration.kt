@@ -14,6 +14,8 @@ data class DistributedComputeConfiguration(
     val maxParallelLeases: Int = 1,
     val allowMeteredNetwork: Boolean = false,
     val requireExternalPower: Boolean = false,
+    /** The nodes the keeper allows to receive this device's tasks, which are sealed for them alone (docs/architecture/COMPUTE_RELAY_E2E.md); none until the keeper picks. */
+    val allowedNodeIds: Set<String> = emptySet(),
 ) {
     init {
         require(maxParallelLeases >= 1) { "maxParallelLeases must be at least 1" }
