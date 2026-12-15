@@ -16,6 +16,9 @@ import com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch
  * description-ranked for independent exploration. No observed episode proves competence.
  * Factory calls construct text-only adapters, not inference calls.
  */
+/** Ninety days: a pointer older than this is aged below an equally relevant fresh one. */
+internal const val DEFAULT_POINTER_STALE_MILLIS: Long = 90L * 24 * 60 * 60 * 1000
+
 internal fun selectCollectiveSpecialists(
     question: String,
     roster: List<RoleDefinition>,
@@ -26,6 +29,9 @@ internal fun selectCollectiveSpecialists(
     returningInstances: Set<String> = emptySet(),
     /** Verified skill counts by instance id: only an additive tie-break among equally relevant pointers, never gating. */
     verifiedSkills: Map<String, Long> = emptyMap(),
+    /** With a time, among equally relevant and equally skilled pointers a fresher one wins and a stale one (older than [staleAfterMillis]) loses. Pointers are aged, never dropped. */
+    nowEpochMillis: Long? = null,
+    staleAfterMillis: Long = DEFAULT_POINTER_STALE_MILLIS,
 ): List<Pair<RoleDefinition, QueenModel>> {
     val candidates = roster.filter {
         it.enabled && it.executionSource == RoleExecutionSource.Agent && it.id != BuiltInRoles.Orchestrator.id
@@ -58,7 +64,14 @@ internal fun selectCollectiveSpecialists(
     val relevance = bySimilarityTo<RoleDefinition>(question) { "${it.name} ${it.description}" }
     val experienced = matches.firstOrNull()?.let { top ->
         matches.filter { relevance.compare(it.first, top.first) == 0 }
-            .maxByOrNull { verifiedSkills[specialistInstanceId(it.first, it.second.uses)] ?: 0L }
+            .maxWithOrNull(
+                compareBy<Pair<RoleDefinition, QueenModel>> { verifiedSkills[specialistInstanceId(it.first, it.second.uses)] ?: 0L }
+                    .thenBy { pair ->
+                        val seen = experience.firstOrNull { it.specialistId == specialistInstanceId(pair.first, pair.second.uses) }
+                        if (nowEpochMillis != null && seen?.isStale(nowEpochMillis, staleAfterMillis) == true) 0 else 1
+                    }
+                    .thenBy { pair -> experience.firstOrNull { it.specialistId == specialistInstanceId(pair.first, pair.second.uses) }?.lastEpisodeAtEpochMillis ?: Long.MIN_VALUE },
+            )
     }
     val ordered = listOfNotNull(experienced?.first) + candidates.filterNot { it.id == experienced?.first?.id }
     for (role in ordered) {

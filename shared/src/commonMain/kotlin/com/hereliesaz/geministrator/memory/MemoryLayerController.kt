@@ -2087,6 +2087,7 @@ class MemoryLayerController(
             val sources = banks.known().filter { it.startsWith("collective:") }
             val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(1500)
             val counts = mutableMapOf<Pair<String, String>, Int>()
+            val latest = mutableMapOf<Pair<String, String>, Long>()
             for (bank in sources) {
                 if (!active) return emptyList()
                 val hits = tagCandidates(bank, query, null, physicalOnly = true)
@@ -2114,10 +2115,11 @@ class MemoryLayerController(
                     val identity = identities.singleOrNull() ?: continue
                     val key = role to identity
                     counts[key] = (counts[key] ?: 0) + 1
+                    latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
                 }
             }
             if (!active) return emptyList()
-            return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count) }
+            return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count, latest[key]) }
                 .sortedWith(compareByDescending<CollectiveExpertiseMatch> { it.matchedEpisodes }
                     .thenBy { it.roleId }.thenBy { it.specialistId }).take(16)
         }
@@ -2134,6 +2136,7 @@ class MemoryLayerController(
                 .flatMap { it.sourceSectionIds.asSequence() }.toSet()
             val matchingByEpisode = snapshot.sections.filter { it.id in sections }.groupBy { it.episodeId }
             val counts = mutableMapOf<Pair<String, String>, Int>()
+            val latest = mutableMapOf<Pair<String, String>, Long>()
             for (episode in snapshot.episodes) {
                 val role = episode.roleId ?: continue
                 if (episode.workflowRunId != runId || episode.projectId != projectId || episode.purged != null ||
@@ -2155,9 +2158,10 @@ class MemoryLayerController(
                 val identity = identities.singleOrNull() ?: continue
                 val key = role to identity
                 counts[key] = (counts[key] ?: 0) + 1
+                latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
             }
             if (!active) return emptyList()
-            return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count) }
+            return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count, latest[key]) }
                 .sortedWith(compareByDescending<CollectiveExpertiseMatch> { it.matchedEpisodes }
                     .thenBy { it.roleId }.thenBy { it.specialistId }).take(16)
         }

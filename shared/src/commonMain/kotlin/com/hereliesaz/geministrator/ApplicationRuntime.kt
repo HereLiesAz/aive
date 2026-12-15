@@ -735,6 +735,7 @@ class ApplicationRuntime private constructor(
             val specialists = com.hereliesaz.geministrator.queen.selectCollectiveSpecialists(
                 question, roster, facilitator.model.uses, collectiveModelFor,
                 models.voices, experience = directory, returningInstances = observations.participantIds,
+                nowEpochMillis = nowEpochMillis(),
                 verifiedSkills = run {
                     val skills = try { collectiveProfiles.skills() } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
                     directory.associate { it.specialistId to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, it.specialistId, it.roleId) }
