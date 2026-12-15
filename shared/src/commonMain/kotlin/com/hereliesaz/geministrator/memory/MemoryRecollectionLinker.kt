@@ -24,13 +24,19 @@ internal class MemoryRecollectionLinker(
     private val pairCounts = HashMap<Pair<String, String>, Int>()
     private val waiting = LinkedHashMap<MemoryEpisodeId, List<String>>()
 
-    /** Reads the recollections stored since the last call and writes the links that are due; returns how many edges were added. */
-    suspend fun refresh(nowEpochMillis: Long): Int {
+    /** Reads the recollections stored since the last call and writes the links that are due, at most [maxEdges]; returns how many edges were added. */
+    suspend fun refresh(nowEpochMillis: Long, maxEdges: Int = Int.MAX_VALUE): Int {
+        if (maxEdges <= 0) return 0
         repeat(COMMIT_ATTEMPTS) {
             val snapshot = store.read()
-            val edges = linksDue(snapshot, nowEpochMillis)
+            val due = linksDue(snapshot, nowEpochMillis)
+            val edges = due.take(maxEdges)
             if (edges.isEmpty()) return 0
-            if (store.commit(snapshot.revision, MemoryStoreMutation(edgesToAdd = edges))) return edges.size
+            if (store.commit(snapshot.revision, MemoryStoreMutation(edgesToAdd = edges))) {
+                // Edges left over are not lost: the cursor is reset so the next call finds them again (already-written ones are skipped).
+                if (edges.size < due.size) reset()
+                return edges.size
+            }
             // Another writer got in first: the cursor already moved past these recollections, so look again from a clean state.
             reset()
         }

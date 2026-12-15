@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Idle responsibilities are now persisted through the memory settings store (`MemoryLayerSettingsStore.responsibilities`, erased by `MemoryLayerController.clearAll`, defaults redefined), and the recollection-link step is bounded by its unit budget (`MemoryRecollectionLinker.refresh(maxEdges)`; a budget of 0 does nothing, the rest is found next pass). NOT compiled and NOT run: new tests in `MemoryRecollectionLinkerTest` and `MemoryResponsibilitiesTest` were not executed.
+
 - Idle responsibilities are wired into `MemoryLayerController`'s idle drain (`runResponsibilityWhileIdle`, `MemoryResponsibilityRunner`), with `habit-review` and `memory-recollection-link` defined from existing code (add-only; nothing merged, discarded or resolved). NOT compiled and NOT run: new tests in `MemoryResponsibilitiesTest` (fake clock) were not executed.
 - **Tests for the dissent store and the dispute wiring.** New `DissentStoreTest` (settings round-trip, 64-dispute / 32-entry / 400-character bounds, clear) and four tests appended to `DisputeGateTest` (no assessment reaches the facilitator unless every party committed; an open material objection blocks `Agreed`; a party's own objection resolves only by its later agreement; the rotation reason reaches `onLog`). Not compiled; none of these tests were run.
 

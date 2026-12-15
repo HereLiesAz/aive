@@ -79,6 +79,7 @@ private data class ResponsibilityState(val responsibilities: List<MemoryResponsi
 class MemoryResponsibilityLedger(
     private val load: () -> String?,
     private val save: (String) -> Unit,
+    private val erase: () -> Unit = {},
 ) {
     private var items: List<MemoryResponsibility> = load()
         ?.let { runCatching { json.decodeFromString(ResponsibilityState.serializer(), it).responsibilities }.getOrNull() }
@@ -94,6 +95,12 @@ class MemoryResponsibilityLedger(
         items = items.filter { it.id != r.id } + next
         persist()
         return true
+    }
+
+    /** Erases every responsibility and its stored record; the caller defines the defaults again. */
+    fun clear() {
+        items = emptyList()
+        runCatching { erase() }
     }
 
     fun recordRun(id: String, atEpochMillis: Long, unitsSpent: Int) {
