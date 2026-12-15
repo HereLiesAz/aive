@@ -112,6 +112,8 @@ internal class MemoryActions(
     val update: (transform: (MemoryLayerSettings) -> MemoryLayerSettings) -> Unit,
     /** Forget, clear, export, how long raw history is kept, sealed backups (SettingsMemory.kt); null where the layer is not at hand. */
     val keeper: MemoryKeeperActions? = null,
+    /** What the agents said to one another (SettingsPeerThreads.kt); null where no workflow runtime is at hand. */
+    val peers: PeerThreadActions? = null,
 )
 
 @Composable
@@ -156,6 +158,7 @@ internal fun MemorySection(memory: MemoryActions) {
         memory.keeper?.let { MemoryBankPanel(it) }
         memory.keeper?.let { MemoryInspectPanel(it) }
         memory.keeper?.let { MemoryImportPanel(it) }
+        memory.peers?.let { PeerThreadsPanel(it) }
     }
 }
 

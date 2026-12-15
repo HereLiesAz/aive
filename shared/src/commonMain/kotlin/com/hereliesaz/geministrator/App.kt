@@ -1308,7 +1308,7 @@ fun App(
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
-                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service)) },
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }) },
                         telemetry = TelemetryActions(com.hereliesaz.geministrator.telemetry.WorkflowTraceExport.durable.store),
                         agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,

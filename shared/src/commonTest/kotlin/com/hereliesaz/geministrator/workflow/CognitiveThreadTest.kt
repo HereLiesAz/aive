@@ -31,4 +31,13 @@ class CognitiveThreadTest {
         val rows = cognitiveThreadRows(listOf(event("a", 1, replyTo = "b"), event("b", 2, replyTo = "a")))
         assertEquals(2, rows.size)
     }
+
+    @Test
+    fun threadsGroupByTheirFirstNoteAndTheNewestComesFirst() {
+        val threads = cognitiveThreads(listOf(
+            event("a", 1), event("b", 2, replyTo = "a"), event("x", 10), event("y", 11, replyTo = "gone"),
+        ))
+        assertEquals(listOf(listOf("y"), listOf("x"), listOf("a", "b")), threads.map { thread -> thread.map { it.noteId } })
+        assertEquals(1, cognitiveThreads(listOf(event("a", 1), event("x", 2)), limit = 1).size)
+    }
 }
