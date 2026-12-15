@@ -2,6 +2,14 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.compute_save
 import com.hereliesaz.geministrator.resources.compute_remove
+import com.hereliesaz.geministrator.resources.compute_relay_address
+import com.hereliesaz.geministrator.resources.compute_pool
+import com.hereliesaz.geministrator.resources.compute_device_name
+import com.hereliesaz.geministrator.resources.compute_token_kept
+import com.hereliesaz.geministrator.resources.compute_pool_token
+import com.hereliesaz.geministrator.resources.compute_owner_token_kept
+import com.hereliesaz.geministrator.resources.compute_owner_token
+import com.hereliesaz.geministrator.resources.compute_this_device
 import com.hereliesaz.geministrator.resources.compute_leave_the_pool
 import com.hereliesaz.geministrator.resources.compute_this_device_forgets_the_pool
 import com.hereliesaz.geministrator.resources.compute_leave
@@ -60,14 +68,14 @@ internal fun ComputeSection(compute: ComputeActions) {
         var pool by remember(config.poolId) { mutableStateOf(config.poolId) }
         var name by remember(config.displayName) { mutableStateOf(config.displayName) }
         var token by remember { mutableStateOf("") }
-        HudField(relay, { relay = it }, "Relay address", "Relay address")
-        HudField(pool, { pool = it }, "Pool", "Pool")
-        HudField(name, { name = it }, "Name of this device", "Name of this device")
-        HudField(token, { token = it }, if (state.tokenConfigured) "Token kept; type to replace" else "Pool token", "Pool token", hidden = true)
+        HudField(relay, { relay = it }, stringResource(Res.string.compute_relay_address), stringResource(Res.string.compute_relay_address))
+        HudField(pool, { pool = it }, stringResource(Res.string.compute_pool), stringResource(Res.string.compute_pool))
+        HudField(name, { name = it }, stringResource(Res.string.compute_device_name), stringResource(Res.string.compute_device_name))
+        HudField(token, { token = it }, stringResource(if (state.tokenConfigured) Res.string.compute_token_kept else Res.string.compute_pool_token), stringResource(Res.string.compute_pool_token), hidden = true)
         // The pool owner's token (Android keeps it in the app): it revokes other devices and re-enrols a revoked one.
         var owner by remember { mutableStateOf("") }
         if (state.ownerTokenSettable) {
-            HudField(owner, { owner = it }, if (state.ownerTokenConfigured) "Owner token kept; type to replace" else "Owner token", "Owner token", hidden = true)
+            HudField(owner, { owner = it }, stringResource(if (state.ownerTokenConfigured) Res.string.compute_owner_token_kept else Res.string.compute_owner_token), stringResource(Res.string.compute_owner_token), hidden = true)
         }
         val changed = relay != config.relayUrl || pool != config.poolId || name != config.displayName || token.isNotBlank() || owner.isNotBlank()
         val complete = relay.isNotBlank() && pool.isNotBlank() && name.isNotBlank() && (token.isNotBlank() || state.tokenConfigured)
@@ -90,7 +98,7 @@ internal fun ComputeSection(compute: ComputeActions) {
         }
         state.enrolledNodes.filterNot { it.revoked }.forEach { node ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(node.displayName + if (node.nodeId == config.nodeId) " (this device)" else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+                Text(node.displayName + if (node.nodeId == config.nodeId) " " + stringResource(Res.string.compute_this_device) else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
                 if (node.nodeId != config.nodeId) HudAction(stringResource(Res.string.compute_remove), { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
             }
         }
