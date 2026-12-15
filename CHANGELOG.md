@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Queued work gains weight with the time it spends in the queue.** `PriorityGate` no longer orders waiters by class first and age second: each waiter's weight is its class (interactive 2, quick 1, heavy 0) plus one per 20 s waited (`ageStepMillis`), the heaviest goes next, ties to the longest waiting; the one-minute hard cap stays. A heavy job that has waited 40 s now ties a fresh interactive one. Test `timeInTheQueueAddsWeightSoALongWaitCanOutweighAHigherClass`. Not compiled or run.
+
 - **The small orchestration decision classifiers wait their turn on the CPU lane.** `DesktopOrchestrationDecisionModel.answer` and `AndroidOrchestrationDecisionModel.answer` now take a slot on `ComputeScheduler.shared`'s CPU lane before their ONNX pass (blocking the calling thread, since the contract is synchronous), so a classifier call is ordered with the rest of the model work. Specialists' `run` is not laned yet. Not compiled or run.
 
 - **The desktop planner's plan generation waits its turn on its processor's lane.** The long generation in `DesktopOrchestrationAgentRuntime.plan` runs on the lane of the device the planner model is on (`MemoryComputeDeviceType.lane()` is now public so the app module can use it), behind anything more urgent. The small orchestration classifiers and specialists are not behind a lane: their executor contract is synchronous, so they need it made suspend first (recorded in `SCHEDULING.md`). Not compiled or run here.

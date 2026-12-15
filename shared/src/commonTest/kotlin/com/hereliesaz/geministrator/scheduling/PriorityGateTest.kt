@@ -79,4 +79,23 @@ class PriorityGateTest {
         holder.join(); kept.join()
         assertEquals(listOf("kept"), order)
     }
+
+    @Test
+    fun timeInTheQueueAddsWeightSoALongWaitCanOutweighAHigherClass() = runTest {
+        var now = 0L
+        val gate = PriorityGate(maxWaitMillis = 1_000_000L, ageStepMillis = 1_000L, clock = { now })
+        val order = mutableListOf<String>()
+        val release = CompletableDeferred<Unit>()
+        val holder = launch { gate.withPermit { release.await() } }
+        advanceUntilIdle()
+        val heavy = launch { withWorkClass(WorkClass.Heavy) { gate.withPermit { order += "heavy" } } }
+        advanceUntilIdle()
+        now = 3_000L // heavy has gained 3; a fresh interactive is worth 2
+        val interactive = launch { withWorkClass(WorkClass.Interactive) { gate.withPermit { order += "interactive" } } }
+        advanceUntilIdle()
+        release.complete(Unit)
+        advanceUntilIdle()
+        holder.join(); heavy.join(); interactive.join()
+        assertEquals(listOf("heavy", "interactive"), order)
+    }
 }

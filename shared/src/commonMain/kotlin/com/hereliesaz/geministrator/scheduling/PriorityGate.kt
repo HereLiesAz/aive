@@ -33,8 +33,8 @@ suspend fun currentWorkClass(): WorkClass = coroutineContext[WorkClassContext]?.
 suspend fun <T> withWorkClass(workClass: WorkClass, block: suspend () -> T): T = withContext(WorkClassContext(workClass)) { block() }
 
 /**
- * One holder at a time, like a lock, but the next holder is the most urgent waiter (interactive, then quick, then heavy; the one that has waited
- * longest within a class). So that heavy work cannot wait for ever behind a stream of urgent work, a waiter that has waited [maxWaitMillis] goes
+ * One holder at a time, like a lock, but the next holder is the weightiest waiter: each waiter's weight is its class (interactive, then quick, then heavy)
+ * plus the time it has spent in the queue, so what has waited grows heavier and a long wait can outweigh a higher class. So that heavy work cannot wait for ever behind a stream of urgent work, a waiter that has waited [maxWaitMillis] goes
  * ahead of the rest, the oldest first. A holder is never interrupted: a long job in hand still finishes.
  */
 @OptIn(ExperimentalTime::class)
@@ -42,9 +42,11 @@ class PriorityGate(
     /** How many may hold it at once: 1 for a model that can do one thing at a time, the core count for a pool of threads. */
     private val permits: Int = 1,
     private val maxWaitMillis: Long = DEFAULT_MAX_WAIT_MILLIS,
+    /** How long a waiter must wait to gain one whole class of weight: a heavy job that has waited twice this is as weighty as a fresh interactive one. */
+    private val ageStepMillis: Long = DEFAULT_AGE_STEP_MILLIS,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    private class Waiter(val workClass: WorkClass, val since: Long, val turn: CompletableDeferred<Unit>)
+    internal class Waiter(val workClass: WorkClass, val since: Long, val turn: CompletableDeferred<Unit>)
 
     init {
         require(permits >= 1) { "A gate needs at least one permit" }
@@ -98,10 +100,16 @@ class PriorityGate(
         if (waiting.isEmpty()) return null
         val now = clock()
         waiting.filter { now - it.since >= maxWaitMillis }.minByOrNull { it.since }?.let { return it }
-        return waiting.minWithOrNull(compareBy<Waiter> { it.workClass.ordinal }.thenBy { it.since })
+        // Weight = what the class is worth + what the time in the queue has added; the heaviest goes first, the longest waiting on a tie.
+        return waiting.maxWithOrNull(compareBy<Waiter> { weight(it, now) }.thenByDescending { it.since })
     }
+
+    /** The weight of a waiter at [now]: its class (interactive 2, quick 1, heavy 0) plus one for every [ageStepMillis] it has waited. */
+    internal fun weight(waiter: Waiter, now: Long): Double =
+        (WorkClass.entries.size - 1 - waiter.workClass.ordinal) + (now - waiter.since).coerceAtLeast(0) / ageStepMillis.toDouble()
 
     companion object {
         const val DEFAULT_MAX_WAIT_MILLIS: Long = 60_000L
+        const val DEFAULT_AGE_STEP_MILLIS: Long = 20_000L
     }
 }
