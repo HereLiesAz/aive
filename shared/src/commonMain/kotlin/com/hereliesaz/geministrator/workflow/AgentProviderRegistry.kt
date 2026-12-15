@@ -118,6 +118,8 @@ class AgentProviderRegistry(
     internal val persuasionStore by lazy { com.hereliesaz.geministrator.queen.PersuasionStore(defaultSettings) }
     /** One conversation identity across transports (API `user`, chat threads). */
     internal val conversationAliases by lazy { com.hereliesaz.geministrator.queen.ConversationAliasStore(defaultSettings) }
+    /** Steps a specialist asked the keeper to add; text until the keeper approves (never run on a peer's say-so). */
+    internal val delegationProposals = DelegationProposalBox()
     internal val replicationStore by lazy { com.hereliesaz.geministrator.queen.ReplicationStore(defaultSettings) }
 
     val genealogyGovernance: InferenceGenealogyGovernanceRuntime = genealogyGovernance

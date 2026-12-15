@@ -85,6 +85,11 @@ import kotlinx.coroutines.withContext
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.app_approval_failed
 import com.hereliesaz.geministrator.resources.app_done_approved
+import com.hereliesaz.geministrator.resources.delegation_approve
+import com.hereliesaz.geministrator.resources.delegation_ask_problem
+import com.hereliesaz.geministrator.resources.delegation_ask_text
+import com.hereliesaz.geministrator.resources.delegation_ask_title
+import com.hereliesaz.geministrator.resources.delegation_decline
 import com.hereliesaz.geministrator.resources.tutorial_offer_no
 import com.hereliesaz.geministrator.resources.tutorial_offer_text
 import com.hereliesaz.geministrator.resources.tutorial_offer_title
@@ -1016,6 +1021,20 @@ fun App(
     val firstRun by produceState(false, runtime) {
         value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.logFailure("RunHistory", "Reading the run history failed").getOrDefault(false) } ?: false
     }
+    // A specialist cannot hand work to a peer; it can ask the keeper to add a step, and nothing runs unless the keeper approves it here.
+    val delegationFlow = remember(runtime) { runtime?.delegationProposals ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }
+    val delegations by delegationFlow.collectAsState()
+    val delegationAsks = delegations.map { proposal ->
+        PlatformAsk(
+            id = "delegation-${proposal.id.take(16)}", title = stringResource(Res.string.delegation_ask_title),
+            text = stringResource(Res.string.delegation_ask_text, proposal.senderRole, proposal.recipientRole, proposal.title, proposal.objective) +
+                (proposal.problem?.let { "\n" + stringResource(Res.string.delegation_ask_problem, it) } ?: ""),
+            actions = listOf(
+                PlatformAskAction(stringResource(Res.string.delegation_approve)) { scope.launch { runtime?.approveDelegation(proposal.id) } },
+                PlatformAskAction(stringResource(Res.string.delegation_decline)) { runtime?.declineDelegation(proposal.id) },
+            ),
+        )
+    }
     val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
         val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
         PlatformAsk(
@@ -1060,7 +1079,7 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer),
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer) + delegationAsks,
                         platformNotes = platformNotes,
                         answerQuestion = { taskId, questionKey, answer ->
                             val activeRuntime = runtime

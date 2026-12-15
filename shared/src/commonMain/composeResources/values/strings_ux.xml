@@ -565,6 +565,11 @@
     <string name="agentclaims_refs">Cited, not checked: %1$s</string>
     <string name="agentclaims_links">Backed by %1$d, disputed by %2$d</string>
     <string name="agentclaims_forget">Forget this claim</string>
+    <string name="delegation_ask_title">A creature asks you to add a step</string>
+    <string name="delegation_ask_text">%1$s proposes a step for %2$s: %3$s. %4$s Nothing runs unless you approve. If you do, the step is added and still waits for your go-ahead before it starts.</string>
+    <string name="delegation_ask_problem">It could not be added: %1$s</string>
+    <string name="delegation_approve">Add the step</string>
+    <string name="delegation_decline">No</string>
     <string name="specialists_title">Specialists</string>
     <string name="specialists_lead">The specialists the agents have called on: what was observed, never how good they are. Giving one a name changes no permission.</string>
     <string name="specialists_none">No specialists yet.</string>
