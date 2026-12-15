@@ -9,17 +9,17 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.dialog_close
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -28,7 +28,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.min
@@ -88,14 +87,6 @@ internal fun shareRoom(room: Dp, wants: List<Dp>, floors: List<Dp>): List<Dp> {
 /** The dialogs to close so that no more than [capacity] stay: the least recently interacted with first, never [keep] (the one just opened). */
 internal fun dialogsToClose(touched: Map<DialogId, Long>, capacity: Int, keep: DialogId? = null): List<DialogId> =
     touched.entries.filter { it.key != keep }.sortedBy { it.value }.take((touched.size - capacity).coerceAtLeast(0)).map { it.key }
-
-/**
- * Whether a vertical gesture on a dialog dismisses it. [pull] is how far the gesture pushed past what the content could scroll (all of it,
- * when the content fits), [velocity] its speed at release; both in pixels. A long pull dismisses; so does a flick that pushed at all, so
- * a fling that merely carries scrolling content to its end (no pull) never does.
- */
-internal fun dismissedByGesture(pull: Float, velocity: Float, pullLimit: Float, flick: Float = 1_000f): Boolean =
-    abs(pull) > pullLimit || (pull != 0f && abs(velocity) > flick)
 
 /**
  * Which dialogs are open over the bottom of a phone's world, in the order they opened, and who has been touched last. The [DialogDock]
@@ -170,8 +161,8 @@ internal fun PresentDialog(id: DialogId, onClose: () -> Unit, content: @Composab
 
 /**
  * Where the open dialogs stand: stacked from the bottom in the order they opened, each as tall as its content up to its share of the room
- * (see [dialogHeights]), so none is drawn through another. A touch marks a dialog as used; a flick up or down, or a long pull, past what its
- * content can scroll closes it. Fill the room above the prompts with it.
+ * (see [dialogHeights]), so none is drawn through another. A touch marks a dialog as used; a sweep sideways closes it (vertical
+ * drags are left to what scrolls inside). Fill the room above the prompts with it.
  */
 @Composable
 internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
@@ -203,29 +194,12 @@ internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DockedDialog(manager: DialogManager, id: DialogId, content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    var pull by remember { mutableFloatStateOf(0f) }
-    val limit = with(density) { 64.dp.toPx() }
-    val connection = remember(manager, id, limit) {
-        object : NestedScrollConnection {
-            // What the content could not scroll is the dialog's: it follows the finger.
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
-                pull += available.y
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val gone = dismissedByGesture(pull, available.y, limit)
-                pull = 0f
-                if (gone) manager.close(id)
-                return Velocity.Zero
-            }
-        }
-    }
+    val close = stringResource(Res.string.dialog_close)
     Box(
-        Modifier.nestedScroll(connection)
-            .graphicsLayer { translationY = pull * .6f; alpha = 1f - min(.6f, abs(pull) / (limit * 6f)) }
+        Modifier
+            // A sweep sideways puts the window away; vertical drags are never taken, so what scrolls inside keeps them (see [SideSwipe]).
+            .sideSwipe { side -> if (SideSwipe.action(side, hasParent = false) != WindowSwipe.None) manager.close(id) }
+            .semantics { customActions = listOf(CustomAccessibilityAction(close) { manager.close(id); true }) }
             .pointerInput(manager, id) {
                 awaitPointerEventScope { while (true) { if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDown() }) manager.touch(id) } }
             },

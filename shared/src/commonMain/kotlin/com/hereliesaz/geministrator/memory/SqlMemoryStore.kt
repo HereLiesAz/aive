@@ -171,30 +171,21 @@ class SqlMemoryStore(
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         mutex.withLock {
-            if (cached == null) return@withLock commitByKeyUnlocked(expectedRevision, mutation)
-            val current = loadUnlocked()
-            if (current.revision != expectedRevision) return@withLock false
-            // Validates first (and updates the ID index); nothing reaches the database unless it passes.
-            val next = current.applyMutation(mutation, requireNotNull(ids))
-            try {
-                database.transaction {
-                    writeMutation(mutation)
-                    queries.setRevision(next.revision.toString())
-                }
-            } catch (failure: Throwable) {
-                // The index already holds the new IDs; reload both from the database on next use.
-                cached = null
-                ids = null
-                throw failure
+            // One validation path, loaded or not: the revision row and the rows the mutation names (commitByKeyUnlocked).
+            if (!commitByKeyUnlocked(expectedRevision, mutation)) return@withLock false
+            // A bank held in memory follows the commit incrementally; if that ever disagrees with the keyed verdict it is dropped and reloaded.
+            val held = cached
+            val heldIds = ids
+            if (held != null && heldIds != null) {
+                cached = try { held.applyMutation(mutation, heldIds) } catch (failure: Exception) { ids = null; null }
             }
-            cached = next
             true
         }
 
     /**
-     * A commit on a bank not held in memory: it reads the revision and only the rows the mutation names
-     * (by key), runs the same validation ([applyMutation]) over that slice, and writes. The bank is not
-     * loaded, and stays unloaded: the next [read] loads it fresh from the database.
+     * A commit, on a bank held in memory or not: it reads the revision and only the rows the mutation names
+     * (by key), runs the same validation ([applyMutation]) over that slice, and writes. A bank not held
+     * in memory stays unloaded (the next [read] loads it fresh); one that is held is advanced by [commit].
      */
     private suspend fun commitByKeyUnlocked(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         val revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L

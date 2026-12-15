@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.compute_external_power
+import com.hereliesaz.geministrator.resources.compute_metered
+import com.hereliesaz.geministrator.resources.compute_not_set_up
+import com.hereliesaz.geministrator.resources.compute_online_in_pool
+import com.hereliesaz.geministrator.resources.compute_ready_offline
+import com.hereliesaz.geministrator.resources.compute_revoked
+import com.hereliesaz.geministrator.resources.compute_take_work
 import com.hereliesaz.geministrator.resources.compute_save
 import com.hereliesaz.geministrator.resources.compute_cannot_receive_sealed
 import com.hereliesaz.geministrator.resources.compute_remove
@@ -58,10 +65,10 @@ internal fun ComputeSection(compute: ComputeActions) {
         val config = state.configuration
         Text(
             when {
-                state.revoked -> "This device was removed from the pool by another member."
-                state.connected -> "${state.onlineNodes.size} online in the pool."
-                state.ready -> "Set up, offline."
-                else -> "Not set up. A relay, a pool, a name for this device and a token join it to a pool."
+                state.revoked -> stringResource(Res.string.compute_revoked)
+                state.connected -> stringResource(Res.string.compute_online_in_pool, state.onlineNodes.size)
+                state.ready -> stringResource(Res.string.compute_ready_offline)
+                else -> stringResource(Res.string.compute_not_set_up)
             },
             style = dim,
         )
@@ -92,10 +99,10 @@ internal fun ComputeSection(compute: ComputeActions) {
             }, glyph = HudGlyph.Check, tag = "compute-save")
         }
         if (state.ready) {
-            ComputeSwitch("Take work from the pool", config.sharingEnabled, "compute-sharing") { compute.onSave(config.copy(sharingEnabled = it), null) }
+            ComputeSwitch(stringResource(Res.string.compute_take_work), config.sharingEnabled, "compute-sharing") { compute.onSave(config.copy(sharingEnabled = it), null) }
             if (config.sharingEnabled) {
-                ComputeSwitch("Even on a metered network", config.allowMeteredNetwork, "compute-metered") { compute.onSave(config.copy(allowMeteredNetwork = it), null) }
-                ComputeSwitch("Only on external power", config.requireExternalPower, "compute-power") { compute.onSave(config.copy(requireExternalPower = it), null) }
+                ComputeSwitch(stringResource(Res.string.compute_metered), config.allowMeteredNetwork, "compute-metered") { compute.onSave(config.copy(allowMeteredNetwork = it), null) }
+                ComputeSwitch(stringResource(Res.string.compute_external_power), config.requireExternalPower, "compute-power") { compute.onSave(config.copy(requireExternalPower = it), null) }
             }
         }
         state.enrolledNodes.filterNot { it.revoked }.forEach { node ->

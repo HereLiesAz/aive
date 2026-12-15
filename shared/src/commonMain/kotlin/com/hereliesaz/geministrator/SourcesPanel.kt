@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.sources_tab_available
+import com.hereliesaz.geministrator.resources.sources_tab_disabled
+import com.hereliesaz.geministrator.resources.sources_tab_enabled
 import com.hereliesaz.geministrator.resources.sources_failure_failed
 import com.hereliesaz.geministrator.resources.sources_failure_key_rejected
 import com.hereliesaz.geministrator.resources.sources_failure_offline
@@ -179,7 +182,9 @@ internal fun failureLabelFor(entry: ProviderCatalogEntry, kind: ErrorKind): Stri
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
 
 /** The Sources in three groups: the ones that are on, the ones kept but switched off, and the ones not yet set up. */
-internal enum class SourceTab(val title: String) { Enabled("Enabled"), Disabled("Disabled"), Available("Available") }
+internal enum class SourceTab(val title: org.jetbrains.compose.resources.StringResource) {
+    Enabled(Res.string.sources_tab_enabled), Disabled(Res.string.sources_tab_disabled), Available(Res.string.sources_tab_available),
+}
 
 /** Which group a Source is in: linked and on is Enabled, linked and switched off is Disabled (its key or link is kept), and the rest are Available. */
 internal fun sourceTab(linked: Boolean, enabled: Boolean): SourceTab = when {
@@ -230,7 +235,7 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
         if (actions.listed) {
             val rows = grouped[shown].orEmpty()
             Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                SideTabRail(SourceTab.entries, shown, { it.title + " " + grouped[it].orEmpty().size }) { chosen = it }
+                SideTabRail(SourceTab.entries, shown, { stringResource(it.title) + " " + grouped[it].orEmpty().size }) { chosen = it }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (rows.isEmpty()) Text(emptySourceTab(shown), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
@@ -410,7 +415,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HudAction(stringResource(Res.string.settings_sources), onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
-        Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+        Text(entry.descriptionText(), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)), style = hudCaps(10))
         if (failure == ErrorKind.RateLimited || failure == ErrorKind.Blocked) {
             if (failureEntry.keyOptional) Text(stringResource(Res.string.settings_sources_per_address), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim))
@@ -535,7 +540,7 @@ private fun KeyField(entry: ProviderCatalogEntry, save: (String, String) -> Bool
     }
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         HudField(
-            text, { text = it; couldNotSave = false }, entry.credentialLabel, entry.credentialLabel, hidden = true, onSend = submit,
+            text, { text = it; couldNotSave = false }, entry.credentialLabelText(), entry.credentialLabelText(), hidden = true, onSend = submit,
             trailing = { if (text.isNotBlank()) HudIconButton(HudGlyph.Send, stringResource(Res.string.settings_sources_save_key), submit, tag = "source-key-save-${entry.id}") },
         )
         if (couldNotSave) Text(stringResource(Res.string.settings_sources_no_safe_place), style = hudCaps(10))

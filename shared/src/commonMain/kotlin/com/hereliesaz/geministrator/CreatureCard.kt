@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.card_line_state
+import com.hereliesaz.geministrator.resources.card_tab_memory
+import com.hereliesaz.geministrator.resources.card_tab_overview
+import com.hereliesaz.geministrator.resources.card_tab_role
+import com.hereliesaz.geministrator.resources.card_tab_steps
+import com.hereliesaz.geministrator.resources.card_collaboration
 import com.hereliesaz.geministrator.resources.card_any_source
 import com.hereliesaz.geministrator.resources.card_measure_budget
 import com.hereliesaz.geministrator.resources.card_measure_echo
@@ -36,7 +42,10 @@ import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import com.hereliesaz.geministrator.resources.card_open_sheet
+import com.hereliesaz.geministrator.resources.card_shut_sheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -153,7 +162,9 @@ internal fun memoryNoteRefs(
 }
 
 /** The card's tabs: Overview always; Steps only once the step has something to say; Role only where the role can be edited; Memory only with notes. */
-internal enum class CardTab(val title: String) { Overview("Overview"), Steps("Steps"), Role("Role"), Memory("Memory") }
+internal enum class CardTab(val title: org.jetbrains.compose.resources.StringResource) {
+    Overview(Res.string.card_tab_overview), Steps(Res.string.card_tab_steps), Role(Res.string.card_tab_role), Memory(Res.string.card_tab_memory),
+}
 
 internal fun cardTabs(facts: CreatureCardFacts, canEdit: Boolean = false, hasNotes: Boolean = false): List<CardTab> =
     listOfNotNull(
@@ -167,7 +178,7 @@ private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudS
 
 /** Tabs stood one above another down the side of a dialog, the open one marked by a rule at its edge; the content goes beside them. */
 @Composable
-internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: @Composable (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (t in tabs) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = t == shown, role = Role.Tab) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(1.dp).height(20.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
@@ -184,13 +195,13 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
     var tab by remember(card.id) { mutableStateOf(startOn) }
     val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-    if (tabs.size > 1) { SideTabRail(tabs, shown, { it.title }) { tab = it }; Spacer(Modifier.width(14.dp)) }
+    if (tabs.size > 1) { SideTabRail(tabs, shown, { stringResource(it.title) }) { tab = it }; Spacer(Modifier.width(14.dp)) }
     Column(Modifier.weight(1f)) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(HudLine))
     when (shown) {
         CardTab.Overview -> {
             if (card.description.isNotBlank()) Text(card.description, style = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, color = HudInk.copy(alpha = .9f)), modifier = Modifier.padding(vertical = 14.dp))
-            CardLine("State") {
+            CardLine(stringResource(Res.string.card_line_state)) {
                 Box(Modifier.width(7.dp).height(7.dp).background(card.stateColor, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
                 Text(card.state, style = cardSerif)
             }
@@ -200,7 +211,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 Text(stringResource(Res.string.card_focus), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.padding(top = 9.dp))
                 Text(card.focus, style = cardSerif, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 9.dp))
             }
-            CardLine("Collaboration") { Text(stringResource(Res.string.card_linked, card.linked), style = cardSerif) }
+            CardLine(stringResource(Res.string.card_collaboration)) { Text(stringResource(Res.string.card_linked, card.linked), style = cardSerif) }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
                 Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }
@@ -259,24 +270,27 @@ internal const val MAX_ASSIGN_CHARS = 4_000
 
 /**
  * The card on a phone, tablet or the web, as in the keeper's mockup: a sheet over the rail with a drag handle. Shut it is a peek (the name,
- * what it is, a chevron); drag the handle up, or tap it, and it opens to the whole card, and down shuts it again. A creature that waits
+ * what it is, a chevron); sweep the handle left, or tap it, and it opens to the whole card, and sweep right shuts it again. A creature that waits
  * on the keeper opens already, so what it asks is never hidden.
  */
 @Composable
 internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
     var expanded by remember(card.id) { mutableStateOf(card.actions.isNotEmpty()) }
     Column(modifier.fillMaxWidth().frosted(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
-        var dragged by remember { mutableStateOf(0f) }
         val sheetName = stringResource(Res.string.hud_cd_card_sheet)
+        val openLabel = stringResource(Res.string.card_open_sheet)
+        val shutLabel = stringResource(Res.string.card_shut_sheet)
         Box(
-            Modifier.fillMaxWidth().pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = { if (dragged < -24f) expanded = true else if (dragged > 24f) expanded = false; dragged = 0f },
-                    onDragCancel = { dragged = 0f },
-                    onVerticalDrag = { _, dy -> dragged += dy },
-                )
-            }.heightIn(min = 48.dp).clickable(onClickLabel = sheetName, role = Role.Button) { expanded = !expanded }
-                .semantics { contentDescription = sheetName },
+            // Sweep the handle sideways: left opens the card, right shuts it. A vertical drag is never taken here, so it scrolls the card.
+            Modifier.fillMaxWidth().sideSwipe(follow = false) { side -> if (side == SwipeSide.Left) expanded = true else if (side == SwipeSide.Right) expanded = false }
+                .heightIn(min = 48.dp).clickable(onClickLabel = sheetName, role = Role.Button) { expanded = !expanded }
+                .semantics {
+                    contentDescription = sheetName
+                    customActions = listOf(
+                        CustomAccessibilityAction(openLabel) { expanded = true; true },
+                        CustomAccessibilityAction(shutLabel) { expanded = false; true },
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
         if (expanded) {
