@@ -681,7 +681,9 @@ class MemoryLayerController(
      * oldest first, goes ahead of any upkeep; upkeep (the associators and pair summaries, which read the whole bank) runs once no packet is
      * waiting, and stops between its chunks when one arrives. A bank whose clerk is failing waits out its own backoff without holding the others.
      */
-    suspend fun drain() = drainMutex.withLock {
+    suspend fun drain() = com.hereliesaz.geministrator.scheduling.withWorkClass(com.hereliesaz.geministrator.scheduling.WorkClass.Heavy) { drainUnclassified() }
+
+    private suspend fun drainUnclassified() = drainMutex.withLock {
         publish()
         val upkeepSince = LinkedHashMap<String, Long>()
         val heldFor = HashSet<String>()
@@ -2267,7 +2269,15 @@ class MemoryLayerController(
      * Tag recall, the dial decides whether cues surface, and surfaced cues count as offered so the
      * agent can follow them. Null when nothing surfaces.
      */
+    /** A cue is what an agent is waiting on right now: it is interactive work, ahead of the background memory work on any shared lane. */
     private suspend fun cueCloud(agentId: String, text: String, request: AgentTaskRequest? = null,
+        alongside: Boolean = false, expected: CueSession? = null, boundGate: AttentionGatedRecall? = null,
+        recalledOut: MutableList<String>? = null): String? =
+        com.hereliesaz.geministrator.scheduling.withWorkClass(com.hereliesaz.geministrator.scheduling.WorkClass.Interactive) {
+            cueCloudClassified(agentId, text, request, alongside, expected, boundGate, recalledOut)
+        }
+
+    private suspend fun cueCloudClassified(agentId: String, text: String, request: AgentTaskRequest? = null,
         alongside: Boolean = false, expected: CueSession? = null, boundGate: AttentionGatedRecall? = null,
         /** Receives the ids of the memories (tags) the cloud recalled, when given. */
         recalledOut: MutableList<String>? = null): String? {
