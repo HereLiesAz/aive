@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.hive_inspect_strand
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -417,7 +418,7 @@ internal fun SpatialHiveField(
                     val (x, y) = renderCamera.screenOf(points[points.size / 2], aspect) ?: continue
                     if (x !in .04f..0.96f || y !in .04f..0.96f) continue
                     val fromName = (scene.creatures + scene.nucleus).firstOrNull { it.id == link.from }?.taskLabel ?: link.from
-                    HudIconButton(HudGlyph.Link, "Inspect strand from $fromName", { onStrand(link.from) },
+                    HudIconButton(HudGlyph.Link, stringResource(Res.string.hive_inspect_strand, fromName), { onStrand(link.from) },
                         Modifier.offset {
                             IntOffset((x * surfaceSize.width).roundToInt() - 20.dp.roundToPx(),
                                 (y * surfaceSize.height).roundToInt() - 20.dp.roundToPx())

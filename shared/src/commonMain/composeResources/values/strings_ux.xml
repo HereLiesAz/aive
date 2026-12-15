@@ -456,4 +456,12 @@
     <string name="more_endpoint_model_field">Model to ask for</string>
     <string name="more_endpoint_key_hint">Key, if it asks for one</string>
     <string name="more_endpoint_key_field">Endpoint key</string>
+    <string name="schedules_objective_hint">What it should work on</string>
+    <string name="schedules_objective_field">Scheduled objective</string>
+    <string name="mailbox_close">Close the mailbox</string>
+    <string name="hive_inspect_strand">Inspect strand from %1$s</string>
+    <string name="memory_web_caption">Memory · %1$d</string>
+    <string name="memory_web_search_hint">Search the notes</string>
+    <string name="memory_web_search_field">Search the memory notes</string>
+    <string name="memory_web_nothing_found">Nothing found.</string>
 </resources>
