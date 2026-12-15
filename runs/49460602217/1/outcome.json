@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49460602217",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:08:18Z",
+  "conclusion": "cancelled",
+  "target_sha": "c566efcab276c888e1b42874700befbd83e93366",
+  "target_ref": "claude/memory-work-planner",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 12537,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 12537,
+        "sha": "d31a5e9e0e4e68e4212f83086bb58561ee190755"
+      }
+    ]
+  }
+}
