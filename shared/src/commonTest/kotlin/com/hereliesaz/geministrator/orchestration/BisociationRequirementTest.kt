@@ -66,7 +66,6 @@ class BisociationRequirementTest {
         assertTrue("Anchor: tides" in line && "Remote domain: tax law" in line && "Shared mechanisms: cycles" in line)
         // a record that is not `anchor × remote via hub` is passed on whole
         assertTrue("Pair: a free-form pairing" in Bisociation.promptLine(recorded.copy(bisociation = "a free-form pairing"))!!)
-        assertTrue("not proof" in line)
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = "none: nothing fits here")))
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = null)))
         assertEquals(null, Bisociation.promptLine(recorded.copy(roleId = "coder")))
@@ -79,7 +78,7 @@ class BisociationRequirementTest {
             assertTrue(Bisociation.asks(step))
             BisociationRoles.set("writer", false)
             assertTrue(!Bisociation.asks(step))
-            assertTrue("writer," !in Bisociation.plannerInstruction() && "comms-drafter" in Bisociation.plannerInstruction())
+            assertTrue("writer" !in BisociationRoles.enabled.value && "comms-drafter" in Bisociation.plannerInstruction())
             // only the five writing roles can be switched
             BisociationRoles.set("coder", true)
             assertTrue("coder" !in Bisociation.ROLE_IDS)

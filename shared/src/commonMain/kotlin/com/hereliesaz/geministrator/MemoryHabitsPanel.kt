@@ -28,6 +28,7 @@ import com.hereliesaz.geministrator.memory.procedural.HabitOffers
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedurePattern
 import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
+import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.habits_add_failed
 import com.hereliesaz.geministrator.resources.habits_add_to
 import com.hereliesaz.geministrator.resources.habits_added

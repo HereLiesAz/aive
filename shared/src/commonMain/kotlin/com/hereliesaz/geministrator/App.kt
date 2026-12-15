@@ -530,6 +530,8 @@ fun App(
 
     // Where an adopted specialist's lessons are banked: the memory layer's per-role bank.
     LaunchedEffect(runtime, memoryLayer) { runtime?.attachRoleLessonBank(memoryLayer) }
+    // Memory work held back for the device's sake picks up again when the device recovers (docs/architecture/ADAPTIVE_RESOURCES.md).
+    LaunchedEffect(DeviceResources.levers.consolidate) { if (DeviceResources.levers.consolidate) memoryLayer?.drainSoon() }
     // What the swarm is doing sets how asleep the memory layer may be (docs/architecture/SLEEP.md).
     LaunchedEffect(runtime, memoryLayer) {
         val activeRuntime = runtime ?: return@LaunchedEffect
@@ -1411,9 +1413,8 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
     // local and H2g2Motion's scale; both follow AzphaltMotion, the one switch the keeper sees.
     // The device's own conditions steer the resource-heavy options (docs/architecture/ADAPTIVE_RESOURCES.md).
     LaunchedEffect(Unit) { DeviceResources.poll() }
-    // Memory work held back for the device's sake picks up again when the device recovers.
-    LaunchedEffect(DeviceResources.levers.consolidate) { if (DeviceResources.levers.consolidate) memoryLayer?.drainSoon() }
     val motionScale = AzphaltMotion.motionScale
+    val reduce = AzphaltMotion.reduceMotion
     LaunchedEffect(motionScale) { com.hereliesaz.conveyance.h2g2.H2g2Motion.updateDurationScale(motionScale) }
     // The library's own pieces (status colours, the job progress bar) read the page ground from here. H2g2Theme itself is
     // not used: it would roll its own ground and write the system animator scale over the keeper's Reduce motion switch.
