@@ -521,6 +521,7 @@
     <string name="memsub_detail_off">Recall reads the whole memory as before.</string>
     <string name="log_show_everything">Show everything said</string>
     <string name="log_jump">Show this message in the chat</string>
+    <string name="log_repeat_count">×%1$d</string>
     <string name="log_shorten">Shorten this message</string>
     <string name="log_read_all">Read all of this message</string>
     <string name="log_you">You</string>
