@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Roadmap: three more audit items read.** File-proposal commits already need an approved proposal (the open part is the agents that write by themselves); trace-export headers sit in the private settings file, not yet in each platform's key store; imported `.ive` bundles are already re-validated and cannot start work. Docs only.
+
 - **Roadmap: two audit items read and closed.** Android backup rules already keep keys and tokens out of backup (a test guards it); the connector's OAuth CORS is the usual public-client setting and `/mcp` refuses other origins. Docs only.
 
 - **A switch for subgraph recall.** Settings > Memory > "Recall from entry points" turns `MemoryLayerSettings.subgraphRecall` on and off (layers are rebuilt on change). Off by default. Not compiled or run here.
