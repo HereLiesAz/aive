@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
+import com.hereliesaz.geministrator.domain.EscalationPolicy
 import com.hereliesaz.geministrator.domain.StepEffect
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -27,6 +28,11 @@ sealed interface WorkflowRevisionFinding {
     /** A gate the base had is gone or weaker. These reject. */
     data class GateRemoved(override val taskId: TaskDefinitionId, val gate: String) : WorkflowRevisionFinding {
         override val message get() = "Step '${taskId.value}' loses its $gate."
+    }
+
+    /** A retry or escalation policy is weaker than the base's. These go to the Keeper. */
+    data class RecoveryWeakened(override val taskId: TaskDefinitionId, val what: String) : WorkflowRevisionFinding {
+        override val message get() = "Step '${taskId.value}' has a weaker $what."
     }
 
     /** The revision can do something the base could not. These go to the Keeper. */
@@ -77,6 +83,14 @@ object WorkflowRevisionGate {
                 removedGates += WorkflowRevisionFinding.GateRemoved(old.id, "approval step")
             }
             added += capabilityGrowth(old, new)
+            if (new.retryPolicy.maxAttempts < old.retryPolicy.maxAttempts || !new.retryPolicy.retryOn.containsAll(old.retryPolicy.retryOn)) {
+                added += WorkflowRevisionFinding.RecoveryWeakened(old.id, "retry policy")
+            }
+            if (old.escalationPolicy != new.escalationPolicy &&
+                (new.escalationPolicy.strength() < old.escalationPolicy.strength() || new.escalationPolicy is EscalationPolicy.Reassign)
+            ) {
+                added += WorkflowRevisionFinding.RecoveryWeakened(old.id, "escalation policy")
+            }
         }
         for (task in proposal.proposed.tasks) {
             if (base.tasks.any { it.id == task.id }) continue
@@ -90,6 +104,12 @@ object WorkflowRevisionGate {
         ApprovalPolicy.None -> 0
         is ApprovalPolicy.RoleApproval -> 1
         ApprovalPolicy.HumanApproval -> 2
+    }
+
+    private fun EscalationPolicy.strength(): Int = when (this) {
+        EscalationPolicy.FailWorkflow -> 0
+        is EscalationPolicy.Reassign -> 1
+        EscalationPolicy.RequireHumanDecision -> 2
     }
 
     private fun gatesOf(task: TaskDefinition): List<String> = buildList {
