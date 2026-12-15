@@ -124,6 +124,7 @@ internal fun failureLabel(kind: ErrorKind): String = when (kind) {
     ErrorKind.Offline -> "Could not be reached"
     ErrorKind.TimedOut -> "Took too long"
     ErrorKind.ServerError -> "Having trouble"
+    ErrorKind.Blocked -> "Refused"
     ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> "Failed"
 }
 
