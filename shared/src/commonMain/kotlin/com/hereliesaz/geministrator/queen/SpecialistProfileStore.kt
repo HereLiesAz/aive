@@ -124,10 +124,10 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         val old = book.profiles.singleOrNull { it.id == id } ?: SpecialistProfile(id, role.id.value.take(128), time, time)
         val next = old.copy(lastSeen = time, managedSessions = if (old.managedSessions == Long.MAX_VALUE)
             Long.MAX_VALUE else old.managedSessions + 1)
-        store.putString(KEY, Json.encodeToString(Book.serializer(), Book(
-            (listOf(next) + book.profiles.filterNot { it.id == id }).take(LIMIT),
-            (listOf(Binding(session, id)) + book.bindings).take(BINDING_LIMIT),
-            book.relationships,
+        // Everything else in the book is kept: binding a session must never drop skills or provisioned identities.
+        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(
+            profiles = (listOf(next) + book.profiles.filterNot { it.id == id }).take(LIMIT),
+            bindings = (listOf(Binding(session, id)) + book.bindings).take(BINDING_LIMIT),
         )))
         id
     }

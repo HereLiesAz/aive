@@ -147,4 +147,31 @@ class SpecialistProfileStoreTest {
         assertEquals(0L, byKind.getValue("managed-session").verified)
         assertEquals(1L, byKind.getValue("reviewer:json").verified)
     }
+
+    @Test
+    fun bindingAManagedSessionKeepsSkillsAndProvisionedIdentities() = runTest {
+        val store = SpecialistProfileStore(MapSettings()) { 100L }
+        val id = "a".repeat(64)
+        store.observeSkill(id, "coder:tests", verified = true)
+        store.provision("Ada", BuiltInRoles.Architect)
+        store.bindManaged("session-1", BuiltInRoles.Architect, "provider-a")
+        assertEquals(1, store.skills().size)
+        assertEquals(1, store.provisioned().size)
+    }
+
+    @Test
+    fun identityRowsAreBoundedCountsWithProvisionedNamesAndNoScore() = runTest {
+        val store = SpecialistProfileStore(MapSettings()) { 100L }
+        val a = specialistInstanceId(BuiltInRoles.Architect, listOf(ModelUse("p", "m", false)))
+        store.observe(a, BuiltInRoles.Architect.id.value, SpecialistCallOutcome.Answered)
+        store.observe(a, BuiltInRoles.Architect.id.value, SpecialistCallOutcome.Failed)
+        repeat(8) { store.observeSkill(a, "kind-$it") }
+        val ada = store.provision("Ada", BuiltInRoles.Reviewer)
+        val rows = specialistIdentityRows(store.profiles(), store.skills(), store.relationships(), store.provisioned())
+        val row = rows.single { it.id == a }
+        assertEquals(1, row.answered)
+        assertEquals(1, row.failedOrTimedOut)
+        assertEquals(5, row.skills.size)
+        assertEquals("Ada", rows.single { it.id == ada.id }.name)
+    }
 }

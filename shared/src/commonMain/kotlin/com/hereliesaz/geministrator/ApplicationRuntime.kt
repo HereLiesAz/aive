@@ -527,6 +527,11 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun collectiveSpecialistProfiles() = collectiveProfiles.profiles()
 
+    /** What the Keeper may read about each persistent specialist identity: observed counts, the latest skills and relationships, never a score. */
+    internal suspend fun specialistIdentityRows() = com.hereliesaz.geministrator.queen.specialistIdentityRows(
+        collectiveProfiles.profiles(), collectiveProfiles.skills(), collectiveProfiles.relationships(), collectiveProfiles.provisioned(),
+    )
+
     internal suspend fun peerRetention() = providerRegistry.peerRetention.choice()
 
     /** Applies at once to later expiry checks; no stored note is deleted by choosing. */
