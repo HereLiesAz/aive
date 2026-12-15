@@ -99,6 +99,24 @@ SELECT body FROM memory_node WHERE id IN ?;
 edgesTouching:
 SELECT body FROM memory_edge WHERE from_id = ? OR to_id = ? ORDER BY rowid LIMIT ?;
 
+existingEpisodeIds:
+SELECT id FROM memory_episode WHERE id IN ?;
+
+existingSectionIds:
+SELECT id FROM memory_section WHERE id IN ?;
+
+existingNodeIds:
+SELECT id FROM memory_node WHERE id IN ?;
+
+existingEdgeIds:
+SELECT id FROM memory_edge WHERE id IN ?;
+
+queueByIds:
+SELECT body FROM memory_queue WHERE id IN ?;
+
+queueBySequences:
+SELECT body FROM memory_queue WHERE sequence IN ?;
+
 allQueue:
 SELECT body FROM memory_queue ORDER BY sequence;
 
