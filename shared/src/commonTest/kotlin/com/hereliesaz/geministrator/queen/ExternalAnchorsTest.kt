@@ -51,4 +51,26 @@ class ExternalAnchorsTest {
         )
         assertTrue(ExternalAnchors.check(dispute, listOf("f1", "f3"), weak).all { it is FactAnchor.Unanchored })
     }
+
+    @Test
+    fun theAdvisoryNoteIsStableAdvisoryAndCarriesTheSummary() {
+        val summary = ExternalAnchors.summary(ExternalAnchors.check(dispute, listOf("f1", "f2"), book))!!
+        val note = anchorAdvisoryNote("r1", "case-1", summary)
+        assertEquals(QueenVoice.AnchorsAdvisory, note.voice)
+        assertTrue(note.suggestion == null && note.takeover == null)
+        assertEquals(note.id, anchorAdvisoryNote("r1", "case-1", "another text").id)
+        assertTrue(note.args.single().contains("1 of 2"))
+    }
+
+    @Test
+    fun theDisputePathNoteIsMadeOnlyForAnAgreedRulingThatCitedFacts() {
+        fun agreed(ids: List<String>) = DisputeResolution.Agreed(
+            DisputeOutcome.Ruled("a", "r", byModel = true), Approach(ApproachKind.Rule, "line", ids),
+        )
+        val note = anchorNoteFor("r1", "case-1", dispute, agreed(listOf("f1", "f2")), book)!!
+        assertTrue(note.args.single().contains("1 of 2") && note.args.single().contains("f2"))
+        assertNull(anchorNoteFor("r1", "case-1", dispute, agreed(emptyList()), book))
+        val escalated = DisputeResolution.Escalated(Escalation(EscalationReason.NotAgreed, null, emptyList(), null))
+        assertNull(anchorNoteFor("r1", "case-1", dispute, escalated, book))
+    }
 }

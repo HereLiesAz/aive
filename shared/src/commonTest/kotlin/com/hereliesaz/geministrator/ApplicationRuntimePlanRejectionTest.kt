@@ -87,6 +87,97 @@ class ApplicationRuntimePlanRejectionTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun negotiatedRevisionIsRefusedByTheGateAndNothingIsApplied() = runBlocking {
+        val persistence = InMemoryWorkflowPersistence()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val runtime = ApplicationRuntime.create(providers = listOf(RejectablePlanProvider()), scope = scope, persistence = persistence)
+            runtime.launchStarterWorkflow(
+                projectName = "Negotiation",
+                objective = "Negotiate a revision",
+                repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
+            )
+            withTimeout(12_000L) { while (runtime.state.value !is ApplicationRuntimeState.Live) delay(25L) }
+            val stepsBefore = (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys
+
+            var asked = 0
+            // A proposal written against another version of the swarm is rejected by the gate every round; the loop is bounded.
+            val stale = runtime.negotiateRunRevision(maxRounds = 2) { base, _, _ ->
+                asked++
+                com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal("stale", base, "why", "test")
+            }
+            assertTrue(stale != null && stale.contains("No acceptable revision"))
+            assertEquals(2, asked)
+
+            // A proposer with nothing to offer ends the loop at once.
+            assertTrue(runtime.negotiateRunRevision { _, _, _ -> null } != null)
+
+            val stepsAfter = (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys
+            assertEquals(stepsBefore, stepsAfter)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private suspend fun liveRuntime(scope: CoroutineScope): ApplicationRuntime {
+        val runtime = ApplicationRuntime.create(providers = listOf(RejectablePlanProvider()), scope = scope, persistence = InMemoryWorkflowPersistence())
+        runtime.launchStarterWorkflow(
+            projectName = "Negotiation",
+            objective = "Negotiate a revision",
+            repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
+        )
+        withTimeout(12_000L) { while (runtime.state.value !is ApplicationRuntimeState.Live) delay(25L) }
+        return runtime
+    }
+
+    @Test
+    fun anAcceptedNegotiatedRevisionAddsTheStepToTheRun() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val runtime = liveRuntime(scope)
+            val added = TaskDefinitionId("added-by-negotiation")
+            val result = runtime.negotiateRunRevision { base, hash, _ ->
+                val last = base.tasks.last()
+                val step = last.copy(
+                    id = added, name = "Added", dependsOn = setOf(last.id), contract = null,
+                    approvalPolicy = com.hereliesaz.geministrator.domain.ApprovalPolicy.None,
+                    verificationPolicy = com.hereliesaz.geministrator.domain.VerificationPolicy.None,
+                )
+                com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal(hash, base.copy(tasks = base.tasks + step), "why", "test")
+            }
+            assertEquals(null, result)
+            val live = assertIs<ApplicationRuntimeState.Live>(runtime.state.value)
+            assertTrue(added in live.presentation.run.taskRuns.keys)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun amendRunFromPlanStillRefusesAsBeforeAfterTheSharedBuilder() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val runtime = liveRuntime(scope)
+            val none = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(emptyList())
+            val notApproved = com.hereliesaz.geministrator.orchestration.PlanReviewOutcome(none, emptyList(), problem = "no")
+            assertEquals("The plan was not approved by its review.", runtime.amendRunFromPlan(none, notApproved))
+            val approved = com.hereliesaz.geministrator.orchestration.PlanReviewOutcome(
+                none, listOf(com.hereliesaz.geministrator.orchestration.PlanReviewRound(none, com.hereliesaz.geministrator.orchestration.PlanVerdict.Approve("ok"))),
+            )
+            assertEquals("The plan adds no steps.", runtime.amendRunFromPlan(none, approved))
+            // A step staffed by a role that is not there goes through the shared builder and is refused with a reason, nothing applied.
+            val unknown = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(listOf(
+                com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep("ghost", "Ghost", "Do it", "no-such-role"),
+            ))
+            val reason = runtime.amendRunFromPlan(unknown, approved)
+            assertTrue(reason != null)
+            assertTrue("ghost" !in (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys.map { it.value })
+        } finally {
+            scope.cancel()
+        }
+    }
 }
 
 private class RejectablePlanProvider : AgentProvider {

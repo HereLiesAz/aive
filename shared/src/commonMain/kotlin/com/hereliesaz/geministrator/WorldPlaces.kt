@@ -2,6 +2,11 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.places_edit_a_copy
+import com.hereliesaz.geministrator.resources.places_revised
+import com.hereliesaz.geministrator.resources.places_revise_hint
+import com.hereliesaz.geministrator.resources.places_revise
+import com.hereliesaz.geministrator.resources.places_replanned
+import com.hereliesaz.geministrator.resources.places_replan
 import com.hereliesaz.geministrator.resources.places_still_missing
 import com.hereliesaz.geministrator.resources.places_done
 import com.hereliesaz.geministrator.resources.places_drop
@@ -105,6 +110,10 @@ internal class WorldPlaceActions(
     val addBlocker: suspend (WorkflowRunId, String) -> Boolean = { _, _ -> false },
     /** Marks a blocker Done or Dropped. */
     val settleBlocker: suspend (WorkflowRunId, String, com.hereliesaz.geministrator.queen.BlockerState) -> Boolean = { _, _, _ -> false },
+    /** The keeper asks for a re-plan of the running hive: null when steps were added, else a few words on why not. Null function when none is wired. */
+    val replan: (suspend (WorkflowRunId) -> String?)? = null,
+    /** The keeper's objection to the running hive, put to the queen as a revision through the negotiation loop: null when steps were added, else a few words on why not. Null function when none is wired. */
+    val revise: (suspend (String) -> String?)? = null,
 )
 
 /** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
@@ -370,7 +379,46 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
         }
     }
     val unmet = blockers.filter { it.unmet }
+    var replanning by remember(runId) { mutableStateOf(false) }
+    var replanResult by remember(runId) { mutableStateOf<String?>(null) }
+    val replanDone = stringResource(Res.string.places_replanned)
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        actions.replan?.let { replan ->
+            if (!replanning) HudAction(stringResource(Res.string.places_replan), {
+                replanning = true
+                replanResult = null
+                scope.launch {
+                    replanResult = try { replan(runId) ?: replanDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { "The re-plan failed." }
+                    replanning = false
+                    revision++
+                }
+            }, tag = "replan")
+            replanResult?.let { Text(it, style = hudCaps(9)) }
+        }
+        actions.revise?.let { revise ->
+            var objection by remember(runId) { mutableStateOf("") }
+            var reviseResult by remember(runId) { mutableStateOf<String?>(null) }
+            var revising by remember(runId) { mutableStateOf(false) }
+            val reviseDone = stringResource(Res.string.places_revised)
+            val reviseSend = {
+                val clean = objection.trim()
+                if (clean.isNotEmpty() && !revising) {
+                    revising = true
+                    reviseResult = null
+                    scope.launch {
+                        reviseResult = try { revise(clean)?.also { } ?: reviseDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { "The revision failed." }
+                        if (reviseResult == reviseDone) objection = ""
+                        revising = false
+                        revision++
+                    }
+                }
+            }
+            HudField(
+                objection, { objection = it }, stringResource(Res.string.places_revise_hint), stringResource(Res.string.places_revise_hint), onSend = reviseSend,
+                trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (objection.isNotBlank() && !revising) HudIconButton(HudGlyph.Send, stringResource(Res.string.places_revise), reviseSend, tag = "revise-send") } },
+            )
+            reviseResult?.let { Text(it, style = hudCaps(9)) }
+        }
         if (unmet.isNotEmpty()) HudCaption(stringResource(Res.string.places_still_missing))
         for (blocker in unmet) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Text(blocker.sentence, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))

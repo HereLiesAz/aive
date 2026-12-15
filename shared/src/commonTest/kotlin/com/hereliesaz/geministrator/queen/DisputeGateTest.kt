@@ -110,6 +110,52 @@ class DisputeGateTest {
     }
 
     @Test
+    fun theRotationChoiceIsReportedAndFollowsPriorCounts() = runBlocking {
+        var chosen: String? = null
+        settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to script("ANSWER: AGREE"), "antagonist" to script("ANSWER: AGREE")),
+            priorFacilitations = mapOf("nanny" to 3), onFacilitator = { chosen = it.facilitator })
+        assertEquals("antagonist", chosen)
+    }
+
+    @Test
+    fun theRotatedFacilitatorsOwnModelSpeaksTheProposalAndTheOtherPartyStillAgrees() = runBlocking {
+        val log = mutableListOf<String>()
+        val queen = QueenModel { error("the queen must not speak when the facilitator leads") }
+        // The antagonist leads (the nanny has led before); the nanny, a party, must still agree to the ruling.
+        val resolution = settleWithAgreement(dispute, parties, queen,
+            mapOf("nanny" to script("ANSWER: AGREE"), "antagonist" to script(rulePass, "ANSWER: AGREE")),
+            priorFacilitations = mapOf("nanny" to 3), facilitatorLeads = true, onLog = { log += it })
+        assertIs<DisputeResolution.Agreed>(resolution)
+        assertTrue(log.any { it.contains("antagonist's own model speaks") })
+    }
+
+    @Test
+    fun aFacilitatorWithNoModelFallsBackToTheQueenAndSaysSo() = runBlocking {
+        val log = mutableListOf<String>()
+        var fellBack: String? = null
+        val resolution = settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to script("ANSWER: AGREE")),
+            priorFacilitations = mapOf("nanny" to 3), facilitatorLeads = true, onLog = { log += it }, onFacilitatorFallback = { fellBack = it })
+        assertTrue(log.any { it.contains("no model of its own") })
+        assertEquals("antagonist", fellBack)
+        assertTrue(resolution is DisputeResolution.Agreed || resolution is DisputeResolution.Escalated)
+    }
+
+    @Test
+    fun onlyAPartyThatObjectedAndReportsItIsRecordedAsPersuaded() {
+        val heard = mutableListOf<Triple<String, String, Int>>()
+        val resolution = runBlocking {
+            settleWithAgreement(dispute, parties, script(rulePass, "RULING: refine\nREASON: It cost more [f2]."),
+                mapOf(
+                    "nanny" to script("ANSWER: AGREE\nPERSUADED_BY: Not me, I never objected.", "ANSWER: AGREE"),
+                    "antagonist" to script("ANSWER: DISAGREE\nCITE: f2\nWHY: It cost too much.", "ANSWER: AGREE\nPERSUADED_BY: The cost argument."),
+                ),
+                onPersuasion = { who, said, round -> heard += Triple(who, said, round) })
+        }
+        assertIs<DisputeResolution.Agreed>(resolution)
+        assertEquals(listOf(Triple("antagonist", "The cost argument.", 2)), heard)
+    }
+
+    @Test
     fun bothAgreeingLetsHerRule() {
         val resolution = settle(script(rulePass), script("ANSWER: AGREE"), script("ANSWER: AGREE"))
         val agreed = assertIs<DisputeResolution.Agreed>(resolution)

@@ -1,9 +1,9 @@
 package com.hereliesaz.aive
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.hereliesaz.geministrator.PlatformAsk
-import com.hereliesaz.geministrator.PlatformAskAction
+import com.hereliesaz.geministrator.PlatformNote
+import com.hereliesaz.geministrator.PlatformNoteAction
+import com.hereliesaz.geministrator.queen.QueenNote
+import com.hereliesaz.geministrator.queen.QueenVoice
 
 internal sealed interface AndroidUpdateState {
     data object Idle : AndroidUpdateState
@@ -15,52 +15,23 @@ internal sealed interface AndroidUpdateState {
     data class Error(val message: String) : AndroidUpdateState
 }
 
-/** The update prompt as an ask in the world's stack: what is available, where it is, and a way to put it off. Empty when there is nothing to say. */
-@Composable
-internal fun androidUpdateAsks(
+/**
+ * The update message for the message box: what is available and one way to act on it, or nothing when there is nothing to say.
+ * The state is the check's own, so the same state gives the same note id and it is said once.
+ */
+internal fun androidUpdateNote(
     state: AndroidUpdateState,
     onOpenGithubRelease: () -> Unit,
     onOpenPlayStore: () -> Unit,
-    onDismiss: () -> Unit,
-): List<PlatformAsk> = when (state) {
-    is AndroidUpdateState.GithubUpdateAvailable -> listOf(
-        PlatformAsk(
-            "update", stringResource(R.string.update_github_title, state.version), stringResource(R.string.update_github_body),
-            listOf(
-                PlatformAskAction(stringResource(R.string.update_open_github), onOpenGithubRelease),
-                PlatformAskAction(stringResource(R.string.update_later), onDismiss),
-            ),
-        ),
+): PlatformNote? = when (state) {
+    is AndroidUpdateState.GithubUpdateAvailable -> PlatformNote(
+        QueenNote("update-github-${state.version}", QueenVoice.UpdateGithub, args = listOf(state.version.filterNot { it.isISOControl() }.take(40))),
+        PlatformNoteAction.OpenGithubRelease, onOpenGithubRelease,
     )
-
-    AndroidUpdateState.PlayUpdateAvailable -> listOf(
-        PlatformAsk(
-            "update", stringResource(R.string.update_play_title), stringResource(R.string.update_play_body),
-            listOf(
-                PlatformAskAction(stringResource(R.string.update_open_play_store), onOpenPlayStore),
-                PlatformAskAction(stringResource(R.string.update_later), onDismiss),
-            ),
-        ),
-    )
-
-    AndroidUpdateState.GithubBlockedByPlay -> listOf(
-        PlatformAsk(
-            "update", stringResource(R.string.update_blocked_title), stringResource(R.string.update_blocked_body),
-            listOf(
-                PlatformAskAction(stringResource(R.string.update_open_play_store), onOpenPlayStore),
-                PlatformAskAction(stringResource(R.string.update_dismiss), onDismiss),
-            ),
-        ),
-    )
-
-    is AndroidUpdateState.Error -> listOf(
-        PlatformAsk(
-            "update", stringResource(R.string.update_error_title), stringResource(R.string.update_error_body),
-            listOf(PlatformAskAction(stringResource(R.string.update_dismiss), onDismiss)),
-        ),
-    )
-
-    else -> emptyList()
+    AndroidUpdateState.PlayUpdateAvailable -> PlatformNote(QueenNote("update-play", QueenVoice.UpdatePlay), PlatformNoteAction.OpenPlayStore, onOpenPlayStore)
+    AndroidUpdateState.GithubBlockedByPlay -> PlatformNote(QueenNote("update-blocked", QueenVoice.UpdateBlockedByPlay), PlatformNoteAction.OpenPlayStore, onOpenPlayStore)
+    is AndroidUpdateState.Error -> PlatformNote(QueenNote("update-failed", QueenVoice.UpdateCheckFailed))
+    AndroidUpdateState.Idle, AndroidUpdateState.Checking -> null
 }
 
 /**

@@ -97,9 +97,13 @@ class RuntimeControlHost(
 
     override suspend fun collectiveChat(conversationId: String?, question: String): CollectiveChatReply {
         val r = rt()
-        val id = if (conversationId == null) r.newCollectiveConversation().id else {
-            if (r.collectiveHistory().none { it.id == conversationId }) fail(ControlErrorCode.NotFound, "No such conversation")
-            conversationId
+        // A stored conversation id continues that conversation; any other label is this API client's own thread, kept as an alias so
+        // the same label reaches the same conversation next time (and the app's own Ask The Aive can show it).
+        val id = when {
+            conversationId == null -> r.newCollectiveConversation().id
+            r.collectiveHistory().any { it.id == conversationId } -> conversationId
+            conversationId.startsWith("collective:") -> fail(ControlErrorCode.NotFound, "No such conversation")
+            else -> r.collectiveConversationFor("api", conversationId)
         }
         val turn = r.collectiveAdvisory(question, id).turns.lastOrNull() ?: fail(ControlErrorCode.Unavailable, "The collective gave no turn")
         return CollectiveChatReply(id, turn.result.answer, turn.result.unavailable)

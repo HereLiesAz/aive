@@ -359,6 +359,15 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_step_allowance_stopped">I stopped step %1$s (%2$s): it used %3$s of its %4$s tokens. I did not try it again, since another attempt would spend them again. You can give it a larger allowance in its step.</string>
     <string name="queen_say_finished_blockers_open">The swarm finished, but I cannot call the hive reached: %1$s of the things it needs have not been made or obtained yet.</string>
     <string name="queen_say_tutorial_lesson_failed">I could not write lesson %1$s correctly after %2$s tries. Open its creature to try again or change its Source.</string>
+    <string name="queen_say_update_play">An update for The Aive is available through Google Play.</string>
+    <string name="queen_say_update_github">The Aive %1$s is available. This copy was installed outside Google Play, so the update comes from GitHub: open the release page, download the APK, then tap it to install. Android may ask you to allow installs from your browser. Installing over this copy keeps your neighborhoods, settings, credentials, roles and swarms.</string>
+    <string name="queen_say_update_blocked">A newer version is on GitHub, but this copy was installed from Google Play and the GitHub download is signed with a different key, so Android would refuse to install it over this copy. Update through Google Play instead.</string>
+    <string name="queen_say_update_failed">The Aive could not check for updates. Try again later.</string>
+    <string name="update_action_open_github">Open GitHub release</string>
+    <string name="update_action_open_play">Open Play Store</string>
+    <string name="queen_say_anchors_advisory">%1$s This only compares the ruling with evidence on record; it does not change the ruling.</string>
+    <string name="queen_say_dispute_persuaded">In this dispute, in their own words, someone reported being persuaded: %1$s This is their report, not a finding that the argument was right.</string>
+    <string name="queen_say_dispute_queen_spoke">%1$s was next to lead this dispute but had no model of its own here, so my model spoke the proposal. The other side still had to agree.</string>
     <string name="queen_say_revision_needs_keeper">A change was made to the running swarm that gives it more than it had, and it went ahead: %1$s Look it over; nothing is stopped.</string>
     <string name="queen_say_step_skipped">Step %1$s (%2$s) did not work out and it was optional, so I set it aside and the swarm went on. Open its creature to see why.</string>
     <string name="queen_say_finished_not_reached">The swarm finished, but I cannot call the hive reached: %1$s of %2$s signs are not met. Step %3$s (%4$s) is where to look.</string>

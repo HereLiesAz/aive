@@ -569,18 +569,21 @@ class MainActivity : ComponentActivity() {
                 } else {
                     emptyList()
                 }
-                val platformAsks = androidUpdateAsks(
-                    state = updateCoordinator.state,
-                    onOpenGithubRelease = updateCoordinator::openGithubRelease,
-                    onOpenPlayStore = updateCoordinator::openPlayStore,
-                    onDismiss = updateCoordinator::dismiss,
-                ) + crashSentAsk
+                val platformAsks = crashSentAsk
+                val platformNotes = listOfNotNull(
+                    androidUpdateNote(
+                        state = updateCoordinator.state,
+                        onOpenGithubRelease = updateCoordinator::openGithubRelease,
+                        onOpenPlayStore = updateCoordinator::openPlayStore,
+                    ),
+                )
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                     ) {
                     App(
                         platformAsks = platformAsks,
+                        platformNotes = platformNotes,
                         breedPurchases = breedPurchases,
                         mcpHost = mcpHost,
                         mcpConsent = mcpConsent,

@@ -142,6 +142,19 @@ enum class QueenVoice(val relay: QueenRelay?) {
 
     // --- What the revision gate flagged in an amendment, for the keeper's eye; advisory (queen/RevisionAdvisoryNotes.kt). Kept apart, after every other voice. ---
     RevisionNeedsKeeper(QueenRelay.Watch),
+
+    // --- How a dispute was deliberated: who reported being persuaded, and the queen speaking for a facilitator with no model (queen/DeliberationNotes.kt). Kept apart, after every other voice. ---
+    DisputePersuaded(QueenRelay.Dispute),
+    DisputeQueenSpoke(QueenRelay.Dispute),
+
+    // --- Whether the facts a ruling cited match host-observed or source-checked evidence; advisory (queen/ExternalAnchors.kt). Kept apart, after every other voice. ---
+    AnchorsAdvisory(QueenRelay.Dispute),
+
+    // --- A newer version of the app, said by the platform (PlatformNote). Kept apart, after every other voice. ---
+    UpdatePlay(QueenRelay.Watch),
+    UpdateGithub(QueenRelay.Watch),
+    UpdateBlockedByPlay(QueenRelay.Watch),
+    UpdateCheckFailed(QueenRelay.Watch),
 }
 
 /** Where a note leads: an existing place, never a new one. */

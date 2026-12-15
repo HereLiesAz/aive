@@ -98,6 +98,8 @@ import org.jetbrains.compose.resources.stringResource
 fun App(
     /** What the platform asks of the keeper (an update to install, a crash report sent): cards in the world's Asks stack. */
     platformAsks: List<PlatformAsk> = emptyList(),
+    /** What the platform says in the message box (a newer version); empty where it has nothing. */
+    platformNotes: List<PlatformNote> = emptyList(),
     /** Buying breeds from the platform store; null where there is none (prices show, Buy doesn't). */
     breedPurchases: BreedPurchases? = null,
     /** Entire on the desktop (docs/Entire.md); null elsewhere. */
@@ -1036,6 +1038,7 @@ fun App(
                 SpatialWorld(
                     asks = WorldAsks(
                         mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer),
+                        platformNotes = platformNotes,
                         answerQuestion = { taskId, questionKey, answer ->
                             val activeRuntime = runtime
                             if (activeRuntime == null) "The app is not ready."
@@ -1113,6 +1116,8 @@ fun App(
                                 },
                                 blockers = { runId -> active.blockersOf(runId) },
                                 addBlocker = { runId, sentence -> active.addKeeperBlocker(runId, sentence) },
+                                replan = { runId -> active.replanRun(runId, orchestrationRuntime, planReviewer) },
+                                revise = { objection -> active.reviseRunWithQueenModel(objection) },
                                 settleBlocker = { runId, id, state -> active.settleBlocker(runId, id, state) },
                                 decide = { id, verb ->
                                     when (verb) {

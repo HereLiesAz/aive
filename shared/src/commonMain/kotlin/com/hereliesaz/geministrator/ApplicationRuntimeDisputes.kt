@@ -68,7 +68,15 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             memory.configuredVoice(model, roleId, conversationId, roles)
         }
         val dissentLog = providerRegistry.dissentStore.load(caseKey)
-        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+        // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
+        var chosen: String? = null
+        val persuaded = mutableListOf<com.hereliesaz.geministrator.queen.PersuasionReport>()
+        val hear: (String, String, Int) -> Unit = { party, said, round -> persuaded += com.hereliesaz.geministrator.queen.PersuasionReport(caseKey, party, said, round) }
+        var fallbackFrom: String? = null
+        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS,
+            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator }, facilitatorLeads = true,
+            onPersuasion = hear, onFacilitatorFallback = { fallbackFrom = it })
+        chosen?.let { providerRegistry.facilitationStore.record(it) }
         providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null
         val agreed = resolution as? DisputeResolution.Agreed
@@ -90,27 +98,42 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         if (found.isNotEmpty()) {
             // One investigation per dispute: the second pass may not commission another, and both disputants agree again.
             val firstRuling = resolution
-            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, onPersuasion = hear)
             recordReplication(caseKey, firstRuling, resolution, "research findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
             rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
         }
+        var finalDispute = if (found.isNotEmpty()) dispute.withFindings(found) else dispute
         val testRun = investigationRunId
         if (request?.kind == InvestigationKind.Test && testRun != null && testFacts != null && resolution is DisputeResolution.Agreed) {
             val read = testFacts(testRun).orEmpty()
             if (read.isNotEmpty()) {
                 // One more agreed ruling on what the test found; she may not commission another investigation.
                 val firstRuling = resolution
-                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+                finalDispute = dispute.withFindings(read)
+                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, onPersuasion = hear)
                 recordReplication(caseKey, firstRuling, resolution, "test findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
                 rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
             }
         }
+        persuaded.forEach { providerRegistry.persuasionStore.record(it) }
+        rememberDisputeNotes(runId, listOfNotNull(
+            com.hereliesaz.geministrator.queen.persuasionNote(runId, caseKey, persuaded),
+            fallbackFrom?.let { id -> com.hereliesaz.geministrator.queen.facilitatorFallbackNote(runId, caseKey, parties.firstOrNull { it.id == id }?.name ?: id) },
+        ))
+        anchorNote(runId, caseKey, finalDispute, resolution)?.let { rememberDisputeNotes(runId, listOf(it)) }
         resolution
     } finally {
         memory.flushReplies()
     }
+}
+
+/** The advisory anchor note for an agreed ruling that cited facts, or null (nothing cited, not agreed, or the evidence book unreadable). */
+private suspend fun ApplicationRuntime.anchorNote(runId: String, caseKey: String, dispute: Dispute, resolution: DisputeResolution): com.hereliesaz.geministrator.queen.QueenNote? {
+    if (resolution !is DisputeResolution.Agreed) return null
+    val book = runCatching { collectiveEvidence.snapshot() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else return null }
+    return com.hereliesaz.geministrator.queen.anchorNoteFor(runId, caseKey, dispute, resolution, book)
 }
 
 /** Convergence pacing for disputes: agreement does not close before this many exchange rounds (the guard also needs every assessment revealed). Must not exceed MAX_APPROACH_ROUNDS. */
