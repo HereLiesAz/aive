@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.vector.space
 import com.hereliesaz.geministrator.putIfAbsent
 import kotlin.concurrent.Volatile
 import com.hereliesaz.geministrator.runCatchingCancellable
@@ -809,7 +810,10 @@ class MemoryLayerController(
             val store = layerFor(workflow).store
             val vectors = store.vectors ?: continue
             val done = runCatchingCancellable {
-                MemoryReembedder(embedder, vectors, { space, limit -> store.clerkNodesWithoutVectors(space, limit) })
+                MemoryReembedder(
+                    embedder, vectors, { space, limit -> store.clerkNodesWithoutVectors(space, limit) },
+                    onBatch = { nodes -> MemorySemanticAssociator(store, vectors, embedder.space).link(nodes.map { it.id.value }, nowEpochMillis()) },
+                )
                     .run(shouldYield = { nextPacket(skip = emptySet()) != null }, maxBatches = 1)
             }.getOrDefault(0)
             if (done > 0) return true
