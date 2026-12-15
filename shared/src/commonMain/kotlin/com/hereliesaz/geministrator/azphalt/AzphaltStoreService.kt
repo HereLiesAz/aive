@@ -92,7 +92,7 @@ class AzphaltStoreService(
     textAssetStoreOverride: AzphaltTextAssetStore? = null,
 ) {
     val textAssetStore: AzphaltTextAssetStore by lazy {
-        textAssetStoreOverride ?: SettingsAzphaltTextAssetStore(runCatching { com.russhwolf.settings.Settings() }.getOrElse { com.russhwolf.settings.MapSettings() })
+        textAssetStoreOverride ?: SettingsAzphaltTextAssetStore(runCatching { com.russhwolf.settings.Settings() }.getOrElse { com.hereliesaz.geministrator.persistence.InMemorySettings() })
     }
     private val textAssets by lazy { AzphaltTextAssetInstaller(verifier, textAssetStore) }
 
