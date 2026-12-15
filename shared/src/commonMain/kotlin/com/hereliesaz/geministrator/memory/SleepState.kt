@@ -55,3 +55,29 @@ enum class SleepState {
         }
     }
 }
+
+/** What processing is left when the app is about to close or has closed: the input to deep REM's scheduled background process. */
+data class PendingSleepWork(
+    /** Queued consolidation packets (chat and context not yet made into short-term memories' final form). */
+    val backlogPackets: Int,
+    /** Banks waiting for upkeep that is expected to be short / long. */
+    val heavyShortBanks: Int,
+    val heavyLongBanks: Int,
+    /** Memories the second embedding stage has not yet vectored (0 when there is no second stage). */
+    val secondStageMemories: Int = 0,
+) {
+    val any: Boolean get() = backlogPackets > 0 || heavyShortBanks > 0 || heavyLongBanks > 0 || secondStageMemories > 0
+
+    /**
+     * Whether a background process should be scheduled to finish this work: any is left. Backlog and short heavy work are asked for soon; long
+     * heavy work waits for the device to be charging and idle, since it is the part that costs the battery.
+     */
+    fun schedule(): DeepRemSchedule? = when {
+        backlogPackets > 0 || heavyShortBanks > 0 -> DeepRemSchedule(requiresChargingAndIdle = false)
+        any -> DeepRemSchedule(requiresChargingAndIdle = true)
+        else -> null
+    }
+}
+
+/** When the background process may run. */
+data class DeepRemSchedule(val requiresChargingAndIdle: Boolean)

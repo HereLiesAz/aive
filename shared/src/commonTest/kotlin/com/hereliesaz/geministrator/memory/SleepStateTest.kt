@@ -39,3 +39,13 @@ class SleepStateTest {
         assertTrue(SleepState.DeepRem.allowsLongTerm)
     }
 }
+
+class PendingSleepWorkTest {
+    @Test
+    fun nothingLeftSchedulesNothingAndLongWorkWaitsForChargeAndIdle() {
+        assertEquals(null, PendingSleepWork(0, 0, 0).schedule())
+        assertEquals(DeepRemSchedule(requiresChargingAndIdle = false), PendingSleepWork(2, 0, 1).schedule())
+        assertEquals(DeepRemSchedule(requiresChargingAndIdle = true), PendingSleepWork(0, 0, 1).schedule())
+        assertEquals(DeepRemSchedule(requiresChargingAndIdle = true), PendingSleepWork(0, 0, 0, secondStageMemories = 40).schedule())
+    }
+}
