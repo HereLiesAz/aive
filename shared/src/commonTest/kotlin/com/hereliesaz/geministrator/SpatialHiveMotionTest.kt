@@ -53,4 +53,17 @@ class SpatialHiveMotionTest {
         val manual=state.orbit(15f,0f)
         assertEquals(manual.pose.gaze,manual.renderCamera(phase).gaze)
     }
+
+    @Test fun theAntagonistsCoilIsPickedOutToItsReachButARoundBodyIsNot() {
+        val at = SpatialPoint(0f, 0f, 0f)
+        val camera = SpatialRenderCamera(SpatialPoint(0f, 0f, 5f), at, false, 0f)
+        // A ray that passes 0.5 from the centre: past a 0.2 ball, inside a coil reaching 0.2 x 3.5 = 0.7.
+        val x = 0.5f / (5f * camera.tanHalf)
+        fun frameOf(form: String) = SpatialRenderFrame(listOf(SpatialRenderBody("b", at, 1, form, "Label", 0f, 0.2f)), emptyList(), emptyList())
+        assertEquals("b", frameOf("Antagonist").pick(camera, x, 0f, 1f)?.id)
+        assertEquals(null, frameOf("Agent").pick(camera, x, 0f, 1f))
+        // Just outside the reach it is missed too.
+        val far = 0.8f / (5f * camera.tanHalf)
+        assertEquals(null, frameOf("Antagonist").pick(camera, far, 0f, 1f))
+    }
 }

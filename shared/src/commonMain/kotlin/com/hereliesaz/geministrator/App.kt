@@ -213,6 +213,7 @@ fun App(
     var launchError by remember { mutableStateOf<String?>(null) }
     // The Sources the last launch failed with, and whether that failure is one mended under Sources; both cleared when a launch starts.
     var failedSources by remember { mutableStateOf<Map<String, ErrorKind>>(emptyMap()) }
+    var failedSourceDetail by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var sourcesProblem by remember { mutableStateOf(false) }
     // A press (Approve, Stop, Pause...) that did not go through. It is said once, on the screen, and dismissed:
     // it never replaces the hive's own state, which a failed button press says nothing about.
@@ -597,6 +598,7 @@ fun App(
         launching = true
         launchError = null
         failedSources = emptyMap()
+        failedSourceDetail = emptyMap()
         sourcesProblem = false
         launchSteps.clear()
         scope.launch(LaunchProgress(launchSteps::push) + PlanningStages { planningStage = it }) {
@@ -618,6 +620,7 @@ fun App(
                 appLog("AiveLaunch", "Launch failed: ${failure::class.simpleName}: ${failure.message}")
                 val raw = failure.message?.takeIf(String::isNotBlank)
                 failedSources = failure.failedSources()
+                failedSourceDetail = failure.failedSourceDetails()
                 sourcesProblem = launchFailureIsSourceProblem(failure, raw)
                 launchError = if (raw == null) {
                     getString(Res.string.app_workflow_launch_failed)
@@ -802,6 +805,7 @@ fun App(
         launching = true
         launchError = null
         failedSources = emptyMap()
+        failedSourceDetail = emptyMap()
         sourcesProblem = false
         launchSteps.clear()
         try {
@@ -1307,7 +1311,7 @@ fun App(
                     launchStatus = if (launching && planDecision == null) launchStepRows.lastOrNull { !it.exiting }?.text ?: "Reading your objective…" else null,
                     settings = SettingsActions(
                         sources = SourcesActions(
-                            linked = linkedProviderIds, failed = failedSources, problem = sourcesProblem,
+                            linked = linkedProviderIds, failed = failedSources, failedDetail = failedSourceDetail, problem = sourcesProblem,
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
                             spend = spendCapStore,
                         ),
