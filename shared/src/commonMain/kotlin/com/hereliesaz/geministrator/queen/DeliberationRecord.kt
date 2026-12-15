@@ -34,8 +34,10 @@ class AssessmentLedger {
     fun view(): Map<String, String>? = if (revealed) sealed.toMap() else null
 }
 
+@kotlinx.serialization.Serializable
 enum class DissentStatus { Open, Withdrawn, Resolved }
 
+@kotlinx.serialization.Serializable
 data class Dissent(val id: Int, val partyId: String, val objection: String, val material: Boolean, val status: DissentStatus = DissentStatus.Open)
 
 /**
@@ -45,6 +47,12 @@ data class Dissent(val id: Int, val partyId: String, val objection: String, val 
 class DissentLog {
     private val entries = mutableListOf<Dissent>()
     val all: List<Dissent> get() = entries.toList()
+
+    /** Rebuild from persisted entries; ids are re-derived from position so they stay valid indexes. */
+    internal fun restore(saved: List<Dissent>): DissentLog = also {
+        entries.clear()
+        saved.forEachIndexed { i, d -> entries += d.copy(id = i) }
+    }
 
     fun file(partyId: String, objection: String, material: Boolean): Dissent {
         val d = Dissent(entries.size, partyId, objection, material)
