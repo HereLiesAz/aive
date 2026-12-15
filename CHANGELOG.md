@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A note's thread folds into drawable rows.** `cognitiveThreadRows` turns the events of one thread into rows (who, to whom, intent, text, depth in the replies, observed outcome, when acknowledged) without choosing any wording, so a screen can draw it and localize it. Cycles in reply links cannot loop. Tests added. *Not compiled or run.*
+
 - **Clearing the collective's records also clears the peer event ledger, and the runtime can read both new ledgers.** `clearCollectiveConversations` now empties `CognitiveEventLedger` along with the profiles (which hold the relationship tallies), so erasing leaves no trace of who said what; `ApplicationRuntime` gained `specialistRelationships`, `cognitiveEvents` and `cognitiveThread` for a screen to read. No screen yet. *Not compiled or run.*
 
 - **A durable record of what the agents observably did to one another.** `CognitiveEventLedger` keeps the last 200 peer events (note sent, rejected, uncertain, acknowledged) with sender and recipient role, the note's ID and what it answers, and the scrubbed text cut at 240 characters; `thread(noteId)` follows replies to replies. The gateway writes it as notes are delivered and acknowledged. Nothing about thought is inferred, and no screen reads it yet. Tests added. *Not compiled or run.*
