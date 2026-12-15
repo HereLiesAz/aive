@@ -177,7 +177,7 @@ private suspend fun ApplicationRuntime.planInputs(
         } else emptyList()
         it.copy(
             instruction = com.hereliesaz.geministrator.domain.KeeperInstructions.prependTo(
-                it.instruction + if (asksBisociation) com.hereliesaz.geministrator.orchestration.Bisociation.PLANNER_INSTRUCTION else "",
+                it.instruction + if (asksBisociation) com.hereliesaz.geministrator.orchestration.Bisociation.plannerInstruction() else "",
                 queenInstructions,
             ),
             bisociationCandidates = pairs,

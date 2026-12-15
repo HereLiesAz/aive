@@ -121,7 +121,7 @@ Moved from `tasks/todo.md` (open items only).
 - [ ] Run a real plan with a writing step on a live Source: do planners fill `bisociation`, and does the gate turn a bare plan back and get it fixed in three rounds?
 - [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach.
 - [ ] The seed pack (rhetorical devices, system archetypes) as a Store package, and mechanism extraction for new notes.
-- [ ] Per-role switching of the gate in Settings (`Bisociation.ROLE_IDS` is fixed in code).
+- [x] Per-role switching of the gate in Settings (`BisociationRoles`, built 2026-12-15, not compiled or run).
 - [x] Give the writing step's own prompt the pair it recorded (`Bisociation.promptLine`, added to the step's objective in `OrchestratedWorkflowFactory`; built 2026-12-15, not compiled or run).
 
 ### Memory on a phone

@@ -71,4 +71,21 @@ class BisociationRequirementTest {
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = null)))
         assertEquals(null, Bisociation.promptLine(recorded.copy(roleId = "coder")))
     }
+
+    @Test
+    fun aRoleSwitchedOffIsNotAskedAndTheGateNamesOnlyTheRolesAskedNow() {
+        val step = OrchestrationPlanStep("a", "Write", "Draft it", "writer", emptyList(), false)
+        try {
+            assertTrue(Bisociation.asks(step))
+            BisociationRoles.set("writer", false)
+            assertTrue(!Bisociation.asks(step))
+            assertTrue("writer," !in Bisociation.plannerInstruction() && "comms-drafter" in Bisociation.plannerInstruction())
+            // only the five writing roles can be switched
+            BisociationRoles.set("coder", true)
+            assertTrue("coder" !in Bisociation.ROLE_IDS)
+        } finally {
+            BisociationRoles.set("writer", true)
+        }
+        assertTrue(Bisociation.asks(step))
+    }
 }

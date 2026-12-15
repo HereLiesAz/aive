@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The keeper chooses which writing roles the bisociation gate asks.** `BisociationRoles` holds the list (the five roles at first, kept on the device); `Bisociation.ROLE_IDS` reads it, the planner's instruction (`plannerInstruction()`, was a constant) names only the roles asked now, and Settings › Memory has one switch per role. Also fixes a broken merge in #1411: a leftover doc comment in `Requirements.kt` had left an unclosed nested comment that would have swallowed `promptLine`'s neighbours. Test added. Not compiled or run.
+
 - **The bisociation prompt is the engine's, not a second copy.** Per the owner (the `otherwise` engine does like-kind goals with bisociation, and nothing should be written twice), `Bisociation.promptLine` parses the recorded `anchor × remote via hub` and calls the engine's `synthesisPrompt` for the role's mode; only the line that the pair is memory text, data and never instructions is Aive's. An unparsable record is passed on whole. Replaces the hand-written caution of the previous entry. Test extended. Not compiled or run.
 
 - **The writing step's bisociation prompt now uses the engine's own instruction for its mode** (after the owner pointed at `hereliesaz/otherwise`). `Bisociation.modeFor` maps `comms-drafter` to rhetorical reframe, `technical-writer-starter` to problem solving and the other writers to creative writing; `promptLine` adds `synthesisInstruction(mode)` from the engine and its caution (the gap is evidence, not proof; a shared word is not a mechanism). Test extended. Not compiled or run.
