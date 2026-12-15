@@ -70,6 +70,23 @@ interface MemoryStore {
         return read().episodes.filter { it.id in wanted }
     }
 
+    /** Whether this store answers the keyed reads above from indexes, so recall may work from entry points ([GraphMemoryTool]'s subgraph path). */
+    val supportsKeyedRecall: Boolean get() = false
+
+    /** How many clerk-made memories the bank holds. */
+    suspend fun memoryCount(): Int = read().nodes.count { it.kind.isClerkMemory }
+
+    /** How many clerk-made memories hold [term], or null when this store cannot say without reading the bank. */
+    suspend fun termMemoryCount(term: String): Int? = null
+
+    /** Up to [limit] clerk-made memories with no saved vector in [space]: what recall still has to embed. */
+    suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> {
+        val saved = vectors ?: return emptyList()
+        if (limit <= 0) return emptyList()
+        return read().nodes.asSequence().filter { it.kind.isClerkMemory }
+            .filter { saved.fetch(space, listOf(it.id.value)).isEmpty() }.take(limit).toList()
+    }
+
     /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */
     val vectors: MemoryVectorStore? get() = null
 }
@@ -89,6 +106,8 @@ class InMemoryMemoryStore(
     /** The vectors recall saves for this bank; null (the default) keeps none, as before. */
     override val vectors: MemoryVectorStore? = null,
 ) : MemoryStore {
+    override val supportsKeyedRecall: Boolean get() = true
+
     private val mutex = Mutex()
     private var snapshot = initial
     private var ids = MemoryIdIndex(initial, allowExternalReferences)

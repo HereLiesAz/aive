@@ -111,12 +111,13 @@ class AgentMemoryLayer private constructor(
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = MemoryVectorEmbedder(),
             /** What recall reads when it is not [store]: a workflow's consolidators work on its own bank, and recall on the lineage. */
             recallStore: MemoryStore = store,
+            subgraphRecall: Boolean = false,
         ): AgentMemoryLayer {
             val queue = MemoryConsolidationQueue(
                 store,
                 minOf(maxChunkChars, policy.maxPacketChars),
             )
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = embedder)
+            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = embedder, subgraphRecall = subgraphRecall)
             return AgentMemoryLayer(
                 store = store,
                 tool = LexicalMemoryTool(graphTool, lexicon),
@@ -145,6 +146,7 @@ class AgentMemoryLayer private constructor(
             summarizer: MemorySummarizerChain = summarizerChainFor(agents),
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = embedderFor(agents),
             recallStore: MemoryStore = store,
+            subgraphRecall: Boolean = false,
         ): AgentMemoryLayer {
             val routedAgents = if (programmaticSemanticFastPaths) {
                 agents.withProgrammaticSemanticFastPaths()
@@ -162,6 +164,7 @@ class AgentMemoryLayer private constructor(
                 summarizer = summarizer,
                 embedder = embedder,
                 recallStore = recallStore,
+                subgraphRecall = subgraphRecall,
             )
         }
 

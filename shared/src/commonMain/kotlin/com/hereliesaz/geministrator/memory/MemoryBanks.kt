@@ -114,6 +114,16 @@ class MemoryBanks(
 
         override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = withBank(key) { it.episodesByIds(ids) }
 
+        // A leased bank is a database bank: it answers keyed reads from its indexes.
+        override val supportsKeyedRecall: Boolean get() = true
+
+        override suspend fun memoryCount(): Int = withBank(key) { it.memoryCount() }
+
+        override suspend fun termMemoryCount(term: String): Int? = withBank(key) { it.termMemoryCount(term) }
+
+        override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> =
+            withBank(key) { it.clerkNodesWithoutVectors(space, limit) }
+
         /** The bank's vectors, reached through the lease like everything else (a closed bank is opened for the call). */
         override val vectors: MemoryVectorStore = object : MemoryVectorStore {
             override suspend fun load(space: String, action: (String, Int, FloatArray) -> Unit) {
@@ -201,6 +211,14 @@ class WorkflowBankStore(
     override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> = delegate.candidatesByTerms(terms, limit)
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = delegate.episodesByIds(ids)
+
+    override val supportsKeyedRecall: Boolean get() = delegate.supportsKeyedRecall
+
+    override suspend fun memoryCount(): Int = delegate.memoryCount()
+
+    override suspend fun termMemoryCount(term: String): Int? = delegate.termMemoryCount(term)
+
+    override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = delegate.clerkNodesWithoutVectors(space, limit)
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         requireOwn(mutation.episodesToAdd)

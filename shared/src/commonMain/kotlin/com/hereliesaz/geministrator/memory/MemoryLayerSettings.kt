@@ -41,6 +41,8 @@ data class MemoryLayerSettings(
     val consolidationPaused: Boolean = false,
     /** Opt-in metadata-only system executor tracing; disabled by default until user enables it. */
     val proceduralTraceCaptureEnabled: Boolean = false,
+    /** Recall starts from entry points (similar vectors, shared words) and reads their neighbourhood by key, instead of indexing the whole bank (docs/architecture/BOUNDED_MEMORY.md). Off by default. */
+    val subgraphRecall: Boolean = false,
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
     val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
     /** Raw history retention for every project without its own setting. Default: keep everything. */

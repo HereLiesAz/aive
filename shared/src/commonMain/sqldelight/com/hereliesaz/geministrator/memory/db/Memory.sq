@@ -176,3 +176,15 @@ SELECT body FROM memory_episode WHERE id IN ?;
 
 deleteTerms:
 DELETE FROM memory_term;
+
+clerkCount:
+SELECT COUNT(*) FROM memory_node WHERE kind IN ('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category');
+
+termMemoryCount:
+SELECT COUNT(*) FROM memory_term WHERE term = ?;
+
+nodesWithoutVectors:
+SELECT body FROM memory_node
+WHERE kind IN ('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category')
+  AND NOT EXISTS (SELECT 1 FROM memory_vector WHERE memory_vector.node_id = memory_node.id AND memory_vector.space = ?)
+LIMIT ?;
