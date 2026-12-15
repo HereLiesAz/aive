@@ -595,11 +595,13 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   programmatic clerks, keep all raw history. The engine per stage and the consolidation `policy` have no
   control.
 
-**Operations with no surface today.** The controller still offers them, tested, and no production code
-outside it calls them (checked by searching the production source sets): choosing a stage's engine
-(Programmatic, Local model, Hosted), the queue (retry, discard parked entries), tuning (attempts, packet
-size, similarity to condense, batch size), installing or removing a clerk's or the embedder's on-device
-model, choosing a bank (`selectBank`), JSON import (`importJson`), the summarizer's cost
+**Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
+engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity to condense, batch
+size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
+local model so the neural embedding space is used; a removal returns it to the built-in space), the generative clerks
+shown as not released yet, raw history per neighborhood, and the default attention level (kept until the app closes).
+The web has no model manager, so it offers no on-device engine. **Operations with no surface today.** The controller still offers them, tested, and no production code
+outside it calls them (checked by searching the production source sets): the queue (retry, discard parked entries), choosing a bank (`selectBank`), JSON import (`importJson`), the summarizer's cost
 (`MemorySummaryMetrics`), the summary-tree, link and history inspection (`history`), expanding a project
 (`expandProject`), consolidating now (`consolidateNow`), importing chat history (`importChatArchives`),
 and reviewing habits and procedures. The keeper's own text reaches memory in one place: the world chat log

@@ -95,6 +95,7 @@ internal fun MemorySection(memory: MemoryActions) {
         }
         // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
         memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
+        memory.keeper?.let { MemoryModelsPanel(it.controller, now) }
     }
 }
 
