@@ -71,10 +71,11 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
         var chosen: String? = null
         val persuaded = mutableListOf<com.hereliesaz.geministrator.queen.PersuasionReport>()
+        val hear: (String, String, Int) -> Unit = { party, said, round -> persuaded += com.hereliesaz.geministrator.queen.PersuasionReport(caseKey, party, said, round) }
+        var fallbackFrom: String? = null
         var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS,
             priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator }, facilitatorLeads = true,
-            onPersuasion = { party, said, round -> persuaded += com.hereliesaz.geministrator.queen.PersuasionReport(caseKey, party, said, round) })
-        persuaded.forEach { providerRegistry.persuasionStore.record(it) }
+            onPersuasion = hear, onFacilitatorFallback = { fallbackFrom = it })
         chosen?.let { providerRegistry.facilitationStore.record(it) }
         providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null
@@ -97,7 +98,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         if (found.isNotEmpty()) {
             // One investigation per dispute: the second pass may not commission another, and both disputants agree again.
             val firstRuling = resolution
-            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, onPersuasion = hear)
             recordReplication(caseKey, firstRuling, resolution, "research findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
             rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
@@ -110,12 +111,17 @@ internal suspend fun ApplicationRuntime.raiseDispute(
                 // One more agreed ruling on what the test found; she may not commission another investigation.
                 val firstRuling = resolution
                 finalDispute = dispute.withFindings(read)
-                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, onPersuasion = hear)
                 recordReplication(caseKey, firstRuling, resolution, "test findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
                 rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
             }
         }
+        persuaded.forEach { providerRegistry.persuasionStore.record(it) }
+        rememberDisputeNotes(runId, listOfNotNull(
+            com.hereliesaz.geministrator.queen.persuasionNote(runId, caseKey, persuaded),
+            fallbackFrom?.let { id -> com.hereliesaz.geministrator.queen.facilitatorFallbackNote(runId, caseKey, parties.firstOrNull { it.id == id }?.name ?: id) },
+        ))
         anchorNote(runId, caseKey, finalDispute, resolution)?.let { rememberDisputeNotes(runId, listOf(it)) }
         resolution
     } finally {

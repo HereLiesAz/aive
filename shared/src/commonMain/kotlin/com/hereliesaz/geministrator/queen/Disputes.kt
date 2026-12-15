@@ -375,6 +375,8 @@ suspend fun settleWithAgreement(
     minimumRounds: Int = 0,
     /** Told who the rotation chose, once, so the caller can keep the count ([FacilitationStore]); she still speaks the proposal. */
     onFacilitator: (RotationDecision) -> Unit = {},
+    /** Told (the party id) when the rotated facilitator was to lead but had no model, so the queen's spoke instead. */
+    onFacilitatorFallback: (String) -> Unit = {},
     /** The rotated facilitator's own model speaks the proposal (else the queen's). Off by default so a caller's voices keep answering only as parties. */
     facilitatorLeads: Boolean = false,
     /** Told when a party that objected earlier reports, in its own words, the argument that persuaded it (party id, argument, round). */
@@ -397,6 +399,7 @@ suspend fun settleWithAgreement(
             else -> "facilitation: ${it.facilitator} has no model of its own here, so the queen's model speaks the proposal"
         })
         onFacilitator(it)
+        if (facilitatorLeads && leader == null) onFacilitatorFallback(it.facilitator)
     }
     blockedByDissent()?.let { return it }
     val start = approachGate(parties, emptyList(), queenAvailable = model != null)
