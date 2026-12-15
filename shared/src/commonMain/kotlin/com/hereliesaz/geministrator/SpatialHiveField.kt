@@ -103,8 +103,8 @@ internal fun SpatialHiveField(
                     val bank = source.webSourceForRun(run.id.value)
                     val graph = MemoryWeb.graph(bank)
                     val prepared = spatialMemoryGraph(graph)
-                    // The finished layout, if sleep made one for exactly this web (docs/architecture/SLEEP.md); else it is computed here.
-                    val finished = source.cachedMycelialLayout(run.id.value, prepared, bank.snapshot.revision)
+                    // An approximate layout from the one sleep made, if there is one close enough to this web (docs/architecture/SLEEP.md); else it is computed here.
+                    val finished = source.cachedMycelialLayout(run.id.value, prepared)
                     SpatialMemoryRead(
                         projectSpatialMemory(graph, finished), MemoryWeb.notes(graph).associateBy { it.node.id },
                         bank.snapshot.episodes, graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
