@@ -39,6 +39,10 @@ suspend fun nodesSince(revision: Long, limit: Int): List<MemoryNode>
 
 Add-only storage makes this safe: a row, once written, never changes, so a cache entry is valid for the life of the bank, and "what is new since revision r" is a plain range read. The two rows that are updated in place (queue entries, the revision row) are read fresh.
 
+## Entry points: where recall starts without reading the bank
+
+The vector index is already one: a similarity search needs no scan. The word index is the other: `memory_term(term, node_id)` is filled as clerk-made memories are written (and once, in pages, for a bank made before it existed), and `MemoryStore.candidatesByTerms` answers "which memories hold most of these words". From a candidate, the graph is reached by key: `nodesByIds`, `edgesTouching`, `episodesByIds`. Recall can then work on a small subgraph (the candidates and their neighbourhood) instead of an index over every memory. **Built:** the word index, the keyed reads and the store methods, on every wrapper and on the lineage view (each bank asked in turn, never merged). **Not built:** switching `GraphMemoryTool` from whole-snapshot indexes (`MemoryRecallIndex`: `nodesById`, `bm25`, the supersession set, links, conflicts) to a subgraph built from these entry points. That switch comes after a build has run the new schema.
+
 ## Order
 
 1. Revision token and incremental derived indexes (replaces `snapshot ===`).

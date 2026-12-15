@@ -1134,6 +1134,15 @@ private val RECALL_STOPWORDS = setOf(
     "its", "this", "that", "by", "as", "from", "into", "do", "does", "did", "we", "you", "i", "how", "what", "why", "when",
 )
 
+/** The words a memory is found by: its text, its tag aliases and its indexed metadata, as the BM25 index reads them. */
+internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
+    node.text.memoryTermCounts().keys +
+        node.metadata[TAG_ALIASES].orEmpty().memoryTermCounts().keys +
+        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys
+
+/** The words of a query, as an index of [memoryIndexTerms] holds them. */
+internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys
+
 private fun String.memoryTermCounts(): Map<String, Int> {
     val counts = HashMap<String, Int>()
     val token = StringBuilder()

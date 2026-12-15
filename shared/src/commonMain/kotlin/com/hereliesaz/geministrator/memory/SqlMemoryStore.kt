@@ -82,6 +82,46 @@ class SqlMemoryStore(
         else queries.edgesTouching(id.value, id.value, limit.toLong()).awaitAsList().map { json.decodeFromString(MemoryEdge.serializer(), it) }
     }
 
+    /** Whether every memory already in the bank has its words in `memory_term` (a bank made before the table existed is filled once). */
+    private var termsReady = false
+
+    override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> = mutex.withLock {
+        if (terms.isEmpty() || limit <= 0) return@withLock emptyList()
+        ensureTermIndexUnlocked()
+        terms.distinct().chunked(ID_CHUNK).flatMap { chunk -> queries.termCandidates(chunk, limit.toLong()).awaitAsList().map { it.node_id to it.hits } }
+            .groupBy({ it.first }, { it.second }).mapValues { (_, hits) -> hits.sum() }.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+            .take(limit).map { MemoryNodeId(it.key) }
+    }
+
+    override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = mutex.withLock {
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
+            queries.episodesByIds(chunk).awaitAsList().map { json.decodeFromString(MemoryEpisode.serializer(), it) }
+        }
+    }
+
+    /** Fills the word index for memories written before it existed: a page at a time, resuming where it stopped. */
+    private suspend fun ensureTermIndexUnlocked() {
+        if (termsReady) return
+        if (queries.metaValue(TERMS_COMPLETE).awaitAsOneOrNull() == "1") { termsReady = true; return }
+        var after = queries.metaValue(TERMS_CURSOR).awaitAsOneOrNull()?.toLongOrNull() ?: 0L
+        while (true) {
+            val page = queries.nodesAfterRow(after, TERM_PAGE.toLong()).awaitAsList()
+            if (page.isEmpty()) break
+            database.transaction {
+                page.forEach { row ->
+                    val node = json.decodeFromString(MemoryNode.serializer(), row.body)
+                    if (node.kind.isClerkMemory) memoryIndexTerms(node).forEach { term -> queries.insertTerm(term, node.id.value) }
+                }
+                after = page.last().rowid
+                queries.setMeta(TERMS_CURSOR, after.toString())
+            }
+            if (page.size < TERM_PAGE) break
+        }
+        queries.setMeta(TERMS_COMPLETE, "1")
+        termsReady = true
+    }
+
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         mutex.withLock {
             val current = loadUnlocked()
@@ -118,7 +158,10 @@ class SqlMemoryStore(
                     ),
                 )
                 queries.setRevision(snapshot.revision.toString())
+                // Every memory was just written with its words: nothing is left to fill.
+                queries.setMeta(TERMS_COMPLETE, "1")
             }
+            termsReady = true
             cached = snapshot
             ids = MemoryIdIndex(snapshot, allowExternalReferences)
         }
@@ -141,7 +184,10 @@ class SqlMemoryStore(
                     ),
                 )
                 queries.setRevision(next.revision.toString())
+                // Every memory was just written with its words: nothing is left to fill.
+                queries.setMeta(TERMS_COMPLETE, "1")
             }
+            termsReady = true
         } catch (failure: Throwable) {
             cached = null
             ids = null
@@ -187,6 +233,9 @@ class SqlMemoryStore(
         mutation.sectionsToAdd.forEach {
             queries.insertSection(it.id.value, it.episodeId.value, json.encodeToString(MemorySection.serializer(), it))
         }
+        mutation.nodesToAdd.filter { it.kind.isClerkMemory }.forEach { node ->
+            memoryIndexTerms(node).forEach { term -> queries.insertTerm(term, node.id.value) }
+        }
         mutation.nodesToAdd.forEach {
             queries.insertNode(
                 it.id.value, it.kind.name, it.text, it.createdAtEpochMillis,
@@ -209,6 +258,8 @@ class SqlMemoryStore(
     }
 
     private suspend fun deleteAll() {
+        queries.deleteTerms()
+        termsReady = false
         queries.deleteMeta()
         queries.deleteEpisodes()
         queries.deleteSections()
@@ -230,3 +281,6 @@ internal fun memoryLoadLine(snapshot: MemorySnapshot, millis: Long): String =
 /** Vectors read back at a time, so a large bank is not held twice while it loads. */
 private const val VECTOR_PAGE = 1_000
 private const val ID_CHUNK = 500
+private const val TERM_PAGE = 500
+private const val TERMS_COMPLETE = "terms_complete"
+private const val TERMS_CURSOR = "terms_cursor"

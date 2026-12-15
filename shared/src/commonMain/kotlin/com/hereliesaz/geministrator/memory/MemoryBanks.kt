@@ -105,6 +105,15 @@ class MemoryBanks(
     private inner class LeasedBankStore(private val key: String) : MemoryStore {
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
 
+        override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = withBank(key) { it.nodesByIds(ids) }
+
+        override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = withBank(key) { it.edgesTouching(id, limit) }
+
+        override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> =
+            withBank(key) { it.candidatesByTerms(terms, limit) }
+
+        override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = withBank(key) { it.episodesByIds(ids) }
+
         /** The bank's vectors, reached through the lease like everything else (a closed bank is opened for the call). */
         override val vectors: MemoryVectorStore = object : MemoryVectorStore {
             override suspend fun load(space: String, action: (String, Int, FloatArray) -> Unit) {
@@ -188,6 +197,10 @@ class WorkflowBankStore(
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = delegate.nodesByIds(ids)
 
     override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = delegate.edgesTouching(id, limit)
+
+    override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> = delegate.candidatesByTerms(terms, limit)
+
+    override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = delegate.episodesByIds(ids)
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         requireOwn(mutation.episodesToAdd)

@@ -314,6 +314,41 @@ class LineageMemoryStore(
         }
     }
 
+    // Keyed reads go to each bank in turn, own first, and never build the merged view.
+    private suspend fun banks(): List<MemoryStore> = listOf(own) + ancestors()
+
+    override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> {
+        val found = LinkedHashMap<MemoryNodeId, MemoryNode>()
+        for (bank in banks()) {
+            val missing = ids.filter { it !in found }
+            if (missing.isEmpty()) break
+            bank.nodesByIds(missing).forEach { found.putIfAbsent(it.id, it) }
+        }
+        return found.values.toList()
+    }
+
+    override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> {
+        val found = LinkedHashMap<MemoryEdgeId, MemoryEdge>()
+        for (bank in banks()) {
+            if (found.size >= limit) break
+            bank.edgesTouching(id, limit - found.size).forEach { found.putIfAbsent(it.id, it) }
+        }
+        return found.values.toList()
+    }
+
+    override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> =
+        banks().flatMap { it.candidatesByTerms(terms, limit) }.distinct().take(limit * 2)
+
+    override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> {
+        val found = LinkedHashMap<MemoryEpisodeId, MemoryEpisode>()
+        for (bank in banks()) {
+            val missing = ids.filter { it !in found }
+            if (missing.isEmpty()) break
+            bank.episodesByIds(missing).forEach { found.putIfAbsent(it.id, it) }
+        }
+        return found.values.toList()
+    }
+
     /** The workflow's own bank alone (its short-term memory); the ancestors are not read. See [ShortTermView]. */
     suspend fun ownSnapshot(): MemorySnapshot = own.read()
 

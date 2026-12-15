@@ -1,0 +1,8 @@
+-- Adds the word index recall starts from (docs/architecture/BOUNDED_MEMORY.md) to a bank made before it existed. The rows are filled lazily, in pages.
+CREATE TABLE memory_term (
+    term TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    PRIMARY KEY (term, node_id)
+);
+
+CREATE INDEX memory_term_node ON memory_term(node_id);

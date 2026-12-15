@@ -29,4 +29,18 @@ class MemoryIndexedReadsTest {
         assertEquals(listOf("e1"), store.edgesTouching(MemoryNodeId("a"), 1).map { it.id.value })
         assertEquals(emptyList(), store.edgesTouching(MemoryNodeId("a"), 0))
     }
+
+    @Test
+    fun candidatesByTermsRanksByHowManyWordsAMemoryHolds() = runTest {
+        val words = InMemoryMemoryStore(
+            MemorySnapshot(
+                nodes = listOf(
+                    MemoryNode(MemoryNodeId("x"), MemoryNodeKind.Phrase, "signing keystore release", createdAtEpochMillis = 1L),
+                    MemoryNode(MemoryNodeId("y"), MemoryNodeKind.Phrase, "keystore only", createdAtEpochMillis = 1L),
+                    MemoryNode(MemoryNodeId("z"), MemoryNodeKind.Phrase, "unrelated", createdAtEpochMillis = 1L),
+                ),
+            ),
+        )
+        assertEquals(listOf("x", "y"), words.candidatesByTerms(memoryQueryTerms("keystore signing"), 5).map { it.value })
+    }
 }
