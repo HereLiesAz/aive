@@ -3,6 +3,10 @@ package com.hereliesaz.geministrator.orchestration
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.RoleAuthority
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.workflow.WorkflowRevisionGate
+import com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal
+import com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict
 import com.hereliesaz.geministrator.queen.CallDecision
 import com.hereliesaz.geministrator.queen.GateReason
 import com.hereliesaz.geministrator.queen.ModelUse
@@ -86,6 +90,8 @@ data class PlanReviewOutcome(
     val problem: String? = null,
     /** Why the reviewer was not asked (a price, a limit, no room): the checklist code can tick was then the whole review. */
     val skipped: GateReason? = null,
+    /** What [WorkflowRevisionGate] made of a revision proposed to the reviewed plan; empty when none was proposed. Advisory, never applied. */
+    val revisionFindings: List<String> = emptyList(),
 ) {
     /** Up to three ideas beyond the requirements, newest last, none repeated: kept for the next swarm, never applied to this plan. */
     val suggestions: List<PlanSuggestion>
@@ -98,6 +104,20 @@ data class PlanReviewOutcome(
 
     /** Every objection the reviewer raised, in order, for the keeper. */
     val objections: List<String> get() = rounds.map { it.verdict }.filterIsInstance<PlanVerdict.Reject>().map { it.reasons }
+}
+
+/**
+ * Passes a revision proposed to a reviewed plan's workflow through [WorkflowRevisionGate] and records the result on the
+ * outcome as plain-text findings for the keeper. Nothing is applied and the plan is unchanged.
+ */
+fun PlanReviewOutcome.withRevisionCheck(base: WorkflowDefinition, proposal: WorkflowRevisionProposal): PlanReviewOutcome {
+    val finding = when (val verdict = WorkflowRevisionGate.check(base, proposal)) {
+        WorkflowRevisionVerdict.Accept -> "Proposed revision by ${proposal.author}: no gate or capability changes."
+        is WorkflowRevisionVerdict.NeedsKeeper ->
+            "Proposed revision by ${proposal.author} needs the keeper: " + verdict.findings.joinToString(" ") { it.message }
+        is WorkflowRevisionVerdict.Reject -> "Proposed revision by ${proposal.author} is rejected: " + verdict.reasons.joinToString(" ")
+    }
+    return copy(revisionFindings = revisionFindings + finding)
 }
 
 /**
