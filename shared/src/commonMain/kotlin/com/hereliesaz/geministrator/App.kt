@@ -295,9 +295,9 @@ fun App(
         }
         automaticProjectRestoreAttempted = true
 
-        for (descriptor in runCatching { fileService.detected() }.getOrDefault(emptyList())) {
-            val opened = runCatching { fileService.read(descriptor) }.getOrNull() ?: continue
-            val imported = runCatching { runtime?.importProjectFile(opened.content) }.getOrNull() ?: continue
+        for (descriptor in runCatching { fileService.detected() }.logFailure("ProjectRestore", "Looking for a saved project file failed").getOrDefault(emptyList())) {
+            val opened = runCatching { fileService.read(descriptor) }.logFailure("ProjectRestore", "Reading a saved project file failed").getOrNull() ?: continue
+            val imported = runCatching { runtime?.importProjectFile(opened.content) }.logFailure("ProjectRestore", "Importing a saved project file failed").getOrNull() ?: continue
             if (imported != null) {
                 projectIdToOpenAfterReload = imported.id.value
                 runtimeGeneration += 1
@@ -954,7 +954,7 @@ fun App(
     // A cycle that finished while the app was closed, or while another run was on screen, is read from the run history.
     LaunchedEffect(runtime) {
         val active = runtime ?: return@LaunchedEffect
-        val history = runCatching { active.loadRunHistory().flatMap { it.second } }.getOrNull() ?: return@LaunchedEffect
+        val history = runCatching { active.loadRunHistory().flatMap { it.second } }.logFailure("RunHistory", "Reading the run history for the improvement loop failed").getOrNull() ?: return@LaunchedEffect
         CycleIngest.backfill(improvementStore, history).forEach { run ->
             appLog("Improvement", "Cycle ${run.id.value} was read from the run history.")
         }
@@ -991,7 +991,7 @@ fun App(
     val tutorialOfferSettings = remember { com.russhwolf.settings.Settings() }
     var tutorialOffered by remember { mutableStateOf(tutorialOfferSettings.getBoolean(TUTORIAL_OFFERED_KEY, false)) }
     val firstRun by produceState(false, runtime) {
-        value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.getOrDefault(false) } ?: false
+        value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.logFailure("RunHistory", "Reading the run history failed").getOrDefault(false) } ?: false
     }
     val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
         val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
@@ -1331,6 +1331,7 @@ fun App(
                                         } catch (failure: CancellationException) {
                                             throw failure
                                         } catch (failure: Exception) {
+                                            appLog("Setup", "Export failed: ${failure::class.simpleName}".take(300))
                                             "It could not be exported."
                                         }
                                     },
@@ -1351,6 +1352,7 @@ fun App(
                                                     } catch (failure: SetupFileException) {
                                                         SetupImportResult(setupFailureWords(failure.failure))
                                                     } catch (failure: Exception) {
+                                                        appLog("Setup", "Import failed: ${failure::class.simpleName}".take(300))
                                                         SetupImportResult("It could not be imported.")
                                                     }
                                                 }
@@ -1362,6 +1364,7 @@ fun App(
                                         } catch (failure: SetupFileException) {
                                             SetupImportResult(setupFailureWords(failure.failure))
                                         } catch (failure: Exception) {
+                                            appLog("Setup", "Import failed: ${failure::class.simpleName}".take(300))
                                             SetupImportResult("It could not be imported.")
                                         }
                                     },
@@ -1466,3 +1469,8 @@ private const val TUTORIAL_OFFERED_KEY = "aive.tutorial.offered.v1"
 
 /** The goal a first-run "show me" feeds the swarm; [com.hereliesaz.geministrator.intro.TutorialRouter] reads it as asking to be taught the whole app. */
 internal const val TUTORIAL_GOAL = "Show me how to use this app"
+
+/** Writes a failed result to the app log, with the kind of failure and its message (bounded), and passes the result on unchanged. */
+private fun <T> Result<T>.logFailure(tag: String, what: String): Result<T> = onFailure {
+    appLog(tag, "$what: ${it::class.simpleName}: ${it.message}".take(300))
+}
