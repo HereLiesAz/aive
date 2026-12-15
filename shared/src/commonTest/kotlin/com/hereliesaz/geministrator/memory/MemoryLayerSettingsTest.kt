@@ -16,6 +16,26 @@ class MemoryLayerSettingsTest {
         assertTrue(assembly.fallbacks.isEmpty())
     }
 
+    private val offersLocalEmbedder = object : MemoryEngineProvider {
+        override fun defaultEngine(role: MemoryMicroAgentRole): MemoryEngineKind? =
+            if (role == MemoryMicroAgentRole.AssociationLinker) MemoryEngineKind.LocalModel else null
+    }
+
+    @Test
+    fun aPlatformsDefaultAppliesWhenTheKeeperChoseNothing() {
+        // The platform offers the local embedder but cannot build it here: it is tried (so the reason shows) and the clerk stays programmatic.
+        val assembly = MemoryLayerSettings().assembleAgents(offersLocalEmbedder)
+        assertEquals(setOf(MemoryMicroAgentRole.AssociationLinker), assembly.fallbacks.keys)
+    }
+
+    @Test
+    fun theKeepersOwnChoiceBeatsAPlatformsDefault() {
+        val settings = MemoryLayerSettings().withEngine(MemoryMicroAgentRole.AssociationLinker, MemoryStageEngine(MemoryEngineKind.Programmatic))
+        val assembly = settings.assembleAgents(offersLocalEmbedder)
+        assertTrue(assembly.fallbacks.isEmpty())
+        assertEquals(MemoryEngineKind.Programmatic, assembly.resolved.getValue(MemoryMicroAgentRole.AssociationLinker))
+    }
+
     @Test
     fun unavailableEnginesFallBackWithAReason() {
         val settings = MemoryLayerSettings()
