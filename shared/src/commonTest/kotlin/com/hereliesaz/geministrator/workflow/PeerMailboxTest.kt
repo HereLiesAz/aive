@@ -409,4 +409,20 @@ class PeerMailboxTest {
         kotlin.test.assertEquals(1, mail.schemaVersion)
         kotlin.test.assertEquals(mail.id, mail.copy(schemaVersion = 2).id)
     }
+
+    @Test
+    fun retentionIsClampedAndAShorterWindowExpiresNotesSooner() = runBlocking {
+        fun claimedAfter(retention: Long, wait: Long): Int = runBlocking {
+            var time = 1_000L
+            val mailbox = PeerMailbox(InMemorySettings(), { time }, retention)
+            assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))
+            time += wait
+            mailbox.claim(recipient, "provider", "receiver").size
+        }
+        val twoHours = 2 * PeerMailbox.MIN_RETENTION_MILLIS
+        assertEquals(1, claimedAfter(twoHours, PeerMailbox.MIN_RETENTION_MILLIS))
+        assertEquals(0, claimedAfter(twoHours, twoHours))
+        // A zero setting is raised to the floor rather than dropping mail at once.
+        assertEquals(1, claimedAfter(0L, PeerMailbox.MIN_RETENTION_MILLIS - 1))
+    }
 }
