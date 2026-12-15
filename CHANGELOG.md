@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Roadmap: plaintext storage on desktop is already closed.** The desktop stores use the OS store or refuse, and the plaintext fallback is opt-in; only the web store remains on the list (out of scope for now). Docs only.
+
 - **Four best-effort steps in `App.kt` no longer fail silently.** Hatching, pruning, pollination and role-proposal drafting still never disturb the run, but a failure is now written to the log (tags `Hatching`, `Pruning`, `Pollination`, `Proposals`). Not compiled or run here.
 
 - **Roadmap: the third desktop file read.** `DesktopOrchestrationAgentRuntime.kt` throws on guards (planner not installed, no JSON in the reply, plan repair), not at start-up; the catch is still to be confirmed. Docs only.
