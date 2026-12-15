@@ -222,7 +222,7 @@ internal fun watchRelay(definition: WorkflowDefinition, run: WorkflowRun, signal
     val name = queenSlot(definition.tasks.getOrNull(step - 1)?.name.orEmpty())
     return when (signal) {
         is QueenSignal.RepeatedFailure -> QueenNote(
-            queenNoteId(run.id.value, "watch", "failure", signal.taskId, signal.failedAttempts.toString()),
+            queenNoteId(run.id.value, "watch", "failure", signal.taskId),
             QueenVoice.WatchRepeatedFailure,
             listOf(step.toString(), name, signal.failedAttempts.toString()),
             QueenLink.Creature(signal.taskId, CreatureTab.Work),
@@ -234,13 +234,13 @@ internal fun watchRelay(definition: WorkflowDefinition, run: WorkflowRun, signal
             QueenLink.Creature(signal.taskId, CreatureTab.Mind),
         )
         is QueenSignal.RepeatedBlock -> QueenNote(
-            queenNoteId(run.id.value, "watch", "block", signal.code, signal.steps.toString()),
+            queenNoteId(run.id.value, "watch", "block", signal.code),
             QueenVoice.WatchRepeatedBlock,
             listOf(signal.steps.toString(), queenSlot(signal.code), step.toString()),
             QueenLink.Creature(signal.taskId, CreatureTab.Needs),
         )
         is QueenSignal.Stalled -> QueenNote(
-            queenNoteId(run.id.value, "watch", "stalled", signal.minutes.toString()),
+            queenNoteId(run.id.value, "watch", "stalled", progressFingerprint(definition, run)),
             QueenVoice.WatchStalled,
             listOf(signal.minutes.toString()),
             QueenLink.Story,
