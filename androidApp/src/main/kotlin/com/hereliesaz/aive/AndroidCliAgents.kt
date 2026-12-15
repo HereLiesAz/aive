@@ -102,6 +102,7 @@ internal class AndroidCliAgents(
                 lastTest = tests[spec.id],
                 allowProjectConfig = settings.allowProjectConfig(spec.id),
                 note = note,
+                noteDetails = (state as? CliRuntimeState.Failed)?.details?.takeIf { recipe != null && !working },
                 busy = working || state is CliRuntimeState.Working,
                 canInstall = recipe != null && state !is CliRuntimeState.NotAvailable,
                 signIn = CliPhoneSignIn.of(spec),
