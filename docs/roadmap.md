@@ -150,7 +150,7 @@ Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old
 Release
 - [ ] Web app offline and install: no service worker; check the manifest's icons exist (`webApp/src/webMain/resources`).
 - [ ] macOS signing, notarization, hardened runtime and entitlements (secrets above); Windows signing step after `packageMsi`.
-- [ ] MSI version guard (`desktopApp/build.gradle.kts`): it accepts public MAJOR 0..2, MINOR 0..99 and BUILD 0..65535 and encodes `1.(MAJOR*100+MINOR).BUILD`; check the result stays within the installer's field limits (255 for the second part) when MAJOR is 1, and that BUILD (the GitHub run number) stays at or below 65535.
+- [x] MSI version guard (`desktopApp/build.gradle.kts`): checked 2026-12-15. MAJOR 0 and 1 encode inside the installer's 255 limit (0.99 → 99, 1.99 → 199); MAJOR 2 did not (2.56 → 256), so the guard now also requires `MAJOR * 100 + MINOR <= 255`. BUILD stays at or below 65535 by its own guard; the GitHub run number is far below it.
 
 Tests and CI
 - [ ] Desktop installer legs in `multiplatform.yml` run no tests on Windows or macOS.
