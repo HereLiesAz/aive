@@ -1396,6 +1396,8 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
     // local and H2g2Motion's scale; both follow AzphaltMotion, the one switch the keeper sees.
     // The device's own conditions steer the resource-heavy options (docs/architecture/ADAPTIVE_RESOURCES.md).
     LaunchedEffect(Unit) { DeviceResources.poll() }
+    // Memory work held back for the device's sake picks up again when the device recovers.
+    LaunchedEffect(DeviceResources.levers.consolidate) { if (DeviceResources.levers.consolidate) memoryLayer?.drainSoon() }
     val motionScale = AzphaltMotion.motionScale
     LaunchedEffect(motionScale) { com.hereliesaz.conveyance.h2g2.H2g2Motion.updateDurationScale(motionScale) }
     // The library's own pieces (status colours, the job progress bar) read the page ground from here. H2g2Theme itself is

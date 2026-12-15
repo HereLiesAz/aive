@@ -29,22 +29,24 @@ class MemoryProgrammaticAssociator(
      * many were added. One full pass, then only the condensation-overlap rule reruns: it is the only
      * rule that reads association edges, so it is the only one the pass's own edges can feed.
      */
-    suspend fun refresh(nowEpochMillis: Long): Int {
+    suspend fun refresh(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): Int {
         if (store.read().revision == settledRevision) return 0
         cache.trim()
-        var total = store.commitEdgesInChunks(maxEdgesPerRefresh) { snapshot ->
+        var total = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
             snapshot.programmaticAssociationCandidates(nowEpochMillis, Int.MAX_VALUE, cache)
         }
         if (total > 0) {
             while (true) {
-                val added = store.commitEdgesInChunks(maxEdgesPerRefresh) { snapshot ->
+                if (shouldYield()) return total
+                val added = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
                     snapshot.programmaticAssociationCandidates(nowEpochMillis, Int.MAX_VALUE, cache, overlapOnly = true)
                 }
                 if (added == 0) break
                 total += added
             }
         }
-        settledRevision = store.read().revision
+        // A pass that stopped for smaller work has not reached its end: it is not settled, and the next call picks it up.
+        if (!shouldYield()) settledRevision = store.read().revision
         return total
     }
 }
@@ -79,6 +81,7 @@ internal class ProgrammaticAssociationCache {
  */
 internal suspend fun MemoryStore.commitEdgesInChunks(
     chunkSize: Int,
+    shouldYield: () -> Boolean = { false },
     candidates: (MemorySnapshot) -> List<MemoryEdge>,
 ): Int {
     while (true) {
@@ -88,6 +91,8 @@ internal suspend fun MemoryStore.commitEdgesInChunks(
         var revision = snapshot.revision
         var added = 0
         for (chunk in edges.chunked(chunkSize)) {
+            // Smaller work is waiting: stop between chunks; the rest is found again, as a fresh pass would find it.
+            if (added > 0 && shouldYield()) return added
             if (!commit(revision, MemoryStoreMutation(edgesToAdd = chunk))) break
             revision += 1
             added += chunk.size

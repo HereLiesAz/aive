@@ -660,6 +660,7 @@ class MemoryLayerController(
     }
 
     fun drainSoon() {
+        packetHint = true
         scope.launch {
             drain()
             // The user's raw-retention setting, if any (the default keeps everything).
@@ -667,61 +668,108 @@ class MemoryLayerController(
         }
     }
 
-    /** Consolidates until idle, paused or disabled. */
-    /** Consolidates every workflow's queue, each over its own lineage bank, until idle, paused or disabled. */
+    /**
+     * Consolidates until idle, paused or disabled, one small unit at a time and always the most urgent next, across every workflow's bank
+     * (docs/architecture/SCHEDULING.md): the next packet of any bank, the keeper's own banked memories (`Next`) before the backlog and the
+     * oldest first, goes ahead of any upkeep; upkeep (the associators and pair summaries, which read the whole bank) runs once no packet is
+     * waiting, and stops between its chunks when one arrives. A bank whose clerk is failing waits out its own backoff without holding the others.
+     */
     suspend fun drain() = drainMutex.withLock {
         publish()
-        for (workflow in banks.known()) {
-            // A bank with nothing queued, or one that cannot be read, costs no more than its cached summary.
-            val summary = summaryOf(workflow) ?: continue
-            if (!summary.hasWork) {
-                // Nothing queued: no consolidating to do, but the drain still ran, and the status line says when (as it did when every bank was walked).
-                mutableActivity.value = mutableActivity.value.copy(
-                    working = null, workingQueueId = null, last = MemoryConsolidationResult.Idle, lastAtEpochMillis = nowEpochMillis(),
-                )
+        val upkeepDue = LinkedHashSet<String>()
+        val coolingUntil = HashMap<String, Long>()
+        val failures = HashMap<String, Int>()
+        while (active && !settings.value.consolidationPaused && (!DeviceResources.auto || DeviceResources.levers.consolidate)) {
+            val now = nowEpochMillis()
+            val cooling = coolingUntil.filterValues { it > now }.keys
+            val next = nextPacket(skip = cooling)
+            if (next != null) {
+                val (workflow, entry) = next
+                val result: MemoryConsolidationResult? = runCatchingCancellable { consolidatePacketOf(workflow, entry) }.getOrElse { failure ->
+                    markBank(workflow, readable = false)
+                    journal.record(workflow, "Memory bank could not be consolidated and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
+                    coolingUntil[workflow] = now + UNREADABLE_BANK_COOLDOWN_MILLIS
+                    null
+                } ?: continue
+                if (result is MemoryConsolidationResult.Failed) {
+                    // A failing clerk (a rate limit, an outage) is asked again after a growing wait that honours its Retry-After, not at once:
+                    // a tight retry loop is what turns one 429 into a ban. Only this bank waits.
+                    val count = (failures[workflow] ?: 0) + 1
+                    failures[workflow] = count
+                    coolingUntil[workflow] = nowEpochMillis() + backoffMillis(count, result.retryAfterMillis)
+                } else {
+                    failures.remove(workflow)
+                    if (result.consolidatedSomething) upkeepDue += workflow
+                }
                 continue
             }
-            try {
-                drainBank(workflow)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                // One unreadable bank must not stop consolidation of every bank after it.
-                markBank(workflow, readable = false)
-                journal.record(workflow, "Memory bank could not be consolidated and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
+            val waiting = coolingUntil.filterValues { it > now }
+            val bank = upkeepDue.firstOrNull()
+            if (bank != null) {
+                packetHint = false
+                val finished = runCatchingCancellable { upkeepOf(bank) }
+                    .getOrElse { failure ->
+                        journal.record(bank, "Memory upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
+                        true
+                    }
+                if (finished) upkeepDue -= bank
+                continue
             }
+            // Nothing to do now. A bank that is only cooling is waited for, the rest of the drain having nothing else to run.
+            if (waiting.isNotEmpty()) { pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS)); continue }
+            break
         }
+        mutableActivity.value = mutableActivity.value.copy(working = null, workingQueueId = null, lastAtEpochMillis = nowEpochMillis())
     }
 
-    private suspend fun drainBank(workflow: String) {
-        val layer = layerFor(workflow)
-        run {
-            var consecutiveFailures = 0
-            while (active && !settings.value.consolidationPaused) {
-                val next = layer.store.read().nextWorkable(settings.value.policy)
-                mutableActivity.value = mutableActivity.value.copy(working = next?.stage, workingQueueId = next?.id)
-                val result = layer.consolidateOne(nowEpochMillis())
-                mutableActivity.value = mutableActivity.value.copy(
-                    working = null,
-                    workingQueueId = null,
-                    last = result,
-                    lastStage = next?.stage ?: mutableActivity.value.lastStage,
-                    lastAtEpochMillis = nowEpochMillis(),
-                    lastConsolidatedAtEpochMillis = if (result.consolidatedSomething) nowEpochMillis() else mutableActivity.value.lastConsolidatedAtEpochMillis,
-                )
-                result.logText()?.let { journal.record(workflow, it) }
-                publish()
-                if (result == MemoryConsolidationResult.Idle) break
-                if (result is MemoryConsolidationResult.Failed) {
-                    // A failing clerk (a rate limit, an outage) is asked again after a growing wait that honours its
-                    // Retry-After, not at once: a tight retry loop is what turns one 429 into a ban.
-                    consecutiveFailures += 1
-                    pause(backoffMillis(consecutiveFailures, result.retryAfterMillis))
-                } else {
-                    consecutiveFailures = 0
-                }
-            }
+    /** The next packet to consolidate, over every bank that has queued work and is not in [skip]: the most urgent, then the oldest. */
+    private suspend fun nextPacket(skip: Set<String>): Pair<String, MemoryQueueEntry>? {
+        var best: Pair<String, MemoryQueueEntry>? = null
+        for (workflow in banks.known()) {
+            if (workflow in skip) continue
+            val summary = summaryOf(workflow) ?: continue
+            if (!summary.hasWork) continue
+            val entry = runCatchingCancellable { layerFor(workflow).store.read().nextWorkable(settings.value.policy) }.getOrNull() ?: continue
+            best = mostUrgent(best, workflow to entry)
         }
+        return best
+    }
+
+    private suspend fun consolidatePacketOf(workflow: String, entry: MemoryQueueEntry): MemoryConsolidationResult {
+        val layer = layerFor(workflow)
+        mutableActivity.value = mutableActivity.value.copy(working = entry.stage, workingQueueId = entry.id)
+        val result = layer.consolidatePacket(nowEpochMillis())
+        mutableActivity.value = mutableActivity.value.copy(
+            working = null,
+            workingQueueId = null,
+            last = result,
+            lastStage = entry.stage,
+            lastAtEpochMillis = nowEpochMillis(),
+            lastConsolidatedAtEpochMillis = if (result.consolidatedSomething) nowEpochMillis() else mutableActivity.value.lastConsolidatedAtEpochMillis,
+        )
+        result.logText()?.let { journal.record(workflow, it) }
+        publish()
+        return result
+    }
+
+    /**
+     * Set whenever something may have been queued ([drainSoon]); upkeep looks at it between its chunks, as plain code that cannot ask the
+     * banks, and stops to let the drain take the packet.
+     */
+    @Volatile
+    private var packetHint = false
+
+    /** One bank's upkeep, stopping between chunks when a packet may be waiting. True when it ran to its end. */
+    private suspend fun upkeepOf(workflow: String): Boolean {
+        val layer = layerFor(workflow)
+        val result = layer.maintain(nowEpochMillis()) { packetHint }
+        result.logText()?.let { journal.record(workflow, it) }
+        if (result.consolidatedSomething) {
+            mutableActivity.value = mutableActivity.value.copy(last = result, lastAtEpochMillis = nowEpochMillis(), lastConsolidatedAtEpochMillis = nowEpochMillis())
+        }
+        publish()
+        // A pair-summary pass is bounded and more may be pending, and a pass that stopped for a packet is not at its end.
+        return !packetHint && result == MemoryConsolidationResult.Idle
     }
 
     // ---- queue ----------------------------------------------------------------------------------
@@ -2546,4 +2594,14 @@ internal fun List<String>.joinWholeUnits(maxChars: Int, separator: String = "\n\
         if (isNotEmpty()) append(separator)
         append(unit)
     }
+}
+
+private const val UNREADABLE_BANK_COOLDOWN_MILLIS = 60_000L
+private const val MINIMUM_PAUSE_MILLIS = 250L
+
+/** Of two packets, the more urgent: the higher priority, then the one queued earlier. */
+internal fun mostUrgent(a: Pair<String, MemoryQueueEntry>?, b: Pair<String, MemoryQueueEntry>): Pair<String, MemoryQueueEntry> {
+    if (a == null) return b
+    if (b.second.priority.ordinal != a.second.priority.ordinal) return if (b.second.priority.ordinal > a.second.priority.ordinal) b else a
+    return if (b.second.createdAtEpochMillis < a.second.createdAtEpochMillis) b else a
 }
