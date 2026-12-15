@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49468456258",
+  "attempt": "1",
+  "created_at": "2026-12-15T05:07:40Z",
+  "conclusion": "cancelled",
+  "target_sha": "9c66328e6aff60c4c8f7ab301a3a8003eebe78c9",
+  "target_ref": "claude/deep-rem-desktop",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 39693,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 39693,
+        "sha": "8359b19f0597e856c4fd5c4803e22312502010ab"
+      }
+    ]
+  }
+}
