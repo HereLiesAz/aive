@@ -404,6 +404,21 @@ fun App(
                 presentation.roles,
                 presentation.run.updatedAtEpochMillis,
             )
+            // The one improvement ledger reads what the other two mechanisms propose: role-instruction proposals from run history,
+            // and the habits the swarm formed (none while habit capture is off). A mirror only copies; it decides nothing.
+            improvementStore.merge { state ->
+                com.hereliesaz.geministrator.workflow.improvement.ProposalMirrors.roleHistory(
+                    state, RoleInstructionProposalsHost.ledger.state.value, presentation.run.updatedAtEpochMillis,
+                )
+            }
+            memoryLayer?.let { layer ->
+                val habits = layer.knownBanks.value.flatMap { bank -> layer.formedHabits(bank).map { bank to it } }
+                if (habits.isNotEmpty()) {
+                    improvementStore.merge { state ->
+                        com.hereliesaz.geministrator.workflow.improvement.ProposalMirrors.habits(state, habits, presentation.run.updatedAtEpochMillis)
+                    }
+                }
+            }
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
