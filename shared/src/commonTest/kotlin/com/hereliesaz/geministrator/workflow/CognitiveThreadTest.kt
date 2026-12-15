@@ -53,4 +53,17 @@ class CognitiveThreadTest {
         assertEquals(1, summary.refused)
         assertEquals(1, summary.uncertain)
     }
+
+    @Test
+    fun extraCausesAreLinksToKnownNotesAndNeverChangeTheNesting() {
+        val rows = cognitiveThreadRows(listOf(
+            event("a", 1), event("b", 2),
+            event("c", 3, replyTo = "a").copy(alsoCauses = listOf("b", "gone", "c")),
+        ))
+        val c = rows.single { it.noteId == "c" }
+        assertEquals("a", c.replyTo)
+        assertEquals(1, c.depth)
+        assertEquals(listOf("b"), c.alsoCauses)
+        assertEquals(0, rows.single { it.noteId == "b" }.depth)
+    }
 }

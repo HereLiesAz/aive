@@ -360,6 +360,13 @@ class LineageMemoryStore(
         return total
     }
 
+    override suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> {
+        if (limit <= 0 || offset < 0) return emptyList()
+        // Each bank gives its own newest (offset + limit) at most, then they are merged; never a whole bank.
+        return banks().flatMap { it.recentClerkNodes(limit + offset, 0) }
+            .distinctBy { it.id }.sortedWith(compareByDescending<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value }).drop(offset).take(limit)
+    }
+
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> {
         val found = ArrayList<MemoryNode>()
         for (bank in banks()) {

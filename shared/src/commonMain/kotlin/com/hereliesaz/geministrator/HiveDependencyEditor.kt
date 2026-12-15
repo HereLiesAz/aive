@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.hive_dep_any_outcome
+import com.hereliesaz.geministrator.resources.hive_dep_failure_of
+import com.hereliesaz.geministrator.resources.hive_edit_already_prerequisite
+import com.hereliesaz.geministrator.resources.hive_edit_save_failed
+import com.hereliesaz.geministrator.resources.hive_edit_strand_locked
 import com.hereliesaz.geministrator.resources.hive_dep_editing_copy
 import com.hereliesaz.geministrator.resources.hive_dep_pick_which_step_should_wait
 import com.hereliesaz.geministrator.resources.hive_dep_add_strand
@@ -18,6 +23,16 @@ import com.hereliesaz.geministrator.resources.hive_dep_saving
 import com.hereliesaz.geministrator.resources.hive_dep_save
 import com.hereliesaz.geministrator.resources.hive_dep_cancel
 import com.hereliesaz.geministrator.resources.hive_dep_undo
+import com.hereliesaz.geministrator.resources.hive_edit_add_step
+import com.hereliesaz.geministrator.resources.hive_edit_adding_hide
+import com.hereliesaz.geministrator.resources.hive_edit_card_copied
+import com.hereliesaz.geministrator.resources.hive_edit_card_refused
+import com.hereliesaz.geministrator.resources.hive_edit_copy_card
+import com.hereliesaz.geministrator.resources.hive_edit_duplicate
+import com.hereliesaz.geministrator.resources.hive_edit_new_step_hint
+import com.hereliesaz.geministrator.resources.hive_edit_remove_step
+import com.hereliesaz.geministrator.resources.hive_edit_rename
+import com.hereliesaz.geministrator.resources.hive_edit_rename_hint
 import com.hereliesaz.geministrator.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,9 +102,10 @@ internal fun HiveDependencyEditor(
 ) {
     val draft = remember(seed) { HiveDependencyDraft(seed.definition) }
     val definition = draft.definition
-    val eligible = remember(seed) { seed.definition.tasks.filter { it.effectiveExecutor().isTerrariumCreature() } }
-    val tasks = remember(seed) { seed.definition.tasks.associateBy { it.id } }
-    val duplicateNames = remember(seed) { seed.definition.tasks.groupingBy { it.name }.eachCount() }
+    // These follow the draft, so a renamed, added, duplicated or removed step is what the panel and the picture show.
+    val eligible = remember(definition) { definition.tasks.filter { it.effectiveExecutor().isTerrariumCreature() } }
+    val tasks = remember(definition) { definition.tasks.associateBy { it.id } }
+    val duplicateNames = remember(definition) { definition.tasks.groupingBy { it.name }.eachCount() }
     fun name(id: TaskDefinitionId): String = tasks[id]?.let {
         if ((duplicateNames[it.name] ?: 0) > 1) "${it.name} (${id.value})" else it.name
     } ?: id.value
@@ -100,11 +116,25 @@ internal fun HiveDependencyEditor(
     var strandPicked by remember(seed) { mutableStateOf<TaskDefinitionId?>(null) }
     var listOpen by remember(seed) { mutableStateOf(false) }
     var name by remember(seed) { mutableStateOf("${seed.definition.name} copy") }
-    var feedback by remember(seed) { mutableStateOf<String?>(null) }
+    var feedback by remember(seed) { mutableStateOf<HiveFeedback?>(null) }
     var saving by remember(seed) { mutableStateOf(false) }
     var renderFailed by remember(seed) { mutableStateOf(false) }
+    var newName by remember(seed) { mutableStateOf("") }
+    var renaming by remember(seed) { mutableStateOf("") }
+    var adding by remember(seed) { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val cardCopied = stringResource(Res.string.hive_edit_card_copied)
+    val cardTooBig = stringResource(Res.string.hive_edit_card_refused)
     val scope = rememberLoggedScope()
     val downstream = definition.tasks.firstOrNull { it.id == selected }
+    // One structural edit of the copy ([HiveStructureEdits]): refused ones say why and change nothing.
+    fun editCopy(change: (WorkflowDefinition) -> HiveEdit, afterwards: () -> Unit = {}) {
+        if (saving) return
+        when (val result = draft.edit(change)) {
+            is HiveEdit.Valid -> { feedback = null; afterwards() }
+            is HiveEdit.Refused -> feedback = HiveFeedback(result.reason, result.args)
+        }
+    }
 
     fun pick(id: TaskDefinitionId) {
         if (saving || eligible.none { it.id == id }) return
@@ -113,8 +143,8 @@ internal fun HiveDependencyEditor(
             val target = selected ?: return
             pending = when (val test = draft.preview(target, id, add = true)) {
                 is HiveStrandChange.Valid -> id
-                is HiveStrandChange.Invalid -> { feedback = test.error.humanReadable(); null }
-                HiveStrandChange.Unavailable -> { feedback = "That step is already a prerequisite."; null }
+                is HiveStrandChange.Invalid -> { feedback = HiveFeedback(null, raw = test.error.humanReadable()); null }
+                HiveStrandChange.Unavailable -> { feedback = HiveFeedback(Res.string.hive_edit_already_prerequisite); null }
             }
         } else {
             selected = id
@@ -127,8 +157,8 @@ internal fun HiveDependencyEditor(
     fun change(target: TaskDefinitionId, prerequisite: TaskDefinitionId, add: Boolean) {
         feedback = when (val result = draft.apply(target, prerequisite, add)) {
             is HiveStrandChange.Valid -> null
-            is HiveStrandChange.Invalid -> result.error.humanReadable()
-            HiveStrandChange.Unavailable -> "That strand cannot be edited."
+            is HiveStrandChange.Invalid -> HiveFeedback(null, raw = result.error.humanReadable())
+            HiveStrandChange.Unavailable -> HiveFeedback(Res.string.hive_edit_strand_locked)
         }
         strandPicked = null
         pending = null
@@ -151,7 +181,7 @@ internal fun HiveDependencyEditor(
             status = WorkflowRunStatus.Created, taskRuns = emptyMap(), createdAtEpochMillis = 0, updatedAtEpochMillis = 0,
         )
     }
-    val projection = remember(seed, display) { projectWorkflowTerrarium(seed.definition, display, seed.roles) }
+    val projection = remember(definition, display) { projectWorkflowTerrarium(definition, display, seed.roles) }
     val visible = remember(projection) { projection.subjects.mapTo(mutableSetOf()) { it.node.id } }
     val strands = remember(preview, visible) { draftStrands(preview, visible) }
     val tissue = remember { TissueScene(emptyList(), emptyMap(), null) }
@@ -194,8 +224,8 @@ internal fun HiveDependencyEditor(
                     val condition = downstream.condition
                     val conditionWords = when (condition) {
                         TaskCondition.Always -> null
-                        is TaskCondition.OnAnyOutcome -> "Any outcome from ${name(condition.ofTask)} (kept)"
-                        is TaskCondition.OnFailure -> "Failure of ${name(condition.ofTask)} (kept)"
+                        is TaskCondition.OnAnyOutcome -> stringResource(Res.string.hive_dep_any_outcome, name(condition.ofTask))
+                        is TaskCondition.OnFailure -> stringResource(Res.string.hive_dep_failure_of, name(condition.ofTask))
                     }
                     if (conditionWords != null) Text(conditionWords, color = HudDim)
                     if (downstream.dependsOn.isEmpty() && conditionWords == null) Text(stringResource(Res.string.hive_dep_no_prerequisites), color = HudDim)
@@ -212,7 +242,37 @@ internal fun HiveDependencyEditor(
                         }
                     }
                     HudAction(stringResource(Res.string.hive_dep_add_prerequisite), { picking = true; strandPicked = null; feedback = null }, enabled = !saving, tag = "hive-edit-prerequisite")
+                    HudField(renaming, { renaming = it }, stringResource(Res.string.hive_edit_rename_hint), stringResource(Res.string.hive_edit_rename_hint))
+                    Row {
+                        HudAction(stringResource(Res.string.hive_edit_rename), {
+                            editCopy({ HiveStructureEdits.rename(it, downstream.id, renaming, seed.roles) }) { renaming = "" }
+                        }, enabled = !saving && renaming.isNotBlank(), tag = "hive-edit-rename")
+                        HudAction(stringResource(Res.string.hive_edit_duplicate), {
+                            editCopy({ HiveStructureEdits.duplicate(it, downstream.id, seed.roles) })
+                        }, enabled = !saving, tag = "hive-edit-duplicate")
+                        HudAction(stringResource(Res.string.hive_edit_remove_step), {
+                            editCopy({ HiveStructureEdits.remove(it, downstream.id, seed.roles) }) { selected = null; strandPicked = null }
+                        }, enabled = !saving, tag = "hive-edit-remove-step")
+                    }
                 }
+                HudAction(stringResource(if (adding) Res.string.hive_edit_adding_hide else Res.string.hive_edit_add_step), { adding = !adding }, enabled = !saving, tag = "hive-edit-add-step")
+                if (adding) {
+                    HudField(newName, { newName = it }, stringResource(Res.string.hive_edit_new_step_hint), stringResource(Res.string.hive_edit_new_step_hint))
+                    // Only roles that run as an agent: scripts, deployments and repository work are made in the app, as over the control API.
+                    for (role in seed.roles.filter { it.enabled && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }) {
+                        HudAction(role.name, {
+                            editCopy({ HiveStructureEdits.add(it, role, newName.ifBlank { role.name }, setOfNotNull(selected), seed.roles) }) { newName = ""; adding = false }
+                        }, enabled = !saving, tag = "hive-edit-add-${role.id.value}")
+                    }
+                }
+                HudAction(stringResource(Res.string.hive_edit_copy_card), {
+                    when (val card = com.hereliesaz.geministrator.a2a.A2aHiveCard.export(definition, seed.roles)) {
+                        is com.hereliesaz.geministrator.a2a.HiveCardExport.Ready -> {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(card.text)); feedback = HiveFeedback(null, raw = cardCopied)
+                        }
+                        is com.hereliesaz.geministrator.a2a.HiveCardExport.Refused -> feedback = HiveFeedback(null, raw = cardTooBig)
+                    }
+                }, enabled = !saving, tag = "hive-edit-copy-card")
                 if (spatialHiveSupported && !renderFailed) {
                     HudAction(stringResource(if (listOpen) Res.string.hive_dep_list_hide else Res.string.hive_dep_list_show), { listOpen = !listOpen }, enabled = !saving)
                 }
@@ -223,7 +283,7 @@ internal fun HiveDependencyEditor(
                         }
                     }
                 }
-                feedback?.let { Text(it, color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                feedback?.let { Text(it.text(), color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 HudField(name, { if (!saving) name = it }, stringResource(Res.string.hive_dep_new_name), stringResource(Res.string.hive_dep_new_name))
                 Row {
                     HudAction(stringResource(Res.string.hive_dep_cancel), onCancel, enabled = !saving)
@@ -240,7 +300,7 @@ internal fun HiveDependencyEditor(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                feedback = "Couldn't save the new hive. The original is unchanged."
+                                feedback = HiveFeedback(Res.string.hive_edit_save_failed)
                             } finally {
                                 saving = false
                             }
@@ -251,3 +311,9 @@ internal fun HiveDependencyEditor(
         }
     }
 }
+
+/** What the editor says under its controls: a string resource with its arguments, or words that arrive already made (an error from the graph check). */
+private class HiveFeedback(val res: org.jetbrains.compose.resources.StringResource?, val args: List<Any> = emptyList(), val raw: String = "")
+
+@Composable
+private fun HiveFeedback.text(): String = if (res != null) stringResource(res, *args.toTypedArray()) else raw

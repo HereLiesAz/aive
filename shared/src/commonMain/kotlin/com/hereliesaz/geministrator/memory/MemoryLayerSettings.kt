@@ -43,6 +43,8 @@ data class MemoryLayerSettings(
     val proceduralTraceCaptureEnabled: Boolean = false,
     /** Recall starts from entry points (similar vectors, shared words) and reads their neighbourhood by key, instead of indexing the whole bank (docs/architecture/BOUNDED_MEMORY.md). Off by default. */
     val subgraphRecall: Boolean = false,
+    /** Idle creatures weight memories from their own role's view only (MemorySortPlanner). Off until the keeper switches it on; it spends tokens under the spend gate. */
+    val creaturesSortMemory: Boolean = false,
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
     val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
     /** Raw history retention for every project without its own setting. Default: keep everything. */
@@ -85,6 +87,9 @@ class MemoryLayerSettingsStore(
     internal val responsibilities by lazy {
         MemoryResponsibilityLedger({ settings.getStringOrNull(RESPONSIBILITIES_KEY) }, { settings.putString(RESPONSIBILITIES_KEY, it) }, { settings.remove(RESPONSIBILITIES_KEY) })
     }
+
+    /** What idle creatures reported finding relevant, per role (relevance, never truth); see MemorySortPlanner. */
+    val roleRelevance by lazy { RoleRelevanceStore(settings) }
 
     /** Durable advisory attention, stored separately from conversation text and memory graphs. */
     internal val directAttention by lazy { DirectAttentionStore(settings) }

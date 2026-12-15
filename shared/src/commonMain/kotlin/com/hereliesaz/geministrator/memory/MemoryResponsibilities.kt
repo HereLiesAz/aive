@@ -147,10 +147,12 @@ class MemoryResponsibilityRunner(
 object MemoryResponsibilityDefaults {
     const val HABIT_REVIEW = "habit-review"
     const val RECOLLECTION_LINK = "memory-recollection-link"
+    const val MEMORY_SORT = "memory-sort"
 
     val all: List<MemoryResponsibility> = listOf(
         MemoryResponsibility(HABIT_REVIEW, "replay habits that were quarantined, revoked or demoted", intervalMillis = 3_600_000L, budgetUnits = 200),
         MemoryResponsibility(RECOLLECTION_LINK, "link memories recalled together in consolidated sessions", intervalMillis = 1_800_000L, budgetUnits = 500),
+        MemoryResponsibility(MEMORY_SORT, "idle creatures weigh a few notes by how relevant their own role finds them (only when the keeper switched it on)", intervalMillis = 1_800_000L, budgetUnits = MemorySortPlanner.MAX_PER_PASS),
     )
 
     /** Defines any default that is missing; an existing one (and its last-run record) is left alone. */

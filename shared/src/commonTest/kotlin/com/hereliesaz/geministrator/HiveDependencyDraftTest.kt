@@ -129,3 +129,73 @@ class HiveDependencyDraftTest {
     private fun workflow(vararg tasks: TaskDefinition) =
         WorkflowDefinition(WorkflowDefinitionId("original"), "Original", tasks = tasks.toList())
 }
+
+class HiveStructureEditsTest {
+    private val worker = BuiltInRoles.Worker
+    private fun step(id: String, vararg deps: String) =
+        TaskDefinition(TaskDefinitionId(id), id, id, worker.id, dependsOn = deps.map(::TaskDefinitionId).toSet())
+    private fun hive(vararg tasks: TaskDefinition) = WorkflowDefinition(WorkflowDefinitionId("h"), "H", tasks = tasks.toList())
+    private val chain = hive(step("a"), step("b", "a"), step("c", "b"))
+
+    @Test
+    fun renameChangesOnlyTheNameAndRefusesBlankOrUnchanged() {
+        val renamed = assertIs<HiveEdit.Valid>(HiveStructureEdits.rename(chain, TaskDefinitionId("b"), "  Review  "))
+        assertEquals("Review", renamed.definition.tasks[1].name)
+        assertEquals(chain.tasks.map { it.dependsOn }, renamed.definition.tasks.map { it.dependsOn })
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.rename(chain, TaskDefinitionId("b"), "   "))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.rename(chain, TaskDefinitionId("b"), "b"))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.rename(chain, TaskDefinitionId("zzz"), "x"))
+    }
+
+    @Test
+    fun duplicateMakesAFreshIdThatNothingWaitsOn() {
+        val twice = (HiveStructureEdits.duplicate(chain, TaskDefinitionId("b")) as HiveEdit.Valid).definition
+        val again = (HiveStructureEdits.duplicate(twice, TaskDefinitionId("b")) as HiveEdit.Valid).definition
+        assertEquals(setOf("a", "b", "c", "b-copy", "b-copy-2"), again.tasks.map { it.id.value }.toSet())
+        val copy = again.tasks.first { it.id.value == "b-copy" }
+        assertEquals(setOf(TaskDefinitionId("a")), copy.dependsOn)
+        assertTrue(again.tasks.none { t -> TaskDefinitionId("b-copy") in t.dependsOn })
+    }
+
+    @Test
+    fun removalBridgesWhatWaitedOnItAndRefusesWhatItCannotRepair() {
+        val removed = (HiveStructureEdits.remove(chain, TaskDefinitionId("b")) as HiveEdit.Valid).definition
+        assertEquals(listOf("a", "c"), removed.tasks.map { it.id.value })
+        assertEquals(setOf(TaskDefinitionId("a")), removed.tasks.last().dependsOn)
+        val byOutcome = hive(step("a"), step("b", "a").copy(condition = TaskCondition.OnFailure(TaskDefinitionId("a"))))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.remove(byOutcome, TaskDefinitionId("a")))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.remove(hive(step("only")), TaskDefinitionId("only")))
+    }
+
+    @Test
+    fun removingAGateIsRefusedByTheRevisionGate() {
+        val gated = hive(step("a").copy(approvalPolicy = com.hereliesaz.geministrator.domain.ApprovalPolicy.HumanApproval), step("b", "a"))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.remove(gated, TaskDefinitionId("a")))
+    }
+
+    @Test
+    fun addMakesAnAgentStepFromTheRoleAndRefusesUnknownWaitsAndTooMany() {
+        val added = (HiveStructureEdits.add(chain, worker, "Check it", setOf(TaskDefinitionId("c"))) as HiveEdit.Valid).definition
+        val made = added.tasks.last()
+        assertEquals("check-it", made.id.value)
+        assertEquals(worker.id, made.roleId)
+        assertEquals(setOf(TaskDefinitionId("c")), made.dependsOn)
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.add(chain, worker, "X", setOf(TaskDefinitionId("nope"))))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.add(chain, worker, " "))
+        val full = hive(*(1..HiveStructureEdits.MAX_STEPS).map { step("s$it") }.toTypedArray())
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.add(full, worker, "One more"))
+    }
+
+    @Test
+    fun theDraftKeepsEditsUndoableAndARefusedEditChangesNothing() {
+        val draft = HiveDependencyDraft(chain)
+        draft.edit { HiveStructureEdits.rename(it, TaskDefinitionId("a"), "First") }
+        draft.edit { HiveStructureEdits.remove(it, TaskDefinitionId("b")) }
+        assertEquals(2, draft.definition.tasks.size)
+        val before = draft.definition
+        assertIs<HiveEdit.Refused>(draft.edit { HiveStructureEdits.remove(it, TaskDefinitionId("zzz")) })
+        assertEquals(before, draft.definition)
+        draft.undo(); draft.undo()
+        assertEquals(chain, draft.definition)
+    }
+}

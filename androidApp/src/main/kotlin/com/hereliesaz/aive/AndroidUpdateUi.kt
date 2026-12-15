@@ -1,6 +1,7 @@
 package com.hereliesaz.aive
 
 import com.hereliesaz.geministrator.PlatformNote
+import com.hereliesaz.geministrator.update.isNewerVersion
 import com.hereliesaz.geministrator.PlatformNoteAction
 import com.hereliesaz.geministrator.queen.QueenNote
 import com.hereliesaz.geministrator.queen.QueenVoice
@@ -42,26 +43,3 @@ internal fun androidUpdateNote(
 internal fun githubOfferOrIdle(candidate: String, pageUrl: String, installed: String?): AndroidUpdateState =
     if (installed != null && isNewerVersion(candidate, installed)) AndroidUpdateState.GithubUpdateAvailable(candidate, pageUrl)
     else AndroidUpdateState.Idle
-
-/**
- * True when [candidate] is a later version than [current]. Dotted numeric parts compare in order;
- * a non-numeric or oversized part counts as 0. At equal numbers a final release is newer than a
- * pre-release of it (`1.0.0` > `1.0.0-rc1`), and a pre-release is never newer than the final.
- */
-internal fun isNewerVersion(candidate: String, current: String): Boolean {
-    fun split(value: String): Pair<List<Long>, Boolean> {
-        val trimmed = value.trim().removePrefix("v")
-        val numbers = trimmed.substringBefore('-').split('.').map { it.toLongOrNull() ?: 0L }
-        return numbers to trimmed.contains('-')
-    }
-
-    val (left, leftPre) = split(candidate)
-    val (right, rightPre) = split(current)
-    val size = maxOf(left.size, right.size)
-    for (index in 0 until size) {
-        val a = left.getOrElse(index) { 0L }
-        val b = right.getOrElse(index) { 0L }
-        if (a != b) return a > b
-    }
-    return rightPre && !leftPre
-}

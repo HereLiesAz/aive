@@ -216,6 +216,12 @@ SELECT COUNT(*) FROM memory_node WHERE kind IN ('Context', 'NounTag', 'VerbTag',
 termMemoryCount:
 SELECT COUNT(*) FROM memory_term WHERE term = ?;
 
+recentClerkNodes:
+SELECT body FROM memory_node
+WHERE kind IN ('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category')
+ORDER BY created_at DESC, id
+LIMIT ? OFFSET ?;
+
 nodesWithoutVectors:
 SELECT body FROM memory_node
 WHERE kind IN ('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category')

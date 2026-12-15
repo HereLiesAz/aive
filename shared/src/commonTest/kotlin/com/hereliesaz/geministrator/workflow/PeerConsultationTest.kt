@@ -161,4 +161,19 @@ class PeerConsultationTest {
         kotlin.test.assertTrue("Declared basis (sender's own label, unverified): Opinion" in text)
         kotlin.test.assertTrue("BASIS Opinion" !in text)
     }
+
+    @Test
+    fun anAlsoLineCitesUpToThreeFurtherCausesAndAnythingOddStaysInTheText() {
+        val a = "a".repeat(64); val b = "b".repeat(64); val c = "c".repeat(64); val d = "d".repeat(64)
+        val note = requireNotNull(PeerConsultationNote.parse("PEER Objection reviewer\nALSO $a $b $a\nBASIS Opinion\nEVIDENCE mem:1\nBoth point the other way."))
+        assertEquals(listOf(a, b), note.alsoCauses)
+        assertEquals(listOf("mem:1"), note.evidence)
+        assertEquals("Both point the other way.", note.body)
+        assertTrue(note.advisoryText("architect").contains("Also responds to messages: $a, $b"))
+        val tooMany = requireNotNull(PeerConsultationNote.parse("PEER Objection reviewer\nALSO $a $b $c $d\nText"))
+        assertTrue(tooMany.alsoCauses.isEmpty())
+        assertTrue(tooMany.body.startsWith("ALSO"))
+        assertTrue(requireNotNull(PeerConsultationNote.parse("PEER Objection reviewer\nALSO not-an-id\nText")).alsoCauses.isEmpty())
+        assertTrue(requireNotNull(PeerConsultationNote.parse("PEER Objection reviewer\nText")).alsoCauses.isEmpty())
+    }
 }

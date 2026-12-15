@@ -52,7 +52,8 @@ class SourcesPanelTest {
 
     @Test
     fun everyFailureHasAShortLabel() {
-        ErrorKind.entries.forEach { assertTrue(failureLabel(it).isNotBlank()) }
+        ErrorKind.entries.forEach { failureLabel(it) } // every kind has a label resource (the `when` is exhaustive)
+        assertTrue(ErrorKind.entries.map { failureLabel(it) }.toSet().size >= 8)
     }
 
     @Test

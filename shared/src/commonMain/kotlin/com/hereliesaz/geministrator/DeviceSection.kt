@@ -1,5 +1,31 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.device_adapter_installed
+import com.hereliesaz.geministrator.resources.device_agent_server
+import com.hereliesaz.geministrator.resources.device_agent_server_detail
+import com.hereliesaz.geministrator.resources.device_crash_detail
+import com.hereliesaz.geministrator.resources.device_crash_send
+import com.hereliesaz.geministrator.resources.device_crash_waiting
+import com.hereliesaz.geministrator.resources.device_failed
+import com.hereliesaz.geministrator.resources.device_fetching
+import com.hereliesaz.geministrator.resources.device_install
+import com.hereliesaz.geministrator.resources.device_installed
+import com.hereliesaz.geministrator.resources.device_lan_detail
+import com.hereliesaz.geministrator.resources.device_lan_open
+import com.hereliesaz.geministrator.resources.device_orchestration_name
+import com.hereliesaz.geministrator.resources.device_planner_install_detail
+import com.hereliesaz.geministrator.resources.device_planner_name
+import com.hereliesaz.geministrator.resources.device_provider_card
+import com.hereliesaz.geministrator.resources.device_remote
+import com.hereliesaz.geministrator.resources.device_remote_detail
+import com.hereliesaz.geministrator.resources.device_remove
+import com.hereliesaz.geministrator.resources.device_roles_released
+import com.hereliesaz.geministrator.resources.device_server_failed
+import com.hereliesaz.geministrator.resources.device_server_listening
+import com.hereliesaz.geministrator.resources.device_server_port
+import com.hereliesaz.geministrator.resources.device_small_tasks
+import com.hereliesaz.geministrator.resources.device_small_tasks_detail
+import com.hereliesaz.geministrator.resources.device_try_again
 import androidx.compose.ui.platform.testTag
 import com.hereliesaz.geministrator.resources.device_motion_label
 import com.hereliesaz.geministrator.resources.device_motion_percent
@@ -73,8 +99,8 @@ internal fun DeviceSection(device: DeviceActions) {
         // Only with a model on the device: a switch that does nothing before then is not offered.
         device.smallTasks?.takeIf { it.modelInstalled }?.let { small ->
             DeviceSwitch(
-                "Small tasks on this device", small.enabled, "device-small-tasks",
-                detail = listOfNotNull(small.runtimeLabel, small.adapterNote).joinToString(" · ").ifBlank { "The device's own model takes the small text tasks." },
+                stringResource(Res.string.device_small_tasks), small.enabled, "device-small-tasks",
+                detail = listOfNotNull(small.runtimeLabel, small.adapterNote).joinToString(" · ").ifBlank { stringResource(Res.string.device_small_tasks_detail) },
                 onChange = small.onEnabledChange,
             )
         }
@@ -108,7 +134,7 @@ internal fun DeviceSection(device: DeviceActions) {
             onChange = DeviceResources::updateAuto,
         )
         device.crash?.let { crash ->
-            DeviceSwitch("Send crash reports", crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { "Waiting: $it" } ?: "A report is sent only after a crash.", onChange = crash.onEnabledChange)
+            DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
         }
     }
 }
@@ -136,27 +162,27 @@ private fun ModelRow(name: String, state: String, verb: String, tag: String, onV
 
 @Composable
 private fun PlannerRow(planner: LocalPlannerSetting) {
-    val name = "On-device planner"
+    val name = stringResource(Res.string.device_planner_name)
     when (val s = planner.status) {
-        LocalPlannerStatus.NotInstalled -> ModelRow(name, "Plans without a linked Source. ${planner.downloadSize} to fetch.", "Install", "device-planner", planner.onInstall)
-        is LocalPlannerStatus.Installing -> ModelRow(name, "Fetching: ${s.progress}", "", "device-planner", {}, busy = true)
-        LocalPlannerStatus.Installed -> ModelRow(name, "Installed.", "Remove", "device-planner", planner.onRemove)
-        is LocalPlannerStatus.Failed -> ModelRow(name, "Failed: ${s.message}", "Try again", "device-planner", planner.onInstall)
+        LocalPlannerStatus.NotInstalled -> ModelRow(name, stringResource(Res.string.device_planner_install_detail, planner.downloadSize), stringResource(Res.string.device_install), "device-planner", planner.onInstall)
+        is LocalPlannerStatus.Installing -> ModelRow(name, stringResource(Res.string.device_fetching, s.progress), "", "device-planner", {}, busy = true)
+        LocalPlannerStatus.Installed -> ModelRow(name, stringResource(Res.string.device_installed), stringResource(Res.string.device_remove), "device-planner", planner.onRemove)
+        is LocalPlannerStatus.Failed -> ModelRow(name, stringResource(Res.string.device_failed, s.message), stringResource(Res.string.device_try_again), "device-planner", planner.onInstall)
     }
 }
 
 @Composable
 private fun SpecialistsRow(sp: LocalOrchestrationSpecialistSetting) {
-    val name = "Local orchestration"
-    val released = "${sp.releasedRoles} of ${sp.totalRoles} roles released."
+    val name = stringResource(Res.string.device_orchestration_name)
+    val released = stringResource(Res.string.device_roles_released, sp.releasedRoles, sp.totalRoles)
     when (val s = sp.status) {
-        LocalOrchestrationSpecialistStatus.NotInstalled -> ModelRow(name, released, "Install", "device-specialists", sp.onInstall)
+        LocalOrchestrationSpecialistStatus.NotInstalled -> ModelRow(name, released, stringResource(Res.string.device_install), "device-specialists", sp.onInstall)
         is LocalOrchestrationSpecialistStatus.Installing -> ModelRow(name, "Fetching: ${s.progress}", "", "device-specialists", {}, busy = true)
         LocalOrchestrationSpecialistStatus.Installed -> ModelRow(
-            name, released + (sp.appIntegration?.let { if (it.installed) " App adapter installed." else it.gateSummary?.let { g -> " $g" } ?: "" } ?: ""),
-            "Remove", "device-specialists", sp.onRemove,
+            name, released + (sp.appIntegration?.let { if (it.installed) stringResource(Res.string.device_adapter_installed) else it.gateSummary?.let { g -> " $g" } ?: "" } ?: ""),
+            stringResource(Res.string.device_remove), "device-specialists", sp.onRemove,
         )
-        is LocalOrchestrationSpecialistStatus.Failed -> ModelRow(name, "Failed: ${s.message}", "Try again", "device-specialists", sp.onInstall)
+        is LocalOrchestrationSpecialistStatus.Failed -> ModelRow(name, "Failed: ${s.message}", stringResource(Res.string.device_try_again), "device-specialists", sp.onInstall)
     }
 }
 
@@ -164,11 +190,11 @@ private fun SpecialistsRow(sp: LocalOrchestrationSpecialistSetting) {
 private fun AgentServerRows(server: A2aServerSetting) {
     val state = when (val s = server.status) {
         A2aServerStatus.Off -> null
-        is A2aServerStatus.Listening -> "Listening on ${s.address}"
-        is A2aServerStatus.PortInUse -> "Port ${s.port} is held by another program."
-        is A2aServerStatus.Failed -> "Could not start: ${s.detail}"
+        is A2aServerStatus.Listening -> stringResource(Res.string.device_server_listening, s.address)
+        is A2aServerStatus.PortInUse -> stringResource(Res.string.device_server_port, s.port)
+        is A2aServerStatus.Failed -> stringResource(Res.string.device_server_failed, s.detail)
     }
-    DeviceSwitch("Agent server", server.enabled, "device-agent-server", detail = state ?: "Other agents can call The Aive on this computer, each with the token.", onChange = server.onEnabledChange)
+    DeviceSwitch(stringResource(Res.string.device_agent_server), server.enabled, "device-agent-server", detail = state ?: stringResource(Res.string.device_agent_server_detail), onChange = server.onEnabledChange)
     if (!server.enabled) return
     server.agentCardUrl?.let { Text(it, style = deviceDim) }
     if (server.tokenIsTemporary) Text(stringResource(Res.string.device_token_temporary), style = deviceDim)
@@ -177,10 +203,10 @@ private fun AgentServerRows(server: A2aServerSetting) {
         HudAction(stringResource(Res.string.device_token_new), server.onResetToken, tag = "device-token-reset")
     }
     server.providerCard?.let { card ->
-        DeviceSwitch("Describe my providers in the card", card.described, "device-provider-card", onChange = card.onChange)
+        DeviceSwitch(stringResource(Res.string.device_provider_card), card.described, "device-provider-card", onChange = card.onChange)
     }
     server.lan?.let { lan ->
-        DeviceSwitch("Open to this network", lan.enabled, "device-lan", detail = if (lan.enabled) "Other computers still need the token and your allowance." else null, onChange = lan.onEnabledChange)
+        DeviceSwitch(stringResource(Res.string.device_lan_open), lan.enabled, "device-lan", detail = if (lan.enabled) stringResource(Res.string.device_lan_detail) else null, onChange = lan.onEnabledChange)
         if (lan.enabled) {
             lan.agentCardUrls.forEach { Text(it, style = deviceDim) }
             lan.certificateFingerprint?.let { Text(stringResource(Res.string.device_lan_pin, it), style = deviceDim) }
@@ -202,7 +228,7 @@ private fun AgentServerRows(server: A2aServerSetting) {
 
 @Composable
 private fun RemoteRows(remote: RemoteAccessSetting) {
-    DeviceSwitch("Remote access", remote.enabled, "device-remote", detail = remote.status ?: "Lets your own IDEaz on another device reach this app, end to end encrypted.", onChange = remote.onEnabledChange)
+    DeviceSwitch(stringResource(Res.string.device_remote), remote.enabled, "device-remote", detail = remote.status ?: stringResource(Res.string.device_remote_detail), onChange = remote.onEnabledChange)
     if (!remote.enabled) {
         var relay by remember(remote.relayUrl) { mutableStateOf(remote.relayUrl) }
         HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, stringResource(Res.string.compute_relay_address))

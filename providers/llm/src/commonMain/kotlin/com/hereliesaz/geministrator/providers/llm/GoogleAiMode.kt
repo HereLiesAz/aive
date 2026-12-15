@@ -47,6 +47,52 @@ object GoogleAiMode {
         }
     }
 
+    /**
+     * Why the page cannot give an answer, said in one line for the keeper, or null while nothing is wrong yet. [url] is where the view
+     * is now ("" when this view cannot say), [pageText] what it shows, [elapsedMillis] how long the page has had to load. It does not try
+     * to get past anything: a sign-in, a consent page and a human check are reported, never worked around.
+     */
+    fun diagnose(url: String, pageText: String, elapsedMillis: Long): String? {
+        refusal(pageText)?.let { return it }
+        val lower = url.lowercase()
+        val web = lower.startsWith("http://") || lower.startsWith("https://")
+        val host = lower.substringAfter("://").substringBefore('/').substringBefore('?')
+        val path = lower.substringAfter("://", "").substringAfter('/', "")
+        val text = pageText.lowercase()
+        return when {
+            web && ("/sorry/" in lower || path.startsWith("sorry")) ->
+                "Google asked for a human check (unusual traffic). Open Google in a browser on this connection, pass the check, then try again."
+            web && host.startsWith("consent.") -> "Google is asking for cookie consent first."
+            web && host == "accounts.google.com" ->
+                "Google wants you signed in before it will use AI Mode, and a Source cannot sign in for you."
+            ("sign in" in text || "sign-in" in text) && "ai mode" in text && "ai responses may include mistakes" !in text ->
+                "Google wants you signed in before it will use AI Mode, and a Source cannot sign in for you."
+            "enable javascript" in text || "javascript is disabled" in text ->
+                "Google says JavaScript is off in this view, so AI Mode cannot run."
+            // Google took the AI Mode flag off the address: an ordinary results page is showing, which never holds an answer.
+            web && elapsedMillis >= LOAD_GRACE_MILLIS && (host == "www.google.com" || host.startsWith("www.google.")) &&
+                path.startsWith("search") && !Regex("""[?&]udm=50(&|$)""").containsMatchIn(lower) ->
+                "Google showed ordinary search results instead of AI Mode (it is not offered to this browser view, account or region)."
+            elapsedMillis >= BLANK_GRACE_MILLIS && pageText.isBlank() ->
+                "Google's page stayed blank (the network, JavaScript or a blocked page may be the cause)."
+            else -> null
+        }
+    }
+
+    /** How long a page may take to settle on its final address before an ordinary results page is called a refusal. */
+    private const val LOAD_GRACE_MILLIS = 6_000L
+
+    /** How long a page may stay blank. */
+    private const val BLANK_GRACE_MILLIS = 20_000L
+
+    /** What the page showed when no answer came, in a few words, so "did not answer in time" says what was there instead. */
+    fun timeoutReason(url: String, pageText: String): String {
+        val where = url.substringAfter("://", "").substringBefore('?').take(60).takeIf { it.isNotBlank() }
+        val shown = pageText.lines().map(String::trim).firstOrNull { it.length > 3 }?.take(60)
+        return "Google did not answer in time" + listOfNotNull(where?.let { "on $it" }, shown?.let { "showing \"$it\"" })
+            .takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = " (", postfix = ")").orEmpty() + "."
+    }
+
     /** The line Google ends every answer with; its presence means the answer has finished writing. */
     private val FINISHED = Regex("""(?i)ai responses may include mistakes""")
 
@@ -99,6 +145,12 @@ fun interface AiModePage {
      * cannot (the default). The signed-in chat pages ([WebChatDriver]) read their answer this way.
      */
     suspend fun evaluate(script: String): String = ""
+
+    /**
+     * A problem the view itself saw loading the page (no network, the page refused with an HTTP status), in a line fit for the keeper;
+     * null when there is none or this view cannot tell (the default).
+     */
+    suspend fun loadProblem(): String? = null
 }
 
 /** A browser view the platform provides: opens [url] on the keeper's connection and lets the caller read the page as it renders. */
@@ -125,6 +177,11 @@ class GoogleAiModeApi(
     override val modelId: String = GoogleAiMode.ID
     override val billsPerToken: Boolean = false
 
+    private companion object {
+        /** The address the view is on now, after any redirect. */
+        const val CURRENT_URL = "(function(){return location.href})()"
+    }
+
     override suspend fun generate(prompt: String): TextGenerationResult {
         val question = prompt.trim()
         require(question.isNotEmpty()) { "Google AI Mode needs a question" }
@@ -141,7 +198,13 @@ class GoogleAiModeApi(
         var done: String? = null
         while (done == null) {
             val seen = page.text()
-            GoogleAiMode.refusal(seen)?.let { throw GoogleAiModeUnavailable(it) }
+            page.loadProblem()?.let { throw GoogleAiModeUnavailable(it) }
+            // Until an answer has begun, the address and the page say whether Google is refusing; once one has, only a refusal's own words count.
+            if (last.isEmpty()) {
+                GoogleAiMode.diagnose(page.evaluate(CURRENT_URL), seen, now() - started)?.let { throw GoogleAiModeUnavailable(it) }
+            } else {
+                GoogleAiMode.refusal(seen)?.let { throw GoogleAiModeUnavailable(it) }
+            }
             val answer = GoogleAiMode.answer(seen, asked)
             if (answer != null) {
                 if (answer != last) {
@@ -155,7 +218,9 @@ class GoogleAiModeApi(
                 }
             }
             if (now() - started >= timeoutMillis) {
-                if (last.isEmpty()) throw GoogleAiModeUnavailable("Google did not answer in time.")
+                if (last.isEmpty()) {
+                    throw GoogleAiModeUnavailable(GoogleAiMode.timeoutReason(page.evaluate(CURRENT_URL), seen))
+                }
                 done = last
                 continue
             }
