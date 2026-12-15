@@ -290,6 +290,8 @@ class LineageMemoryStore(
 
     override suspend fun read(): MemorySnapshot {
         val parts = listOf(own.read()) + ancestors().map { it.read() }
+        // A workflow with no ancestors reads just its own bank: the union is that bank, so hand it back as it is, not as a copy of every list.
+        if (parts.size == 1) return parts.first()
         return mutex.withLock {
             val key = cacheKey
             if (key != null && key.size == parts.size && key.indices.all { key[it] === parts[it] }) return@withLock cached!!

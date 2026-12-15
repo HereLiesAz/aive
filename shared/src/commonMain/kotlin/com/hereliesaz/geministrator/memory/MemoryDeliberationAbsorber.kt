@@ -24,10 +24,17 @@ const val NOT_CHOSEN: String = "notChosen"
 internal object MemoryDeliberationAbsorber {
     /** The absorption of the oldest deliberation not yet absorbed, or an empty mutation. */
     fun mutationFor(snapshot: MemorySnapshot, nowEpochMillis: Long): MemoryStoreMutation {
+        // This runs before every consolidation step, and almost always finds nothing to absorb. Learning that must not cost a map of every
+        // node and a grouping of every Supersedes edge: look only at the deliberations that chose a memory, and at whether their
+        // versions already exist, and build the bank-sized maps only when one is still to absorb.
+        val chosen = snapshot.nodes.filter { it.kind == MemoryNodeKind.Deliberation && !it.metadata[DELIBERATION_CHOSEN].isNullOrBlank() }
+        if (chosen.isEmpty()) return MemoryStoreMutation()
+        val versionIds = chosen.mapTo(HashSet(chosen.size * 2)) { versionId(it) }
+        val absorbedVersions = snapshot.nodes.mapNotNullTo(HashSet<MemoryNodeId>()) { node -> node.id.takeIf { it in versionIds } }
+        if (absorbedVersions.size == versionIds.size) return MemoryStoreMutation()
         val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
         val supersededBy = snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes }.groupBy({ it.to }, { it.from })
-        val deliberation = snapshot.nodes
-            .filter { it.kind == MemoryNodeKind.Deliberation && !it.metadata[DELIBERATION_CHOSEN].isNullOrBlank() }
+        val deliberation = chosen
             .sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value })
             .firstOrNull { versionId(it) !in nodesById }
             ?: return MemoryStoreMutation()
