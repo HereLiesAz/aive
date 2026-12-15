@@ -66,4 +66,26 @@ class CognitiveThreadTest {
         assertEquals(listOf("b"), c.alsoCauses)
         assertEquals(0, rows.single { it.noteId == "b" }.depth)
     }
+
+    @Test
+    fun aCreaturesCollaborationCountsOnlyObservedNotesToAndFromItsRole() {
+        fun ev(id: String, at: Long, from: String, to: String, kind: CognitiveEventKind = CognitiveEventKind.NoteSent) =
+            CognitiveEvent(at, kind, from, to, id, null, PeerIntent.Inquiry, "said $id")
+        val events = listOf(
+            ev("a", 1, "architect", "reviewer"), ev("a", 2, "reviewer", "architect", CognitiveEventKind.NoteAcknowledged),
+            ev("b", 3, "architect", "reviewer"),
+            ev("c", 4, "architect", "tester", CognitiveEventKind.NoteRejected),
+            ev("d", 5, "architect", "tester", CognitiveEventKind.NoteUncertain),
+            ev("e", 6, "tester", "architect"),
+        )
+        val architect = creatureCollaboration("architect", events)
+        assertEquals(CreatureCollaboration(sent = 2, answered = 1, refused = 1, unconfirmed = 1, received = 1, waitingForIt = 1), architect)
+        val reviewer = creatureCollaboration("reviewer", events)
+        assertEquals(2, reviewer.received)
+        assertEquals(1, reviewer.waitingForIt)
+        assertEquals(0, reviewer.sent)
+        // A role nobody wrote to or heard from, and a creature with no role, say nothing rather than zeros.
+        assertEquals(true, creatureCollaboration("planner", events).isEmpty)
+        assertEquals(true, creatureCollaboration(null, events).isEmpty)
+    }
 }

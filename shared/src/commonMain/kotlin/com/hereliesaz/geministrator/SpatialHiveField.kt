@@ -361,6 +361,7 @@ internal fun SpatialHiveField(
                         facts = creatureCardFacts(
                             run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
                             LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
+                            LocalPeerEvents.current,
                         ),
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty().replace('_', ' '),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.

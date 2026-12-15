@@ -137,6 +137,8 @@ internal class WorldPlaceActions(
     val replan: (suspend (WorkflowRunId) -> String?)? = null,
     /** The keeper's objection to the running hive, put to the queen as a revision through the negotiation loop: null when steps were added, else a few words on why not. Null function when none is wired. */
     val revise: (suspend (String) -> String?)? = null,
+    /** The newest observed peer-note events (read about every few seconds for the creature card); empty where none are served. */
+    val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
 )
 
 /** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
