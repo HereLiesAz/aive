@@ -110,4 +110,31 @@ class CollectiveSpecialistsTest {
             { model("other") }, emptyMap())
         assertTrue(result.isEmpty())
     }
+
+    @Test
+    fun verifiedSkillBreaksOnlyAnExactRelevanceTie() {
+        val a = RoleDefinition(RoleDefinitionId("a"), "Indexing", "indexing", "")
+        val b = a.copy(id = RoleDefinitionId("b"))
+        val m = model("a")
+        val fallback = mapOf("a" to m, "b" to m)
+        val pointers = listOf(a, b).map {
+            com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch(it.id.value, specialistInstanceId(it, m.uses), 1)
+        }
+        val plain = selectCollectiveSpecialists("indexing", listOf(a, b), m.uses, null, fallback, pointers)
+        assertEquals("a", plain.first().first.id.value)
+        val skilled = selectCollectiveSpecialists("indexing", listOf(a, b), m.uses, null, fallback, pointers,
+            verifiedSkills = mapOf(specialistInstanceId(b, m.uses) to 3L))
+        assertEquals("b", skilled.first().first.id.value)
+        assertEquals(2, skilled.size)
+    }
+
+    @Test
+    fun verifiedSkillCountSumsOnlyMatchingRoleKinds() {
+        val id = "e".repeat(64)
+        val skills = listOf(
+            SpecialistSkill(id, "a:json", 0, 0, 5, 2), SpecialistSkill(id, "a:md", 0, 0, 1, 1),
+            SpecialistSkill(id, "ab:json", 0, 0, 1, 9), SpecialistSkill(id, "managed-session", 0, 0, 9, 0),
+            SpecialistSkill("f".repeat(64), "a:json", 0, 0, 1, 7))
+        assertEquals(3L, verifiedSkillCount(skills, id, "a"))
+    }
 }
