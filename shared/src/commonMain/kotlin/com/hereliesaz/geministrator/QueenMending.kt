@@ -30,8 +30,9 @@ internal suspend fun ApplicationRuntime.mendTeachingSwarms(planner: Orchestratio
                 repairFailureEscalation(taskId, planner, note = "The queen rebuilt the plan herself (a swarm that teaches the app)")
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
                 // Left escalated: the keeper's own Retry and repair are still there.
+                appLog("Mending", "A step could not be repaired: ${failure::class.simpleName}: ${failure.message}".take(300))
             }
         }
     }
