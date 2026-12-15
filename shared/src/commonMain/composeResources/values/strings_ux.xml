@@ -116,6 +116,8 @@
     <string name="card_more_notes">and %1$d more</string>
     <string name="compute_save">Save</string>
     <string name="compute_remove">Remove</string>
+    <string name="bisoc_roles_label">Writers name a pair</string>
+    <string name="bisoc_roles_detail">Each role switched on is asked to name the two unlinked memories its writing joins, or say why none fits.</string>
     <string name="compute_send_tasks_here">Send my tasks here</string>
     <string name="compute_cannot_receive_sealed">Cannot receive sealed tasks</string>
     <string name="compute_leave_the_pool">Leave the pool</string>

@@ -58,6 +58,8 @@ import com.hereliesaz.geministrator.resources.more_import_relay
 import com.hereliesaz.geministrator.resources.more_endpoint_line
 import com.hereliesaz.geministrator.resources.memhabit_detail_off
 import com.hereliesaz.geministrator.resources.memhabit_detail_on
+import com.hereliesaz.geministrator.resources.bisoc_roles_detail
+import com.hereliesaz.geministrator.resources.bisoc_roles_label
 import com.hereliesaz.geministrator.resources.memhabit_label
 import com.hereliesaz.geministrator.resources.memsub_detail_off
 import com.hereliesaz.geministrator.resources.memsub_detail_on
@@ -130,6 +132,15 @@ internal fun MemorySection(memory: MemoryActions) {
                 stringResource(Res.string.memhabit_label), now.proceduralTraceCaptureEnabled, "memory-habits",
                 detail = stringResource(if (now.proceduralTraceCaptureEnabled) Res.string.memhabit_detail_on else Res.string.memhabit_detail_off),
             ) { on -> memory.update { it.copy(proceduralTraceCaptureEnabled = on) } }
+            // Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list.
+            val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
+            Text(stringResource(Res.string.bisoc_roles_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+            Text(stringResource(Res.string.bisoc_roles_detail), style = TextStyle(fontFamily = hudSerif(), fontSize = 15.sp, color = HudInk.copy(alpha = 0.6f)))
+            com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
+                DeviceSwitch(
+                    com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
+                ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
+            }
             // Recall from entry points: off until switched on; for a very large memory (docs/architecture/BOUNDED_MEMORY.md).
             DeviceSwitch(
                 stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",

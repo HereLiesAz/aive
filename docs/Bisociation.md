@@ -38,7 +38,7 @@ Writer / scriptwriter / comms-drafter / lesson-writer / technical-writer-starter
 
 - A keeper-facing **Bisociate** action on a note or goal, and a setting for how far from the seed to reach.
 - A curated seed pack (rhetorical devices, system archetypes) as a Store package, and the extraction of mechanisms from new notes. Without them the hubs are whatever Category tags the memory layer has already made.
-- Per-role switching of the gate in Settings: the five roles are fixed in code (`Bisociation.ROLE_IDS`).
+- Per-role switching of the gate in Settings: done 2026-12-15 (`BisociationRoles`: one switch per writing role under Memory, kept on the device; `Bisociation.ROLE_IDS` now reads it).
 - Candidates for a goal that continues no run.
 - Using the pair after planning: done 2026-12-15 (`Bisociation.promptLine`). The writing step's objective gets the pair and the engine's own instruction for the role's mode (`comms-drafter` rhetorical reframe, `technical-writer-starter` problem solving, the other writers creative writing), built by the engine's own `synthesisPrompt` from the recorded pair (so the prompt is not written twice), with only the data-not-instructions line added here (the owner, 2026-12-15: do not duplicate what the engine does).
 - Using the pair after planning: done 2026-12-15 (`Bisociation.promptLine`). The writing step's objective gets the pair and the engine's own instruction for the role's mode (`comms-drafter` rhetorical reframe, `technical-writer-starter` problem solving, the other writers creative writing), with the engine's caution that distance is evidence, not proof, and a shared word is not a mechanism.
