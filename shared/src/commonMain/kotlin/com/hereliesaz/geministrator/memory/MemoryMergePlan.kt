@@ -82,3 +82,27 @@ internal class WorkCostModel(private val smoothing: Double = 0.3) {
 
     fun estimate(kind: String, fallback: Long): Long = averages[kind]?.toLong() ?: fallback
 }
+
+/**
+ * What a live session is expected to bring, recalculated from how long it has run. Within a typical session's length the packet is expected at the
+ * end of it, with probability [baseProbability]. Past it, the expectation is not dropped but redone: the longer it is overdue, the less likely the
+ * packet is to come at all, and the later it is expected (about half as long again as it has already run, the usual guess for something that has
+ * outlived its typical length). The merge plan and the planner's negative weights both read the new figures, so a hold that stops paying simply
+ * stops being chosen, and one that still pays goes on.
+ */
+internal data class SessionExpectation(val untilReadyMillis: Long, val probability: Double) {
+    /** The expected wait weighted by how likely it is: what the planner's negative weight is made from. */
+    val weightedMillis: Long get() = (untilReadyMillis * probability).toLong()
+
+    companion object {
+        fun of(elapsedMillis: Long, typicalMillis: Long, baseProbability: Double, minimumUntilReadyMillis: Long): SessionExpectation {
+            val typical = typicalMillis.coerceAtLeast(1L)
+            val overdue = elapsedMillis - typical
+            if (overdue <= 0) return SessionExpectation((typical - elapsedMillis).coerceAtLeast(minimumUntilReadyMillis), baseProbability)
+            return SessionExpectation(
+                untilReadyMillis = (elapsedMillis / 2).coerceAtLeast(minimumUntilReadyMillis),
+                probability = baseProbability / (1.0 + overdue.toDouble() / typical),
+            )
+        }
+    }
+}
