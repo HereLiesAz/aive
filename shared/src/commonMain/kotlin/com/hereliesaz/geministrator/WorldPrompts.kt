@@ -121,7 +121,12 @@ internal fun WorldPrompts(
         }
     }
     // The queen's own words that ask nothing of the keeper; the ones that do stay as the prompts below.
-    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null && it.suggestion == null }.map { Triple(it.id, queenSentence(it), it.voice.isStatus()) }
+    // Each of her suggestions is also a message of its own, with its one way in (use it) on that message only; the card keeps Dismiss.
+    val useWord = stringResource(Res.string.queen_suggest_accept)
+    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null }.map { n ->
+        val use = n.suggestion?.let { ref -> LogTarget.Action(n.id, useWord) { onQueenSuggestion(ref.proposalId, true) } }
+        QueenSaid(n.id, queenSentence(n), n.voice.isStatus(), use)
+    }
     // What the platform says (a newer version): said once in the message box, with its one way in.
     val platformSaid = asks?.platformNotes.orEmpty().map { n ->
         val label = n.action?.let { stringResource(if (it == PlatformNoteAction.OpenPlayStore) Res.string.update_action_open_play else Res.string.update_action_open_github) }
@@ -133,7 +138,7 @@ internal fun WorldPrompts(
         }
     }
     // Her "done so far" line is one living status: each new one takes the place of the last.
-    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.Queen, sentence, "Queen", living = if (status) "queen-status" else null) } }
+    LaunchedEffect(said) { said.forEach { (id, sentence, status, use) -> if (log.queenHeard.add(id)) log.add(LogVoice.Queen, sentence, "Queen", living = if (status) "queen-status" else null, target = use) } }
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
     // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
     val spendReason = liveWorkflow?.run?.spendPause?.reason
@@ -391,3 +396,6 @@ private fun com.hereliesaz.geministrator.queen.QueenVoice.isStatus(): Boolean = 
     com.hereliesaz.geministrator.queen.QueenVoice.StatusWorking, com.hereliesaz.geministrator.queen.QueenVoice.StatusWorkingClear,
     com.hereliesaz.geministrator.queen.QueenVoice.StatusIdle, com.hereliesaz.geministrator.queen.QueenVoice.StatusIdleClear,
 )
+
+/** One thing the queen said, for the log: its stable id, her sentence, whether it is her one living status, and the way in that belongs to this message alone. */
+private data class QueenSaid(val id: String, val sentence: String, val status: Boolean, val use: LogTarget?)

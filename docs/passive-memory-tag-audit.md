@@ -18,10 +18,13 @@ Searched for: provider `sendMessage`, `provider.start`, `draftPlanWithUsage`, `r
 | `DirectChatMemory.planner` / `reviewer` | launch and draft planners, companions, repair, plan review | scoped cue adapter | covered (`planAndDecide`, `draftSwarm`, `repairFailureEscalation`, Hall Monitor trial) |
 | `DirectChatMemory.voice` / `configuredVoice` | disputes, training, research facts, collective answer, peer advisory, Queen wording | scoped cue adapter | covered |
 | Tutorial planner / reviewer / writer | `TutorialLaunch` | scoped cue adapter | covered |
+| `ApplicationRuntime.reviseRunWithQueen` (`queen.answer`) | the queen's revision of a running swarm | scoped cue adapter (`configuredVoice`, conversation `revision:<run>`; found uncovered on 2026-12-15 and fixed) | covered |
+| `ApplicationRuntime.sortMemoryOnce` (`model.answer`) | idle creatures weighting a note by relevance | none, by design: the prompt is the note itself, so cue tags of the same memory would only echo it; it is memory's own organising, opt-in and off by default | intentional |
+| `ApplicationRuntime` peer advisory (`caller.answer`) | dormant specialist advice | scoped cue adapter (`memory.voice`) | covered |
 | `OrchestrationDecisions` (`model.answer`) | local decision model | none | not an agent turn; dormant, never released |
 | `StructuredMemoryMicroAgent.generate` | memory's own consolidation | none | not an agent turn; memory writing |
 | Inference fabric `planner.plan` | inference plan, no model text | none | not a model call |
 
-Result: no provider-bound call site was found without the adapter, so nothing was added to the call sites. The scan test
+Result: one call site was found without the adapter (the queen's run revision, added after the first audit) and is now wrapped. `PassiveMemoryCallSiteScanTest.everyModelAnswerCallSiteIsKnown` now also lists every place a model's answer is asked for, by file and count, so a new one fails until it is wrapped or added here. The scan test
 fails if a new `sendMessage` appears outside the gateway, an unadapted one appears inside it, or a second
 `provider.start` is added.
