@@ -77,6 +77,10 @@ internal fun buildProviderTaskRequest(
         orchestrationUtilities = orchestrationUtilities,
     )
 
+    // A step that can change a linked repository stops for a person's approval of its plan unless the step names a policy of its own
+    // (THREAT_MODEL invariant 4); a step that only reads, or that changes nothing, keeps whatever it had.
+    val planPolicy = planApprovalPolicyFor(task, role, project)
+
     return AgentTaskRequest(
         taskRunId = taskRun.id,
         objective = objective,
@@ -96,7 +100,7 @@ internal fun buildProviderTaskRequest(
         requirePlanApproval = !InProcessPolicyDecisionPoint.decide(
             PolicyRequest(
                 subject = PolicySubject.of(role),
-                action = PolicyAction.ProceedPastPlan(task.approvalPolicy),
+                action = PolicyAction.ProceedPastPlan(planPolicy),
                 resource = PolicyResource.task(task.id, project.repository),
                 context = PolicyContext(workflowRunId = run.id, taskDefinitionId = task.id),
             ),
@@ -374,4 +378,14 @@ private fun WorkflowRun.failureRate(): Double {
     }
     if (finished.isEmpty()) return 0.0
     return finished.count { it.status != TaskRunStatus.Completed }.toDouble() / finished.size
+}
+
+/**
+ * The approval policy a step's plan is held to. A step with no policy of its own that can write to the project's linked repository is held to a
+ * person's approval; a step that names a policy (a role's authority, a person) keeps it.
+ */
+internal fun planApprovalPolicyFor(task: TaskDefinition, role: RoleDefinition, project: Project): ApprovalPolicy {
+    if (task.approvalPolicy != ApprovalPolicy.None) return task.approvalPolicy
+    val writes = AgentCapability.RepositoryWrite in task.providerCapabilitiesFor(role) && task.providerRepositoryFor(project.repository) != null
+    return if (writes) ApprovalPolicy.HumanApproval else ApprovalPolicy.None
 }

@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Plan approval is the default for a step that can write to the repository (the keeper's ruling, 2026-12-15).** A step with no approval policy of its own, whose role can write and whose project has a linked repository, is now held for a person's approval of its plan, as `HumanApproval` would hold it (`planApprovalPolicyFor`); a step that names a policy keeps it, and a read-only step or an unlinked project is unchanged. Tests that start a repository-writing step with no policy and expect it to run on may now stop at the gate and need an approval step added; none was run here. `PlanApprovalDefaultTest`. Not compiled or run here.
+
 - **Roadmap: two more stale items read.** The step token allowance is enforced and shown, and `aive agents install|enable|disable|test` is built and tested; the MCP package field waits on a specified `mcp` block in Azphalt packages (`MCP_HOST.md`). Docs only.
 
 - **The chat's spoken labels are localized.** The click labels on the chat log (show everything, jump to the message, read all or shorten, open the card or the Sources), the "You" speaker name and the chat handle's labels (resize, show, make taller) moved to `strings_ux.xml`; `LogTarget.localLabel` is the displayed form of `LogTarget.label`, which stays for its test. Not compiled or run here.
