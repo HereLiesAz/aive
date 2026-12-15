@@ -116,6 +116,8 @@ class MemoryBanks(
         override suspend fun episodeIds(): List<MemoryEpisodeId> = withBank(key) { it.episodeIds() }
         override suspend fun revision(): Long = withBank(key) { it.revision() }
         override suspend fun firstNodeId(): MemoryNodeId? = withBank(key) { it.firstNodeId() }
+        override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = withBank(key) { it.sectionsByIds(ids) }
+        override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = withBank(key) { it.queueEntries(status) }
         override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = withBank(key) { it.episodesBySource(sourceSessionId) }
 
         // A leased bank is a database bank: it answers keyed reads from its indexes.
@@ -220,6 +222,8 @@ class WorkflowBankStore(
     override suspend fun episodeIds(): List<MemoryEpisodeId> = delegate.episodeIds()
     override suspend fun revision(): Long = delegate.revision()
     override suspend fun firstNodeId(): MemoryNodeId? = delegate.firstNodeId()
+    override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = delegate.sectionsByIds(ids)
+    override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = delegate.queueEntries(status)
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = delegate.episodesBySource(sourceSessionId)
 
     override val supportsKeyedRecall: Boolean get() = delegate.supportsKeyedRecall

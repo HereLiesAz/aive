@@ -137,6 +137,16 @@ class SqlMemoryStore(
         sourcesReady = true
     }
 
+    override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = mutex.withLock {
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
+            queries.sectionsByIds(chunk).awaitAsList().map { decodeRow(MemorySection.serializer(), it) }
+        }
+    }
+
+    override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = mutex.withLock {
+        queries.queueByStatus(status.name).awaitAsList().map { decodeRow(MemoryQueueEntry.serializer(), it) }
+    }
+
     override suspend fun firstNodeId(): MemoryNodeId? = mutex.withLock { queries.firstNodeId().awaitAsOneOrNull()?.let { MemoryNodeId(it) } }
 
     override suspend fun revision(): Long = mutex.withLock { cached?.revision ?: (queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L) }

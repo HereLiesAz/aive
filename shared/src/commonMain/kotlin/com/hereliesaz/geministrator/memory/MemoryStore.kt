@@ -73,6 +73,16 @@ interface MemoryStore {
     /** The episodes made by this source session (empty when none): the "already recorded" check, without scanning every episode. Default reads the snapshot. */
     suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = read().episodes.filter { it.sourceSessionId == sourceSessionId }
 
+    /** The sections with these ids, unknown ids skipped. Same default and override as [nodesByIds]. */
+    suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
+        if (ids.isEmpty()) return emptyList()
+        val wanted = ids.toHashSet()
+        return read().sections.filter { it.id in wanted }
+    }
+
+    /** The queue entries in this [status], oldest first, without reading the bank. Default reads the snapshot. */
+    suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = read().queue.filter { it.status == status }
+
     /** The id of the first memory written (a probe that the bank is not empty, and a key to ask about), without reading the bank. Default reads the snapshot. */
     suspend fun firstNodeId(): MemoryNodeId? = read().nodes.firstOrNull()?.id
 
