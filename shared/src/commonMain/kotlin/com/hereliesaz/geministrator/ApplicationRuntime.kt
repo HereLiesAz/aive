@@ -467,6 +467,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.dissentStore.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
+            providerRegistry.peerMailbox.clearWakes()
         }
     }
 

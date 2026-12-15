@@ -124,6 +124,8 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
         const val MAX_RETENTION_MILLIS = 30L * 86_400_000L
         const val KEY = "hive.peer.mailbox.v1"
         const val GRANTS = "hive.peer.grants.v1"
+        const val WAKES = "hive.peer.wakes.v1"
+        const val MAX_WAKE_ROLES = 64
         const val GENERATION = "hive.peer.grant-generation.v1"
         const val MAX_GRANTS = 64
         const val LIMIT = 128
@@ -170,13 +172,39 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
     suspend fun clear() = mutex.withLock {
         store.remove(GRANTS)
         store.remove(KEY)
+        store.remove(WAKES)
+    }
+
+    /**
+     * Admit a dormant-role wake under [PeerWakePolicy] using wake times that survive restarts. [roleKey]
+     * is project/run/role. Only admitted wakes are recorded; entries outside the window are pruned and
+     * at most [MAX_WAKE_ROLES] roles are kept (oldest activity dropped first).
+     */
+    suspend fun admitWake(roleKey: String, nowMillis: Long): Boolean = mutex.withLock {
+        val all = store.getStringOrNull(WAKES)?.let { json.decodeFromString<Map<String, List<Long>>>(it) }.orEmpty()
+            .mapValues { (_, v) -> v.filter { nowMillis - it in 0 until PeerWakePolicy.WINDOW_MILLIS } }
+            .filterValues { it.isNotEmpty() }
+        val times = all[roleKey].orEmpty()
+        val ok = PeerWakePolicy.mayWake(times, nowMillis)
+        val next = if (ok) all + (roleKey to (times + nowMillis)) else all
+        val bounded = if (next.size <= MAX_WAKE_ROLES) next
+            else next.entries.sortedByDescending { it.value.max() }.take(MAX_WAKE_ROLES).associate { it.key to it.value }
+        store.putString(WAKES, json.encodeToString(bounded))
+        ok
     }
 
     /** Forget consent and messages for a replaced project without touching other projects. */
     suspend fun forgetProject(project: String) = mutex.withLock {
         store.putString(GRANTS, json.encodeToString(grants().filterNot { it.route.project == project }))
         save(read().filterNot { it.project == project })
+        store.getStringOrNull(WAKES)?.let { raw ->
+            store.putString(WAKES, json.encodeToString(json.decodeFromString<Map<String, List<Long>>>(raw)
+                .filterKeys { !it.startsWith("$project/") }))
+        }
     }
+
+    /** Forget only the wake timestamps, leaving consent and mail; used when collective records are erased. */
+    suspend fun clearWakes() = mutex.withLock { store.remove(WAKES) }
 
     /** Called again immediately before provider delivery; a stale grant is not authority. */
     suspend fun authorized(mail: PeerMail): Boolean = mutex.withLock {
