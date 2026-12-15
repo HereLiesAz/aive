@@ -6,6 +6,8 @@ import android.content.Intent
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.hereliesaz.geministrator.WebSignInResult
 import com.hereliesaz.geministrator.WebVendor
 import com.hereliesaz.geministrator.providers.llm.AiModePage
@@ -122,7 +124,7 @@ internal object WebSignInCoordinator {
         private set
 
     /** The site whose sign-in reached Google's own page in the sign-in window (Google refuses it there); null otherwise. Read by the message box. */
-    var googleBlockedFor: String? by androidx.compose.runtime.mutableStateOf(null)
+    var googleBlockedFor: String? by androidx.compose.runtime.mutableStateOf<String?>(null)
 
     fun begin(vendor: WebVendor, userAgent: String, store: AndroidProviderCredentialStore): CompletableDeferred<WebSignInResult> {
         googleBlockedFor = null
