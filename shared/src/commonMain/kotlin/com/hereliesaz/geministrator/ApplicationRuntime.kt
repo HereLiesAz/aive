@@ -464,6 +464,7 @@ class ApplicationRuntime private constructor(
             collectiveConversations.clear()
             collectiveEvidence.clear()
             collectiveProfiles.clear()
+            providerRegistry.cognitiveEvents.clear()
         }
     }
 
@@ -507,6 +508,15 @@ class ApplicationRuntime private constructor(
     }
 
     internal suspend fun collectiveSpecialistProfiles() = collectiveProfiles.profiles()
+
+    /** Who has written to whom between specialist instances, durably; observed events only. */
+    internal suspend fun specialistRelationships() = collectiveProfiles.relationships()
+
+    /** The newest observed peer events, oldest first, for the log and the inspector. */
+    internal suspend fun cognitiveEvents(limit: Int = 50) = providerRegistry.cognitiveEvents.recent(limit)
+
+    /** The events in one note's thread: the note, its replies, and their replies. */
+    internal suspend fun cognitiveThread(noteId: String) = providerRegistry.cognitiveEvents.thread(noteId)
 
     /**
      * A dormant wake is an explicitly authorized one-shot text advisory call. Legacy free grants
