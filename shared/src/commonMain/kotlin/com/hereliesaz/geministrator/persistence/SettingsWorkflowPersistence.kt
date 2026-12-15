@@ -387,6 +387,9 @@ class SettingsWorkflowPersistence(
     override var lastCorruptionError: Throwable? = null
         private set
 
+    override var lastRecoveryNote: String? = null
+        private set
+
     /** Every corruption this store reports is also recorded in [lastCorruptionError]. */
     private fun corruption(message: String, cause: Throwable? = null): PersistenceCorruptionException =
         PersistenceCorruptionException(message, cause).also { lastCorruptionError = it }
@@ -407,9 +410,11 @@ class SettingsWorkflowPersistence(
             val had = snapshotSettings.hasKey(storageKey)
             // Recovery clears the damaged snapshot; keep its raw text first so it can still be inspected or repaired.
             val raw = runCatching { snapshotSettings.getStringOrNull(storageKey) }.getOrNull()
+            lastRecoveryNote = null
             if (raw != null) {
                 val backupKey = "$storageKey.corrupt"
-                runCatching { ChunkedStringSettings(settings, setOf(backupKey)).putString(backupKey, raw) }
+                val kept = runCatching { ChunkedStringSettings(settings, setOf(backupKey)).putString(backupKey, raw) }.isSuccess
+                lastRecoveryNote = if (kept) "Recovery cleared the saved hives; the damaged text was kept under '$backupKey'." else null
             }
             snapshotSettings.remove(storageKey)
             decodedText = null
