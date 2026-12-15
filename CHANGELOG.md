@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Design: sleep, refined.** `docs/architecture/SLEEP.md` now says short-term memory is the workflow's own bank and long-term is read by key, not loaded, so awake consolidation works only on what the run did; the gap named is `LineageMemoryStore.read()` merging all ancestors into the snapshot the consolidators receive. Docs only.
+
 - **A proposal may not change CI or automation files.** `RepositoryFileProposal.validate()` now refuses any file under `.github/workflows/` or `.github/actions/`, `.gitlab/`, `.circleci/`, `.buildkite/` and the like, or named `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml` and the like, before any network write; a changed workflow would run with the repository's rights whoever approved it. Reading them for context is unchanged. `RepositoryAutomationPathsTest`. Not compiled or run here.
 
 - **Roadmap: plaintext storage on desktop is already closed.** The desktop stores use the OS store or refuse, and the plaintext fallback is opt-in; only the web store remains on the list (out of scope for now). Docs only.
