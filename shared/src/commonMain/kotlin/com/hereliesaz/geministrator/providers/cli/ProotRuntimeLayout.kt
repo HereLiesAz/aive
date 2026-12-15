@@ -8,7 +8,12 @@ package com.hereliesaz.geministrator.providers.cli
  * interpreter (eg. /bin/sh) was not found" and the install ends with no result.
  */
 object ProotRuntimeLayout {
-    /** Folders of the prefix and where the guest sees them: the binds of `termux-chroot` (host path under the prefix, guest path). */
+    /**
+     * Folders of the prefix and where the guest sees them: the binds of `termux-chroot`, checked against termux-packages'
+     * packages/proot/termux-chroot (`-b $PREFIX:/usr`, then `-b $PREFIX/$f:/$f` for bin etc lib share tmp var). That script passes no
+     * `--link2symlink` or `-0` and sets no ANDROID_* variables; it also binds /data, /storage and others, which this app does not (its root
+     * is its own private tree). (host path under the prefix, guest path)
+     */
     private val chrootFolders = listOf("" to "/usr", "bin" to "/bin", "etc" to "/etc", "lib" to "/lib", "share" to "/share", "tmp" to "/tmp", "var" to "/var")
 
     /** `(host path, guest path)` pairs for [prefixHostPath], the prefix's folder on the host. */
