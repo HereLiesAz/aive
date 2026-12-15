@@ -30,5 +30,6 @@ internal class ShortTermView(private val lineage: LineageMemoryStore) : MemorySt
 
     override suspend fun termMemoryCount(term: String): Int? = lineage.termMemoryCount(term)
 
+    override suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> = lineage.recentClerkNodes(limit, offset)
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = lineage.clerkNodesWithoutVectors(space, limit)
 }

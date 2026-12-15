@@ -104,6 +104,11 @@ class SqlMemoryStore(
         queries.termMemoryCount(term).awaitAsOne().toInt()
     }
 
+    override suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> = mutex.withLock {
+        if (limit <= 0 || offset < 0) emptyList()
+        else queries.recentClerkNodes(limit.toLong(), offset.toLong()).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
+    }
+
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = mutex.withLock {
         if (limit <= 0) emptyList()
         else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }

@@ -88,6 +88,9 @@ class MemoryLayerSettingsStore(
         MemoryResponsibilityLedger({ settings.getStringOrNull(RESPONSIBILITIES_KEY) }, { settings.putString(RESPONSIBILITIES_KEY, it) }, { settings.remove(RESPONSIBILITIES_KEY) })
     }
 
+    /** What idle creatures reported finding relevant, per role (relevance, never truth); see MemorySortPlanner. */
+    val roleRelevance by lazy { RoleRelevanceStore(settings) }
+
     /** Durable advisory attention, stored separately from conversation text and memory graphs. */
     internal val directAttention by lazy { DirectAttentionStore(settings) }
     /** Separate bounded ledger for exact managed provider-session checkpoints. */

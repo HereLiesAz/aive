@@ -534,6 +534,11 @@ fun App(
 
     // Where an adopted specialist's lessons are banked: the memory layer's per-role bank.
     LaunchedEffect(runtime, memoryLayer) { runtime?.attachRoleLessonBank(memoryLayer) }
+    // Idle creatures weighting memories (default off in Settings > Memory): the pass uses the queen's own model and the paged note source.
+    DisposableEffect(runtime, memoryLayer) {
+        memoryLayer?.creatureSort = runtime?.let { rt -> { store, candidates -> rt.sortMemoryWithQueenModel(store, candidates) } }
+        onDispose { memoryLayer?.creatureSort = null }
+    }
     // Memory work held back for the device's sake picks up again when the device recovers (docs/architecture/ADAPTIVE_RESOURCES.md).
     LaunchedEffect(DeviceResources.levers.consolidate) { if (DeviceResources.levers.consolidate) memoryLayer?.drainSoon() }
     // What the swarm is doing sets how asleep the memory layer may be (docs/architecture/SLEEP.md).
