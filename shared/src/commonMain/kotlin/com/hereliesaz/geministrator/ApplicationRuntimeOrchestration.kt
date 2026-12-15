@@ -639,6 +639,7 @@ suspend fun ApplicationRuntime.launchOrchestratedWorkflow(
     val review = reviewRole(planReviewer, confirmPlan, inputs.launchRoles)
     val chosen = planAndDecide(inputs, orchestrationRuntime, review, confirmPlan, planStore) ?: return
     startPlannedWorkflow(inputs, chosen.plan, chosen.notes)
+    retainPlanningForCurrentRun(orchestrationRuntime, planReviewer)
 }
 
 /**
@@ -672,6 +673,7 @@ internal suspend fun ApplicationRuntime.launchPlannedSavedWorkflow(
     val review = reviewRole(planReviewer, confirmPlan, inputs.launchRoles) ?: return false
     val chosen = planAndDecide(inputs, orchestrationRuntime, review, confirmPlan, planStore) ?: return true
     startPlannedWorkflow(inputs, chosen.plan, chosen.notes)
+    retainPlanningForCurrentRun(orchestrationRuntime, planReviewer)
     return true
 }
 
