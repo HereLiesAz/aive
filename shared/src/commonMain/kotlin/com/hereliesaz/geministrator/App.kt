@@ -320,7 +320,8 @@ fun App(
             breedPurchases.unclaimed()
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            com.hereliesaz.geministrator.log.AppLog.record("App", "Unclaimed breed purchases could not be read: ${failure.message ?: failure::class.simpleName}")
             emptyList()
         }
         stableHost.claim(breedPurchases, paid)
@@ -851,7 +852,8 @@ fun App(
             activeRuntime.loadRunTimeline()
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            com.hereliesaz.geministrator.log.AppLog.record("App", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
             return@LaunchedEffect
         }
         observer(timeline)
@@ -1061,8 +1063,9 @@ fun App(
                                     durable.recoverFromCorruption()
                                 } catch (failure: CancellationException) {
                                     throw failure
-                                } catch (_: Exception) {
-                                    // Still unreadable: opening again says why.
+                                } catch (failure: Exception) {
+                                    // Still unreadable: opening again says why; the log keeps what this try said.
+                                    com.hereliesaz.geministrator.log.AppLog.record("App", "Recovering the store failed: ${failure.message ?: failure::class.simpleName}")
                                 }
                                 runtimeGeneration += 1
                             }

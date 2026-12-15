@@ -22,6 +22,9 @@ object WorkspaceAgentMode {
 
     fun setReadOnly(value: Boolean) {
         state.value = value
-        runCatching { settings?.putBoolean(READ_ONLY_KEY, value) }
+        // The switch holds for this session even if it cannot be kept; say so in the log.
+        runCatching { settings?.putBoolean(READ_ONLY_KEY, value) }.onFailure {
+            com.hereliesaz.geministrator.log.AppLog.record("WorkspaceAgentMode", "The read-only choice could not be saved: ${it.message ?: it::class.simpleName}")
+        }
     }
 }
