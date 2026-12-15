@@ -59,6 +59,8 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.NannyYouDecide -> Res.string.queen_say_nanny_you_decide
         QueenVoice.AntagonistAsks -> Res.string.queen_say_antagonist_asks
         QueenVoice.RevisionNeedsKeeper -> Res.string.queen_say_revision_needs_keeper
+        QueenVoice.DisputePersuaded -> Res.string.queen_say_dispute_persuaded
+        QueenVoice.DisputeQueenSpoke -> Res.string.queen_say_dispute_queen_spoke
         QueenVoice.AnchorsAdvisory -> Res.string.queen_say_anchors_advisory
         QueenVoice.UpdatePlay -> Res.string.queen_say_update_play
         QueenVoice.UpdateGithub -> Res.string.queen_say_update_github

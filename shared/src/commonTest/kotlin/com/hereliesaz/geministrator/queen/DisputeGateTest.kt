@@ -132,9 +132,11 @@ class DisputeGateTest {
     @Test
     fun aFacilitatorWithNoModelFallsBackToTheQueenAndSaysSo() = runBlocking {
         val log = mutableListOf<String>()
+        var fellBack: String? = null
         val resolution = settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to script("ANSWER: AGREE")),
-            priorFacilitations = mapOf("nanny" to 3), facilitatorLeads = true, onLog = { log += it })
+            priorFacilitations = mapOf("nanny" to 3), facilitatorLeads = true, onLog = { log += it }, onFacilitatorFallback = { fellBack = it })
         assertTrue(log.any { it.contains("no model of its own") })
+        assertEquals("antagonist", fellBack)
         assertTrue(resolution is DisputeResolution.Agreed || resolution is DisputeResolution.Escalated)
     }
 
