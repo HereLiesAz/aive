@@ -135,17 +135,37 @@ internal fun memoryContributorWeight(salience: Double, confidence: Double, stren
 /** The complementary rule used to join two 0..1 measures: 1 − (1 − a)(1 − b). */
 internal fun memoryJoin(a: Double, b: Double): Double = 1 - (1 - a.coerceIn(0.0, 1.0)) * (1 - b.coerceIn(0.0, 1.0))
 
+/**
+ * The associative-evidence edges touching each memory, in edge order. Worked out once for a snapshot, it replaces a scan of every edge per
+ * memory: a pass that writes many pair summaries did that scan twice per summary over a bank of hundreds of thousands of edges.
+ */
+internal fun MemorySnapshot.evidenceByNode(): Map<MemoryNodeId, List<MemoryEdge>> {
+    val byNode = HashMap<MemoryNodeId, MutableList<MemoryEdge>>()
+    for (edge in edges) {
+        if (!edge.relation.isAssociativeEvidence()) continue
+        byNode.getOrPut(edge.from) { ArrayList(2) }.add(edge)
+        if (edge.to != edge.from) byNode.getOrPut(edge.to) { ArrayList(2) }.add(edge)
+    }
+    return byNode
+}
+
 /** The contributors' curve states in order of arrival, each with its memory-level weight. */
-internal fun MemorySnapshot.contributorStates(ids: Collection<MemoryNodeId>): List<MemorySizeState> {
-    val nodesById = nodes.associateBy(MemoryNode::id)
+internal fun MemorySnapshot.contributorStates(
+    ids: Collection<MemoryNodeId>,
+    nodesById: Map<MemoryNodeId, MemoryNode> = nodes.associateBy(MemoryNode::id),
+    /** From [evidenceByNode], when many calls share one snapshot; null scans the edges for just these memories. */
+    evidenceByNode: Map<MemoryNodeId, List<MemoryEdge>>? = null,
+): List<MemorySizeState> {
     val contributors = ids.distinct().mapNotNull(nodesById::get).sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value })
     if (contributors.isEmpty()) return emptyList()
-    val evidence = edges.filter { it.relation.isAssociativeEvidence() }
+    val evidence = if (evidenceByNode == null) edges.filter { it.relation.isAssociativeEvidence() } else emptyList()
     return contributors.map { node ->
         // Existing measures only: associative strength (accumulateAssociationEvidence, which
         // includes Hebbian co-recall links), combined with the stored salience by the same
         // complementary rule, scaled by confidence (derivation fidelity).
-        val strength = accumulateAssociationEvidence(evidence.filter { it.from == node.id || it.to == node.id }).toDouble()
+        val strength = accumulateAssociationEvidence(
+            if (evidenceByNode != null) evidenceByNode[node.id].orEmpty() else evidence.filter { it.from == node.id || it.to == node.id },
+        ).toDouble()
         node.sizeState(memoryContributorWeight(node.salience.toDouble(), node.confidence.toDouble(), strength))
     }
 }
