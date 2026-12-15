@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49433887659",
+  "attempt": "1",
+  "created_at": "2026-12-15T00:57:37Z",
+  "conclusion": "success",
+  "target_sha": "e0e870512060553d7aa3df7c9946e4946338c105",
+  "target_ref": "claude/play-mapping-upload",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24567,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24567,
+        "sha": "526ea76e568c9840125bee15b554632adaadb81c"
+      }
+    ]
+  }
+}
