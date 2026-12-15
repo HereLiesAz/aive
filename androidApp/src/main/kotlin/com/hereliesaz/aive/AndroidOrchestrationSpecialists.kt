@@ -279,8 +279,18 @@ internal class AndroidLocalOrchestrationModelExecutor(
         }
     }
 
-    @Synchronized
+    /** Waits its turn on the CPU lane (small specialists run on the CPU); the contract is synchronous, so this blocks the calling thread. */
     override fun generate(
+        role: OrchestrationUtilityRole,
+        plan: LocalModelLoadPlan,
+        inputJson: String,
+    ): String? =
+        kotlinx.coroutines.runBlocking {
+            com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared.run(com.hereliesaz.geministrator.scheduling.ComputeLane.Cpu) { generateNow(role, plan, inputJson) }
+        }
+
+    @Synchronized
+    private fun generateNow(
         role: OrchestrationUtilityRole,
         plan: LocalModelLoadPlan,
         inputJson: String,

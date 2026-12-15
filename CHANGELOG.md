@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The orchestration specialists wait their turn on the CPU lane.** The desktop and Android specialist runtimes' `generate` now takes a slot on `ComputeScheduler.shared`'s CPU lane before the model run (blocking the calling thread, as the contract is synchronous; the old body is `generateNow`, still synchronized with `reset`). Not compiled or run.
+
 - **The roadmap's computeRelay line is corrected against the code.** The shared token only enrols public keys, sessions are signed per node, and only the pool owner's token can revoke another node; the one open item is that lease envelopes reach the relay in plaintext (end-to-end encryption needs a per-node encryption key and sealing per recipient, not designed yet). Documentation only.
 
 - **Second-stage vectors make meaning-based association links.** `MemorySemanticAssociator` takes the memories a `MemoryReembedder` batch has just vectored (the new `onBatch` hook) and links each to its nearest saved vectors in the same space (up to 3, similarity ≥ 0.75) as `AssociatedWith` edges with `evidenceClass: semantic-model`, one id per pair so a pair is never doubled; the controller's idle step runs it after each batch. Streams the space once per batch (bounded by 32 memories per call). Test `closeVectorsAreLinkedOnceAndFarOnesAreNot`. Not compiled or run.
