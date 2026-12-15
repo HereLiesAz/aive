@@ -453,6 +453,14 @@ class MemoryLayerController(
     }
 
     /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
+    /** The finished layout of [workflow]'s memory web made in sleep, when one exists for exactly this graph and revision; null otherwise (the caller computes it). */
+    suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph, revision: Long): WebLayout? {
+        if (workflow !in banks.known()) return null
+        val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: return null
+        return runCatchingCancellable { MycelialLayoutCache.load(vectors, MycelialLayoutCache.stamp(revision, prepared), prepared) }.getOrNull()
+    }
+
+    /** Builds and keeps the finished layout of one bank's memory web that has none for its present state; true when it built one. Long heavy work (sleep). */
     private suspend fun buildMycelium(): Boolean {
         for (workflow in banks.known()) {
             val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
@@ -462,6 +470,12 @@ class MemoryLayerController(
             if (runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull() != null) continue
             val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
             runCatchingCancellable { MycelialLayoutCache.save(vectors, layout) }
+            val revision = source.snapshot.revision
+            val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
+            val stamp = MycelialLayoutCache.stamp(revision, prepared)
+            if (runCatchingCancellable { MycelialLayoutCache.load(vectors, stamp, prepared) }.getOrNull() != null) continue
+            val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
+            runCatchingCancellable { MycelialLayoutCache.save(vectors, stamp, layout) }
             return true
         }
         return false
