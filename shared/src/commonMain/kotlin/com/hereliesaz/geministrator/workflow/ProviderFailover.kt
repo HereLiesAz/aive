@@ -49,6 +49,7 @@ object ProviderFailover {
         ErrorKind.Offline,
         ErrorKind.TimedOut,
         ErrorKind.ServerError,
+        ErrorKind.Blocked,
         ErrorKind.OutputTooLong,
         // A request longer than this source takes: another source may take it.
         ErrorKind.InputTooLong,
@@ -73,6 +74,7 @@ object ProviderFailover {
     fun cooldownMillis(kind: ErrorKind): Long = when (kind) {
         ErrorKind.OutOfCredit, ErrorKind.KeyRejected -> 30 * MINUTE
         ErrorKind.ServerError -> 2 * MINUTE
+        ErrorKind.Blocked -> 5 * MINUTE
         ErrorKind.RateLimited, ErrorKind.TimedOut, ErrorKind.Offline -> MINUTE
         // The provider is healthy; this prompt was just too big for its window. No benching.
         ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> 0L
@@ -111,7 +113,20 @@ object ProviderFailover {
     }
 
     fun failureOf(providerId: String, providerName: String, raw: String?): ProviderFailure =
-        ProviderFailure(providerId, providerName, classifyError(raw), raw)
+        ProviderFailure(providerId, providerName, classifyKeyless(providerId, raw), raw)
+
+    /**
+     * [classifyError], except that a 401 or 403 from a Source that works with no key is not a rejected key (there is none to reject):
+     * it is a refusal of the network address or client ([ErrorKind.Blocked]), cooled down and never switched off. A reply that names
+     * an API key stays a rejected key, since the keeper may have given one.
+     */
+    fun classifyKeyless(providerId: String, raw: String?): ErrorKind {
+        val kind = classifyError(raw)
+        if (kind != ErrorKind.KeyRejected) return kind
+        val keyless = com.hereliesaz.geministrator.ProviderCatalog.entry(providerId)?.keyOptional == true
+        val text = raw?.lowercase().orEmpty()
+        return if (keyless && "api key" !in text && "api_key" !in text) ErrorKind.Blocked else kind
+    }
 
     /** "is out of credit", "rejected its key"... for a sentence starting with the provider's name. */
     fun reasonPhrase(kind: ErrorKind): String = when (kind) {
@@ -121,6 +136,7 @@ object ProviderFailover {
         ErrorKind.Offline -> "could not be reached"
         ErrorKind.TimedOut -> "took too long to answer"
         ErrorKind.ServerError -> "is having trouble"
+        ErrorKind.Blocked -> "refused the request"
         ErrorKind.NoAgent -> "cannot do this work"
         ErrorKind.OutputTooLong -> "ran out of room for its answer"
         ErrorKind.InputTooLong -> "cannot take a request this long"
@@ -135,6 +151,7 @@ object ProviderFailover {
         ErrorKind.RateLimited -> "Wait a minute."
         ErrorKind.Offline -> "Check your internet connection."
         ErrorKind.TimedOut, ErrorKind.ServerError -> "Try again in a moment."
+        ErrorKind.Blocked -> "Its free tier limits by network address; try again later or from another network."
         ErrorKind.OutputTooLong -> "Try a shorter description, or a source with a larger limit."
         ErrorKind.InputTooLong -> "Use a source that takes longer requests, or shorten the task."
         ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.Other -> "Check it under Sources."
