@@ -25,4 +25,4 @@ A lever changes only after the same answer three readings running (ten seconds a
 
 ## Built and not built
 
-Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Not built: the Android source (battery, power saver, thermal, low-memory flag), the desktop source, reading the consolidation and embedding levers in the memory layer, and choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).
+Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Android source built (`AndroidDeviceConditions`: battery, charging, battery saver, thermal status, metered connection; set at start in `MainActivity`). Not built: the desktop source, reading the consolidation and embedding levers in the memory layer, and choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).

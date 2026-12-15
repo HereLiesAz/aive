@@ -247,6 +247,7 @@ class MainActivity : ComponentActivity() {
         azphaltHost.handleIntent(intent)
 
         refreshReducedMotion()
+        publishDeviceConditions()
         StartupTrace.mark("setContent next")
         setContent {
             var startupReady by remember { mutableStateOf(false) }
@@ -828,6 +829,12 @@ class MainActivity : ComponentActivity() {
             )
         }.getOrNull()
         AzphaltMotion.platformReduceMotion = shouldReduceMotion(animatorDurationScale = scale, systemPrefersReduced = false)
+    }
+
+    /** Tells the app's resource governor what this phone says about itself (battery, saver, heat); see [AndroidDeviceConditions]. */
+    private fun publishDeviceConditions() {
+        val conditions = AndroidDeviceConditions(this)
+        com.hereliesaz.geministrator.DeviceResources.source = { conditions.read() }
     }
 
     override fun onDestroy() {
