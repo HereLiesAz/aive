@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlin.time.TimeSource
 
 /**
  * The memory graph in SQLite (SQLDelight), one row per record.
@@ -110,6 +111,7 @@ class SqlMemoryStore(
 
     private suspend fun loadUnlocked(): MemorySnapshot {
         cached?.let { return it }
+        val started = TimeSource.Monotonic.markNow()
         val snapshot = try {
             MemorySnapshot(
                 revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L,
@@ -128,6 +130,8 @@ class SqlMemoryStore(
         }
         cached = snapshot
         ids = MemoryIdIndex(snapshot, allowExternalReferences)
+        // What a bank holds is the first thing to know when memory runs short: logged once per load (to logcat on Android, as the world's build lines are).
+        println(memoryLoadLine(snapshot, started.elapsedNow().inWholeMilliseconds))
         return snapshot
     }
 
@@ -170,3 +174,8 @@ class SqlMemoryStore(
     }
 
 }
+
+/** The one line logged when a bank is read from disk: how many records it holds and how long reading them took. Counts only, never content. */
+internal fun memoryLoadLine(snapshot: MemorySnapshot, millis: Long): String =
+    "AiveMemory bank loaded: revision ${snapshot.revision}, ${snapshot.episodes.size} episodes, ${snapshot.sections.size} sections, " +
+        "${snapshot.nodes.size} nodes, ${snapshot.edges.size} links, ${snapshot.queue.size} queued, in $millis ms"

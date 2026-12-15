@@ -254,3 +254,30 @@ tasks.matching { it.name == "desktopTest" }.configureEach {
         test.outputs.cacheIf { false }
     }
 }
+
+// Memory must not grow with the size of a bank (BoundedMemoryTest). It runs in its own JVM with a small fixed heap, so an
+// out-of-memory error ends it and fails the task, and it is kept out of desktopTest (whose heap is large). desktopTest is
+// finalized by it, so `./gradlew :shared:desktopTest` in CI runs both.
+val boundedMemoryTestPattern = "*BoundedMemoryTest"
+tasks.matching { it.name == "desktopTest" }.configureEach {
+    (this as? org.gradle.api.tasks.testing.Test)?.filter?.excludeTestsMatching(boundedMemoryTestPattern)
+}
+val desktopBoundedMemoryTest = tasks.register<org.gradle.api.tasks.testing.Test>("desktopBoundedMemoryTest") {
+    group = "verification"
+    description = "Runs the bounded-heap memory tests in a JVM with a small fixed heap."
+    val desktopTest = tasks.named<org.gradle.api.tasks.testing.Test>("desktopTest")
+    testClassesDirs = files(desktopTest.map { it.testClassesDirs })
+    classpath = files(desktopTest.map { it.classpath })
+    filter {
+        includeTestsMatching(boundedMemoryTestPattern)
+        isFailOnNoMatchingTests = true
+    }
+    minHeapSize = "128m"
+    maxHeapSize = "128m"
+    // Serial GC and a fixed heap keep the result steady; the JVM exits on out-of-memory so a swallowed error cannot pass.
+    jvmArgs("-XX:+UseSerialGC", "-XX:+ExitOnOutOfMemoryError")
+    maxParallelForks = 1
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+}
+tasks.matching { it.name == "desktopTest" }.configureEach { finalizedBy(desktopBoundedMemoryTest) }
