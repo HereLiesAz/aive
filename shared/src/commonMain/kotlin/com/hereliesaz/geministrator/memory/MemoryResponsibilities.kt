@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.memory.procedural.PromotionRung
+import com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState
+import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
+import com.hereliesaz.geministrator.runCatchingCancellable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -106,4 +110,56 @@ class MemoryResponsibilityLedger(
         const val MAX = 32
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
+}
+
+/**
+ * Runs the one responsibility that is due. [actions] maps a responsibility id to its work, which is given
+ * the unit budget and returns the units it spent. A ledger id with no action is skipped (never picked), and
+ * an action that throws is marked as run, so a failing review cannot loop. Cancellation propagates.
+ */
+class MemoryResponsibilityRunner(
+    private val ledger: MemoryResponsibilityLedger,
+    private val actions: Map<String, suspend (budgetUnits: Int) -> Int>,
+    private val nowEpochMillis: () -> Long,
+    private val onFailure: (id: String, failure: Throwable) -> Unit = { _, _ -> },
+) {
+    /** True when a responsibility ran (even if it failed). */
+    suspend fun runOne(sleep: SleepState, unitsAvailable: Int): Boolean {
+        val known = ledger.all.filter { it.id in actions }
+        val decision = MemoryResponsibilityScheduler.decide(known, sleep, nowEpochMillis(), unitsAvailable)
+        val run = decision as? ResponsibilityDecision.Run ?: return false
+        val id = run.responsibility.id
+        val spent = runCatchingCancellable { actions.getValue(id)(run.budgetUnits) }
+            .onFailure { f -> onFailure(id, f) }
+            .getOrDefault(0)
+        ledger.recordRun(id, nowEpochMillis(), spent.coerceIn(0, run.budgetUnits))
+        return true
+    }
+}
+
+object MemoryResponsibilityDefaults {
+    const val HABIT_REVIEW = "habit-review"
+    const val RECOLLECTION_LINK = "memory-recollection-link"
+
+    val all: List<MemoryResponsibility> = listOf(
+        MemoryResponsibility(HABIT_REVIEW, "replay habits that were quarantined, revoked or demoted", intervalMillis = 3_600_000L, budgetUnits = 200),
+        MemoryResponsibility(RECOLLECTION_LINK, "link memories recalled together in consolidated sessions", intervalMillis = 1_800_000L, budgetUnits = 500),
+    )
+
+    /** Defines any default that is missing; an existing one (and its last-run record) is left alone. */
+    fun ensure(ledger: MemoryResponsibilityLedger) {
+        all.filter { d -> ledger.all.none { it.id == d.id } }.forEach(ledger::define)
+    }
+}
+
+/** Reads the replay ledger and says what the Keeper should look at. It changes nothing. */
+object HabitReview {
+    /** Ids of habits set aside or demoted, plus quarantined operations, and the one-line note for them; null when nothing is flagged. */
+    fun flagged(state: ReplayLedgerState): List<String> =
+        state.habits.filter { it.status != ReplayStatus.Active || it.rung == PromotionRung.Deliberation }
+            .map { "${it.ref} (${it.status.name.lowercase()}, ${it.rung.name.lowercase()}${it.reason?.let { r -> ": $r" } ?: ""})" } +
+            state.quarantinedOperations.map { "$it (operation quarantined)" }
+
+    fun note(flagged: List<String>): String? =
+        flagged.takeIf { it.isNotEmpty() }?.let { "Habits awaiting the Keeper: ${it.size}. " + it.take(5).joinToString("; ") }?.take(500)
 }

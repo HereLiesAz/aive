@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Idle responsibilities are wired into `MemoryLayerController`'s idle drain (`runResponsibilityWhileIdle`, `MemoryResponsibilityRunner`), with `habit-review` and `memory-recollection-link` defined from existing code (add-only; nothing merged, discarded or resolved). NOT compiled and NOT run: new tests in `MemoryResponsibilitiesTest` (fake clock) were not executed.
+
 - **Collective-evaluation metrics core.** `queen/CollectiveEvaluation.kt` adds a `Trial` record (mode, budget spent, tri-state verified outcome, per-agent initial answers, final positions), `matchedBudgetGroups`, and metrics computed only from verified outcomes: `qualityRate`, `errorCorrelation` (Pearson over error indicators), `disagreementRetention`, `costPerVerifiedSuccess`, plus `reportByMode`. Unverified trials are never counted as success or failure. No model calls; a live runner appends one `Trial` per task and mode (not built). Not compiled; no tests were run; `CollectiveEvaluationTest` is new and unexecuted.
 - Idle consolidation: `MemoryResponsibility`, `MemoryResponsibilityScheduler.decide` (never during Awake, heavy ones only when sleep allows, budget capped by the caller's idle budget) and a bounded persisted `MemoryResponsibilityLedger`. Not wired into the drain. NOT compiled and NOT run: `MemoryResponsibilitiesTest` was written but no Gradle build or test was executed.
 
