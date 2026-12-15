@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Fixes from the memory and scheduling static review.** The re-embedder's `shouldYield` may suspend (the idle drain calls a suspending check); `awaitAsOne` imported in `SqlMemoryStore`; a test no longer builds a self-linked edge the model forbids. *Not compiled or run.*
+
 - **Four HUD icon buttons get their full 48dp target.** In `WorldPlaces.kt` the send/confirm buttons (hive objective, run objective, two more) sat in `Box(Modifier.size(40.dp))`, which constrained `HudIconButton`'s 48dp size to 40dp; the boxes are 48dp now. Not compiled or seen on a screen.
 
 - **Roadmap: plan approval is shown to cover the OpenCode and CLI agents.** Read in `ProviderTaskRequestFactory.kt`: every provider task is built there, and a step whose role requires `RepositoryWrite` on a linked repository is held for a person whichever provider runs it. What is left (a role without `RepositoryWrite` whose provider writes anyway) is named. Documentation only.
