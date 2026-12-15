@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The second embedding stage exists as a unit: `MemoryReembedder`.** Given a better embedder (MiniLM), it gives memories that lack a vector in that embedder's own space one, a bounded batch at a time, stopping between batches when told to and resuming from whatever still lacks one. It is not wired into the drain or sleep yet, and no platform offers the embedder as a second stage yet. Tests `MemoryReembedderTest`. Not compiled or run.
+
 - **The drain adds the small tasks' weights together before weighing them against the large one.** `MemoryWorkPlanner.next` takes `packetsWaitingSince` (every workable packet across banks, from the new `MemorySnapshot.workable`) and compares their summed weight (1 + 1 per minute waited each) with the longest-waiting upkeep's, instead of only the first packet's. Test `theCombinedWeightOfManySmallPacketsIsComparedToTheOneLargeTask`. Not compiled or run.
 
 - **The memory drain's packet-versus-upkeep choice weighs time in the queue too.** `MemoryWorkPlanner.next`: after a `Next` packet and the five-minute upkeep cap, a packet is weight 1 and upkeep 0, each plus 1 per minute waited (`AGE_STEP_MILLIS`); the weightier goes, ties to the packet. Before, any packet always beat any upkeep. Test `upkeepThatHasWaitedFarLongerThanAPacketOutweighsIt`. Not compiled or run.
