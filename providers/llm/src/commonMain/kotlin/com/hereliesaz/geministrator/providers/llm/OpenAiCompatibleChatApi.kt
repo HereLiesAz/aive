@@ -146,12 +146,16 @@ class OpenAiCompatibleChatApi(
         }
 
         val payload = response.body<CompatibleChatResponse>()
-        val choice = payload.choices
-            .firstOrNull { !it.message?.content?.trim().isNullOrEmpty() }
-            ?: throw SpentGenerationFailure(
-                "Compatible chat response did not contain assistant text", null,
-                payload.usage?.promptTokens, payload.usage?.completionTokens, payload.usage?.cachedTokens(),
-            )
+        val withText = payload.choices.firstOrNull { !it.message?.content?.trim().isNullOrEmpty() }
+        // A reasoning route (Kilo's kilo-auto/free, among others) can spend the whole output cap on hidden reasoning and answer with
+        // content:null and finish_reason "length". Asking once more with no cap is the answer; its reasoning is never shown as the answer.
+        if (withText == null && maxOutputTokens != null && payload.choices.any { it.finishReason.equals("length", ignoreCase = true) }) {
+            return generate(prompt, maxOutputTokens = null)
+        }
+        val choice = withText ?: throw SpentGenerationFailure(
+            "Compatible chat response did not contain assistant text", null,
+            payload.usage?.promptTokens, payload.usage?.completionTokens, payload.usage?.cachedTokens(),
+        )
         requireCompleteFinishReason(choice.finishReason, payload.usage)
         val text = requireNotNull(choice.message).content!!.trim()
 
