@@ -452,6 +452,12 @@ private fun ViewPanel(model: HudModel, c: HudCommands) {
 private fun ZoomSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier) {
     val name = stringResource(Res.string.hud_cd_zoom_slider)
     val percent = stringResource(Res.string.hud_cd_zoom_percent, (value.coerceIn(0f, 1f) * 100).toInt())
+    HudSlider(value, onChange, name, percent, modifier)
+}
+
+/** A thin 0..1 slider: a tap or drag sets the value, and a screen reader can read and set it. */
+@Composable
+internal fun HudSlider(value: Float, onChange: (Float) -> Unit, name: String, percent: String, modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier.heightIn(min = 48.dp).semantics {
             contentDescription = name

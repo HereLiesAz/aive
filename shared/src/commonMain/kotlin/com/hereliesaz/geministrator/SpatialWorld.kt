@@ -575,7 +575,12 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
         // One turn in about seven minutes (it was one in a minute and a quarter, which read as the world spinning).
-        while (true) withFrameNanos { turn = (it / 1_000_000_000.0).toFloat() * .015f }
+        // The turn adds up from frame to frame, so the keeper's range changes its speed without jumping the view.
+        var last = 0L
+        while (true) withFrameNanos { now ->
+            if (last != 0L) turn += (now - last) / 1_000_000_000f * .015f * AzphaltMotion.motionScale
+            last = now
+        }
     }
     // While the hive is being made the queen beats, so the keeper sees that something is happening (reduced motion keeps her still).
     val rate = queenPulseRateHz(null, settingUp)

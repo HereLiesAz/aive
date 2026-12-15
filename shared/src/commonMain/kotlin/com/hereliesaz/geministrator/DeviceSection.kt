@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.platform.testTag
+import com.hereliesaz.geministrator.resources.device_motion_label
+import com.hereliesaz.geministrator.resources.device_motion_percent
+import com.hereliesaz.geministrator.resources.device_motion_platform
+import com.hereliesaz.geministrator.resources.device_motion_detail
 import com.hereliesaz.geministrator.resources.compute_relay_address
 import com.hereliesaz.geministrator.resources.device_token_temporary
 import com.hereliesaz.geministrator.resources.device_token_copy
@@ -74,12 +79,23 @@ internal fun DeviceSection(device: DeviceActions) {
         device.remote?.let { RemoteRows(it) }
         device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
         if (device.motion) {
-            // The app's own switch can only turn motion off: the platform's setting still counts when this is off.
-            DeviceSwitch(
-                "Reduce motion", AzphaltMotion.keeperReduceMotion, "device-reduce-motion",
-                detail = if (AzphaltMotion.platformReduceMotion) "The device already asks for less motion, so it stays off here." else "The hive and the creatures hold still.",
-                onChange = AzphaltMotion::updateKeeperReduceMotion,
-            )
+            // The app's own range can only turn motion down: the platform's request for none still counts when this is all the way up.
+            Column(Modifier.fillMaxWidth()) {
+                val percent = (AzphaltMotion.keeperMotion * 100).toInt()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.device_motion_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.device_motion_percent, percent), style = deviceDim)
+                }
+                HudSlider(
+                    AzphaltMotion.keeperMotion, AzphaltMotion::updateKeeperMotion,
+                    stringResource(Res.string.device_motion_label), stringResource(Res.string.device_motion_percent, percent),
+                    Modifier.fillMaxWidth().testTag("device-motion"),
+                )
+                Text(
+                    stringResource(if (AzphaltMotion.platformReduceMotion) Res.string.device_motion_platform else Res.string.device_motion_detail),
+                    style = deviceDim,
+                )
+            }
         }
         device.crash?.let { crash ->
             DeviceSwitch("Send crash reports", crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { "Waiting: $it" } ?: "A report is sent only after a crash.", onChange = crash.onEnabledChange)

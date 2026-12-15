@@ -144,6 +144,7 @@ internal fun SpatialHiveField(
             memory?.let { completionBursts(run, runEvents, it.episodes, it.nodes, it.queued) }.orEmpty()
         }
         val reducedMotion = AzphaltMotion.reduceMotion
+        val motionScale = AzphaltMotion.motionScale
         var clock by remember { mutableStateOf(currentEpochMillis()) }
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
@@ -167,7 +168,7 @@ internal fun SpatialHiveField(
         }) }
         // A selected note is ringed where it lies in the network, though no spore is drawn.
         val sporeMarker = memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, .16f) }
-        val movers = (if (reducedMotion) emptyList() else moverPlan(
+        val movers = (if (motionScale < AzphaltMotion.CLERKS_WALK_FROM) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
             blueSpores(clock, sporeUses, memory?.geometry?.spores.orEmpty().map { it.id }.toSet()),
@@ -181,16 +182,16 @@ internal fun SpatialHiveField(
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
-        val beatRates = remember(run, frame, reducedMotion, parsing, settingUp) {
+        val beatRates = remember(run, frame, reducedMotion, motionScale, parsing, settingUp) {
             if (reducedMotion || editingCopy) emptyMap() else frame.bodies.mapNotNull { body ->
-                pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it }
-            }.toMap() + listOfNotNull(queenPulseRateHz(run, settingUp)?.let { scene.nucleus.id to it })
+                pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it * motionScale }
+            }.toMap() + listOfNotNull(queenPulseRateHz(run, settingUp)?.let { scene.nucleus.id to it * motionScale })
         }
         // A sender that has finished still sends at the top rate it reached when its pulses were delivered.
-        val pulseRates = remember(run, frame, reducedMotion, parsing) {
+        val pulseRates = remember(run, frame, reducedMotion, motionScale, parsing) {
             if (reducedMotion || editingCopy) emptyMap() else frame.bodies.mapNotNull { body ->
                 val task = run.taskRuns[TaskDefinitionId(body.id)]
-                (pulseRateHz(task, task?.let { parsing[it.taskDefinitionId] }) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it }
+                (pulseRateHz(task, task?.let { parsing[it.taskDefinitionId] }) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it * motionScale }
             }.toMap()
         }
         val beatPhases = remember { mutableMapOf<String, Float>() }
@@ -250,7 +251,7 @@ internal fun SpatialHiveField(
                 withFrameNanos { now ->
                     val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
                     previous = now
-                    val next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, reduced)
+                    val next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, AzphaltMotion.motionScale)
                     if (next != camera) camera = next
                     motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
                     for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase

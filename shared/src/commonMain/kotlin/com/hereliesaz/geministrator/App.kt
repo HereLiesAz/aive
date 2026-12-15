@@ -1394,8 +1394,8 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
     LoadAzphaltFonts()
     // h2g2's motion (the containment nest, stack entrances) reads conveyance's reduced-motion
     // local and H2g2Motion's scale; both follow AzphaltMotion, the one switch the keeper sees.
-    val reduce = AzphaltMotion.reduceMotion
-    LaunchedEffect(reduce) { com.hereliesaz.conveyance.h2g2.H2g2Motion.updateDurationScale(if (reduce) 0f else 1f) }
+    val motionScale = AzphaltMotion.motionScale
+    LaunchedEffect(motionScale) { com.hereliesaz.conveyance.h2g2.H2g2Motion.updateDurationScale(motionScale) }
     // The library's own pieces (status colours, the job progress bar) read the page ground from here. H2g2Theme itself is
     // not used: it would roll its own ground and write the system animator scale over the keeper's Reduce motion switch.
     val h2g2Ground = com.hereliesaz.conveyance.h2g2.grounds.firstOrNull { it.name == Azphalt.currentGround.name }
