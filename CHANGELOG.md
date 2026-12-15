@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The world lays out at most 6,000 memories.** `projectSpatialMemory` keeps the largest `SPATIAL_MEMORY_NODE_LIMIT` nodes (ties by id) before the force layout, so layout time and the spore list stay bounded however large a bank grows; the rest stay in the bank and the Memory place. `SpatialMemoryLimitTest`. Not compiled or run here.
+
 - **Design: bounded memory.** `docs/architecture/BOUNDED_MEMORY.md` lists what is already bounded, the whole-bank readers that are not, the store reads they need, and the build order. Docs only.
 
 - **Keyword triggers notice an ancestor's new tags.** A workflow's lineage view carries only its own bank's revision, so the trigger table (`MemoryKeywordTriggers`) stayed stale when an ancestor bank gained tags. It now also compares the memory count (memory is add-only, so it only grows). `MemoryKeywordTriggersLineageTest`. Not compiled or run here.
