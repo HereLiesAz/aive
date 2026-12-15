@@ -697,6 +697,7 @@ class MemoryLayerController(
                 packet = packet,
                 upkeep = upkeepSince.map { (bank, since) -> MemoryWorkPlanner.UpkeepRequest(bank, since) },
                 now = now,
+                packetsWaitingSince = packetsWaitingSince,
             )
             when (choice) {
                 is MemoryWorkPlanner.Choice.Packet -> {
@@ -778,16 +779,23 @@ class MemoryLayerController(
         )
     }
 
+    /** When each packet seen at the last [nextPacket] was queued: the small tasks whose weights add up against a large one. */
+    private var packetsWaitingSince: List<Long> = emptyList()
+
     /** The next packet to consolidate, over every bank that has queued work and is not in [skip]: the most urgent, then the oldest. */
     private suspend fun nextPacket(skip: Set<String>): Pair<String, MemoryQueueEntry>? {
         var best: Pair<String, MemoryQueueEntry>? = null
+        val since = ArrayList<Long>()
         for (workflow in banks.known()) {
             if (workflow in skip) continue
             val summary = summaryOf(workflow) ?: continue
             if (!summary.hasWork) continue
-            val entry = runCatchingCancellable { layerFor(workflow).store.read().nextWorkable(settings.value.policy) }.getOrNull() ?: continue
+            val entries = runCatchingCancellable { layerFor(workflow).store.read().workable(settings.value.policy) }.getOrNull().orEmpty()
+            val entry = entries.firstOrNull() ?: continue
+            since += entries.map { it.createdAtEpochMillis }
             best = mostUrgent(best, workflow to entry)
         }
+        packetsWaitingSince = since
         return best
     }
 
@@ -2574,12 +2582,15 @@ private fun MemoryRecallHit.lineageLabel(): String {
 }
 
 /** The entry [MemoryConsolidator.processNext] would pick next, for display. */
-internal fun MemorySnapshot.nextWorkable(policy: MemoryConsolidationPolicy): MemoryQueueEntry? = queue
+internal fun MemorySnapshot.nextWorkable(policy: MemoryConsolidationPolicy): MemoryQueueEntry? = workable(policy).firstOrNull()
+
+/** Every entry that could be worked, in the order it would be: the most urgent, then the oldest. */
+internal fun MemorySnapshot.workable(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> = queue
     .asSequence()
     .filter { it.status != MemoryQueueStatus.Complete }
     .filterNot { it.status == MemoryQueueStatus.Failed && it.attempt >= policy.maxAttempts }
     .sortedWith(compareByDescending<MemoryQueueEntry> { it.priority.ordinal }.thenBy { it.sequence })
-    .firstOrNull()
+    .toList()
 
 /** Parked entries: failed [MemoryConsolidationPolicy.maxAttempts] times and skipped until retried. */
 fun MemorySnapshot.parked(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> =
