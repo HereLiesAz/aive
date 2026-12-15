@@ -85,6 +85,12 @@ class OpenCodeActionsAgentProvider(
         ),
     )
 
+    /**
+     * A workspace agent that can change a linked repository (a branch, a pull request) is held at the plan gate whatever the role asks
+     * for: a role with no `RepositoryWrite` of its own would otherwise let it write without a person's approval (THREAT_MODEL invariant 4).
+     */
+    override suspend fun requiresApprovedPlanFor(request: AgentTaskRequest): Boolean = request.repository != null
+
     override suspend fun supportsRepository(repository: RepositoryRef?): Boolean =
         repository?.source == RepositorySource.GitHub
 
