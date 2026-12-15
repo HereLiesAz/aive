@@ -32,6 +32,13 @@ data class ReplayHabit(
     val tokensAvoided: Long = 0,
     /** Times an agent invoked this habit when the matcher had not fired it. */
     val matcherMisses: Int = 0,
+    /** Earlier versions, newest last. A regenerated template pushes the old one here; nothing is overwritten. */
+    val history: List<ReplayVersionRecord> = emptyList(),
+    /** Where the habit stands on the promotion ladder. Only a Keeper act moves it up; a failure moves it to Deliberation. */
+    val rung: PromotionRung = PromotionRung.Procedure,
+    /** Null until the Keeper bounds it. Bounds can only narrow ([ReplayPermissions.narrowedBy]). */
+    val permissions: ReplayPermissions? = null,
+    val ladderLog: List<LadderEvent> = emptyList(),
 ) {
     val id: String get() = template.id
     val approved: Boolean get() = approvedDigest != null && approvedDigest == template.digest
@@ -89,7 +96,12 @@ class HabitReplayLedger(
             when {
                 existing == null -> state.habits + ReplayHabit(made.template)
                 existing.status != ReplayStatus.Active || existing.template.digest == made.template.digest -> state.habits
-                else -> state.habits.map { if (it.id == classId) it.copy(template = made.template, version = it.version + 1) else it }
+                else -> state.habits.map {
+                    if (it.id != classId) it else {
+                        val kept = ReplayVersionRecord(it.version, it.template, it.approvedDigest, run.atEpochMillis, ReplayVersionCause.Regenerated)
+                        it.copy(template = made.template, version = it.version + 1, history = (it.history + kept).takeLast(MAX_HISTORY))
+                    }
+                }
             }
         } else {
             state.habits
@@ -106,6 +118,56 @@ class HabitReplayLedger(
     }
 
     fun revoke(id: String) = edit(id) { it.copy(approvedDigest = null) }
+
+    /**
+     * Restores an earlier version's template as a NEW version: the current one goes to history, the
+     * version number only grows, and the restored template needs a fresh Keeper approval. Returns false
+     * if [toVersion] is not in history.
+     */
+    fun rollback(id: String, toVersion: Int, atEpochMillis: Long): Boolean {
+        val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return false
+        val target = habit.history.firstOrNull { it.version == toVersion } ?: return false
+        edit(id) {
+            val kept = ReplayVersionRecord(it.version, it.template, it.approvedDigest, atEpochMillis, ReplayVersionCause.RolledBack)
+            it.copy(
+                template = target.template, version = it.version + 1, approvedDigest = null,
+                rung = it.rung.coerceAtMost(PromotionRung.Procedure),
+                history = (it.history + kept).takeLast(MAX_HISTORY),
+                ladderLog = it.ladderLog.plusBounded(LadderEvent(atEpochMillis, it.rung, PromotionRung.Procedure, "rolled back to v$toVersion")),
+            )
+        }
+        return true
+    }
+
+    /**
+     * One rung up, by a Keeper act. Habit and Reflex need the Keeper's approval of the current digest;
+     * Reflex also needs permissions bounded to read-only. Returns the refusal, or null when it moved.
+     */
+    fun promote(id: String, atEpochMillis: Long): String? {
+        val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return "unknown habit"
+        val next = PromotionLadder.next(habit) ?: return PromotionLadder.refusal(habit)
+        edit(id) { it.copy(rung = next, ladderLog = it.ladderLog.plusBounded(LadderEvent(atEpochMillis, it.rung, next, "keeper promotion"))) }
+        return null
+    }
+
+    /** A failing habit returns to deliberation: quarantined (so it cannot replay), unapproved, rung reset. */
+    fun demote(id: String, reason: String, atEpochMillis: Long) = edit(id) {
+        it.copy(
+            rung = PromotionRung.Deliberation, approvedDigest = null,
+            status = if (it.status == ReplayStatus.Active) ReplayStatus.Quarantined else it.status,
+            reason = it.reason ?: reason.take(200),
+            ladderLog = it.ladderLog.plusBounded(LadderEvent(atEpochMillis, it.rung, PromotionRung.Deliberation, reason.take(200))),
+        )
+    }
+
+    /** Applies bounds that may only narrow the existing ones. Returns false (and changes nothing) if they would widen. */
+    fun bound(id: String, bounds: ReplayPermissions): Boolean {
+        val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return false
+        val narrowed = habit.permissions?.narrowedBy(bounds) ?: bounds
+        if (habit.permissions != null && narrowed != bounds) return false
+        edit(id) { it.copy(permissions = narrowed) }
+        return true
+    }
 
     /** Never auto-edited: a quarantined habit stays as it was until the keeper acts. */
     fun quarantine(id: String, reason: String) = edit(id) {
@@ -146,6 +208,7 @@ class HabitReplayLedger(
         const val MAX_PER_CLASS = 8
         const val MAX_SOURCES = 200
         const val MAX_SEEN = 2000
+        const val MAX_HISTORY = 16
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         private fun decode(encoded: String?): ReplayLedgerState = encoded
