@@ -518,6 +518,10 @@
     <string name="memory_web_search_hint">Search the notes</string>
     <string name="memory_web_search_field">Search the memory notes</string>
     <string name="memory_web_nothing_found">Nothing found.</string>
+    <string name="memresp_title">What the memory does on its own</string>
+    <string name="memresp_lead">While the swarm is idle (now: %1$s) the memory reviews itself, one task at a time, each within its own budget. These only read, link and note; none merges, discards or settles anything.</string>
+    <string name="memresp_row">%1$s: %2$s. Every %3$s minutes, up to %4$s units; last ran: %5$s, spent %6$s units.</string>
+    <string name="memresp_never">not yet</string>
     <string name="memsort_label">Idle creatures sort memory</string>
     <string name="memsort_detail_on">When a creature has nothing to do, it may weigh a few notes by how relevant its own role finds them. This spends tokens, within your spend limits. A weight is relevance, never whether a note is true, and nothing is merged or discarded.</string>
     <string name="memsort_detail_off">Off. Idle creatures do not touch memory.</string>
