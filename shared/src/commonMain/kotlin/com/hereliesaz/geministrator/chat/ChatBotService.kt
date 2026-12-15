@@ -102,11 +102,15 @@ internal class ChatBotService(
 
     /** Handles one message from the platform. Visible for tests (a fake transport calls it). */
     internal suspend fun onInbound(message: ChatInbound) {
-        if (message.platform != platform || !message.isDirect || message.fromBot) {
+        val keeper = pairing.paired
+        val envelope = com.hereliesaz.geministrator.gateway.InboundMessageEnvelope.fromChat(
+            message,
+            keeper?.takeIf { it == message.identity }?.userId,
+        )
+        if (message.platform != platform || envelope.route() == com.hereliesaz.geministrator.gateway.GatewayRoute.Refuse) {
             ignored += 1
             return
         }
-        val keeper = pairing.paired
         if (keeper != null) {
             if (message.identity != keeper) {
                 if (strangerLimit.allow(message.identity.userId)) ignored += 1 else rateLimited += 1
@@ -114,6 +118,11 @@ internal class ChatBotService(
             }
             if (!keeperLimit.allow("keeper")) {
                 rateLimited += 1
+                return
+            }
+            // Only a paired direct message is a Keeper command; anything else stays data.
+            if (envelope.route() != com.hereliesaz.geministrator.gateway.GatewayRoute.KeeperCommand) {
+                ignored += 1
                 return
             }
             reply(keeper.chatId, handler.handle(ChatCommandParser.parse(message.text)))
