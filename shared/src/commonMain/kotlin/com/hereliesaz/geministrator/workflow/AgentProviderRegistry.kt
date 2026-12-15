@@ -112,6 +112,8 @@ class AgentProviderRegistry(
 
     /** Durable protected dissent per dispute; cleared with the other collective records. */
     internal val dissentStore by lazy { com.hereliesaz.geministrator.queen.DissentStore(defaultSettings) }
+    /** How often each party has facilitated, so the rotation chooser rotates. */
+    internal val facilitationStore by lazy { com.hereliesaz.geministrator.queen.FacilitationStore(defaultSettings) }
     internal val replicationStore by lazy { com.hereliesaz.geministrator.queen.ReplicationStore(defaultSettings) }
 
     val genealogyGovernance: InferenceGenealogyGovernanceRuntime = genealogyGovernance
