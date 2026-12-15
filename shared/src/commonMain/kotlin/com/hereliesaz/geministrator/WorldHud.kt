@@ -461,7 +461,6 @@ internal fun HudSlider(value: Float, onChange: (Float) -> Unit, name: String, pe
     BoxWithConstraints(
         modifier.heightIn(min = 48.dp).semantics {
             contentDescription = name
-            role = Role.Slider
             stateDescription = percent
             progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
             setProgress { target -> onChange(target.coerceIn(0f, 1f)); true }
