@@ -126,7 +126,7 @@ class GraphMemoryTool(
         if (validAtEpochMillis != null) return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot, validAtEpochMillis) }
         return indexLock.withLock {
             cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return@withLock it }
-            kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot) }.also { index ->
+            kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot).also { it.prepare() } }.also { index ->
                 index.semantic = embedder?.let { semanticIndex(it, index.active, index.activeIds) }
                 cachedIndex = index
             }
@@ -609,7 +609,12 @@ private class MemoryRecallIndex(
     val validUntil: Map<MemoryNodeId, Long> by lazy { MemoryValidTime.validUntilByNode(snapshot) }
     val activeIds: Set<MemoryNodeId> = active.mapTo(hashSetOf(), MemoryNode::id)
     val graph: MemoryRecallGraph by lazy { snapshot.recallGraph() }
-    val bm25: MemoryBm25Index by lazy { MemoryBm25Index(active) }
+    /** Set by [prepare] when the index is built where it can yield; otherwise the first scoring builds it in one pass. */
+    private var preparedBm25: MemoryBm25Index? = null
+    val bm25: MemoryBm25Index get() = preparedBm25 ?: MemoryBm25Index(active).also { preparedBm25 = it }
+
+    /** Tokenizes the recallable memories in yielding chunks, so a large bank's first recall does not hold its thread for the whole pass. */
+    suspend fun prepare() { if (preparedBm25 == null) preparedBm25 = MemoryBm25Index.build(active) }
     private val terms = hashMapOf<MemoryNodeId, Set<String>>()
     private val lowerTexts = hashMapOf<MemoryNodeId, String>()
     private val conflicts: Map<MemoryNodeId, List<MemoryNodeId>> by lazy {
