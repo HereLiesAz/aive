@@ -60,7 +60,7 @@ class MemorySessionObserverTest {
         assertFalse("#gateway" in text, text)
     }
 
-    private fun recollections(store: InMemoryMemoryStore): List<MemorySourceChunk> =
+    private suspend fun recollections(store: InMemoryMemoryStore): List<MemorySourceChunk> =
         store.read().episodes.flatMap { it.chunks }.filter { it.label == RECOLLECTION_LABEL }
 
     @Test

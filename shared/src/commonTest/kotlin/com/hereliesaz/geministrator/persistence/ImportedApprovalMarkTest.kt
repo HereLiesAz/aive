@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.persistence
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.workflow.ApprovalGate
-import com.hereliesaz.geministrator.workflow.ApprovalGateId
+import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.workflow.ApprovalGateKind
 import com.hereliesaz.geministrator.workflow.ApprovalGateStatus
 import kotlin.test.Test
