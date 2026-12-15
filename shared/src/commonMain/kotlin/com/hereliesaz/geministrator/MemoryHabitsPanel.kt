@@ -85,6 +85,11 @@ import com.hereliesaz.geministrator.resources.habits_replay_lead
 import com.hereliesaz.geministrator.resources.habits_replay_set_aside
 import com.hereliesaz.geministrator.resources.habits_replay_step_line
 import com.hereliesaz.geministrator.resources.habits_replay_summary
+import com.hereliesaz.geministrator.resources.habits_demote
+import com.hereliesaz.geministrator.resources.habits_lifecycle_cannot
+import com.hereliesaz.geministrator.resources.habits_lifecycle_line
+import com.hereliesaz.geministrator.resources.habits_lifecycle_none
+import com.hereliesaz.geministrator.resources.habits_promote
 import com.hereliesaz.geministrator.resources.habits_replay_text_line
 import com.hereliesaz.geministrator.resources.habits_replay_title
 import com.hereliesaz.geministrator.resources.habits_replay_unapproved
@@ -293,6 +298,7 @@ private fun HabitWordsEditor(
  * Approve and Revoke for replay: text habits the swarm generalised, and executor habits whose proposed steps may be replayed. Approval is for
  * that version only. It approves the habit, never a step's outside effects: each step it proposes still waits behind its own approval task.
  */
+@OptIn(ExperimentalTime::class)
 @Composable
 private fun ReplayApprovals(habits: List<FormedHabit>) {
     val ledger = HabitReplayHost.ledger
@@ -328,6 +334,15 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
             { if (on) ledger.revoke(habit.id) else ledger.approve(habit.id) },
             tag = "habit-replay-${habit.id}",
         )
+        // Where it stands on the ladder, what is kept of its past, and the Keeper's own steps up and down (a failure or a demotion returns it to deliberation).
+        val life = MemoryHabitsPanelLogic.lifecycleOf(habit)
+        Text(
+            stringResource(Res.string.habits_lifecycle_line, life.rung, life.earlierVersions.toString(), life.lastChange ?: stringResource(Res.string.habits_lifecycle_none)),
+            style = deviceDim,
+        )
+        if (!life.canPromote && life.promoteRefusal != null) Text(stringResource(Res.string.habits_lifecycle_cannot, life.promoteRefusal), style = deviceDim)
+        if (life.canPromote) HudAction(stringResource(Res.string.habits_promote), { ledger.promote(habit.id, Clock.System.now().toEpochMilliseconds()) }, tag = "habit-promote-${habit.id}")
+        if (life.canDemote) HudAction(stringResource(Res.string.habits_demote), { ledger.demote(habit.id, "the keeper sent it back to deliberation", Clock.System.now().toEpochMilliseconds()) }, tag = "habit-demote-${habit.id}")
     }
     candidates.forEach { habit ->
         val on = MemoryHabitsPanelLogic.stepsApproved(habit, state)
