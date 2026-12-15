@@ -74,13 +74,13 @@ class SqlMemoryStore(
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = mutex.withLock {
         // SQLite caps the variables of one statement: ask in chunks.
         ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
-            queries.nodesByIds(chunk).awaitAsList().map { json.decodeFromString(MemoryNode.serializer(), it) }
+            queries.nodesByIds(chunk).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
         }
     }
 
     override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = mutex.withLock {
         if (limit <= 0) emptyList()
-        else queries.edgesTouching(id.value, id.value, limit.toLong()).awaitAsList().map { json.decodeFromString(MemoryEdge.serializer(), it) }
+        else queries.edgesTouching(id.value, id.value, limit.toLong()).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) }
     }
 
     /** Whether every memory already in the bank has its words in `memory_term` (a bank made before the table existed is filled once). */
@@ -106,12 +106,12 @@ class SqlMemoryStore(
 
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = mutex.withLock {
         if (limit <= 0) emptyList()
-        else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { json.decodeFromString(MemoryNode.serializer(), it) }
+        else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
     }
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = mutex.withLock {
         ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
-            queries.episodesByIds(chunk).awaitAsList().map { json.decodeFromString(MemoryEpisode.serializer(), it) }
+            queries.episodesByIds(chunk).awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) }
         }
     }
 
@@ -125,7 +125,7 @@ class SqlMemoryStore(
             if (page.isEmpty()) break
             database.transaction {
                 page.forEach { row ->
-                    val node = json.decodeFromString(MemoryNode.serializer(), row.body)
+                    val node = decodeRow(MemoryNode.serializer(), row.body)
                     if (node.kind.isClerkMemory) memoryIndexTerms(node).forEach { term -> queries.insertTerm(term, node.id.value) }
                 }
                 after = page.last().id
@@ -264,16 +264,24 @@ class SqlMemoryStore(
 
     suspend fun clear() = replace(MemorySnapshot())
 
+    /** A keyed read that cannot decode a row is a corrupt bank, like a failed whole-bank read, not a raw serialization error. */
+    private fun <T> decodeRow(serializer: kotlinx.serialization.KSerializer<T>, text: String): T =
+        try { json.decodeFromString(serializer, text) } catch (failure: kotlinx.serialization.SerializationException) {
+            throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired or cleared.", failure)
+        } catch (failure: IllegalArgumentException) {
+            throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired or cleared.", failure)
+        }
+
     private suspend fun loadUnlocked(): MemorySnapshot {
         cached?.let { return it }
         val started = TimeSource.Monotonic.markNow()
         val snapshot = try {
             MemorySnapshot(
                 revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L,
-                episodes = queries.allEpisodes().awaitAsList().map { json.decodeFromString(MemoryEpisode.serializer(), it) },
+                episodes = queries.allEpisodes().awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) },
                 sections = queries.allSections().awaitAsList().map { json.decodeFromString(MemorySection.serializer(), it) },
-                nodes = queries.allNodes().awaitAsList().map { json.decodeFromString(MemoryNode.serializer(), it) },
-                edges = queries.allEdges().awaitAsList().map { json.decodeFromString(MemoryEdge.serializer(), it) },
+                nodes = queries.allNodes().awaitAsList().map { decodeRow(MemoryNode.serializer(), it) },
+                edges = queries.allEdges().awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) },
                 queue = queries.allQueue().awaitAsList().map { json.decodeFromString(MemoryQueueEntry.serializer(), it) },
                 declinedCondensations = queries.allDeclined().awaitAsList(),
             )
