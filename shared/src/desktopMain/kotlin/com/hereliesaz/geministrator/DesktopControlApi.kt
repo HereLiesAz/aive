@@ -164,13 +164,27 @@ class DesktopControlApi(
                     }
                 }
             }
-            val body = response.body.encodeToByteArray()
+            val live = response.stream
+            val body = if (live == null) response.body.encodeToByteArray() else ByteArray(0)
             exchange.responseHeaders.add("Content-Type", "${response.contentType}; charset=utf-8")
             exchange.responseHeaders.add("Cache-Control", "no-store")
             exchange.responseHeaders.add("X-Content-Type-Options", "nosniff")
             response.headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
-            exchange.sendResponseHeaders(response.status, if (body.isEmpty()) -1L else body.size.toLong())
-            if (body.isNotEmpty()) exchange.responseBody.write(body)
+            if (live != null) {
+                // Chunked: each chunk is flushed as it is made; a failed write (the client left) cancels the turn.
+                exchange.sendResponseHeaders(response.status, 0L)
+                runCatching {
+                    runBlocking {
+                        live { chunk ->
+                            exchange.responseBody.write(chunk.encodeToByteArray())
+                            exchange.responseBody.flush()
+                        }
+                    }
+                }
+            } else {
+                exchange.sendResponseHeaders(response.status, if (body.isEmpty()) -1L else body.size.toLong())
+                if (body.isNotEmpty()) exchange.responseBody.write(body)
+            }
         } finally {
             exchange.close()
         }
