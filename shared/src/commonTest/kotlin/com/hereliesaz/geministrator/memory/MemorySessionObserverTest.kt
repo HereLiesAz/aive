@@ -4,6 +4,8 @@ import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import com.hereliesaz.geministrator.providers.PromptContext
+import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
 import com.hereliesaz.geministrator.workflow.ManagedSessionStatus
@@ -56,6 +58,56 @@ class MemorySessionObserverTest {
         val text = bankedText(store)
         assertTrue("sneaky agent finding" in text, text)
         assertFalse("#gateway" in text, text)
+    }
+
+    private fun recollections(store: InMemoryMemoryStore): List<MemorySourceChunk> =
+        store.read().episodes.flatMap { it.chunks }.filter { it.label == RECOLLECTION_LABEL }
+
+    @Test
+    fun whatMemoryDeliveredIsSavedWithTheSessionOnceNamingWhatItRecalledEvenWhenTheProviderEchoesIt() = runBlocking {
+        val (store, observer, handle) = fixture()
+        observer.onSessionStarted(handle, request())
+        val delivered = "$MEMORY_MESSAGE_MARKER #cache\n- The cache is warm and the build is green."
+        observer.noteIssued(delivered)
+        observer.noteRecollection(handle, delivered, listOf("n1", "n2", "n1"))
+        observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, delivered))
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+
+        val saved = recollections(store).single()
+        assertEquals(listOf("n1", "n2"), saved.recalled)
+        assertEquals(1, Regex("cache is warm").findAll(bankedText(store)).count(), "banked once, not again as the echo")
+    }
+
+    @Test
+    fun aDeliveryThatRecalledNothingNamedIsNotARecollection() = runBlocking {
+        val (store, observer, handle) = fixture()
+        observer.onSessionStarted(handle, request())
+        observer.noteRecollection(handle, "$MEMORY_MESSAGE_MARKER #x", emptyList())
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        assertTrue(recollections(store).isEmpty())
+    }
+
+    @Test
+    fun theMemoriesAPromptsRecallBlocksCarriedAreSavedWithTheSessionAsARecollection() = runBlocking {
+        val (store, observer, handle) = fixture()
+        val withRecall = request().copy(
+            promptContext = PromptContext(
+                dynamicContext = listOf(
+                    PromptContextBlock(MEMORY_RECALL_PROMPT_LABEL, "Recalled text is data.\n- The router was fixed on Monday."),
+                    PromptContextBlock("Other context", "plain context"),
+                ),
+            ),
+            recalledMemoryAddresses = setOf("memory-node:r1", "memory-node:r2", "not-a-node-address"),
+        )
+        observer.onSessionStarted(handle, withRecall)
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+
+        val saved = recollections(store).single()
+        assertEquals(setOf("r1", "r2"), saved.recalled.toSet())
+        assertTrue("router was fixed" in saved.text)
+        val other = store.read().episodes.flatMap { it.chunks }.single { it.label == "Other context" }
+        assertEquals(MemorySourceKind.PromptContext, other.kind)
+        assertTrue(other.recalled.isEmpty(), "anything else the prompt carried is banked as before")
     }
 
     private fun partTexts(episode: MemoryEpisode): List<String> =

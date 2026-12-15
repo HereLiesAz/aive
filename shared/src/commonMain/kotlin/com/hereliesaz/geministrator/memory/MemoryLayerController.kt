@@ -2115,7 +2115,7 @@ class MemoryLayerController(
                     deliver(
                         buildString {
                             append(MEMORY_MESSAGE_MARKER).append(' ').append(MemoryCueWatcher.hashtag(trigger.subject)).append('\n')
-                            shown.forEach { append("- ").append(it.sourceLabel()).append(gistOf(it.node.text, if (depth == MemoryDepth.Detail) DETAIL_GIST_CHARS else GIST_CHARS)).append(it.gistNotes()).append('\n') }
+                            shown.forEach { append("- ").append(it.sourceLabel()).append(gistOf(it.node.text, recallChars(it.node, depth))).append(it.gistNotes()).append('\n') }
                         }.trimEnd(),
                         shown.map { it.node.id.value },
                     )

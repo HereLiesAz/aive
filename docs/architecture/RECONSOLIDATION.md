@@ -22,7 +22,8 @@ When a memory is accessed, it is saved again along with the recollection.
 | Occurrence count and widening time range | `MemoryTimeRange.kt` | built; recollections raise the count |
 | Hebbian links for memories recalled together | `MemoryCoRecall.kt` (kept), `MemoryRecollectionLinker.kt` | the linker is built and wired into consolidation; `MemoryCoRecall` itself stays unwired |
 | Access event edge `Recalled` | `MemoryRelationKind.Recalled`; read in `MemoryTool` and `MemoryWeb` | written by `MemoryRecollectionLinker` |
-| The recollection saved again | `MemorySessionObserver.noteRecollection` | built for recalls delivered while a session runs (the cue cloud, followed tags and their summaries); **not yet** for the prompt's own recall block, which the capture still filters out, nor for the size-and-importance length rule below |
+| The recollection saved again | `MemorySessionObserver.noteRecollection`, `onSessionStarted` | built: recalls delivered while a session runs (the cue cloud, followed tags and their summaries) and the prompt's own recall blocks (`Relevant memory`, `Memory timeline`), each naming the memories it recalled |
+| How much of a recall is shown and saved | `recallChars` in `MemoryGist.kt` | built for the deepest level: the memory's text cut to size × importance (importance without associative strength for now), between the detail gist line and a ceiling of 1,500 characters; the shallower levels keep the gist line |
 
 ## The rule that follows
 
@@ -53,5 +54,5 @@ The owner's rule: it follows the **size and importance of the memory**. The docs
 
 ## Open points
 
-- The formula above is a proposal until the owner confirms or replaces it.
+- The formula above was confirmed by the owner in principle ("that sounds right"), without a remembered original; replace it if the original turns up. Associative strength is not yet part of the importance at delivery (it is 0 there).
 - Guards against a recollection of a recollection growing without bound; exact repeats folding to nothing is the first guard, and the novelty window (a memory at the same depth is held back) is the second.

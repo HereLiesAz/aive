@@ -181,11 +181,20 @@ class QueuedMemorySessionObserver(
         request.promptContext.stablePrefix.forEach { block ->
             initialParts += MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
         }
-        request.promptContext.dynamicContext
-            .filterNot { block -> block.label.equals(MEMORY_RECALL_PROMPT_LABEL, ignoreCase = true) }
-            .forEach { block ->
-                initialParts += MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
+        // The memories the prompt's recall blocks carried (the request names them); what memory recalled into the prompt is saved with the
+        // session as a recollection, with those ids, not dropped (docs/architecture/RECONSOLIDATION.md).
+        val promptRecalled = request.recalledMemoryAddresses
+            .mapNotNull { address -> address.removePrefix(MEMORY_NODE_ADDRESS_PREFIX).takeIf { it != address && it.isNotBlank() } }
+            .distinct().take(MAX_RECALLED_PER_PART)
+        request.promptContext.dynamicContext.forEach { block ->
+            val recollection = block.label.equals(MEMORY_RECALL_PROMPT_LABEL, ignoreCase = true) ||
+                block.label.equals(MEMORY_TIMELINE_PROMPT_LABEL, ignoreCase = true)
+            initialParts += if (recollection) {
+                MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content.take(maxCapturedEventChars), recalled = promptRecalled)
+            } else {
+                MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
             }
+        }
         request.contextArtifacts.forEach { artifact ->
             val evidence = buildString {
                 append(artifact.label)
@@ -459,6 +468,12 @@ private const val MAX_ISSUED_MESSAGES = 128
 private const val DEFAULT_JOURNAL_INTERVAL_MILLIS = 2_000L
 
 internal const val MEMORY_RECALL_PROMPT_LABEL: String = "Relevant memory"
+
+/** The label of the prompt block that carries recalled memories read in time order. */
+internal const val MEMORY_TIMELINE_PROMPT_LABEL: String = "Memory timeline"
+
+/** How a recall block names a memory it carries (`memory-node:<id>`). */
+internal const val MEMORY_NODE_ADDRESS_PREFIX: String = "memory-node:"
 
 @OptIn(ExperimentalTime::class)
 private fun systemNowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
