@@ -1,5 +1,6 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.update.readBoundedText
 import java.io.ByteArrayInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals

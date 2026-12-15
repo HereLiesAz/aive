@@ -131,7 +131,7 @@ Moved from `tasks/todo.md` (open items only).
 
 ### Open with the keeper
 - The graph icon (what it opens; the button was removed with the old HUD) and window controls (the OS title bar owns them today); both are unchanged from this file's earlier list and the consolidation plan.
-- **Hive editing beyond dependencies.** Colony › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. Step creation and removal, general rename/duplicate, and share-as-card are still open.
+- **Hive editing beyond dependencies.** Colony › Orchestrate › Edit a copy can change the wait relationships between existing creatures and save them as a new hive. It can also rename, duplicate, add (from the agent roles) and remove steps in the copy (`HiveStructureEdits`: every edit goes through the revision gate, so the validator and the approval, verification and approval-step gates still hold; removal bridges what waited on the step or refuses, never orphaning a wait), and copy the hive as a redacted card (`A2aHiveCard.export`, at most 12 steps) to the clipboard. Not done: sharing the card through a platform share sheet (there is no share-sheet abstraction yet; the clipboard is the existing mechanism), and editing a step's role, objective or acceptance criteria in the copy.
 
 ## 1.0 readiness
 
@@ -170,7 +170,7 @@ Robustness
 - [x] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`): the four that dropped a failure write it to the app log (2026-12-15), and so do the project-restore and run-history reads, the setup export and import failures, and the two settings reads in `WorkspaceAgentMode.kt`; the user-facing words are unchanged.
 - [ ] Startup failure: read 2026-12-15. The world offers **retry** and **start fresh** (a confirmed yes, damaged data only) on the startup notice (`StartupNotice.kt`, `SpatialWorld.kt` `onRetryStore`/`onStartFresh`); the SQL store keeps every raw record aside in its `meta` table before it clears (`SqlWorkflowPersistence.recoverFromCorruption`, `lastRecoveryNote`). Still open: **export** of the damaged data from that notice (nothing offers it), and whether the settings-backed store (`SettingsWorkflowPersistence.kt`) keeps its blob aside as the SQL store does.
 - [ ] No desktop or web crash reporting; Android has opt-in (Settings > This device > Send crash reports). Desktop now keeps a local crash log (`DesktopCrashLog`, `~/.aive/crash.log`, scrubbed, capped at 200 KB; built 2026-12-15, not compiled or run); nothing is sent. Web has none, and nothing on desktop offers to send one.
-- [ ] No desktop auto-update.
+- [ ] No desktop auto-update. Partly done 2026-12-15: the desktop app now checks the GitHub release feed every six hours and shows a message with an Open GitHub release link when a strictly newer installer exists (`DesktopUpdateCheck.kt`). Not done: downloading and installing the update itself.
 
 Security (from THREAT_MODEL.md open items)
 - [x] CI files in file proposals: `RepositoryFileProposal.validate()` refuses CI and automation paths (2026-12-15). Open: other change paths (a CLI agent's own working tree) have no such check.
