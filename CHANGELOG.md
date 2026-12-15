@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Fixes from the memory and scheduling static review.** The re-embedder's `shouldYield` may suspend (the idle drain calls a suspending check); `awaitAsOne` imported in `SqlMemoryStore`; a test no longer builds a self-linked edge the model forbids. *Not compiled or run.*
 - **Fixes from a second static review.** Doubled `motionScale` getter removed; the theme's undefined `reduce` and `memoryLayer` references fixed (the consolidate effect now lives in `App`); missing `Res` import in the habits panel; three strings reworded to pass the vocabulary test; two tests corrected. Deep REM could never schedule: the manifest drops WorkManager's start-up initializer, so `AiveApplication` now supplies its configuration on demand. A worker no longer tries to open the sealed completion the relay echoes back to it; a sealed lease never falls back to plaintext progress or result when the origin's key is unknown; the sealed-origin map is guarded by a mutex. *Not compiled or run.*
 
 - **Four HUD icon buttons get their full 48dp target.** In `WorldPlaces.kt` the send/confirm buttons (hive objective, run objective, two more) sat in `Box(Modifier.size(40.dp))`, which constrained `HudIconButton`'s 48dp size to 40dp; the boxes are 48dp now. Not compiled or seen on a screen.
