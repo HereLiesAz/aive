@@ -4,13 +4,13 @@ The Aive uses four-part numeric versions:
 
 `MAJOR.MINOR.PATCH.BUILD`
 
-Examples: `0.92.54.1`, `0.92.55.3370`, `0.93.0.3371`, `1.0.0.900`. The current line is `0.92` (see `versionName` in `version.properties`).
+Examples: `0.92.54.1`, `0.92.55.3370`, `0.93.0.3371`, `1.0.0.900`. The current line is `0.93` (see `versionName` in `version.properties`).
 
 The first three components describe the product release line. The fourth component identifies the
 exact build. Every release build therefore has a unique immutable version even when several builds
 belong to the same patch line.
 
-The checked-in `app.versionName` uses build `0` (for example `0.92.0.0`) as the local/development
+The checked-in `app.versionName` uses build `0` (for example `0.93.0.0`) as the local/development
 baseline. GitHub and desktop builds: CI replaces only the fourth component with `github.run_number`. Play builds are different: the central release run passes its own whole version name (the `version.properties` line, for example `0.60.7.1`) as `app.versionName`, so a Play install carries that number, not `gradle.properties`'s. The world shows no version of its own at present; Android's App info, the installer metadata and the file names carry the version the build was given. Re-running the same
 workflow run keeps the same build identity; a new workflow run receives a new build number.
 
@@ -89,7 +89,7 @@ build in `multiplatform.yml` reads that same value; it no longer derives one fro
 Native desktop packaging tools impose stricter three-part numeric-version rules. Installer metadata
 therefore uses `1.(MAJOR×100+MINOR).BUILD`, preserving a monotonically increasing package version
 for every CI build while leaving the public Aive version untouched. For example, public
-`0.9.6.412` packages as native version `1.9.412`, and the `0.92` line as `1.92.<build>`. Downloadable filenames always use the full four-part public version. The GitHub Release container
+`0.9.6.412` packages as native version `1.9.412`, and the `0.93` line as `1.93.<build>`. Downloadable filenames always use the full four-part public version. The GitHub Release container
 uses the two-part `MAJOR.MINOR` line while the exact build remains visible in the filename and immutable
 four-part Git tag.
 

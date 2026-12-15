@@ -139,7 +139,7 @@ Moved from `tasks/todo.md` (open items only).
 
 Moved from `tasks/v1-readiness.md` (open items only).
 
-Goal (the keeper): reach 1.0 before MINOR passes 99 (now 0.92), production-ready on Android first; the desktop (Linux, Windows, macOS) and the web app keep shipping preview builds and reach 1.0 in a later release (decided 2026-10-12, see "1.0 release scope" above).
+Goal (the keeper): reach 1.0 before MINOR passes 99 (now 0.93), production-ready on Android first; the desktop (Linux, Windows, macOS) and the web app keep shipping preview builds and reach 1.0 in a later release (decided 2026-10-12, see "1.0 release scope" above).
 Budget: about nine feature merges. Fixes, tests, docs and CI work are patches and cost none. Anything that is a feature needs the keeper's OK first.
 
 Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old UI was deleted (the 3D world is the only interface; see [the consolidation plan](archive/consolidation-plan.md)). They were fast passes and have gaps (see "Not audited"). Every item is **agent-reported and unverified** unless marked **verified**. Check an item before building it. Items that cited a screen that no longer exists were removed or rewritten; file references are by name only because line numbers have moved.
