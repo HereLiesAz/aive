@@ -61,3 +61,31 @@ internal fun specialistRows(
 
 /** A short stable label for an instance without a given name. */
 internal fun specialistLabel(row: SpecialistRow): String = row.name ?: row.id.take(8)
+
+/** One tool of a role's own ceiling and whether the Keeper's limit on this identity still allows it. */
+internal data class ToolChoice(val tool: String, val allowed: Boolean)
+
+/**
+ * The picker rows for an identity whose role names its tools ([roleTools], its tool ceiling; empty means the role has no explicit list,
+ * so there is nothing to pick from and only the no-tools limit applies). A tool is allowed unless the limit removes it. Nothing here can
+ * offer a tool the role does not have.
+ */
+internal fun toolChoices(roleTools: List<String>, restriction: com.hereliesaz.geministrator.queen.IdentityRestriction?): List<ToolChoice> =
+    roleTools.distinct().sorted().map { tool ->
+        ToolChoice(tool, restriction == null || (!restriction.noTools && (restriction.tools.isEmpty() || tool in restriction.tools)))
+    }
+
+/**
+ * The limit that keeps exactly the [checked] tools of the role: (noTools, tools). All checked is no limit at all; none checked is no
+ * tools; otherwise the checked tools (anything not in [roleTools] is dropped, so a limit can never name a tool the role lacks).
+ */
+internal fun limitFromChoices(roleTools: List<String>, checked: Set<String>): Pair<Boolean, List<String>> {
+    val role = roleTools.distinct().sorted()
+    val kept = role.filter { it in checked }
+    return when {
+        role.isEmpty() -> false to emptyList()
+        kept.isEmpty() -> true to emptyList()
+        kept.size == role.size -> false to emptyList()
+        else -> false to kept
+    }
+}

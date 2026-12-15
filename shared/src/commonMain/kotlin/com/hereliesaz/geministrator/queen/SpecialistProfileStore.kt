@@ -92,6 +92,22 @@ internal data class SpecialistSkill(
 internal data class ProvisionedIdentity(val id: String, val name: String, val roleId: String, val created: Long, val updated: Long)
 
 /**
+ * A Keeper-set limit on one identity. It can only NARROW: the effective tools are what the role and the step already allow, cut down
+ * by this (`effectiveAllowedTools`, the same resolution a role's own tool ceiling uses); it can never add a tool. Unset means exactly
+ * as before. [noTools] means no tool at all; otherwise a non-empty [tools] keeps only those.
+ */
+@Serializable
+internal data class IdentityRestriction(val id: String, val noTools: Boolean = false, val tools: List<String> = emptyList(), val updated: Long = 0)
+
+/** [allowed] (null = the run's whole toolbox) narrowed by [restriction]; null restriction or an empty one changes nothing. */
+internal fun narrowAllowedTools(allowed: List<String>?, restriction: IdentityRestriction?): List<String>? = when {
+    restriction == null -> allowed
+    restriction.noTools -> emptyList()
+    restriction.tools.isEmpty() -> allowed
+    else -> com.hereliesaz.geministrator.domain.effectiveAllowedTools(allowed, restriction.tools.distinct())
+}
+
+/**
  * Local bounded metadata ledger. No prompt, reply, private memory, or permission is stored.
  * Profiles outlive a conversation; current roster validation remains mandatory for each call.
  */
@@ -109,6 +125,8 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         val relationships: List<SpecialistRelationship> = emptyList(),
         val skills: List<SpecialistSkill> = emptyList(),
         val provisioned: List<ProvisionedIdentity> = emptyList(),
+        /** Absent in books written before it existed; reads as none, so older data behaves exactly as before. */
+        val restrictions: List<IdentityRestriction> = emptyList(),
     )
 
     /**
@@ -225,6 +243,20 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         next
     }
 
+    suspend fun restrictions(): List<IdentityRestriction> = mutex.withLock { read().restrictions }
+
+    suspend fun restriction(id: String): IdentityRestriction? = mutex.withLock { read().restrictions.singleOrNull { it.id == id } }
+
+    /** Keeper-only (the app calls it from Settings). Setting nothing removes the entry. Never grants: see [narrowAllowedTools]. */
+    suspend fun restrict(id: String, noTools: Boolean, tools: List<String> = emptyList()) = mutex.withLock {
+        require(id.matches(Regex("[a-f0-9]{64}")))
+        val book = read()
+        val clean = tools.map { it.trim().take(64) }.filter { it.isNotEmpty() }.distinct().take(32)
+        val others = book.restrictions.filterNot { it.id == id }
+        val next = if (!noTools && clean.isEmpty()) others else (listOf(IdentityRestriction(id, noTools, clean, now())) + others).take(RESTRICTION_LIMIT)
+        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(restrictions = next)))
+    }
+
     suspend fun clear() = mutex.withLock { store.remove(KEY) }
 
     private companion object {
@@ -235,5 +267,6 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         const val SKILLS_PER_SPECIALIST = 16
         const val SKILL_LIMIT = 1024
         const val PROVISIONED_LIMIT = 64
+        const val RESTRICTION_LIMIT = 128
     }
 }

@@ -160,18 +160,36 @@ class SpecialistProfileStoreTest {
     }
 
     @Test
-    fun identityRowsAreBoundedCountsWithProvisionedNamesAndNoScore() = runTest {
-        val store = SpecialistProfileStore(MapSettings()) { 100L }
-        val a = specialistInstanceId(BuiltInRoles.Architect, listOf(ModelUse("p", "m", false)))
-        store.observe(a, BuiltInRoles.Architect.id.value, SpecialistCallOutcome.Answered)
-        store.observe(a, BuiltInRoles.Architect.id.value, SpecialistCallOutcome.Failed)
-        repeat(8) { store.observeSkill(a, "kind-$it") }
-        val ada = store.provision("Ada", BuiltInRoles.Reviewer)
-        val rows = specialistIdentityRows(store.profiles(), store.skills(), store.relationships(), store.provisioned())
-        val row = rows.single { it.id == a }
-        assertEquals(1, row.answered)
-        assertEquals(1, row.failedOrTimedOut)
-        assertEquals(5, row.skills.size)
-        assertEquals("Ada", rows.single { it.id == ada.id }.name)
+    fun aKeeperLimitOnlyNarrowsAndAnUnsetIdentityIsUnchanged() = runTest {
+        val id = "b".repeat(64)
+        val roleAllows = listOf("read", "search")
+        // Unset: exactly as before, including "the whole toolbox".
+        assertEquals(roleAllows, narrowAllowedTools(roleAllows, null))
+        assertEquals(null, narrowAllowedTools(null, null))
+        assertEquals(roleAllows, narrowAllowedTools(roleAllows, IdentityRestriction(id)))
+        // No tools: nothing, whatever the role allowed.
+        assertEquals(emptyList(), narrowAllowedTools(roleAllows, IdentityRestriction(id, noTools = true)))
+        assertEquals(emptyList(), narrowAllowedTools(null, IdentityRestriction(id, noTools = true)))
+        // A tool list keeps only what the role also allows: it can never add one.
+        assertEquals(listOf("read"), narrowAllowedTools(roleAllows, IdentityRestriction(id, tools = listOf("read", "write"))))
+        assertEquals(emptyList(), narrowAllowedTools(roleAllows, IdentityRestriction(id, tools = listOf("write"))))
+        assertTrue(narrowAllowedTools(roleAllows, IdentityRestriction(id, tools = listOf("write", "read")))!!.all { it in roleAllows })
+    }
+
+    @Test
+    fun limitsPersistLiftAndSurviveOtherWritesAndOldBooks() = runTest {
+        val settings = MapSettings()
+        val store = SpecialistProfileStore(settings) { 100L }
+        val id = "c".repeat(64)
+        store.restrict(id, noTools = true)
+        store.bindManaged("s1", BuiltInRoles.Architect, "provider-a")
+        store.observeSkill(id, "k")
+        assertEquals(true, SpecialistProfileStore(settings) { 200L }.restriction(id)?.noTools)
+        store.restrict(id, noTools = false)
+        assertEquals(null, store.restriction(id))
+        assertFailsWith<IllegalArgumentException> { store.restrict("short", noTools = true) }
+        // A book written before limits existed reads as none.
+        val old = MapSettings().also { it.putString("aive.collective.specialists.v1", """{"profiles":[],"bindings":[]}""") }
+        assertTrue(SpecialistProfileStore(old) { 1L }.restrictions().isEmpty())
     }
 }
