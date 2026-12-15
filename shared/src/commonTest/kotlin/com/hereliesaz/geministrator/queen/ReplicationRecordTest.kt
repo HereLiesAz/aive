@@ -33,4 +33,18 @@ class ReplicationRecordTest {
         assertEquals(1, assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 1, 2)).roundsRemaining)
         assertEquals(ConvergencePacing.MayClose, ConvergencePacingGuard.check(ledger, parties, 2, 2))
     }
+
+    @Test
+    fun failedReplicationsSurviveSaveLoadAndAreErasedByClear() = kotlinx.coroutines.test.runTest {
+        val store = ReplicationStore(com.hereliesaz.geministrator.persistence.InMemorySettings())
+        val log = ReplicationLog()
+        log.record("c1", "bob", ReplicationResult.Failed, "did not reproduce")
+        log.record("c1", "ann", ReplicationResult.Confirmed)
+        store.save(log)
+        val loaded = store.load()
+        assertEquals(log.all, loaded.all)
+        assertTrue(loaded.forClaim("c1").hasFailures)
+        store.clear()
+        assertTrue(store.load().all.isEmpty())
+    }
 }

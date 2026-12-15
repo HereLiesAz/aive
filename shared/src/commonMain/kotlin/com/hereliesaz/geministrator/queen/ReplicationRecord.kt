@@ -7,8 +7,10 @@ package com.hereliesaz.geministrator.queen
  * Disputes.kt yet: the caller decides when to record and what to do with the answer.
  */
 
+@kotlinx.serialization.Serializable
 enum class ReplicationResult { Confirmed, Failed, Inconclusive }
 
+@kotlinx.serialization.Serializable
 data class Replication(val id: Int, val claimId: String, val replicatedBy: String, val result: ReplicationResult, val note: String)
 
 /** What the record says about one claim. A failed replication always appears here: there is no way to leave it out. */
@@ -25,6 +27,12 @@ data class ClaimReplications(
 class ReplicationLog {
     private val entries = mutableListOf<Replication>()
     val all: List<Replication> get() = entries.toList()
+
+    /** Rebuild from persisted entries; ids are re-derived from position. */
+    internal fun restore(saved: List<Replication>): ReplicationLog = also {
+        entries.clear()
+        saved.forEachIndexed { i, r -> entries += r.copy(id = i) }
+    }
 
     fun record(claimId: String, replicatedBy: String, result: ReplicationResult, note: String = ""): Replication {
         val entry = Replication(entries.size, claimId, replicatedBy, result, note)

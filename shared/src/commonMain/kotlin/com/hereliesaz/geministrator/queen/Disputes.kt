@@ -368,6 +368,8 @@ suspend fun settleWithAgreement(
     independentProposals: Boolean = false,
     dissent: DissentLog = DissentLog(),
     priorFacilitations: Map<String, Int> = emptyMap(),
+    /** Convergence pacing: with a positive value (and [independentProposals]), agreement does not close before this many exchange rounds. 0 leaves it off. */
+    minimumRounds: Int = 0,
     onLog: (String) -> Unit = {},
 ): DisputeResolution {
     // Material dissent already on record (this call or an earlier turn) blocks a silent consensus.
@@ -419,6 +421,10 @@ suspend fun settleWithAgreement(
         rounds += ApproachRound(approach, collectAnswers(dispute, parties, voices, approach, callTimeoutMillis, mayCall))
         when (val gate = approachGate(parties, rounds, queenAvailable = true)) {
             is ApproachGate.Proceed -> {
+                if (pacingHolds(ledger, parties, rounds.size, minimumRounds)) {
+                    onLog("convergence pacing: not closing yet")
+                    continue
+                }
                 // Every party agreed in this round: their own earlier objections are accepted-resolved.
                 dissent.all.filter { it.status == DissentStatus.Open && it.partyId in parties.map { p -> p.id } }
                     .forEach { dissent.resolve(it.id, byKeeper = false, acceptedByDissenter = true) }
@@ -441,6 +447,11 @@ suspend fun settleWithAgreement(
     val last = rounds.lastOrNull()
     return DisputeResolution.Escalated(Escalation(EscalationReason.NotAgreed, last?.approach, last?.let { objectionsOf(parties, it) }.orEmpty(), last?.approach?.missing))
 }
+
+/** True when [minimumRounds] is set and [ConvergencePacingGuard] says the settlement may not close yet. */
+private fun pacingHolds(ledger: AssessmentLedger, parties: List<Disputant>, roundsElapsed: Int, minimumRounds: Int): Boolean =
+    minimumRounds > 0 &&
+        ConvergencePacingGuard.check(ledger, parties.map { it.id }.toSet(), roundsElapsed, minimumRounds) !is ConvergencePacing.MayClose
 
 /**
  * The dispute with what an investigation found added as listed facts she can cite (ids `i1`, `i2`, ...; each capped), for the
