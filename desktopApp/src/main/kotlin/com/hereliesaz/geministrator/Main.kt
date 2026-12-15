@@ -88,6 +88,8 @@ fun main() {
     )
     // The operating system's own preference, asked in the background: it can only turn motion off.
     DesktopOsReduceMotion.askInBackground { AzphaltMotion.platformReduceMotion = true }
+    // What the machine says about itself (battery, heat) steers the heavy options (docs/architecture/ADAPTIVE_RESOURCES.md).
+    DesktopDeviceConditions().let { conditions -> DeviceResources.source = { conditions.read() } }
     val providerCredentialStore = DesktopProviderCredentialStore()
     // Gemini in Google Search needs a Chromium-based browser on this computer (a Source the keeper adds on purpose).
     ChromiumLocator.find()?.let { chromium ->
