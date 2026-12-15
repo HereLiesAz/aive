@@ -445,6 +445,12 @@ class MemoryLayerController(
         return webSourceForRun(workflow)
     }
 
+    /** The other episodes of [workflow]'s bank that happened around the same time as [episodeId] (its finest time bucket); empty when none or unknown. */
+    suspend fun episodesAround(workflow: String, episodeId: MemoryEpisodeId, axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): Set<MemoryEpisodeId> {
+        if (workflow !in banks.known()) return emptySet()
+        return runCatchingCancellable { layerFor(workflow).episodesAround(episodeId, axis) }.getOrDefault(emptySet())
+    }
+
     /** An approximate layout of [workflow]'s memory web from the one made in sleep (new memories set beside their neighbours); null when there is none or the web has grown past it. */
     suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph): WebLayout? {
         if (workflow !in banks.known()) return null

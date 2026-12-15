@@ -119,6 +119,14 @@ class AgentMemoryLayer private constructor(
     suspend fun temporalIndex(axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): MemoryTemporalIndex =
         MemoryTemporalIndex.build(store.read().episodes, axis)
 
+    /**
+     * The other episodes that happened around the same time as [episodeId]: those in its finest time bucket on [axis] (ingest time, or the time
+     * the facts were true). Empty when the episode is unknown.
+     */
+    suspend fun episodesAround(episodeId: MemoryEpisodeId, axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): Set<MemoryEpisodeId> =
+        temporalIndex(axis).bucketsForEpisode(episodeId).minByOrNull { it.endEpochMillisExclusive - it.startEpochMillis }
+            ?.episodeIds.orEmpty() - episodeId
+
     suspend fun pendingEpisodes(): List<MemoryQueueEntry> = store.read().queue
         .filter { it.status != MemoryQueueStatus.Complete }
         .sortedWith(
