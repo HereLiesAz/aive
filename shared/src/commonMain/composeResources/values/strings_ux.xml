@@ -429,4 +429,31 @@
     <string name="compute_owner_token_kept">Owner token kept; type to replace</string>
     <string name="compute_owner_token">Owner token</string>
     <string name="compute_this_device">(this device)</string>
+    <string name="more_trace_endpoint_example">https://collector.example.com</string>
+    <string name="more_trace_endpoint">Trace endpoint</string>
+    <string name="more_trace_headers_example">authorization=Bearer …</string>
+    <string name="more_trace_headers">Trace headers</string>
+    <string name="more_remove_named">Remove %1$s</string>
+    <string name="more_agent_address">Agent address</string>
+    <string name="more_agent_address_field">Remote agent address</string>
+    <string name="more_agent_token_hint">Token, if it asks for one</string>
+    <string name="more_agent_token_field">Remote agent token</string>
+    <string name="more_bot_token">Bot token</string>
+    <string name="more_platform_bot_token">%1$s bot token</string>
+    <string name="more_not_installed">Not installed.</string>
+    <string name="more_signed_in_with">Signed in with a %1$s.</string>
+    <string name="more_not_signed_in">Not signed in. %1$s</string>
+    <string name="more_cli_signin_label">%1$s %2$s</string>
+    <string name="more_test_answered">Answered: %1$s</string>
+    <string name="more_test_silent">Did not answer: %1$s</string>
+    <string name="more_passphrase">Passphrase</string>
+    <string name="more_passphrase_field">Setup file passphrase</string>
+    <string name="more_endpoint_name">Name</string>
+    <string name="more_endpoint_name_field">Endpoint name</string>
+    <string name="more_endpoint_address">Address</string>
+    <string name="more_endpoint_address_field">Endpoint address</string>
+    <string name="more_endpoint_model">Model</string>
+    <string name="more_endpoint_model_field">Model to ask for</string>
+    <string name="more_endpoint_key_hint">Key, if it asks for one</string>
+    <string name="more_endpoint_key_field">Endpoint key</string>
 </resources>

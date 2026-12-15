@@ -4,6 +4,33 @@ import com.hereliesaz.geministrator.resources.more_finished_runs_as_opentelemet
 import com.hereliesaz.geministrator.resources.more_that_is_not_an_address_the_e
 import com.hereliesaz.geministrator.resources.more_headers_are_name_value_separ
 import com.hereliesaz.geministrator.resources.more_save
+import com.hereliesaz.geministrator.resources.more_trace_endpoint_example
+import com.hereliesaz.geministrator.resources.more_trace_endpoint
+import com.hereliesaz.geministrator.resources.more_trace_headers_example
+import com.hereliesaz.geministrator.resources.more_trace_headers
+import com.hereliesaz.geministrator.resources.more_remove_named
+import com.hereliesaz.geministrator.resources.more_agent_address
+import com.hereliesaz.geministrator.resources.more_agent_address_field
+import com.hereliesaz.geministrator.resources.more_agent_token_hint
+import com.hereliesaz.geministrator.resources.more_agent_token_field
+import com.hereliesaz.geministrator.resources.more_bot_token
+import com.hereliesaz.geministrator.resources.more_platform_bot_token
+import com.hereliesaz.geministrator.resources.more_not_installed
+import com.hereliesaz.geministrator.resources.more_signed_in_with
+import com.hereliesaz.geministrator.resources.more_not_signed_in
+import com.hereliesaz.geministrator.resources.more_cli_signin_label
+import com.hereliesaz.geministrator.resources.more_test_answered
+import com.hereliesaz.geministrator.resources.more_test_silent
+import com.hereliesaz.geministrator.resources.more_passphrase
+import com.hereliesaz.geministrator.resources.more_passphrase_field
+import com.hereliesaz.geministrator.resources.more_endpoint_name
+import com.hereliesaz.geministrator.resources.more_endpoint_name_field
+import com.hereliesaz.geministrator.resources.more_endpoint_address
+import com.hereliesaz.geministrator.resources.more_endpoint_address_field
+import com.hereliesaz.geministrator.resources.more_endpoint_model
+import com.hereliesaz.geministrator.resources.more_endpoint_model_field
+import com.hereliesaz.geministrator.resources.more_endpoint_key_hint
+import com.hereliesaz.geministrator.resources.more_endpoint_key_field
 import com.hereliesaz.geministrator.resources.more_looking
 import com.hereliesaz.geministrator.resources.more_sign_in
 import com.hereliesaz.geministrator.resources.more_keep_token
@@ -128,9 +155,9 @@ internal fun TelemetrySection(telemetry: TelemetryActions) {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.more_finished_runs_as_opentelemet), style = deviceDim)
-        HudField(endpoint, { endpoint = it }, "https://collector.example.com", "Trace endpoint")
+        HudField(endpoint, { endpoint = it }, stringResource(Res.string.more_trace_endpoint_example), stringResource(Res.string.more_trace_endpoint))
         if (!endpointOk) Text(stringResource(Res.string.more_that_is_not_an_address_the_e), style = deviceDim)
-        HudField(headers, { headers = it }, "authorization=Bearer …", "Trace headers")
+        HudField(headers, { headers = it }, stringResource(Res.string.more_trace_headers_example), stringResource(Res.string.more_trace_headers))
         if (!headersOk) Text(stringResource(Res.string.more_headers_are_name_value_separ), style = deviceDim)
         val ready = endpoint.isNotBlank() && endpointOk && headersOk
         if (endpoint != saved.endpoint || headers != saved.headers) {
@@ -195,11 +222,11 @@ internal fun AgentsSection(agents: AgentsActions) {
                     Text(connection.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
                     Text(connection.cardUrl, style = deviceDim)
                 }
-                HudIconButton(HudGlyph.Close, "Remove ${connection.name}", { agents.disconnect(connection.providerId); A2aAgentConnections.remove(connection.providerId) }, tag = "agent-remove-${connection.slug}")
+                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, connection.name), { agents.disconnect(connection.providerId); A2aAgentConnections.remove(connection.providerId) }, tag = "agent-remove-${connection.slug}")
             }
         }
-        HudField(address, { address = it; said = null }, "Agent address", "Remote agent address")
-        HudField(token, { token = it }, "Token, if it asks for one", "Remote agent token", hidden = true)
+        HudField(address, { address = it; said = null }, stringResource(Res.string.more_agent_address), stringResource(Res.string.more_agent_address_field))
+        HudField(token, { token = it }, stringResource(Res.string.more_agent_token_hint), stringResource(Res.string.more_agent_token_field), hidden = true)
         HudAction(
             if (busy) "Reading its card…" else "Let it in",
             {
@@ -264,7 +291,7 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
         Text(platform.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         if (!status.hasToken) {
             if (host.canStoreTokens) {
-                HudField(token, { token = it; refused = false }, "Bot token", "${platform.displayName} bot token", hidden = true)
+                HudField(token, { token = it; refused = false }, stringResource(Res.string.more_bot_token), stringResource(Res.string.more_platform_bot_token, platform.displayName), hidden = true)
                 if (token.isNotBlank()) HudAction(stringResource(Res.string.more_keep_token), { refused = !host.setToken(platform, token.trim()); if (!refused) token = "" }, tag = "chat-token-$tag")
                 if (refused) Text(stringResource(Res.string.more_that_does_not_look_like_a_bo), style = deviceDim)
             } else Text(stringResource(Res.string.more_the_token_comes_from_the_env), style = deviceDim)
@@ -366,23 +393,23 @@ internal fun CliAgentEntry(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (status.path == null) {
                 Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                Text(status.note ?: "Not installed.", style = deviceDim)
+                Text(status.note ?: stringResource(Res.string.more_not_installed), style = deviceDim)
                 if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
                 if (status.enabled) {
                     status.signIn?.let { signIn ->
                         var pasted by remember(id) { mutableStateOf("") }
-                        Text(if (status.signedIn) "Signed in with a ${signIn.label.lowercase()}." else "Not signed in. ${signIn.help}", style = deviceDim)
+                        Text(if (status.signedIn) stringResource(Res.string.more_signed_in_with, signIn.label.lowercase()) else stringResource(Res.string.more_not_signed_in, signIn.help), style = deviceDim)
                         if (!status.signedIn) {
-                            HudField(pasted, { pasted = it }, signIn.label, "${status.spec.displayName} ${signIn.label}", hidden = true)
+                            HudField(pasted, { pasted = it }, signIn.label, stringResource(Res.string.more_cli_signin_label, status.spec.displayName, signIn.label), hidden = true)
                             val cleaned = com.hereliesaz.geministrator.providers.cli.CliPhoneSignIn.clean(pasted)
                             if (cleaned != null) HudAction(stringResource(Res.string.more_sign_in2), { host.setSignIn(id, cleaned); pasted = ""; reload() }, tag = "cli-signin-$id")
                         } else {
                             HudAction(stringResource(Res.string.more_sign_out), { host.setSignIn(id, null); reload() }, tag = "cli-signout-$id")
                         }
                     }
-                    status.lastTest?.let { Text((if (it.ok) "Answered: " else "Did not answer: ") + it.summary, style = deviceDim) }
+                    status.lastTest?.let { Text(stringResource(if (it.ok) Res.string.more_test_answered else Res.string.more_test_silent, it.summary), style = deviceDim) }
                     if (!status.busy && !testing) HudAction(stringResource(Res.string.more_test), { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
                     if (testing) Text(stringResource(Res.string.more_testing), style = deviceDim)
                     if (status.spec.optionalKeyEnvironment.isNotEmpty()) {
@@ -446,7 +473,7 @@ internal fun SetupSection(setup: SetupActions) {
     val declinedWords = stringResource(Res.string.setup_memory_hosted_declined)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.more_your_sources_hives_roles_and), style = deviceDim)
-        HudField(passphrase, { passphrase = it }, "Passphrase", "Setup file passphrase", hidden = true)
+        HudField(passphrase, { passphrase = it }, stringResource(Res.string.more_passphrase), stringResource(Res.string.more_passphrase_field), hidden = true)
         Row {
             if (passphrase.isNotEmpty() && !busy) HudAction(stringResource(Res.string.more_export), { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, tag = "setup-export")
             if (passphrase.isNotEmpty() && !busy && hostedAsk == null) HudAction(stringResource(Res.string.more_import), { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; hostedAsk = result.hostedMemory; busy = false } }, tag = "setup-import")
@@ -485,7 +512,7 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
         endpoints.forEach { endpoint ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.more_endpoint_line, endpoint.name, endpoint.baseUrl), style = deviceDim, modifier = Modifier.weight(1f), maxLines = 2)
-                HudIconButton(HudGlyph.Close, "Remove ${endpoint.name}", {
+                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, endpoint.name), {
                     actions.disconnect(endpoint.providerId)
                     com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
                 }, tag = "endpoint-remove-${endpoint.slug}")
@@ -496,10 +523,10 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
         } else {
             HudCaption(stringResource(Res.string.more_my_own_endpoint))
             Text(stringResource(Res.string.more_a_model_you_run_or_reach_oll), style = deviceDim)
-            HudField(name, { name = it; said = null }, "Name", "Endpoint name")
-            HudField(address, { address = it; said = null }, "Address", "Endpoint address")
-            HudField(model, { model = it; said = null }, "Model", "Model to ask for")
-            HudField(key, { key = it }, "Key, if it asks for one", "Endpoint key", hidden = true)
+            HudField(name, { name = it; said = null }, stringResource(Res.string.more_endpoint_name), stringResource(Res.string.more_endpoint_name_field))
+            HudField(address, { address = it; said = null }, stringResource(Res.string.more_endpoint_address), stringResource(Res.string.more_endpoint_address_field))
+            HudField(model, { model = it; said = null }, stringResource(Res.string.more_endpoint_model), stringResource(Res.string.more_endpoint_model_field))
+            HudField(key, { key = it }, stringResource(Res.string.more_endpoint_key_hint), stringResource(Res.string.more_endpoint_key_field), hidden = true)
             Row {
                 if (name.isNotBlank() && address.isNotBlank() && model.isNotBlank()) HudAction(stringResource(Res.string.more_add), {
                     said = try {
