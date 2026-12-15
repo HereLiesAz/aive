@@ -414,6 +414,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BackFromHere(onBack)
             HudBackButton(onBack, tag = "source-back")
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
         }
