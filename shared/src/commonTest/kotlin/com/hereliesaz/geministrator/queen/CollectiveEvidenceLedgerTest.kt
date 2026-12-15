@@ -254,4 +254,30 @@ class CollectiveEvidenceLedgerTest {
         restored.clear()
         assertEquals(EvidenceBook(), CollectiveEvidenceLedger(settings) { 400L }.snapshot())
     }
+
+    @Test
+    fun peerClaimsKeepDeclaredBasisContradictionsAndErase() = runTest {
+        val settings = MapSettings()
+        val ledger = CollectiveEvidenceLedger(settings) { 5L }
+        val issue = ledger.issueId()
+        val a = ledger.recordPeerClaim(issue, "Is it safe?", "I ran it; fine.", "alpha", DeclaredBasis.Observation, listOf("m1", "m1"))
+        val b = ledger.recordPeerClaim(issue, "Is it safe?", "It crashed for me.", "beta", DeclaredBasis.Observation)
+        val c = ledger.recordPeerClaim(issue, "Is it safe?", "Probably fine.", "gamma", DeclaredBasis.Inference)
+        val d = ledger.recordPeerClaim(issue, "Is it safe?", "Seems fine.", "delta", DeclaredBasis.Opinion)
+        assertEquals(listOf(EvidenceKind.CitedClaim, EvidenceKind.CitedClaim, EvidenceKind.Hypothesis, EvidenceKind.Opinion),
+            listOf(a, b, c, d).map { it.kind })
+        assertEquals(listOf("m1"), a.citedRefs)
+        ledger.review(a.id, c.id, EvidenceRelation.Supports, "agrees")
+        ledger.review(b.id, a.id, EvidenceRelation.Contradicts, "crash report")
+        val book = CollectiveEvidenceLedger(settings) { 6L }.snapshot()
+        assertEquals(4, book.entries.size)
+        assertTrue(book.reviews.none { it.relation == EvidenceRelation.VerifiedByKeeper })
+        assertTrue(book.entries.all { it.localTest == null && !it.recordedByKeeper })
+        assertEquals(2, ledger.links(a.id).size)
+        assertEquals("I ran it; fine.", book.entries.first { it.id == a.id }.text)
+        ledger.forget(a.id)
+        assertTrue(ledger.links(b.id).isEmpty())
+        ledger.clear()
+        assertTrue(ledger.snapshot().entries.isEmpty())
+    }
 }
