@@ -49,6 +49,27 @@ interface MemoryStore {
         return read().edges.asSequence().filter { it.from == id || it.to == id }.take(limit).toList()
     }
 
+    /**
+     * Up to [limit] clerk-made memories that hold the most of these [terms] (see [memoryIndexTerms]), the best first: where a word search
+     * starts, so recall reaches them without reading the bank. The default scans the snapshot; a database store answers from its word index.
+     */
+    suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> {
+        if (terms.isEmpty() || limit <= 0) return emptyList()
+        val wanted = terms.toHashSet()
+        return read().nodes.asSequence().filter { it.kind.isClerkMemory }
+            .map { it to memoryIndexTerms(it).count { term -> term in wanted } }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<MemoryNode, Int>> { it.second }.thenBy { it.first.id.value })
+            .take(limit).map { it.first.id }.toList()
+    }
+
+    /** The episodes with these ids (their provenance), unknown ids skipped. Same default and override as [nodesByIds]. */
+    suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> {
+        if (ids.isEmpty()) return emptyList()
+        val wanted = ids.toHashSet()
+        return read().episodes.filter { it.id in wanted }
+    }
+
     /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */
     val vectors: MemoryVectorStore? get() = null
 }

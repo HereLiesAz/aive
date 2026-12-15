@@ -19,4 +19,8 @@ internal class ShortTermView(private val lineage: LineageMemoryStore) : MemorySt
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = lineage.nodesByIds(ids)
 
     override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = lineage.edgesTouching(id, limit)
+
+    override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> = lineage.candidatesByTerms(terms, limit)
+
+    override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = lineage.episodesByIds(ids)
 }

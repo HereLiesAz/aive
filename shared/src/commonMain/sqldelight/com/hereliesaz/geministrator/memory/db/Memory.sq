@@ -61,6 +61,16 @@ CREATE TABLE memory_vector (
     PRIMARY KEY (node_id, space)
 );
 
+-- The words of each clerk-made memory, so recall can start from a few words and reach the memories that hold them without reading the bank.
+-- Filled as memories are written; a bank made before it existed is filled once, in pages (docs/architecture/BOUNDED_MEMORY.md).
+CREATE TABLE memory_term (
+    term TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    PRIMARY KEY (term, node_id)
+);
+
+CREATE INDEX memory_term_node ON memory_term(node_id);
+
 CREATE TABLE memory_declined_condensation (
     cluster_key TEXT NOT NULL PRIMARY KEY
 );
@@ -145,3 +155,24 @@ INSERT OR REPLACE INTO memory_vector(node_id, space, text_hash, bytes) VALUES (?
 
 deleteVectors:
 DELETE FROM memory_vector;
+
+metaValue:
+SELECT value FROM memory_meta WHERE key = ?;
+
+setMeta:
+INSERT OR REPLACE INTO memory_meta(key, value) VALUES (?, ?);
+
+insertTerm:
+INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?);
+
+termCandidates:
+SELECT node_id, COUNT(*) AS hits FROM memory_term WHERE term IN ? GROUP BY node_id ORDER BY hits DESC, node_id LIMIT ?;
+
+nodesAfterRow:
+SELECT rowid, body FROM memory_node WHERE rowid > ? ORDER BY rowid LIMIT ?;
+
+episodesByIds:
+SELECT body FROM memory_episode WHERE id IN ?;
+
+deleteTerms:
+DELETE FROM memory_term;
