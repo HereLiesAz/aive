@@ -16,6 +16,20 @@ internal sealed interface FactAnchor {
     data class Unanchored(override val factId: String) : FactAnchor
 }
 
+/** The advisory Messages note for a ruling's anchor summary; a stable id per run and case, the summary a bounded slot. */
+internal fun anchorAdvisoryNote(runId: String, caseKey: String, summary: String): QueenNote = QueenNote(
+    id = queenNoteId(runId, "anchors", caseKey),
+    voice = QueenVoice.AnchorsAdvisory,
+    args = listOf(queenSlot(summary, 240)),
+)
+
+/** The note for an agreed ruling that cited facts, from [book]; null when nothing was agreed, cited or checkable. Pure, so the runtime only supplies the book. */
+internal fun anchorNoteFor(runId: String, caseKey: String, dispute: Dispute, resolution: DisputeResolution, book: EvidenceBook): QueenNote? {
+    val cited = (resolution as? DisputeResolution.Agreed)?.approach?.factIds?.takeIf { it.isNotEmpty() } ?: return null
+    val summary = ExternalAnchors.summary(ExternalAnchors.check(dispute, cited, book)) ?: return null
+    return anchorAdvisoryNote(runId, caseKey, summary)
+}
+
 internal object ExternalAnchors {
     private fun normal(text: String) = text.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 

@@ -105,6 +105,8 @@ internal class WorldPlaceActions(
     val addBlocker: suspend (WorkflowRunId, String) -> Boolean = { _, _ -> false },
     /** Marks a blocker Done or Dropped. */
     val settleBlocker: suspend (WorkflowRunId, String, com.hereliesaz.geministrator.queen.BlockerState) -> Boolean = { _, _, _ -> false },
+    /** The keeper asks for a re-plan of the running hive: null when steps were added, else a few words on why not. Null function when none is wired. */
+    val replan: (suspend (WorkflowRunId) -> String?)? = null,
 )
 
 /** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
@@ -370,7 +372,22 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
         }
     }
     val unmet = blockers.filter { it.unmet }
+    var replanning by remember(runId) { mutableStateOf(false) }
+    var replanResult by remember(runId) { mutableStateOf<String?>(null) }
+    val replanDone = stringResource(Res.string.places_replanned)
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        actions.replan?.let { replan ->
+            if (!replanning) HudAction(stringResource(Res.string.places_replan), {
+                replanning = true
+                replanResult = null
+                scope.launch {
+                    replanResult = try { replan(runId) ?: replanDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { "The re-plan failed." }
+                    replanning = false
+                    revision++
+                }
+            }, tag = "replan")
+            replanResult?.let { Text(it, style = hudCaps(9)) }
+        }
         if (unmet.isNotEmpty()) HudCaption(stringResource(Res.string.places_still_missing))
         for (blocker in unmet) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Text(blocker.sentence, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
