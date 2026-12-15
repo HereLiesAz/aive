@@ -1,5 +1,40 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.more_agent_bad_address_long
+import com.hereliesaz.geministrator.resources.more_agent_token_not_kept
+import com.hereliesaz.geministrator.resources.more_agent_trouble_bad_address
+import com.hereliesaz.geministrator.resources.more_agent_trouble_no_card
+import com.hereliesaz.geministrator.resources.more_agent_trouble_no_rpc
+import com.hereliesaz.geministrator.resources.more_agent_trouble_not_card
+import com.hereliesaz.geministrator.resources.more_agent_trouble_other
+import com.hereliesaz.geministrator.resources.more_agent_trouble_unreachable
+import com.hereliesaz.geministrator.resources.more_chat_link_connected
+import com.hereliesaz.geministrator.resources.more_chat_link_connecting
+import com.hereliesaz.geministrator.resources.more_chat_link_failed
+import com.hereliesaz.geministrator.resources.more_chat_link_off
+import com.hereliesaz.geministrator.resources.more_chat_link_refused
+import com.hereliesaz.geministrator.resources.more_cli_no_phone_way
+import com.hereliesaz.geministrator.resources.more_cli_not_available
+import com.hereliesaz.geministrator.resources.more_noun_hive
+import com.hereliesaz.geministrator.resources.more_noun_hives
+import com.hereliesaz.geministrator.resources.more_noun_neighborhood
+import com.hereliesaz.geministrator.resources.more_noun_neighborhoods
+import com.hereliesaz.geministrator.resources.more_noun_repository_key
+import com.hereliesaz.geministrator.resources.more_noun_repository_keys
+import com.hereliesaz.geministrator.resources.more_noun_role
+import com.hereliesaz.geministrator.resources.more_noun_roles
+import com.hereliesaz.geministrator.resources.more_noun_setting
+import com.hereliesaz.geministrator.resources.more_noun_settings
+import com.hereliesaz.geministrator.resources.more_noun_source_key
+import com.hereliesaz.geministrator.resources.more_noun_source_keys
+import com.hereliesaz.geministrator.resources.more_setup_brought_in
+import com.hereliesaz.geministrator.resources.more_setup_fail_crypto
+import com.hereliesaz.geministrator.resources.more_setup_fail_newer
+import com.hereliesaz.geministrator.resources.more_setup_fail_not_file
+import com.hereliesaz.geministrator.resources.more_setup_fail_passphrase
+import com.hereliesaz.geministrator.resources.more_setup_left_out
+import com.hereliesaz.geministrator.resources.more_setup_moved
+import com.hereliesaz.geministrator.resources.more_setup_nothing_new
 import com.hereliesaz.geministrator.resources.more_agent_let_in
 import com.hereliesaz.geministrator.resources.more_agent_reading_card
 import com.hereliesaz.geministrator.resources.more_artifacts_auto
@@ -133,6 +168,7 @@ import com.hereliesaz.geministrator.resources.setup_memory_hosted_allow
 import com.hereliesaz.geministrator.resources.setup_memory_hosted_consent
 import com.hereliesaz.geministrator.resources.setup_memory_hosted_decline
 import com.hereliesaz.geministrator.resources.setup_memory_hosted_declined
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.telemetry.TraceExportSettings
 import com.hereliesaz.geministrator.telemetry.TraceExportSettingsStore
@@ -324,25 +360,25 @@ internal suspend fun connectAgent(agents: AgentsActions, address: String, token:
     val connection: A2aAgentConnection = try {
         A2aAgentConnections.add(drifter.cardUrl)
     } catch (failure: IllegalArgumentException) {
-        return failure.message ?: "That address is not one an agent can be let in from."
+        return failure.message ?: getString(Res.string.more_agent_bad_address_long)
     }
     if (token.isNotBlank()) {
-        if (!agents.saveKey(connection.providerId, token.trim())) return "The token was not kept."
+        if (!agents.saveKey(connection.providerId, token.trim())) return getString(Res.string.more_agent_token_not_kept)
     } else {
         agents.connectFree(connection.providerId)
     }
     return null
 }
 
-internal fun agentTroubleWords(trouble: DrifterTrouble, detail: String?): String {
+internal suspend fun agentTroubleWords(trouble: DrifterTrouble, detail: String?): String {
     val extra = detail?.let { " ($it)" }.orEmpty()
     return when (trouble) {
-        DrifterTrouble.BadAddress -> "That is not an address."
-        DrifterTrouble.NoCard -> "Nothing there is an agent: no card at that address$extra."
-        DrifterTrouble.Unreachable -> "It did not answer$extra."
-        DrifterTrouble.NotACard -> "What is there is not an agent's card."
-        DrifterTrouble.NoJsonRpc -> "That agent cannot be spoken to this way."
-        else -> "It cannot be let in$extra."
+        DrifterTrouble.BadAddress -> getString(Res.string.more_agent_trouble_bad_address)
+        DrifterTrouble.NoCard -> getString(Res.string.more_agent_trouble_no_card, extra)
+        DrifterTrouble.Unreachable -> getString(Res.string.more_agent_trouble_unreachable, extra)
+        DrifterTrouble.NotACard -> getString(Res.string.more_agent_trouble_not_card)
+        DrifterTrouble.NoJsonRpc -> getString(Res.string.more_agent_trouble_no_rpc)
+        else -> getString(Res.string.more_agent_trouble_other, extra)
     }
 }
 
@@ -378,12 +414,13 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
     }
 }
 
+@Composable
 internal fun chatLinkWords(link: ChatLink): String = when (link) {
-    ChatLink.Off -> "Not listening."
-    ChatLink.Connecting -> "Connecting…"
-    ChatLink.Connected -> "Listening."
-    ChatLink.Failed -> "Could not connect; it will try again."
-    ChatLink.TokenRefused -> "The token was refused."
+    ChatLink.Off -> stringResource(Res.string.more_chat_link_off)
+    ChatLink.Connecting -> stringResource(Res.string.more_chat_link_connecting)
+    ChatLink.Connected -> stringResource(Res.string.more_chat_link_connected)
+    ChatLink.Failed -> stringResource(Res.string.more_chat_link_failed)
+    ChatLink.TokenRefused -> stringResource(Res.string.more_chat_link_refused)
 }
 
 /** A folder for the open project's artifacts (docs/Artifact-Folders.md): offered where the platform can write to a folder the keeper picks. */
@@ -502,9 +539,10 @@ internal fun CliAgentEntry(
 }
 
 /** Why an agent cannot be used here, said once for all that share it: a phone has no way for most of them, and a build may lack the runtime. */
+@Composable
 private fun unavailableReason(status: com.hereliesaz.geministrator.providers.cli.CliAgentStatus): String {
     val note = status.note.orEmpty()
-    return if (note.contains("has no known way to run on a phone yet")) "No known way to run on a phone yet: their makers install them another way." else note.ifBlank { "Not available here." }
+    return if (note.contains("has no known way to run on a phone yet")) stringResource(Res.string.more_cli_no_phone_way) else note.ifBlank { stringResource(Res.string.more_cli_not_available) }
 }
 
 /** What an import did, in words, and the pairing change it held back for the keeper to confirm. */
@@ -524,21 +562,25 @@ internal class SetupActions(
     val import: suspend (passphrase: String) -> SetupImportResult,
 )
 
-internal fun setupFailureWords(failure: SetupFileFailure): String = when (failure) {
-    SetupFileFailure.NotASetupFile -> "That is not a setup file."
-    SetupFileFailure.UnsupportedVersion -> "That setup file is from a newer version of the app."
-    SetupFileFailure.WrongPassphrase -> "Wrong passphrase, or the file is damaged. Nothing was changed."
-    SetupFileFailure.CryptoUnavailable -> "This device cannot open a sealed file."
+internal suspend fun setupFailureWords(failure: SetupFileFailure): String = when (failure) {
+    SetupFileFailure.NotASetupFile -> getString(Res.string.more_setup_fail_not_file)
+    SetupFileFailure.UnsupportedVersion -> getString(Res.string.more_setup_fail_newer)
+    SetupFileFailure.WrongPassphrase -> getString(Res.string.more_setup_fail_passphrase)
+    SetupFileFailure.CryptoUnavailable -> getString(Res.string.more_setup_fail_crypto)
 }
 
-internal fun setupSummaryWords(summary: SetupImportSummary): String {
+internal suspend fun setupSummaryWords(summary: SetupImportSummary): String {
     fun count(n: Int, one: String, many: String) = if (n == 0) null else "$n ${if (n == 1) one else many}"
     val parts = listOfNotNull(
-        count(summary.projects, "project", "projects"), count(summary.definitions, "hive", "hives"), count(summary.roles, "role", "roles"),
-        count(summary.settings, "setting", "settings"), count(summary.providers, "source key", "source keys"), count(summary.repositories, "repository key", "repository keys"),
+        count(summary.projects, getString(Res.string.more_noun_neighborhood), getString(Res.string.more_noun_neighborhoods)),
+        count(summary.definitions, getString(Res.string.more_noun_hive), getString(Res.string.more_noun_hives)),
+        count(summary.roles, getString(Res.string.more_noun_role), getString(Res.string.more_noun_roles)),
+        count(summary.settings, getString(Res.string.more_noun_setting), getString(Res.string.more_noun_settings)),
+        count(summary.providers, getString(Res.string.more_noun_source_key), getString(Res.string.more_noun_source_keys)),
+        count(summary.repositories, getString(Res.string.more_noun_repository_key), getString(Res.string.more_noun_repository_keys)),
     )
-    val head = if (parts.isEmpty()) "Nothing new was in it." else "Brought in " + parts.joinToString(", ") + "."
-    return (listOf(head) + summary.destinationChanges.map { "Moved: $it" } + summary.skipped.map { "Left out: $it" }).joinToString("\n")
+    val head = if (parts.isEmpty()) getString(Res.string.more_setup_nothing_new) else getString(Res.string.more_setup_brought_in, parts.joinToString(", "))
+    return (listOf(head) + summary.destinationChanges.map { getString(Res.string.more_setup_moved, it) } + summary.skipped.map { getString(Res.string.more_setup_left_out, it) }).joinToString("\n")
 }
 
 @Composable

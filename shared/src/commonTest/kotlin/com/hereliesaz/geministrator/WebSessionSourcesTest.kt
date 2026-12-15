@@ -69,8 +69,8 @@ class WebSessionSourcesTest {
     @Test
     fun `an expired web session says sign in again, not key rejected`() = withWebSessions(true) {
         val account = assertNotNull(ProviderCatalog.entry(ProviderCatalog.CHATGPT_WEB_ID))
-        assertEquals("Sign in again", failureLabelFor(account, ErrorKind.KeyRejected))
-        assertEquals("Rate limited", failureLabelFor(account, ErrorKind.RateLimited))
-        assertEquals("Key rejected", failureLabelFor(assertNotNull(ProviderCatalog.entry(ProviderCatalog.OPENAI_ID)), ErrorKind.KeyRejected))
+        assertEquals(com.hereliesaz.geministrator.resources.Res.string.sources_failure_sign_in_again, failureLabelFor(account, ErrorKind.KeyRejected))
+        assertEquals(com.hereliesaz.geministrator.resources.Res.string.sources_failure_rate_limited, failureLabelFor(account, ErrorKind.RateLimited))
+        assertEquals(com.hereliesaz.geministrator.resources.Res.string.sources_failure_key_rejected, failureLabelFor(assertNotNull(ProviderCatalog.entry(ProviderCatalog.OPENAI_ID)), ErrorKind.KeyRejected))
     }
 }
