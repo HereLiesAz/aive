@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
+import com.hereliesaz.geministrator.memory.procedural.ReplayInputs
+import com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -130,5 +133,26 @@ class MemoryResponsibilityPersistenceTest {
         assertEquals(0, reloaded.all.size)
         assertEquals(null, settings.getStringOrNull(MemoryLayerSettingsStore.RESPONSIBILITIES_KEY))
         assertEquals(0, MemoryLayerSettingsStore(settings).responsibilities.all.size)
+    }
+}
+
+class HabitReviewRevocationTest {
+    @Test
+    fun aRevokedHabitStillActiveAtTheHabitRungIsFlagged() {
+        val made = run {
+            val runs = listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").mapIndexed { i, n ->
+                ReplaySourceRun("w$i", "t$i", 1, "writer", ReplayInputs("Write the status update for $n", listOf("Keep it under 40 words")),
+                    "Research", "Status update for $n - all checks passed and the team approved the rollout plan for this release.", 100, 40, i.toLong())
+            }
+            var stored: String? = null
+            HabitReplayLedger({ stored }, { stored = it }).also { l -> runs.forEach(l::recordSource) }
+        }
+        val id = made.state.value.habits.single().id
+        made.approve(id)
+        assertEquals(emptyList(), HabitReview.flagged(made.state.value))
+        made.revoke(id)
+        val flagged = HabitReview.flagged(made.state.value)
+        assertEquals(1, flagged.size)
+        assertTrue("not approved" in flagged.single())
     }
 }
