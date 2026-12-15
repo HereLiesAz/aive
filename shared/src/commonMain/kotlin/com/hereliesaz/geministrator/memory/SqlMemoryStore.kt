@@ -47,6 +47,16 @@ class SqlMemoryStore(
             }
         }
 
+        override suspend fun fetch(space: String, nodeIds: Collection<String>): Map<String, FloatArray> {
+            val found = HashMap<String, FloatArray>()
+            nodeIds.distinct().chunked(ID_CHUNK).forEach { chunk ->
+                queries.vectorsByIds(space, chunk).awaitAsList().forEach { row ->
+                    runCatching { VectorCodec.decode(row.bytes) }.getOrNull()?.let { found[row.node_id] = it }
+                }
+            }
+            return found
+        }
+
         override suspend fun save(space: String, vectors: List<StoredVector>) {
             if (vectors.isEmpty()) return
             database.transaction {

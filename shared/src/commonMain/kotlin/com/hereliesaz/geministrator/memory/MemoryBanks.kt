@@ -114,6 +114,9 @@ class MemoryBanks(
             override suspend fun save(space: String, vectors: List<StoredVector>) {
                 withBank(key) { it.vectors?.save(space, vectors) }
             }
+
+            override suspend fun fetch(space: String, nodeIds: Collection<String>): Map<String, FloatArray> =
+                withBank(key) { it.vectors?.fetch(space, nodeIds) } ?: emptyMap()
         }
 
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =

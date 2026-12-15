@@ -120,6 +120,24 @@ class BinaryVectorIndex(
         return if (keepFloats) exact.rerank(unit, approximate.map { it.id }, k) else approximate
     }
 
+    /**
+     * The ids of the [n] memories whose sign bits are nearest the query's, nearest first: the cheap first cut only. A caller that keeps the
+     * exact vectors elsewhere (on disk) fetches those for the shortlist and re-scores them, so the floats never sit in memory.
+     */
+    fun shortlist(query: FloatArray, n: Int, filter: (String) -> Boolean = { true }): List<String> {
+        requireDimension(query, dimension)
+        if (n <= 0) return emptyList()
+        val q = signBits(normalized(query))
+        val candidates = TopK(n)
+        for ((id, code) in codes) {
+            if (!filter(id)) continue
+            var differing = 0
+            for (w in 0 until words) differing += (q[w] xor code[w]).countOneBits()
+            candidates.offer(id, 1f - 2f * differing / dimension)
+        }
+        return candidates.result().map { it.id }
+    }
+
     private fun signBits(unit: FloatArray): LongArray {
         val bits = LongArray(words)
         for (i in unit.indices) {
