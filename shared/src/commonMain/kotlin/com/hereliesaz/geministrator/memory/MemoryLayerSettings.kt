@@ -43,6 +43,8 @@ data class MemoryLayerSettings(
     val proceduralTraceCaptureEnabled: Boolean = false,
     /** Recall starts from entry points (similar vectors, shared words) and reads their neighbourhood by key, instead of indexing the whole bank (docs/architecture/BOUNDED_MEMORY.md). Off by default. */
     val subgraphRecall: Boolean = false,
+    /** Idle creatures weight memories from their own role's view only (MemorySortPlanner). Off until the keeper switches it on; it spends tokens under the spend gate. */
+    val creaturesSortMemory: Boolean = false,
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
     val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
     /** Raw history retention for every project without its own setting. Default: keep everything. */

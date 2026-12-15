@@ -513,6 +513,9 @@
     <string name="memory_web_search_hint">Search the notes</string>
     <string name="memory_web_search_field">Search the memory notes</string>
     <string name="memory_web_nothing_found">Nothing found.</string>
+    <string name="memsort_label">Idle creatures sort memory</string>
+    <string name="memsort_detail_on">When a creature has nothing to do, it may weigh a few notes by how relevant its own role finds them. This spends tokens, within your spend limits. A weight is relevance, never whether a note is true, and nothing is merged or discarded.</string>
+    <string name="memsort_detail_off">Off. Idle creatures do not touch memory.</string>
     <string name="memsub_label">Recall from entry points</string>
     <string name="memsub_detail_on">Recall starts from the memories closest in meaning or words and reads only what surrounds them. Made for a very large memory.</string>
     <string name="memsub_detail_off">Recall reads the whole memory as before.</string>
