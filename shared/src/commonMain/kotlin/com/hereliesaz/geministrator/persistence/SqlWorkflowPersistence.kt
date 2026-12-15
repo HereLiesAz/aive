@@ -227,7 +227,7 @@ class SqlWorkflowPersistence(
     }
 
     /** What the last [recoverFromCorruption] kept aside before clearing, or null when it kept nothing. */
-    var lastRecoveryNote: String? = null
+    override var lastRecoveryNote: String? = null
         private set
 
     /**
