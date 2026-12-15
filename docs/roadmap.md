@@ -175,9 +175,9 @@ Security (from THREAT_MODEL.md open items)
 - [x] CI files in file proposals: `RepositoryFileProposal.validate()` refuses CI and automation paths (2026-12-15). Open: other change paths (a CLI agent's own working tree) have no such check.
 - [ ] Workspace agents write branches without a `HumanApproval` task (invariant 4). Make plan approval the default.
 - [ ] Stored secrets fall back to plaintext on web (`WebCredentialStore.kt`, http origins): refuse or warn (web is out of scope for now). Desktop is done: the chat-bot, MCP and compute-relay stores keep ciphertext in the OS store or refuse, and the plaintext preferences fallback needs the keeper's explicit `AIVE_ALLOW_PLAINTEXT_SECRETS=1` (`DesktopDistributedComputeCredentialStore.kt`).
-- [ ] Android `allowBackup="true"`: confirm backup and extraction rules exclude secrets and the run store.
+- [x] Android `allowBackup="true"`: read 2026-12-15. `data_extraction_rules.xml` and `backup_rules.xml` exclude every key and token preferences file, downloaded models and the CLI sign-in; `MemoryBackupRulesTest` fails if one stops being excluded. The run store and memory databases are kept in backup on purpose (see the comments in those files and `PRIVACY.md`).
 - [ ] Trace-export headers stored as plain settings (`TraceExportSettings.kt`): move to the secret store before any control for trace export returns.
-- [ ] Connector CORS on `/register` and `/token` (`connector/src/worker.js`): check the allowed origin.
+- [x] Connector CORS on `/register` and `/token` (`connector/src/worker.js`), read 2026-12-15: the OAuth routes answer `access-control-allow-origin: *`, which is the usual setting for a public PKCE client and carries no cookies (the bearer goes in the `Authorization` header, so a page on another origin gains nothing it does not already hold); `/register` only accepts Claude callback or loopback redirect URIs and is rate limited; `/mcp` refuses any origin but claude.ai, claude.com and loopback. No change needed.
 - [ ] Imported `.ive` bundles: re-validate on restore and mark imported approvals unverified.
 - [ ] computeRelay: one shared enrolment token, any node can revoke others, envelopes not end-to-end encrypted. Fix or keep computeRelay out of 1.0 (the Play build already hides it).
 
