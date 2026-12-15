@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.card_any_source
+import com.hereliesaz.geministrator.resources.card_measure_budget
+import com.hereliesaz.geministrator.resources.card_measure_echo
+import com.hereliesaz.geministrator.resources.card_measure_integrity
+import com.hereliesaz.geministrator.resources.card_measure_reserve
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,7 +73,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 
 /** One measured thing about a creature, 0 to 100, with the word the app already uses for where that puts it. */
-internal data class CardMeasure(val label: String, val value: Int, val word: String)
+internal data class CardMeasure(val label: org.jetbrains.compose.resources.StringResource, val value: Int, val word: String)
 
 /**
  * What the selected creature's card says beyond its state, every part from the run and nothing invented ([creatureNeeds]; the
@@ -105,10 +110,10 @@ internal fun creatureCardFacts(
     val roleId = taskRun?.assignedRoleId ?: definition.tasks.firstOrNull { it.id == id }?.roleId
     val role = roleId?.let { r -> run.roleSnapshot.firstOrNull { it.id == r } ?: BuiltInRoles.all.firstOrNull { it.id == r } }
     val measures = listOfNotNull(
-        needs?.let { CardMeasure("Integrity", it.integrity, "") },
-        needs?.echoHundredths?.let { CardMeasure("Echo", (it / 100).coerceIn(0, 100), echoStateOf(it / 100).name) },
-        needs?.trophicHundredths?.let { CardMeasure("Reserve", (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
-        needs?.budget?.let { CardMeasure("Budget left", it.coerceIn(0, 100), "") },
+        needs?.let { CardMeasure(Res.string.card_measure_integrity, it.integrity, "") },
+        needs?.echoHundredths?.let { CardMeasure(Res.string.card_measure_echo, (it / 100).coerceIn(0, 100), echoStateOf(it / 100).name) },
+        needs?.trophicHundredths?.let { CardMeasure(Res.string.card_measure_reserve, (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
+        needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )
     val roleLines = listOfNotNull(
         role?.authorities?.takeIf { it.isNotEmpty() }?.let { "Authority" to it.map { a -> a.name }.sorted().joinToString(", ") },
@@ -307,7 +312,7 @@ private fun CardLine(label: String, content: @Composable () -> Unit) {
 @Composable
 private fun Measure(m: CardMeasure) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(m.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
+        Text(stringResource(m.label), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
         Box(Modifier.width(92.dp).height(3.dp).background(HudLine)) {
             Box(Modifier.width((92 * m.value.coerceIn(0, 100) / 100f).dp).height(3.dp).background(HudInk))
         }
@@ -328,7 +333,7 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
         Text(stringResource(Res.string.card_instructions), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, stringResource(Res.string.card_role_hint), stringResource(Res.string.card_role_field))
         Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-        (listOf<Pair<String?, String>>(null to "Any Source") + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
+        (listOf<Pair<String?, String>>(null to stringResource(Res.string.card_any_source)) + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (provider == id) HudInk else HudDim), modifier = Modifier.weight(1f))
                 if (provider == id) Glyph(HudGlyph.Check, 16.dp)
