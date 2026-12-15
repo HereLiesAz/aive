@@ -310,6 +310,14 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = inner.episodesByIds(ids)
 
+    override val supportsKeyedRecall: Boolean get() = inner.supportsKeyedRecall
+
+    override suspend fun memoryCount(): Int = inner.memoryCount()
+
+    override suspend fun termMemoryCount(term: String): Int? = inner.termMemoryCount(term)
+
+    override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = inner.clerkNodesWithoutVectors(space, limit)
+
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         inner.commit(expectedRevision, mutation).also { ok -> if (ok) triggers.committed(expectedRevision, mutation.nodesToAdd) }
 

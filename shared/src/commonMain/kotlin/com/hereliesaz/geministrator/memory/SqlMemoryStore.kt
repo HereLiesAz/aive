@@ -94,6 +94,20 @@ class SqlMemoryStore(
             .take(limit).map { MemoryNodeId(it.key) }
     }
 
+    override val supportsKeyedRecall: Boolean get() = true
+
+    override suspend fun memoryCount(): Int = mutex.withLock { queries.clerkCount().awaitAsOne().toInt() }
+
+    override suspend fun termMemoryCount(term: String): Int? = mutex.withLock {
+        ensureTermIndexUnlocked()
+        queries.termMemoryCount(term).awaitAsOne().toInt()
+    }
+
+    override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = mutex.withLock {
+        if (limit <= 0) emptyList()
+        else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { json.decodeFromString(MemoryNode.serializer(), it) }
+    }
+
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = mutex.withLock {
         ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
             queries.episodesByIds(chunk).awaitAsList().map { json.decodeFromString(MemoryEpisode.serializer(), it) }

@@ -349,6 +349,25 @@ class LineageMemoryStore(
         return found.values.toList()
     }
 
+    override val supportsKeyedRecall: Boolean get() = own.supportsKeyedRecall
+
+    override suspend fun memoryCount(): Int = banks().sumOf { it.memoryCount() }
+
+    override suspend fun termMemoryCount(term: String): Int? {
+        var total = 0
+        for (bank in banks()) total += bank.termMemoryCount(term) ?: return null
+        return total
+    }
+
+    override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> {
+        val found = ArrayList<MemoryNode>()
+        for (bank in banks()) {
+            if (found.size >= limit) break
+            found += bank.clerkNodesWithoutVectors(space, limit - found.size)
+        }
+        return found
+    }
+
     /** The workflow's own bank alone (its short-term memory); the ancestors are not read. See [ShortTermView]. */
     suspend fun ownSnapshot(): MemorySnapshot = own.read()
 

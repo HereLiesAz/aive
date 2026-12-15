@@ -79,7 +79,14 @@ class GraphMemoryTool(
      * `null` keeps recall purely lexical.
      */
     private val embedder: TextEmbedder? = null,
+    /**
+     * Recall starts from entry points (similar vectors, shared words) and reads their neighbourhood by key, then scores that small subgraph with
+     * the same code, instead of indexing every memory (docs/architecture/BOUNDED_MEMORY.md). Takes effect only on a store that answers keyed
+     * reads ([MemoryStore.supportsKeyedRecall]) and for a current-memory query; tag and expand recall still use the whole-snapshot index.
+     */
+    private val subgraphRecall: Boolean = false,
 ) : MemoryTool {
+    private val keyed: Boolean get() = subgraphRecall && store.supportsKeyedRecall
     /** Rebuilt only when the store hands out a different snapshot; recall between commits reuses it. */
     private var cachedIndex: MemoryRecallIndex? = null
 
@@ -117,6 +124,102 @@ class GraphMemoryTool(
                 cachedIndex = index
             }
         }
+    }
+
+    // ---- subgraph recall -------------------------------------------------------------------------
+
+    /** Which size class [semantic] was made for in subgraph mode (see [newSemanticIndex]): a bank that crosses a class gets a new index. */
+    private var subgraphSizeClass = -1
+
+    private fun sizeClassOf(count: Int): Int = when {
+        count <= HNSW_THRESHOLD -> 0
+        count <= QUANTIZED_LIMIT -> 1
+        else -> 2
+    }
+
+    /**
+     * The similarity index for subgraph recall: made from the vectors the bank saved (no snapshot), and topped up with the memories that have
+     * none yet, a batch per recall. Null when the tool has no embedder.
+     */
+    private suspend fun subgraphSemantic(): VectorIndex? {
+        val embedder = embedder ?: return null
+        return indexLock.withLock {
+            val total = store.memoryCount()
+            val sizeClass = sizeClassOf(total)
+            if (vectorSpace != embedder.space || semantic?.dimension != embedder.dimension || (semantic != null && sizeClass != subgraphSizeClass)) {
+                semantic = null
+                indexedText.clear()
+                vectorSpace = embedder.space
+            }
+            val index = semantic ?: newSemanticIndex(embedder.dimension, total).also { created ->
+                semantic = created
+                subgraphSizeClass = sizeClass
+                store.vectors?.let { saved ->
+                    runCatchingCancellable {
+                        saved.load(embedder.space) { id, hash, vector ->
+                            if (vector.size == embedder.dimension) {
+                                created.upsert(id, vector)
+                                indexedText[MemoryNodeId(id)] = hash
+                            }
+                        }
+                    }
+                }
+            }
+            val fresh = runCatchingCancellable { store.clerkNodesWithoutVectors(embedder.space, SUBGRAPH_EMBED_BATCH) }.getOrDefault(emptyList())
+            if (fresh.isNotEmpty()) {
+                val embedded = embedder.embed(fresh.map { it.text })
+                if (vectorSpace == embedder.space && embedded.size == fresh.size) {
+                    fresh.forEachIndexed { i, node ->
+                        index.upsert(node.id.value, embedded[i])
+                        indexedText[node.id] = node.text.hashCode()
+                    }
+                    saveVectors(embedder.space, fresh.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
+                }
+            }
+            index
+        }
+    }
+
+    /**
+     * What a recall scores, without every memory: the memories that hold the query's words or are near it in meaning, the links around them,
+     * the memories those links reach, and the episodes and pair summaries they cite, all read by key. The result is an ordinary
+     * [MemoryRecallIndex] over that small snapshot, so scoring, links, conflicts and outlines are the code the whole-bank path runs.
+     * Scores that depend on the whole bank (BM25's rarity of a word) are measured against this subgraph instead.
+     */
+    private suspend fun subgraphIndex(query: MemoryQuery): MemoryRecallIndex {
+        val limit = max(query.maxResults * 8, SUBGRAPH_ENTRY_MINIMUM)
+        val entry = LinkedHashSet<MemoryNodeId>()
+        store.candidatesByTerms(memoryQueryTerms(query.text), limit).forEach(entry::add)
+        val similar = subgraphSemantic()
+        val embedder = embedder
+        if (similar != null && embedder != null && query.text.isNotBlank()) {
+            val queryVector = embedder.embed(listOf(query.text)).single()
+            if (queryVector.size == similar.dimension && vectorSpace == embedder.space) {
+                indexLock.withLock { similar.search(queryVector, limit) }
+                    .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
+                    .forEach { entry += MemoryNodeId(it.id) }
+            }
+        }
+        val seeds = store.nodesByIds(entry)
+        val edges = LinkedHashMap<MemoryEdgeId, MemoryEdge>()
+        seeds.take(SUBGRAPH_NEIGHBOUR_SEEDS).forEach { seed ->
+            store.edgesTouching(seed.id, SUBGRAPH_EDGES_PER_SEED).forEach { edges.putIfAbsent(it.id, it) }
+        }
+        val have = seeds.mapTo(HashSet()) { it.id }
+        // The ends of supersession and divergence links come first: a seed must know it is superseded, and a marked pair is one unit.
+        val ordered = edges.values.sortedBy { if (it.relation == MemoryRelationKind.Supersedes || it.relation == MemoryRelationKind.Diverges) 0 else 1 }
+        val neighbourIds = ordered.flatMap { listOf(it.from, it.to) }.filter { it !in have }.distinct().take(SUBGRAPH_NEIGHBOURS)
+        val neighbours = store.nodesByIds(neighbourIds)
+        val pairNodes = store.nodesByIds(edges.values.map { MemoryPairSummaries.idFor(it.id) })
+        val nodes = (seeds + neighbours + pairNodes).distinctBy { it.id }
+        val nodeIds = nodes.mapTo(HashSet()) { it.id }
+        val episodes = store.episodesByIds(nodes.flatMap { it.sourceEpisodeIds }.distinct())
+        val snapshot = MemorySnapshot(
+            episodes = episodes,
+            nodes = nodes,
+            edges = edges.values.filter { it.from in nodeIds && it.to in nodeIds },
+        )
+        return MemoryRecallIndex(snapshot).also { it.semantic = similar }
     }
 
     private suspend fun semanticIndex(embedder: TextEmbedder, active: List<MemoryNode>, activeIds: Set<MemoryNodeId>, retried: Boolean = false): VectorIndex {
@@ -299,6 +402,10 @@ class GraphMemoryTool(
 
     /** The larger of the term's text frequency and its tag-keyword frequency, so the common-word filter covers keywords too. */
     override suspend fun termFrequency(term: String): MemoryTermFrequency {
+        if (keyed) {
+            val lower = term.lowercase()
+            store.termMemoryCount(lower)?.let { return MemoryTermFrequency(it, store.memoryCount()) }
+        }
         val index = index()
         val lower = term.lowercase()
         val text = index.bm25.frequency(lower)
@@ -306,7 +413,7 @@ class GraphMemoryTool(
     }
 
     override suspend fun grip(query: MemoryQuery): MemoryRecallBundle {
-        val index = index(query.validAtEpochMillis)
+        val index = if (keyed && query.validAtEpochMillis == null) subgraphIndex(query) else index(query.validAtEpochMillis)
         val active = index.activeNodes(query)
         if (active.isEmpty()) return MemoryRecallBundle(query, emptyList())
 
@@ -720,6 +827,13 @@ internal const val HNSW_THRESHOLD = 5_000
 
 /** Memories up to which recall holds int8 codes (a linear scan of bytes); beyond it, a graph. */
 internal const val QUANTIZED_LIMIT = 250_000
+
+/** Subgraph recall: the fewest entry points asked for, the seeds whose links are read, links per seed, memories reached through links, and memories embedded per recall. */
+internal const val SUBGRAPH_ENTRY_MINIMUM = 64
+internal const val SUBGRAPH_NEIGHBOUR_SEEDS = 48
+internal const val SUBGRAPH_EDGES_PER_SEED = 32
+internal const val SUBGRAPH_NEIGHBOURS = 512
+internal const val SUBGRAPH_EMBED_BATCH = 256
 
 /** How many sign-bit candidates are fetched and re-scored for each hit wanted. */
 internal const val BINARY_RERANK_FACTOR = 10
@@ -1138,7 +1252,9 @@ private val RECALL_STOPWORDS = setOf(
 internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
     node.text.memoryTermCounts().keys +
         node.metadata[TAG_ALIASES].orEmpty().memoryTermCounts().keys +
-        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys
+        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys +
+        // A tag is also found by its stored keywords (the lexicon's related words), as the keyword index finds it.
+        MemoryTagKeywords.decode(node.metadata[TAG_KEYWORDS]).joinToString(" ") { it.first }.memoryTermCounts().keys
 
 /** The words of a query, as an index of [memoryIndexTerms] holds them. */
 internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys
