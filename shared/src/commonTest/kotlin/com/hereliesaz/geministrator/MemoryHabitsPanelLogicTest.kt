@@ -59,4 +59,39 @@ class MemoryHabitsPanelLogicTest {
     fun stepsLineJoinsTheStepsInOrder() {
         assertEquals("a then b", MemoryHabitsPanelLogic.stepsLine(pattern("a", "b")))
     }
+
+    private fun learnedLedger(): com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger {
+        var stored: String? = null
+        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger({ stored }, { stored = it })
+        listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n ->
+            ledger.recordSource(com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun(
+                workflowRunId = "w$i", taskRunId = "t$i", attempt = 1, roleId = "writer",
+                inputs = com.hereliesaz.geministrator.memory.procedural.ReplayInputs("Write the status update for $n", listOf("Keep it under 40 words")),
+                artifactKind = "Research", output = "Status update for $n - all checks passed and the team approved the rollout plan for this release.",
+                promptTokens = 100, outputTokens = 40, atEpochMillis = i.toLong(),
+            ))
+        }
+        return ledger
+    }
+
+    @Test
+    fun theLifecycleLineSaysWhereAHabitStandsAndWhyItCannotMoveUpYet() {
+        val ledger = learnedLedger()
+        val habit = ledger.state.value.habits.single()
+        val life = MemoryHabitsPanelLogic.lifecycleOf(habit)
+        assertEquals("procedure", life.rung)
+        assertEquals(0, life.earlierVersions)
+        assertEquals(null, life.lastChange)
+        // Not approved yet: the ladder refuses the step up and says why; demotion to deliberation is open (it is above that rung).
+        assertFalse(life.canPromote)
+        assertNotNull(life.promoteRefusal)
+        assertTrue(life.canDemote)
+        ledger.approve(habit.id)
+        assertTrue(MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single()).canPromote)
+        ledger.demote(habit.id, "a check failed", 5L)
+        val back = MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single())
+        assertEquals("deliberation", back.rung)
+        assertFalse(back.canDemote)
+        assertTrue(back.lastChange!!.contains("a check failed"))
+    }
 }

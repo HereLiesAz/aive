@@ -36,6 +36,7 @@ import com.hereliesaz.geministrator.azphalt.AzphaltPackageSummary
 import com.hereliesaz.geministrator.azphalt.AzphaltPreparedModelInstall
 import com.hereliesaz.geministrator.azphalt.AzphaltPreparedInstall
 import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
+import com.hereliesaz.geministrator.azphalt.isTextAssetPackage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,6 +75,7 @@ import com.hereliesaz.geministrator.resources.settings_store_language_model
 import com.hereliesaz.geministrator.resources.settings_store_language_model_address
 import com.hereliesaz.geministrator.resources.settings_store_listing_not_prepared
 import com.hereliesaz.geministrator.resources.settings_store_listing_not_removed
+import com.hereliesaz.geministrator.resources.settings_store_data_package
 import com.hereliesaz.geministrator.resources.settings_store_model
 import com.hereliesaz.geministrator.resources.settings_store_needs_first
 import com.hereliesaz.geministrator.resources.settings_store_not_a_package
@@ -131,6 +133,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     var query by remember { mutableStateOf("") }
     var prepared by remember { mutableStateOf<AzphaltPreparedInstall?>(null) }
     var preparedModel by remember { mutableStateOf<AzphaltPreparedModelInstall?>(null) }
+    var preparedText by remember { mutableStateOf<AzphaltStoreService.PreparedTextAsset?>(null) }
     var preparedLlm by remember { mutableStateOf<com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -150,6 +153,9 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         value = if (runner == null) emptyList() else runCatching { store.service.installedModels() }.getOrDefault(emptyList())
     }
     val installedLlms by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledStoreLlm>>(emptyList(), reload) { value = store.service.installedLlms() }
+    val installedTexts by produceState<Set<String>>(emptySet(), reload) {
+        value = runCatching { store.service.installedTextAssets().map { it.first }.toSet() }.getOrDefault(emptySet())
+    }
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
@@ -160,7 +166,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         searchFailure = null
         value = try {
             // Workflow and role packages, models (an `asset` of the model domain) and language models the app can call directly (kind llm).
-            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || (it.kind == "asset" && "model" in it.mediaDomains) }
+            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || (it.kind == "asset" && "model" in it.mediaDomains) || it.isTextAssetPackage() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -189,6 +195,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         StoreStatus(busy, said)
         val ready = prepared
         val readyModel = preparedModel
+        val readyText = preparedText
         val readyLlm = preparedLlm
         if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }) { inputs, untrusted, publisherChanged ->
             scope.launch {
@@ -202,6 +209,21 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                     throw cancelled
                 } catch (failure: Exception) {
                     getString(Res.string.settings_store_not_added, plainFailureLineOutsideComposition(failure.message))
+                }
+                busy = false
+            }
+        } else if (readyText != null) PreparedTextAsset(readyText, busy, onCancel = { preparedText = null }) { untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    val id = store.service.installTextAsset(readyText, allowUntrusted = untrusted, allowPublisherChange = publisherChanged)
+                    preparedText = null
+                    reload++
+                    getString(Res.string.settings_store_installed_package, id, readyText.version)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    getString(Res.string.settings_store_not_installed, plainFailureLineOutsideComposition(failure.message))
                 }
                 busy = false
             }
@@ -253,7 +275,9 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             // A tap on what is installed takes it away, by the same paths as Remove below.
                             said = when (asked.kind) {
                                 "llm" -> { store.service.removeLlm(asked.id); getString(Res.string.settings_store_removed, asked.name) }
-                                "asset" -> {
+                                "asset" -> if (asked.isTextAssetPackage()) {
+                                    store.service.removeTextAsset(asked.id); getString(Res.string.settings_store_removed, asked.name)
+                                } else {
                                     (runStates[asked.id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
                                         runner?.stop(asked.id)
                                         sources?.let { it.disconnect(running.endpoint.providerId) }
@@ -277,7 +301,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             HudField(query, { query = it }, stringResource(Res.string.settings_store_search), stringResource(Res.string.settings_store_search))
             Column(Modifier.listScroll(260.dp)) {
                 for (pkg in results.orEmpty()) {
-                    val isInstalled = storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
+                    val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
                     val installedLabel = stringResource(Res.string.settings_store_installed)
                     Column(
                         Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button) {
@@ -287,6 +311,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                                     if (storeTap(isInstalled) == StoreTap.ConfirmRemove) {
                                         confirmListing = pkg
                                     } else if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
+                                    else if (pkg.isTextAssetPackage()) preparedText = store.service.prepareTextAssetInstall(pkg.id, pkg.latest)
                                     else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
                                     else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
                                 } catch (cancelled: CancellationException) {
@@ -438,7 +463,7 @@ private val storeDim: TextStyle
 @Composable
 private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val plan = prepared.plan
-    Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
     Text(plan.packageKind.uppercase() + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
     Text(
         when {
@@ -475,7 +500,7 @@ private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onC
 @Composable
 private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
-    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
     Text(stringResource(Res.string.settings_store_model) + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
     Text(
         when {
@@ -503,6 +528,32 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
     }
 }
 
+/** A text data package prepared: who signed it, and the verbs that add it or let it go. Nothing is stored until the Keeper chooses. */
+@Composable
+private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+    val trust = prepared.verification
+    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Text(stringResource(Res.string.settings_store_data_package), style = hudCaps(9))
+    Text(
+        when {
+            !trust.packageContents.signed -> stringResource(Res.string.settings_store_not_signed, trust.trustReason)
+            trust.trusted -> stringResource(Res.string.settings_store_signed_trusted)
+            else -> stringResource(Res.string.settings_store_signed_untrusted, trust.trustReason)
+        },
+        style = storeDim,
+    )
+    if (trust.publisherChanged) Text(stringResource(Res.string.settings_store_publisher_changed_install), style = storeDim)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val install = when {
+            !trust.trusted -> stringResource(Res.string.settings_store_install_anyway) to { onInstall(true, trust.publisherChanged) }
+            trust.publisherChanged -> stringResource(Res.string.settings_store_accept_publisher) to { onInstall(false, true) }
+            else -> stringResource(Res.string.settings_store_install) to { onInstall(false, false) }
+        }
+        if (!busy) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-data")
+        HudAction(stringResource(Res.string.lineage_cancel_continue), onCancel, tag = "store-cancel")
+    }
+}
+
 /** A language model package prepared: who runs it and what they do with prompts, who signed it, and the verbs that add it or let it go. */
 @Composable
 private fun PreparedLlm(
@@ -513,7 +564,7 @@ private fun PreparedLlm(
     val handling = prepared.llm.dataHandling
     var address by remember { mutableStateOf("") }
     val addressInput = prepared.endpointUrlInput
-    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
     Text(stringResource(Res.string.settings_store_language_model), style = hudCaps(9))
     Text(
         when {

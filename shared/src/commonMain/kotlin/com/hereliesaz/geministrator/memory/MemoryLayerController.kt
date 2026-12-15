@@ -28,7 +28,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.hereliesaz.geministrator.log.LogJournal
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
@@ -546,7 +548,7 @@ class MemoryLayerController(
      * deliberate note is: the same queue and consolidation, so afterwards it is an ordinary memory, recalled and linked like any other.
      * Null when no swarm's bank is selected or [text] is blank.
      */
-    suspend fun bankKeeperMemory(text: String, title: String = "Keeper memory"): MemoryQueueEntry? {
+    suspend fun bankKeeperMemory(text: String, title: String = "Keeper memory", suggestMechanisms: Boolean = true): MemoryQueueEntry? {
         val body = text.trim()
         if (body.isEmpty()) return null
         val workflow = selectedWorkflow() ?: return null
@@ -564,7 +566,28 @@ class MemoryLayerController(
         )
         publish()
         drainSoon()
+        if (suggestMechanisms) proposeMechanismsSoon(body)
         return entry
+    }
+
+    /**
+     * Mechanism extraction for a new note (docs/Bisociation.md): deterministic, bounded, off the caller's thread, and run only while memory is on,
+     * consolidation is not paused and the device allows consolidation. It reads the lexicon of an installed data package; with none installed it does
+     * nothing, silently. It only stores proposals for the Keeper; it never links, and it adds nothing to the note or its tags.
+     */
+    private fun proposeMechanismsSoon(body: String) {
+        if (!active || settings.value.consolidationPaused || (DeviceResources.auto && !DeviceResources.levers.consolidate)) return
+        scope.launch(Dispatchers.Default) {
+            runCatchingCancellable {
+                val store = com.hereliesaz.geministrator.azphalt.SettingsAzphaltTextAssetStore(Settings())
+                val files = store.installed().firstNotNullOfOrNull { (id, _) ->
+                    store.files(id).takeIf { f -> f.keys.any { it.substringAfterLast('/') == "lexicon.tsv" } }
+                } ?: return@runCatchingCancellable
+                val suggester = BisociationMechanisms.suggesterFromInstalled(files) ?: return@runCatchingCancellable
+                val found = BisociationMechanisms.suggestWith(suggester, body)
+                if (found.isNotEmpty()) MechanismProposalStore.device.add(body, found, nowEpochMillis())
+            }
+        }
     }
 
     // ---- lineage --------------------------------------------------------------------------------
@@ -936,6 +959,9 @@ class MemoryLayerController(
         }
         return out.take(SORT_POOL)
     }
+
+    /** The ongoing idle responsibilities and when each last ran, for the Keeper to read (read only). */
+    val responsibilities: List<MemoryResponsibility> get() = responsibilityLedger.all
 
     private val responsibilityRunner by lazy {
         MemoryResponsibilityRunner(

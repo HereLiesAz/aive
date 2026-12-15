@@ -1145,7 +1145,7 @@ fun App(
                                         launchHive(definition, objective, existing)
                                     }
                                 },
-                                hatching = { stableHost.stable.lastHatching?.let { hatchingWords(it, stableHost.catalog) } },
+                                hatching = { stableHost.stable.lastHatching?.let { hatchingParts(it, stableHost.catalog) } },
                                 dismissHatching = { stableHost.dismissHatching() },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
                                 proposals = {
@@ -1160,6 +1160,7 @@ fun App(
                                 addBlocker = { runId, sentence -> active.addKeeperBlocker(runId, sentence) },
                                 replan = { runId -> active.replanRun(runId, orchestrationRuntime, planReviewer) },
                                 revise = { objection -> active.reviseRunWithQueenModel(objection) },
+                                peerEvents = { active.cognitiveEvents(200) },
                                 settleBlocker = { runId, id, state -> active.settleBlocker(runId, id, state) },
                                 decide = { id, verb ->
                                     when (verb) {

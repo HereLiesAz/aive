@@ -361,6 +361,7 @@ internal fun SpatialHiveField(
                         facts = creatureCardFacts(
                             run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
                             LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
+                            LocalPeerEvents.current,
                         ),
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty().replace('_', ' '),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.
@@ -403,6 +404,7 @@ internal fun SpatialHiveField(
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
                         pick = ::selectAgent,
+                        closeCard = { memoryId = null; colonyFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->
                             if (memory?.notes?.containsKey(id) == true) {
                                 memoryId = id

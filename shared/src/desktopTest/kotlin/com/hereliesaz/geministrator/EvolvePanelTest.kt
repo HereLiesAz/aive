@@ -90,14 +90,17 @@ class EvolvePanelTest {
     }
 
     @Test
-    fun aHatchingIsSaidInWords() {
+    fun aHatchingIsBrokenIntoItsParts() {
         val catalog = BreedCatalog(listOf(Breed("sentinel", "Sentinel", "orb", "common"), Breed("weaver", "Weaver", "web", "common"), Breed("kraken", "Kraken", "deep", "mythic")))
-        assertEquals("Generation 3: Sentinel and Weaver hatched a Weaver.", hatchingWords(Hatching(3, listOf("sentinel", "weaver"), "weaver"), catalog))
         assertEquals(
-            "Generation 1: Sentinel hatched a new kind of creature, and a stranger came: Kraken.",
-            hatchingWords(Hatching(1, listOf("sentinel"), "bred-1", stranger = "kraken"), catalog),
+            HatchingParts(3, listOf("Sentinel", "Weaver"), HatchedChild.Breed("Weaver"), null),
+            hatchingParts(Hatching(3, listOf("sentinel", "weaver"), "weaver"), catalog),
         )
-        assertEquals("Generation 2: the colony hatched nothing.", hatchingWords(Hatching(2, emptyList(), null), catalog))
+        assertEquals(
+            HatchingParts(1, listOf("Sentinel"), HatchedChild.NewKind, "Kraken"),
+            hatchingParts(Hatching(1, listOf("sentinel"), "bred-1", stranger = "kraken"), catalog),
+        )
+        assertEquals(HatchingParts(2, emptyList(), HatchedChild.Nothing, null), hatchingParts(Hatching(2, emptyList(), null), catalog))
     }
 }
 

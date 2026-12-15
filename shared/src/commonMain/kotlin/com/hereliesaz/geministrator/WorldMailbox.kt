@@ -118,10 +118,11 @@ internal fun MailboxDialog(log: WorldLog) {
         ) {
             HudCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    HudBackButton(shut, tag = "mailbox-back")
                     Text(stringResource(Res.string.mailbox_messages), style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
                     HudIconButton(HudGlyph.Close, stringResource(Res.string.mailbox_close), shut, tag = "mailbox-close")
                 }
-                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.heightIn(max = 520.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HudCaption(stringResource(Res.string.mailbox_needs_you))
                     if (mailbox.waiting == 0) Text(stringResource(Res.string.mailbox_nothing_is_waiting_for_you), style = mailboxText)
                     mailbox.creatures.forEach { w ->

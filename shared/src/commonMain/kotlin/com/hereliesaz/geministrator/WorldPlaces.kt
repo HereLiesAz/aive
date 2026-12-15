@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.hatch_a_breed
+import com.hereliesaz.geministrator.resources.hatch_join
+import com.hereliesaz.geministrator.resources.hatch_line
+import com.hereliesaz.geministrator.resources.hatch_new_kind
+import com.hereliesaz.geministrator.resources.hatch_nothing
+import com.hereliesaz.geministrator.resources.hatch_stranger
+import com.hereliesaz.geministrator.resources.hatch_the_colony
 import com.hereliesaz.geministrator.resources.adopt_already_decided
 import com.hereliesaz.geministrator.resources.adopt_breaks_loop
 import com.hereliesaz.geministrator.resources.adopt_cannot
@@ -119,7 +126,7 @@ internal class WorldPlaceActions(
     val editor: HiveEditorActions? = null,
     val children: suspend () -> List<EvolveChild> = { emptyList() },
     /** What the stable hatched when a run cleared and the keeper has not yet seen, in words; null when nothing waits. Read in composition (the stable is state). */
-    val hatching: () -> String? = { null },
+    val hatching: () -> HatchingParts? = { null },
     /** The keeper has seen it. */
     val dismissHatching: () -> Unit = {},
     /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
@@ -137,15 +144,41 @@ internal class WorldPlaceActions(
     val replan: (suspend (WorkflowRunId) -> String?)? = null,
     /** The keeper's objection to the running hive, put to the queen as a revision through the negotiation loop: null when steps were added, else a few words on why not. Null function when none is wired. */
     val revise: (suspend (String) -> String?)? = null,
+    /** The newest observed peer-note events (read about every few seconds for the creature card); empty where none are served. */
+    val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
 )
 
-/** What a hatching says: which generation, who it came of, and what hatched (a breed by name, or a new kind), and a stranger if one came. */
-internal fun hatchingWords(hatching: Hatching, catalog: BreedCatalog): String {
-    fun name(key: String): String = catalog[key]?.name ?: "a bred creature"
-    val parents = hatching.parents.joinToString(" and ") { name(it) }.ifBlank { "the colony" }
-    val child = hatching.child?.let { if (catalog[it] != null) "a ${name(it)}" else "a new kind of creature" } ?: "nothing"
-    val stranger = hatching.stranger?.let { ", and a stranger came: ${name(it)}" }.orEmpty()
-    return "Generation ${hatching.generation}: $parents hatched $child$stranger."
+/** What a hatching says, as its parts: which generation, who it came of, what hatched (a breed by name, or a new kind), and a stranger if one came. */
+internal data class HatchingParts(val generation: Int, val parents: List<String>, val child: HatchedChild, val stranger: String?)
+
+internal sealed interface HatchedChild {
+    data class Breed(val name: String) : HatchedChild
+    data object NewKind : HatchedChild
+    data object Nothing : HatchedChild
+}
+
+/** [hatching] as parts, the breeds named from [catalog] (a breed it does not know is "a bred creature"). Said by [words]. */
+internal fun hatchingParts(hatching: Hatching, catalog: BreedCatalog, unknownName: String = "a bred creature"): HatchingParts {
+    fun name(key: String): String = catalog[key]?.name ?: unknownName
+    return HatchingParts(
+        generation = hatching.generation,
+        parents = hatching.parents.map(::name),
+        child = hatching.child?.let { if (catalog[it] != null) HatchedChild.Breed(name(it)) else HatchedChild.NewKind } ?: HatchedChild.Nothing,
+        stranger = hatching.stranger?.let(::name),
+    )
+}
+
+/** The parts in the person's language: "Generation 3: Sentinel and Weaver hatched a Weaver." */
+@Composable
+internal fun HatchingParts.words(): String {
+    val who = parents.reduceOrNull { a, b -> stringResource(Res.string.hatch_join, a, b) } ?: stringResource(Res.string.hatch_the_colony)
+    val what = when (child) {
+        is HatchedChild.Breed -> stringResource(Res.string.hatch_a_breed, child.name)
+        HatchedChild.NewKind -> stringResource(Res.string.hatch_new_kind)
+        HatchedChild.Nothing -> stringResource(Res.string.hatch_nothing)
+    }
+    val guest = stranger?.let { stringResource(Res.string.hatch_stranger, it) }.orEmpty()
+    return stringResource(Res.string.hatch_line, generation, who, what, guest)
 }
 
 /** One proposal as Evolve lists it. [adopted] ones offer to be put back; the others to be adopted or dismissed. */
@@ -182,7 +215,7 @@ internal data class TrainTarget(val roleId: String, val name: String)
 @Composable
 private fun PlaceCard(modifier: Modifier, content: @Composable () -> Unit) {
     HudCard(modifier.sheetHeight()) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CompositionLocalProvider(LocalSheetScrolls provides true) { content() }
         }
     }
@@ -548,7 +581,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     var said by remember { mutableStateOf<String?>(null) }
     val couldNotDecide = stringResource(Res.string.places_not_decided)
     val scope = rememberLoggedScope()
-    val hatched = actions.hatching()
+    val hatched = actions.hatching()?.words()
     val stableActions = LocalStable.current
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier) {

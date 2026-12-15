@@ -119,6 +119,12 @@
     <string name="compute_remove">Remove</string>
     <string name="bisoc_roles_label">Writers name a pair</string>
     <string name="bisoc_roles_detail">Each role switched on is asked to name the two unlinked memories its writing joins, or say why none fits.</string>
+    <string name="mechprop_title">Themes your new notes may touch</string>
+    <string name="mechprop_lead">A suggestion from the words in a note, not a link. Accept to keep a note of it in memory, or dismiss it.</string>
+    <string name="mechprop_row">%1$s (%2$s): %3$s</string>
+    <string name="mechprop_accept">Accept</string>
+    <string name="mechprop_dismiss">Dismiss</string>
+    <string name="settings_store_data_package">Data</string>
     <string name="bisociate_title">Bisociate</string>
     <string name="bisociate_lead">Type a note or a goal to see pairs of memories it touches that were never linked, yet share a theme. Each pair is a prompt to look for a link, not a claim that one exists.</string>
     <string name="bisociate_current">Reach: %1$s</string>
@@ -347,6 +353,11 @@
     <string name="habits_replay_title">Replay</string>
     <string name="habits_replay_lead">Approval covers one version of a habit. Each step it proposes still waits for your approval before it does anything outside.</string>
     <string name="habits_replay_summary">%1$s approved to replay, %2$s replays so far, %3$s tokens avoided, %4$s missed.</string>
+    <string name="habits_lifecycle_line">On the %1$s rung. Earlier versions kept: %2$s. Last change: %3$s.</string>
+    <string name="habits_lifecycle_none">none yet</string>
+    <string name="habits_lifecycle_cannot">It cannot move up yet: %1$s.</string>
+    <string name="habits_promote">Move up a rung</string>
+    <string name="habits_demote">Send back to deliberation</string>
     <string name="habits_replay_text_line">%1$s, version %2$s, from %3$s uses. %4$s. %5$s replays, %6$s tokens avoided.</string>
     <string name="habits_replay_step_line">%1$s, version %2$s: %3$s. %4$s.</string>
     <string name="habits_replay_approved">Approved</string>
@@ -513,6 +524,10 @@
     <string name="memory_web_search_hint">Search the notes</string>
     <string name="memory_web_search_field">Search the memory notes</string>
     <string name="memory_web_nothing_found">Nothing found.</string>
+    <string name="memresp_title">What the memory does on its own</string>
+    <string name="memresp_lead">While the swarm is idle (now: %1$s) the memory reviews itself, one task at a time, each within its own budget. These only read, link and note; none merges, discards or settles anything.</string>
+    <string name="memresp_row">%1$s: %2$s. Every %3$s minutes, up to %4$s units; last ran: %5$s, spent %6$s units.</string>
+    <string name="memresp_never">not yet</string>
     <string name="memsort_label">Idle creatures sort memory</string>
     <string name="memsort_detail_on">When a creature has nothing to do, it may weigh a few notes by how relevant its own role finds them. This spends tokens, within your spend limits. A weight is relevance, never whether a note is true, and nothing is merged or discarded.</string>
     <string name="memsort_detail_off">Off. Idle creatures do not touch memory.</string>
@@ -521,6 +536,7 @@
     <string name="memsub_detail_off">Recall reads the whole memory as before.</string>
     <string name="log_show_everything">Show everything said</string>
     <string name="log_jump">Show this message in the chat</string>
+    <string name="log_repeat_count">×%1$d</string>
     <string name="log_shorten">Shorten this message</string>
     <string name="log_read_all">Read all of this message</string>
     <string name="log_you">You</string>
@@ -601,7 +617,7 @@
     <string name="peerretention_seven_days">7 days</string>
     <string name="peerretention_thirty_days">30 days</string>
     <string name="more_memory_remember">Remember</string>
-    <string name="more_memory_remember_on">Runs are remembered and read back at the next task.</string>
+    <string name="more_memory_remember_on">Swarms are remembered and read back at the next task.</string>
     <string name="more_memory_remember_off">Nothing is remembered or read back.</string>
     <string name="more_memory_pause_consolidation">Pause consolidation</string>
     <string name="more_memory_paused_detail">What was learned waits; nothing is reworked.</string>
@@ -610,8 +626,8 @@
     <string name="more_traces_endpoint_first">Give an endpoint first.</string>
     <string name="more_traces_include_content">Include what was said</string>
     <string name="more_traces_content_detail">Off: only timings, steps and counts leave.</string>
-    <string name="more_entire_record">Record runs</string>
-    <string name="more_entire_record_detail">Local Git runs become Entire checkpoints, where Entire is set up.</string>
+    <string name="more_entire_record">Record swarms</string>
+    <string name="more_entire_record_detail">Local Git swarms become Entire checkpoints, where Entire is set up.</string>
     <string name="more_agent_reading_card">Reading its card…</string>
     <string name="more_agent_let_in">Let it in</string>
     <string name="more_chat_listen">Listen</string>
@@ -629,7 +645,7 @@
     <string name="more_cli_pass_keys_detail">Off: it uses its own login.</string>
     <string name="more_cli_allow_config">Allow neighborhood settings</string>
     <string name="more_cli_allow_config_detail">A repository that tracks this agent's own settings can make it run commands.</string>
-    <string name="more_artifacts_saved_into">Saved into %1$s, one folder per run.</string>
+    <string name="more_artifacts_saved_into">Saved into %1$s, one folder per swarm.</string>
     <string name="places_more_colony">Colony</string>
     <string name="places_more_memory">Memory</string>
     <string name="places_ways_in">Ways in</string>
@@ -758,7 +774,7 @@
     <string name="app_starting_starter">Starting the starter swarm…</string>
     <string name="app_not_ready">The app is not ready.</string>
     <string name="app_creature_no_words">The creature could not take your words</string>
-    <string name="app_run_not_rerun">The run could not be run again</string>
+    <string name="app_run_not_rerun">The swarm could not be started again</string>
     <string name="app_reading_objective">Reading your objective…</string>
     <string name="app_setup_saved_to">Saved to %1$s.</string>
     <string name="app_setup_nothing_saved">Nothing was saved.</string>
@@ -788,6 +804,8 @@
     <string name="rt_question_changed">The question changed; answer the new one</string>
     <string name="rt_rework_unusable">The reworked draft could not be used, so this is the first draft.</string>
     <string name="settings_menu_title">Settings</string>
+    <string name="card_peer_notes">Notes to peers</string>
+    <string name="card_peer_notes_line">Sent %1$d, acknowledged %2$d, refused %3$d, unconfirmed %4$d. Received %5$d; %6$d of those not yet acknowledged.</string>
     <string name="card_collaboration">Collaboration</string>
     <string name="compute_revoked">This device was removed from the pool by another member.</string>
     <string name="compute_ready_offline">Set up, offline.</string>
@@ -872,4 +890,24 @@
     <string name="repo_service_gitlab_id_description">Repository branches and merge requests for linked GitLab neighborhoods. Create a token with the api scope.</string>
     <string name="repo_service_github_id_credential">GitHub personal access token</string>
     <string name="repo_service_gitlab_id_credential">GitLab personal access token</string>
+    <string name="hatch_join">%1$s and %2$s</string>
+    <string name="hatch_the_colony">the colony</string>
+    <string name="hatch_a_breed">a %1$s</string>
+    <string name="hatch_new_kind">a new kind of creature</string>
+    <string name="hatch_nothing">nothing</string>
+    <string name="hatch_stranger">, and a stranger came: %1$s</string>
+    <string name="hatch_line">Generation %1$d: %2$s hatched %3$s%4$s.</string>
+    <string name="schedules_monday">Mondays</string>
+    <string name="schedules_tuesday">Tuesdays</string>
+    <string name="schedules_wednesday">Wednesdays</string>
+    <string name="schedules_thursday">Thursdays</string>
+    <string name="schedules_friday">Fridays</string>
+    <string name="schedules_saturday">Saturdays</string>
+    <string name="schedules_sunday">Sundays</string>
+    <string name="schedules_every_hour">Every hour</string>
+    <string name="schedules_every_n_hours">Every %1$d hours</string>
+    <string name="schedules_every_day_at">Every day at %1$s</string>
+    <string name="schedules_weekday_at">%1$s at %2$s</string>
+    <string name="schedules_hive_gone">That hive is gone.</string>
+    <string name="repo_token_not_kept">The token could not be kept on this device.</string>
 </resources>

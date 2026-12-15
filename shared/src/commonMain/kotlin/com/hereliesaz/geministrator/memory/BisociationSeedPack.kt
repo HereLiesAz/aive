@@ -48,6 +48,16 @@ class BisociationSeedPack private constructor(
 
 /** Mechanism extraction for a new note: the engine's lexical suggester, bounded and limited to hubs the memory or the pack already has. */
 object BisociationMechanisms {
+    /** The engine's suggester from an installed package's `lexicon.tsv` (wherever the package put it); null when none is installed or it is malformed. */
+    fun suggesterFromInstalled(files: Map<String, String>): MechanismSuggester? {
+        val text = files.entries.firstOrNull { it.key.substringAfterLast('/') == "lexicon.tsv" }?.value ?: return null
+        return runCatching { MechanismSuggester.fromLexicon(text) }.getOrNull()
+    }
+
+    /** As [suggest], with a suggester already built (the lexicon is large: build it once). */
+    fun suggestWith(suggester: MechanismSuggester, text: String, only: Set<String>? = null): List<com.hereliesaz.otherwise.MechanismSuggestion> =
+        suggester.suggest(text.take(MAX_NOTE_CHARS), topK = MAX_SUGGESTIONS, only = only)
+
     const val MAX_NOTE_CHARS = 4_000
     const val MAX_SUGGESTIONS = 3
 

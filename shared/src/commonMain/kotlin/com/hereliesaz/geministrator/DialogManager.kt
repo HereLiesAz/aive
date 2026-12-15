@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.dialog_close
+import com.hereliesaz.geministrator.resources.settings_back
+import androidx.compose.runtime.rememberUpdatedState
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -136,6 +138,33 @@ internal class DialogManager {
     /** [id] is gone; its owner closed it. */
     fun dismiss(id: DialogId) { slots.remove(id) }
 
+    /** The ways back a window has opened inside itself (a section, a page), innermost last. A window with one has a parent standing. */
+    private val backs = mutableStateMapOf<DialogId, List<() -> Unit>>()
+
+    /** Whether [id] has a parent window to go back to. */
+    fun hasParent(id: DialogId): Boolean = backs[id].orEmpty().isNotEmpty()
+
+    /** [id] opened a child page inside itself; [back] returns to the page it came from. Returns what undoes it. */
+    fun pushBack(id: DialogId, back: () -> Unit): () -> Unit {
+        backs[id] = backs[id].orEmpty() + back
+        return { backs[id] = backs[id].orEmpty() - back }
+    }
+
+    /** Goes back one page in [id]; false when there is none. */
+    fun back(id: DialogId): Boolean {
+        val back = backs[id].orEmpty().lastOrNull() ?: return false
+        back(); return true
+    }
+
+    /** A sideways sweep on [id]: to the right goes back where there is a parent, anything else that counts closes it (see [SideSwipe.action]). */
+    fun swiped(id: DialogId, side: SwipeSide) {
+        when (SideSwipe.action(side, hasParent(id))) {
+            WindowSwipe.None -> Unit
+            WindowSwipe.Back -> if (!back(id)) close(id)
+            WindowSwipe.Dismiss -> close(id)
+        }
+    }
+
     /** [id] is closed by the keeper's gesture: told to its owner. */
     fun close(id: DialogId) { slots.remove(id)?.onClose?.invoke() }
 
@@ -149,6 +178,21 @@ internal class DialogManager {
 }
 
 internal val LocalDialogs = compositionLocalOf<DialogManager?> { null }
+
+/** The dock window the content being composed stands in, when it stands in one. */
+internal val LocalDockedDialog = compositionLocalOf<DialogId?> { null }
+
+/**
+ * Says that this part of a window is a child page of it, and [onBack] returns to the page before: while it is composed, a sweep to the right
+ * on a docked window goes back instead of closing it, and TalkBack gets a Back action. Where the window is not docked it does nothing.
+ */
+@Composable
+internal fun BackFromHere(onBack: () -> Unit) {
+    val manager = LocalDialogs.current ?: return
+    val id = LocalDockedDialog.current ?: return
+    val latest = rememberUpdatedState(onBack)
+    DisposableEffect(manager, id) { val undo = manager.pushBack(id) { latest.value() }; onDispose { undo() } }
+}
 
 /** Shows [content] as dialog [id] in the dock where there is a manager; in place where there is none. [onClose] is how the owner shuts it. */
 @Composable
@@ -195,13 +239,19 @@ internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
 @Composable
 private fun DockedDialog(manager: DialogManager, id: DialogId, content: @Composable () -> Unit) {
     val close = stringResource(Res.string.dialog_close)
+    val back = stringResource(Res.string.settings_back)
     Box(
         Modifier
             // A sweep sideways puts the window away; vertical drags are never taken, so what scrolls inside keeps them (see [SideSwipe]).
-            .sideSwipe { side -> if (SideSwipe.action(side, hasParent = false) != WindowSwipe.None) manager.close(id) }
-            .semantics { customActions = listOf(CustomAccessibilityAction(close) { manager.close(id); true }) }
+            .sideSwipe { side -> manager.swiped(id, side) }
+            .semantics {
+                customActions = buildList {
+                    if (manager.hasParent(id)) add(CustomAccessibilityAction(back) { manager.back(id) })
+                    add(CustomAccessibilityAction(close) { manager.close(id); true })
+                }
+            }
             .pointerInput(manager, id) {
                 awaitPointerEventScope { while (true) { if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDown() }) manager.touch(id) } }
             },
-    ) { content() }
+    ) { CompositionLocalProvider(LocalDockedDialog provides id) { content() } }
 }

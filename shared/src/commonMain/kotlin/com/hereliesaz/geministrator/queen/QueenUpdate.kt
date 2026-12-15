@@ -67,9 +67,13 @@ fun queenUpdate(
         // What the run made for its blockers and why a lesson or an optional step ended stay said after it finishes.
         val kept = blockerNotes(run.id.value, definition, run, blockers).filter { it.voice == QueenVoice.BlockerMade } +
             tutorialFailureNotes(definition, run)
-        return listOf(finishNote(definition, run, hiveSigns, blockers)) + stepAllowanceNotes(definition, run) + kept + training + tutorialLines
+        // A stop or a failure that has its reason says that instead of the plainer finish note, so the ending is said once.
+        val why = listOfNotNull(hiveLifecycleNote(definition, run))
+        val finish = finishNote(definition, run, hiveSigns, blockers).takeIf { why.isEmpty() || it.voice != QueenVoice.FinishedStopped && it.voice != QueenVoice.FinishedFailed }
+        return listOfNotNull(finish) + why + stepAllowanceNotes(definition, run) + kept + training + tutorialLines
     }
-    val lead = missingNotes(run.id.value, missing, level) + blockerNotes(run.id.value, definition, run, blockers) + disputes + tutorialFailureNotes(definition, run) + tutorialLines
+    val lead = missingNotes(run.id.value, missing, level) + blockerNotes(run.id.value, definition, run, blockers) + disputes + tutorialFailureNotes(definition, run) + tutorialLines +
+        listOfNotNull(hiveLifecycleNote(definition, run))
     val stop = run.spendPause
     if (stop != null) return lead + allowanceNotes(run)
     if (run.globalPause != null) return lead + nannyRelay(definition, run, review)
