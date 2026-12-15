@@ -121,6 +121,8 @@ class MemoryLayerController(
     private val pause: suspend (millis: Long) -> Unit = { kotlinx.coroutines.delay(it) },
     /** The better embedder of the second stage (MiniLM), or null where the platform has none installed. Asked each time, so installing one takes effect at once. */
     private val secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
+    /** Whether the second stage is on at all; tests turn it off. */
+    private val secondStage: Boolean = true,
 ) {
     /**
      * Told of each keeper message to a managed session, with the time. The app uses it to note the message
@@ -787,9 +789,19 @@ class MemoryLayerController(
         )
     }
 
+    private var openedSecond: SecondModelEmbedder? = null
+
+    /** The installed MiniLM, as the platform's AssociationLinker offers it (whatever engine that stage runs), opened once; null until it can answer. */
+    private suspend fun installedSecondEmbedder(): SecondModelEmbedder? {
+        if (!secondStage) return null
+        openedSecond?.let { return it }
+        val linker = engineProvider.localAgent(MemoryMicroAgentRole.AssociationLinker) as? EmbeddingAssociationLinkerMicroAgent ?: return null
+        return SecondModelEmbedder.open(linker.model.modelId, linker::embedTexts)?.also { openedSecond = it }
+    }
+
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
-        val embedder = secondEmbedder() ?: return false
+        val embedder = secondEmbedder() ?: installedSecondEmbedder() ?: return false
         for (workflow in banks.known()) {
             val store = layerFor(workflow).store
             val vectors = store.vectors ?: continue

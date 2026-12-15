@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The second embedding stage finds the installed MiniLM on its own.** `SecondModelEmbedder.open` asks the model the platform's AssociationLinker agent offers (`engineProvider.localAgent`, desktop and Android alike) for one answer to learn its width, and returns nothing if it cannot; the drain's idle step uses it when no `secondEmbedder` is given. Its vectors are in the model's own space, never a fallback. Not compiled or run; no test of the controller path.
+
 - **The drain runs the second embedding stage when idle.** `MemoryLayerController` takes `secondEmbedder` (default none); in the drain's idle branch it runs one `MemoryReembedder` batch on the first bank with memories left and carries on, and stops when a packet waits. No platform supplies an embedder yet, so nothing runs. Not compiled or run; no test of the controller path.
 
 - **An overdue expected task causes a recalculation, not a switch.** `SessionExpectation.of` recomputes what a live session will bring from how long it has run: within a typical session, the wait left; past it, half as long again as it has run, with probability falling by overdue/typical. `holdDecision` feeds both figures to `MemoryMergePlan.decide` again, and `upcomingPackets` builds the planner's negative weights from probability times wait. Supersedes the earlier "overdue means no hold" change in the same entry's place (#1383), which also left a stray duplicate line in `upcomingPackets`. Test `anOverdueSessionIsRecalculatedNotDropped`. Not compiled or run.
