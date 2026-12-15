@@ -82,6 +82,16 @@ class LiteRtLmTextGenerator(
     private val minAvailableMemoryBytes: Long = OnDeviceResourceGate.LITERT_LM_MIN_AVAILABLE_MEMORY_BYTES,
 ) : OnDeviceTextGenerator {
     private val mutex = Mutex()
+
+    /**
+     * One generation at a time, but when one finishes the next is the most urgent waiting (interactive, then quick, then heavy), not the longest
+     * waiting: a short cue is not made to wait behind a long background generation that queued first (docs/architecture/SCHEDULING.md). A
+     * generation in hand is never interrupted.
+     */
+    private val gate = com.hereliesaz.geministrator.scheduling.PriorityGate()
+
+    private suspend fun <T> exclusive(block: suspend () -> T): T = gate.withPermit { mutex.withLock { block() } }
+
     private var model: LiteRtLmModel? = null
     private var loadedPath: String? = null
     private var idleRelease: Job? = null
@@ -123,7 +133,7 @@ class LiteRtLmTextGenerator(
         if (OnDeviceTextAgentProvider.estimateTokens(prompt.length) + limit > LITERT_LM_CONTEXT_TOKENS) {
             throw OnDeviceRuntimeUnavailableException("The task is too long for the LiteRT-LM model's context")
         }
-        return mutex.withLock {
+        return exclusive {
             idleRelease?.cancel()
             idleRelease = null
             try {
@@ -158,7 +168,7 @@ class LiteRtLmTextGenerator(
         if (OnDeviceTextAgentProvider.estimateTokens(prompt.length) + limit > contextTokens) {
             throw OnDeviceRuntimeUnavailableException("The task is too long for the model's context")
         }
-        return mutex.withLock {
+        return exclusive {
             idleRelease?.cancel()
             idleRelease = null
             try {
