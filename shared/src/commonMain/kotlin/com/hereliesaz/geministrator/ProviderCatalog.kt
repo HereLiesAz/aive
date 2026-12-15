@@ -1,6 +1,14 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.catalog_endpoint_remote_description
+import com.hereliesaz.geministrator.resources.catalog_endpoint_local_description
+import com.hereliesaz.geministrator.resources.catalog_local_model_description
+import com.hereliesaz.geministrator.resources.catalog_a2a_description
+import com.hereliesaz.geministrator.resources.catalog_cli_description
+import com.hereliesaz.geministrator.resources.catalog_web_description
+import com.hereliesaz.geministrator.resources.catalog_endpoint_credential
+import com.hereliesaz.geministrator.resources.catalog_a2a_credential
 import com.hereliesaz.geministrator.resources.catalog_ai_horde_id_credential
 import com.hereliesaz.geministrator.resources.catalog_ai_horde_id_description
 import com.hereliesaz.geministrator.resources.catalog_anthropic_id_credential
@@ -21,7 +29,6 @@ import com.hereliesaz.geministrator.resources.catalog_fireworks_id_credential
 import com.hereliesaz.geministrator.resources.catalog_fireworks_id_description
 import com.hereliesaz.geministrator.resources.catalog_gemini_id_credential
 import com.hereliesaz.geministrator.resources.catalog_gemini_id_description
-import com.hereliesaz.geministrator.resources.catalog_google_ai_mode_id_credential
 import com.hereliesaz.geministrator.resources.catalog_google_ai_mode_id_description
 import com.hereliesaz.geministrator.resources.catalog_groq_id_credential
 import com.hereliesaz.geministrator.resources.catalog_groq_id_description
@@ -80,12 +87,14 @@ data class ProviderCatalogEntry(
     val descriptionRes: org.jetbrains.compose.resources.StringResource? = null,
     /** The same words as [credentialLabel], as a string resource. */
     val credentialLabelRes: org.jetbrains.compose.resources.StringResource? = null,
+    /** What [descriptionRes] formats in (its %1$s, %2$s...). */
+    val descriptionArgs: List<Any> = emptyList(),
 )
 
 /** [ProviderCatalogEntry.description] in the person's language where the entry has a resource for it. */
 @androidx.compose.runtime.Composable
 internal fun ProviderCatalogEntry.descriptionText(): String =
-    descriptionRes?.let { org.jetbrains.compose.resources.stringResource(it) } ?: description
+    descriptionRes?.let { org.jetbrains.compose.resources.stringResource(it, *descriptionArgs.toTypedArray()) } ?: description
 
 /** [ProviderCatalogEntry.credentialLabel] in the person's language where the entry has a resource for it. */
 @androidx.compose.runtime.Composable
@@ -530,6 +539,8 @@ object ProviderCatalog {
             "Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: " +
             "no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a " +
             "check, or object to automated use of an account. Used only by roles that prefer it.",
+        descriptionRes = Res.string.catalog_web_description,
+        descriptionArgs = listOf(who),
         keyOptional = true,
     )
 
@@ -539,6 +550,8 @@ object ProviderCatalog {
         apiKeyUrl = "",
         credentialLabel = "",
         description = "The ${spec.displayName} command-line tool, run headless on this device under its own sign-in. Used only by roles that prefer it.",
+        descriptionRes = Res.string.catalog_cli_description,
+        descriptionArgs = listOf(spec.displayName),
         keyOptional = true,
     )
 
@@ -547,9 +560,11 @@ object ProviderCatalog {
         displayName = agent.name,
         apiKeyUrl = agent.cardUrl,
         credentialLabel = "Bearer token (optional)",
-        credentialLabelRes = Res.string.catalog_google_ai_mode_id_credential,
+        credentialLabelRes = Res.string.catalog_a2a_credential,
         description = "A remote agent spoken to over A2A (Agent Card ${agent.cardUrl}). It receives the task, " +
             "its role instructions and approved context. Used only by roles that prefer it.",
+        descriptionRes = Res.string.catalog_a2a_description,
+        descriptionArgs = listOf(agent.cardUrl),
         keyOptional = true,
     )
 
@@ -561,6 +576,8 @@ object ProviderCatalog {
         description = "Runs on this device, installed from the Shop: no key, no network, nothing leaves the phone. " +
             "Small and slow next to a hosted model, and it needs about ${(model.profile.minRamMegabytes + 1023) / 1024} GB of free memory while it works. " +
             "Used only by roles that prefer it.",
+        descriptionRes = Res.string.catalog_local_model_description,
+        descriptionArgs = listOf((model.profile.minRamMegabytes + 1023) / 1024),
         keyOptional = true,
     )
 
@@ -569,12 +586,14 @@ object ProviderCatalog {
         displayName = endpoint.name,
         apiKeyUrl = endpoint.baseUrl,
         credentialLabel = "API key (optional)",
-        credentialLabelRes = Res.string.catalog_google_ai_mode_id_credential,
+        credentialLabelRes = Res.string.catalog_endpoint_credential,
         description = if (endpoint.local) {
             "Your own model at ${endpoint.baseUrl} (${endpoint.model}), on this computer or your network: nothing is billed per call and nothing leaves your network. Used first when you choose to use your subscriptions first."
         } else {
             "Your own endpoint at ${endpoint.baseUrl} (${endpoint.model}). What it is sent goes to that service, and it may bill you for every call."
         },
+        descriptionRes = if (endpoint.local) Res.string.catalog_endpoint_local_description else Res.string.catalog_endpoint_remote_description,
+        descriptionArgs = listOf(endpoint.baseUrl, endpoint.model),
         keyOptional = true,
     )
 

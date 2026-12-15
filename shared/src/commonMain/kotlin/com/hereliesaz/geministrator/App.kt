@@ -205,6 +205,8 @@ fun App(
     /** Whether the keeper turned the app's own control interface on; the queen reads its capability names only then. */
     researchBridgeEnabled: () -> Boolean = { false },
 ) {
+    // The starting roles' names and descriptions in the person's language, for every place that reads a role's name.
+    ProvideRoleText()
     val scope = rememberLoggedScope()
     val workflowPersistence = remember(persistence) { persistence ?: com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable }
     // The keeper's spend caps (Keeper's room, This device), read by the runtime every cycle.
