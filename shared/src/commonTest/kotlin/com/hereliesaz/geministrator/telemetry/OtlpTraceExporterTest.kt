@@ -231,3 +231,51 @@ class OtlpTraceExporterTest {
             events.filter { it.workflowRunId == workflowRunId }
     }
 }
+
+class TraceHeaderVaultTest {
+    private class FakeVault(var accepts: Boolean = true) : TraceHeaderVault {
+        var value: String? = null
+        override fun read() = value
+        override fun write(headers: String): Boolean { if (accepts) value = headers; return accepts }
+        override fun clear() { value = null }
+    }
+
+    private fun plainSaved(settings: MapSettings, headers: String) =
+        TraceExportSettingsStore(settings, vault = { null }).save(TraceExportSettings(enabled = true, endpoint = "https://x.test", headers = headers))
+
+    @Test
+    fun anOldPlainValueIsMovedIntoTheVaultOnFirstLoadAndBlankedInTheSettings() {
+        val settings = MapSettings()
+        plainSaved(settings, "authorization=Bearer abc")
+        val vault = FakeVault()
+        val store = TraceExportSettingsStore(settings, vault = { vault })
+        assertEquals("authorization=Bearer abc", store.load().headers)
+        assertEquals("authorization=Bearer abc", vault.value)
+        assertEquals("", TraceExportSettingsStore(settings, vault = { null }).load().headers)
+        assertEquals("authorization=Bearer abc", store.load().headers) // read back from the vault now
+    }
+
+    @Test
+    fun savingPutsHeadersInTheVaultOnlyAndABlankClearsIt() {
+        val settings = MapSettings()
+        val vault = FakeVault()
+        val store = TraceExportSettingsStore(settings, vault = { vault })
+        store.save(TraceExportSettings(headers = "k=v"))
+        assertEquals("k=v", vault.value)
+        assertEquals("", TraceExportSettingsStore(settings, vault = { null }).load().headers)
+        store.save(TraceExportSettings(headers = ""))
+        assertEquals(null, vault.value)
+    }
+
+    @Test
+    fun aVaultThatRefusesLeavesTheHeadersWhereTheyWereAndNoVaultChangesNothing() {
+        val settings = MapSettings()
+        val refusing = FakeVault(accepts = false)
+        val store = TraceExportSettingsStore(settings, vault = { refusing })
+        store.save(TraceExportSettings(headers = "k=v"))
+        assertEquals("k=v", TraceExportSettingsStore(settings, vault = { null }).load().headers)
+        plainSaved(settings, "a=b")
+        assertEquals("a=b", TraceExportSettingsStore(settings, vault = { refusing }).load().headers)
+        assertEquals("a=b", TraceExportSettingsStore(settings, vault = { null }).load().headers) // the refused move blanked nothing
+    }
+}

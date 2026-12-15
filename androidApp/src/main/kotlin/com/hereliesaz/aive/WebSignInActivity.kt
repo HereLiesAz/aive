@@ -17,6 +17,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.hereliesaz.geministrator.WebSignInResult
 import com.hereliesaz.geministrator.WebVendor
+import com.hereliesaz.geministrator.isGoogleSignInUrl
 
 /**
  * The window a chat site's own sign-in page opens in (docs/Web-Sessions.md). The keeper types their password into the site, not into Aive: when
@@ -40,7 +41,7 @@ internal class WebSignInActivity : ComponentActivity() {
         fun dp(value: Int) = (value * density).toInt()
 
         val note = TextView(this).apply {
-            text = "Sign in to ${vendor.displayName} the way you would in a browser. Aive never sees your password: when you press Done it keeps only the session the site gives you, in this device's secure store."
+            text = "Sign in to ${vendor.displayName} the way you would in a browser. Aive never sees your password: when you press Done it keeps only the session the site gives you, in this device's secure store. " + getString(R.string.web_sign_in_google_hint)
             setTextColor(Color.parseColor("#C9D6D8"))
             textSize = 13f
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -54,7 +55,16 @@ internal class WebSignInActivity : ComponentActivity() {
         cookies.setAcceptThirdPartyCookies(view, true)
         // A clean jar: nothing an earlier visit left in this view is read as the keeper's session.
         cookies.removeAllCookies(null)
-        view.webViewClient = WebViewClient()
+        view.webViewClient = object : WebViewClient() {
+            // Google will not sign anyone in inside an embedded browser: say so as soon as the page heads there.
+            override fun onPageStarted(webView: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(webView, url, favicon)
+                if (isGoogleSignInUrl(url)) {
+                    WebSignInCoordinator.googleBlockedFor = vendor.displayName
+                    note.text = getString(R.string.web_sign_in_google_blocked, vendor.displayName)
+                }
+            }
+        }
 
         val doneButton = Button(this).apply {
             text = "Done"

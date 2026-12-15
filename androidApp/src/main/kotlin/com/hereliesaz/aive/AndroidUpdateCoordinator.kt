@@ -61,7 +61,7 @@ internal class AndroidUpdateCoordinator(
                                 when (result) {
                                     is AzUpdateResult.Available -> continuation.resume(
                                         if (result.channel == AzUpdateChannel.GITHUB)
-                                            AndroidUpdateState.GithubUpdateAvailable(result.offer.version, result.url)
+                                            githubOfferOrIdle(result.offer.version, result.url, installedVersionName())
                                         else AndroidUpdateState.Idle,
                                     )
                                     is AzUpdateResult.UpToDate -> continuation.resume(AndroidUpdateState.Idle)
@@ -87,6 +87,10 @@ internal class AndroidUpdateCoordinator(
             if (force) AndroidUpdateState.Error(failure.message ?: "Update check failed") else AndroidUpdateState.Idle
         }
     }
+
+    /** The installed build's own version name, or null when it cannot be read (then no offer is trusted). */
+    private fun installedVersionName(): String? =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
 
     fun openPlayStore() {
         val packageId = activity.packageName

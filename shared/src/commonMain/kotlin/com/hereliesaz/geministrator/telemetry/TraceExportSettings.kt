@@ -27,21 +27,62 @@ data class TraceExportSettings(
 }
 
 /**
- * Settings-backed store. The key is outside the setup-file allowlist (SETUP_SETTINGS_KEYS), so
+ * Where the platform keeps the trace-export headers (they may carry an API key): the Android Keystore, the macOS Keychain, the Linux
+ * Secret Service or Windows DPAPI. A platform with none leaves it uninstalled, and the headers then stay in the private settings file.
+ */
+interface TraceHeaderVault {
+    fun read(): String?
+
+    /** True when the headers were sealed; false leaves the caller to keep them where they were. */
+    fun write(headers: String): Boolean
+
+    fun clear()
+}
+
+/** The vault the platform installed at start-up; null where there is none. */
+object TraceHeaderVaults {
+    @kotlin.concurrent.Volatile
+    var installed: TraceHeaderVault? = null
+}
+
+/**
+ * Settings-backed store. With a [TraceHeaderVault] installed the headers live there and the settings hold none: a plain value an earlier
+ * version saved is moved into the vault the first time it is loaded. The key is outside the setup-file allowlist (SETUP_SETTINGS_KEYS), so
  * the endpoint and headers are never written into an exported `.aivesetup` file.
  */
 class TraceExportSettingsStore(
     settings: Settings? = null,
     private val key: String = DEFAULT_KEY,
     private val exportedKey: String = DEFAULT_EXPORTED_KEY,
+    private val vault: () -> TraceHeaderVault? = { TraceHeaderVaults.installed },
 ) {
     /** Resolved at first use, not at construction, so the private file is chosen whatever order the platform starts in. */
     private val backing: Settings by lazy { settings ?: com.hereliesaz.geministrator.persistence.PrivateSettings.forKeys(key, exportedKey) }
-    fun load(): TraceExportSettings = backing.getStringOrNull(key)
-        ?.let { encoded -> runCatching { json.decodeFromString(TraceExportSettings.serializer(), encoded) }.getOrNull() }
-        ?: TraceExportSettings()
+    fun load(): TraceExportSettings {
+        val stored = backing.getStringOrNull(key)
+            ?.let { encoded -> runCatching { json.decodeFromString(TraceExportSettings.serializer(), encoded) }.getOrNull() }
+            ?: TraceExportSettings()
+        val sealed = vault() ?: return stored
+        if (stored.headers.isNotBlank()) {
+            // Moved once: only after the vault took it is the plain copy blanked.
+            if (sealed.write(stored.headers)) persist(stored.copy(headers = ""))
+            return stored
+        }
+        return stored.copy(headers = sealed.read().orEmpty())
+    }
 
     fun save(value: TraceExportSettings) {
+        val sealed = vault()
+        when {
+            sealed == null -> persist(value)
+            value.headers.isBlank() -> { sealed.clear(); persist(value.copy(headers = "")) }
+            // A vault that refuses the write must not lose the keeper's headers: they stay where they were.
+            sealed.write(value.headers) -> persist(value.copy(headers = ""))
+            else -> persist(value)
+        }
+    }
+
+    private fun persist(value: TraceExportSettings) {
         backing.putString(key, json.encodeToString(TraceExportSettings.serializer(), value))
     }
 

@@ -18,6 +18,10 @@
     <string name="remote_access_share_title">Share pairing code</string>
 
 
+    <!-- Web sign-in window (WebSignInActivity) -->
+    <string name="web_sign_in_google_hint">Google sign-in is not allowed inside apps: on the site page choose Continue with email instead.</string>
+    <string name="web_sign_in_google_blocked">Google does not allow sign-in inside an app, so Continue with Google cannot work here. Go back and choose Continue with email on the %1$s page instead.</string>
+
     <!-- Gemini provider setup (AndroidGeminiProviderSetup) -->
     <string name="gemini_setup_bridge_enabled_toast">Gemini bridge is on.</string>
     <string name="gemini_setup_bridge_still_off">The Gemini bridge is still off. Open Accessibility settings and turn on The Aive · Gemini bridge, or use an API key.</string>

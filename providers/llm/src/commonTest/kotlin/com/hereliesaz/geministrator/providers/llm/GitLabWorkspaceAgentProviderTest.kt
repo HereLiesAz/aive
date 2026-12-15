@@ -287,6 +287,14 @@ class GitLabWorkspaceAgentProviderTest {
         assertTrue(requests.none { it.method == HttpMethod.Post })
     }
 
+    @Test
+    fun aStepWithARepositoryIsHeldAtThePlanGateWhateverItsRoleAsksFor() = runTest {
+        val client = trackedClient(MockEngine { respondJson("[]") })
+        val gitlab = provider(QueueTextApi(), client, "gate-gitlab")
+        assertTrue(gitlab.requiresApprovedPlanFor(request(TaskRunId("gated"))))
+        assertEquals(false, gitlab.requiresApprovedPlanFor(request(TaskRunId("none")).copy(repository = null)))
+    }
+
     private fun provider(
         api: TextGenerationApi,
         client: HttpClient,

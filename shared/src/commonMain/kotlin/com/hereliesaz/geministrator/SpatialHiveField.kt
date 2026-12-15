@@ -5,6 +5,8 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -451,8 +453,9 @@ internal fun SpatialHiveField(
                         memoryId = id
                         frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                     },
-                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(top = 92.dp, start = 24.dp).width(300.dp)
-                    else Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 96.dp),
+                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(top = memorySearchTop(true), start = 24.dp).width(300.dp)
+                    // Below the whole header (the title and the trail), not over it.
+                    else Modifier.align(androidx.compose.ui.Alignment.TopCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)).padding(start = 12.dp, end = 12.dp, top = memorySearchTop(false)),
                 )
             }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
