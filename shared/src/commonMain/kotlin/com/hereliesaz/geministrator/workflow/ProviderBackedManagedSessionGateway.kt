@@ -1091,7 +1091,7 @@ class ProviderBackedManagedSessionGateway(
                     if (!eligible()) return@launch
                     // Cooldown and hourly cap, after every existing eligibility and consent check.
                     val admitted = providerRegistry.peerMailbox.admitWake(
-                        "${origin.projectId}/${origin.runId}/${note.roleId}", wakeClock())
+                        "${origin.projectId}/${origin.runId}", wakeClock())
                     if (!admitted) {
                         activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                             "Advisory activation for ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(note.roleId)} deferred: woken too recently or too often")

@@ -284,6 +284,7 @@ class MemoryLayerController(
         layersMutex.withLock {
             layers.clear()
             lineageViews.clear()
+            recollectionLinkers.clear()
             keywordTriggers.clear()
         }
         settingsStore.directAttention.clear()
@@ -909,8 +910,9 @@ class MemoryLayerController(
         return SecondModelEmbedder.open(linker.model.modelId, linker::embedTexts)?.also { openedSecond = it }
     }
 
-    private val responsibilityLedger = settingsStore.responsibilities.also(MemoryResponsibilityDefaults::ensure)
+    private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
     private var lastHabitReviewNote: String? = null
+    private val recollectionLinkers = HashMap<String, MemoryRecollectionLinker>()
 
     private val responsibilityRunner by lazy {
         MemoryResponsibilityRunner(
@@ -927,8 +929,13 @@ class MemoryLayerController(
                     // Only adds Recalled/AssociatedWith edges; nothing is merged, discarded or resolved.
                     var remaining = budget
                     for (workflow in banks.known()) {
-                        if (remaining <= 0) break
-                        remaining -= MemoryRecollectionLinker(layerFor(workflow).store).refresh(nowEpochMillis(), remaining)
+                        // A waiting packet goes first: stop between banks, and carry on next pass.
+                        if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
+                        // One bank failing is reported and the rest carry on; the linker is kept so its cursor is incremental.
+                        runCatchingCancellable {
+                            val linker = recollectionLinkers.getOrPut(workflow) { MemoryRecollectionLinker(layerFor(workflow).store) }
+                            remaining -= linker.refresh(nowEpochMillis(), remaining)
+                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.RECOLLECTION_LINK}", "Linking $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
                     }
                     budget - remaining
                 },
@@ -1369,6 +1376,7 @@ class MemoryLayerController(
             // Replay templates were generalised from what this memory held: they go with it.
             MemoryRuntimeBridge.replayLedger?.invalidateAll()
             responsibilityLedger.clear()
+            recollectionLinkers.clear()
             MemoryResponsibilityDefaults.ensure(responsibilityLedger)
         }
         publish()

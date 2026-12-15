@@ -163,8 +163,9 @@ object MemoryResponsibilityDefaults {
 object HabitReview {
     /** Ids of habits set aside or demoted, plus quarantined operations, and the one-line note for them; null when nothing is flagged. */
     fun flagged(state: ReplayLedgerState): List<String> =
-        state.habits.filter { it.status != ReplayStatus.Active || it.rung == PromotionRung.Deliberation }
-            .map { "${it.ref} (${it.status.name.lowercase()}, ${it.rung.name.lowercase()}${it.reason?.let { r -> ": $r" } ?: ""})" } +
+        // revoke() clears only the approved digest, leaving status Active and the rung, so a habit at Habit or above without approval is flagged too.
+        state.habits.filter { it.status != ReplayStatus.Active || it.rung == PromotionRung.Deliberation || (it.rung >= PromotionRung.Habit && !it.approved) }
+            .map { "${it.ref} (${it.status.name.lowercase()}, ${it.rung.name.lowercase()}${if (it.status == ReplayStatus.Active && it.rung >= PromotionRung.Habit && !it.approved) ", not approved" else ""}${it.reason?.let { r -> ": $r" } ?: ""})" } +
             state.quarantinedOperations.map { "$it (operation quarantined)" }
 
     fun note(flagged: List<String>): String? =

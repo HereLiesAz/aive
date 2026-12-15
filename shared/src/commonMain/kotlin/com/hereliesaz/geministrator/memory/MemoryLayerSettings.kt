@@ -86,11 +86,6 @@ class MemoryLayerSettingsStore(
         MemoryResponsibilityLedger({ settings.getStringOrNull(RESPONSIBILITIES_KEY) }, { settings.putString(RESPONSIBILITIES_KEY, it) }, { settings.remove(RESPONSIBILITIES_KEY) })
     }
 
-    /** Idle review responsibilities and when each last ran (bounded; holds no memory content). */
-    internal val responsibilities by lazy {
-        MemoryResponsibilityLedger({ settings.getStringOrNull(RESPONSIBILITIES_KEY) }, { settings.putString(RESPONSIBILITIES_KEY, it) }, { settings.remove(RESPONSIBILITIES_KEY) })
-    }
-
     /** Durable advisory attention, stored separately from conversation text and memory graphs. */
     internal val directAttention by lazy { DirectAttentionStore(settings) }
     /** Separate bounded ledger for exact managed provider-session checkpoints. */
