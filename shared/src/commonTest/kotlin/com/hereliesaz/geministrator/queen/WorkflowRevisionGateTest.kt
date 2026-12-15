@@ -1,0 +1,67 @@
+package com.hereliesaz.geministrator.queen
+
+import com.hereliesaz.geministrator.domain.ApprovalPolicy
+import com.hereliesaz.geministrator.domain.TaskContract
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TemplateRef
+import com.hereliesaz.geministrator.domain.VerificationPolicy
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.workflow.WorkflowRevisionGate
+import com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal
+import com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** A revision is checked against its base: gates never shrink, capabilities never grow without the Keeper, and nothing is applied. */
+class WorkflowRevisionGateTest {
+    private val gated = qTask("a").copy(approvalPolicy = ApprovalPolicy.HumanApproval, verificationPolicy = VerificationPolicy.Required(engineerRole.id))
+    private val base = qDefinition(gated, qTask("b").copy(dependsOn = setOf(TaskDefinitionId("a"))))
+
+    private fun propose(proposed: WorkflowDefinition, hash: String = WorkflowRevisionGate.hashOf(base)) =
+        WorkflowRevisionGate.check(base, WorkflowRevisionProposal(hash, proposed, "why", "queen"))
+
+    private fun contract(tools: List<String> = emptyList(), allowance: Long? = null) =
+        TaskContract(template = TemplateRef("t", 1), allowedTools = tools, tokenAllowance = allowance)
+
+    @Test
+    fun anUnchangedRevisionIsAccepted() {
+        assertEquals(WorkflowRevisionVerdict.Accept, propose(base.copy(description = "reworded")))
+    }
+
+    @Test
+    fun aStaleBaseIsRejected() {
+        assertIs<WorkflowRevisionVerdict.Reject>(propose(base, hash = "nope"))
+    }
+
+    @Test
+    fun aGraphTheValidatorRefusesIsRejected() {
+        val broken = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(dependsOn = setOf(TaskDefinitionId("zzz"))) else it })
+        assertIs<WorkflowRevisionVerdict.Reject>(propose(broken))
+    }
+
+    @Test
+    fun droppingApprovalOrVerificationOrTheStepIsRejected() {
+        val noApproval = base.copy(tasks = base.tasks.map { if (it.id.value == "a") it.copy(approvalPolicy = ApprovalPolicy.None) else it })
+        assertIs<WorkflowRevisionVerdict.Reject>(propose(noApproval))
+        val noVerify = base.copy(tasks = base.tasks.map { if (it.id.value == "a") it.copy(verificationPolicy = VerificationPolicy.None) else it })
+        assertIs<WorkflowRevisionVerdict.Reject>(propose(noVerify))
+        val removed = assertIs<WorkflowRevisionVerdict.Reject>(propose(qDefinition(qTask("b"))))
+        assertTrue(removed.reasons.isNotEmpty())
+    }
+
+    @Test
+    fun anAddedToolOrMoreSpendGoesToTheKeeper() {
+        val withTool = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(contract = contract(listOf("web"))) else it })
+        val verdict = assertIs<WorkflowRevisionVerdict.NeedsKeeper>(propose(withTool))
+        assertTrue(verdict.findings.single().message.contains("web"))
+        val spendBase = qDefinition(qTask("a").copy(contract = contract(allowance = 100)))
+        val more = spendBase.copy(tasks = listOf(spendBase.tasks.single().copy(contract = contract(allowance = 500))))
+        val less = spendBase.copy(tasks = listOf(spendBase.tasks.single().copy(contract = contract(allowance = 50))))
+        val hash = WorkflowRevisionGate.hashOf(spendBase)
+        fun check(d: WorkflowDefinition) = WorkflowRevisionGate.check(spendBase, WorkflowRevisionProposal(hash, d, "why", "queen"))
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(check(more))
+        assertEquals(WorkflowRevisionVerdict.Accept, check(less))
+    }
+}

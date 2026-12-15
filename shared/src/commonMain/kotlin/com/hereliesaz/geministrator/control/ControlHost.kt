@@ -54,6 +54,13 @@ interface ControlHost {
     suspend fun draftHive(prompt: String): JsonObject
     suspend fun setRoleProvider(roleId: String, providerId: String?): JsonObject
 
+    /**
+     * One advisory-only turn with the collective, kept in a persisted conversation ([conversationId] to continue one, null to start one).
+     * No tools, no repository access and no gate: the same path as the app's own collective chat.
+     */
+    suspend fun collectiveChat(conversationId: String?, question: String): CollectiveChatReply =
+        controlError(ControlErrorCode.Unavailable, "The collective is not available on this host")
+
     // Run control.
     suspend fun startRun(spec: JsonObject): JsonObject
     suspend fun stopRun(runId: String): JsonObject

@@ -47,15 +47,19 @@ class StarterWorkflowEndToEndTest {
                 repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
             )
 
-            var implementationApproved = false
+            // A step that can write to the repository waits for a person's yes (the keeper's ruling); say yes to each as it waits.
+            val gated = listOf("implementation--pre-code-tests", "implementation", "implementation--post-code-tests").map(::TaskDefinitionId)
+            val approved = mutableSetOf<TaskDefinitionId>()
             withTimeout(12_000L) {
                 while (true) {
                     val live = runtime.state.value as? ApplicationRuntimeState.Live
-                    val implementation = live?.presentation?.run?.taskRuns?.get(TaskDefinitionId("implementation"))
-                    if (!implementationApproved && implementation?.status == TaskRunStatus.AwaitingApproval) {
-                        assertTrue(implementation.progressMessage?.contains("Inspect the requested change") == true)
-                        runtime.approveTask(TaskDefinitionId("implementation"))
-                        implementationApproved = true
+                    for (id in gated) {
+                        val task = live?.presentation?.run?.taskRuns?.get(id)
+                        if (id !in approved && task?.status == TaskRunStatus.AwaitingApproval) {
+                            if (id.value == "implementation") assertTrue(task.progressMessage?.contains("Inspect the requested change") == true)
+                            runtime.approveTask(id)
+                            approved += id
+                        }
                     }
 
                     val release = live?.presentation?.run?.taskRuns?.get(TaskDefinitionId("release-approval"))
@@ -66,7 +70,7 @@ class StarterWorkflowEndToEndTest {
                 }
             }
 
-            assertTrue(implementationApproved)
+            assertTrue(TaskDefinitionId("implementation") in approved)
             val awaiting = assertIs<ApplicationRuntimeState.Live>(runtime.state.value)
             val taskRuns = awaiting.presentation.run.taskRuns
             assertEquals(TaskRunStatus.Completed, taskRuns.getValue(TaskDefinitionId("implementation--pre-code-tests")).status)

@@ -299,6 +299,10 @@ internal fun <T> bySimilarityTo(taskText: String, describe: (T) -> String): Comp
     return compareByDescending(::score)
 }
 
+/** Cosine-style similarity of two texts by the same built-in embedder routing uses; 0 when either is blank. */
+internal fun routingTextSimilarity(a: String, b: String): Float =
+    if (a.isBlank() || b.isBlank()) 0f else dot(routingEmbedder.embedOne(a), routingEmbedder.embedOne(b))
+
 /** Estimated cost divided by success rate (unknown counts as 1; floored at 0.05). */
 internal fun costPerReliability(candidate: AgentRouteCandidate): Double =
     candidate.estimatedCost / maxOf(candidate.successRate ?: 1.0, MIN_RELIABILITY)

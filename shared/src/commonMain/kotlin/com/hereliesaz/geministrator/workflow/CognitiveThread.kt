@@ -45,3 +45,17 @@ internal fun cognitiveThreadRows(events: List<CognitiveEvent>): List<CognitiveTh
         )
     }
 }
+
+/**
+ * Groups [events] into threads, newest thread first: each thread is the rows from one first note (one that answers nothing, or answers a note
+ * no longer kept) through its replies. At most [limit] threads are returned.
+ */
+internal fun cognitiveThreads(events: List<CognitiveEvent>, limit: Int = 8): List<List<CognitiveThreadRow>> {
+    val rows = cognitiveThreadRows(events)
+    val known = rows.map { it.noteId }.toSet()
+    val children = rows.groupBy { it.replyTo }
+    val roots = rows.filter { it.replyTo == null || it.replyTo !in known }
+    fun walk(row: CognitiveThreadRow, seen: MutableSet<String>): List<CognitiveThreadRow> =
+        if (!seen.add(row.noteId)) emptyList() else listOf(row) + children[row.noteId].orEmpty().flatMap { walk(it, seen) }
+    return roots.map { walk(it, mutableSetOf()) }.sortedByDescending { thread -> thread.maxOf { it.sentAt } }.take(limit)
+}

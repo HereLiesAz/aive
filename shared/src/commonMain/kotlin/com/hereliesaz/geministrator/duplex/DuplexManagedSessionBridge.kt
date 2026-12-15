@@ -34,7 +34,16 @@ class DuplexManagedSessionBridge(
                 when (entry.kind) {
                     DuplexKind.Message, DuplexKind.Request -> {
                         // The gateway owns external provenance and recipient-scoped memory annotation.
-                        val result = gateway.externalMessage(handle, entry.body)
+                        // A peer's text is data: the envelope fixes origin and trust, and only DataOnly is passed on.
+                        val envelope = com.hereliesaz.geministrator.gateway.InboundMessageEnvelope.fromPeer(
+                            com.hereliesaz.geministrator.gateway.MessageOrigin.Duplex(entry.from),
+                            entry.body,
+                        )
+                        if (envelope.route() != com.hereliesaz.geministrator.gateway.GatewayRoute.DataOnly) {
+                            delivered += entry.id
+                            continue
+                        }
+                        val result = gateway.externalMessage(handle, envelope.text)
                         when (result) {
                             ProviderActionResult.Accepted -> {
                                 delivered += entry.id
