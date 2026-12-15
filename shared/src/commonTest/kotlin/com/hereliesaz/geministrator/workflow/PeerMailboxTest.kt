@@ -401,4 +401,12 @@ class PeerMailboxTest {
         assertTrue(mailbox.claim(recipient.copy(roleId = "worker"), "provider", "worker-session").isEmpty())
         assertFalse(mailbox.enqueue(sender, "provider", "task", first.copy(roleId = "researcher", groupId = group), "host"))
     }
+
+    @Test
+    fun anEnvelopeStoredBeforeSchemaVersionsReadsAsVersionOneAndKeepsItsId() {
+        val old = """{"project":"p","run":"r","provider":"g","senderRole":"a","senderTask":"t","recipientRole":"b","text":"hi","createdAt":1}"""
+        val mail = kotlinx.serialization.json.Json.decodeFromString(PeerMail.serializer(), old)
+        kotlin.test.assertEquals(1, mail.schemaVersion)
+        kotlin.test.assertEquals(mail.id, mail.copy(schemaVersion = 2).id)
+    }
 }
