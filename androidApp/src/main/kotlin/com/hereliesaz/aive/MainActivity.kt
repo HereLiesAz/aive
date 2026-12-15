@@ -572,6 +572,10 @@ class MainActivity : ComponentActivity() {
                 }
                 val platformAsks = crashSentAsk
                 val googleBlockedFor = WebSignInCoordinator.googleBlockedFor
+                // The update state is known once a check has run (Checking was seen) or it holds an offer or an error; before, Idle only means not asked yet.
+                var sawChecking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                androidx.compose.runtime.LaunchedEffect(updateCoordinator.state) { if (updateCoordinator.state == AndroidUpdateState.Checking) sawChecking = true }
+                val updateChecked = updateCoordinator.state != AndroidUpdateState.Checking && (updateCoordinator.state != AndroidUpdateState.Idle || sawChecking)
                 val platformNotes = listOfNotNull(
                     googleBlockedFor?.let {
                         com.hereliesaz.geministrator.PlatformNote(
@@ -593,6 +597,7 @@ class MainActivity : ComponentActivity() {
                     App(
                         platformAsks = platformAsks,
                         platformNotes = platformNotes,
+                        updateSettled = updateChecked,
                         breedPurchases = breedPurchases,
                         mcpHost = mcpHost,
                         mcpConsent = mcpConsent,
