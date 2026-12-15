@@ -64,4 +64,16 @@ class WorkflowRevisionGateTest {
         assertIs<WorkflowRevisionVerdict.NeedsKeeper>(check(more))
         assertEquals(WorkflowRevisionVerdict.Accept, check(less))
     }
+
+    @Test
+    fun weakerRetryOrEscalationGoesToTheKeeper() {
+        val fewer = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(retryPolicy = it.retryPolicy.copy(maxAttempts = 1)) else it })
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(propose(fewer))
+        val human = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(escalationPolicy = com.hereliesaz.geministrator.domain.EscalationPolicy.RequireHumanDecision) else it })
+        val humanBase = qDefinition(qTask("a").copy(escalationPolicy = com.hereliesaz.geministrator.domain.EscalationPolicy.RequireHumanDecision))
+        val failing = humanBase.copy(tasks = listOf(humanBase.tasks.single().copy(escalationPolicy = com.hereliesaz.geministrator.domain.EscalationPolicy.FailWorkflow)))
+        val v = WorkflowRevisionGate.check(humanBase, WorkflowRevisionProposal(WorkflowRevisionGate.hashOf(humanBase), failing, "why", "queen"))
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(v)
+        assertEquals(WorkflowRevisionVerdict.Accept, propose(human))
+    }
 }

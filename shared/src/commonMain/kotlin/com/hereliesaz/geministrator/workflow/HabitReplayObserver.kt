@@ -89,6 +89,7 @@ class HabitReplayObserver(
                     once("q:${taskRun.id.value}")
                 ) {
                     store.quarantine(habitId, "A replayed result was turned back or failed a check.")
+                    store.demote(habitId, "A replayed result was turned back or failed a check.", kotlin.time.Clock.System.now().toEpochMilliseconds())
                 }
             }
 

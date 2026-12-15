@@ -54,6 +54,8 @@ data class ReplayLedgerState(
     /** Operations (any version) quarantined after a rejection or a failed verification. */
     val quarantinedOperations: List<String> = emptyList(),
     val operationMatcherMisses: Int = 0,
+    /** Keeper bounds on executor habits by operation. They only narrow ([HabitReplayLedger.boundOperation]). */
+    val operationBounds: Map<String, ReplayPermissions> = emptyMap(),
     /** Task runs already read, so a restart does not count one twice (bounded). */
     val seen: List<String> = emptyList(),
 ) {
@@ -114,7 +116,11 @@ class HabitReplayLedger(
 
     /** The keeper approves this habit at its current digest; a quarantined or revoked one is reinstated by that act. */
     fun approve(id: String) = edit(id) {
-        it.copy(status = ReplayStatus.Active, reason = null, approvedDigest = it.template.digest)
+        // Approving a procedure is the Keeper's habit gate; a demoted habit must be promoted rung by rung again.
+        it.copy(
+            status = ReplayStatus.Active, reason = null, approvedDigest = it.template.digest,
+            rung = if (it.rung == PromotionRung.Procedure) PromotionRung.Habit else it.rung,
+        )
     }
 
     fun revoke(id: String) = edit(id) { it.copy(approvedDigest = null) }
@@ -198,6 +204,15 @@ class HabitReplayLedger(
     fun quarantineOperation(operation: String) =
         change { it.copy(quarantinedOperations = (it.quarantinedOperations + operation).distinct().takeLast(MAX_SEEN)) }
 
+    /** Narrow-only bounds on an executor habit's operation. False (nothing changed) if they would widen. */
+    fun boundOperation(operation: String, bounds: ReplayPermissions): Boolean {
+        val current = mutable.value.operationBounds[operation]
+        val narrowed = current?.narrowedBy(bounds) ?: bounds
+        if (current != null && narrowed != bounds) return false
+        change { it.copy(operationBounds = it.operationBounds + (operation to narrowed)) }
+        return true
+    }
+
     fun isOperationApproved(operation: String, version: Int): Boolean =
         "$operation@$version" in mutable.value.approvedOperations && operation !in mutable.value.quarantinedOperations
 
@@ -254,6 +269,7 @@ class HabitReplayPlanner(
             ?: return no("no habit matches")
         if (habit.status != ReplayStatus.Active) return no("the habit is ${habit.status.name.lowercase()}")
         if (!habit.approved) return no("the user has not approved this version")
+        if (habit.rung < PromotionRung.Habit) return no("the habit is on the ${habit.rung.name.lowercase()} rung; it is only offered")
         if (habit.template.digestNow() != habit.template.digest) return no("the version digest does not match")
         if (query.requiredArtifactKinds.any { it != habit.template.artifactKind }) return no("the task wants another kind of output")
         val text = habit.template.render(query.inputs) ?: return no("a slot did not bind")
@@ -311,6 +327,8 @@ object HabitStepReplay {
             habit.openContrasts.isEmpty() &&
             habit.activeOverride == null &&
             habit.executorKind != "Distributed" &&
+            // An executor operation has outside effects, so it counts as Mutating against the Keeper's bounds.
+            (state.operationBounds[habit.operation]?.permits(ProcedureSideEffect.Mutating, habit.executorKind) ?: true) &&
             "${habit.operation}@${habit.version}" in state.approvedOperations &&
             habit.operation !in state.quarantinedOperations
 
