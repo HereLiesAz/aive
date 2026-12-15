@@ -187,12 +187,12 @@ Security (from THREAT_MODEL.md open items)
 Tests and CI
 - [ ] No web tests of any kind (`wasmJsBrowserTest`, a bundle smoke test, offline and manifest checks).
 - [ ] No emulator smoke test for Android; JVM unit tests only.
-- [ ] Rust and cargo-ndk installs are `continue-on-error`; `cliApp`, `mcpBridge` and `relay` tests are not run in the release workflow; `cancel-in-progress` on main can leave a commit unverified; release is not gated on lint.
+- [x] Read 2026-12-15 against `multiplatform.yml` and `android-ci.yml`: the Rust and cargo-ndk installs are `continue-on-error` only so that a retry step can run after a failed download (the retry is not); `:cliApp:test`, `:mcpBridge:test` and `:computeRelay:test` run; `cancel-in-progress` is `false` ("no run is ever cancelled once an immutable tag may exist"); `android-ci.yml` runs `lintVitalPlayRelease` and `lintVitalGithubRelease` on main and opens an issue when they fail. Open (small): the release build does not wait on that lint job.
 
 Accessibility and UX
 - [ ] Re-audit the HUD (`WorldHud.kt`, `WorldPlaces.kt`, `WorldAsks.kt`, `SettingsPanel.kt`): roles on clickable rows, icon-only buttons, 48dp targets, 200% font scale, reduced motion. The earlier counts were taken on screens that are gone.
 - [ ] Hard-coded `Text("...")` literals in the HUD (the Settings sections and `SourcesPanel.kt` use literals, not string resources).
-- [ ] Desktop has no OS reduced-motion signal.
+- [x] Desktop reduced-motion signal: asked of macOS (`defaults`), GNOME (`gsettings`) and Windows (`SPI_GETCLIENTAREAANIMATION`) in the background at start (`DesktopOsReduceMotion`); can only turn motion off. Not run on any of the three.
 
 ### Minor and docs
 - 0.x releases are GitHub prereleases and 1.0 is not: check the Android update check. (The versionCode scheme is one counter, `version.properties` `versionCode=`, recorded in [VERSIONING.md](VERSIONING.md).)

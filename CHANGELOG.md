@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Desktop asks the operating system whether to reduce motion.** At start, in the background, it reads macOS's Reduce motion, GNOME's animations setting or Windows's Animation effects (`DesktopOsReduceMotion`) and turns motion off when the system says so; it can only turn motion off, and the `AIVE_REDUCE_MOTION` variable and the keeper's switch still apply. Also in this change: the roadmap's CI item is read and closed (the workflow already runs the CLI, bridge and relay tests, never cancels a run, and lints on main). `DesktopOsReduceMotionTest`. Not compiled or run here, and the three system commands have not been tried on a real machine.
+
 - **Roadmap: three more audit items read.** File-proposal commits already need an approved proposal (the open part is the agents that write by themselves); trace-export headers sit in the private settings file, not yet in each platform's key store; imported `.ive` bundles are already re-validated and cannot start work. Docs only.
 
 - **Roadmap: two audit items read and closed.** Android backup rules already keep keys and tokens out of backup (a test guards it); the connector's OAuth CORS is the usual public-client setting and `/mcp` refuses other origins. Docs only.
