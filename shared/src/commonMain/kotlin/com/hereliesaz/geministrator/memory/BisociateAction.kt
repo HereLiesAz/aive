@@ -18,7 +18,11 @@ class BisociationReachStore(private val settings: Settings?) {
             ?.let { name -> BisociationReach.entries.firstOrNull { it.name == name } } ?: BisociationReach.Usual
         set(value) { runCatching { settings?.putString(KEY, value.name) } }
 
-    companion object { const val KEY = "aive.bisociation.reach.v1" }
+    companion object {
+        const val KEY = "aive.bisociation.reach.v1"
+        /** The device's own store; null settings where the platform has none. */
+        val device: BisociationReachStore by lazy { BisociationReachStore(runCatching { Settings() }.getOrNull()) }
+    }
 }
 
 /**
