@@ -85,4 +85,23 @@ internal object MemoryHabitsPanelLogic {
         }
         return out
     }
+
+    /**
+     * What the Keeper sees of one text habit's life: its rung, how many earlier versions are kept, the last change on the ladder, and whether
+     * the next step up is open (and why not). Read from the habit alone; nothing here moves it.
+     */
+    fun lifecycleOf(habit: com.hereliesaz.geministrator.memory.procedural.ReplayHabit): HabitLifecycle {
+        val next = com.hereliesaz.geministrator.memory.procedural.PromotionLadder.next(habit)
+        return HabitLifecycle(
+            rung = habit.rung.name.lowercase(), earlierVersions = habit.history.size,
+            lastChange = habit.ladderLog.lastOrNull()?.let { "${it.from.name.lowercase()} to ${it.to.name.lowercase()}: ${it.reason}".take(120) },
+            canPromote = next != null,
+            promoteRefusal = if (next == null) com.hereliesaz.geministrator.memory.procedural.PromotionLadder.refusal(habit) else null,
+            canDemote = habit.rung != com.hereliesaz.geministrator.memory.procedural.PromotionRung.Deliberation,
+        )
+    }
 }
+
+internal data class HabitLifecycle(
+    val rung: String, val earlierVersions: Int, val lastChange: String?, val canPromote: Boolean, val promoteRefusal: String?, val canDemote: Boolean,
+)
