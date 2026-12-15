@@ -109,6 +109,8 @@ class SqlMemoryStore(
         else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
     }
 
+    override suspend fun revision(): Long = mutex.withLock { cached?.revision ?: (queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L) }
+
     override suspend fun episodeIds(): List<MemoryEpisodeId> = mutex.withLock { queries.allEpisodeIds().awaitAsList().map { MemoryEpisodeId(it) } }
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = mutex.withLock {

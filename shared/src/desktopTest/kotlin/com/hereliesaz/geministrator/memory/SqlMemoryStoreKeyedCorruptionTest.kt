@@ -41,3 +41,20 @@ class SqlMemoryStoreEpisodeIdsTest {
         }
     }
 }
+
+class SqlMemoryStoreRevisionTest {
+    @Test
+    fun theRevisionIsReadWithoutLoadingTheBank() {
+        val file = File.createTempFile("aive-revision", ".db").apply { deleteOnExit() }
+        runBlocking {
+            val store = desktopSqlMemoryStore(file)
+            val node = MemoryNode(MemoryNodeId("n"), MemoryNodeKind.Phrase, "keystore", createdAtEpochMillis = 1L)
+            store.commit(store.read().revision, MemoryStoreMutation(nodesToAdd = listOf(node)))
+            val expected = store.read().revision
+            (store as? ClosableMemoryStore)?.close()
+            val reopened = desktopSqlMemoryStore(file)
+            kotlin.test.assertEquals(expected, reopened.revision())
+            (reopened as? ClosableMemoryStore)?.close()
+        }
+    }
+}

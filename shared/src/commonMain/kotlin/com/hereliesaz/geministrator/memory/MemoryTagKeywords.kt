@@ -310,6 +310,7 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = inner.episodesByIds(ids)
     override suspend fun episodeIds(): List<MemoryEpisodeId> = inner.episodeIds()
+    override suspend fun revision(): Long = inner.revision()
 
     override val supportsKeyedRecall: Boolean get() = inner.supportsKeyedRecall
 
