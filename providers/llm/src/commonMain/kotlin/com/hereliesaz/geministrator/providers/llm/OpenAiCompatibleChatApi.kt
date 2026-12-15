@@ -140,7 +140,7 @@ class OpenAiCompatibleChatApi(
                 message = "Unable to generate compatible chat response: HTTP ${response.status.value}" +
                     responseBody.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty() +
                     // Said in the text too, so the cooldown (which sees only the message) waits as long as the provider asked.
-                    (parseRetryAfterMillis(response.headers[HttpHeaders.RetryAfter])?.let { " (retry-after ${it / 1000}s)" }.orEmpty()),
+                    (response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }?.let { " (retry-after ${it}s)" }.orEmpty()),
                 retryAfterMillis = parseRetryAfterMillis(response.headers[HttpHeaders.RetryAfter]),
             )
         }

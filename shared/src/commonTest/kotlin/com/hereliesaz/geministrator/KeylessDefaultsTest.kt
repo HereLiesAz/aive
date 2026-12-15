@@ -119,7 +119,9 @@ class KeylessDefaultsTest {
     fun catalogStatesTheRateLimitsItsTextNames() {
         assertEquals(200, ProviderCatalog.keylessRateLimit(ProviderCatalog.KILO_ID)?.requests)
         assertEquals(2, ProviderCatalog.keylessRateLimit(ProviderCatalog.OVHCLOUD_ID)?.requests)
-        assertNull(ProviderCatalog.keylessRateLimit(ProviderCatalog.LLM7_ID))
+        assertEquals(1, ProviderCatalog.keylessRateLimit(ProviderCatalog.LLM7_ID)?.requests)
+        assertEquals(1_000L, ProviderCatalog.keylessRateLimit(ProviderCatalog.LLM7_ID)?.windowMillis)
+        assertNull(ProviderCatalog.keylessRateLimit(ProviderCatalog.BLOCKRUN_ID))
         assertNotNull(ProviderCatalog.entry(ProviderCatalog.KILO_ID))
     }
 }
