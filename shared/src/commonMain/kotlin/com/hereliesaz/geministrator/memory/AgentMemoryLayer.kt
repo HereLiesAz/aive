@@ -21,6 +21,11 @@ class AgentMemoryLayer private constructor(
     private val lexicalAssociator: MemoryLexicalAssociator,
     private val summarizer: MemorySummarizerChain,
 ) {
+    /** How many links the bank had, and the last one, when no pair summary was pending (null: unknown, or some may be). */
+    private var pairsSettledAt: PairLinksMark? = null
+
+    private data class PairLinksMark(val links: Int, val last: MemoryEdgeId?)
+
     /** Summarizer cost: model and embedding calls, time, per-engine counts, pair-summary violations. */
     val summaryMetrics: MemorySummaryMetrics get() = summarizer.metrics
 
@@ -33,7 +38,12 @@ class AgentMemoryLayer private constructor(
         }
         // Pair summaries for links made so far, bounded per pass; the remainder carries over.
         if (consolidator == null) return result
-        val pairs = MemoryPairSummaries.step(store, nowEpochMillis, summarizer)
+        // Only a new link can make a summary pending, and most packets add none, so once a look finds nothing pending the search waits for
+        // the links to change. (Finding nothing pending costs a scan of every node and link.)
+        val links = store.read().let { PairLinksMark(it.edges.size, it.edges.lastOrNull()?.id) }
+        val skipped = pairsSettledAt == links
+        val pairs = if (skipped) 0 else MemoryPairSummaries.step(store, nowEpochMillis, summarizer)
+        if (!skipped) pairsSettledAt = if (pairs == 0 && MemoryPairSummaries.pending(store.read()).isEmpty()) links else null
         return if (result == MemoryConsolidationResult.Idle && pairs > 0) MemoryConsolidationResult.PairSummaries(pairs) else result
     }
 
