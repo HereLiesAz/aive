@@ -110,7 +110,7 @@ internal data class PeerMail(
  * uncertain sends are not retried automatically. Scope is deliberately
  * restricted to the originating project and provider; a different run requires an exact, current Keeper grant.
  */
-internal class PeerMailbox(settings: Settings, private val now: () -> Long, retentionMillis: Long = DEFAULT_RETENTION_MILLIS) {
+internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_RETENTION_MILLIS, private val now: () -> Long) {
     /** How long a note, a receipt and a group invitation stay; clamped so a bad setting can neither drop mail at once nor keep it forever. */
     private val ttl = retentionMillis.coerceIn(MIN_RETENTION_MILLIS, MAX_RETENTION_MILLIS)
     private val store = ChunkedStringSettings.unbounded(settings)

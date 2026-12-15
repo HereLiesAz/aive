@@ -83,8 +83,12 @@ interface MemoryStore {
     suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> {
         val saved = vectors ?: return emptyList()
         if (limit <= 0) return emptyList()
-        return read().nodes.asSequence().filter { it.kind.isClerkMemory }
-            .filter { saved.fetch(space, listOf(it.id.value)).isEmpty() }.take(limit).toList()
+        val missing = ArrayList<MemoryNode>()
+        for (node in read().nodes) {
+            if (missing.size >= limit) break
+            if (node.kind.isClerkMemory && saved.fetch(space, listOf(node.id.value)).isEmpty()) missing += node
+        }
+        return missing
     }
 
     /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */

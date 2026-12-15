@@ -112,7 +112,6 @@ internal fun ChatDetentHandle(detent: Int, availablePx: Float, onDetent: (Int) -
                 onDragStopped = { onDetent(ChatDetents.settle(detent, dragged, availablePx)); dragged = 0f },
             )
             .clickable(onClickLabel = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller), role = Role.Button) { onDetent(ChatDetents.next(detent)) },
-            .clickable(onClickLabel = if (detent == ChatDetents.COLLAPSED) "Show the chat" else "Make the chat taller", role = Role.Button) { onDetent(ChatDetents.next(detent)) },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RoundedCornerShape(2.dp)))

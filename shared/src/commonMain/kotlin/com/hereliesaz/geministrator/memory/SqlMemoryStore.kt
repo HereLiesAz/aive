@@ -119,7 +119,7 @@ class SqlMemoryStore(
     private suspend fun ensureTermIndexUnlocked() {
         if (termsReady) return
         if (queries.metaValue(TERMS_COMPLETE).awaitAsOneOrNull() == "1") { termsReady = true; return }
-        var after = queries.metaValue(TERMS_CURSOR).awaitAsOneOrNull()?.toLongOrNull() ?: 0L
+        var after = queries.metaValue(TERMS_CURSOR).awaitAsOneOrNull().orEmpty()
         while (true) {
             val page = queries.nodesAfterRow(after, TERM_PAGE.toLong()).awaitAsList()
             if (page.isEmpty()) break
@@ -128,8 +128,8 @@ class SqlMemoryStore(
                     val node = json.decodeFromString(MemoryNode.serializer(), row.body)
                     if (node.kind.isClerkMemory) memoryIndexTerms(node).forEach { term -> queries.insertTerm(term, node.id.value) }
                 }
-                after = page.last().rowid
-                queries.setMeta(TERMS_CURSOR, after.toString())
+                after = page.last().id
+                queries.setMeta(TERMS_CURSOR, after)
             }
             if (page.size < TERM_PAGE) break
         }
@@ -298,4 +298,4 @@ private const val VECTOR_PAGE = 1_000
 private const val ID_CHUNK = 500
 private const val TERM_PAGE = 500
 private const val TERMS_COMPLETE = "terms_complete"
-private const val TERMS_CURSOR = "terms_cursor"
+private const val TERMS_CURSOR = "terms_cursor_id"
