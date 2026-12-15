@@ -107,6 +107,9 @@ class AgentProviderRegistry(
         }
     }
 
+    /** Durable protected dissent per dispute; cleared with the other collective records. */
+    internal val dissentStore by lazy { com.hereliesaz.geministrator.queen.DissentStore(defaultSettings) }
+
     val genealogyGovernance: InferenceGenealogyGovernanceRuntime = genealogyGovernance
         ?: InferenceGenealogyGovernanceRuntime(graph = SettingsInferenceGenealogyGraph(defaultSettings))
     private val defaultedFabric: CompoundInferenceFabric = inferenceFabric
