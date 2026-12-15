@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The hive keeps a layout it computed, and deep REM counts what sleep still owes.** `SpatialHiveField` saves (`MemoryLayerController.saveMycelialLayout`) the layout it had to compute when no saved one was close enough; `PendingSleepWork` gains `banksWithoutLayout` and fills `secondStageMemories` (capped at 1,000 per bank), both long heavy work that asks for charge and idle. Not compiled or run; test `PendingSleepWorkTest` extended, the controller and field paths have none.
+
 - **Desktop finishes unfinished memory work in a tray process (deep REM).** Closing the window when `pendingSleepWork()` says work is left hides it, shows a tray icon with "Quit now", sets the layer to deep REM and drains, then exits; with nothing left it exits as before. Chosen over an OS scheduler (three untestable implementations). `Main.kt` only. Not compiled or run; no test.
 
 - **The saved mycelial layout is an approximation, as the owner said it may be.** `MycelialLayoutCache.approximate` uses a layout made for an earlier web: known memories keep their places, new ones are set beside a linked neighbour (or on a ring), and a fresh layout is needed only when more than a fifth of the memories are new. The revision-and-size stamp is gone. Tests `MycelialLayoutCacheTest` (replaced). Not compiled or run.

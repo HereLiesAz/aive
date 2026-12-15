@@ -452,6 +452,13 @@ class MemoryLayerController(
         return runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull()
     }
 
+    /** Keeps a layout the hive had to compute itself, so the next hive finds it. */
+    suspend fun saveMycelialLayout(workflow: String, layout: WebLayout) {
+        if (workflow !in banks.known()) return
+        val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: return
+        runCatchingCancellable { MycelialLayoutCache.save(vectors, layout) }
+    }
+
     /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
     /** The finished layout of [workflow]'s memory web made in sleep, when one exists for exactly this graph and revision; null otherwise (the caller computes it). */
     suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph, revision: Long): WebLayout? {
@@ -876,7 +883,18 @@ class MemoryLayerController(
             packets += runCatchingCancellable { layerFor(workflow).store.read().workable(settings.value.policy).size }.getOrDefault(0)
         }
         val (short, long) = upkeepPendingBanks.partition { costs.estimate("upkeep:$it", DEFAULT_UPKEEP_MILLIS) <= SleepState.HEAVY_SHORT_MILLIS }
-        return PendingSleepWork(packets, short.size, long.size)
+        // Memories the second stage has not vectored yet (a bounded count), and banks whose mycelial layout was never made.
+        val second = secondEmbedder() ?: installedSecondEmbedder()
+        var secondLeft = 0
+        var noLayout = 0
+        for (workflow in banks.known()) {
+            val store = runCatchingCancellable { banks.store(workflow) }.getOrNull() ?: continue
+            if (second != null) secondLeft += runCatchingCancellable { store.clerkNodesWithoutVectors(second.space, SECOND_STAGE_COUNT_CAP).size }.getOrDefault(0)
+            val vectors = store.vectors ?: continue
+            val first = runCatchingCancellable { store.read().nodes.firstOrNull() }.getOrNull() ?: continue
+            if (runCatchingCancellable { vectors.fetch(MycelialLayoutCache.SPACE, listOf(first.id.value)) }.getOrNull().isNullOrEmpty()) noLayout++
+        }
+        return PendingSleepWork(packets, short.size, long.size, secondLeft, noLayout)
     }
 
     /** Recomputes the state from what the drain just saw. */
@@ -2841,6 +2859,7 @@ private const val UNREADABLE_BANK_COOLDOWN_MILLIS = 60_000L
 private const val HOLD_POLL_MILLIS = 1_000L
 private const val DEFAULT_SESSION_MILLIS = 120_000L
 private const val DEFAULT_UPKEEP_MILLIS = 5_000L
+private const val SECOND_STAGE_COUNT_CAP = 1_000
 private const val DEFAULT_PACKET_MILLIS = 800L
 private const val MINIMUM_UNTIL_READY_MILLIS = 1_000L
 private const val OPEN_SESSION_BANKS_PROBABILITY = 0.9

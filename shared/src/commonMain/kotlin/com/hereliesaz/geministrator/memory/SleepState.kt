@@ -65,8 +65,10 @@ data class PendingSleepWork(
     val heavyLongBanks: Int,
     /** Memories the second embedding stage has not yet vectored (0 when there is no second stage). */
     val secondStageMemories: Int = 0,
+    /** Banks with memories but no saved mycelial layout (the network's model, made in sleep). */
+    val banksWithoutLayout: Int = 0,
 ) {
-    val any: Boolean get() = backlogPackets > 0 || heavyShortBanks > 0 || heavyLongBanks > 0 || secondStageMemories > 0
+    val any: Boolean get() = backlogPackets > 0 || heavyShortBanks > 0 || heavyLongBanks > 0 || secondStageMemories > 0 || banksWithoutLayout > 0
 
     /**
      * Whether a background process should be scheduled to finish this work: any is left. Backlog and short heavy work are asked for soon; long
