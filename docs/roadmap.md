@@ -172,7 +172,7 @@ Robustness
 - [ ] No desktop auto-update.
 
 Security (from THREAT_MODEL.md open items)
-- [ ] CI files (`.github/workflows/`, `.gitlab-ci.yml`) not blocked in workspace-agent change sets. Add a path denylist. S.
+- [x] CI files in file proposals: `RepositoryFileProposal.validate()` refuses CI and automation paths (2026-12-15). Open: other change paths (a CLI agent's own working tree) have no such check.
 - [ ] Workspace agents write branches without a `HumanApproval` task (invariant 4). Make plan approval the default.
 - [ ] Stored secrets fall back to plaintext on web (`WebCredentialStore.kt`, http origins): refuse or warn (web is out of scope for now). Desktop is done: the chat-bot, MCP and compute-relay stores keep ciphertext in the OS store or refuse, and the plaintext preferences fallback needs the keeper's explicit `AIVE_ALLOW_PLAINTEXT_SECRETS=1` (`DesktopDistributedComputeCredentialStore.kt`).
 - [ ] Android `allowBackup="true"`: confirm backup and extraction rules exclude secrets and the run store.
