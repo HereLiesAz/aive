@@ -291,4 +291,65 @@ class DisputeGateTest {
             assertTrue(QueenVoice.DisputeNeedsYou in voices, "$level")
         }
     }
+
+    // --- deliberation records wired into settleWithAgreement -------------------------------------------------------
+
+    @Test
+    fun facilitatorSeesNoAssessmentUnlessEveryPartyCommitted() = runBlocking {
+        var prompt = ""
+        val queen = QueenModel { prompt = it; rulePass }
+        val nannyVoice = QueenModel { if (it.startsWith("Give your independent")) "Nanny assessment: pass [f1]" else "ANSWER: AGREE" }
+        val down = QueenModel { if (it.startsWith("Give your independent")) error("down") else "ANSWER: AGREE" }
+        val logs = mutableListOf<String>()
+        settleWithAgreement(dispute, parties, queen, mapOf("nanny" to nannyVoice, "antagonist" to down), independentProposals = true, onLog = { logs += it })
+        assertFalse("Nanny assessment" in prompt)
+        assertTrue(logs.any { "not revealed" in it })
+        settleWithAgreement(dispute, parties, queen, mapOf("nanny" to nannyVoice, "antagonist" to nannyVoice), independentProposals = true)
+        assertTrue("Nanny assessment" in prompt)
+    }
+
+    @Test
+    fun anOpenMaterialObjectionBlocksAgreementAndEscalates() = runBlocking {
+        val dissent = DissentLog().also { it.file("antagonist", "Unsafe for small tasks.", material = true) }
+        var asked = 0
+        val voice = QueenModel { asked++; "ANSWER: AGREE" }
+        val resolution = settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to voice, "antagonist" to voice), dissent = dissent)
+        val escalation = assertIs<DisputeResolution.Escalated>(resolution).escalation
+        assertEquals(listOf("Unsafe for small tasks."), escalation.objections.map { it.text })
+        assertEquals(0, asked)
+        assertTrue(dissent.mustEscalateToKeeper())
+    }
+
+    @Test
+    fun aPartysOwnObjectionIsResolvedOnlyByItsLaterAgreement() = runBlocking {
+        val agreeing = DissentLog()
+        val resolved = settleWithAgreement(
+            dispute, parties, script(rulePass, rulePass),
+            mapOf("nanny" to script("ANSWER: AGREE", "ANSWER: AGREE"), "antagonist" to script("ANSWER: DISAGREE\nCITE: f2\nWHY: Cost.", "ANSWER: AGREE")),
+            dissent = agreeing,
+        )
+        assertIs<DisputeResolution.Agreed>(resolved)
+        assertEquals("antagonist", agreeing.all.single().partyId)
+        assertEquals(DissentStatus.Resolved, agreeing.all.single().status)
+
+        val holding = DissentLog()
+        val escalated = settleWithAgreement(
+            dispute, parties, script(rulePass, rulePass),
+            mapOf("nanny" to script("ANSWER: AGREE", "ANSWER: AGREE"), "antagonist" to script("ANSWER: DISAGREE\nCITE: f2\nWHY: Cost.", "ANSWER: DISAGREE\nCITE: f2\nWHY: Still.")),
+            dissent = holding,
+        )
+        assertIs<DisputeResolution.Escalated>(escalated)
+        assertTrue(holding.all.isNotEmpty() && holding.all.all { it.status == DissentStatus.Open })
+        assertTrue(holding.mustEscalateToKeeper())
+    }
+
+    @Test
+    fun theFacilitatorChoiceReasonReachesTheLog() = runBlocking {
+        val logs = mutableListOf<String>()
+        val voice = QueenModel { "ANSWER: AGREE" }
+        settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to voice, "antagonist" to voice),
+            priorFacilitations = mapOf("nanny" to 3), onLog = { logs += it })
+        val line = logs.first { it.startsWith("facilitation:") }
+        assertTrue("antagonist chosen to facilitate" in line, line)
+    }
 }
