@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.repo_token_not_kept
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.repo_connect
 import com.hereliesaz.geministrator.resources.repo_make_token
@@ -56,6 +57,7 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
     val links = LocalUriHandler.current
     var token by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
+    val tokenNotKept = stringResource(Res.string.repo_token_not_kept)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row {
             Text(service.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -74,7 +76,7 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
                     HudAction(stringResource(Res.string.repo_connect), {
                         runCatching { repositories.save(service.id, token.trim()) }
                             .onSuccess { token = "" }
-                            .onFailure { problem = "The token could not be kept on this device." }
+                            .onFailure { problem = tokenNotKept }
                     }, glyph = HudGlyph.Check, tag = "repo-connect-${service.id}")
                 }
             }

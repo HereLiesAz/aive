@@ -1145,7 +1145,7 @@ fun App(
                                         launchHive(definition, objective, existing)
                                     }
                                 },
-                                hatching = { stableHost.stable.lastHatching?.let { hatchingWords(it, stableHost.catalog) } },
+                                hatching = { stableHost.stable.lastHatching?.let { hatchingParts(it, stableHost.catalog) } },
                                 dismissHatching = { stableHost.dismissHatching() },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
                                 proposals = {

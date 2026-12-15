@@ -890,4 +890,24 @@
     <string name="repo_service_gitlab_id_description">Repository branches and merge requests for linked GitLab neighborhoods. Create a token with the api scope.</string>
     <string name="repo_service_github_id_credential">GitHub personal access token</string>
     <string name="repo_service_gitlab_id_credential">GitLab personal access token</string>
+    <string name="hatch_join">%1$s and %2$s</string>
+    <string name="hatch_the_colony">the colony</string>
+    <string name="hatch_a_breed">a %1$s</string>
+    <string name="hatch_new_kind">a new kind of creature</string>
+    <string name="hatch_nothing">nothing</string>
+    <string name="hatch_stranger">, and a stranger came: %1$s</string>
+    <string name="hatch_line">Generation %1$d: %2$s hatched %3$s%4$s.</string>
+    <string name="schedules_monday">Mondays</string>
+    <string name="schedules_tuesday">Tuesdays</string>
+    <string name="schedules_wednesday">Wednesdays</string>
+    <string name="schedules_thursday">Thursdays</string>
+    <string name="schedules_friday">Fridays</string>
+    <string name="schedules_saturday">Saturdays</string>
+    <string name="schedules_sunday">Sundays</string>
+    <string name="schedules_every_hour">Every hour</string>
+    <string name="schedules_every_n_hours">Every %1$d hours</string>
+    <string name="schedules_every_day_at">Every day at %1$s</string>
+    <string name="schedules_weekday_at">%1$s at %2$s</string>
+    <string name="schedules_hive_gone">That hive is gone.</string>
+    <string name="repo_token_not_kept">The token could not be kept on this device.</string>
 </resources>

@@ -1,5 +1,17 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.schedules_every_day_at
+import com.hereliesaz.geministrator.resources.schedules_every_hour
+import com.hereliesaz.geministrator.resources.schedules_every_n_hours
+import com.hereliesaz.geministrator.resources.schedules_friday
+import com.hereliesaz.geministrator.resources.schedules_hive_gone
+import com.hereliesaz.geministrator.resources.schedules_monday
+import com.hereliesaz.geministrator.resources.schedules_saturday
+import com.hereliesaz.geministrator.resources.schedules_sunday
+import com.hereliesaz.geministrator.resources.schedules_thursday
+import com.hereliesaz.geministrator.resources.schedules_tuesday
+import com.hereliesaz.geministrator.resources.schedules_wednesday
+import com.hereliesaz.geministrator.resources.schedules_weekday_at
 import com.hereliesaz.geministrator.resources.schedules_at
 import com.hereliesaz.geministrator.resources.schedules_daily
 import com.hereliesaz.geministrator.resources.schedules_every
@@ -19,6 +31,7 @@ import com.hereliesaz.geministrator.resources.schedules_new_schedule
 import com.hereliesaz.geministrator.resources.schedules_make_it
 import com.hereliesaz.geministrator.resources.schedules_not_now
 import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,16 +75,34 @@ internal class SchedulesActions(
     val now: () -> Long = ::currentEpochMillis,
 )
 
-private val WEEKDAYS = listOf("Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays")
+private val WEEKDAYS = listOf(
+    Res.string.schedules_monday, Res.string.schedules_tuesday, Res.string.schedules_wednesday, Res.string.schedules_thursday,
+    Res.string.schedules_friday, Res.string.schedules_saturday, Res.string.schedules_sunday,
+)
 
-/** A cadence in words: the hour is the one on this device's clock. */
-internal fun scheduleCadenceWords(cadence: ScheduleCadence): String {
+/** A cadence as its parts (the hour is the one on this device's clock); said by [text] in the person's language. */
+internal sealed interface CadenceWords {
+    data object EveryHour : CadenceWords
+    data class EveryHours(val hours: Int) : CadenceWords
+    data class Daily(val at: String) : CadenceWords
+    data class Weekly(val day: Int, val at: String) : CadenceWords
+}
+
+internal fun scheduleCadenceWords(cadence: ScheduleCadence): CadenceWords {
     fun hour(h: Int) = h.toString().padStart(2, '0') + ":00"
     return when (cadence.kind) {
-        ScheduleCadence.Kind.EveryHours -> if (cadence.everyHours == 1) "Every hour" else "Every ${cadence.everyHours} hours"
-        ScheduleCadence.Kind.Daily -> "Every day at ${hour(cadence.hourUtc)}"
-        ScheduleCadence.Kind.Weekly -> "${WEEKDAYS[cadence.dayOfWeek - 1]} at ${hour(cadence.hourUtc)}"
+        ScheduleCadence.Kind.EveryHours -> if (cadence.everyHours == 1) CadenceWords.EveryHour else CadenceWords.EveryHours(cadence.everyHours)
+        ScheduleCadence.Kind.Daily -> CadenceWords.Daily(hour(cadence.hourUtc))
+        ScheduleCadence.Kind.Weekly -> CadenceWords.Weekly(cadence.dayOfWeek, hour(cadence.hourUtc))
     }
+}
+
+@Composable
+internal fun CadenceWords.text(): String = when (this) {
+    CadenceWords.EveryHour -> stringResource(Res.string.schedules_every_hour)
+    is CadenceWords.EveryHours -> stringResource(Res.string.schedules_every_n_hours, hours)
+    is CadenceWords.Daily -> stringResource(Res.string.schedules_every_day_at, at)
+    is CadenceWords.Weekly -> stringResource(Res.string.schedules_weekday_at, stringResource(WEEKDAYS[day - 1]), at)
 }
 
 @Composable
@@ -102,7 +133,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                         "${schedule.name} on", tag = "schedule-on-${schedule.id}",
                     )
                 }
-                Text(scheduleCadenceWords(schedule.cadence) + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
+                Text(scheduleCadenceWords(schedule.cadence).text() + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
                 schedule.lastNote?.let { Text(it, style = deviceDim) }
                 Row {
                     HudAction(stringResource(Res.string.schedules_run_now), { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
@@ -122,7 +153,7 @@ internal suspend fun setScheduleOn(actions: SchedulesActions, schedule: Workflow
         actions.store.update(schedule.id) { it.copy(enabled = false) }
         return null
     }
-    val vetting = actions.vet(schedule.workflowId) ?: return "That hive is gone."
+    val vetting = actions.vet(schedule.workflowId) ?: return getString(Res.string.schedules_hive_gone)
     vetting.refusal?.let { return it }
     actions.store.update(schedule.id) { it.copy(enabled = true, definitionFingerprint = vetting.fingerprint, lastNote = null) }
     return null
@@ -164,7 +195,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
             ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), "$hours h", { hours = (hours - 1).coerceAtLeast(1) }, { hours = (hours + 1).coerceAtMost(24 * 7) })
             ScheduleCadence.Kind.Daily -> Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
             ScheduleCadence.Kind.Weekly -> {
-                Stepper(stringResource(Res.string.schedules_on), WEEKDAYS[day - 1], { day = (day + 5) % 7 + 1 }, { day = day % 7 + 1 })
+                Stepper(stringResource(Res.string.schedules_on), stringResource(WEEKDAYS[day - 1]), { day = (day + 5) % 7 + 1 }, { day = day % 7 + 1 })
                 Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
             }
         }
@@ -173,7 +204,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
                     val chosen = hive ?: return@HudAction
                     scope.launch {
                         val vetting = actions.vet(chosen.id)
-                        if (vetting == null) { said = "That hive is gone."; return@launch }
+                        if (vetting == null) { said = getString(Res.string.schedules_hive_gone); return@launch }
                         val cadence = when (kind) {
                             ScheduleCadence.Kind.EveryHours -> ScheduleCadence.everyHours(hours)
                             ScheduleCadence.Kind.Daily -> ScheduleCadence.daily(hour)
