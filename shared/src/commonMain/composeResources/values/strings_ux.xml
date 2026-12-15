@@ -347,6 +347,11 @@
     <string name="habits_replay_title">Replay</string>
     <string name="habits_replay_lead">Approval covers one version of a habit. Each step it proposes still waits for your approval before it does anything outside.</string>
     <string name="habits_replay_summary">%1$s approved to replay, %2$s replays so far, %3$s tokens avoided, %4$s missed.</string>
+    <string name="habits_lifecycle_line">On the %1$s rung. Earlier versions kept: %2$s. Last change: %3$s.</string>
+    <string name="habits_lifecycle_none">none yet</string>
+    <string name="habits_lifecycle_cannot">It cannot move up yet: %1$s.</string>
+    <string name="habits_promote">Move up a rung</string>
+    <string name="habits_demote">Send back to deliberation</string>
     <string name="habits_replay_text_line">%1$s, version %2$s, from %3$s uses. %4$s. %5$s replays, %6$s tokens avoided.</string>
     <string name="habits_replay_step_line">%1$s, version %2$s: %3$s. %4$s.</string>
     <string name="habits_replay_approved">Approved</string>
@@ -521,6 +526,7 @@
     <string name="memsub_detail_off">Recall reads the whole memory as before.</string>
     <string name="log_show_everything">Show everything said</string>
     <string name="log_jump">Show this message in the chat</string>
+    <string name="log_repeat_count">×%1$d</string>
     <string name="log_shorten">Shorten this message</string>
     <string name="log_read_all">Read all of this message</string>
     <string name="log_you">You</string>
