@@ -170,7 +170,7 @@ internal suspend fun AdoptionResult.keeperWords(): String? = when (this) {
 internal data class HiveChoice(val id: String, val name: String, val description: String)
 
 /** A child role a finished run hatched: the name the keeper would know it by, who it came of, and what it is made of (only what it has). */
-internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<String, String>>)
+internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<org.jetbrains.compose.resources.StringResource, String>>)
 
 /** The creature the Train place would train: its role's id and the name the keeper knows it by. */
 internal data class TrainTarget(val roleId: String, val name: String)
@@ -512,8 +512,8 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
             parents = child.parents.mapNotNull { byId[it]?.keeperName() },
             description = child.description,
             lines = listOfNotNull(
-                child.authorities.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.places_child_authority) to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
-                child.toolCeiling.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.places_child_tools) to it.sorted().joinToString(", ") },
+                child.authorities.takeIf { it.isNotEmpty() }?.let { Res.string.places_child_authority to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
+                child.toolCeiling.takeIf { it.isNotEmpty() }?.let { Res.string.places_child_tools to it.sorted().joinToString(", ") },
             ),
         )
     }
@@ -577,7 +577,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
                 Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                for ((label, text) in child.lines) Text("$label: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 HudAction(stringResource(Res.string.world_evolve_adopt), {
                     scope.launch {
                         val adopted = try {
