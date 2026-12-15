@@ -63,6 +63,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/BOUNDED_MEMORY.md`](architecture/BOUNDED_MEMORY.md) (**design**): why no memory pass may read the whole bank, what is already bounded, the store reads that remain, and the order they are built in.
 - [`architecture/SLEEP.md`](architecture/SLEEP.md) (**design**): short-term memory while the app is open, heavy consolidation while it sleeps (a background job on a charging, idle device); the owner's proposal, not built.
 - [`architecture/ADAPTIVE_RESOURCES.md`](architecture/ADAPTIVE_RESOURCES.md) (**design**, partly built): the app turns its heavy options down and back up by what the device needs (battery, heat, memory); the keeper's settings are the most it ever uses.
+- [`architecture/SCHEDULING.md`](architecture/SCHEDULING.md) (**design**, built for the memory layer): the most urgent small unit of work runs next across every bank; whole-bank upkeep waits for a quiet queue and stops between chunks.
 - Procedural memory (reflexes and habits; partly built, no world surface) (**design**): [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md`](architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md).
 - [`Orchestration_layer.md`](Orchestration_layer.md) (**design**): the orchestration model family: the original training specification, then what shipped.
 

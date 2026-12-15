@@ -165,7 +165,7 @@ class GraphMemoryTool(
                     }
                 }
             }
-            val fresh = runCatchingCancellable { store.clerkNodesWithoutVectors(embedder.space, SUBGRAPH_EMBED_BATCH) }.getOrDefault(emptyList())
+            val fresh = runCatchingCancellable { store.clerkNodesWithoutVectors(embedder.space, if (com.hereliesaz.geministrator.DeviceResources.auto) com.hereliesaz.geministrator.DeviceResources.levers.embedBatch else SUBGRAPH_EMBED_BATCH) }.getOrDefault(emptyList())
             if (fresh.isNotEmpty()) {
                 val embedded = embedder.embed(fresh.map { it.text })
                 if (vectorSpace == embedder.space && embedded.size == fresh.size) {

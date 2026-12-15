@@ -32,6 +32,33 @@ class AgentMemoryLayer private constructor(
     /** Summarizer cost: model and embedding calls, time, per-engine counts, pair-summary violations. */
     val summaryMetrics: MemorySummaryMetrics get() = summarizer.metrics
 
+    /**
+     * The queue half of [consolidateOne]: deliberations absorbed, then the next packet. Small and bounded by one packet, so a scheduler can put
+     * the next packet of any bank ahead of [maintain] and run it when it likes.
+     */
+    suspend fun consolidatePacket(nowEpochMillis: Long): MemoryConsolidationResult {
+        absorbDeliberations(nowEpochMillis)
+        return consolidator?.processNext(nowEpochMillis) ?: MemoryConsolidationResult.Idle
+    }
+
+    /**
+     * The upkeep half of [consolidateOne]: the associators, the recollection links, then a bounded pass of pair summaries. These read the whole
+     * own bank, so they run once the queue is quiet rather than after every packet; [shouldYield] is asked between chunks and, when it says
+     * smaller work is waiting, the pass stops and carries on from the same place next time.
+     */
+    suspend fun maintain(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): MemoryConsolidationResult {
+        while (!shouldYield() && programmaticAssociator.refresh(nowEpochMillis, shouldYield) > 0) { /* drain */ }
+        while (!shouldYield() && lexicalAssociator.refresh(nowEpochMillis, shouldYield) > 0) { /* drain */ }
+        if (shouldYield()) return MemoryConsolidationResult.Idle
+        recollections.refresh(nowEpochMillis)
+        if (consolidator == null) return MemoryConsolidationResult.Idle
+        val links = store.read().let { PairLinksMark(it.edges.size, it.edges.lastOrNull()?.id) }
+        if (pairsSettledAt == links) return MemoryConsolidationResult.Idle
+        val pairs = MemoryPairSummaries.step(store, nowEpochMillis, summarizer)
+        pairsSettledAt = if (pairs == 0 && MemoryPairSummaries.pending(store.read()).isEmpty()) links else null
+        return if (pairs > 0) MemoryConsolidationResult.PairSummaries(pairs) else MemoryConsolidationResult.Idle
+    }
+
     suspend fun consolidateOne(nowEpochMillis: Long): MemoryConsolidationResult {
         absorbDeliberations(nowEpochMillis)
         val result = consolidator?.processNext(nowEpochMillis) ?: MemoryConsolidationResult.Idle
