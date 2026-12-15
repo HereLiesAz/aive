@@ -141,12 +141,13 @@ object OpenAiCompat {
         id: String, created: Long, emit: suspend (String) -> Unit, keepaliveMillis: Long = KEEPALIVE_MILLIS,
         produce: suspend () -> CollectiveChatReply,
     ) = coroutineScope {
-        val work = async { produce() }
+        // The failure is a value, not the job's: a failed child would otherwise cancel this scope and rethrow past the error event.
+        val work = async { runCatching { produce() } }
         try {
             emit(": open\n\n")
             var outcome: Result<CollectiveChatReply>? = null
             while (outcome == null) {
-                outcome = withTimeoutOrNull(keepaliveMillis) { runCatching { work.await() } }
+                outcome = withTimeoutOrNull(keepaliveMillis) { work.await() }
                 if (outcome == null) emit(": keepalive\n\n")
             }
             val reply = outcome.getOrElse { failure ->
