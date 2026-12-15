@@ -34,6 +34,10 @@ Plan one runs the first pass now: total `max(cA + TI, tB) + cB`. Plan two holds 
 
 Not yet: the forecast from the arrival rate alone (no open session), and merging condensation and rewrite work.
 
+## Compute lanes and batching (`ComputeScheduler`, `PriorityGate`, `BatchingTextEmbedder`)
+
+Processor work goes through a lane per processor (the CPU lane two slots by default, the GPU and NPU lanes one each). A lane is a priority gate: when a slot frees, the next job is the most urgent waiting (interactive, then quick, then heavy; the longest waiting within a class), and a job that has waited a minute goes ahead of the rest so heavy work cannot starve. A job in hand is never interrupted. `BatchingTextEmbedder` merges embedding requests that wait behind a run into one batch, the most urgent first, up to 256 texts: the model is entered once instead of once per caller. Not yet wired in: the embedder and the on-device model are not behind a lane in the app, and nothing sets a work class yet.
+
 ## What it does not do yet
 
 One unit cannot be interrupted from inside: a single packet that waits on a model, or one pair-summary pass, still runs to its end. Packets of different banks still run one at a time. The same idea for the rest of the app (workflow tasks, clerk model calls, the keeper's own requests) is the next piece: classes of work (interactive, quick, heavy), each with its own budget, and the heavy never able to take the last free slot.
