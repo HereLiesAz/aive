@@ -88,4 +88,27 @@ class AndroidUpdateUiTest {
         assertFalse(githubApkCanReplace(InstallSource.Play))
         assertTrue(githubApkCanReplace(InstallSource.Other))
     }
+
+    @Test
+    fun eachUpdateStateBecomesOneMessageWithItsOneAction() {
+        val none = {}
+        val github = androidUpdateNote(AndroidUpdateState.GithubUpdateAvailable("0.92.60", "https://example.test/r"), none, none)!!
+        assertEquals(com.hereliesaz.geministrator.queen.QueenVoice.UpdateGithub, github.note.voice)
+        assertEquals(listOf("0.92.60"), github.note.args)
+        assertEquals(com.hereliesaz.geministrator.PlatformNoteAction.OpenGithubRelease, github.action)
+        val play = androidUpdateNote(AndroidUpdateState.PlayUpdateAvailable, none, none)!!
+        assertEquals(com.hereliesaz.geministrator.queen.QueenVoice.UpdatePlay, play.note.voice)
+        assertEquals(com.hereliesaz.geministrator.PlatformNoteAction.OpenPlayStore, play.action)
+        val blocked = androidUpdateNote(AndroidUpdateState.GithubBlockedByPlay, none, none)!!
+        assertEquals(com.hereliesaz.geministrator.queen.QueenVoice.UpdateBlockedByPlay, blocked.note.voice)
+        assertEquals(com.hereliesaz.geministrator.PlatformNoteAction.OpenPlayStore, blocked.action)
+        val failed = androidUpdateNote(AndroidUpdateState.Error("x"), none, none)!!
+        assertEquals(com.hereliesaz.geministrator.queen.QueenVoice.UpdateCheckFailed, failed.note.voice)
+        assertNull(failed.action)
+        assertNull(androidUpdateNote(AndroidUpdateState.Idle, none, none))
+        assertNull(androidUpdateNote(AndroidUpdateState.Checking, none, none))
+        // The same state gives the same id, so the message is said once; a newer version is a new message.
+        assertEquals(github.note.id, androidUpdateNote(AndroidUpdateState.GithubUpdateAvailable("0.92.60", "u"), none, none)!!.note.id)
+        assertFalse(github.note.id == androidUpdateNote(AndroidUpdateState.GithubUpdateAvailable("0.92.61", "u"), none, none)!!.note.id)
+    }
 }

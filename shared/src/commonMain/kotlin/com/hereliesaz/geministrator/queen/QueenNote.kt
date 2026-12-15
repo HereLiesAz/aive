@@ -145,6 +145,12 @@ enum class QueenVoice(val relay: QueenRelay?) {
 
     // --- Whether the facts a ruling cited match host-observed or source-checked evidence; advisory (queen/ExternalAnchors.kt). Kept apart, after every other voice. ---
     AnchorsAdvisory(QueenRelay.Dispute),
+
+    // --- A newer version of the app, said by the platform (PlatformNote). Kept apart, after every other voice. ---
+    UpdatePlay(QueenRelay.Watch),
+    UpdateGithub(QueenRelay.Watch),
+    UpdateBlockedByPlay(QueenRelay.Watch),
+    UpdateCheckFailed(QueenRelay.Watch),
 }
 
 /** Where a note leads: an existing place, never a new one. */
