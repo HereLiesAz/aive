@@ -172,4 +172,17 @@ object WorkflowRevisionGate {
         }
         if (grew) add(WorkflowRevisionFinding.CapabilityAdded(new.id, "a larger token allowance"))
     }
+
+    /**
+     * The gate's answer for a run amendment: the task list [tasks] proposed for [base] by [author], against the base's own hash.
+     * Run-time amendment (see [RunAmend]) refuses a [WorkflowRevisionVerdict.Reject]; a [WorkflowRevisionVerdict.NeedsKeeper]
+     * is returned so the caller can show it, but does not stop a step made from a template (those add tools and an allowance by design).
+     */
+    fun checkAmendment(
+        base: WorkflowDefinition,
+        tasks: List<TaskDefinition>,
+        roles: Collection<RoleDefinition>,
+        author: String,
+    ): WorkflowRevisionVerdict =
+        check(base, WorkflowRevisionProposal(hashOf(base), base.copy(tasks = tasks), "run-time amendment", author), roles)
 }
