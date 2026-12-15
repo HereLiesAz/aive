@@ -43,3 +43,14 @@ class MemoryReembedderTest {
         assertEquals(38, reembedder.run())
     }
 }
+
+class SecondModelEmbedderTest {
+    @kotlin.test.Test
+    fun opensWithTheModelsWidthAndNothingWithoutAModel() = kotlinx.coroutines.test.runTest {
+        val open = SecondModelEmbedder.open("m") { texts -> texts.map { listOf(3f, 4f) } }
+        kotlin.test.assertEquals(2, open?.dimension)
+        kotlin.test.assertEquals("model:m", open?.id)
+        kotlin.test.assertEquals(listOf(0.6f, 0.8f), open?.embed(listOf("x"))?.single()?.toList())
+        kotlin.test.assertEquals(null, SecondModelEmbedder.open("m") { error("not installed") })
+    }
+}
