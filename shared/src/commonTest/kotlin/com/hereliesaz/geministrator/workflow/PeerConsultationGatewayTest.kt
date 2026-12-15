@@ -469,6 +469,31 @@ class PeerConsultationGatewayTest {
     }
 
     @Test
+    fun exactlyTiedPeersWithoutEvidenceKeepTheDeterministicBaseline() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val provider = AdvisoryProvider()
+        val registry = AgentProviderRegistry(listOf(provider), inferenceSettings = InMemorySettings())
+        val sender = handle(provider, "architect")
+        val reviewer = handle(provider, "reviewer")
+        val worker = handle(provider, "worker")
+        val twinReviewer = BuiltInRoles.Reviewer.copy(name = "Twin", description = "database indexing query optimization")
+        val twinWorker = BuiltInRoles.Worker.copy(name = "Twin", description = "database indexing query optimization")
+        try {
+            val gateway = ProviderBackedManagedSessionGateway(registry, scope, activity = SessionActivityFeeds(),
+                peerRoster = { listOf(BuiltInRoles.Architect, twinReviewer, twinWorker) })
+            gateway.reconnect(sender, ManagedSessionStatus.Running, request(sender, "architect"))
+            gateway.reconnect(reviewer, ManagedSessionStatus.Running, request(reviewer, "reviewer"))
+            gateway.reconnect(worker, ManagedSessionStatus.Running, request(worker, "worker"))
+            provider.events.send(AgentEvent.Message(sender.providerRunId, "RECRUIT database indexing\nWhich index fits?"))
+            val sent = withTimeout(5_000L) { provider.deliveries.receive() }
+            // No observed history separates them, so attention has no unique top and the baseline (id order) stands.
+            assertEquals(reviewer.providerRunId, sent.first)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun recruitmentUsesExactManagedInstanceExperienceWithoutWideningScope() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val provider = AdvisoryProvider()
