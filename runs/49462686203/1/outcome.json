@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49462686203",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:23:44Z",
+  "conclusion": "cancelled",
+  "target_sha": "6799dff3c3a93c60e3907fd093b2947b4fbda469",
+  "target_ref": "claude/hashing-embedder-default",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 22,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 22,
+        "sha": "15cb0ecb3e219d1701294bfdf0fe3f5cb5d208e7"
+      }
+    ]
+  }
+}
