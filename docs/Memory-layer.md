@@ -606,6 +606,11 @@ outside it calls them (checked by searching the production source sets): the que
 (`expandProject`), consolidating now (`consolidateNow`), and reviewing habits and procedures. (Chat-history import and writing a memory by hand now have controls in Settings > Memory, `SettingsMemoryWrite.kt`.) The world chat log
 (`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. A Memory panel for the
 bank choice and the habits is planned ([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until
+(`expandProject`), consolidating now (`consolidateNow`), importing chat history (`importChatArchives`).
+Reviewing habits and procedures now has a surface: the Habits panel in Settings > Memory (`MemoryHabitsPanel.kt`, written without being compiled or run). The keeper's own text reaches memory in one place: the world chat log
+(`SpatialWorld`) banks what is committed to it through `bankKeeperMemory`, and there is no control to write
+a memory by hand. Consolidation itself runs by itself after a session is banked. A Memory panel for the
+bank choice is planned ([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until
 it is built, treat the descriptions of these operations elsewhere in this document as the contract of the
 controller, not of a screen.
 

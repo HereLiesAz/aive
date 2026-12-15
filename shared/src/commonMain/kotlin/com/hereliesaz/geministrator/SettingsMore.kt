@@ -105,6 +105,7 @@ internal fun MemorySection(memory: MemoryActions) {
         memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
         memory.keeper?.let { MemoryImportWriteControls(it) }
         memory.keeper?.let { MemoryModelsPanel(it.controller, now) }
+        memory.keeper?.let { MemoryHabitsPanel(it, now) }
     }
 }
 
