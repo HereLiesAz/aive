@@ -200,7 +200,7 @@ Accessibility and UX
 - Release runbook (who bumps MAJOR, Play promotion, store assets, secret rotation); record the Windows `upgradeUuid` as never-change.
 - `includeAllModules = true` bloats installers; trim after 1.0.
 - Hatched children are born disabled; the Evolve dialog adopts them (consolidation C6, done); `Hatchery.kt`.
-- Step token allowance and the MCP "package" field are shown nowhere and not enforced or filled (`StepContract.kt`, `McpServers.kt`); `aive agents install|test` is unbuilt.
+- Step token allowance: read 2026-12-15, it is enforced and shown (`workflow/StepAllowance.kt` stops a step at its allowance with a plain reason; `queen/QueenSignals.kt` says so in a note; the creature's budget shows in its needs and form). `aive agents install|enable|disable|test <id>` is built and tested (`cliApp`, `LocalManagementTest`). Still open: the MCP "package" field is not filled (`mcp/McpServers.kt`).
 - Possible: main-thread store reads.
 - Pin workflows and vendored checkouts to SHAs (the owner accepted `HereLiesAz/workflows` at `@main`; see THREAT_MODEL.md, Accepted risks).
 
