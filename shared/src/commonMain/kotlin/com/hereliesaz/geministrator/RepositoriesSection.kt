@@ -61,11 +61,11 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
             Text(service.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
             if (connected) Text(stringResource(Res.string.repo_connected), style = hudCaps(10))
         }
-        Text(service.description, style = dim)
+        Text(service.descriptionText(), style = dim)
         if (connected) {
             HudAction(stringResource(Res.string.repo_disconnect), { repositories.disconnect(service.id) }, tag = "repo-disconnect-${service.id}")
         } else {
-            HudField(token, { token = it; problem = null }, service.credentialLabel, service.credentialLabel, hidden = true)
+            HudField(token, { token = it; problem = null }, service.credentialLabelText(), service.credentialLabelText(), hidden = true)
             problem?.let { Text(it, style = dim) }
             Row {
                 HudAction(stringResource(Res.string.repo_make_token), { runCatching { links.openUri(service.credentialUrl) } }, glyph = HudGlyph.Link, tag = "repo-token-${service.id}")

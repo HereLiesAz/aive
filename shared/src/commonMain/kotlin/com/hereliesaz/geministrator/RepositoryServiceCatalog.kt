@@ -1,12 +1,26 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+
 data class RepositoryServiceCatalogEntry(
     val id: String,
     val displayName: String,
     val credentialUrl: String,
     val credentialLabel: String,
     val description: String,
+    /** The same words as [description], as a string resource; the screen reads this one when it is set. */
+    val descriptionRes: org.jetbrains.compose.resources.StringResource? = null,
+    /** The same words as [credentialLabel], as a string resource. */
+    val credentialLabelRes: org.jetbrains.compose.resources.StringResource? = null,
 )
+
+@androidx.compose.runtime.Composable
+internal fun RepositoryServiceCatalogEntry.descriptionText(): String =
+    descriptionRes?.let { org.jetbrains.compose.resources.stringResource(it) } ?: description
+
+@androidx.compose.runtime.Composable
+internal fun RepositoryServiceCatalogEntry.credentialLabelText(): String =
+    credentialLabelRes?.let { org.jetbrains.compose.resources.stringResource(it) } ?: credentialLabel
 
 object RepositoryServiceCatalog {
     const val GITHUB_ID = "github"
@@ -18,14 +32,18 @@ object RepositoryServiceCatalog {
             displayName = "GitHub",
             credentialUrl = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=The%20Aive",
             credentialLabel = "GitHub personal access token",
-            description = "Repository operations and GitHub Actions for linked GitHub projects. Create a classic token with the repo and workflow scopes.",
+            credentialLabelRes = Res.string.repo_service_github_id_credential,
+            description = "Repository operations and GitHub Actions for linked GitHub neighborhoods. Create a classic token with the repo and workflow scopes.",
+            descriptionRes = Res.string.repo_service_github_id_description,
         ),
         RepositoryServiceCatalogEntry(
             id = GITLAB_ID,
             displayName = "GitLab",
             credentialUrl = "https://gitlab.com/-/user_settings/personal_access_tokens?name=The+Aive&scopes=api",
             credentialLabel = "GitLab personal access token",
-            description = "Repository branches and merge requests for linked GitLab projects. Create a token with the api scope.",
+            credentialLabelRes = Res.string.repo_service_gitlab_id_credential,
+            description = "Repository branches and merge requests for linked GitLab neighborhoods. Create a token with the api scope.",
+            descriptionRes = Res.string.repo_service_gitlab_id_description,
         ),
     )
 
