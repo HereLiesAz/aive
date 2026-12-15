@@ -44,4 +44,12 @@ class MemoryWorkPlannerTest {
     fun nothingWaitingIsNothing() {
         assertEquals(MemoryWorkPlanner.Choice.Nothing, MemoryWorkPlanner.next(null, emptyList(), now = 1L))
     }
+
+    @Test
+    fun upkeepThatHasWaitedFarLongerThanAPacketOutweighsIt() {
+        val minute = 60_000L
+        val fresh = "a" to packet("a").second.copy(createdAtEpochMillis = 4 * minute)
+        val choice = MemoryWorkPlanner.next(fresh, listOf(up("b", 0L)), now = 4 * minute) // upkeep 4, packet 1; under the 5-minute cap
+        assertEquals(MemoryWorkPlanner.Choice.Upkeep("b"), choice)
+    }
 }
