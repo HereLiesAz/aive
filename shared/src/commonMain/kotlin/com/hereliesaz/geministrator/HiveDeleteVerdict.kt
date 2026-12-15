@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator
 
 
+import com.hereliesaz.geministrator.resources.hive_deleted_description
+import com.hereliesaz.geministrator.resources.hive_deleted_name
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -75,10 +77,14 @@ internal fun hiveDeleteVerdict(
  * the task id; role and executor as recorded), no strands, nothing saved. The hive's name is gone,
  * so the title says so plainly.
  */
-internal fun deletedHiveStandIn(run: WorkflowRun): WorkflowDefinition = WorkflowDefinition(
+internal fun deletedHiveStandIn(
+    run: WorkflowRun,
+    name: String = DELETED_HIVE_NAME,
+    description: String = DELETED_HIVE_DESCRIPTION,
+): WorkflowDefinition = WorkflowDefinition(
     id = run.workflowDefinitionId,
-    name = DELETED_HIVE_NAME,
-    description = "This swarm was deleted. Its runs stay in history and can be viewed, not resumed.",
+    name = name,
+    description = description,
     tasks = run.taskRuns.values.map { taskRun ->
         com.hereliesaz.geministrator.domain.TaskDefinition(
             id = taskRun.taskDefinitionId,
@@ -91,4 +97,6 @@ internal fun deletedHiveStandIn(run: WorkflowRun): WorkflowDefinition = Workflow
 )
 
 
+/** The English of the stand-in's name and description (the app passes them in the person's language: `hive_deleted_name`, `hive_deleted_description`). */
 internal const val DELETED_HIVE_NAME = "Deleted swarm"
+internal const val DELETED_HIVE_DESCRIPTION = "This swarm was deleted. Its past swarms stay in history and can be viewed, not resumed."

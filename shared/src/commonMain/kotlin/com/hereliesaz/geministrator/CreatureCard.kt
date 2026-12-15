@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.card_artifact_many
+import com.hereliesaz.geministrator.resources.card_artifact_one
+import com.hereliesaz.geministrator.resources.card_fact_attempt
+import com.hereliesaz.geministrator.resources.card_fact_made
+import com.hereliesaz.geministrator.resources.card_fact_needs
+import com.hereliesaz.geministrator.resources.card_fact_prefers
+import com.hereliesaz.geministrator.resources.card_fact_tokens
 import com.hereliesaz.geministrator.resources.card_line_state
 import com.hereliesaz.geministrator.resources.card_tab_memory
 import com.hereliesaz.geministrator.resources.card_tab_overview
@@ -40,6 +47,8 @@ import com.hereliesaz.geministrator.resources.card_peer_notes
 import com.hereliesaz.geministrator.resources.card_peer_notes_line
 import com.hereliesaz.geministrator.resources.card_more_notes
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.places_child_tools
+import com.hereliesaz.geministrator.resources.places_child_authority
 import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
@@ -84,6 +93,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 
 /** One measured thing about a creature, 0 to 100, with the word the app already uses for where that puts it. */
+/** One line of what a card says: its label, and its value (shown as it is, or as the argument of [valueRes] when that is set). */
+internal data class CardFact(val label: org.jetbrains.compose.resources.StringResource, val value: String, val valueRes: org.jetbrains.compose.resources.StringResource? = null)
+
 internal data class CardMeasure(val label: org.jetbrains.compose.resources.StringResource, val value: Int, val word: String)
 
 /**
@@ -93,8 +105,8 @@ internal data class CardMeasure(val label: org.jetbrains.compose.resources.Strin
  */
 internal data class CreatureCardFacts(
     val measures: List<CardMeasure> = emptyList(),
-    val roleLines: List<Pair<String, String>> = emptyList(),
-    val stepLines: List<Pair<String, String>> = emptyList(),
+    val roleLines: List<CardFact> = emptyList(),
+    val stepLines: List<CardFact> = emptyList(),
     /** What the keeper may change about the role behind this creature; null when the creature has no role of its own. */
     val edit: RoleEditFacts? = null,
     /** Observed peer notes to and from this creature's role (events only); null when none were passed or there is nothing to say. */
@@ -130,15 +142,15 @@ internal fun creatureCardFacts(
         needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )
     val roleLines = listOfNotNull(
-        role?.authorities?.takeIf { it.isNotEmpty() }?.let { "Authority" to it.map { a -> a.name }.sorted().joinToString(", ") },
-        role?.capabilitiesRequired?.takeIf { it.isNotEmpty() }?.let { "Needs" to it.map { c -> c.name }.sorted().joinToString(", ") },
-        role?.toolCeiling?.takeIf { it.isNotEmpty() }?.let { "Tools" to it.sorted().joinToString(", ") },
-        role?.preferredProviderId?.let { "Prefers" to it.value },
+        role?.authorities?.takeIf { it.isNotEmpty() }?.let { CardFact(Res.string.places_child_authority, it.map { a -> a.name }.sorted().joinToString(", ")) },
+        role?.capabilitiesRequired?.takeIf { it.isNotEmpty() }?.let { CardFact(Res.string.card_fact_needs, it.map { c -> c.name }.sorted().joinToString(", ")) },
+        role?.toolCeiling?.takeIf { it.isNotEmpty() }?.let { CardFact(Res.string.places_child_tools, it.sorted().joinToString(", ")) },
+        role?.preferredProviderId?.let { CardFact(Res.string.card_fact_prefers, it.value) },
     )
     val stepLines = listOfNotNull(
-        taskRun?.attempt?.takeIf { it > 1 }?.let { "Attempt" to it.toString() },
-        needs?.tokensSpent?.let { "Tokens" to it.toString() },
-        taskRun?.artifacts?.size?.takeIf { it > 0 }?.let { "Made" to "$it artifact${if (it == 1) "" else "s"}" },
+        taskRun?.attempt?.takeIf { it > 1 }?.let { CardFact(Res.string.card_fact_attempt, it.toString()) },
+        needs?.tokensSpent?.let { CardFact(Res.string.card_fact_tokens, it.toString()) },
+        taskRun?.artifacts?.size?.takeIf { it > 0 }?.let { CardFact(Res.string.card_fact_made, it.toString(), if (it == 1) Res.string.card_artifact_one else Res.string.card_artifact_many) },
     )
     val edit = role?.takeIf { it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         ?.let { RoleEditFacts(it.id.value, it.keeperInstructions, it.preferredProviderId?.value) }
@@ -228,15 +240,15 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }
                 // What the role is made of runs long, so its line stacks: the name over the text, not squeezed beside it.
-                card.facts.roleLines.forEach { (label, text) ->
+                card.facts.roleLines.forEach { (labelRes, text) ->
                     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
-                        Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim))
+                        Text(stringResource(labelRes), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim))
                         Text(text.replace(Regex("(?<=[a-z])(?=[A-Z])"), " "), style = cardSerif)
                     }
                 }
             }
         }
-        CardTab.Steps -> card.facts.stepLines.forEach { (label, text) -> CardLine(label) { Text(text, style = cardSerif) } }
+        CardTab.Steps -> card.facts.stepLines.forEach { fact -> CardLine(stringResource(fact.label)) { Text(fact.valueRes?.let { stringResource(it, fact.value) } ?: fact.value, style = cardSerif) } }
         CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
         CardTab.Memory -> Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             card.notes.take(MAX_NOTES_SHOWN).forEach { note ->

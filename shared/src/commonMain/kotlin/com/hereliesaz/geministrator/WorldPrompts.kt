@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.log_not_in_shape
+import com.hereliesaz.geministrator.resources.log_try_later
 import com.hereliesaz.geministrator.resources.prompts_agent_asks
 import com.hereliesaz.geministrator.resources.prompts_an_agent
 import com.hereliesaz.geministrator.resources.prompts_let_agents_use
@@ -28,6 +30,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,6 +130,10 @@ internal fun WorldPrompts(
         val use = n.suggestion?.let { ref -> LogTarget.Action(n.id, useWord) { onQueenSuggestion(ref.proposalId, true) } }
         QueenSaid(n.id, queenSentence(n), n.voice.isStatus(), use)
     }
+    // The two sentences the log says itself (a failure said plainly), in the person's language.
+    val logNotInShape = stringResource(Res.string.log_not_in_shape)
+    val logTryLater = stringResource(Res.string.log_try_later)
+    SideEffect { log.words = LogWords(logNotInShape, logTryLater) }
     // What the platform says (a newer version): said once in the message box, with its one way in.
     val platformSaid = asks?.platformNotes.orEmpty().map { n ->
         val label = n.action?.let { stringResource(if (it == PlatformNoteAction.OpenPlayStore) Res.string.update_action_open_play else Res.string.update_action_open_github) }

@@ -582,7 +582,7 @@ internal suspend fun setupSummaryWords(summary: SetupImportSummary): String {
         count(summary.repositories, getString(Res.string.more_noun_repository_key), getString(Res.string.more_noun_repository_keys)),
     )
     val head = if (parts.isEmpty()) getString(Res.string.more_setup_nothing_new) else getString(Res.string.more_setup_brought_in, parts.joinToString(", "))
-    return (listOf(head) + summary.destinationChanges.map { getString(Res.string.more_setup_moved, it) } + summary.skipped.map { getString(Res.string.more_setup_left_out, it) }).joinToString("\n")
+    return (listOf(head) + summary.destinationChanges.map { getString(Res.string.more_setup_moved, getString(it.kind.words, it.a, it.b, it.c)) } + summary.skipped.map { getString(Res.string.more_setup_left_out, getString(it.kind.words, it.a, it.b, it.c)) }).joinToString("\n")
 }
 
 @Composable
