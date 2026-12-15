@@ -40,6 +40,8 @@ import com.hereliesaz.geministrator.resources.more_unpair
 import com.hereliesaz.geministrator.resources.more_forget_token
 import com.hereliesaz.geministrator.resources.more_stop_saving_here
 import com.hereliesaz.geministrator.resources.more_install
+import com.hereliesaz.geministrator.resources.more_details_hide
+import com.hereliesaz.geministrator.resources.more_details_show
 import com.hereliesaz.geministrator.resources.more_sign_in2
 import com.hereliesaz.geministrator.resources.more_sign_out
 import com.hereliesaz.geministrator.resources.more_test
@@ -428,6 +430,11 @@ internal fun CliAgentEntry(
             if (status.path == null) {
                 Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
                 Text(status.note ?: stringResource(Res.string.more_not_installed), style = deviceDim)
+                status.noteDetails?.let { details ->
+                    var open by remember(id) { mutableStateOf(false) }
+                    HudAction(stringResource(if (open) Res.string.more_details_hide else Res.string.more_details_show), { open = !open }, tag = "cli-details-$id")
+                    if (open) Text(details, style = deviceDim)
+                }
                 if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
