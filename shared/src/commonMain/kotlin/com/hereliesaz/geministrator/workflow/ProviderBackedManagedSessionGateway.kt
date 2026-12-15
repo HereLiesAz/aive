@@ -964,6 +964,7 @@ class ProviderBackedManagedSessionGateway(
         activity.record(handle, effectiveEvent)
         if (effectiveEvent is AgentEvent.PlanApproved) schedulePeerDelivery(handle)
         if (effectiveEvent is AgentEvent.Message) {
+            acknowledgePeerNotes(handle)
             routePeerConsultation(handle, effectiveEvent.content)
         }
         recordMemory { memoryObserver.onSessionEvent(handle, effectiveEvent) { text -> sendMemoryMessage(handle, text) } }
@@ -1425,6 +1426,17 @@ class ProviderBackedManagedSessionGateway(
     }
 
     /** Claim only for an unambiguous live advisory role; never deliver as keeper speech. */
+    /** Accepted peer notes whose receiving session has not produced output since; in memory only, so a restart simply leaves them unacknowledged. */
+    private val peerNotesAwaitingAck = mutableMapOf<ManagedSessionHandle, MutableList<String>>()
+
+    /** The receiver's first message after an accepted note is its acknowledgement; it is not agreement or work. */
+    private suspend fun acknowledgePeerNotes(handle: ManagedSessionHandle) {
+        val ids = mutex.withLock { peerNotesAwaitingAck.remove(handle) }.orEmpty()
+        for (id in ids) {
+            try { providerRegistry.peerMailbox.acknowledge(id, handle.providerRunId.value) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+        }
+    }
+
     private suspend fun drainPeerMailbox(handle: ManagedSessionHandle) {
         try {
             val context = mutex.withLock {
@@ -1480,6 +1492,7 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Uncertain
                 }
                 providerRegistry.peerMailbox.finish(mail, outcome)
+                if (outcome == PeerDelivery.Accepted) mutex.withLock { peerNotesAwaitingAck.getOrPut(handle) { mutableListOf() }.add(mail.id) }
                 recordPeerDelivery(handle, mail, outcome)
             }
         } catch (cancelled: CancellationException) {

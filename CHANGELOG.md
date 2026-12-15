@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A peer note is acknowledged when its receiver next speaks.** After the gateway delivers a note the provider accepted, the receiving session's next message records `PeerMailbox.acknowledge` for it (kept in memory, so a restart leaves the note unacknowledged rather than guessing). Silence is never read as an acknowledgement. No gateway test yet: the existing mailbox test covers the record, not this wiring. *Not compiled or run.*
+
 - **Peer notes can be acknowledged by their receiver.** `PeerMailbox.acknowledge` records, once, that the exact recipient session saw an accepted note (`acknowledgedAt`, outside the note's ID); `unacknowledged` lists accepted notes still waiting. It is not agreement or work, and nothing calls it yet from a live session. Test added. *Not compiled or run.*
 
 - **The peer mailbox's retention is a setting of its constructor.** `PeerMailbox(settings, now, retentionMillis)` keeps notes, receipts and group invitations for that long, clamped between one hour and thirty days; the default stays one day. No screen sets it yet. Test added. *Not compiled or run.*
