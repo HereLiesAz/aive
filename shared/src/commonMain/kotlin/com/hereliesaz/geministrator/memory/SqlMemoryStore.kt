@@ -139,6 +139,7 @@ class SqlMemoryStore(
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         mutex.withLock {
+            if (cached == null) return@withLock commitByKeyUnlocked(expectedRevision, mutation)
             val current = loadUnlocked()
             if (current.revision != expectedRevision) return@withLock false
             // Validates first (and updates the ID index); nothing reaches the database unless it passes.
@@ -157,6 +158,54 @@ class SqlMemoryStore(
             cached = next
             true
         }
+
+    /**
+     * A commit on a bank not held in memory: it reads the revision and only the rows the mutation names
+     * (by key), runs the same validation ([applyMutation]) over that slice, and writes. The bank is not
+     * loaded, and stays unloaded: the next [read] loads it fresh from the database.
+     */
+    private suspend fun commitByKeyUnlocked(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
+        val revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L
+        if (revision != expectedRevision) return false
+        val slice = sliceFor(mutation, revision)
+        val index = MemoryIdIndex(MemorySnapshot(), allowExternalReferences).also { it.addExisting(mutation) }
+        // Validates against the slice; the result is discarded, only the verdict matters.
+        slice.applyMutation(mutation, index)
+        database.transaction {
+            writeMutation(mutation)
+            queries.setRevision((revision + 1).toString())
+        }
+        return true
+    }
+
+    private suspend fun MemoryIdIndex.addExisting(mutation: MemoryStoreMutation) {
+        val episodes = mutation.episodesToAdd.map { it.id.value } + mutation.sectionsToAdd.map { it.episodeId.value } +
+            mutation.nodesToAdd.flatMap { n -> n.sourceEpisodeIds.map { it.value } } + mutation.queueUpserts.map { it.episodeId.value }
+        val sections = mutation.sectionsToAdd.map { it.id.value } + mutation.nodesToAdd.flatMap { n -> n.sourceSectionIds.map { it.value } }
+        val nodes = mutation.nodesToAdd.map { it.id.value } + mutation.edgesToAdd.flatMap { listOf(it.from.value, it.to.value) }
+        val edges = mutation.edgesToAdd.map { it.id.value }
+        this.episodes += keyed(episodes) { queries.existingEpisodeIds(it).awaitAsList() }.map(::MemoryEpisodeId)
+        this.sections += keyed(sections) { queries.existingSectionIds(it).awaitAsList() }.map(::MemorySectionId)
+        this.nodes += keyed(nodes) { queries.existingNodeIds(it).awaitAsList() }.map(::MemoryNodeId)
+        this.edges += keyed(edges) { queries.existingEdgeIds(it).awaitAsList() }.map(::MemoryEdgeId)
+    }
+
+    private suspend fun <T> keyed(keys: Collection<String>, ask: suspend (List<String>) -> List<T>): List<T> =
+        keys.distinct().chunked(ID_CHUNK).flatMap { ask(it) }
+
+    /** The queue entries the upserts collide with, and, for rewrites, the superseded memories with the links that give them their weight. */
+    private suspend fun sliceFor(mutation: MemoryStoreMutation, revision: Long): MemorySnapshot {
+        val queue = (
+            keyed(mutation.queueUpserts.map { it.id.value }) { queries.queueByIds(it).awaitAsList() } +
+                keyed(mutation.queueUpserts.map { it.sequence.toString() }) { chunk -> queries.queueBySequences(chunk.map(String::toLong)).awaitAsList() }
+            ).distinct().map { json.decodeFromString(MemoryQueueEntry.serializer(), it) }
+        val superseded = mutation.edgesToAdd.filter { it.relation == MemoryRelationKind.Supersedes }.map { it.to.value }
+        val nodes = keyed(superseded) { queries.nodesByIds(it).awaitAsList() }.map { json.decodeFromString(MemoryNode.serializer(), it) }
+        val edges = nodes.flatMap { node ->
+            queries.edgesTouching(node.id.value, node.id.value, Int.MAX_VALUE.toLong()).awaitAsList()
+        }.distinct().map { json.decodeFromString(MemoryEdge.serializer(), it) }
+        return MemorySnapshot(revision = revision, nodes = nodes, edges = edges, queue = queue)
+    }
 
     override suspend fun replace(snapshot: MemorySnapshot) {
         mutex.withLock {
