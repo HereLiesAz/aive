@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Idle consolidation: `MemoryResponsibility`, `MemoryResponsibilityScheduler.decide` (never during Awake, heavy ones only when sleep allows, budget capped by the caller's idle budget) and a bounded persisted `MemoryResponsibilityLedger`. Not wired into the drain. NOT compiled and NOT run: `MemoryResponsibilitiesTest` was written but no Gradle build or test was executed.
+
 - **The `otherwise` pin is back on `v0.6.0`.** An agent's change (#1459, specialist skills) committed its worktree's stale submodule pointer and moved `external/otherwise` back to the old commit `b61241d`, undoing #1457 while the bisociation code already calls the 0.6.0 pair record (`PairLine`, `PromptOptions`), which the old commit lacks. The pointer is `v0.6.0` (`8c6796c`) again. Lesson recorded: agents must not `git add -A` a submodule pointer they did not mean to change.
 
 - **The OpenAI-compatible endpoint streams, and a hung-up client cancels the turn.** `stream:true` now sends chunked headers at once, flushes an SSE comment, then keepalives while the collective works, then the answer chunk and `[DONE]` (`OpenAiCompat.streamChat`, `ControlHttpResponse.stream`, `DesktopControlApi.serve`); the turn runs in its own job, and a failed write or flush cancels it. Every stream chunk is scrubbed like any answer. Metering is the existing spend and rate gates inside `collectiveAdvisory`; no token counts exist there, so `usage` stays omitted. Tests added to `OpenAiCompatTest` (chunk order, cancellation on a failing sink, late error event, scrubbing). Compiled/run: nothing.
