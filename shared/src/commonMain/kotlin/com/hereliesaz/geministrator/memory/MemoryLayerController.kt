@@ -1319,7 +1319,7 @@ class MemoryLayerController(
             val workflow = selectedWorkflow() ?: error("No memory bank selected")
             val catalog = procedureCatalog ?: error("Procedural memory is unavailable")
             val sources = (listOf(workflow) + lineage.ancestorsOf(workflow)).flatMap { bank ->
-                banks.store(bank).read().episodes.map { it.id }
+                banks.store(bank).episodeIds()
             }.toSet()
             val imported = ProcedureArchives.decode(serialized, workflow, sources)
             val own = catalog.own(workflow)
