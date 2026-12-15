@@ -1255,6 +1255,7 @@ internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
         node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys +
         // A tag is also found by its stored keywords (the lexicon's related words), as the keyword index finds it.
         MemoryTagKeywords.decode(node.metadata[TAG_KEYWORDS]).joinToString(" ") { it.first }.memoryTermCounts().keys
+        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys
 
 /** The words of a query, as an index of [memoryIndexTerms] holds them. */
 internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys
