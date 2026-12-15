@@ -24,6 +24,7 @@ class VocabularyInStringsTest {
      */
     private val allowed: Map<String, String> = mapOf(
         "queen_say_suggest_raise_allowance" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
+        "repo_service_github_id_description" to "names GitHub's own token scope, `workflow`, which the person must tick when they make the token",
         "queen_say_suggest_nanny_template" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
     )
 
