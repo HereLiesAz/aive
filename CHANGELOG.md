@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Five more small surfaces are localized.** The device relay-address field, the schedule objective field, the mailbox close button, the strand-inspect label and the Memory notes panel (caption, search, empty state) moved to `strings_ux.xml`. What the ratchet still lists in `A2aProtocol.kt`, `A2aServer.kt` and `AgentUi.kt` is wire and component names, not interface text. Not compiled or run here.
+
 - **More of Settings > More is localized.** The telemetry, remote-agent, chat-bot token, CLI sign-in and test, setup-file passphrase and own-endpoint fields (hints, labels and the interpolated sentences) moved to `strings_ux.xml`; the literal ratchet for `SettingsMore.kt` falls from 34 to 7. The rest are folder wording that says "run" (a retired noun) and need the owner's word. Not compiled or run here.
 
 - **The compute pool section's strings are localized.** Field hints, the token-kept hints and the "(this device)" mark moved to `strings_ux.xml`; the literal ratchet for `ComputeSection.kt` falls from 13 to 0. Not compiled or run here.

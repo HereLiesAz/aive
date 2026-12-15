@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.compute_relay_address
 import com.hereliesaz.geministrator.resources.device_token_temporary
 import com.hereliesaz.geministrator.resources.device_token_copy
 import com.hereliesaz.geministrator.resources.device_token_new
@@ -178,7 +179,7 @@ private fun RemoteRows(remote: RemoteAccessSetting) {
     DeviceSwitch("Remote access", remote.enabled, "device-remote", detail = remote.status ?: "Lets your own IDEaz on another device reach this app, end to end encrypted.", onChange = remote.onEnabledChange)
     if (!remote.enabled) {
         var relay by remember(remote.relayUrl) { mutableStateOf(remote.relayUrl) }
-        HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, "Relay address")
+        HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, stringResource(Res.string.compute_relay_address))
         return
     }
     remote.pairingCode?.let { code ->

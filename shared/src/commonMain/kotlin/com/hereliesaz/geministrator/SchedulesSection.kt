@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.schedules_objective_hint
+import com.hereliesaz.geministrator.resources.schedules_objective_field
 import com.hereliesaz.geministrator.resources.schedules_the_saved_schedules_could_no
 import com.hereliesaz.geministrator.resources.schedules_discard_them
 import com.hereliesaz.geministrator.resources.schedules_run_now
@@ -145,7 +147,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { hive = choice }.testTag("schedule-hive-${choice.id}"),
             )
         }
-        HudField(objective, { objective = it }, "What it should work on", "Scheduled objective")
+        HudField(objective, { objective = it }, stringResource(Res.string.schedules_objective_hint), stringResource(Res.string.schedules_objective_field))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to "Hourly", ScheduleCadence.Kind.Daily to "Daily", ScheduleCadence.Kind.Weekly to "Weekly")) {
                 Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (kind == k) HudInk else HudDim), modifier = Modifier.heightIn(min = 40.dp).clickable { kind = k })

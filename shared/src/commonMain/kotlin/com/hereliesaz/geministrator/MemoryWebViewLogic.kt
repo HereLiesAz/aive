@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.memory_web_caption
+import com.hereliesaz.geministrator.resources.memory_web_search_hint
+import com.hereliesaz.geministrator.resources.memory_web_search_field
+import com.hereliesaz.geministrator.resources.memory_web_nothing_found
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -162,8 +166,8 @@ internal fun MemorySearchCard(notes: Collection<WebNote>, onPick: (String) -> Un
     var query by remember { mutableStateOf("") }
     val found = remember(notes, query) { memoryMatches(notes, query) }
     HudCard(modifier) {
-        HudCaption("Memory · ${notes.size}")
-        HudField(query, { query = it }, "Search the notes", "Search the memory notes")
+        HudCaption(stringResource(Res.string.memory_web_caption, notes.size))
+        HudField(query, { query = it }, stringResource(Res.string.memory_web_search_hint), stringResource(Res.string.memory_web_search_field))
         found.forEach { match ->
             Text(
                 match.node.title,
@@ -171,6 +175,6 @@ internal fun MemorySearchCard(notes: Collection<WebNote>, onPick: (String) -> Un
                 modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(match.node.id) }.padding(vertical = 8.dp).testTag("memory-match-${match.node.id}"),
             )
         }
-        if (query.isNotBlank() && found.isEmpty()) Text("Nothing found.", style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))
+        if (query.isNotBlank() && found.isEmpty()) Text(stringResource(Res.string.memory_web_nothing_found), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))
     }
 }

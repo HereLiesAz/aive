@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.mailbox_close
 import com.hereliesaz.geministrator.resources.mailbox_messages
 import com.hereliesaz.geministrator.resources.mailbox_needs_you
 import com.hereliesaz.geministrator.resources.mailbox_nothing_is_waiting_for_you
@@ -118,7 +119,7 @@ internal fun MailboxDialog(log: WorldLog) {
             HudCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.mailbox_messages), style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
-                    HudIconButton(HudGlyph.Close, "Close the mailbox", shut, tag = "mailbox-close")
+                    HudIconButton(HudGlyph.Close, stringResource(Res.string.mailbox_close), shut, tag = "mailbox-close")
                 }
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HudCaption(stringResource(Res.string.mailbox_needs_you))
