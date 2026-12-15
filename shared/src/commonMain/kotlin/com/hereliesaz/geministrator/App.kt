@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
@@ -390,6 +391,28 @@ fun App(
     // Self-updating procedural memory (docs/architecture/PROCEDURAL_MEMORY.md §10): the live run's
     // failures, fixes and executor receipts redraft proposed edits of its roles' instructions. This
     // only queues proposals on each creature's Mind tab; a role changes only when the keeper approves.
+    val liveRunForKeeperNotes by rememberUpdatedState(liveRun)
+    DisposableEffect(memoryLayer) {
+        // A keeper's message to a running session is an observation of the role that held the task.
+        memoryLayer?.keeperMessageListener = { handle, text, at ->
+            liveRunForKeeperNotes?.let { presentation ->
+                val task = presentation.run.taskRuns.values.firstOrNull { it.id == handle.taskRunId }
+                val role = task?.assignedRoleId
+                if (task != null && role != null) {
+                    RoleInstructionProposalsHost.ledger.observe(
+                        listOf(
+                            com.hereliesaz.geministrator.memory.procedural.RoleInstructionObservations.keeperMessage(
+                                role, presentation.run.id.value, task.taskDefinitionId.value, text, at,
+                            ),
+                        ),
+                        presentation.roles,
+                        at,
+                    )
+                }
+            }
+        }
+        onDispose { memoryLayer?.keeperMessageListener = null }
+    }
     LaunchedEffect(liveRun?.run?.id, liveRun?.run?.updatedAtEpochMillis) {
         val presentation = liveRun ?: return@LaunchedEffect
         val target = runtime ?: return@LaunchedEffect

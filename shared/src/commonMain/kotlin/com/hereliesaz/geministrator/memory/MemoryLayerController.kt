@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import kotlin.concurrent.Volatile
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.providers.AgentEvent
@@ -118,6 +119,13 @@ class MemoryLayerController(
     /** How the drain waits after a failed packet; a test swaps it for one that does not sleep. */
     private val pause: suspend (millis: Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {
+    /**
+     * Told of each keeper message to a managed session, with the time. The app uses it to note the message
+     * against the role that held the task (procedural memory: standing corrections). It only observes.
+     */
+    @Volatile
+    var keeperMessageListener: ((ManagedSessionHandle, String, Long) -> Unit)? = null
+
     private val drainMutex = Mutex()
     /** Serialize conversation staging, recovery, release and explicit erasure. */
     private val collectiveCaptureMutex = Mutex()
@@ -1200,6 +1208,7 @@ class MemoryLayerController(
 
         override suspend fun onKeeperMessage(handle: ManagedSessionHandle, text: String) {
             if (!active || text.isBlank()) return
+            runCatchingCancellable { keeperMessageListener?.invoke(handle, text, nowEpochMillis()) }
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onKeeperMessage(handle, text)
         }
