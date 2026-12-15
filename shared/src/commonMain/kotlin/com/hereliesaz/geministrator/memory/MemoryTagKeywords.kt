@@ -233,14 +233,20 @@ internal class MemoryKeywordTriggers {
     private val table = HashMap<String, MutableMap<MemoryNodeId, Trigger>>()
     /** Store revision the table reflects; null until built or after a replace. */
     private var revision: Long? = null
+    /**
+     * Memories the table covers. A lineage view carries only its own bank's revision, so an ancestor's new memories
+     * change this count while the revision stays; memory is add-only, so the count only grows.
+     */
+    private var nodeCount: Int = -1
 
-    /** Builds the table from [snapshot] unless it already reflects that revision. */
+    /** Builds the table from [snapshot] unless it already reflects that revision and those memories. */
     suspend fun ensureCurrent(snapshot: MemorySnapshot) = mutex.withLock {
-        if (revision == snapshot.revision) return@withLock
+        if (revision == snapshot.revision && nodeCount == snapshot.nodes.size) return@withLock
         table.clear()
         val superseded = snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(HashSet()) { it.to }
         snapshot.nodes.forEach { if (it.id !in superseded) addLocked(it) }
         revision = snapshot.revision
+        nodeCount = snapshot.nodes.size
     }
 
     /** A successful commit at [expectedRevision]: its new tags join the table at once. */
@@ -251,6 +257,7 @@ internal class MemoryKeywordTriggers {
         }
         nodes.forEach(::addLocked)
         revision = expectedRevision + 1
+        nodeCount += nodes.size
     }
 
     suspend fun invalidate() = mutex.withLock { revision = null }

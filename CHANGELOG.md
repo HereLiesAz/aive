@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Keyword triggers notice an ancestor's new tags.** A workflow's lineage view carries only its own bank's revision, so the trigger table (`MemoryKeywordTriggers`) stayed stale when an ancestor bank gained tags. It now also compares the memory count (memory is add-only, so it only grows). `MemoryKeywordTriggersLineageTest`. Not compiled or run here.
+
 - **Chat-history import reports an unreadable file and no longer parses on the UI thread.** A failure while the picker reads the chosen file (too large, unsupported, no transcripts) is worded by its own case instead of "No file was chosen", and the import runs on `Dispatchers.Default` (two review findings on the superseded #1324 that #1325 carried). Not compiled or run here.
 
 - **A keeper's message to a running session now counts as an observation of the role that held the task.** `MemoryLayerController.keeperMessageListener` is told of each message; `App.kt` resolves the task run's role and feeds `RoleInstructionObservations.keeperMessage` to the proposal ledger, so two corrections to one role can propose a standing instruction (it was built and tested but nothing called it). Not compiled or run here.
