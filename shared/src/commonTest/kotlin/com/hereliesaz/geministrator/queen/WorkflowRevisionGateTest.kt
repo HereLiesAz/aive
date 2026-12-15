@@ -76,4 +76,44 @@ class WorkflowRevisionGateTest {
         assertIs<WorkflowRevisionVerdict.NeedsKeeper>(v)
         assertEquals(WorkflowRevisionVerdict.Accept, propose(human))
     }
+
+    @Test
+    fun deterministicVerificationIsAGate() {
+        val det = qDefinition(qTask("a").copy(verificationPolicy = VerificationPolicy.Deterministic("v")))
+        val hash = WorkflowRevisionGate.hashOf(det)
+        fun check(d: WorkflowDefinition) = WorkflowRevisionGate.check(det, WorkflowRevisionProposal(hash, d, "why", "queen"))
+        assertIs<WorkflowRevisionVerdict.Reject>(check(qDefinition(qTask("a"))))
+        assertIs<WorkflowRevisionVerdict.Reject>(check(qDefinition(qTask("b"))))
+    }
+
+    @Test
+    fun aNullExecutorOnAnUnknownRoleGoesToTheKeeper() {
+        val roleOnly = qTask("b").copy(executor = null)
+        val verdict = propose(base.copy(tasks = base.tasks.map { if (it.id.value == "b") roleOnly else it }))
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(verdict)
+    }
+
+    @Test
+    fun losingAToolRestrictionGoesToTheKeeper() {
+        val restricted = qDefinition(qTask("a").copy(contract = contract(listOf("web"))))
+        val hash = WorkflowRevisionGate.hashOf(restricted)
+        fun check(task: com.hereliesaz.geministrator.domain.TaskDefinition) =
+            WorkflowRevisionGate.check(restricted, WorkflowRevisionProposal(hash, qDefinition(task), "why", "queen"))
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(check(qTask("a")))
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(check(qTask("a").copy(contract = contract(listOf("web")).copy(startingPoint = true))))
+    }
+
+    @Test
+    fun makingAStepOptionalWeakensRecovery() {
+        val optional = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(optional = true) else it })
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(propose(optional))
+    }
+
+    @Test
+    fun aCreatureBackedRoleWithNoExecutorIsAcceptedWhenRolesAreSupplied() {
+        val roleOnly = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(executor = null) else it })
+        val hash = WorkflowRevisionGate.hashOf(base)
+        val verdict = WorkflowRevisionGate.check(base, WorkflowRevisionProposal(hash, roleOnly, "why", "queen"), listOf(engineerRole))
+        assertEquals(WorkflowRevisionVerdict.Accept, verdict)
+    }
 }
