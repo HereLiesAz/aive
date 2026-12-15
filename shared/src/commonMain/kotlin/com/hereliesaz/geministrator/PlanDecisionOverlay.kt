@@ -84,7 +84,7 @@ internal fun PlanDecisionContent(
             if (size.bigForSmallGoal) Text(stringResource(Res.string.plan_size_big), style = planBody)
         }
         Column(
-            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f, fill = false).scrollWithArrows(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SelectionContainer {

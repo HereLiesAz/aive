@@ -123,7 +123,7 @@ internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () ->
     val node = note.node
     val shape = RoundedCornerShape(10.dp)
     Column(
-        modifier.fillMaxWidth().sheetHeight().frosted(shape).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier.fillMaxWidth().sheetHeight().frosted(shape).scrollWithArrows().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

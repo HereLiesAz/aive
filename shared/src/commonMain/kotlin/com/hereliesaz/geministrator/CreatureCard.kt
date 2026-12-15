@@ -294,7 +294,7 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
         if (expanded) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
+            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).scrollWithArrows().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
         } else {
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

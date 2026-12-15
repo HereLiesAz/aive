@@ -201,7 +201,7 @@ internal fun WorldPrompts(
                 .onSizeChanged { size -> windows?.chatHeight = with(density) { size.height.toDp() } }
                 // Dark enough all the way up that text stays at least AA against the brightest scene (HudLayoutRules.kt, tested).
                 .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(CHAT_SCRIM_TOP_ALPHA shl 24 or 0x041416), androidx.compose.ui.graphics.Color(CHAT_SCRIM_BOTTOM_ALPHA shl 24 or 0x041416)))) }
-                .verticalScroll(chat),
+                .scrollWithArrows(chat),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
