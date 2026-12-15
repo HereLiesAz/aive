@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.sources_tab_available
+import com.hereliesaz.geministrator.resources.sources_tab_disabled
+import com.hereliesaz.geministrator.resources.sources_tab_enabled
+import com.hereliesaz.geministrator.resources.Res
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,7 +20,7 @@ class SourceTabsTest {
     @Test
     fun theTabsAreNamedAsTheKeeperAskedAndInThatOrder() {
         assertEquals(
-            listOf(com.hereliesaz.geministrator.resources.Res.string.sources_tab_enabled, com.hereliesaz.geministrator.resources.Res.string.sources_tab_disabled, com.hereliesaz.geministrator.resources.Res.string.sources_tab_available),
+            listOf(Res.string.sources_tab_enabled, Res.string.sources_tab_disabled, Res.string.sources_tab_available),
             SourceTab.entries.map { it.title },
         )
     }
