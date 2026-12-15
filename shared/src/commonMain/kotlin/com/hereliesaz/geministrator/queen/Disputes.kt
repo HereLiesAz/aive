@@ -372,14 +372,27 @@ suspend fun settleWithAgreement(
     minimumRounds: Int = 0,
     /** Told who the rotation chose, once, so the caller can keep the count ([FacilitationStore]); she still speaks the proposal. */
     onFacilitator: (RotationDecision) -> Unit = {},
+    /** The rotated facilitator's own model speaks the proposal (else the queen's). Off by default so a caller's voices keep answering only as parties. */
+    facilitatorLeads: Boolean = false,
     onLog: (String) -> Unit = {},
 ): DisputeResolution {
     // Material dissent already on record (this call or an earlier turn) blocks a silent consensus.
     fun blockedByDissent(): DisputeResolution.Escalated? = if (dissent.mustEscalateToKeeper())
         DisputeResolution.Escalated(Escalation(EscalationReason.NotAgreed, null,
             dissent.unresolvedMaterial().map { Objection(it.partyId, it.objection, null) }, null)) else null
-    // Rotation is recorded for accountability; the Queen model still speaks the proposal.
-    chooseFacilitator(parties.map { it.id }, priorFacilitations)?.let { onLog("facilitation: ${it.reason}"); onFacilitator(it) }
+    // Rotation: the chosen party's own model speaks the proposal (it is already metered and gated like every voice); with none, or when
+    // the queen is away, she speaks it and the log says so. The other party must still agree to it, so leading grants nothing.
+    val rotation = chooseFacilitator(parties.map { it.id }, priorFacilitations)
+    val leader = if (facilitatorLeads) rotation?.let { voices[it.facilitator] } else null
+    rotation?.let {
+        onLog("facilitation: ${it.reason}")
+        onLog(when {
+            !facilitatorLeads -> "facilitation: recorded only; the queen's model speaks the proposal"
+            leader != null && model != null -> "facilitation: ${it.facilitator}'s own model speaks the proposal"
+            else -> "facilitation: ${it.facilitator} has no model of its own here, so the queen's model speaks the proposal"
+        })
+        onFacilitator(it)
+    }
     blockedByDissent()?.let { return it }
     val start = approachGate(parties, emptyList(), queenAvailable = model != null)
     if (start is ApproachGate.Escalate) return DisputeResolution.Escalated(start.escalation)
@@ -400,7 +413,8 @@ suspend fun settleWithAgreement(
         // Only a fully committed ledger is revealed to the facilitator; otherwise it sees no proposals.
         ledger.reveal(parties.map { it.id }.toSet()) ?: emptyMap<String, String>().also { onLog("assessments incomplete; not revealed") }
     } else emptyMap()
-    val first = askWithin(model, decisionPrompt(dispute, allowInvestigation, proposals = proposals), callTimeoutMillis, mayCall)
+    val proposer = if (leader != null) leader else model
+    val first = askWithin(proposer, decisionPrompt(dispute, allowInvestigation, proposals = proposals), callTimeoutMillis, mayCall)
         ?: return DisputeResolution.Escalated(Escalation(EscalationReason.QueenUnavailable, null, emptyList(), null))
     var current: Decision = decisionFrom(dispute, first, allowInvestigation) ?: Decision.Outcome(settleByRules(dispute))
     val rounds = mutableListOf<ApproachRound>()
@@ -438,7 +452,7 @@ suspend fun settleWithAgreement(
             }
             is ApproachGate.Revise -> {
                 gate.objections.forEach { dissent.file(it.disputantId, it.text, material = true) }
-                val reply = askWithin(model, decisionPrompt(dispute, allowInvestigation, Revision(approach, gate.objections), proposals), callTimeoutMillis, mayCall)
+                val reply = askWithin(proposer, decisionPrompt(dispute, allowInvestigation, Revision(approach, gate.objections), proposals), callTimeoutMillis, mayCall)
                     ?: return DisputeResolution.Escalated(Escalation(EscalationReason.QueenUnavailable, approach, gate.objections, approach.missing))
                 current = decisionFrom(dispute, reply, allowInvestigation)
                     ?: return DisputeResolution.Escalated(Escalation(EscalationReason.NotAgreed, approach, gate.objections, approach.missing))
