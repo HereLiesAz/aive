@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.places_edit_a_copy
 import com.hereliesaz.geministrator.resources.places_still_missing
 import com.hereliesaz.geministrator.resources.places_done
@@ -262,7 +263,7 @@ private fun WorkPanel(
         // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
         if (orchestrating) {
             Column(Modifier.listScroll(240.dp)) {
-                for (hive in hives) Column(Modifier.fillMaxWidth().clickable { chosen = hive; editorError = null }.padding(vertical = 6.dp)) {
+                for (hive in hives) Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { chosen = hive; editorError = null }.padding(vertical = 6.dp)) {
                     Text(hive.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (chosen?.id == hive.id) HudInk else HudInk.copy(alpha = .8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -306,7 +307,7 @@ private fun WorkPanel(
                 val isPicked = run.id in picked
                 Column(
                     Modifier.fillMaxWidth()
-                        .clickable { if (merging) picked = if (isPicked) picked - run.id else picked + run.id else { actions.openRun(run.id); onClose() } }
+                        .clickable(role = Role.Button) { if (merging) picked = if (isPicked) picked - run.id else picked + run.id else { actions.openRun(run.id); onClose() } }
                         .padding(vertical = 8.dp),
                 ) {
                     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {

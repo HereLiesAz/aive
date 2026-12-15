@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,7 @@ internal fun QueenSection(queen: QueenActions) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (option in QueenLevel.entries) {
             val (name, what) = queenLevelWords(option)
-            Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { queen.set(option); level = option }.padding(vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { queen.set(option); level = option }.padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (level == option) HudInk else HudDim), modifier = Modifier.weight(1f))
                     if (level == option) Glyph(HudGlyph.Check, 16.dp)

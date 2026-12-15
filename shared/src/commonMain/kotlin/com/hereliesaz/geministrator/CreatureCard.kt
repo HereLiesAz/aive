@@ -212,7 +212,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
         CardTab.Memory -> Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             card.notes.take(MAX_NOTES_SHOWN).forEach { note ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { c.openNote(note.id) }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { c.openNote(note.id) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(note.title, style = cardSerif.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(stringResource(if (note.wrote) Res.string.card_note_wrote else Res.string.card_note_read), style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
                 }
@@ -329,7 +329,7 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
         HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, stringResource(Res.string.card_role_hint), stringResource(Res.string.card_role_field))
         Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
         (listOf<Pair<String?, String>>(null to "Any Source") + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (provider == id) HudInk else HudDim), modifier = Modifier.weight(1f))
                 if (provider == id) Glyph(HudGlyph.Check, 16.dp)
             }

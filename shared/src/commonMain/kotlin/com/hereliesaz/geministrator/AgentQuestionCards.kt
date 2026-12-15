@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.Role
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.agent_question_your_answer
 import com.hereliesaz.geministrator.resources.agent_question_send
@@ -142,7 +143,7 @@ private fun AgentUiNode(
                 component.options.forEach { option ->
                     val on = option.value in chosen
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = enabled) {
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, role = if (component.maxSelections == 1) Role.RadioButton else Role.Checkbox) {
                             values[component.id] = AgentUiValue.Choices(
                                 when {
                                     component.maxSelections == 1 -> listOf(option.value)
