@@ -39,8 +39,19 @@ When a memory is accessed, it is saved again along with the recollection.
 - Banked text is scrubbed (`ControlRedaction`), and recalled text is still framed as untrusted when it is shown.
 - Provenance stays reachable: a recollection names the memories it recalled, and the memories it folds into keep their sources.
 
+## Where "surfacing writes nothing" came from
+
+It is not in the owner's model. `archive/Memory-model-gap.md` (the 2026-12-02 audit) quotes the model verbatim, and nothing in that quote says recall leaves memory unchanged: it says memories "condense around commonalities", so "actual precision isn't possible, just like with human memories". The line "surfacing never changes a stored memory" appears in the audit's own "reduced to tests" step, where an assistant restated the model in its own words. The audit then marked `MemoryCoRecall` and `recordAccess` as contradicting it, and they were unwired (`recordCoRecall` and `recordAccess` removed; `MemoryCoRecall` kept only for its test). That is why the Hebbian linker has no caller and `Recalled` has readers and no writer.
+
+## How much of a recall is shown and saved again
+
+The owner's rule: it follows the **size and importance of the memory**. The docs do not give a formula, so this is the proposal, built from measures that already exist:
+
+- **Size** is the memory's current size budget (`memoryRewriteLimit`), which is relative to its own original size, so a memory saved in great detail has a large budget.
+- **Importance** is the contributor weight `w = confidence × (1 − (1 − salience)(1 − strength))`, the same measure a fold uses to decide what to keep.
+- How much of a recalled memory is shown, and so saved again, is its current text cut to `size × importance` (never below the gist line, never above the text), at the deepest level reached. The flat gist length (240, 400 at the deepest level) and the 6,000-character block cap become a ceiling and a floor, not the rule.
+
 ## Open points
 
-- How much of a deep recall to save again when it is long (the prompt block is cut at 6,000 characters today).
-- Whether the gist length shown in the chat should follow how detailed a memory is, instead of a flat 240. It affects only what the agent sees.
+- The formula above is a proposal until the owner confirms or replaces it.
 - Guards against a recollection of a recollection growing without bound; exact repeats folding to nothing is the first guard, and the novelty window (a memory at the same depth is held back) is the second.
