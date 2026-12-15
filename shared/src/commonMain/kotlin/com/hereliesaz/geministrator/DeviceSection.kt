@@ -5,6 +5,9 @@ import com.hereliesaz.geministrator.resources.device_motion_label
 import com.hereliesaz.geministrator.resources.device_motion_percent
 import com.hereliesaz.geministrator.resources.device_motion_platform
 import com.hereliesaz.geministrator.resources.device_motion_detail
+import com.hereliesaz.geministrator.resources.device_auto_label
+import com.hereliesaz.geministrator.resources.device_auto_detail
+import com.hereliesaz.geministrator.resources.device_auto_now
 import com.hereliesaz.geministrator.resources.compute_relay_address
 import com.hereliesaz.geministrator.resources.device_token_temporary
 import com.hereliesaz.geministrator.resources.device_token_copy
@@ -97,6 +100,13 @@ internal fun DeviceSection(device: DeviceActions) {
                 )
             }
         }
+        // The app turns its heavy options down and up by what the device needs; the keeper's own settings are the most it ever uses.
+        DeviceSwitch(
+            stringResource(Res.string.device_auto_label), DeviceResources.auto, "device-auto-resources",
+            detail = DeviceResources.levers.why?.takeIf { DeviceResources.auto }
+                ?.let { stringResource(Res.string.device_auto_now, it) } ?: stringResource(Res.string.device_auto_detail),
+            onChange = DeviceResources::updateAuto,
+        )
         device.crash?.let { crash ->
             DeviceSwitch("Send crash reports", crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { "Waiting: $it" } ?: "A report is sent only after a crash.", onChange = crash.onEnabledChange)
         }
