@@ -760,8 +760,8 @@ class MemoryLayerController(
         }
         if (elapsed.isEmpty()) return null
         val typicalSession = costs.estimate("session", DEFAULT_SESSION_MILLIS)
-        // A session that has run longer than a typical one is overdue: what was expected of it has not come, so it no longer justifies holding.
-        val untilReady = elapsed.map { typicalSession - it }.filter { it > 0 }.minOfOrNull { it.coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) } ?: return null
+        // The expectation is recalculated from how long each session has run (overdue ones are expected later and less likely); the nearest counts.
+        val expected = elapsed.map { SessionExpectation.of(it, typicalSession, OPEN_SESSION_BANKS_PROBABILITY, MINIMUM_UNTIL_READY_MILLIS) }.minBy { it.untilReadyMillis }
         val first = costs.estimate("upkeep:$bank", DEFAULT_UPKEEP_MILLIS)
         val packet = costs.estimate("packet", DEFAULT_PACKET_MILLIS)
         // Sessions that close before the last one each bring a small packet that goes first.
@@ -769,25 +769,25 @@ class MemoryLayerController(
         return MemoryMergePlan.decide(
             MergeInputs(
                 firstPassMillis = first,
-                untilSecondReadyMillis = untilReady,
+                untilSecondReadyMillis = expected.untilReadyMillis,
                 secondPassMillis = first,
                 // One pass over both costs the first pass plus a fifth of the second: most of a whole-bank pass is the same scan.
                 mergedPassMillis = first + first / 5,
                 interveningMillis = between * packet,
                 interveningCount = between,
-                secondArrivesProbability = OPEN_SESSION_BANKS_PROBABILITY,
+                secondArrivesProbability = expected.probability,
                 maxHoldMillis = (MemoryWorkPlanner.DEFAULT_MAX_DEFERRAL_MILLIS - (now - since)).coerceAtLeast(0L),
             ),
         )
     }
 
-    /** Packets expected but not yet queued: a live session of a bank banks one when it closes, in about its typical length less how long it has run. */
+    /** Packets expected but not yet queued: a live session of a bank banks one when it closes, in about its typical length less how long it has run (recalculated, and weighted by how likely it is, once overdue). */
     private suspend fun upcomingPackets(now: Long): List<Long> {
         val typicalSession = costs.estimate("session", DEFAULT_SESSION_MILLIS)
         return cueMutex.withLock {
-            // Overdue sessions are left out: an expectation that has not come when it should stops weighing, and the held work's own weight takes over.
-            captureBindings.keys.map { handle -> typicalSession - (now - (sessionStartedAt[handle] ?: now)) }.filter { it > 0 }.map { it.coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
-            captureBindings.keys.map { handle -> (typicalSession - (now - (sessionStartedAt[handle] ?: now))).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
+            captureBindings.keys.map { handle ->
+                SessionExpectation.of(now - (sessionStartedAt[handle] ?: now), typicalSession, OPEN_SESSION_BANKS_PROBABILITY, MINIMUM_UNTIL_READY_MILLIS).weightedMillis
+            }
         }
     }
 

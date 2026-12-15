@@ -57,4 +57,15 @@ class MemoryMergePlanTest {
         model.record("upkeep", 20_000)
         assertTrue(model.estimate("upkeep", 1) in 10_001..19_999)
     }
+
+    @Test
+    fun anOverdueSessionIsRecalculatedNotDropped() {
+        val within = SessionExpectation.of(elapsedMillis = 30_000, typicalMillis = 120_000, baseProbability = 0.9, minimumUntilReadyMillis = 1_000)
+        assertEquals(90_000, within.untilReadyMillis)
+        assertEquals(0.9, within.probability)
+        val overdue = SessionExpectation.of(elapsedMillis = 240_000, typicalMillis = 120_000, baseProbability = 0.9, minimumUntilReadyMillis = 1_000)
+        assertEquals(120_000, overdue.untilReadyMillis) // half as long again as it has run
+        assertEquals(0.45, overdue.probability, 1e-9)    // overdue by one typical length: half as likely
+        assertTrue(overdue.weightedMillis < within.weightedMillis * 2)
+    }
 }
