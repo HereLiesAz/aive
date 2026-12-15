@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -283,8 +284,32 @@ fun main() {
     DesktopIcons.applyToTaskbar()
     try {
         application {
+            // Deep REM (docs/architecture/SLEEP.md): closing the window with processing left does not end the process. The window hides, a tray icon
+            // stays, and the memory layer finishes the work as if the app were closed; then the process exits. "Quit now" in the tray ends it at once.
+            var finishingUp by remember { mutableStateOf(false) }
+            val closeScope = rememberCoroutineScope()
+            if (finishingUp) {
+                Tray(
+                    icon = DesktopIcons.painter,
+                    tooltip = "The Aive is finishing what it was learning",
+                    menu = { Item("Quit now", onClick = ::exitApplication) },
+                )
+            }
             Window(
-                onCloseRequest = ::exitApplication,
+                visible = !finishingUp,
+                onCloseRequest = {
+                    closeScope.launch {
+                        val pending = runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
+                        if (pending == null || !pending.any) {
+                            exitApplication()
+                        } else {
+                            finishingUp = true
+                            memoryLayer.setAppRunning(false)
+                            runCatching { memoryLayer.drain() }
+                            exitApplication()
+                        }
+                    }
+                },
                 title = "The Aive",
                 icon = DesktopIcons.painter,
                 state = rememberWindowState(width = 1180.dp, height = 760.dp),
