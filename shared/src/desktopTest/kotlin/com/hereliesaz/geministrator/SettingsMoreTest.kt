@@ -82,10 +82,10 @@ class SettingsMoreTest {
 
     @Test
     fun aCadenceIsSaidInWordsOnTheDevicesClock() {
-        assertEquals("Every hour", scheduleCadenceWords(ScheduleCadence.everyHours(1)))
-        assertEquals("Every 6 hours", scheduleCadenceWords(ScheduleCadence.everyHours(6)))
-        assertEquals("Every day at 07:00", scheduleCadenceWords(ScheduleCadence.daily(7)))
-        assertEquals("Fridays at 18:00", scheduleCadenceWords(ScheduleCadence.weekly(5, 18)))
+        assertEquals(CadenceWords.EveryHour, scheduleCadenceWords(ScheduleCadence.everyHours(1)))
+        assertEquals(CadenceWords.EveryHours(6), scheduleCadenceWords(ScheduleCadence.everyHours(6)))
+        assertEquals(CadenceWords.Daily("07:00"), scheduleCadenceWords(ScheduleCadence.daily(7)))
+        assertEquals(CadenceWords.Weekly(5, "18:00"), scheduleCadenceWords(ScheduleCadence.weekly(5, 18)))
     }
 
     @Test
