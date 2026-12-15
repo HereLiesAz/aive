@@ -201,7 +201,7 @@ class RelayPool(
                     encryptionPublicKey = request.encryptionPublicKey,
                 )
             }.getOrNull() ?: throw NodeEnrolmentException(ComputeNodeAuth.ERROR_BAD_REQUEST, "Invalid enrolment request")
-            if (request.encryptionPublicKey != null && NodeSignatures.decodePublicKey(request.encryptionPublicKey) == null) {
+            if (request.encryptionPublicKey?.let { NodeSignatures.decodePublicKey(it) == null } == true) {
                 throw NodeEnrolmentException(ComputeNodeAuth.ERROR_BAD_REQUEST, "The encryption key must be a P-256 SubjectPublicKeyInfo")
             }
             if (!NodeSignatures.verify(key, message, request.signature)) {

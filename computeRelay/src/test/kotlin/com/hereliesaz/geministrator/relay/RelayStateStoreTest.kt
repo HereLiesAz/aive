@@ -45,8 +45,8 @@ class RelayStateStoreTest {
 
         val loaded = store.load("private-pool")
         assertEquals(1, loaded.size)
-        assertEquals("lease-sensitive", loaded.single().envelope.leaseId)
-        assertEquals("Sensitive project objective", loaded.single().envelope.run.objective)
+        assertEquals("lease-sensitive", loaded.single().envelope!!.leaseId)
+        assertEquals("Sensitive project objective", loaded.single().envelope!!.run.objective)
     }
 
     @Test

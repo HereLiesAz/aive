@@ -37,10 +37,6 @@ import kotlinx.serialization.json.Json
 data class PersistedRelayLease(
     /** A plain lease; null for a sealed one. */
     val envelope: DistributedTaskEnvelope? = null,
-    /** The routing of a sealed lease (a plain one has it in [envelope]). */
-    val routing: DistributedLeaseRouting? = null,
-    val sealed: SealedPayload? = null,
-    val sealedResult: SealedPayload? = null,
     val originNodeId: String,
     val workerNodeId: String? = null,
     val progress: DistributedExecutionProgress? = null,
@@ -48,6 +44,10 @@ data class PersistedRelayLease(
     val completedAtEpochMillis: Long? = null,
     /** Absent in files written before it existed; restored leases then count from the restore. */
     val acceptedAtEpochMillis: Long? = null,
+    /** The routing of a sealed lease (a plain one has it in [envelope]). */
+    val routing: DistributedLeaseRouting? = null,
+    val sealed: SealedPayload? = null,
+    val sealedResult: SealedPayload? = null,
 )
 
 /** The routing of this lease, from its envelope or as stored beside its sealed payload. */
