@@ -467,13 +467,15 @@ class MemoryLayerController(
     }
 
     /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
-    private suspend fun buildMycelium(): Boolean {
+    private suspend fun buildMycelium(meshed: MutableSet<String>): Boolean {
         for (workflow in banks.known()) {
+            if (workflow in meshed) continue
             val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
             val prepared = spatialMemoryGraph(MemoryWeb.graph(source))
             if (prepared.nodes.isEmpty()) continue
             val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
             if (runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull() != null) continue
+            meshed += workflow
             val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
             runCatchingCancellable { MycelialLayoutCache.save(vectors, layout) }
             return true
@@ -729,6 +731,8 @@ class MemoryLayerController(
     private suspend fun drainUnclassified() = drainMutex.withLock {
         publish()
         val upkeepSince = LinkedHashMap<String, Long>()
+        // Banks whose layout this drain already built: a layout that cannot be read back (no vector store, a refused save) must not be rebuilt for ever.
+        val meshed = HashSet<String>()
         val heldFor = HashSet<String>()
         val coolingUntil = HashMap<String, Long>()
         val failures = HashMap<String, Int>()
@@ -799,7 +803,7 @@ class MemoryLayerController(
                     val waiting = coolingUntil.filterValues { it > now }
                     // Idle: the second embedding stage gets the time, a batch at a time, and stops the moment a packet is waiting.
                     if (reembedWhileIdle()) continue
-                    if (mutableSleep.value.allowsHeavyLong && buildMycelium()) continue
+                    if (mutableSleep.value.allowsHeavyLong && buildMycelium(meshed)) continue
                     if (waiting.isEmpty()) break
                     pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS))
                 }

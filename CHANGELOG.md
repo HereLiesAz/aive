@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The idle drain no longer rebuilds a bank's layout for ever.** The first full desktop test run hung in `ChatArchiveTest`: when a bank's saved layout could not be read back (no vector store, or a refused save), the sleep-time layout builder reported work done on every pass and the drain never ended. A bank is now built at most once per drain. Found by running the suite; the rest of that run was 1540 tests with five failures in the plan-gate and starter-workflow flows, looked at separately.
+
 - **Settings > Memory shows what the agents said to one another.** A new panel (`SettingsPeerThreads.kt`) draws the durable peer-event ledger as threads, newest conversation first: who wrote to whom, as what kind of note, indented under what it answers, with whether it was answered, refused or left unconfirmed. Only observed events are drawn; `cognitiveThreads` does the grouping and is tested. Wired through `MemoryActions.peers` from the runtime in `App.kt`. Strings are resources. *Not compiled or run.*
 
 - **The desktop tests compile.** Two test files had errors the compiler found: `ImportedApprovalMarkTest` imported `ApprovalGateId` from the wrong package, and `MemorySessionObserverTest`'s helper had to be `suspend`. Checked with `:shared:compileTestKotlinDesktop`; the suite itself is being run next.
