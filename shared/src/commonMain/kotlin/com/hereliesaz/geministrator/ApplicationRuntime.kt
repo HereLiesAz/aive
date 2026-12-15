@@ -480,7 +480,6 @@ class ApplicationRuntime private constructor(
             providerRegistry.facilitationStore.clear()
             providerRegistry.conversationAliases.clear()
             providerRegistry.persuasionStore.clear()
-            providerRegistry.roleRelevance.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
@@ -2392,15 +2391,19 @@ class ApplicationRuntime private constructor(
     internal suspend fun sortMemoryOnce(
         enabled: Boolean,
         model: com.hereliesaz.geministrator.queen.QueenModel,
-        candidates: List<com.hereliesaz.geministrator.memory.SortCandidate>,
+        store: com.hereliesaz.geministrator.memory.RoleRelevanceStore,
+        /** The newest notes, skipping the ids it is told have been weighed by every free role (a bounded, paged read). */
+        candidates: suspend (skip: Set<String>) -> List<com.hereliesaz.geministrator.memory.SortCandidate>,
     ): Int {
         if (!enabled) return 0
         val roles = activeRoles(resolveRoleCollection(persistence.roles.all())).filter { it.enabled && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         val busy = current?.let { snapshot -> newestRun(snapshot.state.run).taskRuns.filterValues { it.status == TaskRunStatus.Running }.keys.mapNotNull { id -> snapshot.definition.tasks.firstOrNull { it.id == id }?.roleId?.value }.toSet() }.orEmpty()
         val free = roles.filter { it.id.value !in busy }.map { com.hereliesaz.geministrator.memory.FreeCreature(it.id.value, it.name, it.description) }
-        val store = providerRegistry.roleRelevance
+        val done = store.all()
+        val freeIds = free.map { it.roleId }.toSet()
+        val skip = done.groupBy { it.memoryId }.filterValues { weights -> weights.map { it.roleId }.containsAll(freeIds) }.keys
         var recorded = 0
-        for (assignment in com.hereliesaz.geministrator.memory.MemorySortPlanner.plan(true, queenCallAllowed(), free, candidates, store.all())) {
+        for (assignment in com.hereliesaz.geministrator.memory.MemorySortPlanner.plan(true, queenCallAllowed(), free, candidates(skip), done)) {
             // The cap and the gate are asked before every call, not once: a pass stops the moment either says no.
             if (!queenCallAllowed() || advisoryGateFor(model.uses) != com.hereliesaz.geministrator.queen.CallDecision.Allow) break
             val weight = runCatchingCancellable { model.answer(com.hereliesaz.geministrator.memory.MemorySortPlanner.prompt(assignment)) }.getOrNull()
@@ -2409,6 +2412,15 @@ class ApplicationRuntime private constructor(
             recorded++
         }
         return recorded
+    }
+
+    /** The idle pass with the queen's own model (the one the disputes use, already held to the spend cap); 0 when she is away. */
+    internal suspend fun sortMemoryWithQueenModel(
+        store: com.hereliesaz.geministrator.memory.RoleRelevanceStore,
+        candidates: suspend (skip: Set<String>) -> List<com.hereliesaz.geministrator.memory.SortCandidate>,
+    ): Int {
+        val model = resolveDisputeModels()?.queen ?: return 0
+        return sortMemoryOnce(true, model, store, candidates)
     }
 
     /** True when the keeper's hourly spend cap leaves room for one more call of hers (also the tutorial's, see intro/TutorialLaunch.kt). */
