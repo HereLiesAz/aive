@@ -37,6 +37,8 @@ import com.hereliesaz.geministrator.resources.agentclaims_title
 import com.hereliesaz.geministrator.resources.specialists_lead
 import com.hereliesaz.geministrator.resources.specialists_limit
 import com.hereliesaz.geministrator.resources.specialists_limited
+import com.hereliesaz.geministrator.resources.specialists_tool_allowed
+import com.hereliesaz.geministrator.resources.specialists_tool_removed
 import com.hereliesaz.geministrator.resources.specialists_unlimit
 import com.hereliesaz.geministrator.resources.specialists_name_hint
 import com.hereliesaz.geministrator.resources.specialists_none
@@ -66,6 +68,9 @@ internal class SpecialistActions(
     val restrictions: suspend () -> List<IdentityRestriction> = { emptyList() },
     /** Limit one identity to no tools, or lift it. Null function where none is wired. */
     val restrict: (suspend (id: String, noTools: Boolean) -> Unit)? = null,
+    /** The tools a role names (what the picker offers), and keeping only the checked ones of it for an identity. Null where not wired. */
+    val roleTools: (suspend (roleId: String) -> List<String>)? = null,
+    val restrictTools: (suspend (id: String, roleId: String, checked: Set<String>) -> Unit)? = null,
 )
 
 private val panelTitle: TextStyle
@@ -105,6 +110,8 @@ internal fun AgentClaimsPanel(claims: AgentClaimActions) {
 internal fun SpecialistsPanel(specialists: SpecialistActions) {
     var rows by remember { mutableStateOf<List<SpecialistRow>?>(null) }
     var limits by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var restrictions by remember { mutableStateOf<List<IdentityRestriction>>(emptyList()) }
+    var roleTools by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
     var reload by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("") }
@@ -113,7 +120,11 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
         rows = runCatchingCancellable {
             specialistRows(specialists.profiles(), specialists.provisioned(), specialists.relationships(), specialists.skills())
         }.getOrDefault(emptyList())
-        limits = runCatchingCancellable { specialists.restrictions().filter { it.noTools }.map { it.id }.toSet() }.getOrDefault(emptySet())
+        restrictions = runCatchingCancellable { specialists.restrictions() }.getOrDefault(emptyList())
+        limits = restrictions.filter { it.noTools }.map { it.id }.toSet()
+        roleTools = specialists.roleTools?.let { load ->
+            rows.orEmpty().map { it.roleId }.distinct().associateWith { runCatchingCancellable { load(it) }.getOrDefault(emptyList()) }
+        }.orEmpty()
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.specialists_title), style = panelTitle)
@@ -129,6 +140,18 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
                 HudAction(stringResource(if (limited) Res.string.specialists_unlimit else Res.string.specialists_limit), {
                     scope.launch { runCatchingCancellable { restrict(row.id, !limited) }; reload++ }
                 }, tag = "specialist-limit-${row.id.take(8)}")
+            }
+            // Pick tool by tool, from the role's own list only; what is left unchecked becomes this identity's limit.
+            val offered = roleTools[row.roleId].orEmpty()
+            val pick = specialists.restrictTools
+            if (pick != null && offered.isNotEmpty()) {
+                val choices = toolChoices(offered, restrictions.firstOrNull { it.id == row.id })
+                choices.forEach { choice ->
+                    HudAction(stringResource(if (choice.allowed) Res.string.specialists_tool_allowed else Res.string.specialists_tool_removed, choice.tool), {
+                        val checked = choices.filter { it.allowed != (it.tool == choice.tool) }.map { it.tool }.toSet()
+                        scope.launch { runCatchingCancellable { pick(row.id, row.roleId, checked) }; reload++ }
+                    }, tag = "specialist-tool-${row.id.take(8)}-${choice.tool}")
+                }
             }
         }
         HudField(name, { name = it }, stringResource(Res.string.specialists_name_hint), stringResource(Res.string.specialists_name_hint))

@@ -539,6 +539,8 @@
     <string name="specialists_skill">%1$s: finished %2$d, confirmed by something else %3$d</string>
     <string name="specialists_name_hint">Name for a specialist</string>
     <string name="specialists_role_hint">Role id it answers as</string>
+    <string name="specialists_tool_allowed">%1$s: allowed. Tap to take it away.</string>
+    <string name="specialists_tool_removed">%1$s: taken away. Tap to allow it again.</string>
     <string name="specialists_limit">Limit to no tools</string>
     <string name="specialists_unlimit">Lift the limit</string>
     <string name="specialists_limited">Limited to no tools by you. A limit only takes tools away; it never adds one.</string>

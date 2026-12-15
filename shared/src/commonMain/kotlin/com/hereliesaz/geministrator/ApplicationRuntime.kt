@@ -547,6 +547,16 @@ class ApplicationRuntime private constructor(
     internal suspend fun specialistSkills() = collectiveProfiles.skills()
     internal suspend fun specialistRestrictions() = collectiveProfiles.restrictions()
 
+    /** The tools a role names in its own ceiling (empty when it names none); what the picker may offer. */
+    internal suspend fun specialistRoleTools(roleId: String): List<String> =
+        activeRoles(resolveRoleCollection(persistence.roles.all())).firstOrNull { it.id.value == roleId }?.toolCeiling.orEmpty()
+
+    /** Keeper-initiated: keep only the [checked] tools of the identity's role (see [com.hereliesaz.geministrator.limitFromChoices]); narrowing only. */
+    internal suspend fun restrictSpecialistTools(id: String, roleId: String, checked: Set<String>) {
+        val (noTools, tools) = com.hereliesaz.geministrator.limitFromChoices(specialistRoleTools(roleId), checked)
+        collectiveProfiles.restrict(id, noTools = noTools, tools = tools)
+    }
+
     /** Keeper-initiated: limit one identity to no tools ([noTools]) or lift the limit. It can only narrow what the role and step allow. */
     internal suspend fun restrictSpecialist(id: String, noTools: Boolean) {
         collectiveProfiles.restrict(id, noTools = noTools)
