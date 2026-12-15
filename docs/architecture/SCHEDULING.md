@@ -17,6 +17,10 @@ Work is cut into units and the most urgent unit runs next, across every bank:
 
 `AgentMemoryLayer.consolidateOne` (a packet then its upkeep) remains for callers and tests that want both together.
 
+## The plan (`MemoryWorkPlanner`)
+
+One pure function decides the next unit, from what is waiting and the time: the keeper's own packet first; upkeep that has waited past five minutes next, so a steady stream of packets cannot starve it; any other packet; then upkeep, the longest-waiting first. Requests for upkeep on one bank are merged into one that keeps the earliest time, so many packets that finish before upkeep starts cost one upkeep. This is the merging the keeper asked about ("a second one will be queued before the first finishes: merge them and let what lies between go first") for the work that merges today. Work that could merge but does not yet: condensation of overlapping clusters, which needs a cost estimate per kind of work to plan ahead.
+
 ## What it does not do yet
 
 One unit cannot be interrupted from inside: a single packet that waits on a model, or one pair-summary pass, still runs to its end. Packets of different banks still run one at a time. The same idea for the rest of the app (workflow tasks, clerk model calls, the keeper's own requests) is the next piece: classes of work (interactive, quick, heavy), each with its own budget, and the heavy never able to take the last free slot.

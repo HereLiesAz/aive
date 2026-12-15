@@ -676,48 +676,56 @@ class MemoryLayerController(
      */
     suspend fun drain() = drainMutex.withLock {
         publish()
-        val upkeepDue = LinkedHashSet<String>()
+        val upkeepSince = LinkedHashMap<String, Long>()
         val coolingUntil = HashMap<String, Long>()
         val failures = HashMap<String, Int>()
         while (active && !settings.value.consolidationPaused && (!DeviceResources.auto || DeviceResources.levers.consolidate)) {
             val now = nowEpochMillis()
             val cooling = coolingUntil.filterValues { it > now }.keys
-            val next = nextPacket(skip = cooling)
-            if (next != null) {
-                val (workflow, entry) = next
-                val result: MemoryConsolidationResult? = runCatchingCancellable { consolidatePacketOf(workflow, entry) }.getOrElse { failure ->
-                    markBank(workflow, readable = false)
-                    journal.record(workflow, "Memory bank could not be consolidated and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
-                    coolingUntil[workflow] = now + UNREADABLE_BANK_COOLDOWN_MILLIS
-                    null
-                } ?: continue
-                if (result is MemoryConsolidationResult.Failed) {
-                    // A failing clerk (a rate limit, an outage) is asked again after a growing wait that honours its Retry-After, not at once:
-                    // a tight retry loop is what turns one 429 into a ban. Only this bank waits.
-                    val count = (failures[workflow] ?: 0) + 1
-                    failures[workflow] = count
-                    coolingUntil[workflow] = nowEpochMillis() + backoffMillis(count, result.retryAfterMillis)
-                } else {
-                    failures.remove(workflow)
-                    if (result.consolidatedSomething) upkeepDue += workflow
+            val packet = nextPacket(skip = cooling)
+            val choice = MemoryWorkPlanner.next(
+                packet = packet,
+                upkeep = upkeepSince.map { (bank, since) -> MemoryWorkPlanner.UpkeepRequest(bank, since) },
+                now = now,
+            )
+            when (choice) {
+                is MemoryWorkPlanner.Choice.Packet -> {
+                    val entry = packet?.takeIf { it.first == choice.bank }?.second ?: continue
+                    val workflow = choice.bank
+                    val result: MemoryConsolidationResult? = runCatchingCancellable { consolidatePacketOf(workflow, entry) }.getOrElse { failure ->
+                        markBank(workflow, readable = false)
+                        journal.record(workflow, "Memory bank could not be consolidated and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
+                        coolingUntil[workflow] = now + UNREADABLE_BANK_COOLDOWN_MILLIS
+                        null
+                    }
+                    if (result == null) continue
+                    if (result is MemoryConsolidationResult.Failed) {
+                        // A failing clerk (a rate limit, an outage) is asked again after a growing wait that honours its Retry-After, not at once:
+                        // a tight retry loop is what turns one 429 into a ban. Only this bank waits.
+                        val count = (failures[workflow] ?: 0) + 1
+                        failures[workflow] = count
+                        coolingUntil[workflow] = nowEpochMillis() + backoffMillis(count, result.retryAfterMillis)
+                    } else {
+                        failures.remove(workflow)
+                        // Upkeep is requested once however many packets a bank finishes; the earliest request stands.
+                        if (result.consolidatedSomething) upkeepSince.putIfAbsent(workflow, nowEpochMillis())
+                    }
                 }
-                continue
-            }
-            val waiting = coolingUntil.filterValues { it > now }
-            val bank = upkeepDue.firstOrNull()
-            if (bank != null) {
-                packetHint = false
-                val finished = runCatchingCancellable { upkeepOf(bank) }
-                    .getOrElse { failure ->
-                        journal.record(bank, "Memory upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
+                is MemoryWorkPlanner.Choice.Upkeep -> {
+                    packetHint = false
+                    val finished = runCatchingCancellable { upkeepOf(choice.bank) }.getOrElse { failure ->
+                        journal.record(choice.bank, "Memory upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
                         true
                     }
-                if (finished) upkeepDue -= bank
-                continue
+                    if (finished) upkeepSince -= choice.bank else upkeepSince[choice.bank] = upkeepSince[choice.bank] ?: now
+                }
+                MemoryWorkPlanner.Choice.Nothing -> {
+                    // Nothing to do now. A bank that is only cooling is waited for; otherwise the drain is done.
+                    val waiting = coolingUntil.filterValues { it > now }
+                    if (waiting.isEmpty()) break
+                    pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS))
+                }
             }
-            // Nothing to do now. A bank that is only cooling is waited for, the rest of the drain having nothing else to run.
-            if (waiting.isNotEmpty()) { pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS)); continue }
-            break
         }
         mutableActivity.value = mutableActivity.value.copy(working = null, workingQueueId = null, lastAtEpochMillis = nowEpochMillis())
     }
