@@ -34,16 +34,18 @@ object BisociateAction {
     fun pairLines(snapshot: MemorySnapshot, text: String, reach: BisociationReach, embed: ((String) -> List<Double>?)? = null): List<String> =
         BisociationSource.candidatesFor(snapshot, text, reach.pairs, embed)
 
+    /** The engine's prompt for one pair line (`anchor × remote via hub`); a line it cannot parse is passed on as it is. */
+    fun promptFor(line: String, mode: SynthesisMode = SynthesisMode.CREATIVE_WRITING): String =
+        when (val parsed = PairLine.parse(line)) {
+            is PairRecord -> synthesisPrompt(parsed, mode, PromptOptions(untrustedText = true))
+            else -> synthesisInstruction(mode) + "\nPair: " + line
+        }
+
     fun prompts(
         snapshot: MemorySnapshot,
         text: String,
         reach: BisociationReach,
         mode: SynthesisMode = SynthesisMode.CREATIVE_WRITING,
         embed: ((String) -> List<Double>?)? = null,
-    ): List<String> = pairLines(snapshot, text, reach, embed).map { line ->
-        when (val parsed = PairLine.parse(line)) {
-            is PairRecord -> synthesisPrompt(parsed, mode, PromptOptions(untrustedText = true))
-            else -> synthesisInstruction(mode) + "\nPair: " + line
-        }
-    }
+    ): List<String> = pairLines(snapshot, text, reach, embed).map { promptFor(it, mode) }
 }

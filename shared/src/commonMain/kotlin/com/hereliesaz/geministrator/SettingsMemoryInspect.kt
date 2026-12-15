@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.bisociate_from_here
 import com.hereliesaz.geministrator.resources.mempanel_cost_calls
 import com.hereliesaz.geministrator.resources.mempanel_cost_engine
 import com.hereliesaz.geministrator.resources.mempanel_cost_made
@@ -87,6 +88,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
             }
         } else {
             Text(memoryTitle(open.node, max = 200), style = deviceDim)
+            HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(open.node.text) }, tag = "memory-inspect-bisociate")
 
             Text(stringResource(Res.string.mempanel_inspect_history), style = inspectTitle)
             if (open.history.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_history_none), style = deviceDim)

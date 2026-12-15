@@ -47,6 +47,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.bisociate_from_here
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_colony
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
@@ -258,6 +259,7 @@ private fun WorkPanel(
     var openingEditor by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<String?>(null) }
     val editorScope = rememberLoggedScope()
+    val placeState = LocalWorldPlace.current
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
@@ -328,6 +330,7 @@ private fun WorkPanel(
                         if (isPicked) Glyph(HudGlyph.Check, 16.dp)
                     }
                     Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!merging && run.objective.isNotBlank()) HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(run.objective); placeState?.open = HudPlace.Memory }, tag = "work-bisociate-${run.id.value}")
                 }
             }
         }
