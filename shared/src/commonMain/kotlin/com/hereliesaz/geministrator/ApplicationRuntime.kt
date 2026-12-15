@@ -480,6 +480,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.facilitationStore.clear()
             providerRegistry.conversationAliases.clear()
             providerRegistry.persuasionStore.clear()
+            providerRegistry.delegationProposals.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
@@ -1875,6 +1876,37 @@ class ApplicationRuntime private constructor(
         publishCurrent()
         return null
     }
+
+    /** What specialists asked the keeper to add; text until [approveDelegation]. */
+    internal val delegationProposals get() = providerRegistry.delegationProposals.pending
+
+    /**
+     * The keeper approves a specialist's proposed step: it becomes an ordinary step of the swarm on screen (waiting for the keeper's own
+     * go-ahead at its approval gate before it runs) through [amendRunFromPlan], so the revision gate, the requirements checks and
+     * `RunAmend` all apply. The proposal is kept, with the reason, when it cannot be added. Returns null when added, or why not.
+     */
+    internal suspend fun approveDelegation(id: String): String? {
+        val proposal = providerRegistry.delegationProposals.get(id) ?: return "That proposal is gone."
+        val (definition, run) = runtimeMutex.withLock { current?.let { it.definition to newestRun(it.state.run) } } ?: return "No active workflow is loaded."
+        if (run.id.value != proposal.run) return "That proposal was for a swarm that is not the one on screen."
+        val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition) ?: return "A step of this swarm has no role, so it cannot be changed."
+        val taken = steps.map { it.id }.toSet()
+        val stem = proposal.title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "proposed-step" }
+        val stepId = generateSequence(1) { it + 1 }.map { if (it == 1) stem else "$stem-$it" }.first { it !in taken }
+        val plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(steps + com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep(
+            id = stepId, name = proposal.title, objective = proposal.objective, roleId = proposal.recipientRole, requiresHumanApproval = true,
+        ))
+        val approved = com.hereliesaz.geministrator.orchestration.PlanReviewOutcome(
+            plan, listOf(com.hereliesaz.geministrator.orchestration.PlanReviewRound(plan,
+                com.hereliesaz.geministrator.orchestration.PlanVerdict.Approve("The keeper approved a proposal from ${proposal.senderRole}.", answeredBy = "keeper"))),
+        )
+        val problem = amendRunFromPlan(plan, approved)
+        if (problem == null) providerRegistry.delegationProposals.remove(id) else providerRegistry.delegationProposals.markProblem(id, problem)
+        return problem
+    }
+
+    /** The keeper declines it: it is forgotten and nothing changes. */
+    internal fun declineDelegation(id: String) = providerRegistry.delegationProposals.remove(id)
 
     /**
      * The queen gives blocker [blockerId] of run [runId] a step made from its starting template, in the swarm that is running
