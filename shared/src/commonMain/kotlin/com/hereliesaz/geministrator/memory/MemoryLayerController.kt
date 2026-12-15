@@ -2091,9 +2091,13 @@ class MemoryLayerController(
         val isCommon: suspend (String) -> Boolean = { word -> isCommonWord(tool, word) }
         val triggers = cueMutex.withLock { session.watcher }.read(text, isCommon)
 
-        suspend fun deliver(message: String) {
+        suspend fun deliver(message: String, recalled: List<String> = emptyList()) {
             if (!active || cueMutex.withLock { cueSessions[agentId] !== session }) return
             runCatchingCancellable { layer.sessionObserver.noteIssued(message) }
+            // Remembering is part of the memory: what is delivered is saved with the session, naming the memories it recalled.
+            if (recalled.isNotEmpty()) session.binding?.handle?.let { handle ->
+                runCatchingCancellable { layer.sessionObserver.noteRecollection(handle, message, recalled) }
+            }
             val accepted = runCatchingCancellable { reply(message) }.getOrNull() is com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted
             if (!accepted) cueMutex.withLock {
                 session.pending += message
@@ -2113,6 +2117,7 @@ class MemoryLayerController(
                             append(MEMORY_MESSAGE_MARKER).append(' ').append(MemoryCueWatcher.hashtag(trigger.subject)).append('\n')
                             shown.forEach { append("- ").append(it.sourceLabel()).append(gistOf(it.node.text, if (depth == MemoryDepth.Detail) DETAIL_GIST_CHARS else GIST_CHARS)).append(it.gistNotes()).append('\n') }
                         }.trimEnd(),
+                        shown.map { it.node.id.value },
                     )
                 }
             }
@@ -2120,7 +2125,8 @@ class MemoryLayerController(
         }
 
         // Ambient cue cloud from the thought's uncommon words, paced by the dial.
-        cueCloud(agentId, text, expected = session, boundGate = gate)?.let { deliver(it) }
+        val cloudRecalled = mutableListOf<String>()
+        cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = cloudRecalled)?.let { deliver(it, cloudRecalled) }
     }
 
     /**
@@ -2129,7 +2135,9 @@ class MemoryLayerController(
      * agent can follow them. Null when nothing surfaces.
      */
     private suspend fun cueCloud(agentId: String, text: String, request: AgentTaskRequest? = null,
-        alongside: Boolean = false, expected: CueSession? = null, boundGate: AttentionGatedRecall? = null): String? {
+        alongside: Boolean = false, expected: CueSession? = null, boundGate: AttentionGatedRecall? = null,
+        /** Receives the ids of the memories (tags) the cloud recalled, when given. */
+        recalledOut: MutableList<String>? = null): String? {
         val session = expected ?: cueSession(agentId, request)
         val gate = boundGate ?: attention.forAgent(agentId)
         val workflow = request?.let { memoryWorkflowOf(it) } ?: session.request?.let {
@@ -2148,6 +2156,7 @@ class MemoryLayerController(
         }
         // Key phrases ride after the tags, as "- " lines like any other injection.
         val phrases = runCatchingCancellable { cuePhrases(workflow, cues, gate, agentId) }.getOrDefault(emptyList())
+        recalledOut?.addAll(cues.map { it.node.id.value })
         return cueCloudText(cues.map { it.node.text }, phrases)
     }
 

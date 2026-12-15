@@ -59,6 +59,13 @@ interface MemorySessionObserver {
      */
     suspend fun noteIssued(message: String) = Unit
 
+    /**
+     * Memory delivered [message] into the session of [handle], recalling the memories [recalled] (their ids). Remembering is part of the
+     * memory (`docs/architecture/RECONSOLIDATION.md`): the recollection is saved with the session, with the ids, so the engine can link what
+     * the session produced to what was recalled. An echo of the same text is still not banked twice (see [noteIssued]).
+     */
+    suspend fun noteRecollection(handle: ManagedSessionHandle, message: String, recalled: List<String>) = Unit
+
     /** The keeper sent [text] into the running session; the whole session is experience, so it is banked. */
     suspend fun onKeeperMessage(handle: ManagedSessionHandle, text: String) = Unit
 }
@@ -137,6 +144,16 @@ class QueuedMemorySessionObserver(
             issued.addLast(message.trim())
             while (issued.size > MAX_ISSUED_MESSAGES) issued.removeFirst()
         }
+    }
+
+    override suspend fun noteRecollection(handle: ManagedSessionHandle, message: String, recalled: List<String>) {
+        if (message.isBlank() || recalled.isEmpty()) return
+        val part = MemorySessionPart(
+            MemorySourceKind.Message, RECOLLECTION_LABEL, message.take(maxCapturedEventChars),
+            recalled = recalled.distinct().take(MAX_RECALLED_PER_PART),
+        )
+        val capture = mutex.withLock { captures[handle]?.also { it.add(part, maxCapturedEventChars) } } ?: return
+        journalUnsent(handle, capture)
     }
 
     init {
@@ -419,6 +436,12 @@ internal fun newestWithinBudget(parts: List<MemorySessionPart>, budgetChars: Int
 private const val JOURNAL_SESSION_BUDGET_CHARS = SettingsMemoryCaptureJournal.MAX_CHARS / 4
 
 private const val THINKING_LABEL = "Agent thinking"
+
+/** The label of a part that is a recollection: what memory delivered, saved again with the session. */
+internal const val RECOLLECTION_LABEL = "Recollection"
+
+/** Most memories one recollection names; a cue cloud or a deep recall is bounded already, this keeps a stored chunk bounded too. */
+private const val MAX_RECALLED_PER_PART = 32
 
 /**
  * The workflow a session's memory belongs to: its workflow run (from the orchestration context, else

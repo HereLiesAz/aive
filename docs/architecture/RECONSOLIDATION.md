@@ -20,9 +20,9 @@ When a memory is accessed, it is saved again along with the recollection.
 | Fade as a limit: a memory's size budget follows an S-curve over its rewrite passes, relative to its own original size, with a floor | `MemoryRewrite.kt`, `Memory-layer.md` "Size: a memory never grows" | built; applies only when a rewrite happens |
 | Exact repeats rewrite nothing (every contributor states the version's text) | `MemoryRewrite.isExactRepeat` | built; this is the lossless case |
 | Occurrence count and widening time range | `MemoryTimeRange.kt` | built; recollections raise the count |
-| Hebbian links for memories recalled together | `MemoryCoRecall.kt` | built, **unwired** |
-| Access event edge `Recalled` | `MemoryRelationKind.Recalled`; read in `MemoryTool` and `MemoryWeb` | read, **no writer** |
-| The recollection saved again | the session observer | **not built**: memory's own injected text is dropped by design (`MemorySessionObserver`, "not experience to bank again"), and the prompt's recall block is filtered out of the capture |
+| Hebbian links for memories recalled together | `MemoryCoRecall.kt` (kept), `MemoryRecollectionLinker.kt` | the linker is built and wired into consolidation; `MemoryCoRecall` itself stays unwired |
+| Access event edge `Recalled` | `MemoryRelationKind.Recalled`; read in `MemoryTool` and `MemoryWeb` | written by `MemoryRecollectionLinker` |
+| The recollection saved again | `MemorySessionObserver.noteRecollection` | built for recalls delivered while a session runs (the cue cloud, followed tags and their summaries); **not yet** for the prompt's own recall block, which the capture still filters out, nor for the size-and-importance length rule below |
 
 ## The rule that follows
 

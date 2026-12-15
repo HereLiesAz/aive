@@ -991,6 +991,7 @@ private fun MemorySessionEnvelope.toEpisode(
                         kind = part.kind,
                         label = part.label,
                         text = piece,
+                        recalled = part.recalled,
                     ),
                 )
             }
