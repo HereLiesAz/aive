@@ -132,6 +132,13 @@ class MemoryLayerSettingsStore(
 interface MemoryEngineProvider {
     fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? = null
 
+    /**
+     * The engine a clerk uses when the keeper has chosen none for it, if this platform has something better than the programmatic one ready: the
+     * semantic embedder (MiniLM) once its model is installed, so recall and association use meaning without the keeper switching it on. Null keeps the
+     * programmatic clerk. Read when the clerks are assembled, so a model installed later is picked up at the next change of settings or start.
+     */
+    fun defaultEngine(role: MemoryMicroAgentRole): MemoryEngineKind? = null
+
     fun hostedAgent(role: MemoryMicroAgentRole, engine: MemoryStageEngine): MemoryMicroAgent? = null
 }
 
@@ -150,7 +157,8 @@ fun MemoryLayerSettings.assembleAgents(
     val resolved = linkedMapOf<MemoryMicroAgentRole, MemoryEngineKind>()
     val fallbacks = linkedMapOf<MemoryMicroAgentRole, String>()
     val agents = MemoryMicroAgentRouter.REQUIRED_ROLES.map { role ->
-        val engine = engineFor(role)
+        // The keeper's own choice for a clerk always stands; with none, the platform may offer its installed model.
+        val engine = engines[role] ?: provider.defaultEngine(role)?.let { MemoryStageEngine(kind = it) } ?: MemoryStageEngine()
         val chosen = when (engine.kind) {
             MemoryEngineKind.Programmatic -> null
             MemoryEngineKind.LocalModel -> provider.localAgent(role)
