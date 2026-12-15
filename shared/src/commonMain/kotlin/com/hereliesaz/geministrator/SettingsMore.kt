@@ -59,6 +59,9 @@ import com.hereliesaz.geministrator.resources.more_endpoint_line
 import com.hereliesaz.geministrator.resources.memhabit_detail_off
 import com.hereliesaz.geministrator.resources.memhabit_detail_on
 import com.hereliesaz.geministrator.resources.memhabit_label
+import com.hereliesaz.geministrator.resources.memsub_detail_off
+import com.hereliesaz.geministrator.resources.memsub_detail_on
+import com.hereliesaz.geministrator.resources.memsub_label
 import com.hereliesaz.geministrator.resources.more_add
 import com.hereliesaz.geministrator.resources.more_not_now
 import androidx.compose.foundation.layout.Arrangement
@@ -127,6 +130,11 @@ internal fun MemorySection(memory: MemoryActions) {
                 stringResource(Res.string.memhabit_label), now.proceduralTraceCaptureEnabled, "memory-habits",
                 detail = stringResource(if (now.proceduralTraceCaptureEnabled) Res.string.memhabit_detail_on else Res.string.memhabit_detail_off),
             ) { on -> memory.update { it.copy(proceduralTraceCaptureEnabled = on) } }
+            // Recall from entry points: off until switched on; for a very large memory (docs/architecture/BOUNDED_MEMORY.md).
+            DeviceSwitch(
+                stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
+                detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
+            ) { on -> memory.update { it.copy(subgraphRecall = on) } }
         }
         // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
         memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }

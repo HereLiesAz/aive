@@ -464,4 +464,7 @@
     <string name="memory_web_search_hint">Search the notes</string>
     <string name="memory_web_search_field">Search the memory notes</string>
     <string name="memory_web_nothing_found">Nothing found.</string>
+    <string name="memsub_label">Recall from entry points</string>
+    <string name="memsub_detail_on">Recall starts from the memories closest in meaning or words and reads only what surrounds them. Made for a very large memory.</string>
+    <string name="memsub_detail_off">Recall reads the whole memory as before.</string>
 </resources>
