@@ -144,8 +144,8 @@ class AgentMemoryLayer private constructor(
                 store,
                 minOf(maxChunkChars, policy.maxPacketChars),
             )
-            // Waiting embedding requests are embedded together, the most urgent first, on the shared CPU lane.
-            val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it, com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared) }
+            // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
+            val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
             val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall)
             return AgentMemoryLayer(
                 store = store,
