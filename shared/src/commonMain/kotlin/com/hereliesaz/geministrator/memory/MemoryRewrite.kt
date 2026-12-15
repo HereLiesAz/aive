@@ -195,7 +195,10 @@ internal object MemoryRewrite {
             val norm = normalize(sentence)
             val holders = predSentences.filter { norm in it }
             val position = holders.firstOrNull()?.let { list -> if (list.size > 1) list.indexOf(norm).toFloat() / (list.size - 1) else 0f } ?: 1f
-            MemorySalienceFeatures.score(sentence, null, promptTerms, idf, duplicates = (holders.size - 1).coerceAtLeast(0), position = position).score.toDouble()
+            val salience = MemorySalienceFeatures.score(sentence, null, promptTerms, idf, duplicates = (holders.size - 1).coerceAtLeast(0), position = position).score.toDouble()
+            // A sentence that carries detail (a number, a quotation, a code name, a negation) is kept ahead of one of equal salience that does not,
+            // since it is the part that cannot be recovered by reading the rest.
+            if (hasDetail(sentence)) salience + DETAIL_WEIGHT else salience
         }
     }
 
@@ -283,6 +286,9 @@ internal object MemoryRewrite {
     }
 
     fun hasDetail(text: String): Boolean = DETAIL.containsMatchIn(text)
+
+    /** What detail adds to a sentence's weight when a rewrite chooses what to keep. */
+    const val DETAIL_WEIGHT: Double = 0.1
 
     /** True when every contributor states exactly [text]: folding repeats rewrites nothing. */
     fun isExactRepeat(snapshot: MemorySnapshot, text: String, contributors: Collection<MemoryNodeId>): Boolean {
