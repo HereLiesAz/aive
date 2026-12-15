@@ -89,6 +89,8 @@ internal class WorldAsks(
     val platform: List<PlatformAsk> = emptyList(),
     /** Sends the keeper's answer to an agent's question: the step, the question's key, the answer text; null once it was taken, else why not. */
     val answerQuestion: (suspend (taskId: String, questionKey: String, answer: String) -> String?)? = null,
+    /** What the platform says in the message box: each is logged once, with its link. */
+    val platformNotes: List<PlatformNote> = emptyList(),
 )
 
 /**

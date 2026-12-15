@@ -79,10 +79,17 @@ internal sealed interface LogTarget {
     data class Creature(val id: String) : LogTarget
     data object Sources : LogTarget
 
+    /** A way in the platform gave the line (open a release page, the store): equal when [key] and [label] are, whatever the lambda. */
+    class Action(val key: String, val label: String, val onClick: () -> Unit) : LogTarget {
+        override fun equals(other: Any?): Boolean = other is Action && other.key == key && other.label == label
+        override fun hashCode(): Int = key.hashCode() * 31 + label.hashCode()
+    }
+
     /** The words of the way in, said once for the link under a line. */
     fun label(speaker: String?): String = when (this) {
         is Creature -> "Open ${speaker ?: "its card"}: its Source and instructions"
         Sources -> "Open the Sources"
+        is Action -> label
     }
 }
 
@@ -365,6 +372,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
         when (target) {
             is LogTarget.Creature -> { place?.open = null; mailbox?.pick?.invoke(target.id) }
             LogTarget.Sources -> place?.open = HudPlace.Evolve
+            is LogTarget.Action -> target.onClick()
         }
     }
     Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -566,4 +574,5 @@ internal fun LogSection() {
 internal fun LogTarget.localLabel(speaker: String?): String = when (this) {
     is LogTarget.Creature -> stringResource(Res.string.log_open_creature, speaker ?: stringResource(Res.string.log_its_card))
     LogTarget.Sources -> stringResource(Res.string.log_open_sources)
+    is LogTarget.Action -> label
 }
