@@ -570,7 +570,15 @@ class MainActivity : ComponentActivity() {
                     emptyList()
                 }
                 val platformAsks = crashSentAsk
+                val googleBlockedFor = WebSignInCoordinator.googleBlockedFor
                 val platformNotes = listOfNotNull(
+                    googleBlockedFor?.let {
+                        com.hereliesaz.geministrator.PlatformNote(
+                            com.hereliesaz.geministrator.queen.QueenNote(
+                                "web-google-signin-$it", com.hereliesaz.geministrator.queen.QueenVoice.WebGoogleSignInBlocked, args = listOf(it.filterNot { c -> c.isISOControl() }.take(40)),
+                            ),
+                        )
+                    },
                     androidUpdateNote(
                         state = updateCoordinator.state,
                         onOpenGithubRelease = updateCoordinator::openGithubRelease,

@@ -362,6 +362,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_update_play">An update for The Aive is available through Google Play.</string>
     <string name="queen_say_update_github">The Aive %1$s is available. This copy was installed outside Google Play, so the update comes from GitHub: open the release page, download the APK, then tap it to install. Android may ask you to allow installs from your browser. Installing over this copy keeps your neighborhoods, settings, credentials, roles and swarms.</string>
     <string name="queen_say_update_blocked">A newer version is on GitHub, but this copy was installed from Google Play and the GitHub download is signed with a different key, so Android would refuse to install it over this copy. Update through Google Play instead.</string>
+    <string name="queen_say_web_google_signin_blocked">Google does not allow sign-in inside an app, so Continue with Google cannot work for %1$s here. Go back and use Continue with email on the %1$s page instead.</string>
     <string name="queen_say_update_failed">The Aive could not check for updates. Try again later.</string>
     <string name="update_action_open_github">Open GitHub release</string>
     <string name="update_action_open_play">Open Play Store</string>

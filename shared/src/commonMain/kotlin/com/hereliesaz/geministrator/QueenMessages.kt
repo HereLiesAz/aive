@@ -66,6 +66,7 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.UpdateGithub -> Res.string.queen_say_update_github
         QueenVoice.UpdateBlockedByPlay -> Res.string.queen_say_update_blocked
         QueenVoice.UpdateCheckFailed -> Res.string.queen_say_update_failed
+        QueenVoice.WebGoogleSignInBlocked -> Res.string.queen_say_web_google_signin_blocked
         QueenVoice.PracticeRunning -> Res.string.queen_say_practice_running
         QueenVoice.PracticeDone -> Res.string.queen_say_practice_done
         QueenVoice.PracticeEnded -> Res.string.queen_say_practice_ended
