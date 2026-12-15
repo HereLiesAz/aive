@@ -1590,6 +1590,9 @@ class ApplicationRuntime private constructor(
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled)
             .ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
         val now = decisionTime(nowEpochMillis(), run)
+        // The revision gate runs first: an amendment that drops an approval, verification or approval step is refused here too.
+        (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.checkAmendment(snapshot.definition, tasks, rolesNow, "amendRun")
+            as? com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.Reject)?.let { return it.reasons.joinToString(" ") }
         val amended = when (
             val result = com.hereliesaz.geministrator.workflow.RunAmend.amend(snapshot.definition, run, tasks, rolesNow, now)
         ) {
