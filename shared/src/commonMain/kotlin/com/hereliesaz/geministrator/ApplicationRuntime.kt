@@ -1594,7 +1594,37 @@ class ApplicationRuntime private constructor(
      * plan), and only an approved plan reaches [amendRunFromPlan]. Returns null when steps were added, or why not.
      * Only the app calls it; no remote interface reaches it.
      */
+    private val planningContexts = com.hereliesaz.geministrator.orchestration.RunPlanningContexts<
+        com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime, com.hereliesaz.geministrator.orchestration.PlanReviewer>()
+
+    /** Keeps the planner and reviewer a launch used for the run now on screen, so Re-plan can ask the same ones. */
+    internal fun retainPlanningForCurrentRun(
+        planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
+        reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer?,
+    ) {
+        val runId = current?.state?.run?.id?.value ?: return
+        if (reviewer != null) planningContexts.retain(runId, planner, reviewer)
+    }
+
+    /**
+     * The keeper pressed Re-plan on [runId]: uses the planner and reviewer that launch kept, or, for a run resumed after a
+     * restart, [fallbackPlanner] and [fallbackReviewer] (built from the same provider settings the launch uses). Returns null
+     * when steps were added, or why not. Never called automatically: a re-plan spends budget.
+     */
     suspend fun replanRun(
+        runId: WorkflowRunId,
+        fallbackPlanner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime?,
+        fallbackReviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer?,
+    ): String? {
+        val live = current?.state?.run?.let { newestRun(it) }
+        if (live == null || live.id != runId) return "That swarm is not the one running."
+        val kept = planningContexts.lookup(runId.value) { live.status == WorkflowRunStatus.Running }
+        val planner = kept?.first ?: fallbackPlanner ?: return "No planner is set up, so the swarm is not re-planned."
+        val reviewer = kept?.second ?: fallbackReviewer ?: return "No reviewer is set up, so the swarm is not re-planned."
+        return replanRunWith(planner, reviewer)
+    }
+
+    private suspend fun replanRunWith(
         planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
         reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer,
     ): String? {

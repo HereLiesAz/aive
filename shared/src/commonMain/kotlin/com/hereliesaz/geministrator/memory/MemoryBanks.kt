@@ -113,6 +113,7 @@ class MemoryBanks(
             withBank(key) { it.candidatesByTerms(terms, limit) }
 
         override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = withBank(key) { it.episodesByIds(ids) }
+        override suspend fun episodeIds(): List<MemoryEpisodeId> = withBank(key) { it.episodeIds() }
 
         // A leased bank is a database bank: it answers keyed reads from its indexes.
         override val supportsKeyedRecall: Boolean get() = true
@@ -211,6 +212,7 @@ class WorkflowBankStore(
     override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> = delegate.candidatesByTerms(terms, limit)
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = delegate.episodesByIds(ids)
+    override suspend fun episodeIds(): List<MemoryEpisodeId> = delegate.episodeIds()
 
     override val supportsKeyedRecall: Boolean get() = delegate.supportsKeyedRecall
 
