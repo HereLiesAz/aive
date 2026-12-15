@@ -61,38 +61,12 @@ class AgentMemoryLayer private constructor(
         }
     }
 
-    /** Refresh exact/bookkeeping associations without invoking a model. */
-    suspend fun refreshProgrammaticAssociations(nowEpochMillis: Long): Int {
-        var total = 0
-        var batch: Int
-        do {
-            batch = programmaticAssociator.refresh(nowEpochMillis)
-            total += batch
-        } while (batch > 0)
-        return total
-    }
-
-    /** Refresh deterministic lexical/structural heuristic associations without invoking a model. */
-    suspend fun refreshLexicalAssociations(nowEpochMillis: Long): Int =
-        lexicalAssociator.refresh(nowEpochMillis)
-
-    /** Refresh both non-model association layers while preserving their distinct evidence metadata. */
-    suspend fun refreshNonModelAssociations(nowEpochMillis: Long): Int =
-        programmaticAssociator.refresh(nowEpochMillis) + lexicalAssociator.refresh(nowEpochMillis)
-
     /**
      * Returns the active derived temporal index. Building it is deterministic and non-destructive;
      * no model call or persistence mutation is required.
      */
     suspend fun temporalIndex(axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): MemoryTemporalIndex =
         MemoryTemporalIndex.build(store.read().episodes, axis)
-
-    suspend fun pendingEpisodes(): List<MemoryQueueEntry> = store.read().queue
-        .filter { it.status != MemoryQueueStatus.Complete }
-        .sortedWith(
-            compareByDescending<MemoryQueueEntry> { it.priority.ordinal }
-                .thenBy { it.sequence },
-        )
 
     companion object {
         fun create(

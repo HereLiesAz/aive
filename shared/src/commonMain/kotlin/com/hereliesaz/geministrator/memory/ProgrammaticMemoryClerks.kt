@@ -642,9 +642,6 @@ val MEMORY_CATEGORY_TAXONOMY: Map<String, Regex> = linkedMapOf(
     "errors" to """\b(errors?|exceptions?|crash\w*|fail\w*|bugs?|fix\w*)\b""",
 ).mapValues { (_, pattern) -> Regex(pattern, RegexOption.IGNORE_CASE) }
 
-internal fun memoryCategoriesOf(text: String): List<String> =
-    MEMORY_CATEGORY_TAXONOMY.filterValues { it.containsMatchIn(text) }.keys.toList()
-
 /**
  * The taxonomy as the CategoryClassifier's instruction shows it, one category per line with its
  * keywords (`*` = any ending). A clerk then matches words it can see instead of recalling the list.

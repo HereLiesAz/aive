@@ -127,15 +127,6 @@ class MemoryBanks(
         /** Banks held in memory only (tests, previews). [initial] seeds given banks. */
         fun inMemory(initial: Map<String, MemoryStore> = emptyMap()): MemoryBanks =
             MemoryBanks({ key -> initial[key] ?: InMemoryMemoryStore(allowExternalReferences = true) }, InMemoryMemoryBankRegistry(initial.keys))
-
-        /** One [SettingsMemoryStore] per workflow bank, under its own storage key. */
-        fun settings(settings: Settings = Settings()): MemoryBanks = MemoryBanks(
-            openBank = { key -> SettingsMemoryStore(settings, settingsBankStorageKey(key), allowExternalReferences = true) },
-            registry = SettingsMemoryBankRegistry(settings),
-        )
-
-        fun settingsBankStorageKey(workflowId: String): String =
-            "${SettingsMemoryStore.DEFAULT_STORAGE_KEY}.bank.${memoryBankFileStem(workflowId)}"
     }
 }
 

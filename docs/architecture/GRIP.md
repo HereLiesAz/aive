@@ -102,7 +102,7 @@ Spreading out of a node with more than eight links is damped by ln(e + 8) / ln(e
 
 Edges that record a shared feature (`group` metadata: a session, run or task scope, a time bucket or event, an exact cue, identifier or source section) are read as membership of that feature, not as a chain: each member reaches the others through one hub in a single step (the nearest 32 on each side, in time order), damped by the hub's size, and the hub counts as one link for the walker's fan. Correlated hubs (nested scopes; time buckets and events) count once per pair, as their edges did. Older edges without `group` stay pairwise.
 
-Memories that keep being delivered together get linked (Hebbian): every third time the same two memories surface together, in a prompt's recall or a recall the agent asked for, one `AssociatedWith` edge of weight 0.3 (`basis: co-recall`) is added between them, up to four per pair (together about 0.76). It only adds links; nothing stored is changed, and what the two memories say is never compared. Counts are kept in memory, so they restart with the app.
+Memories delivered together are no longer linked: the Hebbian co-recall writer (`MemoryCoRecall`) was removed, since surfacing writes nothing to a stored memory ([Memory-layer.md](../Memory-layer.md)). Links it wrote in earlier versions stay as stored and still count toward associative strength.
 
 Sequence links between consecutive episodes fade with the time between them (halved every six hours, floor 0.25 of the base weight), and a run of episodes with no gap over thirty minutes is one event whose members link through it, however the run falls across clock buckets.
 
@@ -195,6 +195,6 @@ GRIP reads a workflow's memory, never one global store. Every workflow run has i
 - Read-only hits are labelled with the workflow they came from (`MemoryRecallHit.provenance.readOnlyFromWorkflow`) and are never written to: no co-recall link, no access event, no register entry, no condensation touches another workflow's bank.
 - Every hit carries its provenance: the producing workflow and session, the project, and the lineage path from the producing workflow to the reader, derived from the lineage DAG at read time (`MemoryRecallHit.provenance`).
 - A consolidated memory is rendered with its time range and occurrence count.
-- A resolved contrast is recalled as one memory; its contradiction history is attached and fades with access (`MemoryRecallHit.resolution`). Hebbian co-recall links only memories of the reader's own lineage, written to its own bank.
+- A resolved contrast is recalled as one memory; its contradiction history is attached and fades with access (`MemoryRecallHit.resolution`). Co-recall links written by earlier versions joined only memories of the reader's own lineage, in its own bank.
 
 See [`docs/Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage).

@@ -41,7 +41,7 @@ import kotlin.math.floor
  *
  * A contributor's weight w combines existing measures only: `w = confidence × (1 − (1 − salience) ×
  * (1 − strength))`, where `strength` is its associative strength (accumulateAssociationEvidence over
- * its SimilarTo/AssociatedWith edges, Hebbian co-recall links included; TEMPORAL_MEMORY_AND_
+ * its SimilarTo/AssociatedWith edges, co-recall links stored by earlier versions included; TEMPORAL_MEMORY_AND_
  * PROGRAMMATIC_ASSOCIATIONS.md), `salience` its stored SalienceFilter score and `confidence` its
  * derivation fidelity (Memory-layer.md); salience joins strength by the same complementary rule.
  *
@@ -161,7 +161,7 @@ internal fun MemorySnapshot.contributorStates(
     val evidence = if (evidenceByNode == null) edges.filter { it.relation.isAssociativeEvidence() } else emptyList()
     return contributors.map { node ->
         // Existing measures only: associative strength (accumulateAssociationEvidence, which
-        // includes Hebbian co-recall links), combined with the stored salience by the same
+        // includes co-recall links stored by earlier versions), combined with the stored salience by the same
         // complementary rule, scaled by confidence (derivation fidelity).
         val strength = accumulateAssociationEvidence(
             if (evidenceByNode != null) evidenceByNode[node.id].orEmpty() else evidence.filter { it.from == node.id || it.to == node.id },
@@ -282,8 +282,6 @@ internal object MemoryRewrite {
         )
     }
 
-    fun hasDetail(text: String): Boolean = DETAIL.containsMatchIn(text)
-
     /** True when every contributor states exactly [text]: folding repeats rewrites nothing. */
     fun isExactRepeat(snapshot: MemorySnapshot, text: String, contributors: Collection<MemoryNodeId>): Boolean {
         val ids = contributors.toSet()
@@ -296,7 +294,6 @@ internal object MemoryRewrite {
     private fun normalize(text: String) = text.lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.', '!', '?')
 
     private val WORD = Regex("[a-z0-9_]+")
-    private val DETAIL = Regex("\\d|\"[^\"]+\"|`[^`]+`|\\b[A-Za-z]+[_.][A-Za-z0-9_.]+\\b|\\b(not|never|no)\\b", RegexOption.IGNORE_CASE)
     private val CLAUSE = Regex("[,;:]\\s+")
     private val FUNCTION_WORDS = Regex("\\b(the|a|an|of|that|which|very|just|really)\\s+", RegexOption.IGNORE_CASE)
 }

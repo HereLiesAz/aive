@@ -9,18 +9,6 @@ interface DesktopOrtArtifactResolver {
     suspend fun resolvePath(artifact: MemoryMicroAgentArtifact): String
 }
 
-class DesktopFileOrtArtifactResolver(
-    private val paths: Map<String, String>,
-) : DesktopOrtArtifactResolver {
-    override suspend fun isAvailable(artifact: MemoryMicroAgentArtifact): Boolean =
-        paths[artifact.artifactId]?.let(::File)?.isFile == true
-
-    override suspend fun resolvePath(artifact: MemoryMicroAgentArtifact): String =
-        paths[artifact.artifactId]
-            ?.takeIf { File(it).isFile }
-            ?: error("No local ONNX artifact for ${artifact.artifactId}")
-}
-
 fun interface DesktopOrtGenerativeModelAdapter {
     suspend fun generate(session: OrtSession, request: MemoryGenerativeInferenceRequest): String
 }
