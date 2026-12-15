@@ -286,7 +286,20 @@ class ProviderBackedManagedSessionGateway(
             providerId = provider.id,
             capabilities = providerCapabilities,
         )
-        val taskRequest = prepared.request
+        // A Keeper-set limit on this specialist identity only narrows the tools the role and step allowed; unset changes nothing.
+        val restriction = specialistRole?.let { role ->
+            runCatchingCancellable {
+                providerRegistry.specialistProfiles.restriction(
+                    com.hereliesaz.geministrator.queen.specialistInstanceId(role, listOf(com.hereliesaz.geministrator.queen.ModelUse(provider.id.value, null, false)), "managed-v1"),
+                )
+            }.getOrNull()
+        }
+        val narrowed = com.hereliesaz.geministrator.queen.narrowAllowedTools(prepared.request.allowedTools, restriction)
+        // A limit that the provider cannot enforce is not silently dropped: the session does not start.
+        if (narrowed != prepared.request.allowedTools && !provider.enforcesToolFilter) {
+            error("This specialist is limited by the keeper, and this provider cannot enforce a tool limit.")
+        }
+        val taskRequest = prepared.request.copy(allowedTools = narrowed)
         var startedProviderRunId: ProviderRunId? = null
         return try {
             providerOperation("Unable to start provider session") {
