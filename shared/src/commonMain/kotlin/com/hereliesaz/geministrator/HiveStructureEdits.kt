@@ -1,5 +1,16 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.hive_edit_gate_refused
+import com.hereliesaz.geministrator.resources.hive_edit_max_steps
+import com.hereliesaz.geministrator.resources.hive_edit_needs_name
+import com.hereliesaz.geministrator.resources.hive_edit_needs_one_step
+import com.hereliesaz.geministrator.resources.hive_edit_only_creature_duplicate
+import com.hereliesaz.geministrator.resources.hive_edit_only_creature_remove
+import com.hereliesaz.geministrator.resources.hive_edit_outcome_wait
+import com.hereliesaz.geministrator.resources.hive_edit_same_name
+import com.hereliesaz.geministrator.resources.hive_edit_step_missing
+import com.hereliesaz.geministrator.resources.hive_edit_wait_missing
 import com.hereliesaz.geministrator.domain.AcceptanceCriterion
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.RoleDefinition
@@ -43,7 +54,7 @@ internal object HiveSteps {
 /** What an edit of a hive copy came to: the new definition, or why it was refused (nothing changes then). */
 internal sealed interface HiveEdit {
     data class Valid(val definition: WorkflowDefinition) : HiveEdit
-    data class Refused(val reason: String) : HiveEdit
+    data class Refused(val reason: org.jetbrains.compose.resources.StringResource, val args: List<Any> = emptyList()) : HiveEdit
 }
 
 /**
@@ -57,16 +68,16 @@ internal object HiveStructureEdits {
 
     fun rename(base: WorkflowDefinition, id: TaskDefinitionId, name: String, roles: Collection<RoleDefinition> = emptyList()): HiveEdit {
         val clean = name.trim().take(HiveSteps.NAME_MAX)
-        if (clean.isEmpty()) return HiveEdit.Refused("A step needs a name.")
-        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused("That step is not in this hive.")
-        if (task.name == clean) return HiveEdit.Refused("That is already its name.")
+        if (clean.isEmpty()) return HiveEdit.Refused(Res.string.hive_edit_needs_name)
+        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused(Res.string.hive_edit_step_missing)
+        if (task.name == clean) return HiveEdit.Refused(Res.string.hive_edit_same_name)
         return finish(base, base.copy(tasks = base.tasks.map { if (it.id == id) it.copy(name = clean) else it }), roles)
     }
 
     fun duplicate(base: WorkflowDefinition, id: TaskDefinitionId, roles: Collection<RoleDefinition> = emptyList()): HiveEdit {
-        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused("That step is not in this hive.")
-        if (!task.effectiveExecutor().isTerrariumCreature()) return HiveEdit.Refused("Only a creature can be duplicated.")
-        if (base.tasks.size >= MAX_STEPS) return HiveEdit.Refused("A hive holds at most $MAX_STEPS steps.")
+        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused(Res.string.hive_edit_step_missing)
+        if (!task.effectiveExecutor().isTerrariumCreature()) return HiveEdit.Refused(Res.string.hive_edit_only_creature_duplicate)
+        if (base.tasks.size >= MAX_STEPS) return HiveEdit.Refused(Res.string.hive_edit_max_steps, listOf(MAX_STEPS))
         val taken = base.tasks.map { it.id.value }.toSet()
         val copy = task.copy(id = TaskDefinitionId(HiveSteps.uniqueId("${task.id.value}-copy".take(40), taken)), name = "${task.name} copy".take(HiveSteps.NAME_MAX))
         return finish(base, base.copy(tasks = base.tasks + copy), roles)
@@ -77,18 +88,18 @@ internal object HiveStructureEdits {
         roles: Collection<RoleDefinition> = emptyList(),
     ): HiveEdit {
         val clean = name.trim().take(HiveSteps.NAME_MAX)
-        if (clean.isEmpty()) return HiveEdit.Refused("A step needs a name.")
-        if (base.tasks.size >= MAX_STEPS) return HiveEdit.Refused("A hive holds at most $MAX_STEPS steps.")
-        if (after.any { id -> base.tasks.none { it.id == id } }) return HiveEdit.Refused("It would wait on a step that is not in this hive.")
+        if (clean.isEmpty()) return HiveEdit.Refused(Res.string.hive_edit_needs_name)
+        if (base.tasks.size >= MAX_STEPS) return HiveEdit.Refused(Res.string.hive_edit_max_steps, listOf(MAX_STEPS))
+        if (after.any { id -> base.tasks.none { it.id == id } }) return HiveEdit.Refused(Res.string.hive_edit_wait_missing)
         val taken = base.tasks.map { it.id.value }.toSet()
         val id = HiveSteps.uniqueId(HiveSteps.slug(clean).ifEmpty { "creature" }, taken)
         return finish(base, base.copy(tasks = base.tasks + HiveSteps.agent(role, id, clean, dependsOn = after)), roles)
     }
 
     fun remove(base: WorkflowDefinition, id: TaskDefinitionId, roles: Collection<RoleDefinition> = emptyList()): HiveEdit {
-        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused("That step is not in this hive.")
-        if (!task.effectiveExecutor().isTerrariumCreature()) return HiveEdit.Refused("Only a creature can be removed here.")
-        if (base.tasks.size <= 1) return HiveEdit.Refused("A hive needs at least one step.")
+        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused(Res.string.hive_edit_step_missing)
+        if (!task.effectiveExecutor().isTerrariumCreature()) return HiveEdit.Refused(Res.string.hive_edit_only_creature_remove)
+        if (base.tasks.size <= 1) return HiveEdit.Refused(Res.string.hive_edit_needs_one_step)
         val waitedOnByOutcome = base.tasks.firstOrNull { other ->
             when (val c = other.condition) {
                 TaskCondition.Always -> false
@@ -96,7 +107,7 @@ internal object HiveStructureEdits {
                 is TaskCondition.OnFailure -> c.ofTask == id
             }
         }
-        if (waitedOnByOutcome != null) return HiveEdit.Refused("${waitedOnByOutcome.name} is set to run on the outcome of this step, so it cannot be removed.")
+        if (waitedOnByOutcome != null) return HiveEdit.Refused(Res.string.hive_edit_outcome_wait, listOf(waitedOnByOutcome.name))
         // Whoever waited on it now waits on what it waited on, so nothing is orphaned and no wait is silently lost.
         val rest = base.tasks.filter { it.id != id }.map { other ->
             if (id in other.dependsOn) other.copy(dependsOn = (other.dependsOn - id) + task.dependsOn) else other
@@ -106,7 +117,7 @@ internal object HiveStructureEdits {
 
     private fun finish(base: WorkflowDefinition, candidate: WorkflowDefinition, roles: Collection<RoleDefinition>): HiveEdit =
         when (val verdict = WorkflowRevisionGate.check(base, WorkflowRevisionProposal(WorkflowRevisionGate.hashOf(base), candidate, "hive copy edit", "keeper"), roles)) {
-            is WorkflowRevisionVerdict.Reject -> HiveEdit.Refused(verdict.reasons.joinToString(" "))
+            is WorkflowRevisionVerdict.Reject -> HiveEdit.Refused(Res.string.hive_edit_gate_refused, listOf(verdict.reasons.joinToString(" ")))
             // The keeper is the one editing a copy, so a step that can do more than another is theirs to allow.
             is WorkflowRevisionVerdict.NeedsKeeper, WorkflowRevisionVerdict.Accept -> HiveEdit.Valid(candidate)
         }
