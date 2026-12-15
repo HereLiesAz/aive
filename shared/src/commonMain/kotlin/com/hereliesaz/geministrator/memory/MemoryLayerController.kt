@@ -2677,6 +2677,10 @@ class MemoryLayerController(
     }
 
     /** Makes this the app's memory and starts consolidating any backlog. */
+    /** The Bisociate action on a note or goal: unlinked pairs from every bank there is, up to the reach, one plain line each. */
+    suspend fun bisociate(text: String, reach: BisociationReach): List<String> =
+        banks.known().flatMap { BisociateAction.pairLines(lineageStore(it).read(), text, reach) }.distinct().take(reach.pairs)
+
     fun attach() {
         MemoryRuntimeBridge.observer = observer
         MemoryRuntimeBridge.promptContextProvider = promptContextProvider

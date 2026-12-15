@@ -122,7 +122,7 @@ Moved from `tasks/todo.md` (open items only).
 
 ### Bisociation (docs/Bisociation.md)
 - [ ] Run a real plan with a writing step on a live Source: do planners fill `bisociation`, and does the gate turn a bare plan back and get it fixed in three rounds?
-- [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach. Core built 2026-12-15 (`BisociateAction`: pairs from `BisociationSource.candidatesFor`, prompts from the engine's `synthesisPrompt`; `BisociationReachStore`: Near 1 / Usual 3 / Wide 6 pairs, stored on the device). Still open: the button on a note or goal in the UI and the reach control in Settings (neither is wired).
+- [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach. Core built 2026-12-15 (`BisociateAction`: pairs from `BisociationSource.candidatesFor`, prompts from the engine's `synthesisPrompt`; `BisociationReachStore`: Near 1 / Usual 3 / Wide 6 pairs, stored on the device). The Bisociate panel (field, button, reach choice) is in Settings > Memory (`SettingsBisociate.kt`, `MemoryLayerController.bisociate`); built and compiled, not looked at on a screen. Still open: a Bisociate button on the note and goal screens themselves, and engine prompts from a found pair are not yet offered in the panel.
 - [ ] The seed pack (rhetorical devices, system archetypes) as a Store package, and mechanism extraction for new notes.
 - [x] Per-role switching of the gate in Settings (`BisociationRoles`, built 2026-12-15, not compiled or run).
 - [x] Give the writing step's own prompt the pair it recorded (`Bisociation.promptLine`, added to the step's objective in `OrchestratedWorkflowFactory`; built 2026-12-15, not compiled or run).
@@ -139,7 +139,7 @@ Moved from `tasks/todo.md` (open items only).
 
 Moved from `tasks/v1-readiness.md` (open items only).
 
-Goal (the keeper): reach 1.0 before MINOR passes 99 (now 0.92), production-ready on Android first; the desktop (Linux, Windows, macOS) and the web app keep shipping preview builds and reach 1.0 in a later release (decided 2026-10-12, see "1.0 release scope" above).
+Goal (the keeper): reach 1.0 before MINOR passes 99 (now 0.93), production-ready on Android first; the desktop (Linux, Windows, macOS) and the web app keep shipping preview builds and reach 1.0 in a later release (decided 2026-10-12, see "1.0 release scope" above).
 Budget: about nine feature merges. Fixes, tests, docs and CI work are patches and cost none. Anything that is a feature needs the keeper's OK first.
 
 Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old UI was deleted (the 3D world is the only interface; see [the consolidation plan](archive/consolidation-plan.md)). They were fast passes and have gaps (see "Not audited"). Every item is **agent-reported and unverified** unless marked **verified**. Check an item before building it. Items that cited a screen that no longer exists were removed or rewritten; file references are by name only because line numbers have moved.
