@@ -427,6 +427,17 @@ class PeerMailboxTest {
     }
 
     @Test
+    fun changingRetentionLaterOnlyMovesExpiryAndLosesNothing() = runBlocking {
+        var time = 1_000L
+        val mailbox = PeerMailbox(InMemorySettings(), PeerMailbox.MIN_RETENTION_MILLIS) { time }
+        assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))
+        time += PeerMailbox.MIN_RETENTION_MILLIS - 1
+        mailbox.setRetention(PeerMailbox.MAX_RETENTION_MILLIS)
+        time += 10 * PeerMailbox.MIN_RETENTION_MILLIS
+        assertEquals(1, mailbox.claim(recipient, "provider", "receiver").size)
+    }
+
+    @Test
     fun onlyTheReceivingSessionAcknowledgesAnAcceptedNoteOnce() = runBlocking {
         val mailbox = PeerMailbox(InMemorySettings()) { 5_000L }
         assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))

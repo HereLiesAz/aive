@@ -512,6 +512,14 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun collectiveSpecialistProfiles() = collectiveProfiles.profiles()
 
+    internal suspend fun peerRetention() = providerRegistry.peerRetention.choice()
+
+    /** Applies at once to later expiry checks; no stored note is deleted by choosing. */
+    internal suspend fun setPeerRetention(choice: com.hereliesaz.geministrator.workflow.PeerRetentionChoice) {
+        providerRegistry.peerRetention.set(choice)
+        providerRegistry.peerMailbox.setRetention(choice.millis)
+    }
+
     internal suspend fun openDissentDisputes() = providerRegistry.dissentStore.disputes()
 
     /** Only you close an objection; the entry's own party never does it here. */
