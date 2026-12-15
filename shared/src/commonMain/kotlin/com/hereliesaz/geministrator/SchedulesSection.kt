@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.schedules_objective_hint
 import com.hereliesaz.geministrator.resources.schedules_objective_field
 import com.hereliesaz.geministrator.resources.schedules_the_saved_schedules_could_no
@@ -144,13 +145,13 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
             Text(
                 choice.name,
                 style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (hive?.id == choice.id) HudInk else HudDim),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { hive = choice }.testTag("schedule-hive-${choice.id}"),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { hive = choice }.testTag("schedule-hive-${choice.id}"),
             )
         }
         HudField(objective, { objective = it }, stringResource(Res.string.schedules_objective_hint), stringResource(Res.string.schedules_objective_field))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to "Hourly", ScheduleCadence.Kind.Daily to "Daily", ScheduleCadence.Kind.Weekly to "Weekly")) {
-                Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (kind == k) HudInk else HudDim), modifier = Modifier.heightIn(min = 40.dp).clickable { kind = k })
+                Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (kind == k) HudInk else HudDim), modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { kind = k })
             }
         }
         when (kind) {

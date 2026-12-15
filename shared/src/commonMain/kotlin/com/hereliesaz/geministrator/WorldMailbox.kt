@@ -125,13 +125,13 @@ internal fun MailboxDialog(log: WorldLog) {
                     HudCaption(stringResource(Res.string.mailbox_needs_you))
                     if (mailbox.waiting == 0) Text(stringResource(Res.string.mailbox_nothing_is_waiting_for_you), style = mailboxText)
                     mailbox.creatures.forEach { w ->
-                        Column(Modifier.fillMaxWidth().clickable { shut(); mailbox.pick(w.id) }.padding(vertical = 4.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { shut(); mailbox.pick(w.id) }.padding(vertical = 4.dp)) {
                             RefText(w.title, Ref.Creature(w.id), TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, afterGo = shut)
                             Text(w.subtitle.uppercase(), style = hudCaps(9))
                         }
                     }
                     mailbox.asking.forEach { title ->
-                        Column(Modifier.fillMaxWidth().clickable { mailbox.showCards() }.padding(vertical = 4.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { mailbox.showCards() }.padding(vertical = 4.dp)) {
                             Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 2)
                             Text(stringResource(Res.string.mailbox_in_the_chat), style = hudCaps(9))
                         }

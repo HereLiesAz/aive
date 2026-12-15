@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.semantics.Role
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.settings_back
 import com.hereliesaz.geministrator.resources.settings_close_named
@@ -124,7 +125,7 @@ internal fun SectionMenu(
             Column(Modifier.fillMaxWidth().listScroll(420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 sections.forEach { section ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = section }.testTag("settings-open-${section.name.lowercase()}"),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { open = section }.testTag("settings-open-${section.name.lowercase()}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(section.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk), modifier = Modifier.weight(1f))

@@ -280,7 +280,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                     val isInstalled = storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
                     val installedLabel = stringResource(Res.string.settings_store_installed)
                     Column(
-                        Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                        Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button) {
                             scope.launch {
                                 busy = true; said = null
                                 try {
@@ -311,7 +311,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             pkg.author?.let { who ->
                                 Text("  ·  ", style = hudCaps(9))
                                 Text(who.uppercase(), style = hudCaps(9, HudInk).copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.heightIn(min = 32.dp).clickable(onClickLabel = stringResource(Res.string.settings_store_search_for, who), role = Role.Button) { query = who })
+                                    modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = stringResource(Res.string.settings_store_search_for, who), role = Role.Button) { query = who })
                             }
                             pkg.priceStatus.takeIf { it != "free" }?.let { Text("  ·  " + it.uppercase(), style = hudCaps(9), maxLines = 1) }
                         }
