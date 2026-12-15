@@ -808,13 +808,20 @@ class MemoryLayerController(
     val sleep: kotlinx.coroutines.flow.StateFlow<SleepState> = mutableSleep
 
     private var swarmWorking = false
+    private var appRunning = true
+
+    /** The host says the app is not running: a background process drives the layer and it is in deep REM. */
+    fun setAppRunning(running: Boolean) {
+        appRunning = running
+        mutableSleep.value = SleepState.of(appRunning = running, swarmWorking = swarmWorking, backlogPending = true)
+    }
 
     /** The host says what the swarm is doing (the app is running whenever this is called). A swarm that stops working lets the backlog catch up. */
     fun setSwarm(running: Boolean, paused: Boolean) {
         val working = running && !paused
         if (swarmWorking == working) return
         swarmWorking = working
-        mutableSleep.value = SleepState.of(appRunning = true, swarmWorking = working, backlogPending = mutableSleep.value != SleepState.Sleeping)
+        mutableSleep.value = SleepState.of(appRunning = appRunning, swarmWorking = working, backlogPending = mutableSleep.value != SleepState.Sleeping)
         if (!working) drainSoon()
     }
 
@@ -835,7 +842,7 @@ class MemoryLayerController(
 
     /** Recomputes the state from what the drain just saw. */
     private fun updateSleep(backlogPending: Boolean): SleepState =
-        SleepState.of(appRunning = true, swarmWorking = swarmWorking, backlogPending = backlogPending).also { mutableSleep.value = it }
+        SleepState.of(appRunning = appRunning, swarmWorking = swarmWorking, backlogPending = backlogPending).also { mutableSleep.value = it }
 
     /** How asleep the layer is now: told by the host through [setSwarm]. */
     val sleep: kotlinx.coroutines.flow.StateFlow<SleepState> = mutableSleep

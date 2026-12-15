@@ -276,6 +276,7 @@ dependencies {
     implementation(libs.play.billing.ktx)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.javascriptengine)
+    implementation(libs.androidx.work.runtime)
     implementation("androidx.core:core:1.19.1")
     implementation("com.github.HereLiesAz.AzNavRail:aznavrail-updates-compat:7052fedf07d3235b74c4848ab5284031393c6d5b")
     add("playImplementation", "com.github.HereLiesAz.AzNavRail:aznavrail-updates-play-compat:7052fedf07d3235b74c4848ab5284031393c6d5b")
