@@ -85,6 +85,8 @@ internal data class PeerMail(
     val paidActivation: Boolean = false,
     /** Envelope schema; not part of [id], so deduplication is unchanged. Records stored before it existed read as 1. */
     val schemaVersion: Int = SCHEMA_VERSION,
+    /** Set only by the receiving session itself, after transport accepted the note: the one record that it was seen, still not agreement or work. Not part of [id]. */
+    val acknowledgedAt: Long? = null,
 ) {
     companion object { const val SCHEMA_VERSION = 1 }
 
@@ -417,6 +419,28 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long, rete
     }
 
     /** Record the transport outcome only for an exact persisted claim; never requeue it. */
+    /**
+     * The receiver's acknowledgement of an accepted note. Only the exact recipient session that took the note may acknowledge it,
+     * only once, and only while it is still retained; returns whether the acknowledgement was recorded.
+     */
+    suspend fun acknowledge(messageId: String, recipientSession: String): Boolean = mutex.withLock {
+        val time = now()
+        val entries = live(read(), time)
+        val target = entries.firstOrNull {
+            it.id == messageId && it.delivery == PeerDelivery.Accepted && it.recipientSession == recipientSession && it.acknowledgedAt == null
+        } ?: return@withLock false
+        save(entries.map { if (it == target) it.copy(acknowledgedAt = time) else it })
+        true
+    }
+
+    /** Notes the transport accepted but the receiver has not acknowledged. */
+    suspend fun unacknowledged(project: String, run: String, provider: String): List<PeerMail> = mutex.withLock {
+        live(read(), now()).filter {
+            it.project == project && it.run == run && it.provider == provider &&
+                it.delivery == PeerDelivery.Accepted && it.acknowledgedAt == null
+        }
+    }
+
     suspend fun finish(claim: PeerMail, outcome: PeerDelivery, specialist: String? = null) = mutex.withLock {
         require(outcome in setOf(PeerDelivery.Accepted, PeerDelivery.Rejected, PeerDelivery.Uncertain))
         require(claim.delivery == PeerDelivery.Claimed)
