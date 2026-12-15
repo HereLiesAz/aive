@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The on-device model picks its next generation by urgency.** `LiteRtLmTextGenerator` still runs one generation at a time, but when one ends the next is the most urgent waiting (interactive, quick, then heavy; the longest-waiting within a class) instead of the one that queued first, and one that has waited a minute goes ahead of the rest. A generation in hand is never interrupted. Not compiled or run here and not tried on a phone.
+
 - **The memory layer's embedding goes through the CPU lane, and its work has a class.** The layer's embedder is wrapped in a `BatchingTextEmbedder` on `ComputeScheduler.shared`; the memory drain runs as heavy work and a cue as interactive, so an agent waiting on a cue goes ahead of background embedding when both want the lane. A vacuous assertion in the batching test is replaced. Not compiled or run here.
 
 - **Embedding requests that wait together are embedded together.** `BatchingTextEmbedder` wraps a `TextEmbedder`: a caller waits for its turn on a compute lane, and whoever gets the turn takes every request then waiting (the most urgent first, up to 256 texts) and embeds them in one run; a cancelled request is dropped unembedded and a failed batch fails all its members. Not yet put in front of the app's embedder. `BatchingTextEmbedderTest`. Not compiled or run here.
