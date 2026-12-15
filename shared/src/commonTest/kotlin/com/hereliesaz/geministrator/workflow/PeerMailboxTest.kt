@@ -440,4 +440,15 @@ class PeerMailboxTest {
         assertFalse(mailbox.acknowledge(id, "receiver"), "a second acknowledgement is refused")
         assertTrue(mailbox.unacknowledged("project", "run", "provider").isEmpty())
     }
+
+    @Test fun wakeAdmissionSurvivesRestartAndClears() = runBlocking {
+        val settings = InMemorySettings()
+        assertTrue(PeerMailbox(settings) { 0L }.admitWake("p/r/role", 1_000L))
+        val restarted = PeerMailbox(settings) { 0L }
+        assertFalse(restarted.admitWake("p/r/role", 2_000L))
+        assertTrue(restarted.admitWake("p/r/other", 2_000L))
+        assertTrue(restarted.admitWake("p/r/role", 1_000L + PeerWakePolicy.COOLDOWN_MILLIS))
+        restarted.clearWakes()
+        assertTrue(restarted.admitWake("p/r/role", 1_000L + PeerWakePolicy.COOLDOWN_MILLIS + 1))
+    }
 }

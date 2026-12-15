@@ -466,6 +466,7 @@ class ApplicationRuntime private constructor(
             collectiveProfiles.clear()
             providerRegistry.dissentStore.clear()
             providerRegistry.cognitiveEvents.clear()
+            providerRegistry.peerMailbox.clearWakes()
         }
     }
 

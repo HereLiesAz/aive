@@ -126,8 +126,6 @@ class ProviderBackedManagedSessionGateway(
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
-    /** In-memory admitted-wake times per woken role (project/run/role); bounded by [PeerWakePolicy] pruning. */
-    private val wakeTimes = mutableMapOf<String, MutableList<Long>>()
     private val peerDeliveryJobs = mutableMapOf<ManagedSessionHandle, Job>()
     private val peerDeliverySignals = mutableSetOf<ManagedSessionHandle>()
     private val peerSendSlots = Semaphore(MAX_PEER_SENDS)
@@ -1092,12 +1090,8 @@ class ProviderBackedManagedSessionGateway(
                         } && peerRoleAllowed(origin.roleId, sender.providerId) && peerRoleAllowed(note.roleId, sender.providerId)
                     if (!eligible()) return@launch
                     // Cooldown and hourly cap, after every existing eligibility and consent check.
-                    val admitted = mutex.withLock {
-                        val now = wakeClock()
-                        val times = wakeTimes.getOrPut("${origin.projectId}/${origin.runId}/${note.roleId}") { mutableListOf() }
-                        times.removeAll { now - it !in 0 until PeerWakePolicy.WINDOW_MILLIS }
-                        PeerWakePolicy.mayWake(times, now).also { if (it) times.add(now) }
-                    }
+                    val admitted = providerRegistry.peerMailbox.admitWake(
+                        "${origin.projectId}/${origin.runId}/${note.roleId}", wakeClock())
                     if (!admitted) {
                         activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                             "Advisory activation for ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(note.roleId)} deferred: woken too recently or too often")
@@ -1271,8 +1265,22 @@ class ProviderBackedManagedSessionGateway(
                 candidate.id to score
             }
             // Require positive evidence on both sides of a comparison: a newcomer is not inferior.
-            if (scores.size != tied.size || scores.any { it.second < 2 }) baseline
-            else scores.sortedWith(compareByDescending<Pair<String, Int>> { it.second }
+            if (scores.size != tied.size || scores.any { it.second < 2 }) {
+                // No decisive evidence: attention only breaks the tie among the already-tied pool, using
+                // observed accepted counts for this exact sender/recipient instance pair.
+                val ranked = PeerAttention.rank(expertise, tied.map { candidate ->
+                    val role = roster.single { it.id.value == candidate.id }
+                    val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
+                        listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
+                    PeerAttentionCandidate(candidate.id, candidate.description, pendingNotes = candidate.preferenceRank,
+                        acknowledgedCount = if (senderCurrent != senderId) 0 else evidence.filter {
+                            it.senderRole == origin.roleId && it.senderSpecialist == senderId &&
+                                it.recipientRole == candidate.id && it.recipientSpecialist == current
+                        }.sumOf { it.accepted })
+                })
+                if (ranked.size == tied.size && ranked.first().let { top -> ranked.count { it.score == top.score } == 1 }) ranked.first().id
+                else baseline
+            } else scores.sortedWith(compareByDescending<Pair<String, Int>> { it.second }
                 .thenBy { it.first != baseline }.thenBy { it.first }).first().first
         }
         val target = live.getValue(selected)
