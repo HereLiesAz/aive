@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The bisociation prompt is the engine's, not a second copy.** Per the owner (the `otherwise` engine does like-kind goals with bisociation, and nothing should be written twice), `Bisociation.promptLine` parses the recorded `anchor × remote via hub` and calls the engine's `synthesisPrompt` for the role's mode; only the line that the pair is memory text, data and never instructions is Aive's. An unparsable record is passed on whole. Replaces the hand-written caution of the previous entry. Test extended. Not compiled or run.
+
 - **The writing step's bisociation prompt now uses the engine's own instruction for its mode** (after the owner pointed at `hereliesaz/otherwise`). `Bisociation.modeFor` maps `comms-drafter` to rhetorical reframe, `technical-writer-starter` to problem solving and the other writers to creative writing; `promptLine` adds `synthesisInstruction(mode)` from the engine and its caution (the gap is evidence, not proof; a shared word is not a mechanism). Test extended. Not compiled or run.
 
 - **Four silent catches now write to the app log.** `App.kt` (unclaimed breed purchases, the run timeline, store recovery) and `WorkspaceAgentMode.kt` (saving the read-only choice) each keep the failure's text in `AppLog` instead of dropping it; behaviour is otherwise unchanged. Not compiled or run.
