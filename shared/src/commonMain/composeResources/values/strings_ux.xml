@@ -478,4 +478,8 @@
     <string name="chat_resize">Resize the chat</string>
     <string name="chat_show">Show the chat</string>
     <string name="chat_taller">Make the chat taller</string>
+    <string name="device_motion_label">Motion</string>
+    <string name="device_motion_percent">%1$d of 100</string>
+    <string name="device_motion_platform">The device already asks for no motion, so everything stays still here.</string>
+    <string name="device_motion_detail">All the way down holds the hive and the creatures still. Partway, they move slower and settle quicker; the memory clerks walk from half up.</string>
 </resources>

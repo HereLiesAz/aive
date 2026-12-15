@@ -104,10 +104,16 @@ internal data class SpatialCameraState(
     private fun interrupt(next: SpatialCameraPose) = copy(pose = next, target = next, manual = true, selected = false, home = reach)
 
     /** Frame-rate-independent easing. Reduced motion applies the target without animation. */
-    fun advance(seconds: Float, reducedMotion: Boolean): SpatialCameraState {
-        if (reducedMotion) return copy(pose = target)
+    fun advance(seconds: Float, reducedMotion: Boolean): SpatialCameraState = advance(seconds, if (reducedMotion) 0f else 1f)
+
+    /**
+     * [advance] with a range of motion, 0 (none) to 1 (all): the less motion, the quicker the camera settles, so it swoops less; none
+     * applies the target at once.
+     */
+    fun advance(seconds: Float, motionScale: Float): SpatialCameraState {
+        if (motionScale < MOTION_STILL_BELOW) return copy(pose = target)
         if (!seconds.isFinite() || seconds <= 0f) return this
-        val t = (1f - exp(-seconds * 5f)).coerceIn(0f, 1f)
+        val t = (1f - exp(-seconds * 5f / motionScale.coerceAtMost(1f))).coerceIn(0f, 1f)
         fun mix(a: Float, b: Float) = if (abs(a - b) < .0001f) b else a + (b - a) * t
         fun mixPoint(a: SpatialPoint, b: SpatialPoint) = SpatialPoint(mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z))
         val angle = wrap(pose.azimuth + wrap(target.azimuth - pose.azimuth) * t)
@@ -117,3 +123,5 @@ internal data class SpatialCameraState(
 
     private fun wrap(degrees: Float): Float = ((degrees % 360f + 540f) % 360f) - 180f
 }
+
+private const val MOTION_STILL_BELOW = 0.05f
