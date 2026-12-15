@@ -27,7 +27,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /** Coarse cause of a raw failure message, enough to tell the user what to do next. */
-enum class ErrorKind { KeyRejected, OutOfCredit, RateLimited, Offline, TimedOut, ServerError, NoAgent, OutputTooLong, InputTooLong, BadRequest, Other }
+enum class ErrorKind { KeyRejected, OutOfCredit, RateLimited, Offline, TimedOut, ServerError, NoAgent, OutputTooLong, InputTooLong, BadRequest, Blocked, Other }
 
 private val unauthorizedCode = Regex("""(^|[^0-9])40[13]([^0-9]|$)""")
 private val paymentRequiredCode = Regex("""(^|[^0-9])402([^0-9]|$)""")
@@ -159,6 +159,7 @@ internal fun ErrorKind.messageResource(): StringResource = when (this) {
     ErrorKind.OutputTooLong -> Res.string.error_output_too_long
     ErrorKind.InputTooLong -> Res.string.error_input_too_long
     ErrorKind.BadRequest -> Res.string.error_bad_request
+    ErrorKind.Blocked -> Res.string.error_blocked
     ErrorKind.Other -> Res.string.error_other
 }
 
