@@ -63,6 +63,9 @@ import com.hereliesaz.geministrator.resources.memhabit_detail_on
 import com.hereliesaz.geministrator.resources.bisoc_roles_detail
 import com.hereliesaz.geministrator.resources.bisoc_roles_label
 import com.hereliesaz.geministrator.resources.memhabit_label
+import com.hereliesaz.geministrator.resources.memsort_detail_off
+import com.hereliesaz.geministrator.resources.memsort_detail_on
+import com.hereliesaz.geministrator.resources.memsort_label
 import com.hereliesaz.geministrator.resources.memsub_detail_off
 import com.hereliesaz.geministrator.resources.memsub_detail_on
 import com.hereliesaz.geministrator.resources.memsub_label
@@ -157,6 +160,11 @@ internal fun MemorySection(memory: MemoryActions) {
                 stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
                 detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
             ) { on -> memory.update { it.copy(subgraphRecall = on) } }
+            // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
+            DeviceSwitch(
+                stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
+                detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
+            ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
         }
         // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
         memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
