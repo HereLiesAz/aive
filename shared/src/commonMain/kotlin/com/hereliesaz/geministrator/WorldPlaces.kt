@@ -296,7 +296,7 @@ private fun WorkPanel(
                 val go = { if (!openingEditor && hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
                 HudField(
                     hiveObjective, { hiveObjective = it }, stringResource(Res.string.world_orchestrate_placeholder, hive.name), send, onSend = go,
-                    trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (!openingEditor && hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
+                    trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (!openingEditor && hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
                 )
             }
         }
@@ -329,7 +329,7 @@ private fun WorkPanel(
             val submit = { if (objective.isNotBlank()) { actions.launchFrom(first, objective.trim(), picked); onClose() } }
             HudField(
                 objective, { objective = it }, stringResource(Res.string.world_merge_placeholder), send, onSend = submit,
-                trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
+                trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
             )
         }
         extra()
@@ -381,7 +381,7 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
         }
         HudField(
             line, { line = it; outcome = null }, "Something this hive still needs", "Name something this hive still needs", onSend = add,
-            trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
+            trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
         )
         if (outcome == false) Text(stringResource(Res.string.places_not_added_it_is_already_ther), style = hudCaps(9))
     }
@@ -415,7 +415,7 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, modifier
         HudCaption(stringResource(Res.string.world_train_caption, target.name))
         HudField(
             domain, { domain = it; outcome = null }, stringResource(Res.string.world_train_placeholder), send, onSend = submit,
-            trailing = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (domain.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-train-send") } },
+            trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (domain.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-train-send") } },
         )
         when (outcome) {
             true -> Text(stringResource(Res.string.world_train_started), style = hudCaps(9))

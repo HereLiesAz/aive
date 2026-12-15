@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Four HUD icon buttons get their full 48dp target.** In `WorldPlaces.kt` the send/confirm buttons (hive objective, run objective, two more) sat in `Box(Modifier.size(40.dp))`, which constrained `HudIconButton`'s 48dp size to 40dp; the boxes are 48dp now. Not compiled or seen on a screen.
+
 - **Roadmap: plan approval is shown to cover the OpenCode and CLI agents.** Read in `ProviderTaskRequestFactory.kt`: every provider task is built there, and a step whose role requires `RepositoryWrite` on a linked repository is held for a person whichever provider runs it. What is left (a role without `RepositoryWrite` whose provider writes anyway) is named. Documentation only.
 
 - **A project file's approvals say they were not checked here.** `asUntrustedImport` now prefixes the note of every gate that arrives already approved with `IMPORTED_APPROVAL_NOTE` (once, even on a second import); pending gates are still rejected. Test `ImportedApprovalMarkTest`. The duplicate open line for this item is removed from the roadmap. Not compiled or run.
