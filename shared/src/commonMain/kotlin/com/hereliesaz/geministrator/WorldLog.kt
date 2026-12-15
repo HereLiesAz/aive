@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.log_show_everything
 import com.hereliesaz.geministrator.resources.log_jump
+import com.hereliesaz.geministrator.resources.log_repeat_count
 import com.hereliesaz.geministrator.resources.log_shorten
 import com.hereliesaz.geministrator.resources.log_read_all
 import com.hereliesaz.geministrator.resources.log_you
@@ -72,7 +73,40 @@ internal data class LogLine(
     val target: LogTarget? = null,
     /** Whether the memory layer already holds this line (see [WorldLogKeeping.pending]); said once, never twice. */
     val committed: Boolean = false,
+    /** How many times this exact line was said one after another (or, for a line said once per cause, again): shown as a "×3" suffix, never as three lines. */
+    val count: Int = 1,
+    /** When the line was last said (epoch millis), 0 when it is not known (a saved line from before this was kept). A repeat moves it to the latest. */
+    val atEpochMillis: Long = 0L,
 )
+
+/** True when [other] says the same thing as this line, whatever its count, stamp or whole text. */
+internal fun LogLine.saysSameAs(other: LogLine): Boolean =
+    voice == other.voice && speaker == other.speaker && text == other.text && living == other.living && target == other.target
+
+/** How far back a line said "once" (see [foldLine]) looks for the same line. */
+internal const val LOG_ONCE_WINDOW = 60
+
+/**
+ * Puts [line] on [lines] (pure). The same line said again right after itself is not a new line: it becomes the last line with its count
+ * raised and the latest stamp. With [once], the same line said anywhere in the last [LOG_ONCE_WINDOW] lines counts the same way, so a
+ * failure told once per cause is not told again whatever was said between. A living line takes the place of the one before it.
+ * Returns the line that now stands for it.
+ */
+internal fun foldLine(lines: MutableList<LogLine>, line: LogLine, once: Boolean = false): LogLine {
+    val from = if (once) (lines.size - LOG_ONCE_WINDOW).coerceAtLeast(0) else (lines.size - 1).coerceAtLeast(0)
+    for (i in lines.size - 1 downTo from) {
+        val held = lines[i]
+        if (held.saysSameAs(line)) {
+            val merged = held.copy(count = held.count + line.count, atEpochMillis = maxOf(held.atEpochMillis, line.atEpochMillis), committed = false)
+            lines[i] = merged
+            return merged
+        }
+    }
+    if (line.living != null) lines.removeAll { it.living == line.living }
+    lines += line
+    while (lines.size > LOG_KEEPS) lines.removeAt(0)
+    return line
+}
 
 /** Where a log line can take the keeper: the creature that said it (its card holds its role's instructions and the Source it works with), or the Sources. */
 internal sealed interface LogTarget {
@@ -220,18 +254,18 @@ internal class WorldLog {
         while (lines.size > LOG_KEEPS) lines.removeAt(0)
     }
 
-    /** Adds a line, unless it is empty or says exactly what the last line said. */
-    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null, target: LogTarget? = null) {
+    /** Adds a line, unless it is empty; one that says what the last line said (or, with [once], what any of the recent lines said) raises that line's count instead. */
+    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null, target: LogTarget? = null, once: Boolean = false) {
         val plain = plainFailure(text)
         val clean = logText(plain)
         if (clean.isEmpty()) return
         // Where the failure was said plainly, tapping the line opens the Source's own words.
-        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living, target)
-        if (lines.lastOrNull() == line) return
-        if (living != null) lines.removeAll { it.living == living }
-        lines += line
-        while (lines.size > LOG_KEEPS) lines.removeAt(0)
+        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living, target, atEpochMillis = clock())
+        foldLine(lines, line, once)
     }
+
+    /** What time it is, for the stamp of a line; a test sets its own. */
+    internal var clock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
 
     /** The keeper's prompt, once: a run that is opened later brings its own objective, which the launch already logged. */
     fun keeperSaid(prompt: String) {
@@ -282,6 +316,9 @@ internal class WorldLog {
     private val reasonsSaid = mutableMapOf<String, String>()
     private val eventRunsSeen = mutableSetOf<String>()
 
+    /** The causes (run and reason) already told in full. */
+    private val causesSaid = mutableSetOf<String>()
+
     /**
      * What happened to the run that a person needs, as the events record it (the same words as the run's event journal): a failure with its
      * reason, a retry, an escalation, an approval asked or given, a policy refusal, the run's end. Routine bookkeeping (a step becoming ready,
@@ -305,18 +342,26 @@ internal class WorldLog {
             if (first && over) continue
             val task = com.hereliesaz.geministrator.log.RunEventWords.taskOf(event)?.let(tasks::get)
             val speaker = task?.let { (presentation.run.taskRuns[it.id]?.assignedRoleId ?: it.roleId)?.let(roles::get)?.keeperName() ?: it.name }
-            add(LogVoice.App, withoutRepeatedReason(task?.id?.value ?: runId, text), speaker, target = task?.let { LogTarget.Creature(it.id.value) })
+            val retry = event is com.hereliesaz.geministrator.events.RetryScheduled
+            // A retry's attempt number and wait change each time: the newest retry of a step takes the place of the last, instead of a column of them.
+            add(
+                LogVoice.App, withoutRepeatedReason(runId, task?.id?.value ?: runId, text), speaker,
+                living = if (retry) "retry/$runId/${task?.id?.value.orEmpty()}" else null,
+                target = task?.let { LogTarget.Creature(it.id.value) },
+                once = true,
+            )
         }
     }
 
     /** [text] ("Label: reason") with its reason said as "the same reason" when [step]'s last event gave exactly it. */
-    private fun withoutRepeatedReason(step: String, text: String): String {
+    private fun withoutRepeatedReason(runId: String, step: String, text: String): String {
         val at = text.indexOf(": ")
         if (at <= 0) return text
         val label = text.substring(0, at)
         val reason = text.substring(at + 2)
         if (reason.isBlank()) return text
-        val repeated = reasonsSaid[step] == reason
+        // A cause is told once per run: the same reason on any step, not only on the step it was first said for, is said as "the same reason".
+        val repeated = reasonsSaid[step] == reason || !causesSaid.add("$runId/$reason")
         reasonsSaid[step] = reason
         return if (repeated) "$label (the same reason)" else text
     }
@@ -330,7 +375,7 @@ internal class WorldLog {
         journalSeeded = true
         for (entry in journal) {
             if (!journalHeard.add("${entry.atEpochMillis}/${entry.scope}/${entry.text}") || seeding) continue
-            add(LogVoice.App, if (entry.scope.isBlank()) entry.text else "${entry.scope}: ${entry.text}")
+            add(LogVoice.App, if (entry.scope.isBlank()) entry.text else "${entry.scope}: ${entry.text}", once = true)
         }
     }
 
@@ -395,9 +440,10 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
                     else Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable))
                 }
                 val whole = line.whole
-                if (whole == null) Text(line.text, style = lineStyle(line.voice))
+                val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
+                if (whole == null) Text(line.text + times, style = lineStyle(line.voice))
                 else Text(
-                    if (open == line) whole else line.text, style = lineStyle(line.voice),
+                    (if (open == line) whole else line.text) + times, style = lineStyle(line.voice),
                     modifier = Modifier.clickable(onClickLabel = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all), role = Role.Button) { open = if (open == line) null else line },
                 )
                 // Whatever the line is about is one tap away: the creature that said it, or the Sources.
@@ -453,7 +499,7 @@ internal object WorldLogKeeping {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     @kotlinx.serialization.Serializable
-    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false)
+    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false, val count: Int = 1, val at: Long = 0L)
 
     val keeping: Boolean get() = store.getBoolean(KEEP_KEY) == true
 
@@ -468,7 +514,7 @@ internal object WorldLogKeeping {
     fun encode(lines: List<LogLine>): String = json.encodeToString(
         kotlinx.serialization.builtins.ListSerializer(Saved.serializer()),
         lines.takeLast(KEPT_LINES).map { line ->
-            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living, line.committed)
+            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living, line.committed, line.count, line.atEpochMillis)
         },
     )
 
@@ -477,7 +523,7 @@ internal object WorldLogKeeping {
         runCatching {
             json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Saved.serializer()), it).mapNotNull { saved ->
                 val voice = LogVoice.entries.firstOrNull { v -> v.name == saved.voice } ?: return@mapNotNull null
-                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed)
+                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed, count = saved.count.coerceAtLeast(1), atEpochMillis = saved.at)
             }
         }.getOrNull()
     }.orEmpty()

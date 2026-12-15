@@ -116,7 +116,7 @@ internal fun WorldPrompts(
     val onNotice by rememberUpdatedState(onDismissNotice)
     LaunchedEffect(notice) {
         if (notice != null) {
-            log.add(LogVoice.App, notice, target = LogTarget.Sources.takeIf { settings?.problem == true })
+            log.add(LogVoice.App, notice, target = LogTarget.Sources.takeIf { settings?.problem == true }, once = true)
             onNotice()
         }
     }
@@ -137,7 +137,7 @@ internal fun WorldPrompts(
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
     // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
     val spendReason = liveWorkflow?.run?.spendPause?.reason
-    LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it, target = LogTarget.Sources) } }
+    LaunchedEffect(spendReason) { spendReason?.let { log.add(LogVoice.App, it, target = LogTarget.Sources, once = true) } }
     LaunchedEffect(liveWorkflow) { log.agentsSaid(liveWorkflow) }
     // Their reasoning, steps and the notes they pass one another, and the app's own journal, join the log as they are recorded.
     val activity by com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.collectAsState()
@@ -201,7 +201,7 @@ internal fun WorldPrompts(
                 .onSizeChanged { size -> windows?.chatHeight = with(density) { size.height.toDp() } }
                 // Dark enough all the way up that text stays at least AA against the brightest scene (HudLayoutRules.kt, tested).
                 .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(CHAT_SCRIM_TOP_ALPHA shl 24 or 0x041416), androidx.compose.ui.graphics.Color(CHAT_SCRIM_BOTTOM_ALPHA shl 24 or 0x041416)))) }
-                .verticalScroll(chat),
+                .scrollWithArrows(chat),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
