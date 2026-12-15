@@ -1035,6 +1035,16 @@ class WorkflowEngine(
                 .forEach { eventSink.append(ArtifactCreated(nextRun.id, taskId, it, nowEpochMillis)) }
             if (safeStatus == TaskRunStatus.Completed && previousStatus != TaskRunStatus.Completed) {
                 eventSink.append(TaskCompleted(nextRun.id, taskId, nowEpochMillis))
+                // Only a compiled check that actually ran and passed counts as verified (outputProblems is empty by it).
+                (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)?.let { policy ->
+                    try {
+                        sessionGateway.recordVerifiedCompletion(handle,
+                            com.hereliesaz.geministrator.queen.verifiedSkillKind(producingTask.roleId?.value, policy.validatorId))
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                    }
+                }
             }
             nextRun = nextRun.copy(
                 taskRuns = nextRun.taskRuns + (
