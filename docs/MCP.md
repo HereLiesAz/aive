@@ -132,6 +132,22 @@ A tool failure is a result with `isError: true` and a body of `{"error": "<code>
 - No API key or credential is read by the control API. Provider listings carry the kind of failure, never a provider's message.
 - Threat model: [THREAT_MODEL.md](THREAT_MODEL.md), Control API and MCP bridge; invariant 8.
 
+## OpenAI-compatible chat (the collective as one model)
+
+The same server, with the same loopback, `Host` and bearer-token checks (there is no second auth path), answers two OpenAI-style routes outside the `/control/v1` envelope:
+
+~~~
+GET  /v1/models              one model: aive-collective
+POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":"<conversation id>","stream":false}
+~~~
+
+- The answer is the collective's advisory-only answer, through the app's own collective path: no tools and no repository access. A request that names `tools`, `functions`, `tool_choice` or `function_call` is refused (400), not ignored.
+- Only the last user message is the question (up to 1,500 characters). History is the host's: pass the `user` field as a stored conversation id (also returned as `aive_conversation`) to continue one, or omit it and a new persisted conversation is made.
+- `usage` is omitted: the collective reports no token counts and none are invented.
+- `"stream":true` returns `text/event-stream` chunks ending in `data: [DONE]`. The collective answers whole, so the stream is one content chunk sent after the answer is ready, not incremental tokens.
+- Errors use OpenAI's `{"error":{"message","type","code"}}` shape.
+- Not done: cancelling the in-flight call when the client disconnects (the JDK `HttpServer` does not report a disconnect), and metering beyond the app's existing spend caps.
+
 ## Not done yet
 
 - Streamable HTTP transport for the bridge (stdio only).
@@ -142,6 +158,7 @@ A tool failure is a result with `isError: true` and a body of `{"error": "<code>
 ## Tests
 
 - `shared/src/commonTest/.../control/ControlApiTest.kt`: auth, loopback, Host, Origin, size, redaction, route table.
+- `shared/src/commonTest/.../control/OpenAiCompatTest.kt`: request parsing, tool refusal, completion and SSE rendering, auth on the `/v1` routes.
 - `shared/src/commonTest/.../control/RuntimeControlHostTest.kt`: authoring rules, invariant 4, live-run guards, approvals untouched.
 - `shared/src/desktopTest/.../ControlApprovalBoundaryTest.kt`: source tripwire.
 - `mcpBridge/src/test/.../BridgeAgainstControlApiTest.kt`: drives the bridge, over real loopback HTTP, against the control API with a fake app.
