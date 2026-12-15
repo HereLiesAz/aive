@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49529938894",
+  "attempt": "1",
+  "created_at": "2026-12-15T11:30:34Z",
+  "conclusion": "cancelled",
+  "target_sha": "d649fed8975aeedac71c692c5d28b0c5b5d2adfd",
+  "target_ref": "feat/orchestration-clerks",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 12579,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 12579,
+        "sha": "de0fe870ede363dbbf73cdc65769c0f273446121"
+      }
+    ]
+  }
+}
