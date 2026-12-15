@@ -55,8 +55,9 @@ internal suspend fun ApplicationRuntime.reviseLessons(planner: OrchestrationAgen
                         )
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (failure: Exception) {
                         // Left as it was: the usual retry and the keeper's own repair are still there.
+                        appLog("LessonRevision", "A lesson step could not be rebuilt: ${failure::class.simpleName}: ${failure.message}".take(300))
                     }
                 }
                 else -> LessonRevision.actionFor(decision, remaining)?.let {
