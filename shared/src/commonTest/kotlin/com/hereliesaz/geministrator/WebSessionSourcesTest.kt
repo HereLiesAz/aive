@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.sources_failure_key_rejected
+import com.hereliesaz.geministrator.resources.sources_failure_rate_limited
+import com.hereliesaz.geministrator.resources.sources_failure_sign_in_again
+import com.hereliesaz.geministrator.resources.Res
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -69,8 +73,8 @@ class WebSessionSourcesTest {
     @Test
     fun `an expired web session says sign in again, not key rejected`() = withWebSessions(true) {
         val account = assertNotNull(ProviderCatalog.entry(ProviderCatalog.CHATGPT_WEB_ID))
-        assertEquals(com.hereliesaz.geministrator.resources.Res.string.sources_failure_sign_in_again, failureLabelFor(account, ErrorKind.KeyRejected))
-        assertEquals(com.hereliesaz.geministrator.resources.Res.string.sources_failure_rate_limited, failureLabelFor(account, ErrorKind.RateLimited))
-        assertEquals(com.hereliesaz.geministrator.resources.Res.string.sources_failure_key_rejected, failureLabelFor(assertNotNull(ProviderCatalog.entry(ProviderCatalog.OPENAI_ID)), ErrorKind.KeyRejected))
+        assertEquals(Res.string.sources_failure_sign_in_again, failureLabelFor(account, ErrorKind.KeyRejected))
+        assertEquals(Res.string.sources_failure_rate_limited, failureLabelFor(account, ErrorKind.RateLimited))
+        assertEquals(Res.string.sources_failure_key_rejected, failureLabelFor(assertNotNull(ProviderCatalog.entry(ProviderCatalog.OPENAI_ID)), ErrorKind.KeyRejected))
     }
 }

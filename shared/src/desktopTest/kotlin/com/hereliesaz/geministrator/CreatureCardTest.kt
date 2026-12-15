@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.card_measure_budget
+import com.hereliesaz.geministrator.resources.card_measure_echo
+import com.hereliesaz.geministrator.resources.card_measure_integrity
+import com.hereliesaz.geministrator.resources.card_measure_reserve
+import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,12 +66,12 @@ class CreatureCardTest {
     fun aMeasureTheRunDidNotReportIsLeftOut() {
         val bare = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
         // The built-in role carries a token budget, so that is real; the Echo and reserve have no history, so they are not drawn (and are not zero).
-        assertEquals(listOf(com.hereliesaz.geministrator.resources.Res.string.card_measure_integrity, com.hereliesaz.geministrator.resources.Res.string.card_measure_budget), bare.measures.map { it.label })
+        assertEquals(listOf(Res.string.card_measure_integrity, Res.string.card_measure_budget), bare.measures.map { it.label })
         val known = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), mapOf(engineer.id to 4_200), mapOf(engineer.id to 7_100), emptyMap())
-        assertEquals(listOf(com.hereliesaz.geministrator.resources.Res.string.card_measure_integrity, com.hereliesaz.geministrator.resources.Res.string.card_measure_echo, com.hereliesaz.geministrator.resources.Res.string.card_measure_reserve, com.hereliesaz.geministrator.resources.Res.string.card_measure_budget), known.measures.map { it.label })
-        assertEquals(42, known.measures.first { it.label == com.hereliesaz.geministrator.resources.Res.string.card_measure_echo }.value)
-        assertEquals(71, known.measures.first { it.label == com.hereliesaz.geministrator.resources.Res.string.card_measure_reserve }.value)
-        assertEquals("Fed", known.measures.first { it.label == com.hereliesaz.geministrator.resources.Res.string.card_measure_reserve }.word)
+        assertEquals(listOf(Res.string.card_measure_integrity, Res.string.card_measure_echo, Res.string.card_measure_reserve, Res.string.card_measure_budget), known.measures.map { it.label })
+        assertEquals(42, known.measures.first { it.label == Res.string.card_measure_echo }.value)
+        assertEquals(71, known.measures.first { it.label == Res.string.card_measure_reserve }.value)
+        assertEquals("Fed", known.measures.first { it.label == Res.string.card_measure_reserve }.word)
     }
 
     @Test
