@@ -88,7 +88,14 @@ class AzphaltStoreService(
     private val installStore: AzphaltInstallStore,
     private val modelInstaller: AzphaltModelPackageInstaller? = null,
     private val llmRegistry: StoreLlmProviders = StoreLlmProviders,
+    /** Where installed text data packages (the Bisociation seed pack, lexicon) are kept; the device settings when none is given. */
+    textAssetStoreOverride: AzphaltTextAssetStore? = null,
 ) {
+    val textAssetStore: AzphaltTextAssetStore by lazy {
+        textAssetStoreOverride ?: SettingsAzphaltTextAssetStore(runCatching { com.russhwolf.settings.Settings() }.getOrElse { com.russhwolf.settings.MapSettings() })
+    }
+    private val textAssets by lazy { AzphaltTextAssetInstaller(verifier, textAssetStore) }
+
     private var cachedIndex: AzphaltRepositoryIndex? = null
     private val indexMutex = Mutex()
 
@@ -185,6 +192,29 @@ class AzphaltStoreService(
         val revocations = storeStep(AzphaltStoreStep.Revocations) { revocations() }
         return AzphaltStoreSnapshot(index, search.packages, localWorkflows, localModels, updates, revocations, localLlms)
     }
+
+    /** A text data package downloaded and verified, waiting for the Keeper's choice. Nothing is stored until [installTextAsset]. */
+    class PreparedTextAsset(val detail: AzphaltPackageDetail, val version: String, val bytes: ByteArray, val verification: AzphaltPackageVerification)
+
+    suspend fun prepareTextAssetInstall(packageId: String, requestedVersion: String? = null): PreparedTextAsset {
+        val detail = repository.detail(packageId)
+        require(detail.kind == "asset") { "Package ${detail.id} is not an asset package" }
+        requireTargetsAive(detail.id, detail.targetApps)
+        val version = requestedVersion?.let(AzphaltRepositoryClient::requireVersion) ?: detail.latest ?: detail.version
+        requireNotRevoked(detail.id, version)
+        val bytes = repository.download(detail.id, version, null)
+        val verification = verifier.verify(bytes, repositoryIndex().signingKeys)
+        require(verification.packageContents.manifest.id == detail.id) { "Downloaded package id does not match ${detail.id}" }
+        require(verification.packageContents.manifest.version == version) { "Downloaded package version does not match $version" }
+        return PreparedTextAsset(detail, version, bytes, verification)
+    }
+
+    suspend fun installTextAsset(prepared: PreparedTextAsset, allowUntrusted: Boolean = false, allowPublisherChange: Boolean = false): String =
+        textAssets.install(prepared.bytes, repositoryIndex().signingKeys, allowUntrusted, allowPublisherChange)
+
+    suspend fun installedTextAssets(): List<Pair<String, String>> = textAssetStore.installed()
+
+    suspend fun removeTextAsset(packageId: String) = textAssetStore.remove(packageId)
 
     suspend fun prepareModelInstall(
         packageId: String,

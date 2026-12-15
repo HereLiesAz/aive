@@ -119,6 +119,12 @@
     <string name="compute_remove">Remove</string>
     <string name="bisoc_roles_label">Writers name a pair</string>
     <string name="bisoc_roles_detail">Each role switched on is asked to name the two unlinked memories its writing joins, or say why none fits.</string>
+    <string name="mechprop_title">Themes your new notes may touch</string>
+    <string name="mechprop_lead">A suggestion from the words in a note, not a link. Accept to keep a note of it in memory, or dismiss it.</string>
+    <string name="mechprop_row">%1$s (%2$s): %3$s</string>
+    <string name="mechprop_accept">Accept</string>
+    <string name="mechprop_dismiss">Dismiss</string>
+    <string name="settings_store_data_package">Data</string>
     <string name="bisociate_title">Bisociate</string>
     <string name="bisociate_lead">Type a note or a goal to see pairs of memories it touches that were never linked, yet share a theme. Each pair is a prompt to look for a link, not a claim that one exists.</string>
     <string name="bisociate_current">Reach: %1$s</string>
