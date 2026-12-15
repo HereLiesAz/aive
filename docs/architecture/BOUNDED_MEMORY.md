@@ -23,7 +23,7 @@ The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md
 | Lexical and programmatic associators (`limit = Int.MAX_VALUE`) | not pairwise: they group memories by shared feature through an inverted index and chain each group, so one pass is linear in memories × features. The cost is that every revision change re-groups the whole bank | derive only from memories added since the associator's settled revision, joined to the existing groups through a persisted feature index |
 | Associators with `Int.MAX_VALUE` limits | compare every memory to every other | candidate sets from the keyword table and the vector index, top-K per memory |
 | `condensationClusters`, `episodeNodes`, `relatedNeighborhood` | scan all nodes and edges | per-pass window over unprocessed episodes plus their neighbourhood |
-| Memory Web | lays out every node | rank by relevance to the camera focus first, lay out only the top K |
+| Memory Web | laid out every node (drawing was already capped by camera focus) | **Built:** the largest 6,000 nodes are laid out (`SPATIAL_MEMORY_NODE_LIMIT`); next, rank by the focus before layout |
 | Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads |
 
 ## The store contract this needs

@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.queen.canPassToTakeover
 import com.hereliesaz.geministrator.memory.MemoryWebLayout
 import com.hereliesaz.geministrator.memory.WebGraph
 import com.hereliesaz.geministrator.memory.WebGroup
+import com.hereliesaz.geministrator.memory.WebNode
 
 /** Render forms are not agent identities, roles, or new runtime states. */
 internal enum class SpatialForm { Nucleus, Creature, ProgrammaticNeuron, Egg, WitheredEgg, Site, Antagonist }
@@ -72,11 +73,21 @@ internal data class SpatialHiveScene(
     val attacked: SpatialAttackedTissue? = null,
 )
 
+/** Most memories the world lays out and draws at once; a larger bank shows its largest, the rest stay in the bank (docs/architecture/BOUNDED_MEMORY.md). */
+internal const val SPATIAL_MEMORY_NODE_LIMIT: Int = 6_000
+
+/** The [limit] largest nodes (ties by id), in their original order, so layout and drawing stay bounded however large the bank grows. */
+internal fun largestSpatialNodes(nodes: List<WebNode>, limit: Int = SPATIAL_MEMORY_NODE_LIMIT): List<WebNode> {
+    if (nodes.size <= limit) return nodes
+    val keep = nodes.sortedWith(compareByDescending<WebNode> { it.size }.thenBy { it.id }).take(limit).mapTo(HashSet()) { it.id }
+    return nodes.filter { it.id in keep }
+}
+
 /** Project only actual recorded memory nodes and associations, with no proximity-created links. */
 internal fun projectSpatialMemory(graph: WebGraph): SpatialMemoryProjection {
     val nodes = graph.nodes.distinctBy { it.id }.map { node ->
         node.copy(size = node.size.takeIf { it.isFinite() && it >= 0f } ?: 0f)
-    }
+    }.let(::largestSpatialNodes)
     val ids = nodes.mapTo(mutableSetOf()) { it.id }
     val edges = graph.edges.filter { it.from in ids && it.to in ids && it.from != it.to }.map { edge ->
         edge.copy(weight = edge.weight.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f)
