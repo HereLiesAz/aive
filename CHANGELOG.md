@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Acceptance tests (`AcceptanceBoundariesTest`): joint restart of the peer mailbox, cognitive event ledger and dissent store; concurrent sessions claim each note once; concurrent senders respect the pending cap; protected dissent blocks settlement after a restart. NOT compiled and NOT run. OpenAI-endpoint cancellation and device/live-provider clauses have no test here.
+
 - Partner uncertainty and a bounded exploration budget: `PartnerUncertainty` summarises observed sent/acknowledged notes per partner from the cognitive event ledger, and `PeerAttention.rank` takes an exploration term (budget 0.1, scaled by uncertainty and relevance) that managed RECRUIT's attention ranking now passes. It is a heuristic, not active inference; world models and matched-budget evaluation remain open. NOT compiled and NOT run: `PartnerUncertaintyTest` was not executed.
 - **The facilitator rotation now rotates.** `chooseFacilitator` was always given zero prior facilitations, so it chose the same party every time. `FacilitationStore` (`queen/FacilitationStore.kt`) keeps durable, bounded per-party counts; `raiseDispute` feeds them in, and `settleWithAgreement` reports its choice through a new `onFacilitator` callback so it is counted (cleared with the other collective records). The queen's model still speaks the proposal: the choice is recorded for accountability, not yet leadership. Tests: `FacilitationStoreTest` (round trip, rotation across disputes, bound, clear) and a callback test in `DisputeGateTest`. Compiled/run: nothing.
 
