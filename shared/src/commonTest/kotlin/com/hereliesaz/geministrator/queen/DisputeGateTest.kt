@@ -118,6 +118,27 @@ class DisputeGateTest {
     }
 
     @Test
+    fun theRotatedFacilitatorsOwnModelSpeaksTheProposalAndTheOtherPartyStillAgrees() = runBlocking {
+        val log = mutableListOf<String>()
+        val queen = QueenModel { error("the queen must not speak when the facilitator leads") }
+        // The antagonist leads (the nanny has led before); the nanny, a party, must still agree to the ruling.
+        val resolution = settleWithAgreement(dispute, parties, queen,
+            mapOf("nanny" to script("ANSWER: AGREE"), "antagonist" to script(rulePass, "ANSWER: AGREE")),
+            priorFacilitations = mapOf("nanny" to 3), facilitatorLeads = true, onLog = { log += it })
+        assertIs<DisputeResolution.Agreed>(resolution)
+        assertTrue(log.any { it.contains("antagonist's own model speaks") })
+    }
+
+    @Test
+    fun aFacilitatorWithNoModelFallsBackToTheQueenAndSaysSo() = runBlocking {
+        val log = mutableListOf<String>()
+        val resolution = settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to script("ANSWER: AGREE")),
+            priorFacilitations = mapOf("nanny" to 3), facilitatorLeads = true, onLog = { log += it })
+        assertTrue(log.any { it.contains("no model of its own") })
+        assertTrue(resolution is DisputeResolution.Agreed || resolution is DisputeResolution.Escalated)
+    }
+
+    @Test
     fun bothAgreeingLetsHerRule() {
         val resolution = settle(script(rulePass), script("ANSWER: AGREE"), script("ANSWER: AGREE"))
         val agreed = assertIs<DisputeResolution.Agreed>(resolution)

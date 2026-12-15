@@ -71,7 +71,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
         var chosen: String? = null
         var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS,
-            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator })
+            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator }, facilitatorLeads = true)
         chosen?.let { providerRegistry.facilitationStore.record(it) }
         providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null
