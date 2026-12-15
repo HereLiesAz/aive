@@ -1647,6 +1647,26 @@ class ApplicationRuntime private constructor(
         val known = currentSteps.map { it.id }.toSet()
         val extension = plan.steps.filter { it.id !in known }
         if (extension.isEmpty()) return@withLock "The plan adds no steps."
+        val tasks = try {
+            extendedTasksFor(definition, run, currentSteps, extension, "Add the steps of the approved plan to the run.")
+        } catch (failure: IllegalArgumentException) {
+            return@withLock failure.message ?: "The steps were not accepted."
+        }
+        amendRunLocked(tasks)
+    }
+
+    /**
+     * The tasks of [definition] with [extension] added, built and checked as [amendRunFromPlan] always has (the requirements
+     * checklist's rules, then the factory's validation); one place for it, used by that and by [reviseRunWithQueen]. Throws
+     * [IllegalArgumentException] with the reason when the steps are not accepted. Applies nothing.
+     */
+    private suspend fun extendedTasksFor(
+        definition: com.hereliesaz.geministrator.domain.WorkflowDefinition,
+        run: WorkflowRun,
+        currentSteps: List<com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep>,
+        extension: List<com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep>,
+        instruction: String,
+    ): List<com.hereliesaz.geministrator.domain.TaskDefinition> {
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
         val inputs = com.hereliesaz.geministrator.orchestration.RequirementInputs(
             objective = run.objective,
@@ -1654,28 +1674,57 @@ class ApplicationRuntime private constructor(
             roles = rolesNow,
             availableRoleIds = rolesNow.map { it.id.value }.toSet(),
         )
-        com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { return@withLock it }
+        com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { throw IllegalArgumentException(it) }
         val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
             objective = run.objective,
             currentState = "amend-run",
             availableAgents = rolesNow.map { role ->
                 com.hereliesaz.geministrator.orchestration.OrchestrationRole(role.id.value, role.name, role.authorities.map { it.name }.sorted())
             },
-            instruction = "Add the steps of the approved plan to the run.",
+            instruction = instruction,
         )
-        val built = try {
-            com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory.create(
-                id = definition.id,
-                objective = run.objective,
-                plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(currentSteps + extension),
-                packet = packet,
-                roles = rolesNow,
-                templates = com.hereliesaz.geministrator.template.DeviceTemplates.catalog(),
-            )
-        } catch (failure: IllegalArgumentException) {
-            return@withLock failure.message ?: "The steps were not accepted."
+        val built = com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory.create(
+            id = definition.id,
+            objective = run.objective,
+            plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(currentSteps + extension),
+            packet = packet,
+            roles = rolesNow,
+            templates = com.hereliesaz.geministrator.template.DeviceTemplates.catalog(),
+        )
+        return com.hereliesaz.geministrator.workflow.RunPlanAmendment.tasksFor(definition, built)
+    }
+
+    /**
+     * The queen revises the swarm on screen in answer to [objection] (a Keeper's or a finding's text): she is asked, tool-free and
+     * redacted ([com.hereliesaz.geministrator.workflow.QueenRevisionProposer]), through [model], for steps to add; each reply goes
+     * through [negotiateRunRevision] (the revision gate and the bounded loop) and, if accepted, [amendRunLocked]. Every call of hers
+     * is held to the keeper's hourly spend cap and the advisory gate first; a call they refuse ends the negotiation. Returns null
+     * when applied, or why not. Only the app calls it.
+     */
+    suspend fun reviseRunWithQueen(objection: String, model: com.hereliesaz.geministrator.queen.QueenModel): String? {
+        val seen = runtimeMutex.withLock { current?.let { it.definition to newestRun(it.state.run) } }
+            ?: return "No active workflow is loaded."
+        val (_, run) = seen
+        val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled)
+        val offered = rolesNow.map { role ->
+            com.hereliesaz.geministrator.orchestration.OrchestrationRole(role.id.value, role.name, role.authorities.map { it.name }.sorted())
         }
-        amendRunLocked(com.hereliesaz.geministrator.workflow.RunPlanAmendment.tasksFor(definition, built))
+        return negotiateRunRevision { base, baseHash, feedback ->
+            val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(base) ?: return@negotiateRunRevision null
+            if (!queenCallAllowed() || advisoryGateFor(model.uses) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return@negotiateRunRevision null
+            val reply = model.answer(
+                com.hereliesaz.geministrator.workflow.QueenRevisionProposer.prompt(objection, offered, steps.map { it.id }, feedback),
+            )
+            val extension = com.hereliesaz.geministrator.workflow.QueenRevisionProposer.parse(reply, steps.map { it.id })
+                ?: return@negotiateRunRevision null
+            val tasks = try {
+                extendedTasksFor(base, run, steps, extension, "Add the queen's steps to the run.")
+            } catch (failure: IllegalArgumentException) {
+                // Steps the build refuses are no proposal at all; the loop ends with the gate's own reasons.
+                return@negotiateRunRevision null
+            }
+            com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal(baseHash, base.copy(tasks = tasks), "In answer to: " + objection.take(200), "queen")
+        }
     }
 
     /**
