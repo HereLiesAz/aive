@@ -909,7 +909,7 @@ class MemoryLayerController(
         return SecondModelEmbedder.open(linker.model.modelId, linker::embedTexts)?.also { openedSecond = it }
     }
 
-    private val responsibilityLedger = MemoryResponsibilityLedger({ null }, { }).also(MemoryResponsibilityDefaults::ensure)
+    private val responsibilityLedger = settingsStore.responsibilities.also(MemoryResponsibilityDefaults::ensure)
     private var lastHabitReviewNote: String? = null
 
     private val responsibilityRunner by lazy {
@@ -923,9 +923,14 @@ class MemoryLayerController(
                     lastHabitReviewNote = note
                     flagged.size
                 },
-                MemoryResponsibilityDefaults.RECOLLECTION_LINK to { _: Int ->
+                MemoryResponsibilityDefaults.RECOLLECTION_LINK to { budget: Int ->
                     // Only adds Recalled/AssociatedWith edges; nothing is merged, discarded or resolved.
-                    banks.known().sumOf { workflow -> MemoryRecollectionLinker(layerFor(workflow).store).refresh(nowEpochMillis()) }
+                    var remaining = budget
+                    for (workflow in banks.known()) {
+                        if (remaining <= 0) break
+                        remaining -= MemoryRecollectionLinker(layerFor(workflow).store).refresh(nowEpochMillis(), remaining)
+                    }
+                    budget - remaining
                 },
             ),
             nowEpochMillis,
@@ -1363,6 +1368,8 @@ class MemoryLayerController(
             resetLayers()
             // Replay templates were generalised from what this memory held: they go with it.
             MemoryRuntimeBridge.replayLedger?.invalidateAll()
+            responsibilityLedger.clear()
+            MemoryResponsibilityDefaults.ensure(responsibilityLedger)
         }
         publish()
     }
