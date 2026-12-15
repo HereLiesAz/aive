@@ -83,7 +83,7 @@ internal val LocalSheetScrolls = compositionLocalOf { false }
 /** A section's own scrolling list: capped at [max] where it stands alone, left to the sheet around it where the sheet scrolls as a whole. */
 @Composable
 internal fun Modifier.listScroll(max: Dp): Modifier =
-    if (LocalSheetScrolls.current) this else this.heightIn(max = max).verticalScroll(rememberScrollState())
+    if (LocalSheetScrolls.current) this else this.heightIn(max = max).scrollWithArrows()
 
 private val GlassEdge = Color(0x33FFFFFF)
 
