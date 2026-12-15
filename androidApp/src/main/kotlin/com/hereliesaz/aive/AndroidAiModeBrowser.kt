@@ -4,6 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.webkit.ValueCallback
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import com.hereliesaz.geministrator.providers.llm.AiModeBrowser
@@ -36,19 +40,48 @@ internal class AndroidAiModeBrowser(context: Context) : AiModeBrowser {
     override suspend fun <T> withPage(url: String, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.Main) {
         val view = WebView(appContext)
         val chooser = FileChooser()
+        val loading = LoadWatch()
         val folder = File(appContext.cacheDir, "ai-mode-" + UUID.randomUUID())
         try {
             view.settings.javaScriptEnabled = true
             view.settings.domStorageEnabled = true
             view.webChromeClient = chooser.client
+            // With no WebViewClient, Android hands a redirect (consent, sign-in, a human check) to the phone's own browser and this view
+            // is left blank until it times out. Keeping the navigation here lets the page be read, and a refusal be named.
+            view.webViewClient = loading.client
             view.loadUrl(url)
-            read(WebPage(view, chooser, folder))
+            read(WebPage(view, chooser, folder, loading))
         } finally {
             view.stopLoading()
             view.clearCache(true)
             view.destroy()
             // The attached document goes as soon as the view does.
             folder.deleteRecursively()
+        }
+    }
+
+    /** What the page's main frame hit while loading: a network failure or an HTTP error status, kept as one line for the keeper. */
+    private class LoadWatch {
+        @Volatile
+        var problem: String? = null
+
+        val client = object : WebViewClient() {
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    problem = "Google's page could not be loaded here (${error?.description ?: "network error"}). Check the connection."
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                if (request?.isForMainFrame != true) return
+                val status = errorResponse?.statusCode ?: return
+                problem = when (status) {
+                    429 -> "Google answered HTTP 429 (too many requests from this connection). Wait a while, or pass its human check in a browser, then try again."
+                    403 -> "Google refused the page (HTTP 403) for this browser view or connection."
+                    in 500..599 -> "Google is having trouble (HTTP $status). Try again in a moment."
+                    else -> "Google answered HTTP $status for the AI Mode page."
+                }
+            }
         }
     }
 
@@ -76,7 +109,14 @@ internal class AndroidAiModeBrowser(context: Context) : AiModeBrowser {
         }
     }
 
-    private class WebPage(private val view: WebView, private val chooser: FileChooser, private val folder: File) : AiModePage {
+    private class WebPage(
+        private val view: WebView,
+        private val chooser: FileChooser,
+        private val folder: File,
+        private val loading: LoadWatch,
+    ) : AiModePage {
+        override suspend fun loadProblem(): String? = loading.problem
+
         override suspend fun text(): String = evaluate("(function(){return document.body ? document.body.innerText : ''})()")
 
         /** Evaluates [script] and returns the string it gives back ("" for anything else). */

@@ -67,7 +67,7 @@ class ProviderFailoverTest {
     @Test
     fun benchExpiresAfterItsCooldownAndClearsOnSuccess() {
         var now = 0L
-        val bench = ProviderBench { now }
+        val bench = ProviderBench(jitter = { 0.0 }) { now }
         bench.bench(ProviderFailover.failureOf("a", "A", "HTTP 429"))
         assertTrue(bench.isBenched("a"))
         now += ProviderFailover.cooldownMillis(ErrorKind.RateLimited)

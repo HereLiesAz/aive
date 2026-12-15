@@ -107,6 +107,30 @@ fun classifyError(raw: String?): ErrorKind {
     }
 }
 
+private val httpStatusIn = Regex("""HTTP (\d{3})""")
+private val bodyMessageIn = Regex(""""message"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+
+/**
+ * What a Source's last failure really said, for its status line: the HTTP status and a short excerpt of the body ("HTTP 429: Free
+ * model capacity exhausted"), so a Keeper can tell a real limit from a request the Source did not accept. Null when [raw] has
+ * neither. The body's own `message` is preferred over raw JSON; the excerpt is at most [limit] characters. Pure.
+ */
+fun failureStatusDetail(raw: String?, limit: Int = 90): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val status = httpStatusIn.find(text)
+    val afterStatus = status?.let { text.substring(it.range.last + 1).trimStart(':', ' ') } ?: text
+    val message = bodyMessageIn.find(afterStatus)?.groupValues?.get(1)?.replace("\\\"", "\"")
+    val excerpt = (message ?: afterStatus).replace(Regex("\\s+"), " ").trim().let {
+        if (it.length > limit) it.take(limit - 1).trimEnd() + "\u2026" else it
+    }
+    return when {
+        status != null && excerpt.isNotEmpty() -> "HTTP ${status.groupValues[1]}: $excerpt"
+        status != null -> "HTTP ${status.groupValues[1]}"
+        else -> excerpt.takeIf(String::isNotEmpty)
+    }
+}
+
 private val statusCodeInText = Regex("""(^|[^0-9])[45][0-9][0-9]([^0-9]|$)""")
 
 /**
