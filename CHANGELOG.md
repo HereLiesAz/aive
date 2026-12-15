@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Design: sleep.** `docs/architecture/SLEEP.md` records the owner's proposal: short-term memory while the app is open, heavy consolidation while it sleeps (a background job when the device is idle and charging), with the open questions. Docs only.
+
 - **Roadmap: desktop throws read.** Two of the three named files only throw on guards a supported install does not reach; the third is still to read. Docs only.
 
 - **A failed send to a provider says it plainly.** The send path in `App.kt` showed the raw exception text; it now gives a plain line and keeps the raw text behind it for Technical details, as a failed launch does (`packFailureText`, `plainFailureLineOutsideComposition`). Not compiled or run here.
