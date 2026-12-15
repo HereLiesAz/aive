@@ -837,6 +837,12 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.DeviceResources.source = { conditions.read() }
     }
 
+    override fun onStop() {
+        // Leaving the app: if processing is left, schedule deep REM's background process to finish it (docs/architecture/SLEEP.md).
+        if (memoryRuntimeDelegate.isInitialized()) memoryRuntime.scheduleDeepRemIfNeeded()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         azphaltHost.close()
         if (memoryRuntimeDelegate.isInitialized()) {
