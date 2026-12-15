@@ -24,17 +24,20 @@ internal class MemoryRecollectionLinker(
     private val pairCounts = HashMap<Pair<String, String>, Int>()
     private val waiting = LinkedHashMap<MemoryEpisodeId, List<String>>()
 
+    /** Edges that were due but beyond a pass's budget; written first on the next call, so no rescan is needed. */
+    private var carry: List<MemoryEdge> = emptyList()
+
     /** Reads the recollections stored since the last call and writes the links that are due, at most [maxEdges]; returns how many edges were added. */
     suspend fun refresh(nowEpochMillis: Long, maxEdges: Int = Int.MAX_VALUE): Int {
         if (maxEdges <= 0) return 0
         repeat(COMMIT_ATTEMPTS) {
             val snapshot = store.read()
-            val due = linksDue(snapshot, nowEpochMillis)
+            val written = snapshot.edges.mapTo(hashSetOf()) { it.id }
+            val due = (carry.filter { it.id !in written } + linksDue(snapshot, nowEpochMillis)).distinctBy { it.id }
             val edges = due.take(maxEdges)
-            if (edges.isEmpty()) return 0
+            if (edges.isEmpty()) { carry = due; return 0 }
             if (store.commit(snapshot.revision, MemoryStoreMutation(edgesToAdd = edges))) {
-                // Edges left over are not lost: the cursor is reset so the next call finds them again (already-written ones are skipped).
-                if (edges.size < due.size) reset()
+                carry = due.drop(edges.size)
                 return edges.size
             }
             // Another writer got in first: the cursor already moved past these recollections, so look again from a clean state.
@@ -48,6 +51,7 @@ internal class MemoryRecollectionLinker(
         lastSeen = null
         pairCounts.clear()
         waiting.clear()
+        carry = emptyList()
     }
 
     private fun linksDue(snapshot: MemorySnapshot, now: Long): List<MemoryEdge> {

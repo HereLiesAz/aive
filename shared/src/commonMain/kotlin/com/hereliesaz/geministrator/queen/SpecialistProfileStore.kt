@@ -65,6 +65,11 @@ internal data class SpecialistRelationship(
 internal fun verifiedSkillKind(roleId: String?, validatorId: String): String =
     "${roleId?.takeIf { it.isNotBlank() } ?: "unassigned"}:$validatorId".take(64)
 
+/** Verified completions of [specialist] under any kind recorded for [roleId]; counts of passed independent checks only. */
+internal fun verifiedSkillCount(skills: List<SpecialistSkill>, specialist: String, roleId: String): Long =
+    skills.filter { it.specialist == specialist && it.kind.startsWith("$roleId:") }
+        .fold(0L) { total, skill -> if (Long.MAX_VALUE - total < skill.verified) Long.MAX_VALUE else total + skill.verified }
+
 /**
  * One observed skill entry: how often an instance finished a kind of task, and how often a result
  * was verified by something other than the instance itself. Counts of observed outcomes only; never accuracy.

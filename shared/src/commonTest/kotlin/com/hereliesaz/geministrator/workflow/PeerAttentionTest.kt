@@ -42,4 +42,13 @@ class PeerAttentionTest {
         assertFalse(PeerWakePolicy.mayWake(t, 300_000))
         assertTrue(PeerWakePolicy.mayWake(t, PeerWakePolicy.WINDOW_MILLIS + 1))
     }
+
+    @Test fun tiedCandidatesShareATopScoreUntilHistoryDiffers() {
+        val tied = PeerAttention.rank(note, listOf(PeerAttentionCandidate("a", "same text"), PeerAttentionCandidate("b", "same text")))
+        assertEquals(1, tied.count { it.score == tied.first().score } - 1)
+        val split = PeerAttention.rank(note, listOf(PeerAttentionCandidate("a", "same text"),
+            PeerAttentionCandidate("b", "same text", acknowledgedCount = 3)))
+        assertEquals(1, split.count { it.score == split.first().score })
+        assertEquals("b", split.first().id)
+    }
 }

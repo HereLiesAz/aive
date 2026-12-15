@@ -24,6 +24,8 @@ internal fun selectCollectiveSpecialists(
     fallback: Map<String, QueenModel>,
     experience: List<CollectiveExpertiseMatch> = emptyList(),
     returningInstances: Set<String> = emptySet(),
+    /** Verified skill counts by instance id: only an additive tie-break among equally relevant pointers, never gating. */
+    verifiedSkills: Map<String, Long> = emptyMap(),
 ): List<Pair<RoleDefinition, QueenModel>> {
     val candidates = roster.filter {
         it.enabled && it.executionSource == RoleExecutionSource.Agent && it.id != BuiltInRoles.Orchestrator.id
@@ -35,10 +37,10 @@ internal fun selectCollectiveSpecialists(
     val selected = mutableListOf<Pair<RoleDefinition, QueenModel>>()
     // Resolve a historical pointer only against the current eligible role revision and route.
     // Preserve pins and never grant a role/model solely because its past identity was observed.
-    val experienced = candidates.firstNotNullOfOrNull { role ->
+    val matches = candidates.mapNotNull { role ->
         val ids = experience.filter { it.roleId == role.id.value && it.matchedEpisodes > 0 }
             .map { it.specialistId }.toSet()
-        if (ids.isEmpty()) return@firstNotNullOfOrNull null
+        if (ids.isEmpty()) return@mapNotNull null
         val pin = role.preferredProviderId?.value
         val possible = if (modelFor == null) {
             listOfNotNull(fallback[role.id.value]?.takeIf { model ->
@@ -51,6 +53,12 @@ internal fun selectCollectiveSpecialists(
             }
         }
         possible.firstOrNull { specialistInstanceId(role, it.uses) in ids }?.let { role to it }
+    }
+    // Candidates are relevance-ordered; only among those exactly as relevant as the first may verified skill reorder.
+    val relevance = bySimilarityTo<RoleDefinition>(question) { "${it.name} ${it.description}" }
+    val experienced = matches.firstOrNull()?.let { top ->
+        matches.filter { relevance.compare(it.first, top.first) == 0 }
+            .maxByOrNull { verifiedSkills[specialistInstanceId(it.first, it.second.uses)] ?: 0L }
     }
     val ordered = listOfNotNull(experienced?.first) + candidates.filterNot { it.id == experienced?.first?.id }
     for (role in ordered) {

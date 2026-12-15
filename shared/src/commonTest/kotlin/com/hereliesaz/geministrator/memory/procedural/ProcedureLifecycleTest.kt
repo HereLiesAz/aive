@@ -26,10 +26,14 @@ class ProcedureLifecycleTest {
 
     private fun habit(l: HabitReplayLedger) = l.state.value.habits.single()
 
-    /** Feeds a fourth run with a different shape so the template regenerates (version 2). */
+    /**
+     * Feeds the ledger enough runs with a different constant text that the older ones fall out of the
+     * class window (MAX_PER_CLASS) and the template regenerates to a new digest.
+     */
     private fun regenerate(l: HabitReplayLedger) {
         val before = habit(l).template.digest
-        listOf("Kestrel v3.1.0", "Merlin v4.0.0", "Swift v5.0.0").forEachIndexed { i, n ->
+        val names = listOf("Kestrel v3.1.0", "Merlin v4.0.0", "Swift v5.0.0", "Hobby v6.0.0", "Kite v7.0.0", "Eagle v8.0.0", "Harrier v9.0.0", "Buzzard v1.1.0")
+        names.forEachIndexed { i, n ->
             l.recordSource(run(10 + i, n, "Status update for $n - shipped, and the rollout is fully complete and verified by the whole team today."))
         }
         assertNotEquals(before, habit(l).template.digest)
