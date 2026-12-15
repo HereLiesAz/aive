@@ -122,7 +122,7 @@ Moved from `tasks/todo.md` (open items only).
 - [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach.
 - [ ] The seed pack (rhetorical devices, system archetypes) as a Store package, and mechanism extraction for new notes.
 - [ ] Per-role switching of the gate in Settings (`Bisociation.ROLE_IDS` is fixed in code).
-- [ ] Give the writing step's own prompt the pair it recorded.
+- [x] Give the writing step's own prompt the pair it recorded (`Bisociation.promptLine`, added to the step's objective in `OrchestratedWorkflowFactory`; built 2026-12-15, not compiled or run).
 
 ### Memory on a phone
 - [ ] Confirm on a phone whether the force-close is gone (a hive of ten or more); send the `OutOfMemoryError` stack if it persists. If it does, the next levers are a hard creature cap per world and drawing far creatures as billboards.

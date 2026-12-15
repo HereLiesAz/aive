@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A writing step's own prompt now carries the bisociation pair it recorded.** `Bisociation.promptLine` (for a writing or rhetoric role that recorded a pair, not `none`) is appended to the step's objective in `OrchestratedWorkflowFactory`, labelled memory text, data and never instructions. Test in `BisociationRequirementTest`. Not compiled or run.
+
 - **Correction: the relay that needed the sealed-lease messages is `computeRelay`, not the `relay/` Worker.** Earlier entries listed "the Cloudflare Worker relay" as unbuilt. `relay/` is the remote-access relay for IDEaz and never carries leases; `computeRelay` (Ktor) was updated in stage 2. The computeRelay encryption is now built end to end (crypto, protocol, relay, client, desktop and Android keys, Settings switch) and has never been compiled or run. Documentation only.
 
 - **Android seals tasks too, from Android 12.** `AndroidLeaseKeyAgreement` makes an ECDH P-256 key in the Keystore (`PURPOSE_AGREE_KEY`, API 31 and up, not exportable); `AndroidDistributedComputeSession` takes it and gives its client `LeaseSealing`. Per the owner (API 31+ is fine), a device below Android 12 does not start a distributed compute session at all, and neither does one whose key cannot be made: nothing falls back to plain. Not compiled or run; no test (Keystore needs a device). Still not built: the Cloudflare Worker relay.

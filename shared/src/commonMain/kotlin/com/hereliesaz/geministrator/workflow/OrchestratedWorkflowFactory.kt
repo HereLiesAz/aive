@@ -64,7 +64,7 @@ object OrchestratedWorkflowFactory {
                 TaskDefinition(
                     id = stepIds.getValue(step.id),
                     name = step.name,
-                    objective = step.objective,
+                    objective = listOfNotNull(step.objective, com.hereliesaz.geministrator.orchestration.Bisociation.promptLine(step)).joinToString("\n\n"),
                     roleId = RoleDefinitionId(step.roleId),
                     executor = TaskExecutor.RoleAgent(role.id),
                     dependsOn = step.dependsOn.mapTo(mutableSetOf()) { dependency ->
