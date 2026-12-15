@@ -9,9 +9,9 @@ All implement `VectorIndex` (`upsert`, `remove`, `search(query, k, filter)`), st
 | Index | Storage per 384-dim vector | Search | Use |
 |---|---|---|---|
 | `FlatVectorIndex` | 1.5 KB (float32) | exact, linear | reference; small sets (roles, tools, one bank's recent memories) |
-| `QuantizedVectorIndex` | 388 B (int8 + scale) + optional floats for re-rank | linear on bytes, exact re-rank | medium banks where memory matters |
-| `BinaryVectorIndex` | 48 B (1 bit/dim) + optional floats | Hamming shortlist, exact re-rank | large banks; cheap first cut |
-| `HnswVectorIndex` | floats + graph links | approximate, roughly logarithmic | large banks and repository chunks |
+| `QuantizedVectorIndex` | 388 B (int8 + scale) + optional floats for re-rank | linear on bytes, exact re-rank | medium banks where memory matters; **recall holds it, without the float copy, from 5,000 to 250,000 memories** |
+| `BinaryVectorIndex` | 48 B (1 bit/dim) + optional floats | Hamming shortlist, exact re-rank | large banks; cheap first cut (built and tested, not used by recall yet: it needs the float vectors for its re-rank, which the bank now saves) |
+| `HnswVectorIndex` | floats + graph links | approximate, roughly logarithmic | large banks and repository chunks; **recall switches to it past 250,000 memories** (and the flat index holds a bank up to 5,000) |
 
 Indexes live in memory. The vectors recall makes are saved in the bank (table `memory_vector`: memory id, embedding space, a hash of the text, and the vector as `VectorCodec` float32 bytes) and read back a page at a time when recall first needs them, so a restart embeds only memories that are new or whose text changed, not every memory again. The saved vectors are a cache of work, not memory: one made in another space, or for text that has since changed under the same id, is ignored, and the table is emptied with the bank. The recall tool keeps one index across commits and adds to it (`GraphMemoryTool`). HNSW is seeded, so the same vectors inserted in the same order give the same graph and the same results; removal marks nodes deleted and `compact()` rebuilds without them.
 

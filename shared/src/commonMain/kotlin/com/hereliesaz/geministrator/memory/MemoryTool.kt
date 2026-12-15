@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.withLock
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.vector.FlatVectorIndex
 import com.hereliesaz.geministrator.vector.HnswVectorIndex
+import com.hereliesaz.geministrator.vector.QuantizedVectorIndex
 import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.VectorIndex
 import com.hereliesaz.geministrator.vector.space
@@ -146,8 +147,17 @@ class GraphMemoryTool(
         }
         // Exact search is fast enough for an ordinary bank; a graph index takes over beyond that, and sheds what it dropped when much of it is gone.
         val sized = when {
-            index is FlatVectorIndex && active.size > HNSW_THRESHOLD ->
+            // Past a few thousand, int8 codes (a quarter of the size, nearly the same answers); the float copy is not kept.
+            index is FlatVectorIndex && active.size > HNSW_THRESHOLD && active.size <= QUANTIZED_LIMIT ->
+                QuantizedVectorIndex(embedder.dimension, keepFloats = false).also { codes -> index.forEachVector { id, vector -> codes.upsert(id, vector) } }
+            index is FlatVectorIndex && active.size > QUANTIZED_LIMIT ->
                 HnswVectorIndex(embedder.dimension).also { graph -> index.forEachVector { id, vector -> graph.upsert(id, vector) } }
+            // The codes cannot give back the exact vectors a graph wants: start over, from the vectors the bank saved (or by embedding).
+            index is QuantizedVectorIndex && active.size > QUANTIZED_LIMIT -> {
+                semantic = null
+                indexedText.clear()
+                return semanticIndex(embedder, active, activeIds, retried)
+            }
             index is HnswVectorIndex && index.deletedCount > maxOf(HNSW_COMPACT_MINIMUM, index.size / 4) -> index.compact()
             else -> index
         }
@@ -176,8 +186,14 @@ class GraphMemoryTool(
         runCatchingCancellable { target.save(space, vectors) }
     }
 
-    private fun newSemanticIndex(dimension: Int, expected: Int): VectorIndex =
-        if (expected > HNSW_THRESHOLD) HnswVectorIndex(dimension) else FlatVectorIndex(dimension)
+    private fun newSemanticIndex(dimension: Int, expected: Int): VectorIndex = when {
+        expected <= HNSW_THRESHOLD -> FlatVectorIndex(dimension)
+        expected <= QUANTIZED_LIMIT -> QuantizedVectorIndex(dimension, keepFloats = false)
+        else -> HnswVectorIndex(dimension)
+    }
+
+    /** Which kind of similarity index recall holds now (tests and diagnostics); null before the first recall. */
+    internal fun semanticIndexKind(): String? = semantic?.let { it::class.simpleName }
 
     /** Active memories at least [SEMANTIC_MIN_SIMILARITY] similar to the query, by similarity. */
     private suspend fun semanticMatches(index: MemoryRecallIndex, query: MemoryQuery, active: List<MemoryNode>): Map<MemoryNodeId, Float> {
@@ -669,6 +685,9 @@ private const val SEMANTIC_RELEVANCE = 0.5f
 
 /** Above this many active memories the semantic index is HNSW rather than exact. */
 internal const val HNSW_THRESHOLD = 5_000
+
+/** Memories up to which recall holds int8 codes (a linear scan of bytes); beyond it, a graph. */
+internal const val QUANTIZED_LIMIT = 250_000
 
 /** Dropped memories an HNSW index keeps before it is compacted (and a quarter of its size, whichever is more). */
 internal const val HNSW_COMPACT_MINIMUM = 1_000
