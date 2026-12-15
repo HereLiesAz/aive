@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49464321484",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:36:02Z",
+  "conclusion": "cancelled",
+  "target_sha": "4278bf9bf4df37c19838618acbcf850ce4b522f2",
+  "target_ref": "claude/combined-weights",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4073,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4073,
+        "sha": "15a7ca97b468f8204c1d004f1ad2dfd970013568"
+      }
+    ]
+  }
+}
