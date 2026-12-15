@@ -83,3 +83,28 @@ internal fun cognitiveQueueSummary(events: List<CognitiveEvent>): CognitiveQueue
         uncertain = rows.count { it.outcome == CognitiveOutcome.Uncertain },
     )
 }
+
+/**
+ * What the observed peer notes say about one creature's role, from events only: notes it sent and how each ended, notes it received, and
+ * notes sent to it that nothing has acknowledged yet. No rate, quality or mood is inferred; null counts are simply not shown.
+ */
+internal data class CreatureCollaboration(
+    val sent: Int, val answered: Int, val refused: Int, val unconfirmed: Int, val received: Int, val waitingForIt: Int,
+) {
+    val isEmpty: Boolean get() = sent == 0 && received == 0 && waitingForIt == 0
+}
+
+internal fun creatureCollaboration(roleId: String?, events: List<CognitiveEvent>): CreatureCollaboration {
+    if (roleId == null) return CreatureCollaboration(0, 0, 0, 0, 0, 0)
+    val rows = cognitiveThreadRows(events)
+    val mine = rows.filter { it.fromRole == roleId }
+    val toMe = rows.filter { it.toRole == roleId && it.outcome == CognitiveOutcome.Sent }
+    return CreatureCollaboration(
+        sent = mine.count { it.outcome == CognitiveOutcome.Sent },
+        answered = mine.count { it.outcome == CognitiveOutcome.Sent && it.acknowledgedAt != null },
+        refused = mine.count { it.outcome == CognitiveOutcome.Rejected },
+        unconfirmed = mine.count { it.outcome == CognitiveOutcome.Uncertain },
+        received = toMe.size,
+        waitingForIt = toMe.count { it.acknowledgedAt == null },
+    )
+}

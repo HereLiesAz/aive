@@ -67,6 +67,10 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.UpdateBlockedByPlay -> Res.string.queen_say_update_blocked
         QueenVoice.UpdateCheckFailed -> Res.string.queen_say_update_failed
         QueenVoice.WebGoogleSignInBlocked -> Res.string.queen_say_web_google_signin_blocked
+        QueenVoice.HiveRested -> Res.string.queen_say_hive_rested
+        QueenVoice.HiveBlocked -> Res.string.queen_say_hive_blocked
+        QueenVoice.HiveStopped -> Res.string.queen_say_hive_stopped
+        QueenVoice.HiveFailedBecause -> Res.string.queen_say_hive_failed_because
         QueenVoice.PracticeRunning -> Res.string.queen_say_practice_running
         QueenVoice.PracticeDone -> Res.string.queen_say_practice_done
         QueenVoice.PracticeEnded -> Res.string.queen_say_practice_ended
@@ -172,7 +176,7 @@ internal fun queenTitle(note: QueenNote): String = stringResource(
     if (note.suggestion != null) Res.string.queen_title_suggestion else if (note.takeover != null) Res.string.queen_title_takeover else when (note.voice) {
         QueenVoice.StatusWorking, QueenVoice.StatusWorkingClear, QueenVoice.StatusIdle, QueenVoice.StatusIdleClear -> Res.string.queen_title_status
         // Any swarm's ending is "finished" (it was headed "The tour is over", which was wrong for a swarm that is not the tour).
-        QueenVoice.FinishedFailed, QueenVoice.FinishedFailedNoStep, QueenVoice.FinishedStopped -> Res.string.queen_title_stopped
+        QueenVoice.FinishedFailed, QueenVoice.FinishedFailedNoStep, QueenVoice.FinishedStopped, QueenVoice.HiveStopped, QueenVoice.HiveFailedBecause -> Res.string.queen_title_stopped
         QueenVoice.FinishedAll, QueenVoice.FinishedAllCost, QueenVoice.FinishedNotReached, QueenVoice.FinishedBlockersOpen -> Res.string.queen_title_finished
         QueenVoice.TutorialHiveYours, QueenVoice.TutorialHiveYoursShaky -> Res.string.queen_title_tutorial_done
         QueenVoice.BlockerMade -> Res.string.queen_title_blocker_made

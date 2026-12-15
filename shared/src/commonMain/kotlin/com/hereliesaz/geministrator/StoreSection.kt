@@ -463,7 +463,7 @@ private val storeDim: TextStyle
 @Composable
 private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val plan = prepared.plan
-    Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
     Text(plan.packageKind.uppercase() + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
     Text(
         when {
@@ -500,7 +500,7 @@ private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onC
 @Composable
 private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
-    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
     Text(stringResource(Res.string.settings_store_model) + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
     Text(
         when {
@@ -564,7 +564,7 @@ private fun PreparedLlm(
     val handling = prepared.llm.dataHandling
     var address by remember { mutableStateOf("") }
     val addressInput = prepared.endpointUrlInput
-    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
     Text(stringResource(Res.string.settings_store_language_model), style = hudCaps(9))
     Text(
         when {

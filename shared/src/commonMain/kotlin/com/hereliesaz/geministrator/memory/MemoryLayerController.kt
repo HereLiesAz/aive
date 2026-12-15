@@ -960,6 +960,9 @@ class MemoryLayerController(
         return out.take(SORT_POOL)
     }
 
+    /** The ongoing idle responsibilities and when each last ran, for the Keeper to read (read only). */
+    val responsibilities: List<MemoryResponsibility> get() = responsibilityLedger.all
+
     private val responsibilityRunner by lazy {
         MemoryResponsibilityRunner(
             responsibilityLedger,

@@ -36,6 +36,8 @@ import com.hereliesaz.geministrator.resources.card_kept
 import com.hereliesaz.geministrator.resources.card_not_kept
 import com.hereliesaz.geministrator.resources.card_body
 import com.hereliesaz.geministrator.resources.card_linked
+import com.hereliesaz.geministrator.resources.card_peer_notes
+import com.hereliesaz.geministrator.resources.card_peer_notes_line
 import com.hereliesaz.geministrator.resources.card_more_notes
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
@@ -95,6 +97,8 @@ internal data class CreatureCardFacts(
     val stepLines: List<Pair<String, String>> = emptyList(),
     /** What the keeper may change about the role behind this creature; null when the creature has no role of its own. */
     val edit: RoleEditFacts? = null,
+    /** Observed peer notes to and from this creature's role (events only); null when none were passed or there is nothing to say. */
+    val collaboration: com.hereliesaz.geministrator.workflow.CreatureCollaboration? = null,
 )
 
 /** The role's fields the keeper may set: its standing instructions and the Source it prefers (null: any). */
@@ -111,6 +115,7 @@ internal val LocalRoleEditor = androidx.compose.runtime.staticCompositionLocalOf
 internal fun creatureCardFacts(
     run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
     echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
+    peerEvents: List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = emptyList(),
 ): CreatureCardFacts {
     val definition = run.definitionSnapshot ?: return CreatureCardFacts()
     val id = TaskDefinitionId(taskId)
@@ -137,7 +142,8 @@ internal fun creatureCardFacts(
     )
     val edit = role?.takeIf { it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         ?.let { RoleEditFacts(it.id.value, it.keeperInstructions, it.preferredProviderId?.value) }
-    return CreatureCardFacts(measures, roleLines, stepLines, edit)
+    val collaboration = com.hereliesaz.geministrator.workflow.creatureCollaboration(roleId?.value, peerEvents).takeUnless { it.isEmpty }
+    return CreatureCardFacts(measures, roleLines, stepLines, edit, collaboration)
 }
 
 /** A memory note the creature is linked to: one it was given (Read) or one its finish produced (Wrote). */
@@ -212,6 +218,12 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 Text(card.focus, style = cardSerif, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 9.dp))
             }
             CardLine(stringResource(Res.string.card_collaboration)) { Text(stringResource(Res.string.card_linked, card.linked), style = cardSerif) }
+            // The peer notes actually seen to and from its role: counts of what happened, nothing about how well.
+            card.facts.collaboration?.let { c ->
+                CardLine(stringResource(Res.string.card_peer_notes)) {
+                    Text(stringResource(Res.string.card_peer_notes_line, c.sent, c.answered, c.refused, c.unconfirmed, c.received, c.waitingForIt), style = cardSerif)
+                }
+            }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
                 Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }
@@ -294,7 +306,7 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
         if (expanded) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
+            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).scrollWithArrows().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
         } else {
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

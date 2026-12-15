@@ -93,7 +93,7 @@ internal fun AgentQuestionCards(live: LiveWorkflowPresentation?, asks: WorldAsks
     agentQuestionsOf(live).forEach { question ->
         val key = AgentUi.questionKey(question.message)
         if (gone[key] == true) return@forEach
-        HudCard(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+        HudCard(Modifier.heightIn(max = 420.dp).scrollWithArrows()) {
             AgentQuestionCard(question) { text -> answer(question.taskId, key, text).also { if (it == null) gone[key] = true } }
         }
     }

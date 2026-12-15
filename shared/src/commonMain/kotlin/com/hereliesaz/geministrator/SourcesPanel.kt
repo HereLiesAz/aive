@@ -413,8 +413,11 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     var editing by remember(entry.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HudAction(stringResource(Res.string.settings_sources), onBack, tag = "source-back")
-        Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BackFromHere(onBack)
+            HudBackButton(onBack, tag = "source-back")
+            Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
+        }
         Text(entry.descriptionText(), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)), style = hudCaps(10))
         if (failure == ErrorKind.RateLimited || failure == ErrorKind.Blocked) {

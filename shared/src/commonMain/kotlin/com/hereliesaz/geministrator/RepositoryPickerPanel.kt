@@ -91,6 +91,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
             if (chosen != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.repo_picker_clear), { onChosen(null) }, tag = "world-repository-clear")
         }
         if (open) {
+            HudBackButton({ open = false }, tag = "world-repository-back")
             if (picker.sources.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 for (s in picker.sources) Text(
                     s.name.uppercase(), style = hudCaps(10, if (s == source) HudInk else HudDim),
@@ -108,7 +109,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
                 else -> {
                     HudField(query, { query = it }, stringResource(Res.string.repo_picker_search_source, source?.name ?: ""), stringResource(Res.string.repo_picker_search_hint))
                     if (failed) Text(stringResource(Res.string.repo_picker_failed), style = hudCaps(9))
-                    Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.heightIn(max = 200.dp).scrollWithArrows()) {
                         for (hit in results) Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { onChosen(hit.asRepositoryRef()); open = false }.padding(vertical = 6.dp)) {
                             Text("${hit.owner}/${hit.name}", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             hit.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis) }

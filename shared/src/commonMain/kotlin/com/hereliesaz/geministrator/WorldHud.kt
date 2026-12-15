@@ -208,7 +208,18 @@ internal class HudCommands(
     val message: ((String) -> Unit)? = null,
     /** Selects a memory note by its id in the world (the note panel opens and the camera goes to it). */
     val openNote: (String) -> Unit = {},
+    /** Puts the selected creature's card away (the world forgets the selection); null where there is nothing to go back to. */
+    val closeCard: (() -> Unit)? = null,
 )
+
+/** A creature card's title with its back button at the top-left: back puts the card away and returns to the world. */
+@Composable
+private fun CardTitleRow(c: HudCommands, title: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        c.closeCard?.let { HudBackButton(it, tag = "card-back") }
+        Box(Modifier.weight(1f)) { title() }
+    }
+}
 
 private val Ink = Color(0xFFE9F1EF)
 private val Dim = Color(0xFF9DB3AF)
@@ -226,7 +237,7 @@ private fun capsStyle(size: Int = 10, color: Color = Dim) =
     TextStyle(fontFamily = AzphaltFonts.text, fontSize = size.sp, letterSpacing = (size * .16f).sp, color = color, fontWeight = FontWeight.Medium)
 
 /** The glyphs the HUD uses, drawn by hand as thin strokes in a 24 x 24 box scaled to the canvas. */
-internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close }
+internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close, Back }
 
 internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
     val u = size.minDimension / 24f
@@ -262,6 +273,7 @@ internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
         HudGlyph.Tree -> { ring(12f, 5f, 2f); ring(6f, 19f, 2f); ring(18f, 19f, 2f); line(11f, 7f, 7f, 17f); line(13f, 7f, 17f, 17f) }
         HudGlyph.Send -> { line(3f, 11f, 21f, 3f); line(21f, 3f, 14f, 21f); line(14f, 21f, 11f, 13f); line(11f, 13f, 3f, 11f); line(11f, 13f, 21f, 3f) }
         HudGlyph.Close -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
+        HudGlyph.Back -> { line(19f, 12f, 5f, 12f); line(11f, 6f, 5f, 12f); line(5f, 12f, 11f, 18f) }
         HudGlyph.Database -> { for (y in listOf(6f, 12f, 18f)) { drawOval(color, p(5f, y - 2.5f), Size(14f * u, 5f * u), style = st) } ; line(5f, 6f, 5f, 18f); line(19f, 6f, 19f, 18f) }
     }
 }
@@ -379,13 +391,13 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
         // The rail runs along the bottom edge, so the card stops above it.
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (viewOpen) ViewPanel(model, c)
         model.card?.let { card ->
             Column(
                 Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).padding(22.dp),
             ) {
-                Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
                 CreatureCardBody(card, c)
             }
@@ -498,7 +510,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
         val card = model.card
         if (card != null) {
             val body: @Composable () -> Unit = {
-                Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 6.dp))
                 CreatureCardBody(card, c)
                 Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { c.place(HudPlace.Memory) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -507,7 +519,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             }
             if (wide) Column(
                 Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(320.dp)
-                    .frosted(RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(22.dp),
+                    .frosted(RoundedCornerShape(10.dp)).scrollWithArrows().padding(22.dp),
             ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }
         if (wide) {

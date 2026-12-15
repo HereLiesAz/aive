@@ -123,10 +123,11 @@ internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () ->
     val node = note.node
     val shape = RoundedCornerShape(10.dp)
     Column(
-        modifier.fillMaxWidth().sheetHeight().frosted(shape).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier.fillMaxWidth().sheetHeight().frosted(shape).scrollWithArrows().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            HudBackButton(onClose, tag = "web-note-back")
             Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(webGroupColor(node.group)))
             androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
             Text("${webGroupLabel(node.group)} · ${node.kind}".uppercase(), style = hudCaps(10), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

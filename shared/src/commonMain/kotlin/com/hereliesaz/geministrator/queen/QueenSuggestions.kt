@@ -414,3 +414,10 @@ fun queenSuggestionNotes(proposals: List<ImprovementProposal>, run: WorkflowRun)
             outside = proposal.outside,
         )
     }
+
+/**
+ * The notes that are suggestions, each as the one message it is: in order, one per stable id, with its action ref on that note only.
+ * A note that is not a suggestion (or is the Antagonist's takeover plea) is not among them.
+ */
+fun suggestionMessages(notes: List<QueenNote>): List<QueenNote> =
+    notes.filter { it.suggestion != null && it.takeover == null }.distinctBy { it.id }
