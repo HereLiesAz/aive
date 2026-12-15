@@ -31,11 +31,14 @@ import com.hereliesaz.geministrator.resources.peerthreads_none
 import com.hereliesaz.geministrator.resources.peerthreads_refresh
 import com.hereliesaz.geministrator.resources.peerthreads_rejected
 import com.hereliesaz.geministrator.resources.peerthreads_row
+import com.hereliesaz.geministrator.resources.peerthreads_summary
+import com.hereliesaz.geministrator.resources.peerthreads_waiting
 import com.hereliesaz.geministrator.resources.peerthreads_title
 import com.hereliesaz.geministrator.resources.peerthreads_uncertain
 import com.hereliesaz.geministrator.workflow.CognitiveEvent
 import com.hereliesaz.geministrator.workflow.CognitiveOutcome
 import com.hereliesaz.geministrator.workflow.PeerIntent
+import com.hereliesaz.geministrator.workflow.cognitiveQueueSummary
 import com.hereliesaz.geministrator.workflow.cognitiveThreads
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -73,6 +76,10 @@ internal fun PeerThreadsPanel(peers: PeerThreadActions) {
         Text(stringResource(Res.string.peerthreads_title), style = threadTitle)
         Text(stringResource(Res.string.peerthreads_lead), style = deviceDim)
         if (events != null && threads.isEmpty()) Text(stringResource(Res.string.peerthreads_none), style = deviceDim)
+        events?.takeIf { threads.isNotEmpty() }?.let { cognitiveQueueSummary(it) }?.let { q ->
+            Text(stringResource(Res.string.peerthreads_summary, q.answered, q.refused, q.uncertain), style = deviceDim)
+            q.waiting.forEach { (role, n) -> Text(stringResource(Res.string.peerthreads_waiting, role, n), style = deviceDim) }
+        }
         threads.forEach { thread ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 thread.forEach { row ->

@@ -61,6 +61,25 @@ class ReplicationLog {
     }
 }
 
+/**
+ * What a second ruling, made after an investigation's findings were added as listed facts, says about the first ruling.
+ * It is a mechanical comparison of outcomes, not a judgement of truth: the same agreed outcome confirms, a different
+ * agreed outcome is recorded as a failed replication of the first ruling, and anything not agreed is inconclusive.
+ */
+fun replicationOf(first: DisputeResolution, second: DisputeResolution): ReplicationResult {
+    val before = (first as? DisputeResolution.Agreed)?.outcome
+    val after = (second as? DisputeResolution.Agreed)?.outcome
+    return when {
+        before == null || after == null -> ReplicationResult.Inconclusive
+        sameDecision(before, after) -> ReplicationResult.Confirmed
+        else -> ReplicationResult.Failed
+    }
+}
+
+/** A ruling is the same decision when it picks the same option; the reason text differs between rulings and is not compared. */
+private fun sameDecision(a: DisputeOutcome, b: DisputeOutcome): Boolean =
+    if (a is DisputeOutcome.Ruled && b is DisputeOutcome.Ruled) a.optionId == b.optionId else a == b
+
 /** Why a settlement may not close yet. */
 sealed interface ConvergencePacing {
     data object MayClose : ConvergencePacing
