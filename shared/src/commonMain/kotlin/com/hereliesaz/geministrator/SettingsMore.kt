@@ -114,6 +114,9 @@ internal class MemoryActions(
     val keeper: MemoryKeeperActions? = null,
     /** What the agents said to one another (SettingsPeerThreads.kt); null where no workflow runtime is at hand. */
     val peers: PeerThreadActions? = null,
+    /** Claims between agents and the specialists (SettingsAgentPanels.kt); null where no workflow runtime is at hand. */
+    val claims: AgentClaimActions? = null,
+    val specialists: SpecialistActions? = null,
 )
 
 @Composable
@@ -159,6 +162,8 @@ internal fun MemorySection(memory: MemoryActions) {
         memory.keeper?.let { MemoryInspectPanel(it) }
         memory.keeper?.let { MemoryImportPanel(it) }
         memory.peers?.let { PeerThreadsPanel(it) }
+        memory.claims?.let { AgentClaimsPanel(it) }
+        memory.specialists?.let { SpecialistsPanel(it) }
     }
 }
 

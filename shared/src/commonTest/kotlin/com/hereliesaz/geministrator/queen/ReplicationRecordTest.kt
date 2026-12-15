@@ -1,0 +1,36 @@
+package com.hereliesaz.geministrator.queen
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class ReplicationRecordTest {
+    @Test
+    fun aFailedReplicationIsSurfacedWithTheClaimAndNeverRemoved() {
+        val log = ReplicationLog()
+        log.record("c1", "ann", ReplicationResult.Confirmed)
+        log.record("c1", "bob", ReplicationResult.Failed, "did not reproduce")
+        log.record("c2", "ann", ReplicationResult.Inconclusive)
+        val view = log.surface("c1", "The cache is safe.")
+        assertTrue(view.contains("bob: did not reproduce"))
+        assertEquals(listOf(0, 1, 2), log.all.map { it.id })
+        assertTrue(log.forClaim("c1").hasFailures)
+        assertEquals(1, log.forClaim("c2").inconclusive.size)
+        assertEquals("No claim text only.", ReplicationLog().surface("c9", "No claim text only."))
+    }
+
+    @Test
+    fun aSettlementWaitsForEveryAssessmentAndTheMinimumRounds() {
+        val parties = setOf("a", "b")
+        val ledger = AssessmentLedger()
+        ledger.record("a", "x")
+        val early = assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 5, 2))
+        assertEquals(setOf("b"), early.missingAssessments)
+        ledger.record("b", "y")
+        assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 5, 2)) // not yet revealed
+        ledger.reveal(parties)
+        assertEquals(1, assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 1, 2)).roundsRemaining)
+        assertEquals(ConvergencePacing.MayClose, ConvergencePacingGuard.check(ledger, parties, 2, 2))
+    }
+}
