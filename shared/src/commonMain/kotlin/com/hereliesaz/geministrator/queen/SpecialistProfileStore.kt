@@ -62,6 +62,27 @@ internal data class SpecialistRelationship(
 )
 
 /**
+ * One observed skill entry: how often an instance finished a kind of task, and how often a result
+ * was verified by something other than the instance itself. Counts of observed outcomes only; never accuracy.
+ */
+@Serializable
+internal data class SpecialistSkill(
+    val specialist: String,
+    val kind: String,
+    val firstSeen: Long,
+    val lastSeen: Long,
+    val completed: Long = 0,
+    val verified: Long = 0,
+)
+
+/**
+ * A Keeper-provisioned named identity. The id derives from the name alone, so editing the role it is
+ * currently assigned to never changes it. Provisioning confers no authority.
+ */
+@Serializable
+internal data class ProvisionedIdentity(val id: String, val name: String, val roleId: String, val created: Long, val updated: Long)
+
+/**
  * Local bounded metadata ledger. No prompt, reply, private memory, or permission is stored.
  * Profiles outlive a conversation; current roster validation remains mandatory for each call.
  */
@@ -77,6 +98,8 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         val profiles: List<SpecialistProfile> = emptyList(),
         val bindings: List<Binding> = emptyList(),
         val relationships: List<SpecialistRelationship> = emptyList(),
+        val skills: List<SpecialistSkill> = emptyList(),
+        val provisioned: List<ProvisionedIdentity> = emptyList(),
     )
 
     /**
@@ -152,6 +175,47 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
             relationships = (listOf(next) + book.relationships.filterNot { it.from == from && it.to == to }).take(RELATIONSHIP_LIMIT))))
     }
 
+    suspend fun skills(): List<SpecialistSkill> = mutex.withLock { read().skills }
+
+    /**
+     * Count one observed completed task of [kind] by [specialist]; [verified] only when an independent check passed.
+     * The kind set per instance is bounded, and the least recently seen entry is dropped first.
+     */
+    suspend fun observeSkill(specialist: String, kind: String, verified: Boolean = false) = mutex.withLock {
+        require(specialist.matches(Regex("[a-f0-9]{64}")) && kind.isNotBlank())
+        val label = kind.trim().take(64)
+        val book = read()
+        val time = now()
+        val old = book.skills.singleOrNull { it.specialist == specialist && it.kind == label }
+            ?: SpecialistSkill(specialist, label, time, time)
+        fun inc(value: Long) = if (value == Long.MAX_VALUE) value else value + 1
+        val next = old.copy(lastSeen = time, completed = inc(old.completed),
+            verified = if (verified) inc(old.verified) else old.verified)
+        val others = book.skills.filterNot { it.specialist == specialist && it.kind == label }
+        val mine = (listOf(next) + others.filter { it.specialist == specialist }).take(SKILLS_PER_SPECIALIST)
+        val rest = others.filter { it.specialist != specialist }
+        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(skills = (mine + rest).take(SKILL_LIMIT))))
+    }
+
+    suspend fun provisioned(): List<ProvisionedIdentity> = mutex.withLock { read().provisioned }
+
+    /**
+     * Keeper-initiated: create a named identity, or reassign the role of an existing one. The id never changes
+     * for a name, so skills and relationships recorded under it survive role edits. No authority is conveyed.
+     */
+    suspend fun provision(name: String, role: RoleDefinition): ProvisionedIdentity = mutex.withLock {
+        val clean = name.trim().take(64)
+        require(clean.isNotBlank())
+        val book = read()
+        val time = now()
+        val id = Sha256.hex("provisioned-v1:${clean.lowercase()}".encodeToByteArray())
+        val old = book.provisioned.singleOrNull { it.id == id }
+        val next = ProvisionedIdentity(id, old?.name ?: clean, role.id.value.take(128), old?.created ?: time, time)
+        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(
+            provisioned = (listOf(next) + book.provisioned.filterNot { it.id == id }).take(PROVISIONED_LIMIT))))
+        next
+    }
+
     suspend fun clear() = mutex.withLock { store.remove(KEY) }
 
     private companion object {
@@ -159,5 +223,8 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         const val LIMIT = 128
         const val BINDING_LIMIT = 512
         const val RELATIONSHIP_LIMIT = 256
+        const val SKILLS_PER_SPECIALIST = 16
+        const val SKILL_LIMIT = 1024
+        const val PROVISIONED_LIMIT = 64
     }
 }

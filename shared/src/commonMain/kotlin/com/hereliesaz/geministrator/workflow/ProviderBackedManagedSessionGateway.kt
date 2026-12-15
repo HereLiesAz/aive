@@ -988,6 +988,10 @@ class ProviderBackedManagedSessionGateway(
             )
             if (status == ManagedSessionStatus.Completed) {
                 providerRegistry.recordOutcome(handle.providerId, success = true)
+                runCatchingCancellable {
+                    providerRegistry.specialistProfiles.managedIdentity(handle.specialistSessionKey())
+                        ?.let { providerRegistry.specialistProfiles.observeSkill(it, "managed-session") }
+                }
             }
             recordMemory { memoryObserver.onSessionFinished(handle, status) }
             recordMemory { duplexAttachment?.onSessionFinished(handle, status) }
