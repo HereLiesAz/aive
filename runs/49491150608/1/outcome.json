@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49491150608",
+  "attempt": "1",
+  "created_at": "2026-12-15T07:47:22Z",
+  "conclusion": "cancelled",
+  "target_sha": "c6337cde8dcebe0e9d61123dee85c305b5a85b2c",
+  "target_ref": "deliberation-wiring",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4116,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4116,
+        "sha": "9a36454342e45c914ba27e4c962ed62b940a7fec"
+      }
+    ]
+  }
+}
