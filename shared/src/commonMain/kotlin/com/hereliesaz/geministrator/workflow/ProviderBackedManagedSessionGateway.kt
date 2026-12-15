@@ -1279,7 +1279,18 @@ class ProviderBackedManagedSessionGateway(
                         }.sumOf { it.accepted })
                 })
                 if (ranked.size == tied.size && ranked.first().let { top -> ranked.count { it.score == top.score } == 1 }) ranked.first().id
-                else baseline
+                else {
+                    // Last, additive tie-break: a unique highest verified-skill count for the role. Never gates addressing.
+                    val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
+                    val counts = tied.map { candidate ->
+                        val role = roster.single { it.id.value == candidate.id }
+                        val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
+                            listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
+                        candidate.id to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, current, candidate.id)
+                    }
+                    val best = counts.maxOf { it.second }
+                    counts.singleOrNull { it.second == best }?.takeIf { best > 0 }?.first ?: baseline
+                }
             } else scores.sortedWith(compareByDescending<Pair<String, Int>> { it.second }
                 .thenBy { it.first != baseline }.thenBy { it.first }).first().first
         }
