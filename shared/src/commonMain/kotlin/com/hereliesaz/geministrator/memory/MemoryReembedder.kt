@@ -14,6 +14,8 @@ internal class MemoryReembedder(
     /** Up to `limit` memories with no vector yet in the given space (`MemoryStore.clerkNodesWithoutVectors`). */
     private val missing: suspend (space: String, limit: Int) -> List<MemoryNode>,
     private val batchSize: Int = 32,
+    /** Told of each batch once its vectors are saved (the semantic associator links them). */
+    private val onBatch: suspend (List<MemoryNode>) -> Unit = {},
 ) {
     /** Embeds batches until nothing is left, [shouldYield] says stop, or [maxBatches] is reached; returns how many memories got a vector. */
     suspend fun run(shouldYield: () -> Boolean = { false }, maxBatches: Int = Int.MAX_VALUE): Int {
@@ -25,6 +27,7 @@ internal class MemoryReembedder(
             val embedded = embedder.embed(nodes.map { it.text })
             if (embedded.size != nodes.size) break
             vectors.save(embedder.space, nodes.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
+            onBatch(nodes)
             done += nodes.size
             batches++
         }
