@@ -28,6 +28,21 @@ internal class DesktopChatBotCredentialStore : ChatSecretStore {
         prefs.flush()
     }
 
+    /** A slot for something that is not a chat bot's key (the trace-export headers), kept in the same protected stores. */
+    internal fun readSlot(slot: String): String? = readFromKeychain(slot) ?: readWindowsDpapi(slot)
+
+    internal fun writeSlot(slot: String, value: String): Boolean {
+        val clean = value.trim()
+        if (clean.isEmpty()) return false
+        return if (os.contains("win")) writeWindowsDpapi(slot, clean) else writeToKeychain(slot, clean)
+    }
+
+    internal fun clearSlot(slot: String) {
+        deleteFromKeychain(slot)
+        prefs.remove(DPAPI_PREFIX + slot)
+        prefs.flush()
+    }
+
     private companion object {
         const val PREFERENCES_NODE = "com/hereliesaz/aive/chat-bots"
         const val KEYCHAIN_SERVICE = "com.hereliesaz.aive.chat-bots"

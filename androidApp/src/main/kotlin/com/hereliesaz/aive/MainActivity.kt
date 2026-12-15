@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(AndroidAiModeBrowser(applicationContext))
         // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): sign-in window, Keystore-sealed session, unseen WebView.
         com.hereliesaz.geministrator.providers.llm.WebSessionHost.install(AndroidWebSessions(applicationContext, AndroidProviderCredentialStore(applicationContext)))
+        com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = AndroidTraceHeaderVault(AndroidProviderCredentialStore(applicationContext))
         CrashReporting.install(this) { crashReportNoticeVisible = true }
         // Before the queue reaches App: a request that waited too long is reported, not launched.
         AiveRemoteBridge.pruneExpired()
