@@ -191,6 +191,7 @@ Tests and CI
 
 Accessibility and UX
 - [ ] Re-audit the HUD (`WorldHud.kt`, `WorldPlaces.kt`, `WorldAsks.kt`, `SettingsPanel.kt`): roles on clickable rows, icon-only buttons, 48dp targets, 200% font scale, reduced motion. The earlier counts were taken on screens that are gone. Read 2026-12-15: every clickable row now has a role and a 48dp minimum (the two mailbox scrims excepted); icon-only buttons already take a label (`HudIconButton`). The chat's click labels and speaker name are now string resources. Open: 200% font scale and reduced motion on the HUD not walked through.
+- [ ] Re-audit the HUD (`WorldHud.kt`, `WorldPlaces.kt`, `WorldAsks.kt`, `SettingsPanel.kt`): roles on clickable rows, icon-only buttons, 48dp targets, 200% font scale, reduced motion. The earlier counts were taken on screens that are gone. Read 2026-12-15: every clickable row now has a role and a 48dp minimum (the two mailbox scrims excepted); icon-only buttons already take a label (`HudIconButton`). Open: the click labels in `WorldLog.kt` and `ChatDetents.kt` are literals; 200% font scale and reduced motion on the HUD not walked through.
 - [ ] Hard-coded `Text("...")` literals in the HUD (the Settings sections and `SourcesPanel.kt` use literals, not string resources).
 - [x] Desktop reduced-motion signal: asked of macOS (`defaults`), GNOME (`gsettings`) and Windows (`SPI_GETCLIENTAREAANIMATION`) in the background at start (`DesktopOsReduceMotion`); can only turn motion off. Not run on any of the three.
 

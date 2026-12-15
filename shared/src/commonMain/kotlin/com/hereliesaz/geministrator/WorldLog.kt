@@ -374,6 +374,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
                 stringResource(Res.string.log_focus_notice, focus.names.firstOrNull().orEmpty()).uppercase(),
                 style = hudCaps(10, HudInk).copy(shadow = readable),
                 modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = stringResource(Res.string.log_show_everything), role = Role.Button) { log.focus = null }.padding(vertical = 10.dp).testTag("log-focus-clear"),
+                modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Show everything said", role = Role.Button) { log.focus = null }.padding(vertical = 10.dp).testTag("log-focus-clear"),
             )
             if (visible.isEmpty()) Text(stringResource(Res.string.log_focus_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable))
         }
@@ -381,6 +382,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
             val spot = spots.getOrPut(line) { BringIntoViewRequester() }
             val here = Modifier.bringIntoViewRequester(spot)
             Column(here.let { if (onJump != null) it.clickable(onClickLabel = stringResource(Res.string.log_jump), role = Role.Button) { onJump(line) } else it }) {
+            Column(here.let { if (onJump != null) it.clickable(onClickLabel = "Show this message in the chat", role = Role.Button) { onJump(line) } else it }) {
                 val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.let { who ->
                     if (creatureRef != null) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
@@ -391,12 +393,15 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
                 else Text(
                     if (open == line) whole else line.text, style = lineStyle(line.voice),
                     modifier = Modifier.clickable(onClickLabel = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all), role = Role.Button) { open = if (open == line) null else line },
+                    modifier = Modifier.clickable(onClickLabel = if (open == line) "Shorten this message" else "Read all of this message", role = Role.Button) { open = if (open == line) null else line },
                 )
                 // Whatever the line is about is one tap away: the creature that said it, or the Sources.
                 line.target?.let { target ->
                     Text(
                         target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
                         modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = target.localLabel(line.speaker), role = Role.Button) { follow(target) }.padding(vertical = 10.dp).testTag("log-link"),
+                        target.label(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+                        modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = target.label(line.speaker), role = Role.Button) { follow(target) }.padding(vertical = 10.dp).testTag("log-link"),
                     )
                 }
             }
