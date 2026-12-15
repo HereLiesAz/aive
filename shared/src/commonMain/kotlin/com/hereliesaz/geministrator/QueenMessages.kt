@@ -60,6 +60,10 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.AntagonistAsks -> Res.string.queen_say_antagonist_asks
         QueenVoice.RevisionNeedsKeeper -> Res.string.queen_say_revision_needs_keeper
         QueenVoice.AnchorsAdvisory -> Res.string.queen_say_anchors_advisory
+        QueenVoice.UpdatePlay -> Res.string.queen_say_update_play
+        QueenVoice.UpdateGithub -> Res.string.queen_say_update_github
+        QueenVoice.UpdateBlockedByPlay -> Res.string.queen_say_update_blocked
+        QueenVoice.UpdateCheckFailed -> Res.string.queen_say_update_failed
         QueenVoice.PracticeRunning -> Res.string.queen_say_practice_running
         QueenVoice.PracticeDone -> Res.string.queen_say_practice_done
         QueenVoice.PracticeEnded -> Res.string.queen_say_practice_ended
