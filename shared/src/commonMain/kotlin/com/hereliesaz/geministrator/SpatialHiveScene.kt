@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.queen.canPassToTakeover
 import com.hereliesaz.geministrator.memory.MemoryWebLayout
 import com.hereliesaz.geministrator.memory.WebGraph
+import com.hereliesaz.geministrator.memory.WebLayout
 import com.hereliesaz.geministrator.memory.WebGroup
 import com.hereliesaz.geministrator.memory.WebNode
 
@@ -83,8 +84,8 @@ internal fun largestSpatialNodes(nodes: List<WebNode>, limit: Int = SPATIAL_MEMO
     return nodes.filter { it.id in keep }
 }
 
-/** Project only actual recorded memory nodes and associations, with no proximity-created links. */
-internal fun projectSpatialMemory(graph: WebGraph): SpatialMemoryProjection {
+/** The graph the spatial world draws: valid nodes only, the largest [SPATIAL_MEMORY_NODE_LIMIT], with edges between those and finite weights. */
+internal fun spatialMemoryGraph(graph: WebGraph): WebGraph {
     val nodes = graph.nodes.distinctBy { it.id }.map { node ->
         node.copy(size = node.size.takeIf { it.isFinite() && it >= 0f } ?: 0f)
     }.let(::largestSpatialNodes)
@@ -92,7 +93,18 @@ internal fun projectSpatialMemory(graph: WebGraph): SpatialMemoryProjection {
     val edges = graph.edges.filter { it.from in ids && it.to in ids && it.from != it.to }.map { edge ->
         edge.copy(weight = edge.weight.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f)
     }
-    val layout = MemoryWebLayout.layout(WebGraph(nodes, edges), iterations = if (nodes.size > 2_000) 90 else 240)
+    return WebGraph(nodes, edges)
+}
+
+/** How many force iterations a graph of this size gets. */
+internal fun spatialLayoutIterations(nodeCount: Int): Int = if (nodeCount > 2_000) 90 else 240
+
+/** Project only actual recorded memory nodes and associations, with no proximity-created links. [cached] is a finished layout (made in sleep) for this graph. */
+internal fun projectSpatialMemory(graph: WebGraph, cached: WebLayout? = null): SpatialMemoryProjection {
+    val prepared = spatialMemoryGraph(graph)
+    val nodes = prepared.nodes
+    val edges = prepared.edges
+    val layout = cached ?: MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(nodes.size))
     val points = nodes.associate { node ->
         val p = layout.positions.getValue(node.id)
         node.id to spatialSporePosition(node.id, p.x, p.y, layout.radius)
