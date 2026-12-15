@@ -195,7 +195,8 @@ internal fun WorldPrompts(
         Column(
             Modifier.fillMaxWidth().heightIn(min = chatMin, max = chatMax)
                 .onSizeChanged { size -> windows?.chatHeight = with(density) { size.height.toDp() } }
-                .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xB3041416)))) }
+                // Dark enough all the way up that text stays at least AA against the brightest scene (HudLayoutRules.kt, tested).
+                .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(CHAT_SCRIM_TOP_ALPHA shl 24 or 0x041416), androidx.compose.ui.graphics.Color(CHAT_SCRIM_BOTTOM_ALPHA shl 24 or 0x041416)))) }
                 .verticalScroll(chat),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -221,7 +222,7 @@ internal fun WorldPrompts(
             }
             askedBefore = asking.size
         }
-        if (!dialogsApart) Box(Modifier.bringIntoViewRequester(cardsSpot)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
+        if (!dialogsApart) Column(Modifier.bringIntoViewRequester(cardsSpot), verticalArrangement = Arrangement.spacedBy(8.dp)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
             HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
