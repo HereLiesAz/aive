@@ -26,6 +26,8 @@ internal data class CognitiveEvent(
     val replyTo: String? = null,
     val intent: PeerIntent = PeerIntent.Inquiry,
     val text: String = "",
+    /** Further causes the note cited (validated by the mailbox); shown as links, never used to nest. Events kept before it existed read as none. */
+    val alsoCauses: List<String> = emptyList(),
 )
 
 /** Bounded, durable ring of [CognitiveEvent]s. Newest last; the oldest fall away at [LIMIT]. Holds no memory, prompt or permission. */

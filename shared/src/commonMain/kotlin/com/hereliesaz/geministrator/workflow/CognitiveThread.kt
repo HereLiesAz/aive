@@ -14,6 +14,8 @@ internal data class CognitiveThreadRow(
     val depth: Int,
     val outcome: CognitiveOutcome,
     val acknowledgedAt: Long?,
+    /** Further causes it cited, as links to other notes (the thread still nests by [replyTo] alone). Only ids kept in this view are linked. */
+    val alsoCauses: List<String> = emptyList(),
 )
 
 /** How far a note got, from observed events only: nothing is said about whether it was read well or agreed with. */
@@ -42,6 +44,7 @@ internal fun cognitiveThreadRows(events: List<CognitiveEvent>): List<CognitiveTh
                 else -> CognitiveOutcome.Sent
             },
             acknowledgedAt = list.firstOrNull { it.kind == CognitiveEventKind.NoteAcknowledged }?.at,
+            alsoCauses = delivery.alsoCauses.filter { it in byNote && it != id },
         )
     }
 }

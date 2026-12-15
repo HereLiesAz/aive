@@ -1520,7 +1520,7 @@ class ProviderBackedManagedSessionGateway(
                 at = Clock.System.now().toEpochMilliseconds(), kind = kind,
                 fromRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.senderRole),
                 toRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.recipientRole),
-                noteId = mail.id, replyTo = mail.replyTo, intent = mail.intent,
+                noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
             ))
@@ -1565,7 +1565,7 @@ class ProviderBackedManagedSessionGateway(
                     continue
                 }
                 val note = PeerConsultationNote(mail.recipientRole, mail.text, mail.intent, mail.replyTo,
-                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence, basis = mail.basis)
+                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence, basis = mail.basis, alsoCauses = mail.alsoCauses)
                 val outcome = try {
                     when (withTimeout(PEER_SEND_TIMEOUT_MILLIS) {
                         val advisory = note.advisoryText(mail.senderRole, mail.id) +

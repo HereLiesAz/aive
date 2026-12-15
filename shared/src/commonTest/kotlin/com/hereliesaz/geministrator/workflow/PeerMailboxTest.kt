@@ -462,4 +462,35 @@ class PeerMailboxTest {
         restarted.clearWakes()
         assertTrue(restarted.admitWake("p/r/role", 1_000L + PeerWakePolicy.COOLDOWN_MILLIS + 1))
     }
+
+    @Test fun extraCausesAreKeptOnlyWhenTheyAreThisRolesOwnMailInThisRun() = runBlocking {
+        val mailbox = PeerMailbox(InMemorySettings()) { 5_000L }
+        assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "First"), "origin"))
+        val first = mailbox.claim(recipient, "provider", "receiver").single()
+        mailbox.finish(first, PeerDelivery.Accepted)
+        assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Second"), "origin"))
+        val second = mailbox.claim(recipient, "provider", "receiver").single()
+        mailbox.finish(second, PeerDelivery.Accepted)
+        // The reviewer answers the first and also cites the second, a made-up id, and the main cause itself.
+        val reply = PeerConsultationNote("architect", "Both matter", PeerIntent.Observation, first.id,
+            alsoCauses = listOf(second.id, "f".repeat(64), first.id))
+        assertTrue(mailbox.enqueue(recipient, "provider", "task2", reply, "receiver"))
+        val delivered = mailbox.claim(sender, "provider", "origin").single()
+        assertEquals(listOf(second.id), delivered.alsoCauses)
+        assertEquals(PeerMail.SCHEMA_WITH_CAUSES, delivered.schemaVersion)
+        // An unrelated role's mail cannot be cited.
+        val outsider = PeerConsultationContext("project", "run", "tester")
+        assertTrue(mailbox.enqueue(outsider, "provider", "task3", PeerConsultationNote("reviewer", "Private"), "t-origin"))
+        val private = mailbox.claim(recipient, "provider", "receiver").single { it.senderRole == "tester" }
+        mailbox.finish(private, PeerDelivery.Accepted)
+        assertTrue(mailbox.enqueue(sender, "provider", "task4", PeerConsultationNote("reviewer", "Peek", alsoCauses = listOf(private.id)), "origin"))
+        assertTrue(mailbox.claim(recipient, "provider", "receiver").single { it.senderRole == "architect" }.alsoCauses.isEmpty())
+    }
+
+    @Test fun mailWithoutExtraCausesStaysSchemaOneAndKeepsItsId() {
+        val mail = PeerMail("p", "r", "prov", "a", "t", "b", "text", 1L)
+        assertEquals(PeerMail.SCHEMA_VERSION, mail.schemaVersion)
+        assertEquals(mail.id, mail.copy(alsoCauses = emptyList()).id)
+        assertTrue(mail.id != mail.copy(alsoCauses = listOf("c".repeat(64))).id)
+    }
 }
