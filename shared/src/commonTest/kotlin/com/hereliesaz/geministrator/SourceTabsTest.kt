@@ -15,6 +15,9 @@ class SourceTabsTest {
 
     @Test
     fun theTabsAreNamedAsTheKeeperAskedAndInThatOrder() {
-        assertEquals(listOf("Enabled", "Disabled", "Available"), SourceTab.entries.map { it.title })
+        assertEquals(
+            listOf(com.hereliesaz.geministrator.resources.Res.string.sources_tab_enabled, com.hereliesaz.geministrator.resources.Res.string.sources_tab_disabled, com.hereliesaz.geministrator.resources.Res.string.sources_tab_available),
+            SourceTab.entries.map { it.title },
+        )
     }
 }

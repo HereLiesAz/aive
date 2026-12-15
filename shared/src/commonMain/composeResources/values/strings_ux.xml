@@ -783,4 +783,27 @@
     <string name="rt_task_not_waiting">Task %1$s is not waiting on an answer</string>
     <string name="rt_question_changed">The question changed; answer the new one</string>
     <string name="rt_rework_unusable">The reworked draft could not be used, so this is the first draft.</string>
+    <string name="settings_menu_title">Settings</string>
+    <string name="card_collaboration">Collaboration</string>
+    <string name="compute_revoked">This device was removed from the pool by another member.</string>
+    <string name="compute_ready_offline">Set up, offline.</string>
+    <string name="compute_not_set_up">Not set up. A relay, a pool, a name for this device and a token join it to a pool.</string>
+    <string name="compute_online_in_pool">%1$d online in the pool.</string>
+    <string name="compute_take_work">Take work from the pool</string>
+    <string name="compute_metered">Even on a metered network</string>
+    <string name="compute_external_power">Only on external power</string>
+    <string name="card_tab_overview">Overview</string>
+    <string name="card_tab_steps">Steps</string>
+    <string name="card_tab_role">Role</string>
+    <string name="card_tab_memory">Memory</string>
+    <string name="card_line_state">State</string>
+    <string name="sources_tab_enabled">Enabled</string>
+    <string name="sources_tab_disabled">Disabled</string>
+    <string name="sources_tab_available">Available</string>
+    <string name="schedules_hourly">Hourly</string>
+    <string name="schedules_daily">Daily</string>
+    <string name="schedules_weekly">Weekly</string>
+    <string name="schedules_every">Every</string>
+    <string name="schedules_at">At</string>
+    <string name="schedules_on">On</string>
 </resources>
