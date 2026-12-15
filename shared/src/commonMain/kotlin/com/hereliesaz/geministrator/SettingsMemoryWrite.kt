@@ -40,6 +40,8 @@ import com.hereliesaz.geministrator.resources.memadd_write_lead
 import com.hereliesaz.geministrator.resources.memadd_write_no_bank
 import com.hereliesaz.geministrator.resources.memadd_write_title
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -149,14 +151,18 @@ internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
                         importing = true
                         scope.launch {
                             importSaid = try {
+                                var pickFailure: ChatImportOutcome? = null
                                 val chosen = try {
                                     files.chooseChatArchive()
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failure: Exception) {
+                                    // The picker reads the file before it returns: a read failure is not a cancelled choice.
+                                    pickFailure = classifyImportFailure(failure)
                                     null
                                 }
-                                importChatHistory(keeper.controller, chosen).line()
+                                // Parsing hashes, decodes and redacts a whole export: keep it off the UI dispatcher.
+                                (pickFailure ?: withContext(Dispatchers.Default) { importChatHistory(keeper.controller, chosen) }).line()
                             } finally {
                                 importing = false
                             }
