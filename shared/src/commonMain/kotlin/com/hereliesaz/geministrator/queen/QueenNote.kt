@@ -158,6 +158,12 @@ enum class QueenVoice(val relay: QueenRelay?) {
 
     // --- A chat site's Google sign-in reached inside the sign-in window, which Google refuses (PlatformNote). Kept apart, after every other voice. ---
     WebGoogleSignInBlocked(QueenRelay.Watch),
+
+    // --- Why a hive rested, can go no further, was stopped or failed (queen/HiveLifecycle.kt). Kept apart, after every other voice. ---
+    HiveRested(QueenRelay.Watch),
+    HiveBlocked(QueenRelay.Watch),
+    HiveStopped(null),
+    HiveFailedBecause(null),
 }
 
 /** Where a note leads: an existing place, never a new one. */
