@@ -510,6 +510,11 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun collectiveSpecialistProfiles() = collectiveProfiles.profiles()
 
+    internal suspend fun openDissentDisputes() = providerRegistry.dissentStore.disputes()
+
+    /** Only you close an objection; the entry's own party never does it here. */
+    internal suspend fun resolveDissent(disputeKey: String, id: Int) = providerRegistry.dissentStore.resolveByKeeper(disputeKey, id)
+
     internal suspend fun provisionedSpecialists() = collectiveProfiles.provisioned()
     internal suspend fun specialistSkills() = collectiveProfiles.skills()
 

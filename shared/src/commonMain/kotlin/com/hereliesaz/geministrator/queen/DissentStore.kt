@@ -33,6 +33,22 @@ internal class DissentStore(settings: Settings) {
         store.putString(KEY, Json.encodeToString(ListSerializer(Book.serializer()), books))
     }
 
+    /** Every stored dispute key with its entries, newest saved first; read-only. */
+    suspend fun disputes(): List<Pair<String, List<Dissent>>> = mutex.withLock {
+        read().map { book -> book.key to book.entries.mapIndexed { i, d -> d.copy(id = i) } }
+    }
+
+    /** The Keeper closes one open entry; false if the dispute or entry is missing or no longer open. Nothing else changes. */
+    suspend fun resolveByKeeper(disputeKey: String, id: Int): Boolean = mutex.withLock {
+        val books = read()
+        val book = books.firstOrNull { it.key == disputeKey } ?: return@withLock false
+        val log = DissentLog().restore(book.entries)
+        if (!log.resolve(id, byKeeper = true)) return@withLock false
+        store.putString(KEY, Json.encodeToString(ListSerializer(Book.serializer()),
+            books.map { if (it.key == disputeKey) it.copy(entries = log.all) else it }))
+        true
+    }
+
     suspend fun clear() = mutex.withLock { store.remove(KEY) }
 
     private companion object {
