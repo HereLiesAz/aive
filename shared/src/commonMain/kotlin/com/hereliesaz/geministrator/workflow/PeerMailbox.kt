@@ -83,7 +83,11 @@ internal data class PeerMail(
     val senderSpecialist: String? = null,
     val recipientSpecialist: String? = null,
     val paidActivation: Boolean = false,
+    /** Envelope schema; not part of [id], so deduplication is unchanged. Records stored before it existed read as 1. */
+    val schemaVersion: Int = SCHEMA_VERSION,
 ) {
+    companion object { const val SCHEMA_VERSION = 1 }
+
     /** Stable content-derived identifier for this scoped, deduplicated envelope. */
     val id: String get() = Sha256.hex(Json.encodeToString(listOf(project, run, provider, senderRole,
         senderTask, recipientRole, text, intent.name, replyTo.orEmpty()) +
