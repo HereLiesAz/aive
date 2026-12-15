@@ -165,7 +165,7 @@ internal fun SectionMenu(
                 Spacer(Modifier.weight(1f))
                 if (onClose != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
-            Text(current.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
+            Text(stringResource(current.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
         }
     }
