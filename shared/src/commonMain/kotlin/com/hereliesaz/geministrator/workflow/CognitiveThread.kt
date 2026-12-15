@@ -59,3 +59,24 @@ internal fun cognitiveThreads(events: List<CognitiveEvent>, limit: Int = 8): Lis
         if (!seen.add(row.noteId)) emptyList() else listOf(row) + children[row.noteId].orEmpty().flatMap { walk(it, seen) }
     return roots.map { walk(it, mutableSetOf()) }.sortedByDescending { thread -> thread.maxOf { it.sentAt } }.take(limit)
 }
+
+/** Observed tallies over a set of rows: notes still waiting per recipient role, and how many ended each way. No rate or quality is inferred. */
+internal data class CognitiveQueueSummary(
+    /** Sent notes with no acknowledgement yet, by recipient role (largest first, then role). */
+    val waiting: List<Pair<String, Int>>,
+    val answered: Int,
+    val refused: Int,
+    val uncertain: Int,
+)
+
+internal fun cognitiveQueueSummary(events: List<CognitiveEvent>): CognitiveQueueSummary {
+    val rows = cognitiveThreadRows(events)
+    val sent = rows.filter { it.outcome == CognitiveOutcome.Sent }
+    return CognitiveQueueSummary(
+        waiting = sent.filter { it.acknowledgedAt == null }.groupingBy { it.toRole }.eachCount().toList()
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }),
+        answered = sent.count { it.acknowledgedAt != null },
+        refused = rows.count { it.outcome == CognitiveOutcome.Rejected },
+        uncertain = rows.count { it.outcome == CognitiveOutcome.Uncertain },
+    )
+}
