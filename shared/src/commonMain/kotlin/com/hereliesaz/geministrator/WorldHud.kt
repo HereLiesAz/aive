@@ -461,6 +461,7 @@ internal fun HudSlider(value: Float, onChange: (Float) -> Unit, name: String, pe
     BoxWithConstraints(
         modifier.heightIn(min = 48.dp).semantics {
             contentDescription = name
+            role = Role.Slider
             stateDescription = percent
             progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
             setProgress { target -> onChange(target.coerceIn(0f, 1f)); true }
@@ -556,13 +557,13 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     // Every item takes an equal share of the width, so six of them (five places and Settings) still fit a phone; the labels shrink a notch to match.
     val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (place in places) Column(Modifier.weight(1f).selectable(selected = railItemActive(active, place, settingsShown), role = Role.Tab) { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
+        for (place in places) Column(Modifier.weight(1f).heightIn(min = 48.dp).selectable(selected = railItemActive(active, place, settingsShown), role = Role.Tab) { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(place.glyph(), 22.dp, if (railItemActive(active, place, settingsShown)) Ink else Dim); Spacer(Modifier.height(6.dp))
             Text(place.label().uppercase(), style = capsStyle(labelSize, if (railItemActive(active, place, settingsShown)) Ink else Dim), maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (railItemActive(active, place, settingsShown)) Ink else Color.Transparent))
         }
         // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
-        if (openSettings != null) Column(Modifier.weight(1f).clickable(role = Role.Button) { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (openSettings != null) Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(HudGlyph.Gear, 22.dp, if (settingsShown) Ink else Dim); Spacer(Modifier.height(6.dp))
             Text(stringResource(Res.string.hud_settings).uppercase(), style = capsStyle(labelSize, if (settingsShown) Ink else Dim), maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (settingsShown) Ink else Color.Transparent))

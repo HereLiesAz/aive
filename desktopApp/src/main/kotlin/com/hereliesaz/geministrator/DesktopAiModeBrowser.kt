@@ -94,7 +94,6 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
             "--no-default-browser-check",
             "--disable-extensions",
             "--disable-background-networking",
-            "--user-agent=$USER_AGENT",
             "about:blank",
         ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         var socket: WebSocket? = null
@@ -156,14 +155,16 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
             }
         }
 
-        override suspend fun text(): String {
+        override suspend fun text(): String = evaluate("document.body ? document.body.innerText : ''")
+
+        override suspend fun evaluate(script: String): String {
             val id = ids.incrementAndGet()
             val reply = CompletableFuture<String>().also { waiting[id] = it }
             val command = buildJsonObject {
                 put("id", id)
                 put("method", "Runtime.evaluate")
                 put("params", buildJsonObject {
-                    put("expression", "document.body ? document.body.innerText : ''")
+                    put("expression", script)
                     put("returnByValue", true)
                 })
             }
@@ -173,7 +174,4 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
         }
     }
 
-    private companion object {
-        const val USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-    }
 }

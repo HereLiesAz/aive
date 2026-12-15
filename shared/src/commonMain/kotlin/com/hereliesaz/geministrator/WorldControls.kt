@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +82,7 @@ internal fun HudAction(
     Row(
         modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .42f)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics { role = Role.Button; disabled() })
             .padding(end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

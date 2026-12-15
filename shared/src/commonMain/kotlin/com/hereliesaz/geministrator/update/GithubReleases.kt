@@ -1,0 +1,62 @@
+package com.hereliesaz.geministrator.update
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/** A published build of the app: its version, and the GitHub page the person opens to get it. */
+data class GithubRelease(val version: String, val pageUrl: String)
+
+/** The app's GitHub release feed, read the same way by every platform; each platform says which asset names are its own. */
+object GithubReleases {
+    const val RELEASES_URL = "https://api.github.com/repos/HereLiesAz/aive/releases?per_page=5"
+    const val RELEASES_PAGE_URL = "https://github.com/HereLiesAz/aive/releases"
+    const val MAX_FEED_BYTES = 2 * 1024 * 1024
+    private const val GITHUB_PAGE_PREFIX = "https://github.com/"
+
+    /**
+     * Newest build across all non-draft releases in [document] (the releases API array) whose asset name matches [assetName]
+     * (its first group is the version). A release can hold many builds (the rolling release holds one per build), so the newest is
+     * the highest version over every matching asset, not the first one listed. Prereleases are included: the release workflow
+     * publishes them as such. A release page outside github.com falls back to the releases list.
+     */
+    fun parseLatest(document: String, assetName: Regex): GithubRelease? =
+        Json.parseToJsonElement(document).jsonArray.asSequence()
+            .map { it.jsonObject }
+            .filterNot { it["draft"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true }
+            .flatMap { release ->
+                val page = release["html_url"]?.jsonPrimitive?.content
+                    ?.takeIf { it.startsWith(GITHUB_PAGE_PREFIX) }
+                    ?: RELEASES_PAGE_URL
+                release["assets"]?.jsonArray.orEmpty().asSequence().mapNotNull { asset ->
+                    val name = asset.jsonObject["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    val version = assetName.matchEntire(name)?.groupValues?.getOrNull(1) ?: return@mapNotNull null
+                    GithubRelease(version = version, pageUrl = page)
+                }
+            }
+            .reduceOrNull { best, candidate -> if (isNewerVersion(candidate.version, best.version)) candidate else best }
+}
+
+/**
+ * True when [candidate] is a later version than [current]. Dotted numeric parts compare in order;
+ * a non-numeric or oversized part counts as 0. At equal numbers a final release is newer than a
+ * pre-release of it (`1.0.0` > `1.0.0-rc1`), and a pre-release is never newer than the final.
+ */
+fun isNewerVersion(candidate: String, current: String): Boolean {
+    fun split(value: String): Pair<List<Long>, Boolean> {
+        val trimmed = value.trim().removePrefix("v")
+        val numbers = trimmed.substringBefore('-').split('.').map { it.toLongOrNull() ?: 0L }
+        return numbers to trimmed.contains('-')
+    }
+
+    val (left, leftPre) = split(candidate)
+    val (right, rightPre) = split(current)
+    val size = maxOf(left.size, right.size)
+    for (index in 0 until size) {
+        val a = left.getOrElse(index) { 0L }
+        val b = right.getOrElse(index) { 0L }
+        if (a != b) return a > b
+    }
+    return rightPre && !leftPre
+}

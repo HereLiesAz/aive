@@ -124,6 +124,8 @@ class MemoryBanks(
 
         override suspend fun termMemoryCount(term: String): Int? = withBank(key) { it.termMemoryCount(term) }
 
+        override suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> = withBank(key) { it.recentClerkNodes(limit, offset) }
+
         override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> =
             withBank(key) { it.clerkNodesWithoutVectors(space, limit) }
 
@@ -224,6 +226,7 @@ class WorkflowBankStore(
 
     override suspend fun termMemoryCount(term: String): Int? = delegate.termMemoryCount(term)
 
+    override suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> = delegate.recentClerkNodes(limit, offset)
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = delegate.clerkNodesWithoutVectors(space, limit)
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
