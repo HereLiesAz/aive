@@ -1,5 +1,22 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.setup_note_compute_relay_moved
+import com.hereliesaz.geministrator.resources.setup_note_compute_relay_needs_token
+import com.hereliesaz.geministrator.resources.setup_note_compute_relay_not_secure
+import com.hereliesaz.geministrator.resources.setup_note_compute_unreadable
+import com.hereliesaz.geministrator.resources.setup_note_local_models
+import com.hereliesaz.geministrator.resources.setup_note_model_endpoint_added
+import com.hereliesaz.geministrator.resources.setup_note_model_endpoint_moves
+import com.hereliesaz.geministrator.resources.setup_note_model_endpoint_not_secure
+import com.hereliesaz.geministrator.resources.setup_note_not_json
+import com.hereliesaz.geministrator.resources.setup_note_not_layout
+import com.hereliesaz.geministrator.resources.setup_note_not_theme
+import com.hereliesaz.geministrator.resources.setup_note_remote_relay
+import com.hereliesaz.geministrator.resources.setup_note_remote_relay_not_secure
+import com.hereliesaz.geministrator.resources.setup_note_unreadable_memory
+import com.hereliesaz.geministrator.resources.setup_note_unreadable_models
+import com.hereliesaz.geministrator.resources.setup_note_unreadable_pins
 import com.hereliesaz.geministrator.memory.MemoryLayerSettings
 import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
 import com.hereliesaz.geministrator.persistence.PersistenceSnapshot
@@ -53,6 +70,28 @@ class HeldSetupChange(
 )
 
 /** What an import wrote, for the summary shown afterwards. */
+/** Something an import left out or changed, as a kind with its details, said in the person's language by [SetupNoteKind.words]. */
+data class SetupNote(val kind: SetupNoteKind, val a: String = "", val b: String = "", val c: String = "")
+
+enum class SetupNoteKind(val words: org.jetbrains.compose.resources.StringResource) {
+    LocalModelsDropped(Res.string.setup_note_local_models),
+    RemoteRelayNotSecure(Res.string.setup_note_remote_relay_not_secure),
+    NotLayout(Res.string.setup_note_not_layout),
+    NotTheme(Res.string.setup_note_not_theme),
+    UnreadableMemory(Res.string.setup_note_unreadable_memory),
+    UnreadablePins(Res.string.setup_note_unreadable_pins),
+    UnreadableModels(Res.string.setup_note_unreadable_models),
+    NotJson(Res.string.setup_note_not_json),
+    ComputeUnreadable(Res.string.setup_note_compute_unreadable),
+    ComputeRelayNotSecure(Res.string.setup_note_compute_relay_not_secure),
+    ComputeRelayNeedsToken(Res.string.setup_note_compute_relay_needs_token),
+    ModelEndpointNotSecure(Res.string.setup_note_model_endpoint_not_secure),
+    ModelEndpointMoves(Res.string.setup_note_model_endpoint_moves),
+    RemoteRelay(Res.string.setup_note_remote_relay),
+    ComputeRelayMoved(Res.string.setup_note_compute_relay_moved),
+    ModelEndpointAdded(Res.string.setup_note_model_endpoint_added),
+}
+
 data class SetupImportSummary(
     val projects: Int,
     val definitions: Int,
@@ -63,9 +102,9 @@ data class SetupImportSummary(
     val computeToken: Boolean,
     val remoteRelay: Boolean,
     /** Settings the file carried that were not imported, each with the reason. */
-    val skipped: List<String> = emptyList(),
+    val skipped: List<SetupNote> = emptyList(),
     /** Network destinations the import changed (old to new), shown so a changed relay or endpoint is seen. */
-    val destinationChanges: List<String> = emptyList(),
+    val destinationChanges: List<SetupNote> = emptyList(),
     /** A pairing relay change the file asked for, held until the keeper confirms it on the summary. */
     val held: HeldSetupChange? = null,
 )
@@ -120,8 +159,8 @@ class SetupFileTransfer(
         // Every setting is checked against what its owning store accepts. A file is untrusted: it must not
         // point a credentialed destination somewhere new, replace trust anchors, or install another
         // device's absolute model paths.
-        val skipped = mutableListOf<String>()
-        val destinationChanges = mutableListOf<String>()
+        val skipped = mutableListOf<SetupNote>()
+        val destinationChanges = mutableListOf<SetupNote>()
         val importedSettings = linkedMapOf<String, String>()
         contents.settings.filterKeys(::isSetupSettingsKey).forEach { (key, value) ->
             val vetted = vetSetting(key, value, secrets, skipped, destinationChanges)
@@ -140,7 +179,7 @@ class SetupFileTransfer(
             if (local.isEmpty()) {
                 registrations
             } else {
-                skipped += "${local.size} registered model(s) pointing at file paths on the other device were not imported."
+                skipped += SetupNote(SetupNoteKind.LocalModelsDropped, local.size.toString())
                 JsonObject(registrations + ("models" to JsonArray(models.filterNot { it in local })))
             }
         }
@@ -152,9 +191,9 @@ class SetupFileTransfer(
                 (json.parseToJsonElement(stored).jsonObject["relay"] as? kotlinx.serialization.json.JsonPrimitive)?.content
             }.getOrNull()
             if (relay == null || !relay.trim().lowercase().startsWith("https://")) {
-                skipped += "Remote access: the pairing's relay must be https://"
+                skipped += SetupNote(SetupNoteKind.RemoteRelayNotSecure)
             } else {
-                destinationChanges += "Remote access relay: $relay"
+                destinationChanges += SetupNote(SetupNoteKind.RemoteRelay, relay)
             }
         }
 
@@ -185,55 +224,55 @@ class SetupFileTransfer(
         key: String,
         value: String,
         secrets: SetupSecrets,
-        skipped: MutableList<String>,
-        destinationChanges: MutableList<String>,
+        skipped: MutableList<SetupNote>,
+        destinationChanges: MutableList<SetupNote>,
     ): String? {
-        fun skip(reason: String): String? {
-            skipped += "$key: $reason"
+        fun skip(kind: SetupNoteKind): String? {
+            skipped += SetupNote(kind, key)
             return null
         }
         return when {
             key.startsWith(TERRARIUM_LAYOUT_PREFIX) ->
                 value.takeIf { v -> v.contains(',') && v.split(',', limit = 3).take(2).all { it.toFloatOrNull() != null } }
-                    ?: skip("not a layout position")
-            key == GROUND_KEY -> value.takeIf { it.length <= 64 && it.none(Char::isISOControl) } ?: skip("not a theme value")
+                    ?: skip(SetupNoteKind.NotLayout)
+            key == GROUND_KEY -> value.takeIf { it.length <= 64 && it.none(Char::isISOControl) } ?: skip(SetupNoteKind.NotTheme)
             key == MemoryLayerSettingsStore.DEFAULT_KEY ->
                 value.takeIf { runCatching { json.decodeFromString(MemoryLayerSettings.serializer(), it) }.isSuccess }
-                    ?: skip("unreadable memory settings")
+                    ?: skip(SetupNoteKind.UnreadableMemory)
             key == COMPUTE_KEY -> vetComputeConfiguration(value, secrets, skipped, destinationChanges)
-            key == PINS_KEY -> mergePins(value) ?: skip("unreadable publisher pins")
+            key == PINS_KEY -> mergePins(value) ?: skip(SetupNoteKind.UnreadablePins)
             key == com.hereliesaz.geministrator.azphalt.StoreLlmProviders.STORAGE_KEY ->
-                mergeInstalledLlms(value, skipped, destinationChanges) ?: skip("unreadable installed language models")
-            else -> value.takeIf { runCatching { json.parseToJsonElement(it) }.isSuccess } ?: skip("not valid JSON")
+                mergeInstalledLlms(value, skipped, destinationChanges) ?: skip(SetupNoteKind.UnreadableModels)
+            else -> value.takeIf { runCatching { json.parseToJsonElement(it) }.isSuccess } ?: skip(SetupNoteKind.NotJson)
         }
     }
 
     private fun vetComputeConfiguration(
         value: String,
         secrets: SetupSecrets,
-        skipped: MutableList<String>,
-        destinationChanges: MutableList<String>,
+        skipped: MutableList<SetupNote>,
+        destinationChanges: MutableList<SetupNote>,
     ): String? {
         val serializer = com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration.serializer()
         val incoming = runCatching { json.decodeFromString(serializer, value) }.getOrNull()
         if (incoming == null) {
-            skipped += "$COMPUTE_KEY: unreadable compute settings"
+            skipped += SetupNote(SetupNoteKind.ComputeUnreadable, COMPUTE_KEY)
             return null
         }
         val current = settings.getStringOrNull(COMPUTE_KEY)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
         if (incoming.relayUrl.isNotBlank() && !com.hereliesaz.geministrator.net.CleartextPolicy.allowsSecret(incoming.relayUrl)) {
-            skipped += "$COMPUTE_KEY: the compute relay must be https://"
+            skipped += SetupNote(SetupNoteKind.ComputeRelayNotSecure, COMPUTE_KEY)
             return null
         }
         val moves = incoming.relayUrl.isNotBlank() && incoming.relayUrl != current?.relayUrl
         // The pool token is sent to the relay. A relay from a file applies only together with the token the
         // same file carries, so a token already on this device is never sent to a destination a file chose.
         if (moves && secrets.distributedComputeToken == null) {
-            skipped += "$COMPUTE_KEY: the file moves the compute relay to ${incoming.relayUrl} without a compute token of its own, so your existing token stays with the relay it was set up for."
+            skipped += SetupNote(SetupNoteKind.ComputeRelayNeedsToken, COMPUTE_KEY, incoming.relayUrl)
             return null
         }
         if (moves) {
-            destinationChanges += "Compute relay: ${current?.relayUrl?.ifBlank { null } ?: "(none)"} -> ${incoming.relayUrl}"
+            destinationChanges += SetupNote(SetupNoteKind.ComputeRelayMoved, current?.relayUrl?.ifBlank { null } ?: "(none)", incoming.relayUrl)
         }
         return value
     }
@@ -253,8 +292,8 @@ class SetupFileTransfer(
 
     private fun mergeInstalledLlms(
         value: String,
-        skipped: MutableList<String>,
-        destinationChanges: MutableList<String>,
+        skipped: MutableList<SetupNote>,
+        destinationChanges: MutableList<SetupNote>,
     ): String? {
         val serializer = kotlinx.serialization.builtins.ListSerializer(com.hereliesaz.geministrator.azphalt.InstalledStoreLlm.serializer())
         val incoming = runCatching { json.decodeFromString(serializer, value) }.getOrNull() ?: return null
@@ -265,18 +304,18 @@ class SetupFileTransfer(
             val local = existing.firstOrNull { it.packageId == entry.packageId }
             when {
                 !com.hereliesaz.geministrator.net.CleartextPolicy.allowsSecret(entry.baseUrl) -> {
-                    skipped += "installed model ${entry.packageId}: its endpoint must be https://"
+                    skipped += SetupNote(SetupNoteKind.ModelEndpointNotSecure, entry.packageId, entry.baseUrl)
                     false
                 }
                 local != null && local.baseUrl != entry.baseUrl -> {
-                    skipped += "installed model ${entry.packageId}: the file would move its endpoint from ${local.baseUrl} to ${entry.baseUrl}"
+                    skipped += SetupNote(SetupNoteKind.ModelEndpointMoves, entry.packageId, local.baseUrl, entry.baseUrl)
                     false
                 }
                 else -> true
             }
         }
         accepted.filter { entry -> existing.none { it.packageId == entry.packageId } }
-            .forEach { destinationChanges += "Language model endpoint added: ${it.packageId} -> ${it.baseUrl}" }
+            .forEach { destinationChanges += SetupNote(SetupNoteKind.ModelEndpointAdded, it.packageId, it.baseUrl) }
         val kept = existing.filterNot { old -> accepted.any { it.packageId == old.packageId } }
         return json.encodeToString(serializer, (kept + accepted).sortedBy { it.packageId })
     }

@@ -84,6 +84,8 @@ class VocabularyInStringsTest {
             "more_a_model_you_run_or_reach_oll",
             "delegation_ask_text",
             "queen_say_hive_rested",
+            "catalog_cli_description",
+            "catalog_local_model_description",
             "more_cli_allow_config_detail",
             "more_cli_no_phone_way",
             "hive_edit_outcome_wait",

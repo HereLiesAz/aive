@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.keeperDescription
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
@@ -122,7 +123,7 @@ internal fun creatureFacts(run: WorkflowRun, taskId: String): CreatureFacts {
     val roleId = taskRun?.assignedRoleId ?: run.definitionSnapshot?.tasks?.firstOrNull { it.id.value == taskId }?.roleId
     val role = roleId?.let { id -> run.roleSnapshot.firstOrNull { it.id == id } ?: BuiltInRoles.all.firstOrNull { it.id == id } }
     return CreatureFacts(
-        about = role?.description.orEmpty().trim(),
+        about = role?.keeperDescription().orEmpty().trim(),
         focus = taskRun?.progressMessage.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim(),
         status = taskRun?.status,
     )

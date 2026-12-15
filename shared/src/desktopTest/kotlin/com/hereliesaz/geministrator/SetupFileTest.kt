@@ -88,12 +88,12 @@ class SetupFileTest {
             .apply(SetupFileContents(settings = mapOf(COMPUTE_KEY to attacker)), SetupSecrets())
 
         assertEquals(mine, targetSettings.getStringOrNull(COMPUTE_KEY))
-        assertTrue(summary.skipped.any { "evil.example.test" in it }, summary.skipped.toString())
+        assertTrue(summary.skipped.any { "evil.example.test" in it.b }, summary.skipped.toString())
 
         val withOwn = SetupFileTransfer(target, targetSettings)
             .apply(SetupFileContents(settings = mapOf(COMPUTE_KEY to attacker)), SetupSecrets(distributedComputeToken = "t"))
         assertEquals(attacker, targetSettings.getStringOrNull(COMPUTE_KEY))
-        assertTrue(withOwn.destinationChanges.any { "mine.example.test -> https://evil.example.test" in it })
+        assertTrue(withOwn.destinationChanges.any { "mine.example.test" in it.a && "https://evil.example.test" in it.b })
     }
 
     @Test
@@ -113,7 +113,7 @@ class SetupFileTest {
         assertEquals("mine", (pins.getValue("pkg.a") as JsonPrimitive).content)
         assertEquals("new", (pins.getValue("pkg.b") as JsonPrimitive).content)
         assertTrue("https://mine.test/v1" in requireNotNull(targetSettings.getStringOrNull(LLMS_KEY)))
-        assertTrue(summary.skipped.any { "evil.test" in it })
+        assertTrue(summary.skipped.any { "evil.test" in it.a + it.b + it.c })
     }
 
     @Test

@@ -91,6 +91,8 @@ internal class WorldAsks(
     val answerQuestion: (suspend (taskId: String, questionKey: String, answer: String) -> String?)? = null,
     /** What the platform says in the message box: each is logged once, with its link. */
     val platformNotes: List<PlatformNote> = emptyList(),
+    /** Whether the update check has given a definite answer (an offer, or none): until then no update notice is taken out of the log. */
+    val updateSettled: Boolean = false,
 )
 
 /**

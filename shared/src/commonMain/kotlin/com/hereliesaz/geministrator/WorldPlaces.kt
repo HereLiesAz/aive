@@ -68,6 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.domain.keeperDescription
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.keeperName
@@ -543,7 +544,7 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
             roleId = child.id.value,
             name = child.keeperName(),
             parents = child.parents.mapNotNull { byId[it]?.keeperName() },
-            description = child.description,
+            description = child.keeperDescription(),
             lines = listOfNotNull(
                 child.authorities.takeIf { it.isNotEmpty() }?.let { Res.string.places_child_authority to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
                 child.toolCeiling.takeIf { it.isNotEmpty() }?.let { Res.string.places_child_tools to it.sorted().joinToString(", ") },

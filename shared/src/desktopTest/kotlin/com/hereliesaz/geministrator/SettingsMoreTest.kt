@@ -112,8 +112,8 @@ class SettingsMoreTest {
     fun aSetupImportIsSummedUpInWordsAndEachFailureHasItsOwn() = runBlocking {
         assertEquals("Nothing new was in it.", setupSummaryWords(SetupImportSummary(0, 0, 0, 0, 0, 0, false, false)))
         assertEquals(
-            "Brought in 1 neighborhood, 3 hives, 2 source keys.\nLeft out: a path from another device",
-            setupSummaryWords(SetupImportSummary(1, 3, 0, 0, 2, 0, false, false, skipped = listOf("a path from another device"))),
+            "Brought in 1 neighborhood, 3 hives, 2 source keys.\nLeft out: layout-key: not a layout position",
+            setupSummaryWords(SetupImportSummary(1, 3, 0, 0, 2, 0, false, false, skipped = listOf(SetupNote(SetupNoteKind.NotLayout, "layout-key")))),
         )
         for (failure in SetupFileFailure.entries) assertTrue(setupFailureWords(failure).isNotBlank())
     }
