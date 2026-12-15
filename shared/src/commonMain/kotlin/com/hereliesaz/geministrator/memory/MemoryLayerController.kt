@@ -6,6 +6,8 @@ import kotlin.concurrent.Volatile
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.providers.AgentEvent
+import com.hereliesaz.geministrator.spatialLayoutIterations
+import com.hereliesaz.geministrator.spatialMemoryGraph
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceReader
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.ProcedureBankCatalog
@@ -443,6 +445,30 @@ class MemoryLayerController(
         return webSourceForRun(workflow)
     }
 
+    /** The finished layout of [workflow]'s memory web made in sleep, when one exists for exactly this graph and revision; null otherwise (the caller computes it). */
+    suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph, revision: Long): WebLayout? {
+        if (workflow !in banks.known()) return null
+        val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: return null
+        return runCatchingCancellable { MycelialLayoutCache.load(vectors, MycelialLayoutCache.stamp(revision, prepared), prepared) }.getOrNull()
+    }
+
+    /** Builds and keeps the finished layout of one bank's memory web that has none for its present state; true when it built one. Long heavy work (sleep). */
+    private suspend fun buildMycelium(): Boolean {
+        for (workflow in banks.known()) {
+            val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
+            val prepared = spatialMemoryGraph(MemoryWeb.graph(source))
+            if (prepared.nodes.isEmpty()) continue
+            val revision = source.snapshot.revision
+            val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
+            val stamp = MycelialLayoutCache.stamp(revision, prepared)
+            if (runCatchingCancellable { MycelialLayoutCache.load(vectors, stamp, prepared) }.getOrNull() != null) continue
+            val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
+            runCatchingCancellable { MycelialLayoutCache.save(vectors, stamp, layout) }
+            return true
+        }
+        return false
+    }
+
     /** Read the named run's own and inherited bank without changing the Keeper's selected bank. */
     suspend fun webSourceForRun(workflow: String): MemoryWebSource {
         if (workflow !in banks.known()) return MemoryWebSource(MemorySnapshot())
@@ -761,6 +787,7 @@ class MemoryLayerController(
                     val waiting = coolingUntil.filterValues { it > now }
                     // Idle: the second embedding stage gets the time, a batch at a time, and stops the moment a packet is waiting.
                     if (reembedWhileIdle()) continue
+                    if (mutableSleep.value.allowsHeavyLong && buildMycelium()) continue
                     if (waiting.isEmpty()) break
                     pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS))
                 }
