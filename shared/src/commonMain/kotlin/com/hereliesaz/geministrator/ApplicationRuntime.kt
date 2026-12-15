@@ -467,6 +467,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.dissentStore.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
+            providerRegistry.peerMailbox.clearWakes()
         }
     }
 
@@ -726,6 +727,10 @@ class ApplicationRuntime private constructor(
             val specialists = com.hereliesaz.geministrator.queen.selectCollectiveSpecialists(
                 question, roster, facilitator.model.uses, collectiveModelFor,
                 models.voices, experience = directory, returningInstances = observations.participantIds,
+                verifiedSkills = run {
+                    val skills = try { collectiveProfiles.skills() } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+                    directory.associate { it.specialistId to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, it.specialistId, it.roleId) }
+                },
             ).mapNotNull { (role, model) -> voice(role, model) }.filter { voice ->
                 !automaticReconsideration || (voice.specialistId in observations.participantIds &&
                     voice.model.uses.isNotEmpty() && voice.model.uses.none { it.billsPerToken })
