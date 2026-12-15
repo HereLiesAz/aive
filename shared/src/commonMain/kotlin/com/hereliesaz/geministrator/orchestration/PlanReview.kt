@@ -110,8 +110,13 @@ data class PlanReviewOutcome(
  * Passes a revision proposed to a reviewed plan's workflow through [WorkflowRevisionGate] and records the result on the
  * outcome as plain-text findings for the keeper. Nothing is applied and the plan is unchanged.
  */
-fun PlanReviewOutcome.withRevisionCheck(base: WorkflowDefinition, proposal: WorkflowRevisionProposal): PlanReviewOutcome {
-    val finding = when (val verdict = WorkflowRevisionGate.check(base, proposal)) {
+fun PlanReviewOutcome.withRevisionCheck(
+    base: WorkflowDefinition,
+    proposal: WorkflowRevisionProposal,
+    /** The role catalog the review runs with (the same list [planReviewerRole] reads), so only a role it does not hold is unresolvable. */
+    roles: List<RoleDefinition>,
+): PlanReviewOutcome {
+    val finding = when (val verdict = WorkflowRevisionGate.check(base, proposal, roles)) {
         WorkflowRevisionVerdict.Accept -> "Proposed revision by ${proposal.author}: no gate or capability changes."
         is WorkflowRevisionVerdict.NeedsKeeper ->
             "Proposed revision by ${proposal.author} needs the keeper: " + verdict.findings.joinToString(" ") { it.message }

@@ -108,4 +108,12 @@ class WorkflowRevisionGateTest {
         val optional = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(optional = true) else it })
         assertIs<WorkflowRevisionVerdict.NeedsKeeper>(propose(optional))
     }
+
+    @Test
+    fun aCreatureBackedRoleWithNoExecutorIsAcceptedWhenRolesAreSupplied() {
+        val roleOnly = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(executor = null) else it })
+        val hash = WorkflowRevisionGate.hashOf(base)
+        val verdict = WorkflowRevisionGate.check(base, WorkflowRevisionProposal(hash, roleOnly, "why", "queen"), listOf(engineerRole))
+        assertEquals(WorkflowRevisionVerdict.Accept, verdict)
+    }
 }

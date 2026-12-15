@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Plan review hands the revision gate its role catalog.** `PlanReviewOutcome.withRevisionCheck` now takes the role list and passes it to `WorkflowRevisionGate.check`, so a step with no executor on a known creature-backed role is accepted and only an unknown role goes to the Keeper (test added to `WorkflowRevisionGateTest`). The roadmap's duplicated plain workflow-negotiation line was removed; the line with the status note stays. Nothing was compiled and no test was run.
+
 - **The revision gate closes four holes a review found.** In `WorkflowRevisionGate`: a deterministic verification is a gate like a required one (changing it or removing its step is rejected); executors are resolved through the step's role (new optional `roles` argument), and a role that cannot be found goes to the Keeper; losing a tool restriction (no contract, or a starting-point contract) goes to the Keeper; making a step optional counts as weaker recovery. Tests: four cases added to `WorkflowRevisionGateTest`. Nothing was compiled and no test was run.
 
 - **Protected dissent survives across turns.** New `queen/DissentStore.kt` persists each dispute's `DissentLog` (bounded to 64 disputes, 32 entries each, 400 characters per objection) under one settings key; `ApplicationRuntimeDisputes` loads it by case key before each `settleWithAgreement` and saves it after, and `clearCollectiveConversations` erases it with the other collective records. `Dissent` and `DissentStatus` became `@Serializable`. Not compiled; no tests were run; no store test yet.
