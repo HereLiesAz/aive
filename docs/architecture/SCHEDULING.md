@@ -21,6 +21,19 @@ Work is cut into units and the most urgent unit runs next, across every bank:
 
 One pure function decides the next unit, from what is waiting and the time: the keeper's own packet first; upkeep that has waited past five minutes next, so a steady stream of packets cannot starve it; any other packet; then upkeep, the longest-waiting first. Requests for upkeep on one bank are merged into one that keeps the earliest time, so many packets that finish before upkeep starts cost one upkeep. This is the merging the keeper asked about ("a second one will be queued before the first finishes: merge them and let what lies between go first") for the work that merges today. Work that could merge but does not yet: condensation of overlapping clusters, which needs a cost estimate per kind of work to plan ahead.
 
+## Deciding whether to hold and merge (`MemoryMergePlan`)
+
+Whether to hold a pass that is due so that a second can be merged into it is a cost comparison, not a rule. It estimates:
+
+- `cA`, how long the first pass takes alone, and `cB`, the second;
+- `tB`, how long until the second is ready: an open session of the bank is expected to bank when it closes, its typical length (learned from past sessions) less how long it has run;
+- `TI`, how long the small jobs between them take, and how many there are;
+- `cM`, one pass over both: the first pass plus a fifth of the second (most of a whole-bank pass is the same scan).
+
+Plan one runs the first pass now: total `max(cA + TI, tB) + cB`. Plan two holds it, runs the small jobs, then one merged pass once the second is ready: total `max(TI, tB) + cM`, and each small job finishes one `cA` sooner. The saving is weighted by the chance `p` the second really arrives (0.9 for an open session): a hold that comes to nothing costs its wait. It merges only if the expected saving is at least a second and at least a tenth of the run-now total, and only within the longest a pass may be held (the five-minute limit less what it has already waited). The durations are this device's own, a running average of what each kind of work took (`WorkCostModel`: packets, upkeep per bank, sessions); until measured, defaults apply. `MemoryLayerController.holdDecision` asks for it whenever an upkeep is about to run and a session of the bank is open; the drain then waits a second and asks again.
+
+Not yet: the forecast from the arrival rate alone (no open session), and merging condensation and rewrite work.
+
 ## What it does not do yet
 
 One unit cannot be interrupted from inside: a single packet that waits on a model, or one pair-summary pass, still runs to its end. Packets of different banks still run one at a time. The same idea for the rest of the app (workflow tasks, clerk model calls, the keeper's own requests) is the next piece: classes of work (interactive, quick, heavy), each with its own budget, and the heavy never able to take the last free slot.

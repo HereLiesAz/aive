@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.putIfAbsent
 import kotlin.concurrent.Volatile
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.net.backoffMillis
@@ -322,6 +323,12 @@ class MemoryLayerController(
     // Banking follows exact provider handles even while a replacement prepares its entry prompt.
     // Losing attention ownership must not discard the old invocation's real final observations.
     private val captureBindings = mutableMapOf<ManagedSessionHandle, ManagedAttentionBinding>()
+
+    /** When each live managed session started, so the work planner can tell how soon it will bank (guarded by [cueMutex] like [captureBindings]). */
+    private val sessionStartedAt = mutableMapOf<ManagedSessionHandle, Long>()
+
+    /** How long this device takes over each kind of work, learned from what it has measured (docs/architecture/SCHEDULING.md). */
+    private val costs = WorkCostModel()
 
     /** A task ID alone is not a provider session. Scope and role are included without storing raw IDs. */
     private fun managedBinding(handle: ManagedSessionHandle, request: AgentTaskRequest, workflow: String): ManagedAttentionBinding {
@@ -677,6 +684,7 @@ class MemoryLayerController(
     suspend fun drain() = drainMutex.withLock {
         publish()
         val upkeepSince = LinkedHashMap<String, Long>()
+        val heldFor = HashSet<String>()
         val coolingUntil = HashMap<String, Long>()
         val failures = HashMap<String, Int>()
         while (active && !settings.value.consolidationPaused && (!DeviceResources.auto || DeviceResources.levers.consolidate)) {
@@ -712,6 +720,14 @@ class MemoryLayerController(
                     }
                 }
                 is MemoryWorkPlanner.Choice.Upkeep -> {
+                    // A pass that is due is held back when a session about to bank would make a merged pass cheaper than two (see MemoryMergePlan).
+                    val hold = holdDecision(choice.bank, since = upkeepSince[choice.bank] ?: now, now = now)
+                    if (hold != null && hold.merge) {
+                        if (heldFor.add(choice.bank)) journal.record(choice.bank, "Upkeep held for a session about to bank: ${hold.reason}".take(300))
+                        pause(HOLD_POLL_MILLIS)
+                        continue
+                    }
+                    heldFor -= choice.bank
                     packetHint = false
                     val finished = runCatchingCancellable { upkeepOf(choice.bank) }.getOrElse { failure ->
                         journal.record(choice.bank, "Memory upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
@@ -730,6 +746,36 @@ class MemoryLayerController(
         mutableActivity.value = mutableActivity.value.copy(working = null, workingQueueId = null, lastAtEpochMillis = nowEpochMillis())
     }
 
+    /**
+     * Whether to hold [bank]'s upkeep for a merge. The second pass is expected when a live session of the bank closes (it banks then): its typical
+     * length, learned from past sessions, less how long it has run. Null when no session of the bank is open, since nothing is then expected.
+     */
+    private suspend fun holdDecision(bank: String, since: Long, now: Long): MergeDecision? {
+        val elapsed = cueMutex.withLock {
+            captureBindings.filterValues { it.workflow == bank }.keys.map { handle -> now - (sessionStartedAt[handle] ?: now) }
+        }
+        if (elapsed.isEmpty()) return null
+        val typicalSession = costs.estimate("session", DEFAULT_SESSION_MILLIS)
+        val untilReady = elapsed.minOf { (typicalSession - it).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
+        val first = costs.estimate("upkeep:$bank", DEFAULT_UPKEEP_MILLIS)
+        val packet = costs.estimate("packet", DEFAULT_PACKET_MILLIS)
+        // Sessions that close before the last one each bring a small packet that goes first.
+        val between = elapsed.size - 1
+        return MemoryMergePlan.decide(
+            MergeInputs(
+                firstPassMillis = first,
+                untilSecondReadyMillis = untilReady,
+                secondPassMillis = first,
+                // One pass over both costs the first pass plus a fifth of the second: most of a whole-bank pass is the same scan.
+                mergedPassMillis = first + first / 5,
+                interveningMillis = between * packet,
+                interveningCount = between,
+                secondArrivesProbability = OPEN_SESSION_BANKS_PROBABILITY,
+                maxHoldMillis = (MemoryWorkPlanner.DEFAULT_MAX_DEFERRAL_MILLIS - (now - since)).coerceAtLeast(0L),
+            ),
+        )
+    }
+
     /** The next packet to consolidate, over every bank that has queued work and is not in [skip]: the most urgent, then the oldest. */
     private suspend fun nextPacket(skip: Set<String>): Pair<String, MemoryQueueEntry>? {
         var best: Pair<String, MemoryQueueEntry>? = null
@@ -746,7 +792,9 @@ class MemoryLayerController(
     private suspend fun consolidatePacketOf(workflow: String, entry: MemoryQueueEntry): MemoryConsolidationResult {
         val layer = layerFor(workflow)
         mutableActivity.value = mutableActivity.value.copy(working = entry.stage, workingQueueId = entry.id)
-        val result = layer.consolidatePacket(nowEpochMillis())
+        val startedAt = nowEpochMillis()
+        val result = layer.consolidatePacket(startedAt)
+        costs.record("packet", nowEpochMillis() - startedAt)
         mutableActivity.value = mutableActivity.value.copy(
             working = null,
             workingQueueId = null,
@@ -770,7 +818,10 @@ class MemoryLayerController(
     /** One bank's upkeep, stopping between chunks when a packet may be waiting. True when it ran to its end. */
     private suspend fun upkeepOf(workflow: String): Boolean {
         val layer = layerFor(workflow)
-        val result = layer.maintain(nowEpochMillis()) { packetHint }
+        val startedAt = nowEpochMillis()
+        val result = layer.maintain(startedAt) { packetHint }
+        // Only a pass that ran to its end says how long a whole one takes.
+        if (!packetHint) costs.record("upkeep:$workflow", nowEpochMillis() - startedAt)
         result.logText()?.let { journal.record(workflow, it) }
         if (result.consolidatedSomething) {
             mutableActivity.value = mutableActivity.value.copy(last = result, lastAtEpochMillis = nowEpochMillis(), lastConsolidatedAtEpochMillis = nowEpochMillis())
@@ -1195,6 +1246,7 @@ class MemoryLayerController(
             val session = cueMutex.withLock {
                 val previous = cueSessions[id]
                 captureBindings[handle] = binding
+                if (!reconnect) sessionStartedAt.putIfAbsent(handle, nowEpochMillis())
                 if (previous != null && previous.binding == binding) return@withLock previous
                 agentWorkflows[id] = workflow
                 val checkpoint = if (reconnect) runCatchingCancellable {
@@ -1288,6 +1340,7 @@ class MemoryLayerController(
             cueMutex.withLock {
                 if (captureBindings[handle] != binding) return@withLock
                 captureBindings.remove(handle)
+                sessionStartedAt.remove(handle)?.let { started -> costs.record("session", nowEpochMillis() - started) }
                 runCatchingCancellable {
                     settingsStore.managedAttention.remove(binding.parts, nowEpochMillis())
                 }
@@ -2605,6 +2658,12 @@ internal fun List<String>.joinWholeUnits(maxChars: Int, separator: String = "\n\
 }
 
 private const val UNREADABLE_BANK_COOLDOWN_MILLIS = 60_000L
+private const val HOLD_POLL_MILLIS = 1_000L
+private const val DEFAULT_SESSION_MILLIS = 120_000L
+private const val DEFAULT_UPKEEP_MILLIS = 5_000L
+private const val DEFAULT_PACKET_MILLIS = 800L
+private const val MINIMUM_UNTIL_READY_MILLIS = 1_000L
+private const val OPEN_SESSION_BANKS_PROBABILITY = 0.9
 private const val MINIMUM_PAUSE_MILLIS = 250L
 
 /** Of two packets, the more urgent: the higher priority, then the one queued earlier. */
