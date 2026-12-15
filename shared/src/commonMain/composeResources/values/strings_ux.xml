@@ -190,4 +190,25 @@
     <string name="more_chat_pair_code">Send this in the chat to pair: %1$s</string>
     <string name="more_import_relay">The file would move your remote pairing to %1$s.</string>
     <string name="more_endpoint_line">%1$s · %2$s</string>
+    <string name="memadd_import_title">Import chat history</string>
+    <string name="memadd_import_lead">Bring in a chat export (ChatGPT or Claude JSON, JSON Lines, Markdown, plain text or a zip of them). Everything in it joins your memory after private details are removed. Up to 32 MiB and 20,000 messages at a time; split a larger export. Importing the same file again adds nothing twice.</string>
+    <string name="memadd_import_action">Import chat history</string>
+    <string name="memadd_import_working">Importing…</string>
+    <string name="memadd_import_cancelled">No file was chosen. Nothing was imported.</string>
+    <string name="memadd_import_done">Imported %1$d messages. %2$d were already held and were skipped.</string>
+    <string name="memadd_import_nothing_new">Nothing new: all %1$d messages were already held.</string>
+    <string name="memadd_import_too_big">That export is too large. The limit is 32 MiB and 20,000 messages at a time; split it and import the parts.</string>
+    <string name="memadd_import_unsupported">That file could not be read as a chat export. Nothing was imported.</string>
+    <string name="memadd_import_empty">No chat messages were found in that file.</string>
+    <string name="memadd_import_memory_off">Turn on Remember first, then import again.</string>
+    <string name="memadd_import_failed">The import stopped early. Some messages may already be held; importing the same file again continues where it left off.</string>
+    <string name="memadd_write_title">Write a memory</string>
+    <string name="memadd_write_lead">Add a note of your own. It is kept like any other memory and is never replaced.</string>
+    <string name="memadd_write_hint">What should be remembered</string>
+    <string name="memadd_write_field">Memory text</string>
+    <string name="memadd_write_action">Remember this</string>
+    <string name="memadd_write_done">Remembered.</string>
+    <string name="memadd_write_blank">Write something first.</string>
+    <string name="memadd_write_no_bank">There is no swarm to hold it yet. Start or open one, then write again.</string>
+    <string name="memadd_write_failed">That did not work. The text is still in the field.</string>
 </resources>
