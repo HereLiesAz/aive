@@ -40,4 +40,17 @@ class CognitiveThreadTest {
         assertEquals(listOf(listOf("y"), listOf("x"), listOf("a", "b")), threads.map { thread -> thread.map { it.noteId } })
         assertEquals(1, cognitiveThreads(listOf(event("a", 1), event("x", 2)), limit = 1).size)
     }
+
+    @Test
+    fun queueSummaryCountsOnlyObservedOutcomes() {
+        val summary = cognitiveQueueSummary(listOf(
+            event("a", 1), event("a", 2, kind = CognitiveEventKind.NoteAcknowledged),
+            event("b", 3), event("c", 4).copy(toRole = "to-b"),
+            event("d", 5, kind = CognitiveEventKind.NoteRejected), event("e", 6, kind = CognitiveEventKind.NoteUncertain),
+        ))
+        assertEquals(listOf("to-b" to 2), summary.waiting)
+        assertEquals(1, summary.answered)
+        assertEquals(1, summary.refused)
+        assertEquals(1, summary.uncertain)
+    }
 }

@@ -48,4 +48,18 @@ class ReplicationRecordTest {
         store.clear()
         assertTrue(store.load().all.isEmpty())
     }
+
+    private fun agreed(option: String, reason: String) = DisputeResolution.Agreed(
+        DisputeOutcome.Ruled(option, reason, byModel = true), Approach(ApproachKind.values().first(), "line", emptyList()),
+    )
+
+    @Test
+    fun aSecondRulingConfirmsFailsOrIsInconclusiveByTheOptionItPicks() {
+        val first = agreed("a", "before")
+        assertEquals(ReplicationResult.Confirmed, replicationOf(first, agreed("a", "different words")))
+        assertEquals(ReplicationResult.Failed, replicationOf(first, agreed("b", "before")))
+        val escalated = DisputeResolution.Escalated(Escalation(EscalationReason.NotAgreed, null, emptyList(), null))
+        assertEquals(ReplicationResult.Inconclusive, replicationOf(first, escalated))
+        assertEquals(ReplicationResult.Inconclusive, replicationOf(escalated, first))
+    }
 }
