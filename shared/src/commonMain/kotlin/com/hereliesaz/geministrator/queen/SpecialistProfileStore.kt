@@ -42,6 +42,25 @@ internal data class SpecialistProfile(
     val managedSessions: Long = 0,
 )
 
+/** What happened to one peer note between two specialist instances; observed transport and receiver events only. */
+internal enum class RelationshipEvent { Accepted, Rejected, Uncertain, Acknowledged }
+
+/**
+ * Durable, directional record of notes sent from one specialist instance to another. Unlike the mailbox receipts it does not expire
+ * with the retention window, and like them it counts only what was observed: never agreement, accuracy or trust.
+ */
+@Serializable
+internal data class SpecialistRelationship(
+    val from: String,
+    val to: String,
+    val firstSeen: Long,
+    val lastSeen: Long,
+    val accepted: Long = 0,
+    val rejected: Long = 0,
+    val uncertain: Long = 0,
+    val acknowledged: Long = 0,
+)
+
 /**
  * Local bounded metadata ledger. No prompt, reply, private memory, or permission is stored.
  * Profiles outlive a conversation; current roster validation remains mandatory for each call.
@@ -57,6 +76,7 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
     private data class Book(
         val profiles: List<SpecialistProfile> = emptyList(),
         val bindings: List<Binding> = emptyList(),
+        val relationships: List<SpecialistRelationship> = emptyList(),
     )
 
     /**
@@ -75,6 +95,7 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         store.putString(KEY, Json.encodeToString(Book.serializer(), Book(
             (listOf(next) + book.profiles.filterNot { it.id == id }).take(LIMIT),
             (listOf(Binding(session, id)) + book.bindings).take(BINDING_LIMIT),
+            book.relationships,
         )))
         id
     }
@@ -110,11 +131,33 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
             book.copy(profiles = (listOf(next) + book.profiles.filterNot { it.id == id }).take(LIMIT))))
     }
 
+    suspend fun relationships(): List<SpecialistRelationship> = mutex.withLock { read().relationships }
+
+    /** Count one observed event from [from] to [to]; both must be instance ids, and an instance has no relationship with itself. */
+    suspend fun observeRelationship(from: String, to: String, event: RelationshipEvent) = mutex.withLock {
+        val identity = Regex("[a-f0-9]{64}")
+        require(from.matches(identity) && to.matches(identity) && from != to)
+        val book = read()
+        val time = now()
+        val old = book.relationships.singleOrNull { it.from == from && it.to == to } ?: SpecialistRelationship(from, to, time, time)
+        fun inc(value: Long) = if (value == Long.MAX_VALUE) value else value + 1
+        val next = old.copy(
+            lastSeen = time,
+            accepted = if (event == RelationshipEvent.Accepted) inc(old.accepted) else old.accepted,
+            rejected = if (event == RelationshipEvent.Rejected) inc(old.rejected) else old.rejected,
+            uncertain = if (event == RelationshipEvent.Uncertain) inc(old.uncertain) else old.uncertain,
+            acknowledged = if (event == RelationshipEvent.Acknowledged) inc(old.acknowledged) else old.acknowledged,
+        )
+        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(
+            relationships = (listOf(next) + book.relationships.filterNot { it.from == from && it.to == to }).take(RELATIONSHIP_LIMIT))))
+    }
+
     suspend fun clear() = mutex.withLock { store.remove(KEY) }
 
     private companion object {
         const val KEY = "aive.collective.specialists.v1"
         const val LIMIT = 128
         const val BINDING_LIMIT = 512
+        const val RELATIONSHIP_LIMIT = 256
     }
 }

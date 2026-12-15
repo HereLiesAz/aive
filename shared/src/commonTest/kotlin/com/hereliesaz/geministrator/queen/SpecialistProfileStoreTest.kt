@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -83,5 +84,21 @@ class SpecialistProfileStoreTest {
         }
         assertEquals(128, store.profiles().size)
         assertTrue(store.profiles().none { it.id == "0".repeat(64) })
+    }
+
+    @Test
+    fun relationshipsAreDirectionalDurableAndCountOnlyObservedEvents() = runTest {
+        val store = SpecialistProfileStore(MapSettings()) { 7L }
+        val a = "a".repeat(64)
+        val b = "b".repeat(64)
+        store.observeRelationship(a, b, RelationshipEvent.Accepted)
+        store.observeRelationship(a, b, RelationshipEvent.Accepted)
+        store.observeRelationship(a, b, RelationshipEvent.Acknowledged)
+        store.observeRelationship(b, a, RelationshipEvent.Rejected)
+        val byPair = store.relationships().associateBy { it.from to it.to }
+        assertEquals(listOf(2L, 0L, 0L, 1L), byPair.getValue(a to b).let { listOf(it.accepted, it.rejected, it.uncertain, it.acknowledged) })
+        assertEquals(listOf(0L, 1L, 0L, 0L), byPair.getValue(b to a).let { listOf(it.accepted, it.rejected, it.uncertain, it.acknowledged) })
+        assertFailsWith<IllegalArgumentException> { store.observeRelationship(a, a, RelationshipEvent.Accepted) }
+        assertFailsWith<IllegalArgumentException> { store.observeRelationship("not-an-id", b, RelationshipEvent.Accepted) }
     }
 }

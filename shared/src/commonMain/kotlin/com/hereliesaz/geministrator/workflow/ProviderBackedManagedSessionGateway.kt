@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.queen.RelationshipEvent
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.agentui.AgentUi
@@ -1427,14 +1428,25 @@ class ProviderBackedManagedSessionGateway(
 
     /** Claim only for an unambiguous live advisory role; never deliver as keeper speech. */
     /** Accepted peer notes whose receiving session has not produced output since; in memory only, so a restart simply leaves them unacknowledged. */
-    private val peerNotesAwaitingAck = mutableMapOf<ManagedSessionHandle, MutableList<String>>()
+    private val peerNotesAwaitingAck = mutableMapOf<ManagedSessionHandle, MutableList<PeerMail>>()
 
     /** The receiver's first message after an accepted note is its acknowledgement; it is not agreement or work. */
     private suspend fun acknowledgePeerNotes(handle: ManagedSessionHandle) {
-        val ids = mutex.withLock { peerNotesAwaitingAck.remove(handle) }.orEmpty()
-        for (id in ids) {
-            try { providerRegistry.peerMailbox.acknowledge(id, handle.providerRunId.value) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+        val notes = mutex.withLock { peerNotesAwaitingAck.remove(handle) }.orEmpty()
+        for (mail in notes) {
+            try {
+                if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) recordRelationship(mail, RelationshipEvent.Acknowledged)
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
         }
+    }
+
+    /** Durable sender-to-recipient tally between the two specialist instances, when the host attributed both. */
+    private suspend fun recordRelationship(mail: PeerMail, event: RelationshipEvent) {
+        val from = mail.senderSpecialist ?: return
+        val to = mail.recipientSpecialist ?: return
+        try {
+            providerRegistry.specialistProfiles.observeRelationship(from, to, event)
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
 
     private suspend fun drainPeerMailbox(handle: ManagedSessionHandle) {
@@ -1492,7 +1504,12 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Uncertain
                 }
                 providerRegistry.peerMailbox.finish(mail, outcome)
-                if (outcome == PeerDelivery.Accepted) mutex.withLock { peerNotesAwaitingAck.getOrPut(handle) { mutableListOf() }.add(mail.id) }
+                recordRelationship(mail, when (outcome) {
+                    PeerDelivery.Accepted -> RelationshipEvent.Accepted
+                    PeerDelivery.Rejected -> RelationshipEvent.Rejected
+                    else -> RelationshipEvent.Uncertain
+                })
+                if (outcome == PeerDelivery.Accepted) mutex.withLock { peerNotesAwaitingAck.getOrPut(handle) { mutableListOf() }.add(mail) }
                 recordPeerDelivery(handle, mail, outcome)
             }
         } catch (cancelled: CancellationException) {
