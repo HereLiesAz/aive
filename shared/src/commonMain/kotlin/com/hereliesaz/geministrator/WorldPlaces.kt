@@ -2,6 +2,11 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.places_edit_a_copy
+import com.hereliesaz.geministrator.resources.places_revised
+import com.hereliesaz.geministrator.resources.places_revise_hint
+import com.hereliesaz.geministrator.resources.places_revise
+import com.hereliesaz.geministrator.resources.places_replanned
+import com.hereliesaz.geministrator.resources.places_replan
 import com.hereliesaz.geministrator.resources.places_still_missing
 import com.hereliesaz.geministrator.resources.places_done
 import com.hereliesaz.geministrator.resources.places_drop
