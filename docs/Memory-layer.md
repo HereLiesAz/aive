@@ -600,31 +600,19 @@ engine with the reason it fell back, the consolidation fields (attempts, packet 
 size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
 local model so the neural embedding space is used; a removal returns it to the built-in space), the generative clerks
 shown as not released yet, raw history per neighborhood, and the default attention level (kept until the app closes).
-The web has no model manager, so it offers no on-device engine. **Operations with no surface today.** The controller still offers them, tested, and no production code
-outside it calls them (checked by searching the production source sets): the queue (retry, discard parked entries), choosing a bank (`selectBank`), JSON import (`importJson`), the summarizer's cost
-(`MemorySummaryMetrics`), the summary-tree, link and history inspection (`history`), expanding a project
-(`expandProject`), consolidating now (`consolidateNow`), and reviewing habits and procedures. (Chat-history import and writing a memory by hand now have controls in Settings > Memory, `SettingsMemoryWrite.kt`.) The world chat log
-(`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. A Memory panel for the
-bank choice and the habits is planned ([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until
-(`expandProject`), consolidating now (`consolidateNow`), importing chat history (`importChatArchives`).
-Reviewing habits and procedures now has a surface: the Habits panel in Settings > Memory (`MemoryHabitsPanel.kt`, written without being compiled or run). The keeper's own text reaches memory in one place: the world chat log
-(`SpatialWorld`) banks what is committed to it through `bankKeeperMemory`, and there is no control to write
-a memory by hand. Consolidation itself runs by itself after a session is banked. A Memory panel for the
-bank choice is planned ([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until
-it is built, treat the descriptions of these operations elsewhere in this document as the contract of the
-controller, not of a screen.
-**Operations with no surface today.** Settings > Memory now reaches the queue (retry, discard, retry all, consolidate now and the
-activity line: `SettingsMemoryQueue.kt`), choosing a bank, the banks that cannot be read, the lineage log and widening a
-neighborhood (`selectBank`, `expandProject`: `SettingsMemoryBanks.kt`), a memory's history, links and summary levels with the
-summarizer's cost (`history`, `MemoryInspection`, `MemorySummaryMetrics`: `SettingsMemoryInspect.kt`), and JSON import of one bank
-(`importJson`: `SettingsMemoryImport.kt`); written but not yet compiled or run. The controller still offers, tested, and no production
-code outside it calls: choosing a stage's engine (Programmatic, Local model, Hosted), tuning (attempts, packet size, similarity to
-condense, batch size), installing or removing a clerk's or the embedder's on-device model, importing chat history
-(`importChatArchives`), and reviewing habits and procedures. The keeper's own text reaches memory in one place: the world chat log
-(`SpatialWorld`) banks what is committed to it through `bankKeeperMemory`, and there is no control to write a memory by hand.
-Consolidation itself runs by itself after a session is banked. A Memory panel for the habits is planned
-([tasks/consolidation-plan.md](archive/consolidation-plan.md)); until it is built, treat the descriptions of those operations
-elsewhere in this document as the contract of the controller, not of a screen.
+The web has no model manager, so it offers no on-device engine.
+
+**Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
+
+- The queue: retry, discard, retry all, consolidate now, and the activity line (`SettingsMemoryQueue.kt`).
+- Banks: choosing a bank, the banks that cannot be read, the lineage log, and widening a neighborhood (`selectBank`, `expandProject`; `SettingsMemoryBanks.kt`).
+- Inspection: a memory's history, links and summary levels, and the summarizer's cost (`history`, `MemoryInspection`, `MemorySummaryMetrics`; `SettingsMemoryInspect.kt`).
+- JSON import of one bank (`importJson`; `SettingsMemoryImport.kt`).
+- Chat-history import and writing a memory by hand (`importChatArchives`, `bankKeeperMemory`; `SettingsMemoryWrite.kt`).
+- Habits and procedures (`MemoryHabitsPanel.kt`).
+- Engines, tuning and models (`MemoryModelsPanel.kt`, above).
+
+The world chat log (`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. Not built: a history and links view inside the Memory place's note panel (the Settings sections cover it), and a clerk install, since no clerk is released.
 
 ### Engines
 
