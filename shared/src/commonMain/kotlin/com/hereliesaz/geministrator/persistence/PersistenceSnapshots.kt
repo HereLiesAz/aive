@@ -170,12 +170,18 @@ internal fun PersistenceSnapshot.asUntrustedImport(importedAtEpochMillis: Long):
                     note = "Imported from a project file; approvals are never carried over.",
                     nowEpochMillis = importedAtEpochMillis,
                 )
+            } else if (gate.status == ApprovalGateStatus.Approved && gate.decisionNote?.startsWith(IMPORTED_APPROVAL_NOTE) != true) {
+                // It arrives as history and starts nothing, but it was decided somewhere this device cannot check: the record says so.
+                gate.copy(decisionNote = listOfNotNull(IMPORTED_APPROVAL_NOTE, gate.decisionNote).joinToString(" "))
             } else {
                 gate
             }
         },
     )
 }
+
+/** What an approval that arrived in a project file says first in its note: it was not decided on this device. */
+internal const val IMPORTED_APPROVAL_NOTE = "Approved before this file was imported; not checked on this device."
 
 /**
  * Roles arriving in a .ive file never replace a role this device already has, and never replace a
