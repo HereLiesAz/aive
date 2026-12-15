@@ -42,6 +42,8 @@ internal class AndroidDistributedComputeSession(
     private val supportedExecutorKinds: Set<String>,
     /** This device's Keystore-held identity; the pool token only enrols it. */
     signer: ComputeNodeSigner,
+    /** This device's Keystore-held ECDH key: tasks and results are sealed with it, so the relay cannot read them. */
+    encryption: com.hereliesaz.geministrator.distributed.LeaseKeyAgreement,
     /** The pool owner's token, when the keeper set one: lets this device re-enrol itself after a revoke. */
     ownerToken: String? = null,
 ) {
@@ -71,6 +73,11 @@ internal class AndroidDistributedComputeSession(
         signer = signer,
         enrolmentLedger = SettingsComputeNodeEnrolmentLedger(),
         ownerToken = ownerToken,
+        sealing = com.hereliesaz.geministrator.distributed.LeaseSealing(
+            agreement = encryption,
+            crypto = com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto,
+            allowedNodeIds = { configuration.allowedNodeIds },
+        ),
     )
 
     private val gateway = RelayDistributedComputeGateway(client, currentNode.nodeId)
