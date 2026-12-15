@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49473498843",
+  "attempt": "1",
+  "created_at": "2026-12-15T05:45:01Z",
+  "conclusion": "cancelled",
+  "target_sha": "2c569f300897c35680569d59f04aaf4a2d36daf7",
+  "target_ref": "claude/hall-monitor-error",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4076,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4076,
+        "sha": "4002ad7abd8d092644bc401b73ab9f7417b16a34"
+      }
+    ]
+  }
+}
