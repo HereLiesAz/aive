@@ -68,7 +68,11 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             memory.configuredVoice(model, roleId, conversationId, roles)
         }
         val dissentLog = providerRegistry.dissentStore.load(caseKey)
-        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+        // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
+        var chosen: String? = null
+        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS,
+            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator })
+        chosen?.let { providerRegistry.facilitationStore.record(it) }
         providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null
         val agreed = resolution as? DisputeResolution.Agreed

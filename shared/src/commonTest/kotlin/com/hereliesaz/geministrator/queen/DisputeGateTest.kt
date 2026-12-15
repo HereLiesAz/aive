@@ -110,6 +110,14 @@ class DisputeGateTest {
     }
 
     @Test
+    fun theRotationChoiceIsReportedAndFollowsPriorCounts() = runBlocking {
+        var chosen: String? = null
+        settleWithAgreement(dispute, parties, script(rulePass), mapOf("nanny" to script("ANSWER: AGREE"), "antagonist" to script("ANSWER: AGREE")),
+            priorFacilitations = mapOf("nanny" to 3), onFacilitator = { chosen = it.facilitator })
+        assertEquals("antagonist", chosen)
+    }
+
+    @Test
     fun bothAgreeingLetsHerRule() {
         val resolution = settle(script(rulePass), script("ANSWER: AGREE"), script("ANSWER: AGREE"))
         val agreed = assertIs<DisputeResolution.Agreed>(resolution)

@@ -465,6 +465,7 @@ class ApplicationRuntime private constructor(
             collectiveEvidence.clear()
             collectiveProfiles.clear()
             providerRegistry.dissentStore.clear()
+            providerRegistry.facilitationStore.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()

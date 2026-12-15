@@ -370,6 +370,8 @@ suspend fun settleWithAgreement(
     priorFacilitations: Map<String, Int> = emptyMap(),
     /** Convergence pacing: with a positive value (and [independentProposals]), agreement does not close before this many exchange rounds. 0 leaves it off. */
     minimumRounds: Int = 0,
+    /** Told who the rotation chose, once, so the caller can keep the count ([FacilitationStore]); she still speaks the proposal. */
+    onFacilitator: (RotationDecision) -> Unit = {},
     onLog: (String) -> Unit = {},
 ): DisputeResolution {
     // Material dissent already on record (this call or an earlier turn) blocks a silent consensus.
@@ -377,7 +379,7 @@ suspend fun settleWithAgreement(
         DisputeResolution.Escalated(Escalation(EscalationReason.NotAgreed, null,
             dissent.unresolvedMaterial().map { Objection(it.partyId, it.objection, null) }, null)) else null
     // Rotation is recorded for accountability; the Queen model still speaks the proposal.
-    chooseFacilitator(parties.map { it.id }, priorFacilitations)?.let { onLog("facilitation: ${it.reason}") }
+    chooseFacilitator(parties.map { it.id }, priorFacilitations)?.let { onLog("facilitation: ${it.reason}"); onFacilitator(it) }
     blockedByDissent()?.let { return it }
     val start = approachGate(parties, emptyList(), queenAvailable = model != null)
     if (start is ApproachGate.Escalate) return DisputeResolution.Escalated(start.escalation)
