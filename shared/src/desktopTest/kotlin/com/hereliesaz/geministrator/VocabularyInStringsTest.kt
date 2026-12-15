@@ -82,6 +82,11 @@ class VocabularyInStringsTest {
             "queen_say_research_skipped",
             "gemini_bridge_disclosure_body",
             "more_a_model_you_run_or_reach_oll",
+            "delegation_ask_text",
+            "more_cli_allow_config_detail",
+            "more_cli_no_phone_way",
+            "hive_edit_outcome_wait",
+            "catalog_cloudflare_id_description",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
         for (key in listOf(
             "lineage_rerun_from_here",
