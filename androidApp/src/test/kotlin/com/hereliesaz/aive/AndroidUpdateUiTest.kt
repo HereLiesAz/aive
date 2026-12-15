@@ -111,4 +111,19 @@ class AndroidUpdateUiTest {
         assertEquals(github.note.id, androidUpdateNote(AndroidUpdateState.GithubUpdateAvailable("0.92.60", "u"), none, none)!!.note.id)
         assertFalse(github.note.id == androidUpdateNote(AndroidUpdateState.GithubUpdateAvailable("0.92.61", "u"), none, none)!!.note.id)
     }
+
+    @Test
+    fun anOfferThatIsNotStrictlyNewerIsNoOffer() {
+        fun offered(candidate: String, installed: String?) = githubOfferOrIdle(candidate, "u", installed) is AndroidUpdateState.GithubUpdateAvailable
+        assertFalse(offered("0.92.200.3558", "0.92.286.100")) // older: the downgrade seen on the phone
+        assertFalse(offered("0.92.286.100", "0.92.286.100")) // equal
+        assertFalse(offered("v0.92.286.100", "0.92.286.100")) // equal with a v prefix
+        assertTrue(offered("0.92.287.1", "0.92.286.100")) // newer
+        assertTrue(offered("v0.92.287.1", "0.92.286.100"))
+        assertTrue(offered("0.93.0.1", "0.92.311.5")) // a later minor line beats a higher third part
+        assertFalse(offered("0.92.311.5", "0.93.0.1"))
+        assertTrue(offered("0.92.286.101", "0.92.286.100")) // build-only difference, newer
+        assertFalse(offered("0.92.286.99", "0.92.286.100")) // build-only difference, older
+        assertFalse(offered("0.92.287.1", null)) // installed version unknown
+    }
 }
