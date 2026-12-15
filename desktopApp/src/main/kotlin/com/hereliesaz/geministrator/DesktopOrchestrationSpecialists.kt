@@ -258,9 +258,15 @@ internal class DesktopLocalOrchestrationModelExecutor(
         sessions = DesktopOrtMemorySessionManager()
     }
 
+    /** Waits its turn on the CPU lane (small specialists run on the CPU); the contract is synchronous, so this blocks the calling thread. */
+    override fun generate(role: OrchestrationUtilityRole, plan: LocalModelLoadPlan, inputJson: String): String? =
+        kotlinx.coroutines.runBlocking {
+            com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared.run(com.hereliesaz.geministrator.scheduling.ComputeLane.Cpu) { generateNow(role, plan, inputJson) }
+        }
+
     // Synchronized with [reset]: a run must not read a session or adapter that is being closed.
     @Synchronized
-    override fun generate(role: OrchestrationUtilityRole, plan: LocalModelLoadPlan, inputJson: String): String? =
+    private fun generateNow(role: OrchestrationUtilityRole, plan: LocalModelLoadPlan, inputJson: String): String? =
         when (plan) {
             is LocalModelLoadPlan.MergedModel -> run(role, plan.model, inputJson, emptyMap())
             is LocalModelLoadPlan.SharedBaseAdapter -> {
