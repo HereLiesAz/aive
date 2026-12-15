@@ -293,6 +293,8 @@ internal class MemoryKeywordTriggers {
 internal class KeywordTriggeringStore(private val inner: MemoryStore, private val triggers: MemoryKeywordTriggers) : MemoryStore {
     override suspend fun read(): MemorySnapshot = inner.read()
 
+    override val vectors: MemoryVectorStore? get() = inner.vectors
+
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         inner.commit(expectedRevision, mutation).also { ok -> if (ok) triggers.committed(expectedRevision, mutation.nodesToAdd) }
 
