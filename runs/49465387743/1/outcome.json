@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49465387743",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:44:14Z",
+  "conclusion": "cancelled",
+  "target_sha": "c9ba34338df42dcfc5385d748c9bff9294e935df",
+  "target_ref": "claude/reembed-wiring",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4088,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4088,
+        "sha": "bd768da7780b21ba63b72ad3cc4162b0dc6080b4"
+      }
+    ]
+  }
+}
