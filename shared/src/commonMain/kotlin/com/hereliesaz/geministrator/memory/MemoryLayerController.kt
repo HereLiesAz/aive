@@ -445,6 +445,14 @@ class MemoryLayerController(
         return webSourceForRun(workflow)
     }
 
+    /** An approximate layout of [workflow]'s memory web from the one made in sleep (new memories set beside their neighbours); null when there is none or the web has grown past it. */
+    suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph): WebLayout? {
+        if (workflow !in banks.known()) return null
+        val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: return null
+        return runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull()
+    }
+
+    /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
     /** The finished layout of [workflow]'s memory web made in sleep, when one exists for exactly this graph and revision; null otherwise (the caller computes it). */
     suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph, revision: Long): WebLayout? {
         if (workflow !in banks.known()) return null
@@ -458,6 +466,10 @@ class MemoryLayerController(
             val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
             val prepared = spatialMemoryGraph(MemoryWeb.graph(source))
             if (prepared.nodes.isEmpty()) continue
+            val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
+            if (runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull() != null) continue
+            val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
+            runCatchingCancellable { MycelialLayoutCache.save(vectors, layout) }
             val revision = source.snapshot.revision
             val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
             val stamp = MycelialLayoutCache.stamp(revision, prepared)
