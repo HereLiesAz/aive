@@ -144,6 +144,16 @@
     <string name="hive_dep_no_prerequisites">No prerequisites</string>
     <string name="hive_dep_add_prerequisite">Add prerequisite</string>
     <string name="hive_dep_cancel">Cancel</string>
+    <string name="hive_edit_rename_hint">New name for this step</string>
+    <string name="hive_edit_rename">Rename</string>
+    <string name="hive_edit_duplicate">Duplicate</string>
+    <string name="hive_edit_remove_step">Remove</string>
+    <string name="hive_edit_add_step">Add a step</string>
+    <string name="hive_edit_adding_hide">Cancel adding</string>
+    <string name="hive_edit_new_step_hint">Name of the new step (it waits for the selected one)</string>
+    <string name="hive_edit_copy_card">Copy as a card</string>
+    <string name="hive_edit_card_copied">Copied. The card has no keys, paths or memory in it.</string>
+    <string name="hive_edit_card_refused">This hive cannot be made into a card (a card holds at most 12 steps, with safe names).</string>
     <string name="hive_dep_undo">Undo</string>
     <string name="schedules_the_saved_schedules_could_no">The saved schedules could not be read, so none will start.</string>
     <string name="schedules_discard_them">Discard them</string>
