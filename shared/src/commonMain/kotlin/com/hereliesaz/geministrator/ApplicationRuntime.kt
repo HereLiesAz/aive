@@ -1725,6 +1725,17 @@ class ApplicationRuntime private constructor(
     }
 
     /**
+     * The keeper's objection to the swarm on screen, put to the queen's own model ([reviseRunWithQueen]); the model is the one the
+     * disputes use, already held to the keeper's hourly spend cap. Returns null when steps were added, or why not (including that she
+     * is away: no model is set up).
+     */
+    suspend fun reviseRunWithQueenModel(objection: String): String? {
+        if (objection.isBlank()) return "Say what you object to first."
+        val model = resolveDisputeModels()?.queen ?: return "The queen is away: no model is set up for her."
+        return reviseRunWithQueen(objection, model)
+    }
+
+    /**
      * The queen revises the swarm on screen in answer to [objection] (a Keeper's or a finding's text): she is asked, tool-free and
      * redacted ([com.hereliesaz.geministrator.workflow.QueenRevisionProposer]), through [model], for steps to add; each reply goes
      * through [negotiateRunRevision] (the revision gate and the bounded loop) and, if accepted, [amendRunLocked]. Every call of hers
