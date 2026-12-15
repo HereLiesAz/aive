@@ -206,7 +206,10 @@ internal fun HiveDependencyEditor(
         HudCard(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).safeDrawingPadding().imePadding()
             .padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = if (wide) 380.dp else 460.dp)) {
             Column(Modifier.heightIn(max = maxHeight * 0.53f).scrollWithArrows()) {
-                HudCaption(stringResource(Res.string.hive_dep_editing_copy))
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    HudBackButton(onCancel, tag = "hive-edit-back")
+                    HudCaption(stringResource(Res.string.hive_dep_editing_copy))
+                }
                 if (downstream == null) {
                     Text(stringResource(Res.string.hive_dep_pick_which_step_should_wait), color = HudInk)
                 } else if (picking) {

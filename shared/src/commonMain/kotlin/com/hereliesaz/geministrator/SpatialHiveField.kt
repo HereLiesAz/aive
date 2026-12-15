@@ -404,6 +404,7 @@ internal fun SpatialHiveField(
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
                         pick = ::selectAgent,
+                        closeCard = { memoryId = null; colonyFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->
                             if (memory?.notes?.containsKey(id) == true) {
                                 memoryId = id
