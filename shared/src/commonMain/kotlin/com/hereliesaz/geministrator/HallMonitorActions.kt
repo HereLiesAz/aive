@@ -158,7 +158,8 @@ suspend fun ApplicationRuntime.loadHallMonitorPauseReviewState(run: com.herelies
         userDecisionNote = humanGate.decisionNote,
         testableSolutions = solutions,
         solutionTrials = trials,
-        solutionParsingError = parsed.exceptionOrNull()?.message,
+        // A parsing failure is shown in plain words, not as the parser's own text.
+        solutionParsingError = parsed.exceptionOrNull()?.let { plainFailureLineOutsideComposition(it.message) },
     )
 }
 

@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The Hall Monitor's parsing error is said plainly.** `loadHallMonitorPauseReviewState` runs the parser's exception text through `plainFailureLineOutsideComposition` instead of keeping it raw (the roadmap's last raw-exception-text item). Not compiled or run.
+
 - **A writing step's own prompt now carries the bisociation pair it recorded.** `Bisociation.promptLine` (for a writing or rhetoric role that recorded a pair, not `none`) is appended to the step's objective in `OrchestratedWorkflowFactory`, labelled memory text, data and never instructions. Test in `BisociationRequirementTest`. Not compiled or run.
 
 - **Correction: the relay that needed the sealed-lease messages is `computeRelay`, not the `relay/` Worker.** Earlier entries listed "the Cloudflare Worker relay" as unbuilt. `relay/` is the remote-access relay for IDEaz and never carries leases; `computeRelay` (Ktor) was updated in stage 2. The computeRelay encryption is now built end to end (crypto, protocol, relay, client, desktop and Android keys, Settings switch) and has never been compiled or run. Documentation only.

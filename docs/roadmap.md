@@ -165,7 +165,7 @@ Correctness
 
 Robustness
 - [ ] No `CoroutineExceptionHandler`; many `.launch {` calls. Add one on the UI scope that logs and shows an error.
-- [ ] Raw exception text shown to users: launch and send failures in `App.kt` now go through `UserFacingError`; `HallMonitorActions.kt` still passes a parsing error's text on.
+- [ ] Raw exception text shown to users: launch and send failures in `App.kt` now go through `UserFacingError`, and `HallMonitorActions.kt` now says a parsing error plainly (2026-12-15).
 - [ ] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`).
 - [ ] Startup failure: confirm the world offers retry, export and reset. Corrupt store: keep the blob aside and say so (`SettingsWorkflowPersistence.kt`).
 - [ ] No desktop or web crash reporting; Android has opt-in (Settings > This device > Send crash reports). Add a local crash log at least.
