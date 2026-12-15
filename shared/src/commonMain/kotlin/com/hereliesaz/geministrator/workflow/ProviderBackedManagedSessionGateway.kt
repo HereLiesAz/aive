@@ -160,6 +160,13 @@ class ProviderBackedManagedSessionGateway(
             providerRegistry.specialistProfiles.managedIdentity(handle.specialistSessionKey())
         }.getOrNull()
 
+    override suspend fun recordVerifiedCompletion(handle: ManagedSessionHandle, kind: String) {
+        runCatchingCancellable {
+            providerRegistry.specialistProfiles.managedIdentity(handle.specialistSessionKey())
+                ?.let { providerRegistry.specialistProfiles.observeSkill(it, kind, verified = true) }
+        }
+    }
+
     override suspend fun requiresApprovedPlan(providerId: AgentProviderId, request: AgentTaskRequest): Boolean =
         providerRegistry.provider(providerId)?.requiresApprovedPlanFor(request) == true
 
