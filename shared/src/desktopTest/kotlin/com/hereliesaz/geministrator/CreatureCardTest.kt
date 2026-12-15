@@ -5,6 +5,9 @@ import com.hereliesaz.geministrator.resources.card_measure_echo
 import com.hereliesaz.geministrator.resources.card_measure_integrity
 import com.hereliesaz.geministrator.resources.card_measure_reserve
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.card_artifact_many
+import com.hereliesaz.geministrator.resources.card_fact_made
+import com.hereliesaz.geministrator.resources.card_fact_attempt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,7 +81,7 @@ class CreatureCardTest {
     fun aStepSaysOnlyWhatItDid() {
         assertEquals(emptyList(), creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap()).stepLines)
         val busy = creatureCardFacts(run(attempt = 3, artifacts = 2), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
-        assertEquals(listOf("Attempt" to "3", "Made" to "2 artifacts"), busy.stepLines)
+        assertEquals(listOf(CardFact(Res.string.card_fact_attempt, "3"), CardFact(Res.string.card_fact_made, "2", Res.string.card_artifact_many)), busy.stepLines)
         assertEquals(listOf(CardTab.Overview, CardTab.Steps), cardTabs(busy))
         assertEquals(listOf(CardTab.Overview), cardTabs(CreatureCardFacts()), "a tab with nothing in it is not offered")
     }

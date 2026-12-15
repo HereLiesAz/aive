@@ -127,14 +127,24 @@ internal sealed interface LogTarget {
     }
 }
 
+/** The two sentences [plainFailure] says itself; the world fills them in the person's language (the log is plain code, outside composition). */
+internal class LogWords(val notInShape: String, val tryLater: String) {
+    companion object {
+        val English = LogWords(
+            "The answer was not in a shape the app could use. Try again, or turn another Source on.",
+            "Try again later, or turn another Source on.",
+        )
+    }
+}
+
 /**
  * A failure a Source sent back with its answer as raw JSON ("HTTP 429: {"error":{"message":...}}") said plainly: the words before it and the
  * Source's own message, and, for a quota or rate limit, that the swarm can be tried again later. The whole raw text stays for the line's tap to open.
  */
-internal fun plainFailure(raw: String): String {
+internal fun plainFailure(raw: String, words: LogWords = LogWords.English): String {
     // A model's answer that was not the plan's shape comes back as the parser's own words: said as what it means.
     if (Regex("""is required for type with serial name|JsonDecodingException|Unexpected JSON token""").containsMatchIn(raw)) {
-        return "The answer was not in a shape the app could use. Try again, or turn another Source on."
+        return words.notInShape
     }
     val brace = raw.indexOf('{')
     if (brace < 0 || !Regex("""HTTP \d{3}:?\s*\{""").containsMatchIn(raw)) return raw
@@ -147,7 +157,7 @@ internal fun plainFailure(raw: String): String {
     val head = raw.substring(0, brace).trim().trimEnd(':').replace(Regex("""\s*HTTP \d{3}\s*$"""), "").trimEnd(':', ' ')
     val limited = Regex("""HTTP (429|402)""").containsMatchIn(raw) || message.contains("quota", true) || message.contains("allowance", true)
     val short = if (message.length > 140) message.take(140).substringBeforeLast(' ') + "…" else message
-    return (if (head.isBlank()) "" else "$head: ") + short + if (limited) " Try again later, or turn another Source on." else ""
+    return (if (head.isBlank()) "" else "$head: ") + short + if (limited) " " + words.tryLater else ""
 }
 
 /** The most lines kept; the oldest go first. */
@@ -222,6 +232,9 @@ internal fun logFocusFor(presentation: LiveWorkflowPresentation?, taskId: String
 internal class WorldLog {
     val lines = mutableStateListOf<LogLine>()
 
+    /** The sentences the log says itself, in the person's language; the world sets them as it draws. */
+    var words: LogWords = LogWords.English
+
     /** The role the chat is narrowed to, or null for everything. Set when a creature is selected; cleared by the chat's own link. */
     var focus by mutableStateOf<LogFocus?>(null)
 
@@ -256,7 +269,7 @@ internal class WorldLog {
 
     /** Adds a line, unless it is empty; one that says what the last line said (or, with [once], what any of the recent lines said) raises that line's count instead. */
     fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null, target: LogTarget? = null, once: Boolean = false) {
-        val plain = plainFailure(text)
+        val plain = plainFailure(text, words)
         val clean = logText(plain)
         if (clean.isEmpty()) return
         // Where the failure was said plainly, tapping the line opens the Source's own words.

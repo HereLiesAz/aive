@@ -1025,7 +1025,7 @@ class ApplicationRuntime private constructor(
                 val project = persistence.projects.get(run.projectId)
                     ?: error("Project ${run.projectId.value} not found")
                 val stored = persistence.definitions.get(run.workflowDefinitionId)
-                viewingRun = ViewingRun(project, stored ?: deletedHiveStandIn(run), run, deleted = stored == null)
+                viewingRun = ViewingRun(project, stored ?: deletedHiveStandIn(run, getString(Res.string.hive_deleted_name), getString(Res.string.hive_deleted_description)), run, deleted = stored == null)
                 publishCurrent()
             } catch (cancellation: CancellationException) {
                 throw cancellation
