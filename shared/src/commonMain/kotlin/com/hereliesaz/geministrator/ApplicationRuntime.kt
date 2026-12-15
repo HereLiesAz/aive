@@ -1807,10 +1807,13 @@ class ApplicationRuntime private constructor(
         val offered = rolesNow.map { role ->
             com.hereliesaz.geministrator.orchestration.OrchestrationRole(role.id.value, role.name, role.authorities.map { it.name }.sorted())
         }
-        return negotiateRunRevision { base, baseHash, feedback ->
+        // Her question carries the same bounded, role-scoped passive cues as every other model call she makes (docs/passive-memory-tag-audit.md).
+        val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
+        val queen = memory.configuredVoice(model, BuiltInRoles.Orchestrator.id.value, "revision:${run.id.value}", activeRoles(resolveRoleCollection(persistence.roles.all())))
+        return try { negotiateRunRevision { base, baseHash, feedback ->
             val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(base) ?: return@negotiateRunRevision null
             if (!queenCallAllowed() || advisoryGateFor(model.uses) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return@negotiateRunRevision null
-            val reply = model.answer(
+            val reply = queen.answer(
                 com.hereliesaz.geministrator.workflow.QueenRevisionProposer.prompt(objection, offered, steps.map { it.id }, feedback),
             )
             val extension = com.hereliesaz.geministrator.workflow.QueenRevisionProposer.parse(reply, steps.map { it.id })
@@ -1823,6 +1826,7 @@ class ApplicationRuntime private constructor(
             }
             com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal(baseHash, base.copy(tasks = tasks), "In answer to: " + objection.take(200), "queen")
         }
+        } finally { memory.flushReplies() }
     }
 
     /**
