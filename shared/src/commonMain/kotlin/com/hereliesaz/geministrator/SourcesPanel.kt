@@ -415,7 +415,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HudAction(stringResource(Res.string.settings_sources), onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
-        Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+        Text(entry.descriptionText(), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)), style = hudCaps(10))
         if (failure == ErrorKind.RateLimited || failure == ErrorKind.Blocked) {
             if (failureEntry.keyOptional) Text(stringResource(Res.string.settings_sources_per_address), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim))
@@ -540,7 +540,7 @@ private fun KeyField(entry: ProviderCatalogEntry, save: (String, String) -> Bool
     }
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         HudField(
-            text, { text = it; couldNotSave = false }, entry.credentialLabel, entry.credentialLabel, hidden = true, onSend = submit,
+            text, { text = it; couldNotSave = false }, entry.credentialLabelText(), entry.credentialLabelText(), hidden = true, onSend = submit,
             trailing = { if (text.isNotBlank()) HudIconButton(HudGlyph.Send, stringResource(Res.string.settings_sources_save_key), submit, tag = "source-key-save-${entry.id}") },
         )
         if (couldNotSave) Text(stringResource(Res.string.settings_sources_no_safe_place), style = hudCaps(10))

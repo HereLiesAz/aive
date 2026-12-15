@@ -1023,8 +1023,8 @@ fun App(
     }
     // A specialist cannot hand work to a peer; it can ask the keeper to add a step, and nothing runs unless the keeper approves it here.
     val delegationFlow = remember(runtime) { runtime?.delegationProposals ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }
-    val delegations by delegationFlow.collectAsState()
-    val delegationAsks = delegations.map { proposal ->
+    val pendingDelegations by delegationFlow.collectAsState()
+    val delegationAsks = pendingDelegations.map { proposal ->
         PlatformAsk(
             id = "delegation-${proposal.id.take(16)}", title = stringResource(Res.string.delegation_ask_title),
             text = stringResource(Res.string.delegation_ask_text, proposal.senderRole, proposal.recipientRole, proposal.title, proposal.objective) +
