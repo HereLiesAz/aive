@@ -346,8 +346,9 @@ fun App(
             if (target.persistence.roles.all().none { it.id == child.id }) target.saveRole(child)
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             // Hatching is best effort; a failed hatch never disturbs the run.
+            appLog("Hatching", "Best effort, skipped: ${failure::class.simpleName}: ${failure.message}".take(300))
         }
     }
 
@@ -364,8 +365,9 @@ fun App(
             runtime?.pruneStarvedRoles()
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             // Pruning is best effort; a failure leaves the roster as it was.
+            appLog("Pruning", "Best effort, skipped: ${failure::class.simpleName}: ${failure.message}".take(300))
         }
     }
 
@@ -383,8 +385,9 @@ fun App(
             target.pollinatedChildren(presentation.run.workflowDefinitionId, stableHost.stable).filter { it.id !in known }.forEach { target.saveRole(it) }
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             // Pollination is best effort; a failure leaves the roster as it was.
+            appLog("Pollination", "Best effort, skipped: ${failure::class.simpleName}: ${failure.message}".take(300))
         }
     }
 
@@ -444,8 +447,9 @@ fun App(
             }
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             // Proposals are best effort; reading history never disturbs the run.
+            appLog("Proposals", "Best effort, skipped: ${failure::class.simpleName}: ${failure.message}".take(300))
         }
     }
 
