@@ -247,7 +247,7 @@ private fun WorkPanel(
     var hiveObjective by remember { mutableStateOf("") }
     var openingEditor by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<String?>(null) }
-    val editorScope = rememberCoroutineScope()
+    val editorScope = rememberLoggedScope()
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
@@ -351,7 +351,7 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
             emptyList()
         }
     }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var line by remember(runId) { mutableStateOf("") }
     var outcome by remember(runId) { mutableStateOf<Boolean?>(null) }
     val send = stringResource(Res.string.world_train_send)
@@ -395,7 +395,7 @@ private const val MAX_RUNS_SHOWN = 12
 private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, modifier: Modifier) {
     var domain by remember(target.roleId) { mutableStateOf("") }
     var outcome by remember(target.roleId) { mutableStateOf<Boolean?>(null) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val send = stringResource(Res.string.world_train_send)
     val submit = {
         val clean = domain.trim()
@@ -468,7 +468,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         }
     }
     var said by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val hatched = actions.hatching()
     val stableActions = LocalStable.current
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true

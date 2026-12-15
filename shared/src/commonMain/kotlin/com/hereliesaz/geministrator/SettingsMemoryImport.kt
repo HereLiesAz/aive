@@ -45,7 +45,7 @@ private class ChosenImport(val name: String, val content: String)
 
 @Composable
 internal fun MemoryImportPanel(keeper: MemoryKeeperActions) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var said by remember { mutableStateOf<StringResource?>(null) }
     var chosen by remember { mutableStateOf<ChosenImport?>(null) }
     var busy by remember { mutableStateOf(false) }

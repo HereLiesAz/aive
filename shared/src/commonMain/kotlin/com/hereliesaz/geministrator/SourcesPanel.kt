@@ -435,7 +435,7 @@ private fun WebSignInControls(
     actions: SourcesActions,
 ) {
     val vendor = WebVendor.byProviderId(entry.id) ?: return
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var working by remember(entry.id) { mutableStateOf(false) }
     var said by remember(entry.id) { mutableStateOf<String?>(null) }
     val signIn = {

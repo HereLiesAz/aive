@@ -132,7 +132,7 @@ private val addSectionTitle: TextStyle
 /** Settings > Memory: Import chat history, and a field to write a memory by hand. */
 @Composable
 internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var importing by remember { mutableStateOf(false) }
     var importSaid by remember { mutableStateOf<MemoryLine?>(null) }
     var draft by remember { mutableStateOf("") }

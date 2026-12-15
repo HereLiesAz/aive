@@ -91,7 +91,7 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
     val parsed = remember(question.message) { AgentUi.parseStored(question.message) }
     var problem by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     fun submit(text: String) {
         busy = true
         scope.launch {

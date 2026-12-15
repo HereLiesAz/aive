@@ -53,15 +53,19 @@ class MemoryProgrammaticAssociator(
 internal class ProgrammaticAssociationCache {
     private val identifiers = hashMapOf<MemoryNodeId, Set<ExactMemoryIdentifier>>()
     private val keys = hashMapOf<MemoryNodeId, String>()
+    private val categories = hashMapOf<MemoryNodeId, List<String>>()
 
     fun identifiers(node: MemoryNode): Set<ExactMemoryIdentifier> =
         identifiers.getOrPut(node.id) { node.text.exactMemoryIdentifiers() }
 
     fun key(node: MemoryNode): String = keys.getOrPut(node.id) { node.text.normalizedMemoryKey() }
 
+    fun categories(node: MemoryNode): List<String> = categories.getOrPut(node.id) { memoryCategoriesOf(node.text) }
+
     fun trim() {
         if (identifiers.size > MAX_ENTRIES) identifiers.clear()
         if (keys.size > MAX_ENTRIES) keys.clear()
+        if (categories.size > MAX_ENTRIES) categories.clear()
     }
 
     private companion object {
@@ -496,8 +500,80 @@ internal fun MemorySnapshot.programmaticAssociationCandidates(
                 }
         }
 
+    // Valid time: episodes whose source carried its own time (an imported chat, a commit, an artifact) happened when they say, not when they were
+    // banked, so an import lands in one ingest bucket and says nothing of when its messages were written. Bucket those by when they happened.
+    // Episodes with no time of their own are already linked by their ingest time above.
+    val dated = episodes.filter { it.occurredAtEpochMillis != null }
+    if (dated.size >= 2) {
+        MemoryTemporalIndex.build(dated, MemoryTimeAxis.Valid).buckets
+            .sortedWith(compareBy<MemoryTemporalBucket> { it.level.ordinal }.thenBy { it.startEpochMillis })
+            .forEach { bucket ->
+                val weight = when (bucket.level) {
+                    MemoryTemporalLevel.FifteenMinutes -> 0.84f
+                    MemoryTemporalLevel.OneHour -> 0.76f
+                    MemoryTemporalLevel.SixHours -> 0.66f
+                    MemoryTemporalLevel.TwelveHours -> 0.60f
+                    MemoryTemporalLevel.Day -> 0.54f
+                    MemoryTemporalLevel.Week -> 0.46f
+                }
+                bucket.episodeIds
+                    .mapNotNull { episodeById[it] }
+                    .sortedWith(compareBy<MemoryEpisode> { it.occurredAtEpochMillis ?: it.createdAtEpochMillis }.thenBy { it.id.value })
+                    .mapNotNull { anchors[it.id] }
+                    .distinctBy(MemoryNode::id)
+                    .zipWithNext()
+                    .forEach { (left, right) ->
+                        add(
+                            left = left,
+                            right = right,
+                            basis = "valid-time:${bucket.level.name}",
+                            weight = weight,
+                            detail = bucket.id,
+                            extraMetadata = mapOf(
+                                "evidenceFamily" to "valid-time-co-bucket",
+                                "evidencePolicy" to "latest",
+                                "temporalLevel" to bucket.level.name,
+                                EDGE_GROUP to bucket.id,
+                            ),
+                        )
+                    }
+            }
+    }
+
+    // Shared category: memories about the same subject (security, deployment, errors...) by the fixed taxonomy's keywords. Chained within each
+    // category, oldest first, as the lexical rule chains a shared feature; a category most of memory shares says little and is skipped.
+    val stopCategoryCount = maxOf(CATEGORY_STOP_MIN, (activeNodes.size * CATEGORY_STOP_SHARE).toInt())
+    val logActive = kotlin.math.ln(activeNodes.size.toDouble().coerceAtLeast(2.0))
+    val byCategory = linkedMapOf<String, MutableList<MemoryNode>>()
+    activeNodes.forEach { node ->
+        (cache?.categories(node) ?: memoryCategoriesOf(node.text)).forEach { category ->
+            byCategory.getOrPut(category) { mutableListOf() } += node
+        }
+    }
+    byCategory.entries.sortedBy { it.key }.forEach { (category, members) ->
+        if (members.size < 2 || members.size > stopCategoryCount) return@forEach
+        val rarity = (1.0 - 0.5 * kotlin.math.ln(members.size.toDouble()) / logActive).toFloat().coerceIn(0.5f, 1f)
+        members
+            .sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value })
+            .zipWithNext()
+            .forEach { (left, right) ->
+                add(
+                    left = left,
+                    right = right,
+                    basis = "category:$category",
+                    weight = CATEGORY_WEIGHT * rarity,
+                    detail = category,
+                    extraMetadata = mapOf("evidenceFamily" to "shared-category", "category" to category),
+                )
+            }
+    }
+
     return candidates.values.take(limit)
 }
+
+private const val CATEGORY_WEIGHT = 0.52f
+private const val CATEGORY_STOP_MIN = 50
+private const val CATEGORY_STOP_SHARE = 0.25
 
 /**
  * How much of a sequence link survives the time between two episodes: halved every

@@ -135,7 +135,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val installed by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }

@@ -103,7 +103,7 @@ internal fun HiveDependencyEditor(
     var feedback by remember(seed) { mutableStateOf<String?>(null) }
     var saving by remember(seed) { mutableStateOf(false) }
     var renderFailed by remember(seed) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val downstream = definition.tasks.firstOrNull { it.id == selected }
 
     fun pick(id: TaskDefinitionId) {

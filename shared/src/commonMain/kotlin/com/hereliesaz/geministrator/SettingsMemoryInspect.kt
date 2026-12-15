@@ -53,7 +53,7 @@ private val inspectTitle: TextStyle
 @Composable
 internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
     val controller = keeper.controller
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val snapshot by controller.snapshot.collectAsState()
     val selected by controller.selectedBank.collectAsState()
     val known by controller.knownBanks.collectAsState()

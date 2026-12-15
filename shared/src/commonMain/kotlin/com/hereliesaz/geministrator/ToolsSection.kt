@@ -77,7 +77,7 @@ internal class ToolsActions(
 @Composable
 internal fun ToolsSection(tools: ToolsActions) {
     val host = tools.host
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val servers by host.servers.collectAsState()
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
@@ -149,7 +149,7 @@ private fun ToolSwitch(name: String, detail: String, on: Boolean, tag: String, o
 /** Adding one: by address (every platform) or by command (where the device can start one), with the catalog's suggestions to start from. */
 @Composable
 private fun AddServer(host: McpHost, onAdded: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var byCommand by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }

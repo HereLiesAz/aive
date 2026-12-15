@@ -180,7 +180,7 @@ internal class EntireActions(val entire: EntireIntegration)
 internal fun EntireSection(actions: EntireActions) {
     var reload by remember { mutableStateOf(0) }
     val status by produceState<EntireStatus?>(null, reload) { value = runCatching { actions.entire.status() }.getOrNull() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var said by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val s = status
@@ -214,7 +214,7 @@ internal fun AgentsSection(agents: AgentsActions) {
     var token by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         connected.forEach { connection ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,7 +319,7 @@ internal class ArtifactsActions(val service: ArtifactFolderService, val projectI
 internal fun ArtifactsSection(actions: ArtifactsActions) {
     ArtifactFolderSettings.changes // read, so a change redraws this
     val folder = ArtifactFolderSettings.folder(actions.projectId)
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(actions.projectName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(folder?.let { "Saved into ${it.displayName}, one folder per run." } ?: "No folder: nothing is saved outside the app.", style = deviceDim)
@@ -345,7 +345,7 @@ internal fun LocalAgentsSection() {
     androidx.compose.runtime.LaunchedEffect(statuses.any { it.busy }, reload) {
         if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
     }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     var preference by remember { mutableStateOf(com.hereliesaz.geministrator.providers.SourcePreferenceStore.current) }
     fun change(next: com.hereliesaz.geministrator.providers.SourcePreference) {
         com.hereliesaz.geministrator.providers.SourcePreferenceStore.set(next)
@@ -386,7 +386,7 @@ internal fun CliAgentEntry(
     host: com.hereliesaz.geministrator.providers.cli.CliAgentHost,
     onChanged: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val reload = onChanged
         val id = status.spec.id
         var testing by remember(id) { mutableStateOf(false) }
@@ -469,7 +469,7 @@ internal fun SetupSection(setup: SetupActions) {
     var held by remember { mutableStateOf<HeldSetupChange?>(null) }
     var hostedAsk by remember { mutableStateOf<PendingHostedMemory?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val declinedWords = stringResource(Res.string.setup_memory_hosted_declined)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.more_your_sources_hives_roles_and), style = deviceDim)

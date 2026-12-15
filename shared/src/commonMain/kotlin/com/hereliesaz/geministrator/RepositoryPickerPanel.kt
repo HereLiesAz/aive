@@ -69,7 +69,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<RepositorySuggestion>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     LaunchedEffect(open, source, query) {
         val s = source
         if (!open || s == null || s == RepositorySource.Local || query.length < 2) { results = emptyList(); return@LaunchedEffect }

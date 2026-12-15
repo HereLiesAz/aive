@@ -186,7 +186,7 @@ fun App(
     /** Whether the keeper turned the app's own control interface on; the queen reads its capability names only then. */
     researchBridgeEnabled: () -> Boolean = { false },
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberLoggedScope()
     val workflowPersistence = remember(persistence) { persistence ?: com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable }
     // The keeper's spend caps (Keeper's room, This device), read by the runtime every cycle.
     val spendCapStore = remember { SpendCapStore(com.russhwolf.settings.Settings()) }
