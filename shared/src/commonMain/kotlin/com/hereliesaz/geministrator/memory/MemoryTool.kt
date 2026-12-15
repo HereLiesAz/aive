@@ -86,6 +86,12 @@ class GraphMemoryTool(
      * reads ([MemoryStore.supportsKeyedRecall]) and for a current-memory query; tag and expand recall still use the whole-snapshot index.
      */
     private val subgraphRecall: Boolean = false,
+    /**
+     * The second stage's embedder, when one is ready. Recall re-ranks its top seeds with the vectors it saved for them (docs/architecture/SLEEP.md):
+     * a seed with a second vector gains [SECOND_RERANK_WEIGHT] times its similarity to the query; one without keeps its score, so a half-finished
+     * stage never lowers anything.
+     */
+    private val secondEmbedder: suspend () -> TextEmbedder? = { null },
 ) : MemoryTool {
     private val keyed: Boolean get() = subgraphRecall && store.supportsKeyedRecall
     /** Rebuilt only when the store hands out a different snapshot; recall between commits reuses it. */
@@ -331,6 +337,23 @@ class GraphMemoryTool(
         }.sortedByDescending { it.score }.take(k)
     }
 
+    /** [seeds] re-ordered by the second stage's vectors, where it has made any for them; unchanged without a second embedder or vectors. */
+    private suspend fun reranked(seeds: List<Pair<MemoryNode, Float>>, text: String): List<Pair<MemoryNode, Float>> {
+        if (seeds.isEmpty() || text.isBlank()) return seeds
+        val second = runCatchingCancellable { secondEmbedder() }.getOrNull() ?: return seeds
+        val saved = runCatchingCancellable { store.vectors?.fetch(second.space, seeds.map { it.first.id.value }) }.getOrNull().orEmpty()
+        if (saved.isEmpty()) return seeds
+        val query = runCatchingCancellable { second.embed(listOf(text)).single() }.getOrNull()?.let(::normalized) ?: return seeds
+        return seeds.map { (node, score) ->
+            val vector = saved[node.id.value]?.takeIf { it.size == query.size }?.let(::normalized)
+            if (vector == null) node to score else {
+                var dot = 0f
+                for (i in query.indices) dot += query[i] * vector[i]
+                node to score + SECOND_RERANK_WEIGHT * dot.coerceAtLeast(0f)
+            }
+        }.sortedWith(memorySeedComparator())
+    }
+
     /** Active memories at least [SEMANTIC_MIN_SIMILARITY] similar to the query, by similarity. */
     private suspend fun semanticMatches(index: MemoryRecallIndex, query: MemoryQuery, active: List<MemoryNode>): Map<MemoryNodeId, Float> {
         val semantic = index.semantic ?: return emptyMap()
@@ -443,9 +466,10 @@ class GraphMemoryTool(
             // so a lexical match of the same strength still ranks first.
             semantic.filterKeys { it !in lexicalById && it !in keywords }.entries.sortedBy { it.key.value }
                 .mapNotNull { (id, similarity) -> index.nodesById[id]?.let { it to similarity * SEMANTIC_RELEVANCE } }
-        val seeds = merged
-            .sortedWith(memorySeedComparator())
-            .take(max(query.maxResults * 4, 24))
+        val seeds = reranked(
+            merged.sortedWith(memorySeedComparator()).take(max(query.maxResults * 4, 24)),
+            query.text,
+        )
 
         return index.recallFromSeeds(query, seeds, active, keywords, semantic).let { it.copy(hits = withLinks(index, it.hits)) }
     }
@@ -822,6 +846,7 @@ internal const val SEMANTIC_MIN_SIMILARITY = 0.45f
 
 /** A meaning-only seed's relevance is its similarity times this. */
 private const val SEMANTIC_RELEVANCE = 0.5f
+private const val SECOND_RERANK_WEIGHT = 0.25f
 
 /** Above this many active memories the semantic index is HNSW rather than exact. */
 internal const val HNSW_THRESHOLD = 5_000
