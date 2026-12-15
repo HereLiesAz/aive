@@ -121,7 +121,11 @@ internal object WebSignInCoordinator {
     var pending: Pending? = null
         private set
 
+    /** The site whose sign-in reached Google's own page in the sign-in window (Google refuses it there); null otherwise. Read by the message box. */
+    var googleBlockedFor: String? by androidx.compose.runtime.mutableStateOf(null)
+
     fun begin(vendor: WebVendor, userAgent: String, store: AndroidProviderCredentialStore): CompletableDeferred<WebSignInResult> {
+        googleBlockedFor = null
         // A sign-in left open is closed with a word before the next one starts.
         pending?.result?.complete(WebSignInResult(false, "Another sign-in was started."))
         val result = CompletableDeferred<WebSignInResult>()

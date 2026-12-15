@@ -88,7 +88,7 @@ internal object WebChatDriver {
             }
             if (now() - opened >= readyMillis) {
                 if (state == "login") throw WebSessionExpired(vendor)
-                throw WebSessionUnavailable("${vendor.displayName}'s page did not show its question box in time (it may have changed).")
+                throw WebSessionUnavailable("${vendor.displayName}'s page did not show its question box in time (it may have changed, or this session is not signed in: Google sign-in is not allowed inside apps, so sign in again with Continue with email on ${vendor.displayName}'s page).")
             }
             pause(pollMillis)
         }
