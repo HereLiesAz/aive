@@ -465,6 +465,7 @@ class ApplicationRuntime private constructor(
             collectiveEvidence.clear()
             collectiveProfiles.clear()
             providerRegistry.dissentStore.clear()
+            providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
         }
@@ -510,6 +511,22 @@ class ApplicationRuntime private constructor(
     }
 
     internal suspend fun collectiveSpecialistProfiles() = collectiveProfiles.profiles()
+
+    internal suspend fun openDissentDisputes() = providerRegistry.dissentStore.disputes()
+
+    /** Only you close an objection; the entry's own party never does it here. */
+    internal suspend fun resolveDissent(disputeKey: String, id: Int) = providerRegistry.dissentStore.resolveByKeeper(disputeKey, id)
+
+    internal suspend fun provisionedSpecialists() = collectiveProfiles.provisioned()
+    internal suspend fun specialistSkills() = collectiveProfiles.skills()
+
+    /** Keeper-initiated naming of a specialist for an existing role; false for a blank name or an unknown role. No authority is conveyed. */
+    internal suspend fun provisionSpecialist(name: String, roleId: String): Boolean {
+        val role = activeRoles(resolveRoleCollection(persistence.roles.all())).firstOrNull { it.id.value == roleId } ?: return false
+        if (name.isBlank()) return false
+        collectiveProfiles.provision(name, role)
+        return true
+    }
 
     /** Who has written to whom between specialist instances, durably; observed events only. */
     internal suspend fun specialistRelationships() = collectiveProfiles.relationships()

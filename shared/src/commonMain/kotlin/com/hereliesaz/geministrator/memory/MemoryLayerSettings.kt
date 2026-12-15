@@ -81,6 +81,16 @@ class MemoryLayerSettingsStore(
     /** Where sessions' not-yet-sent memory is kept against a crash: the same settings, under its own key. */
     val captureJournal: MemoryCaptureJournal by lazy { SettingsMemoryCaptureJournal(settings) }
 
+    /** Idle review responsibilities and when each last ran (bounded; holds no memory content). */
+    internal val responsibilities by lazy {
+        MemoryResponsibilityLedger({ settings.getStringOrNull(RESPONSIBILITIES_KEY) }, { settings.putString(RESPONSIBILITIES_KEY, it) }, { settings.remove(RESPONSIBILITIES_KEY) })
+    }
+
+    /** Idle review responsibilities and when each last ran (bounded; holds no memory content). */
+    internal val responsibilities by lazy {
+        MemoryResponsibilityLedger({ settings.getStringOrNull(RESPONSIBILITIES_KEY) }, { settings.putString(RESPONSIBILITIES_KEY, it) }, { settings.remove(RESPONSIBILITIES_KEY) })
+    }
+
     /** Durable advisory attention, stored separately from conversation text and memory graphs. */
     internal val directAttention by lazy { DirectAttentionStore(settings) }
     /** Separate bounded ledger for exact managed provider-session checkpoints. */
@@ -119,6 +129,7 @@ class MemoryLayerSettingsStore(
     companion object {
         const val DEFAULT_KEY: String = "aive.memory.layer-settings.v1"
         const val UNREADABLE_BACKUP_KEY: String = "aive.memory.layer-settings.v1.unreadable"
+        const val RESPONSIBILITIES_KEY: String = "aive.memory.responsibilities.v1"
 
         fun createDefault(): MemoryLayerSettingsStore = MemoryLayerSettingsStore(Settings())
         private val json = Json {
