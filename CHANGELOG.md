@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The writing step's bisociation prompt now uses the engine's own instruction for its mode** (after the owner pointed at `hereliesaz/otherwise`). `Bisociation.modeFor` maps `comms-drafter` to rhetorical reframe, `technical-writer-starter` to problem solving and the other writers to creative writing; `promptLine` adds `synthesisInstruction(mode)` from the engine and its caution (the gap is evidence, not proof; a shared word is not a mechanism). Test extended. Not compiled or run.
+
 - **Four silent catches now write to the app log.** `App.kt` (unclaimed breed purchases, the run timeline, store recovery) and `WorkspaceAgentMode.kt` (saving the read-only choice) each keep the failure's text in `AppLog` instead of dropping it; behaviour is otherwise unchanged. Not compiled or run.
 
 - **The Hall Monitor's parsing error is said plainly.** `loadHallMonitorPauseReviewState` runs the parser's exception text through `plainFailureLineOutsideComposition` instead of keeping it raw (the roadmap's last raw-exception-text item). Not compiled or run.
