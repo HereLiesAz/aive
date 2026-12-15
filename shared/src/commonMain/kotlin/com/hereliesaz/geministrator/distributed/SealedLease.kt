@@ -87,3 +87,11 @@ interface SealedLeaseCrypto {
         }.encodeToByteArray()
     }
 }
+
+/** What a client needs to seal and open leases: its ECDH key, the crypto, and the nodes the keeper allowed to take work. */
+class LeaseSealing(
+    val agreement: LeaseKeyAgreement,
+    val crypto: SealedLeaseCrypto,
+    /** The ids of the nodes the keeper allowed to receive sealed work; read at each publish, so a change takes effect at once. */
+    val allowedNodeIds: () -> Set<String>,
+)

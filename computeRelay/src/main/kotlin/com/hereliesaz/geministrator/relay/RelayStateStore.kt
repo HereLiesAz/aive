@@ -2,7 +2,10 @@ package com.hereliesaz.geministrator.relay
 
 import com.hereliesaz.geministrator.distributed.DistributedExecutionProgress
 import com.hereliesaz.geministrator.distributed.DistributedExecutionResult
+import com.hereliesaz.geministrator.distributed.DistributedLeaseRouting
 import com.hereliesaz.geministrator.distributed.DistributedTaskEnvelope
+import com.hereliesaz.geministrator.distributed.SealedPayload
+import com.hereliesaz.geministrator.distributed.routing
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
@@ -32,7 +35,12 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class PersistedRelayLease(
-    val envelope: DistributedTaskEnvelope,
+    /** A plain lease; null for a sealed one. */
+    val envelope: DistributedTaskEnvelope? = null,
+    /** The routing of a sealed lease (a plain one has it in [envelope]). */
+    val routing: DistributedLeaseRouting? = null,
+    val sealed: SealedPayload? = null,
+    val sealedResult: SealedPayload? = null,
     val originNodeId: String,
     val workerNodeId: String? = null,
     val progress: DistributedExecutionProgress? = null,
@@ -41,6 +49,10 @@ data class PersistedRelayLease(
     /** Absent in files written before it existed; restored leases then count from the restore. */
     val acceptedAtEpochMillis: Long? = null,
 )
+
+/** The routing of this lease, from its envelope or as stored beside its sealed payload. */
+fun PersistedRelayLease.routing(): DistributedLeaseRouting =
+    routing ?: checkNotNull(envelope) { "A stored lease has an envelope or routing" }.routing()
 
 /**
  * A node enrolled with a pool: its public key, revocation and the work attributed to it. Kept apart
@@ -59,6 +71,8 @@ data class PersistedRelayNode(
     val revokedByNodeId: String? = null,
     val leasesCompleted: Int = 0,
     val leasesFailed: Int = 0,
+    /** The node's ECDH key for sealed leases (Base64 SPKI), when it enrolled one. */
+    val encryptionPublicKey: String? = null,
 )
 
 /** Persistence boundary for one relay deployment. Implementations must be crash-safe. */

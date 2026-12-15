@@ -34,6 +34,8 @@ internal fun leaseMessageId(message: ComputeRelayServerMessage): String? = when 
     is ComputeRelayServerMessage.LeaseProgress -> message.leaseId
     is ComputeRelayServerMessage.LeaseCompleted -> message.leaseId
     is ComputeRelayServerMessage.LeaseCancelled -> message.leaseId
+    is ComputeRelayServerMessage.SealedLeaseProgress -> message.leaseId
+    is ComputeRelayServerMessage.SealedLeaseCompleted -> message.leaseId
     else -> null
 }
 
@@ -56,6 +58,8 @@ class RelayDistributedComputeClient(
     private val json: Json = defaultJson,
     /** The pool owner's token when the keeper set one; sent only with enrolment. */
     private val ownerToken: String? = null,
+    /** Sealed leases (docs/architecture/COMPUTE_RELAY_E2E.md): without it, leases travel in the clear as they always did. */
+    private val sealing: LeaseSealing? = null,
 ) {
     private val sessionMutex = Mutex()
     private var session: DefaultClientWebSocketSession? = null
@@ -96,7 +100,11 @@ class RelayDistributedComputeClient(
         nowEpochMillis = nowEpochMillis,
         json = json,
         ownerToken = ownerToken,
+        encryption = sealing?.agreement,
     )
+
+    /** Leases this node took as a sealed offer: who sent each, for sealing its progress and result back to the sender alone. */
+    private val sealedOrigins = HashMap<String, String>()
 
     fun start(scope: CoroutineScope) {
         if (loopJob?.isActive == true) return
@@ -146,6 +154,7 @@ class RelayDistributedComputeClient(
 
     suspend fun publish(envelope: DistributedTaskEnvelope) {
         require(envelope.originNodeId == node.nodeId) { "lease origin must be this node" }
+        sealing?.let { return publishSealed(envelope, it) }
         updateLease(
             DistributedLeaseState(
                 leaseId = envelope.leaseId,
@@ -153,6 +162,53 @@ class RelayDistributedComputeClient(
             ),
         )
         send(ComputeRelayClientMessage.PublishLease(envelope))
+    }
+
+    /** Seals [envelope] for the nodes the keeper allowed that can run it and have enrolled an encryption key, and publishes it. */
+    private suspend fun publishSealed(envelope: DistributedTaskEnvelope, sealing: LeaseSealing) {
+        val routing = envelope.routing()
+        val allowed = sealing.allowedNodeIds()
+        val recipients = _enrolledNodes.value
+            .filter { !it.revoked && it.nodeId != node.nodeId && it.nodeId in allowed && !it.encryptionPublicKey.isNullOrBlank() }
+            .associate { it.nodeId to checkNotNull(it.encryptionPublicKey) }
+        if (recipients.isEmpty()) throw ComputeNodeEnrolmentException("no-allowed-nodes", "No node you allowed to take work can receive sealed tasks")
+        updateLease(DistributedLeaseState(leaseId = envelope.leaseId, phase = DistributedLeasePhase.Publishing))
+        val sealed = sealing.crypto.seal(
+            plaintext = json.encodeToString(DistributedTaskEnvelope.serializer(), envelope).encodeToByteArray(),
+            subject = envelope.leaseId,
+            senderNodeId = node.nodeId,
+            signer = signer,
+            recipients = recipients,
+        )
+        send(ComputeRelayClientMessage.PublishSealedLease(routing, sealed))
+    }
+
+    /** The signing key the pool recorded for [nodeId], for checking what it sealed. */
+    private fun signingKeyOf(nodeId: String): String? = _enrolledNodes.value.firstOrNull { it.nodeId == nodeId && !it.revoked }?.publicKey?.takeIf(String::isNotBlank)
+
+    private fun encryptionKeyOf(nodeId: String): String? = _enrolledNodes.value.firstOrNull { it.nodeId == nodeId && !it.revoked }?.encryptionPublicKey?.takeIf(String::isNotBlank)
+
+    /** Opens a payload sealed to this node by [senderNodeId]; null (and an error reported) when it cannot be opened. */
+    private suspend fun openSealed(sealed: SealedPayload, senderNodeId: String, leaseId: String): ByteArray? {
+        val sealing = sealing ?: return null
+        val signingKey = signingKeyOf(senderNodeId)
+        if (signingKey == null || sealed.senderNodeId != senderNodeId) {
+            _errors.emit(ComputeRelayServerMessage.Error("unknown-sender", "A sealed message came from a node this pool does not list", leaseId))
+            return null
+        }
+        return try {
+            sealing.crypto.open(sealed, node.nodeId, sealing.agreement, signingKey)
+        } catch (failure: SealedLeaseException) {
+            _errors.emit(ComputeRelayServerMessage.Error("sealed-refused", failure.message ?: "A sealed message could not be opened", leaseId))
+            null
+        }
+    }
+
+    private suspend fun sealToOrigin(leaseId: String, purpose: String, body: ByteArray): SealedPayload? {
+        val sealing = sealing ?: return null
+        val origin = sealedOrigins[leaseId] ?: return null
+        val key = encryptionKeyOf(origin) ?: return null
+        return sealing.crypto.seal(body, "$leaseId#$purpose", node.nodeId, signer, mapOf(origin to key))
     }
 
     /**
@@ -190,11 +246,18 @@ class RelayDistributedComputeClient(
     }
 
     suspend fun progress(leaseId: String, progress: DistributedExecutionProgress) {
-        send(ComputeRelayClientMessage.LeaseProgress(leaseId, progress))
+        val sealed = sealToOrigin(leaseId, "progress", json.encodeToString(DistributedExecutionProgress.serializer(), progress).encodeToByteArray())
+        if (sealed != null) send(ComputeRelayClientMessage.SealedLeaseProgress(leaseId, sealed)) else send(ComputeRelayClientMessage.LeaseProgress(leaseId, progress))
     }
 
     suspend fun complete(leaseId: String, result: DistributedExecutionResult) {
-        send(ComputeRelayClientMessage.CompleteLease(leaseId, result))
+        val sealed = sealToOrigin(leaseId, "result", json.encodeToString(DistributedExecutionResult.serializer(), result).encodeToByteArray())
+        if (sealed != null) {
+            send(ComputeRelayClientMessage.CompleteSealedLease(leaseId, result.status, sealed))
+            sealedOrigins.remove(leaseId)
+        } else {
+            send(ComputeRelayClientMessage.CompleteLease(leaseId, result))
+        }
     }
 
     suspend fun cancel(leaseId: String, reason: String? = null) {
@@ -232,7 +295,10 @@ class RelayDistributedComputeClient(
 
     /** Enrols this node's key unless the ledger says it already is. Uses the pool token. */
     internal suspend fun ensureEnrolled() {
-        val fingerprint = ComputeNodeEnrolmentLedger.fingerprint(relayBaseUrl, poolId, node.nodeId, signer.publicKey, ownerTokenHeld = !ownerToken.isNullOrBlank())
+        val fingerprint = ComputeNodeEnrolmentLedger.fingerprint(
+            relayBaseUrl, poolId, node.nodeId, signer.publicKey,
+            ownerTokenHeld = !ownerToken.isNullOrBlank(), encryptionPublicKey = sealing?.agreement?.publicKey,
+        )
         if (enrolmentLedger.isEnrolled(fingerprint)) return
         try {
             enroller.enrol(node.nodeId, node.displayName)
@@ -338,44 +404,29 @@ class RelayDistributedComputeClient(
                     ),
                 )
             }
-            is ComputeRelayServerMessage.LeaseProgress -> if (!fromClaimedWorker(message.leaseId, message.workerNodeId)) {
-                _errors.emit(workerMismatch(message.leaseId))
-            } else {
-                val phase = when (message.progress.status) {
-                    com.hereliesaz.geministrator.domain.TaskRunStatus.Verifying -> DistributedLeasePhase.Verifying
-                    else -> DistributedLeasePhase.Running
+            is ComputeRelayServerMessage.LeaseProgress -> onProgress(message.leaseId, message.workerNodeId, message.progress)
+            is ComputeRelayServerMessage.LeaseCompleted -> onCompleted(message.leaseId, message.workerNodeId, message.result)
+            is ComputeRelayServerMessage.SealedLeaseOffered -> {
+                val body = openSealed(message.sealed, message.routing.originNodeId, message.routing.leaseId)
+                val envelope = body?.let { runCatching { json.decodeFromString(DistributedTaskEnvelope.serializer(), it.decodeToString()) }.getOrNull() }
+                if (envelope == null) return
+                // What the relay routed by must be what was sealed: a relay cannot attach one lease's routing to another's payload.
+                if (envelope.leaseId != message.routing.leaseId || envelope.originNodeId != message.routing.originNodeId) {
+                    _errors.emit(ComputeRelayServerMessage.Error("sealed-mismatch", "A sealed lease did not match its routing", message.routing.leaseId))
+                    return
                 }
-                val previous = _leaseStates.value[message.leaseId]
-                updateLease(
-                    DistributedLeaseState(
-                        leaseId = message.leaseId,
-                        phase = phase,
-                        workerNodeId = message.workerNodeId,
-                        expiresAtEpochMillis = previous?.expiresAtEpochMillis,
-                        progress = message.progress.progress,
-                        progressMessage = message.progress.message,
-                    ),
-                )
+                sealedOrigins[envelope.leaseId] = envelope.originNodeId
+                _offers.emit(envelope)
             }
-            is ComputeRelayServerMessage.LeaseCompleted -> if (!fromClaimedWorker(message.leaseId, message.workerNodeId)) {
-                _errors.emit(workerMismatch(message.leaseId))
-            } else {
-                val phase = if (message.result.status == com.hereliesaz.geministrator.domain.TaskRunStatus.Completed) {
-                    DistributedLeasePhase.Completed
-                } else {
-                    DistributedLeasePhase.Failed
-                }
-                updateLease(
-                    DistributedLeaseState(
-                        leaseId = message.leaseId,
-                        phase = phase,
-                        workerNodeId = message.workerNodeId,
-                        progress = if (phase == DistributedLeasePhase.Completed) 1f else null,
-                        progressMessage = message.result.progressMessage,
-                        artifacts = message.result.artifacts,
-                        failureMessage = message.result.failureMessage,
-                    ),
-                )
+            is ComputeRelayServerMessage.SealedLeaseProgress -> {
+                val body = openSealed(message.sealed, message.workerNodeId, message.leaseId)
+                val progress = body?.let { runCatching { json.decodeFromString(DistributedExecutionProgress.serializer(), it.decodeToString()) }.getOrNull() }
+                if (progress != null) onProgress(message.leaseId, message.workerNodeId, progress)
+            }
+            is ComputeRelayServerMessage.SealedLeaseCompleted -> {
+                val body = openSealed(message.sealed, message.workerNodeId, message.leaseId)
+                val result = body?.let { runCatching { json.decodeFromString(DistributedExecutionResult.serializer(), it.decodeToString()) }.getOrNull() }
+                if (result != null) onCompleted(message.leaseId, message.workerNodeId, result)
             }
             is ComputeRelayServerMessage.LeaseCancelled -> {
                 val previous = _leaseStates.value[message.leaseId]
@@ -401,6 +452,52 @@ class RelayDistributedComputeClient(
                 _errors.emit(message)
             }
         }
+    }
+
+    private suspend fun onProgress(leaseId: String, workerNodeId: String, progress: DistributedExecutionProgress) {
+        if (!fromClaimedWorker(leaseId, workerNodeId)) {
+            _errors.emit(workerMismatch(leaseId))
+            return
+        }
+        val phase = when (progress.status) {
+            com.hereliesaz.geministrator.domain.TaskRunStatus.Verifying -> DistributedLeasePhase.Verifying
+            else -> DistributedLeasePhase.Running
+        }
+        val previous = _leaseStates.value[leaseId]
+        // The state is replaced in place: one entry per lease that updates, not a line per report.
+        updateLease(
+            DistributedLeaseState(
+                leaseId = leaseId,
+                phase = phase,
+                workerNodeId = workerNodeId,
+                expiresAtEpochMillis = previous?.expiresAtEpochMillis,
+                progress = progress.progress,
+                progressMessage = progress.message,
+            ),
+        )
+    }
+
+    private suspend fun onCompleted(leaseId: String, workerNodeId: String, result: DistributedExecutionResult) {
+        if (!fromClaimedWorker(leaseId, workerNodeId)) {
+            _errors.emit(workerMismatch(leaseId))
+            return
+        }
+        val phase = if (result.status == com.hereliesaz.geministrator.domain.TaskRunStatus.Completed) {
+            DistributedLeasePhase.Completed
+        } else {
+            DistributedLeasePhase.Failed
+        }
+        updateLease(
+            DistributedLeaseState(
+                leaseId = leaseId,
+                phase = phase,
+                workerNodeId = workerNodeId,
+                progress = if (phase == DistributedLeasePhase.Completed) 1f else null,
+                progressMessage = result.progressMessage,
+                artifacts = result.artifacts,
+                failureMessage = result.failureMessage,
+            ),
+        )
     }
 
     /** Test seam: when set, messages go here instead of the socket (an in-memory relay). */

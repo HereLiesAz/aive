@@ -44,6 +44,8 @@ data class ComputeNodeEnrolmentRequest(
     val displayName: String,
     val algorithm: String = COMPUTE_NODE_SIGNATURE_ALGORITHM,
     val publicKey: String,
+    /** The node's ECDH P-256 public key (Base64 SPKI), for sealed leases; null for a node that cannot receive them. Covered by [signature]. */
+    val encryptionPublicKey: String? = null,
     val timestampEpochMillis: Long,
     /** Proof of possession: the node's signature over [ComputeNodeAuth.enrolmentMessage]. */
     val signature: String,
@@ -78,6 +80,10 @@ data class EnrolledComputeNode(
     val revokedByNodeId: String? = null,
     val leasesCompleted: Int = 0,
     val leasesFailed: Int = 0,
+    /** The node's signing key (Base64 SPKI): what a sealed payload from it is checked against. Empty from a relay that predates sealed leases. */
+    val publicKey: String = "",
+    /** The node's ECDH key for sealed leases, when it enrolled one. */
+    val encryptionPublicKey: String? = null,
 ) {
     val revoked: Boolean get() = revokedAtEpochMillis != null
 }
@@ -146,7 +152,12 @@ object ComputeNodeAuth {
         displayName: String,
         publicKey: String,
         timestampEpochMillis: Long,
+        /** The node's ECDH key for sealed leases; signed over as one more line when there is one, so it cannot be swapped in transit. */
+        encryptionPublicKey: String? = null,
     ): ByteArray {
+        require(encryptionPublicKey == null || (encryptionPublicKey.isNotBlank() && encryptionPublicKey.none { it.isISOControl() })) {
+            "encryptionPublicKey is not valid"
+        }
         require(isValidField(poolId)) { "poolId is not a valid identity field" }
         require(isValidField(nodeId)) { "nodeId is not a valid identity field" }
         require(isValidField(displayName)) { "displayName is not a valid identity field" }
@@ -160,7 +171,7 @@ object ComputeNodeAuth {
             displayName,
             publicKey,
             timestampEpochMillis.toString(),
-        ).joinToString("\n").encodeToByteArray()
+        ).plus(listOfNotNull(encryptionPublicKey?.let { "enc:$it" })).joinToString("\n").encodeToByteArray()
     }
 
     /** Headers that open one relay session as [nodeId]. Each call needs a fresh [nonce]. */
@@ -185,13 +196,16 @@ object ComputeNodeAuth {
         nodeId: String,
         displayName: String,
         timestampEpochMillis: Long,
+        /** The node's ECDH key for sealed leases, when it has one (Android 31 and up, and desktop). */
+        encryption: LeaseKeyAgreement? = null,
     ): ComputeNodeEnrolmentRequest = ComputeNodeEnrolmentRequest(
         nodeId = nodeId,
         displayName = displayName,
         publicKey = signer.publicKey,
+        encryptionPublicKey = encryption?.publicKey,
         timestampEpochMillis = timestampEpochMillis,
         signature = Base64.Default.encode(
-            signer.sign(enrolmentMessage(poolId, nodeId, displayName, signer.publicKey, timestampEpochMillis)),
+            signer.sign(enrolmentMessage(poolId, nodeId, displayName, signer.publicKey, timestampEpochMillis, encryption?.publicKey)),
         ),
     )
 
@@ -222,13 +236,15 @@ class ComputeNodeEnroller(
     private val json: Json = RelayDistributedComputeClient.defaultJson,
     /** The pool owner's token, when the keeper set one: sent with the enrolment so an owner can re-enrol a revoked node. */
     private val ownerToken: String? = null,
+    /** The node's ECDH key for sealed leases, enrolled beside its signing key. */
+    private val encryption: LeaseKeyAgreement? = null,
 ) {
     suspend fun enrol(nodeId: String, displayName: String): ComputeNodeEnrolmentResponse {
         require(poolToken.isNotBlank()) { "The pool token is required to enrol this device" }
         require(isSecureRelayUrl(relayBaseUrl)) {
             "The pool token is only sent over wss:// or https:// (plain ws:// and http:// are allowed for localhost only)"
         }
-        val request = ComputeNodeAuth.enrolmentRequest(signer, poolId, nodeId, displayName, nowEpochMillis())
+        val request = ComputeNodeAuth.enrolmentRequest(signer, poolId, nodeId, displayName, nowEpochMillis(), encryption)
         val response = httpClient.post(ComputeNodeAuth.enrolmentUrl(relayBaseUrl, poolId)) {
             header(HttpHeaders.Authorization, "Bearer $poolToken")
             ownerToken?.takeIf(String::isNotBlank)?.let { header(ComputeNodeAuth.HEADER_OWNER_TOKEN, it) }
@@ -265,8 +281,15 @@ interface ComputeNodeEnrolmentLedger {
          * Holding the owner's token is part of what was enrolled: a device revoked earlier and then given the token
          * enrols afresh with it, since only the owner's token can restore a revoked device. The token itself is never kept.
          */
-        fun fingerprint(relayBaseUrl: String, poolId: String, nodeId: String, publicKey: String, ownerTokenHeld: Boolean = false): String =
-            listOfNotNull(relayBaseUrl.trim().trimEnd('/'), poolId, nodeId, publicKey, "owner-token".takeIf { ownerTokenHeld })
+        fun fingerprint(
+            relayBaseUrl: String,
+            poolId: String,
+            nodeId: String,
+            publicKey: String,
+            ownerTokenHeld: Boolean = false,
+            encryptionPublicKey: String? = null,
+        ): String =
+            listOfNotNull(relayBaseUrl.trim().trimEnd('/'), poolId, nodeId, publicKey, "owner-token".takeIf { ownerTokenHeld }, encryptionPublicKey?.let { "enc:$it" })
                 .joinToString("\n")
     }
 }

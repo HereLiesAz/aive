@@ -373,6 +373,10 @@ fun Application.computeRelayModule(
                             }
                             is ComputeRelayClientMessage.UpdateNode -> pool.updateNode(nodeId, message.node)
                             is ComputeRelayClientMessage.PublishLease -> pool.publish(nodeId, message.envelope)
+                            is ComputeRelayClientMessage.PublishSealedLease -> pool.publishSealed(nodeId, message.routing, message.sealed)
+                            is ComputeRelayClientMessage.SealedLeaseProgress -> pool.progressSealed(nodeId, message.leaseId, message.sealed)
+                            is ComputeRelayClientMessage.CompleteSealedLease ->
+                                pool.completeSealed(nodeId, message.leaseId, message.status, message.sealed)
                             is ComputeRelayClientMessage.ClaimLease -> pool.claim(nodeId, message.leaseId)
                             is ComputeRelayClientMessage.LeaseHeartbeat -> pool.heartbeat(nodeId, message.leaseId)
                             is ComputeRelayClientMessage.LeaseProgress -> {
