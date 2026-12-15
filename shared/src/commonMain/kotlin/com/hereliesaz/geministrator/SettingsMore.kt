@@ -119,6 +119,8 @@ internal class MemoryActions(
     val specialists: SpecialistActions? = null,
     /** Open objections in disputes (SettingsDissent.kt); null where no workflow runtime is at hand. */
     val dissent: DissentActions? = null,
+    /** How long notes between agents are kept (SettingsPeerRetention.kt); null where no workflow runtime is at hand. */
+    val peerRetention: PeerRetentionActions? = null,
 )
 
 @Composable
@@ -167,6 +169,7 @@ internal fun MemorySection(memory: MemoryActions) {
         memory.claims?.let { AgentClaimsPanel(it) }
         memory.specialists?.let { SpecialistsPanel(it) }
         memory.dissent?.let { DissentPanel(it) }
+        memory.peerRetention?.let { PeerRetentionPanel(it) }
     }
 }
 

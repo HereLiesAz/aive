@@ -529,4 +529,11 @@
     <string name="dissent_row">Objection %1$d, raised by %2$s:</string>
     <string name="dissent_decide">Material: the dispute cannot close until you decide.</string>
     <string name="dissent_resolve">Close this objection</string>
+    <string name="peerretention_title">How long notes between agents are kept</string>
+    <string name="peerretention_lead">A note older than this counts as expired. Choosing a length removes nothing by itself.</string>
+    <string name="peerretention_current">Now: %1$s</string>
+    <string name="peerretention_one_hour">1 hour</string>
+    <string name="peerretention_one_day">1 day</string>
+    <string name="peerretention_seven_days">7 days</string>
+    <string name="peerretention_thirty_days">30 days</string>
 </resources>

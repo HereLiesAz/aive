@@ -93,8 +93,11 @@ class AgentProviderRegistry(
     /** Shared durable advisory mailbox; tests use the same isolated settings as inference. */
     @OptIn(kotlin.time.ExperimentalTime::class)
     internal val peerMailbox: PeerMailbox by lazy {
-        PeerMailbox(defaultSettings) { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+        PeerMailbox(defaultSettings, peerRetention.millis()) { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     }
+
+    /** The Keeper's chosen note retention (1 hour to 30 days, default 1 day); applied to [peerMailbox] when changed. */
+    internal val peerRetention: PeerRetentionSetting by lazy { PeerRetentionSetting(defaultSettings) }
 
     /** Durable record of observed peer events, for the log and the inspector. */
     internal val cognitiveEvents: CognitiveEventLedger by lazy { CognitiveEventLedger(defaultSettings) }

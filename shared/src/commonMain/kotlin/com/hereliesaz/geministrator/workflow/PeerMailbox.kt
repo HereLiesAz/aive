@@ -114,7 +114,13 @@ internal data class PeerMail(
  */
 internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_RETENTION_MILLIS, private val now: () -> Long) {
     /** How long a note, a receipt and a group invitation stay; clamped so a bad setting can neither drop mail at once nor keep it forever. */
-    private val ttl = retentionMillis.coerceIn(MIN_RETENTION_MILLIS, MAX_RETENTION_MILLIS)
+    private var ttl = retentionMillis.coerceIn(MIN_RETENTION_MILLIS, MAX_RETENTION_MILLIS)
+
+    /**
+     * Change the retention window for later expiry checks. Notes are never removed here; a note simply counts as
+     * expired once it is older than the window, so lengthening the window brings no stored note back or loses none.
+     */
+    fun setRetention(retentionMillis: Long) { ttl = retentionMillis.coerceIn(MIN_RETENTION_MILLIS, MAX_RETENTION_MILLIS) }
     private val store = ChunkedStringSettings.unbounded(settings)
     private val mutex = Mutex()
     private val json = Json
