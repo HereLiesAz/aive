@@ -395,7 +395,6 @@ private fun ProcedureLibrary(
         if (found.isEmpty()) Text(stringResource(Res.string.habits_patterns_none), style = deviceDim)
         found.forEach { pattern ->
             val order = if (pattern.observedOrderOnly) " " + stringResource(Res.string.habits_pattern_order_only) else ""
-            val order = if (pattern.observedOrderOnly) " " + stringResource(Res.string.habits_pattern_order_only) else ""
             Text(
                 stringResource(
                     Res.string.habits_pattern_line,

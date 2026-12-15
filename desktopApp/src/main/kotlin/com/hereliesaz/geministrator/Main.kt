@@ -290,7 +290,8 @@ fun main() {
             val closeScope = rememberCoroutineScope()
             if (finishingUp) {
                 Tray(
-                    icon = DesktopIcons.painter,
+                    // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
+                    icon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black),
                     tooltip = "The Aive is finishing what it was learning",
                     menu = { Item("Quit now", onClick = ::exitApplication) },
                 )

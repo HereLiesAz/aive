@@ -466,14 +466,6 @@ class MemoryLayerController(
     }
 
     /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
-    /** The finished layout of [workflow]'s memory web made in sleep, when one exists for exactly this graph and revision; null otherwise (the caller computes it). */
-    suspend fun cachedMycelialLayout(workflow: String, prepared: WebGraph, revision: Long): WebLayout? {
-        if (workflow !in banks.known()) return null
-        val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: return null
-        return runCatchingCancellable { MycelialLayoutCache.load(vectors, MycelialLayoutCache.stamp(revision, prepared), prepared) }.getOrNull()
-    }
-
-    /** Builds and keeps the finished layout of one bank's memory web that has none for its present state; true when it built one. Long heavy work (sleep). */
     private suspend fun buildMycelium(): Boolean {
         for (workflow in banks.known()) {
             val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
@@ -483,12 +475,6 @@ class MemoryLayerController(
             if (runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull() != null) continue
             val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
             runCatchingCancellable { MycelialLayoutCache.save(vectors, layout) }
-            val revision = source.snapshot.revision
-            val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
-            val stamp = MycelialLayoutCache.stamp(revision, prepared)
-            if (runCatchingCancellable { MycelialLayoutCache.load(vectors, stamp, prepared) }.getOrNull() != null) continue
-            val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
-            runCatchingCancellable { MycelialLayoutCache.save(vectors, stamp, layout) }
             return true
         }
         return false
@@ -907,15 +893,6 @@ class MemoryLayerController(
     private fun updateSleep(backlogPending: Boolean): SleepState =
         SleepState.of(appRunning = appRunning, swarmWorking = swarmWorking, backlogPending = backlogPending).also { mutableSleep.value = it }
 
-    /** How asleep the layer is now: told by the host through [setSwarm]. */
-    val sleep: kotlinx.coroutines.flow.StateFlow<SleepState> = mutableSleep
-
-    /** The host says what the swarm is doing (the app is running whenever this is called); [SleepState.DeepRem] belongs to the background service. */
-    fun setSwarm(running: Boolean, paused: Boolean) {
-        val next = SleepState.of(appRunning = true, swarmRunning = running, swarmPaused = paused)
-        if (mutableSleep.value != next) mutableSleep.value = next
-    }
-
     private var openedSecond: SecondModelEmbedder? = null
 
     /** The installed MiniLM, as the platform's AssociationLinker offers it (whatever engine that stage runs), opened once; null until it can answer. */
@@ -929,11 +906,7 @@ class MemoryLayerController(
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
         if (!mutableSleep.value.allowsHeavyLong) return false
-        if (!mutableSleep.value.allowsSecondStage) return false
         val embedder = secondEmbedder() ?: installedSecondEmbedder() ?: return false
-    /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
-    private suspend fun reembedWhileIdle(): Boolean {
-        val embedder = secondEmbedder() ?: return false
         for (workflow in banks.known()) {
             val store = layerFor(workflow).store
             val vectors = store.vectors ?: continue
@@ -956,9 +929,6 @@ class MemoryLayerController(
             captureBindings.keys.map { handle ->
                 SessionExpectation.of(now - (sessionStartedAt[handle] ?: now), typicalSession, OPEN_SESSION_BANKS_PROBABILITY, MINIMUM_UNTIL_READY_MILLIS).weightedMillis
             }
-            // Overdue sessions are left out: an expectation that has not come when it should stops weighing, and the held work's own weight takes over.
-            captureBindings.keys.map { handle -> typicalSession - (now - (sessionStartedAt[handle] ?: now)) }.filter { it > 0 }.map { it.coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
-            captureBindings.keys.map { handle -> (typicalSession - (now - (sessionStartedAt[handle] ?: now))).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
         }
     }
 
