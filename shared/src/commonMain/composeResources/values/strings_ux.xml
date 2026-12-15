@@ -462,6 +462,8 @@
     <string name="more_agent_token_field">Remote agent token</string>
     <string name="more_bot_token">Bot token</string>
     <string name="more_platform_bot_token">%1$s bot token</string>
+    <string name="more_details">Details</string>
+    <string name="more_hide_details">Hide details</string>
     <string name="more_not_installed">Not installed.</string>
     <string name="more_signed_in_with">Signed in with a %1$s.</string>
     <string name="more_not_signed_in">Not signed in. %1$s</string>

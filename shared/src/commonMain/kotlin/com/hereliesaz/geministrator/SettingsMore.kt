@@ -15,6 +15,8 @@ import com.hereliesaz.geministrator.resources.more_agent_token_hint
 import com.hereliesaz.geministrator.resources.more_agent_token_field
 import com.hereliesaz.geministrator.resources.more_bot_token
 import com.hereliesaz.geministrator.resources.more_platform_bot_token
+import com.hereliesaz.geministrator.resources.more_details
+import com.hereliesaz.geministrator.resources.more_hide_details
 import com.hereliesaz.geministrator.resources.more_not_installed
 import com.hereliesaz.geministrator.resources.more_signed_in_with
 import com.hereliesaz.geministrator.resources.more_not_signed_in
@@ -81,6 +83,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -427,7 +430,7 @@ internal fun CliAgentEntry(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (status.path == null) {
                 Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                Text(status.note ?: stringResource(Res.string.more_not_installed), style = deviceDim)
+                NoteWithDetails(status.note ?: stringResource(Res.string.more_not_installed), "cli-note-$id")
                 if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
@@ -454,6 +457,17 @@ internal fun CliAgentEntry(
             }
         }
 
+}
+
+/** One line of a long note, with the whole of it behind a Details toggle: a raw install error is never one big paragraph. */
+@Composable
+private fun NoteWithDetails(note: String, tag: String) {
+    val line = remember(note) { oneLineOf(note) }
+    var open by remember(note) { mutableStateOf(false) }
+    Text(if (open) note.trim() else line.text, style = deviceDim, modifier = Modifier.testTag(tag))
+    if (line.hasMore || note.trim().length > line.text.length) {
+        HudAction(stringResource(if (open) Res.string.more_hide_details else Res.string.more_details), { open = !open }, tag = "$tag-toggle")
+    }
 }
 
 /** Why an agent cannot be used here, said once for all that share it: a phone has no way for most of them, and a build may lack the runtime. */
