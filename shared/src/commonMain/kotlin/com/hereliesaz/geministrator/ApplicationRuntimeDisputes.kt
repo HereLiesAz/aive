@@ -95,22 +95,34 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         providerRegistry.dissentStore.save(caseKey, dissentLog)
             rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
         }
+        var finalDispute = if (found.isNotEmpty()) dispute.withFindings(found) else dispute
         val testRun = investigationRunId
         if (request?.kind == InvestigationKind.Test && testRun != null && testFacts != null && resolution is DisputeResolution.Agreed) {
             val read = testFacts(testRun).orEmpty()
             if (read.isNotEmpty()) {
                 // One more agreed ruling on what the test found; she may not commission another investigation.
                 val firstRuling = resolution
+                finalDispute = dispute.withFindings(read)
                 resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
                 recordReplication(caseKey, firstRuling, resolution, "test findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
                 rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
             }
         }
+        anchorNote(runId, caseKey, finalDispute, resolution)?.let { rememberDisputeNotes(runId, listOf(it)) }
         resolution
     } finally {
         memory.flushReplies()
     }
+}
+
+/** The advisory anchor note for an agreed ruling that cited facts, or null (nothing cited, not agreed, or the evidence book unreadable). */
+private suspend fun ApplicationRuntime.anchorNote(runId: String, caseKey: String, dispute: Dispute, resolution: DisputeResolution): com.hereliesaz.geministrator.queen.QueenNote? {
+    val agreed = resolution as? DisputeResolution.Agreed ?: return null
+    val cited = agreed.approach.factIds.takeIf { it.isNotEmpty() } ?: return null
+    val book = runCatching { collectiveEvidence.snapshot() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else return null }
+    val summary = com.hereliesaz.geministrator.queen.ExternalAnchors.summary(com.hereliesaz.geministrator.queen.ExternalAnchors.check(dispute, cited, book)) ?: return null
+    return com.hereliesaz.geministrator.queen.anchorAdvisoryNote(runId, caseKey, summary)
 }
 
 /** Convergence pacing for disputes: agreement does not close before this many exchange rounds (the guard also needs every assessment revealed). Must not exceed MAX_APPROACH_ROUNDS. */

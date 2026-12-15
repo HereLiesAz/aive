@@ -51,4 +51,14 @@ class ExternalAnchorsTest {
         )
         assertTrue(ExternalAnchors.check(dispute, listOf("f1", "f3"), weak).all { it is FactAnchor.Unanchored })
     }
+
+    @Test
+    fun theAdvisoryNoteIsStableAdvisoryAndCarriesTheSummary() {
+        val summary = ExternalAnchors.summary(ExternalAnchors.check(dispute, listOf("f1", "f2"), book))!!
+        val note = anchorAdvisoryNote("r1", "case-1", summary)
+        assertEquals(QueenVoice.AnchorsAdvisory, note.voice)
+        assertTrue(note.suggestion == null && note.takeover == null)
+        assertEquals(note.id, anchorAdvisoryNote("r1", "case-1", "another text").id)
+        assertTrue(note.args.single().contains("1 of 2"))
+    }
 }
