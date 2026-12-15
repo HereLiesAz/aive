@@ -489,4 +489,20 @@
     <string name="device_auto_label">Adjust to this device</string>
     <string name="device_auto_detail">Heavy options turn down when the battery is low, the device is hot or memory is short, and back up when it recovers. What you set is the most it ever uses.</string>
     <string name="device_auto_now">Turned down for now: %1$s.</string>
+    <string name="peerthreads_title">What the agents said to one another</string>
+    <string name="peerthreads_lead">Notes between agents, newest conversation first. Only what was sent, refused, left uncertain or answered is shown.</string>
+    <string name="peerthreads_none">No notes between agents yet.</string>
+    <string name="peerthreads_refresh">Refresh</string>
+    <string name="peerthreads_row">%1$s to %2$s: %3$s %4$s</string>
+    <string name="peerthreads_acknowledged">(answered)</string>
+    <string name="peerthreads_rejected">(refused)</string>
+    <string name="peerthreads_uncertain">(not confirmed)</string>
+    <string name="peerthreads_intent_inquiry">question</string>
+    <string name="peerthreads_intent_observation">observation</string>
+    <string name="peerthreads_intent_hypothesis">guess</string>
+    <string name="peerthreads_intent_objection">objection</string>
+    <string name="peerthreads_intent_proposal">proposal</string>
+    <string name="peerthreads_intent_request">request</string>
+    <string name="peerthreads_intent_verdict">verdict</string>
+    <string name="peerthreads_intent_resolution">resolution</string>
 </resources>

@@ -20,6 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -48,9 +51,16 @@ class ApplicationRuntimePlanRejectionTest {
             )
 
             val implementationId = TaskDefinitionId("implementation")
+            // The tests written before the code are held for a person's yes too (the keeper's ruling); say it so the implementation is reached.
+            val preCodeId = TaskDefinitionId("implementation--pre-code-tests")
+            var preCodeApproved = false
             withTimeout(12_000L) {
                 while (true) {
                     val live = runtime.state.value as? ApplicationRuntimeState.Live
+                    if (!preCodeApproved && live?.presentation?.run?.taskRuns?.get(preCodeId)?.status == TaskRunStatus.AwaitingApproval) {
+                        runtime.approveTask(preCodeId)
+                        preCodeApproved = true
+                    }
                     if (live?.presentation?.run?.taskRuns?.get(implementationId)?.status == TaskRunStatus.AwaitingApproval) {
                         break
                     }
@@ -101,15 +111,23 @@ private class RejectablePlanProvider : AgentProvider {
         return AgentRunHandle(runId)
     }
 
-    override fun observe(runId: ProviderRunId): Flow<AgentEvent> = if (runId in approvalRequired) {
-        flowOf(AgentEvent.PlanGenerated(runId, "1. Inspect\n2. Implement"))
-    } else {
-        flowOf(AgentEvent.Completed(runId))
+    private val approved = MutableStateFlow(emptySet<ProviderRunId>())
+
+    // A plan waits for its yes and then finishes, as a real provider's run does; a rejected plan is cancelled and never finishes.
+    override fun observe(runId: ProviderRunId): Flow<AgentEvent> = flow {
+        if (runId in approvalRequired) {
+            emit(AgentEvent.PlanGenerated(runId, "1. Inspect\n2. Implement"))
+            approved.first { runId in it }
+        }
+        emit(AgentEvent.Completed(runId))
     }
 
     override suspend fun sendMessage(runId: ProviderRunId, message: String) = ProviderActionResult.Accepted
 
-    override suspend fun approvePlan(runId: ProviderRunId) = ProviderActionResult.Accepted
+    override suspend fun approvePlan(runId: ProviderRunId): ProviderActionResult {
+        approved.value = approved.value + runId
+        return ProviderActionResult.Accepted
+    }
 
     override suspend fun cancel(runId: ProviderRunId): ProviderActionResult {
         cancelCalls += 1

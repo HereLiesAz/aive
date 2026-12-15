@@ -89,9 +89,9 @@ class ApplicationRuntimeEnginePlanGateTest {
         }
         val ordinary = heldTasks(requires = false)
         val asKeeper = heldTasks(requires = true)
-        // Without it only the step that asks for approval is held; as the keeper, the first step is held before any of that runs.
-        assertTrue(asKeeper.isNotEmpty() && (asKeeper intersect ordinary).isEmpty(), "held as the keeper: $asKeeper, ordinarily: $ordinary")
-        assertFalse(implementation in asKeeper)
+        // Since a step that can write waits for a person's yes either way, the first step is held in both cases; the provider's own flag adds nothing to it.
+        assertTrue(asKeeper.isNotEmpty() && ordinary.isNotEmpty(), "held as the keeper: $asKeeper, ordinarily: $ordinary")
+        assertFalse(implementation in asKeeper, "the implementation waits behind the tests written before it")
     }
 
     private suspend fun withHeldRuntime(
@@ -107,6 +107,14 @@ class ApplicationRuntimeEnginePlanGateTest {
                 objective = "Hold the plan",
                 repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
             )
+            // The tests written before the code are held first (a repository-writing step waits for a person's yes); say it to reach the implementation.
+            val preCode = TaskDefinitionId("implementation--pre-code-tests")
+            waitFor {
+                (runtime.state.value as? ApplicationRuntimeState.Live)
+                    ?.presentation?.run?.taskRuns?.get(preCode)
+                    ?.takeIf { it.isHeldAtEnginePlanGate() }
+            }
+            runtime.approveTask(preCode)
             waitFor {
                 (runtime.state.value as? ApplicationRuntimeState.Live)
                     ?.presentation?.run?.taskRuns?.get(implementation)

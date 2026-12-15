@@ -28,6 +28,8 @@ class ControlApi(
     companion object {
         const val PREFIX = "/control/v1"
         const val MAX_BODY_BYTES = 256 * 1024
+        const val OPENAI_MODELS = "/v1/models"
+        const val OPENAI_CHAT = "/v1/chat/completions"
         private const val MAX_LIMIT = 500
 
         /** Every route the API serves. Nothing else is reachable. */
@@ -73,8 +75,13 @@ class ControlApi(
         val response = try {
             check(caller, headers, secret)
             if (body.length > MAX_BODY_BYTES) controlError(ControlErrorCode.TooLarge, "Request body is too large")
-            val result = dispatch(method.uppercase(), rawPath, body)
-            ControlHttpResponse(200, envelope(ok = true, payload = result))
+            val openAiPath = rawPath.substringBefore('?')
+            if (openAiPath == OPENAI_MODELS || openAiPath == OPENAI_CHAT) {
+                openAi(method.uppercase(), openAiPath, body)
+            } else {
+                val result = dispatch(method.uppercase(), rawPath, body)
+                ControlHttpResponse(200, envelope(ok = true, payload = result))
+            }
         } catch (failure: ControlException) {
             fail(failure.code, failure.message, failure.details)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -83,6 +90,33 @@ class ControlApi(
             fail(ControlErrorCode.Internal, "The app could not complete this request", null)
         }
         return finish(response, secret)
+    }
+
+    /** The OpenAI-compatible routes; [handle] has already applied the same loopback, Host and bearer checks. */
+    private suspend fun openAi(method: String, path: String, body: String): ControlHttpResponse {
+        val now = kotlin.time.Clock.System.now().epochSeconds
+        return try {
+            if (path == OPENAI_MODELS) {
+                if (method != "GET") controlError(ControlErrorCode.MethodNotAllowed, "Method not allowed here")
+                ControlHttpResponse(200, OpenAiCompat.modelsJson(now))
+            } else {
+                if (method != "POST") controlError(ControlErrorCode.MethodNotAllowed, "Method not allowed here")
+                val call = OpenAiCompat.parseChatRequest(body)
+                val reply = host.collectiveChat(call.conversationId, call.question)
+                if (reply.answer.isNullOrBlank()) {
+                    val why = reply.unavailable.joinToString().ifEmpty { "no participant answered" }
+                    controlError(ControlErrorCode.Unavailable, "The collective could not answer: $why")
+                }
+                val id = "chatcmpl-" + reply.conversationId.filter { it.isLetterOrDigit() }.takeLast(16) + "-$now"
+                if (call.stream) {
+                    ControlHttpResponse(200, OpenAiCompat.sseLines(id, now, reply).joinToString(""), contentType = "text/event-stream")
+                } else {
+                    ControlHttpResponse(200, OpenAiCompat.completionJson(id, now, reply))
+                }
+            }
+        } catch (failure: ControlException) {
+            ControlHttpResponse(failure.code.http, OpenAiCompat.errorJson(failure.code, failure.message))
+        }
     }
 
     /**
