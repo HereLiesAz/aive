@@ -6,6 +6,11 @@ class FlatVectorIndex(override val dimension: Int) : VectorIndex {
 
     override val size: Int get() = vectors.size
 
+    /** Every stored (normalized) vector, in insertion order; used to move a grown index into a graph. */
+    fun forEachVector(action: (String, FloatArray) -> Unit) {
+        for ((id, vector) in vectors) action(id, vector)
+    }
+
     override fun upsert(id: String, vector: FloatArray) {
         requireDimension(vector, dimension)
         vectors[id] = normalized(vector)
