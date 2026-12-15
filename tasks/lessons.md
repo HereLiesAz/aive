@@ -332,3 +332,7 @@ A reviewer, gate or helper agent that gives a separate context, parallel work, a
 - Rule: only `CHANGELOG.md` and `docs/*.md` are ever resolved by keeping both sides. A conflict in any other file stops the script, and I resolve it by reading both versions. The script now enforces this.
 - Rule: with no compiler, check every merge of code by a brace and comment count against the file's state before the change, and a scan for lines repeated within a few lines; a reviewer that only reads the diff will not see a merge that duplicated an old line.
 - Rule: do not open a second PR that rewrites the same file while the first is unmerged; build on the merged state.
+
+## A worktree's submodule pointer is not part of the change
+
+An agent's `git add -A` committed its worktree's stale `external/otherwise` pointer (the pre-0.6.0 commit) and silently reverted the engine pin while its PR was about something else (#1459, reverted by #1461). Rules: before committing, run `git status --short` and unstage any `external/` entry you did not mean to change (`git restore --staged external/otherwise`); check a merged PR's file list for gitlinks (`git diff --stat` shows a one-line `external/otherwise` change). Any agent brief that says "commit everything" must say this.

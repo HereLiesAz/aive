@@ -133,4 +133,18 @@ class SpecialistProfileStoreTest {
         assertEquals(1, store.skills().size)
         assertFailsWith<IllegalArgumentException> { store.provision("  ", BuiltInRoles.Architect) }
     }
+
+    @Test
+    fun verifiedSkillKindNamesRoleAndCheckAndIsBounded() = runTest {
+        assertEquals("reviewer:json", verifiedSkillKind("reviewer", "json"))
+        assertEquals("unassigned:json", verifiedSkillKind(null, "json"))
+        assertEquals(64, verifiedSkillKind("r".repeat(100), "json").length)
+        val store = SpecialistProfileStore(MapSettings()) { 1L }
+        val id = "d".repeat(64)
+        store.observeSkill(id, "managed-session")
+        store.observeSkill(id, verifiedSkillKind("reviewer", "json"), verified = true)
+        val byKind = store.skills().associateBy { it.kind }
+        assertEquals(0L, byKind.getValue("managed-session").verified)
+        assertEquals(1L, byKind.getValue("reviewer:json").verified)
+    }
 }

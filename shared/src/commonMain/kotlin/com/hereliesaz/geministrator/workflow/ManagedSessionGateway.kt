@@ -96,6 +96,12 @@ interface ManagedSessionGateway {
     suspend fun specialistIdentity(handle: ManagedSessionHandle): String? = handle.specialistId
 
     /**
+     * Called once when the engine saw [handle]'s task complete and an independent deterministic check pass its output.
+     * Never called from a model's own claim. A gateway with no specialist ledger ignores it.
+     */
+    suspend fun recordVerifiedCompletion(handle: ManagedSessionHandle, kind: String) {}
+
+    /**
      * The plan [providerId] drafts for [request] before any run starts, or null when that provider
      * plans inside its own run. See [com.hereliesaz.geministrator.providers.AgentProvider.draftPlan].
      */

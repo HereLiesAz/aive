@@ -89,4 +89,49 @@ class OpenAiCompatTest {
         assertEquals(503, r.status)
         assertTrue("error" in Json.parseToJsonElement(r.body).jsonObject)
     }
+
+    @Test
+    fun streamChatFlushesOpenAnswerAndDone() = runTest {
+        val sent = mutableListOf<String>()
+        OpenAiCompat.streamChat("id1", 5, { sent += it }) { CollectiveChatReply("c", "Use a queue.") }
+        assertEquals(": open\n\n", sent.first())
+        assertTrue(sent.any { it.contains("Use a queue.") })
+        assertEquals("data: [DONE]\n\n", sent.last())
+    }
+
+    @Test
+    fun aFailedWriteCancelsTheTurn() = runTest {
+        var cancelled = false
+        val sink = FailingSink()
+        assertFailsWith<IllegalStateException> {
+            OpenAiCompat.streamChat("id1", 5, sink::write, keepaliveMillis = 10) {
+                try { kotlinx.coroutines.awaitCancellation() } catch (e: kotlinx.coroutines.CancellationException) { cancelled = true; throw e }
+            }
+        }
+        assertTrue(cancelled)
+    }
+
+    @Test
+    fun aTurnThatFailsAfterTheHeadersIsAnErrorEvent() = runTest {
+        val sent = mutableListOf<String>()
+        OpenAiCompat.streamChat("id1", 5, { sent += it }) { controlError(ControlErrorCode.Unavailable, "no planner") }
+        assertTrue(sent.any { it.startsWith("data: ") && it.contains("no planner") })
+        assertEquals("data: [DONE]\n\n", sent.last())
+    }
+
+    @Test
+    fun theApiStreamIsScrubbedAndUsesTheSink() = runTest {
+        val api = ControlApi(ChatHost(answer = "key $token here")) { token }
+        val r = api.handle("POST", "/v1/chat/completions", good, """{"stream":true,"messages":[{"role":"user","content":"hi"}]}""", ControlCaller.Loopback)
+        val sent = mutableListOf<String>()
+        r.stream!!.invoke { sent += it }
+        assertTrue(sent.none { it.contains(token) })
+        assertEquals("data: [DONE]\n\n", sent.last())
+    }
+}
+
+/** A sink whose second write fails, as a closed socket would. */
+private class FailingSink {
+    private var writes = 0
+    suspend fun write(chunk: String) { if (++writes > 1) error("client gone") }
 }

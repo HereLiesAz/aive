@@ -144,9 +144,11 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 - The answer is the collective's advisory-only answer, through the app's own collective path: no tools and no repository access. A request that names `tools`, `functions`, `tool_choice` or `function_call` is refused (400), not ignored.
 - Only the last user message is the question (up to 1,500 characters). History is the host's: pass the `user` field as a stored conversation id (also returned as `aive_conversation`) to continue one, or omit it and a new persisted conversation is made.
 - `usage` is omitted: the collective reports no token counts and none are invented.
-- `"stream":true` returns `text/event-stream` chunks ending in `data: [DONE]`. The collective answers whole, so the stream is one content chunk sent after the answer is ready, not incremental tokens.
+- `"stream":true` returns `text/event-stream` over chunked HTTP: an SSE comment is flushed at once, then a keepalive comment every 5 seconds while the collective works, then the answer chunk and `data: [DONE]`. The collective answers whole, so the answer is one content chunk, not incremental tokens. A turn that fails after the headers is sent as a final `data: {"error":...}` event.
+- A client that disconnects is noticed by the failed write or flush, which cancels the in-flight collective turn (what was already answered stays in the conversation).
+- Metering: every call inside the turn passes the app's existing spend and rate gates (the same ones as the app's own collective chat), so caps apply. The collective reports no token counts, so `usage` stays omitted; it is returned only if real counts ever exist.
 - Errors use OpenAI's `{"error":{"message","type","code"}}` shape.
-- Not done: cancelling the in-flight call when the client disconnects (the JDK `HttpServer` does not report a disconnect), and metering beyond the app's existing spend caps.
+- Not done: incremental tokens (the collective produces whole answers) and per-request token usage.
 
 ## Not done yet
 

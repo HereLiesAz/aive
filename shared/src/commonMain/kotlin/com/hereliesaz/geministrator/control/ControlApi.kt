@@ -102,17 +102,18 @@ class ControlApi(
             } else {
                 if (method != "POST") controlError(ControlErrorCode.MethodNotAllowed, "Method not allowed here")
                 val call = OpenAiCompat.parseChatRequest(body)
+                if (call.stream) {
+                    val id = "chatcmpl-$now"
+                    return ControlHttpResponse(200, "", contentType = "text/event-stream",
+                        stream = { emit -> OpenAiCompat.streamChat(id, now, emit) { host.collectiveChat(call.conversationId, call.question) } })
+                }
                 val reply = host.collectiveChat(call.conversationId, call.question)
                 if (reply.answer.isNullOrBlank()) {
                     val why = reply.unavailable.joinToString().ifEmpty { "no participant answered" }
                     controlError(ControlErrorCode.Unavailable, "The collective could not answer: $why")
                 }
                 val id = "chatcmpl-" + reply.conversationId.filter { it.isLetterOrDigit() }.takeLast(16) + "-$now"
-                if (call.stream) {
-                    ControlHttpResponse(200, OpenAiCompat.sseLines(id, now, reply).joinToString(""), contentType = "text/event-stream")
-                } else {
-                    ControlHttpResponse(200, OpenAiCompat.completionJson(id, now, reply))
-                }
+                ControlHttpResponse(200, OpenAiCompat.completionJson(id, now, reply))
             }
         } catch (failure: ControlException) {
             ControlHttpResponse(failure.code.http, OpenAiCompat.errorJson(failure.code, failure.message))
@@ -136,8 +137,10 @@ class ControlApi(
 
     private fun finish(response: ControlHttpResponse, secret: String?): ControlHttpResponse {
         val scrubbed = ControlRedaction.scrub(response.body, listOfNotNull(secret))
+        val live = response.stream
         return response.copy(
             body = scrubbed,
+            stream = if (live == null) null else { emit -> live { chunk -> emit(ControlRedaction.scrub(chunk, listOfNotNull(secret))) } },
             headers = response.headers + if (response.status == 401) mapOf("WWW-Authenticate" to "Bearer") else emptyMap(),
         )
     }

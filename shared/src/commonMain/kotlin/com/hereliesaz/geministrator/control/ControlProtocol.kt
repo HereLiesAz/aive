@@ -53,6 +53,11 @@ data class ControlHttpResponse(
     val body: String,
     val contentType: String = "application/json",
     val headers: Map<String, String> = emptyMap(),
+    /**
+     * When set, the answer is a live stream (SSE): the server sends the headers, then calls this with a sink that
+     * writes and flushes each chunk and throws when the client has gone. [body] is ignored.
+     */
+    val stream: (suspend (suspend (String) -> Unit) -> Unit)? = null,
 )
 
 /** HTTP methods the control API uses. */

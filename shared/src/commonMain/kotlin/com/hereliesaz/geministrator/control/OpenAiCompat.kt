@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator.control
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -122,6 +126,48 @@ object OpenAiCompat {
             chunk(JsonObject(emptyMap()), "stop", extra = true),
             "data: [DONE]\n\n",
         )
+    }
+
+    const val KEEPALIVE_MILLIS = 5_000L
+
+    /**
+     * Streams one chat turn to [emit] (a sink that flushes each chunk and throws when the client is gone).
+     * The turn ([produce]) runs in its own job. An SSE comment goes out first and every [keepaliveMillis] while it
+     * runs, so a disconnect is noticed by a failed write and cancels the job, never leaving the collective running
+     * for nobody. The collective answers whole, so the answer is one content chunk, flushed, then `[DONE]`.
+     * A failed turn after the headers went out is sent as a final error event.
+     */
+    suspend fun streamChat(
+        id: String, created: Long, emit: suspend (String) -> Unit, keepaliveMillis: Long = KEEPALIVE_MILLIS,
+        produce: suspend () -> CollectiveChatReply,
+    ) = coroutineScope {
+        val work = async { produce() }
+        try {
+            emit(": open\n\n")
+            var outcome: Result<CollectiveChatReply>? = null
+            while (outcome == null) {
+                outcome = withTimeoutOrNull(keepaliveMillis) { runCatching { work.await() } }
+                if (outcome == null) emit(": keepalive\n\n")
+            }
+            val reply = outcome.getOrElse { failure ->
+                if (failure is CancellationException) throw failure
+                val code = if (failure is ControlException) failure.code else ControlErrorCode.Internal
+                val message = if (failure is ControlException) failure.message else "The app could not complete this request"
+                emit("data: " + errorJson(code, message) + "\n\n")
+                emit("data: [DONE]\n\n")
+                return@coroutineScope
+            }
+            if (reply.answer.isNullOrBlank()) {
+                val why = reply.unavailable.joinToString().ifEmpty { "no participant answered" }
+                emit("data: " + errorJson(ControlErrorCode.Unavailable, "The collective could not answer: $why") + "\n\n")
+                emit("data: [DONE]\n\n")
+            } else {
+                sseLines(id, created, reply).forEach { emit(it) }
+            }
+        } catch (t: Throwable) {
+            work.cancel()
+            throw t
+        }
     }
 
     /** OpenAI's own error shape, so a stock client shows the message. */
