@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The hive dependency editor's strings are localized.** All eleven lines (the interpolated sentences take their names as `%1$s` / `%2$s` arguments) moved to `strings_ux.xml`; the literal ratchet for `HiveDependencyEditor.kt` falls from 12 to 0. Not compiled or run here.
+
 - **Creature card strings are localized.** The note marks (WROTE, READ) and the two field hints on the card (assign a task, instruct a role) moved to `strings_ux.xml`; the literal ratchet for `CreatureCard.kt` falls from 8 to 2. Not compiled or run here.
 
 - **Roadmap: bounded memory.** One open item names what is built and what still loads a whole bank. Docs only.
