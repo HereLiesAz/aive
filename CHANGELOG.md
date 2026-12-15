@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **More of Settings > More is localized.** The telemetry, remote-agent, chat-bot token, CLI sign-in and test, setup-file passphrase and own-endpoint fields (hints, labels and the interpolated sentences) moved to `strings_ux.xml`; the literal ratchet for `SettingsMore.kt` falls from 34 to 7. The rest are folder wording that says "run" (a retired noun) and need the owner's word. Not compiled or run here.
+
 - **The compute pool section's strings are localized.** Field hints, the token-kept hints and the "(this device)" mark moved to `strings_ux.xml`; the literal ratchet for `ComputeSection.kt` falls from 13 to 0. Not compiled or run here.
 
 - **The hive dependency editor's strings are localized.** All eleven lines (the interpolated sentences take their names as `%1$s` / `%2$s` arguments) moved to `strings_ux.xml`; the literal ratchet for `HiveDependencyEditor.kt` falls from 12 to 0. Not compiled or run here.
