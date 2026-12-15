@@ -89,6 +89,8 @@ internal data class PeerMail(
     val acknowledgedAt: Long? = null,
     /** References the sender cited; part of the note's meaning, so part of [id]. */
     val evidence: List<String> = emptyList(),
+    /** Sender-declared basis; part of [id] only when evidence is also cited. */
+    val basis: com.hereliesaz.geministrator.queen.DeclaredBasis? = null,
 ) {
     companion object { const val SCHEMA_VERSION = 1 }
 
@@ -99,7 +101,7 @@ internal data class PeerMail(
         (groupAction?.let { listOf(it.name, groupId.orEmpty()) } ?: emptyList()) +
         (if (activation) listOf("activation", grantGeneration.toString()) else emptyList()) +
         (if (paidActivation) listOf("paid") else emptyList()) +
-        (if (evidence.isEmpty()) emptyList() else listOf("evidence") + evidence)).encodeToByteArray())
+        (if (evidence.isEmpty()) emptyList() else listOf("evidence") + evidence + listOfNotNull(basis?.name))).encodeToByteArray())
     val destinationRun: String get() = targetRun ?: run
     val route: PeerRoute get() = PeerRoute(project, provider, run, senderRole, destinationRun, recipientRole, activation, paidActivation)
 }
@@ -370,7 +372,7 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
                 recruitmentKey = recruitmentKey, groupAction = note.groupAction, groupId = groupId,
                 requiredRecipientSession = requiredRecipientSession, groupCreatedAt = groupCreatedAt,
                 activation = note.activation, senderSpecialist = senderSpecialist, paidActivation = note.paidActivation,
-                evidence = note.evidence.take(PeerConsultationNote.MAX_EVIDENCE))
+                evidence = note.evidence.take(PeerConsultationNote.MAX_EVIDENCE), basis = note.basis)
             if (note.activation && entries.any { it.activation && it.project == mail.project && it.run == mail.run &&
                     it.provider == provider && it.recipientRole == mail.recipientRole }) return@withLock false
             if (entries.size >= LIMIT || entries.count {

@@ -79,6 +79,8 @@ class ProviderBackedManagedSessionGateway(
     /** Host-owned directory lookup; it supplies experience hints, never authority. */
     private val memoryContext: com.hereliesaz.geministrator.memory.MemoryPromptContextProvider =
         MemoryRuntimeBridge.promptContextProvider,
+    /** Receives an accepted note that declared a basis: run, sender role, text, basis name, cited refs. */
+    private val peerClaimSink: (suspend (String, String, String, String, List<String>) -> Unit)? = null,
 ) : ManagedSessionGateway {
     private val inferenceFabric: CompoundInferenceFabric =
         if (inferenceFabric is GovernedCompoundInferenceFabric) {
@@ -1500,7 +1502,7 @@ class ProviderBackedManagedSessionGateway(
                     continue
                 }
                 val note = PeerConsultationNote(mail.recipientRole, mail.text, mail.intent, mail.replyTo,
-                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence)
+                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence, basis = mail.basis)
                 val outcome = try {
                     when (withTimeout(PEER_SEND_TIMEOUT_MILLIS) {
                         val advisory = note.advisoryText(mail.senderRole, mail.id) +
@@ -1535,6 +1537,9 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Rejected -> CognitiveEventKind.NoteRejected
                     else -> CognitiveEventKind.NoteUncertain
                 })
+                if (outcome == PeerDelivery.Accepted && mail.basis != null) try {
+                    peerClaimSink?.invoke(mail.run, mail.senderRole, mail.text, mail.basis.name, mail.evidence)
+                } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
                 if (outcome == PeerDelivery.Accepted) mutex.withLock { peerNotesAwaitingAck.getOrPut(handle) { mutableListOf() }.add(mail) }
                 recordPeerDelivery(handle, mail, outcome)
             }
