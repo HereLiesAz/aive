@@ -139,6 +139,21 @@ class DisputeGateTest {
     }
 
     @Test
+    fun onlyAPartyThatObjectedAndReportsItIsRecordedAsPersuaded() {
+        val heard = mutableListOf<Triple<String, String, Int>>()
+        val resolution = runBlocking {
+            settleWithAgreement(dispute, parties, script(rulePass, "RULING: refine\nREASON: It cost more [f2]."),
+                mapOf(
+                    "nanny" to script("ANSWER: AGREE\nPERSUADED_BY: Not me, I never objected.", "ANSWER: AGREE"),
+                    "antagonist" to script("ANSWER: DISAGREE\nCITE: f2\nWHY: It cost too much.", "ANSWER: AGREE\nPERSUADED_BY: The cost argument."),
+                ),
+                onPersuasion = { who, said, round -> heard += Triple(who, said, round) })
+        }
+        assertIs<DisputeResolution.Agreed>(resolution)
+        assertEquals(listOf(Triple("antagonist", "The cost argument.", 2)), heard)
+    }
+
+    @Test
     fun bothAgreeingLetsHerRule() {
         val resolution = settle(script(rulePass), script("ANSWER: AGREE"), script("ANSWER: AGREE"))
         val agreed = assertIs<DisputeResolution.Agreed>(resolution)

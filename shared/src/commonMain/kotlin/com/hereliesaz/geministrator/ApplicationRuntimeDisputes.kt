@@ -70,8 +70,11 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         val dissentLog = providerRegistry.dissentStore.load(caseKey)
         // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
         var chosen: String? = null
+        val persuaded = mutableListOf<com.hereliesaz.geministrator.queen.PersuasionReport>()
         var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS,
-            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator }, facilitatorLeads = true)
+            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator }, facilitatorLeads = true,
+            onPersuasion = { party, said, round -> persuaded += com.hereliesaz.geministrator.queen.PersuasionReport(caseKey, party, said, round) })
+        persuaded.forEach { providerRegistry.persuasionStore.record(it) }
         chosen?.let { providerRegistry.facilitationStore.record(it) }
         providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null

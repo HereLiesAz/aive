@@ -466,6 +466,7 @@ class ApplicationRuntime private constructor(
             collectiveProfiles.clear()
             providerRegistry.dissentStore.clear()
             providerRegistry.facilitationStore.clear()
+            providerRegistry.persuasionStore.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
@@ -521,6 +522,8 @@ class ApplicationRuntime private constructor(
         providerRegistry.peerMailbox.setRetention(choice.millis)
     }
 
+    /** What participants said persuaded them in disputes, oldest first (their own words; never scored). */
+    internal suspend fun persuasionReports(caseKey: String? = null) = providerRegistry.persuasionStore.reports(caseKey)
     internal suspend fun openDissentDisputes() = providerRegistry.dissentStore.disputes()
 
     /** Only you close an objection; the entry's own party never does it here. */

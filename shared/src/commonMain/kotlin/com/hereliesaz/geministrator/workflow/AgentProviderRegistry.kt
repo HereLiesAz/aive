@@ -114,6 +114,8 @@ class AgentProviderRegistry(
     internal val dissentStore by lazy { com.hereliesaz.geministrator.queen.DissentStore(defaultSettings) }
     /** How often each party has facilitated, so the rotation chooser rotates. */
     internal val facilitationStore by lazy { com.hereliesaz.geministrator.queen.FacilitationStore(defaultSettings) }
+    /** What participants reported persuaded them in disputes. */
+    internal val persuasionStore by lazy { com.hereliesaz.geministrator.queen.PersuasionStore(defaultSettings) }
     internal val replicationStore by lazy { com.hereliesaz.geministrator.queen.ReplicationStore(defaultSettings) }
 
     val genealogyGovernance: InferenceGenealogyGovernanceRuntime = genealogyGovernance
