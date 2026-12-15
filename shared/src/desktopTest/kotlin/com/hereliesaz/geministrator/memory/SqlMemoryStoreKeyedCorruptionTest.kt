@@ -58,3 +58,24 @@ class SqlMemoryStoreRevisionTest {
         }
     }
 }
+
+class SqlMemoryStoreEpisodeSourceTest {
+    @Test
+    fun aBankFromBeforeTheSourceColumnIsUpgradedAndFilledLazily() {
+        val file = File.createTempFile("aive-source", ".db").apply { deleteOnExit() }
+        runBlocking {
+            val store = desktopSqlMemoryStore(file)
+            val episode = MemoryEpisode(id = MemoryEpisodeId("e1"), sourceSessionId = "sess", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)
+            store.commit(store.read().revision, MemoryStoreMutation(episodesToAdd = listOf(episode)))
+            (store as? ClosableMemoryStore)?.close()
+        }
+        // A row made before the column existed holds NULL there.
+        DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { it.createStatement().executeUpdate("UPDATE memory_episode SET source_session_id = NULL") }
+        runBlocking {
+            val reopened = desktopSqlMemoryStore(file)
+            kotlin.test.assertEquals(listOf("e1"), reopened.episodesBySource("sess").map { it.id.value })
+            kotlin.test.assertEquals(emptyList(), reopened.episodesBySource("other"))
+            (reopened as? ClosableMemoryStore)?.close()
+        }
+    }
+}

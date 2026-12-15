@@ -54,6 +54,9 @@ class SqlMemoryStoreWordIndexTest {
         DriverManager.getConnection("jdbc:sqlite:${path.absolutePath}").use { connection ->
             connection.createStatement().use { it.execute("DROP TABLE memory_term") }
             connection.createStatement().use { it.execute("DELETE FROM memory_meta WHERE key LIKE 'terms_%'") }
+            // 3.sqm (the episode source column) is applied after 2.sqm.
+            connection.createStatement().use { it.execute("DROP INDEX memory_episode_source") }
+            connection.createStatement().use { it.execute("ALTER TABLE memory_episode DROP COLUMN source_session_id") }
             connection.createStatement().use { it.execute("PRAGMA user_version = 2") }
         }
         val store = desktopSqlMemoryStore(path)

@@ -70,6 +70,9 @@ class SqlMemoryStoreVectorsTest {
             connection.createStatement().use { it.execute("DROP TABLE memory_vector") }
             // 2.sqm (the word index) is applied after 1.sqm, so a version-1 bank has no term table either.
             connection.createStatement().use { it.execute("DROP TABLE memory_term") }
+            // 3.sqm (the episode source column) too.
+            connection.createStatement().use { it.execute("DROP INDEX memory_episode_source") }
+            connection.createStatement().use { it.execute("ALTER TABLE memory_episode DROP COLUMN source_session_id") }
             connection.createStatement().use { it.execute("PRAGMA user_version = 1") }
         }
         val store = desktopSqlMemoryStore(path)

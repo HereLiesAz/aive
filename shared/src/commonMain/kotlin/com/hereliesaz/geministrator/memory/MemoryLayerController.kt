@@ -1588,9 +1588,7 @@ class MemoryLayerController(
                 val bank = banks.store(trace.workflowId)
                 val source = "executor:${trace.taskRunId}:${trace.attempt}"
                 val description = "Execution receipt ${trace.receiptKey}: ${trace.contextualSummary()}"
-                val alreadyRecorded = bank.read().episodes.any { episode ->
-                    episode.sourceSessionId == source && episode.userPrompt == description
-                }
+                val alreadyRecorded = bank.episodesBySource(source).any { episode -> episode.userPrompt == description }
                 if (alreadyRecorded) {
                     false
                 } else {
