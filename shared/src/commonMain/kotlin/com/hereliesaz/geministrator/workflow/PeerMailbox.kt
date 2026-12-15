@@ -91,8 +91,14 @@ internal data class PeerMail(
     val evidence: List<String> = emptyList(),
     /** Sender-declared basis; part of [id] only when evidence is also cited. */
     val basis: com.hereliesaz.geministrator.queen.DeclaredBasis? = null,
+    /** Further causes besides [replyTo] (schema 2): validated by the mailbox, bounded, and part of [id]. Mail stored before it reads as none. */
+    val alsoCauses: List<String> = emptyList(),
 ) {
-    companion object { const val SCHEMA_VERSION = 1 }
+    companion object {
+        /** Schema 1: no extra causes. Mail with [alsoCauses] is written as schema 2; a reader that knows only 1 simply ignores the field. */
+        const val SCHEMA_VERSION = 1
+        const val SCHEMA_WITH_CAUSES = 2
+    }
 
     /** Stable content-derived identifier for this scoped, deduplicated envelope. */
     val id: String get() = Sha256.hex(Json.encodeToString(listOf(project, run, provider, senderRole,
@@ -101,7 +107,8 @@ internal data class PeerMail(
         (groupAction?.let { listOf(it.name, groupId.orEmpty()) } ?: emptyList()) +
         (if (activation) listOf("activation", grantGeneration.toString()) else emptyList()) +
         (if (paidActivation) listOf("paid") else emptyList()) +
-        (if (evidence.isEmpty()) emptyList() else listOf("evidence") + evidence + listOfNotNull(basis?.name))).encodeToByteArray())
+        (if (evidence.isEmpty()) emptyList() else listOf("evidence") + evidence + listOfNotNull(basis?.name)) +
+        (if (alsoCauses.isEmpty()) emptyList() else listOf("also") + alsoCauses)).encodeToByteArray())
     val destinationRun: String get() = targetRun ?: run
     val route: PeerRoute get() = PeerRoute(project, provider, run, senderRole, destinationRun, recipientRole, activation, paidActivation)
 }
@@ -399,6 +406,11 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
                 Sha256.hex(Json.encodeToString(listOf(origin.projectId, origin.runId, provider, origin.roleId,
                     senderTask, ControlRedaction.scrub(it), ControlRedaction.scrub(note.body))).encodeToByteArray())
             }
+            // Extra causes: only messages of this project and run that this role sent or received, never the main cause twice; the rest are dropped.
+            val extraCauses = note.alsoCauses.distinct().take(PeerConsultationNote.MAX_ALSO).filter { id ->
+                id != parent?.id && entries.any { it.id == id && it.project == origin.projectId && it.run == origin.runId &&
+                    it.destinationRun == origin.runId && (it.senderRole == origin.roleId || it.recipientRole == origin.roleId) }
+            }
             val mail = PeerMail(origin.projectId, origin.runId, provider, origin.roleId, senderTask,
                 note.roleId, ControlRedaction.scrub(note.body), time, senderSession, senderInvocation,
                 intent = note.intent, replyTo = parent?.id, correlationId = parent?.correlationId ?: parent?.id,
@@ -406,7 +418,9 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
                 recruitmentKey = recruitmentKey, groupAction = note.groupAction, groupId = groupId,
                 requiredRecipientSession = requiredRecipientSession, groupCreatedAt = groupCreatedAt,
                 activation = note.activation, senderSpecialist = senderSpecialist, paidActivation = note.paidActivation,
-                evidence = note.evidence.take(PeerConsultationNote.MAX_EVIDENCE), basis = note.basis)
+                evidence = note.evidence.take(PeerConsultationNote.MAX_EVIDENCE), basis = note.basis,
+                alsoCauses = extraCauses,
+                schemaVersion = if (extraCauses.isEmpty()) PeerMail.SCHEMA_VERSION else PeerMail.SCHEMA_WITH_CAUSES)
             if (note.activation && entries.any { it.activation && it.project == mail.project && it.run == mail.run &&
                     it.provider == provider && it.recipientRole == mail.recipientRole }) return@withLock false
             if (entries.size >= LIMIT || entries.count {
