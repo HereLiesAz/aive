@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.queen.DeclaredBasis
 import com.hereliesaz.geministrator.queen.EvidenceBook
 import com.hereliesaz.geministrator.queen.ProvisionedIdentity
+import com.hereliesaz.geministrator.queen.IdentityRestriction
 import com.hereliesaz.geministrator.queen.SpecialistProfile
 import com.hereliesaz.geministrator.queen.SpecialistRelationship
 import com.hereliesaz.geministrator.queen.SpecialistSkill
@@ -34,6 +35,9 @@ import com.hereliesaz.geministrator.resources.agentclaims_refs
 import com.hereliesaz.geministrator.resources.agentclaims_row
 import com.hereliesaz.geministrator.resources.agentclaims_title
 import com.hereliesaz.geministrator.resources.specialists_lead
+import com.hereliesaz.geministrator.resources.specialists_limit
+import com.hereliesaz.geministrator.resources.specialists_limited
+import com.hereliesaz.geministrator.resources.specialists_unlimit
 import com.hereliesaz.geministrator.resources.specialists_name_hint
 import com.hereliesaz.geministrator.resources.specialists_none
 import com.hereliesaz.geministrator.resources.specialists_provision
@@ -58,6 +62,10 @@ internal class SpecialistActions(
     val profiles: suspend () -> List<SpecialistProfile>, val provisioned: suspend () -> List<ProvisionedIdentity>,
     val relationships: suspend () -> List<SpecialistRelationship>, val skills: suspend () -> List<SpecialistSkill>,
     val provision: suspend (name: String, roleId: String) -> Boolean,
+    /** The Keeper's limits (an identity listed here has no tools); empty where none is wired. */
+    val restrictions: suspend () -> List<IdentityRestriction> = { emptyList() },
+    /** Limit one identity to no tools, or lift it. Null function where none is wired. */
+    val restrict: (suspend (id: String, noTools: Boolean) -> Unit)? = null,
 )
 
 private val panelTitle: TextStyle
@@ -96,6 +104,7 @@ internal fun AgentClaimsPanel(claims: AgentClaimActions) {
 @Composable
 internal fun SpecialistsPanel(specialists: SpecialistActions) {
     var rows by remember { mutableStateOf<List<SpecialistRow>?>(null) }
+    var limits by remember { mutableStateOf<Set<String>>(emptySet()) }
     var reload by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("") }
@@ -104,6 +113,7 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
         rows = runCatchingCancellable {
             specialistRows(specialists.profiles(), specialists.provisioned(), specialists.relationships(), specialists.skills())
         }.getOrDefault(emptyList())
+        limits = runCatchingCancellable { specialists.restrictions().filter { it.noTools }.map { it.id }.toSet() }.getOrDefault(emptySet())
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.specialists_title), style = panelTitle)
@@ -113,6 +123,13 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
             Text(stringResource(Res.string.specialists_row, specialistLabel(row), row.roleId, row.answered, row.failed,
                 row.notesSent, row.notesReceived), style = deviceDim)
             row.skills.forEach { Text(stringResource(Res.string.specialists_skill, it.kind, it.completed, it.verified), style = deviceDim) }
+            specialists.restrict?.let { restrict ->
+                val limited = row.id in limits
+                if (limited) Text(stringResource(Res.string.specialists_limited), style = deviceDim)
+                HudAction(stringResource(if (limited) Res.string.specialists_unlimit else Res.string.specialists_limit), {
+                    scope.launch { runCatchingCancellable { restrict(row.id, !limited) }; reload++ }
+                }, tag = "specialist-limit-${row.id.take(8)}")
+            }
         }
         HudField(name, { name = it }, stringResource(Res.string.specialists_name_hint), stringResource(Res.string.specialists_name_hint))
         HudField(role, { role = it }, stringResource(Res.string.specialists_role_hint), stringResource(Res.string.specialists_role_hint))

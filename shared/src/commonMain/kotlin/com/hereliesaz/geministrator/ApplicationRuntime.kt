@@ -527,10 +527,6 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun collectiveSpecialistProfiles() = collectiveProfiles.profiles()
 
-    /** What the Keeper may read about each persistent specialist identity: observed counts, the latest skills and relationships, never a score. */
-    internal suspend fun specialistIdentityRows() = com.hereliesaz.geministrator.queen.specialistIdentityRows(
-        collectiveProfiles.profiles(), collectiveProfiles.skills(), collectiveProfiles.relationships(), collectiveProfiles.provisioned(),
-    )
 
     internal suspend fun peerRetention() = providerRegistry.peerRetention.choice()
 
@@ -549,6 +545,12 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun provisionedSpecialists() = collectiveProfiles.provisioned()
     internal suspend fun specialistSkills() = collectiveProfiles.skills()
+    internal suspend fun specialistRestrictions() = collectiveProfiles.restrictions()
+
+    /** Keeper-initiated: limit one identity to no tools ([noTools]) or lift the limit. It can only narrow what the role and step allow. */
+    internal suspend fun restrictSpecialist(id: String, noTools: Boolean) {
+        collectiveProfiles.restrict(id, noTools = noTools)
+    }
 
     /** Keeper-initiated naming of a specialist for an existing role; false for a blank name or an unknown role. No authority is conveyed. */
     internal suspend fun provisionSpecialist(name: String, roleId: String): Boolean {
