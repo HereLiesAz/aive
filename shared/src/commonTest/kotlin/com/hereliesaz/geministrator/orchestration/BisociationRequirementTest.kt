@@ -63,6 +63,9 @@ class BisociationRequirementTest {
         assertTrue("indirectly" in Bisociation.promptLine(recorded)!!)
         assertTrue("rhetorical device" in Bisociation.promptLine(recorded.copy(roleId = "comms-drafter"))!!)
         assertTrue("causal principles" in Bisociation.promptLine(recorded.copy(roleId = "technical-writer-starter"))!!)
+        assertTrue("Anchor: tides" in line && "Remote domain: tax law" in line && "Shared mechanisms: cycles" in line)
+        // a record that is not `anchor × remote via hub` is passed on whole
+        assertTrue("Pair: a free-form pairing" in Bisociation.promptLine(recorded.copy(bisociation = "a free-form pairing"))!!)
         assertTrue("not proof" in line)
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = "none: nothing fits here")))
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = null)))
