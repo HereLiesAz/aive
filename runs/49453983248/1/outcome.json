@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49453983248",
+  "attempt": "1",
+  "created_at": "2026-12-15T03:19:00Z",
+  "conclusion": "cancelled",
+  "target_sha": "a468003b3f3fd802764177edd93dead5c779a615",
+  "target_ref": "claude/roadmap-desktop-throws-3",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 12544,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 12544,
+        "sha": "df0217f5144ba52e2ef9987c6344fde47a160942"
+      }
+    ]
+  }
+}
