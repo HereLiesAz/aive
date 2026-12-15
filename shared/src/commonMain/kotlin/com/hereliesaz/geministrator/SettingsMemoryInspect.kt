@@ -2,6 +2,8 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,9 +80,12 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.mempanel_inspect_title), style = inspectTitle)
-        Text(stringResource(Res.string.mempanel_inspect_lead), style = deviceDim)
         val open = looking
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (open != null) { BackFromHere { looking = null }; HudBackButton({ looking = null }, tag = "memory-inspect-back") }
+            Text(stringResource(Res.string.mempanel_inspect_title), style = inspectTitle)
+        }
+        Text(stringResource(Res.string.mempanel_inspect_lead), style = deviceDim)
         if (open == null) {
             if (memories.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_none), style = deviceDim)
             memories.forEach { node ->

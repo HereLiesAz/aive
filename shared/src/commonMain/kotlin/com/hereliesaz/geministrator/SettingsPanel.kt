@@ -162,6 +162,7 @@ internal fun SectionMenu(
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BackFromHere { open = null }
                 HudBackButton({ open = null }, tag = "settings-back")
                 Text(stringResource(current.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
                 if (onClose != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")

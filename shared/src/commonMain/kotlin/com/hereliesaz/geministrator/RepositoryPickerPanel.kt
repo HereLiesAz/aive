@@ -91,6 +91,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
             if (chosen != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.repo_picker_clear), { onChosen(null) }, tag = "world-repository-clear")
         }
         if (open) {
+            HudBackButton({ open = false }, tag = "world-repository-back")
             if (picker.sources.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 for (s in picker.sources) Text(
                     s.name.uppercase(), style = hudCaps(10, if (s == source) HudInk else HudDim),

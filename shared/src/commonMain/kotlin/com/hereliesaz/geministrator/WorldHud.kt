@@ -208,7 +208,18 @@ internal class HudCommands(
     val message: ((String) -> Unit)? = null,
     /** Selects a memory note by its id in the world (the note panel opens and the camera goes to it). */
     val openNote: (String) -> Unit = {},
+    /** Puts the selected creature's card away (the world forgets the selection); null where there is nothing to go back to. */
+    val closeCard: (() -> Unit)? = null,
 )
+
+/** A creature card's title with its back button at the top-left: back puts the card away and returns to the world. */
+@Composable
+private fun CardTitleRow(c: HudCommands, title: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        c.closeCard?.let { HudBackButton(it, tag = "card-back") }
+        Box(Modifier.weight(1f)) { title() }
+    }
+}
 
 private val Ink = Color(0xFFE9F1EF)
 private val Dim = Color(0xFF9DB3AF)
@@ -386,7 +397,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
             Column(
                 Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).padding(22.dp),
             ) {
-                Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
                 CreatureCardBody(card, c)
             }
@@ -499,7 +510,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
         val card = model.card
         if (card != null) {
             val body: @Composable () -> Unit = {
-                Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 6.dp))
                 CreatureCardBody(card, c)
                 Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { c.place(HudPlace.Memory) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {

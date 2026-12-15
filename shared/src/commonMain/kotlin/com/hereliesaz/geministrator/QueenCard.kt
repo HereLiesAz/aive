@@ -40,6 +40,7 @@ internal val LocalQueenSelection = compositionLocalOf<QueenSelection?> { null }
 internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
     HudCard(modifier.sheetHeight().scrollWithArrows()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HudBackButton(onClose, tag = "queen-card-back")
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Res.string.queen_card_name), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
                 Text(stringResource(Res.string.queen_card_role), style = hudCaps(10))

@@ -118,6 +118,7 @@ internal fun MailboxDialog(log: WorldLog) {
         ) {
             HudCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    HudBackButton(shut, tag = "mailbox-back")
                     Text(stringResource(Res.string.mailbox_messages), style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
                     HudIconButton(HudGlyph.Close, stringResource(Res.string.mailbox_close), shut, tag = "mailbox-close")
                 }
