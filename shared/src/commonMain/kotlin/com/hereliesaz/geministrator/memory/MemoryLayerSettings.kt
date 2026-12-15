@@ -133,6 +133,8 @@ interface MemoryEngineProvider {
     fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? = null
 
     /**
+     * The engine a clerk uses when the keeper has chosen none for it, if this platform offers one other than the programmatic clerk. No platform offers
+     * one now: the hashing embedder is the default, and MiniLM is a later stage (docs/architecture/SCHEDULING.md). Null keeps the programmatic clerk. Read when the clerks are assembled, so a model installed later is picked up at the next change of settings or start.
      * The engine a clerk uses when the keeper has chosen none for it, if this platform has something better than the programmatic one ready: the
      * semantic embedder (MiniLM) once its model is installed, so recall and association use meaning without the keeper switching it on. Null keeps the
      * programmatic clerk. Read when the clerks are assembled, so a model installed later is picked up at the next change of settings or start.
