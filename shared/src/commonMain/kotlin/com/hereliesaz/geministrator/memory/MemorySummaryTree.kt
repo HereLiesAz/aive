@@ -253,14 +253,18 @@ internal object MemoryPairSummaries {
             .sortedWith(compareBy<MemoryEdge> { it.createdAtEpochMillis }.thenBy { it.id.value })
     }
 
-    suspend fun summaryFor(snapshot: MemorySnapshot, edge: MemoryEdge, nowEpochMillis: Long, chain: MemorySummarizerChain): MemoryNode {
-        val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
+    suspend fun summaryFor(
+        snapshot: MemorySnapshot, edge: MemoryEdge, nowEpochMillis: Long, chain: MemorySummarizerChain,
+        /** Both are the same for every summary written from one snapshot: pass them when writing several, so the bank is not walked for each. */
+        nodesById: Map<MemoryNodeId, MemoryNode> = snapshot.nodes.associateBy(MemoryNode::id),
+        evidenceByNode: Map<MemoryNodeId, List<MemoryEdge>>? = null,
+    ): MemoryNode {
         val a = nodesById.getValue(edge.from)
         val b = nodesById.getValue(edge.to)
         // The pair's joint text (both memories side by side) is the memory being rewritten: one
         // memory continuing down its curve, at the weighted life position of the two (weights as for
         // any contributor). A fold of one into the other would leave room for only one side.
-        val states = snapshot.contributorStates(listOf(a.id, b.id))
+        val states = snapshot.contributorStates(listOf(a.id, b.id), nodesById, evidenceByNode)
         val jointPass = states.sumOf { it.weight * it.pass } / states.sumOf { it.weight }
         val joint = MemorySizeState(states.sumOf { it.size }, states.sumOf { it.original }, jointPass)
         val limit = memoryRewriteLimit(listOf(joint)).coerceAtLeast(1)
@@ -353,7 +357,9 @@ internal object MemoryPairSummaries {
             val snapshot = store.read()
             val edges = select(snapshot)
             if (edges.isEmpty()) return 0
-            val nodes = edges.map { summaryFor(snapshot, it, nowEpochMillis, chain) }
+            val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
+            val evidenceByNode = snapshot.evidenceByNode()
+            val nodes = edges.map { summaryFor(snapshot, it, nowEpochMillis, chain, nodesById, evidenceByNode) }
             if (store.commit(snapshot.revision, MemoryStoreMutation(nodesToAdd = nodes))) {
                 edges.zip(nodes).forEach { (edge, node) -> written[edge.id] = node }
                 return nodes.size
