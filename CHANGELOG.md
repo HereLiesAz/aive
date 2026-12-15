@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Passive memory tag audit, with a source-scan test.** `docs/passive-memory-tag-audit.md` lists every provider-bound call site and its cue adapter; none was missing one, so no call site changed. `PassiveMemoryCallSiteScanTest` fails when a provider `sendMessage` appears outside the gateway, an unadapted one appears inside it, or a second `provider.start` is added. Nothing was compiled and the new test was not run.
 - **The bisociation prompt test follows the engine's quoting.** Running the new tests found `theWritingStepsOwnPromptCarriesThePairItRecorded` still asserting the unquoted `Anchor: tides` lines; with `otherwise` 0.6.0's untrusted-text form the names are written as quoted strings (`Anchor: "tides"`). The assertion now expects that. Run: `BisociationRequirementTest` on desktop.
 - **Fixed a typo in the verified-skill tie-break wiring.** `ApplicationRuntime` passed `verifiedSkills` through a `queen.let { ... }` that is not valid Kotlin; it is now `run { ... }`. Not compiled and not run: written without a build.
 
