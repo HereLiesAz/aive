@@ -1,7 +1,9 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.compute_save
+import com.hereliesaz.geministrator.resources.compute_cannot_receive_sealed
 import com.hereliesaz.geministrator.resources.compute_remove
+import com.hereliesaz.geministrator.resources.compute_send_tasks_here
 import com.hereliesaz.geministrator.resources.compute_relay_address
 import com.hereliesaz.geministrator.resources.compute_pool
 import com.hereliesaz.geministrator.resources.compute_device_name
@@ -100,6 +102,17 @@ internal fun ComputeSection(compute: ComputeActions) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(node.displayName + if (node.nodeId == config.nodeId) " " + stringResource(Res.string.compute_this_device) else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
                 if (node.nodeId != config.nodeId) HudAction(stringResource(Res.string.compute_remove), { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
+            }
+            // Your tasks are sealed for the nodes you allow, and for those alone; a node that has not enrolled an encryption key cannot be one.
+            if (node.nodeId != config.nodeId) {
+                if (node.encryptionPublicKey.isNullOrBlank()) {
+                    Text(stringResource(Res.string.compute_cannot_receive_sealed), style = dim)
+                } else {
+                    val allowed = node.nodeId in config.allowedNodeIds
+                    ComputeSwitch(stringResource(Res.string.compute_send_tasks_here), allowed, "compute-allow-${node.nodeId}") { on ->
+                        compute.onSave(config.copy(allowedNodeIds = if (on) config.allowedNodeIds + node.nodeId else config.allowedNodeIds - node.nodeId), null)
+                    }
+                }
             }
         }
         if (state.tokenConfigured) {
