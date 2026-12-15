@@ -15,7 +15,7 @@ data class PeerAttentionCandidate(
     val unreturnedCount: Int = 0,
 )
 
-data class PeerAttentionScore(val id: String, val score: Double, val relevance: Double, val history: Double, val capacity: Double)
+data class PeerAttentionScore(val id: String, val score: Double, val relevance: Double, val history: Double, val capacity: Double, val exploration: Double = 0.0)
 
 /**
  * Pure, deterministic ranking of recipients for a peer note: relevance of the expertise text to the
@@ -29,14 +29,31 @@ object PeerAttention {
     const val WEIGHT_HISTORY = 0.15
     const val WEIGHT_CAPACITY = 0.25
 
-    fun rank(noteText: String, candidates: List<PeerAttentionCandidate>, maxPending: Int = MAX_PENDING): List<PeerAttentionScore> =
+    /**
+     * The exploration budget: at most this much of a score may come from how little is known of a partner (see [PartnerUncertainty]),
+     * so a relevant partner never heard from can edge ahead of a slightly more relevant familiar one, and relevance still dominates.
+     */
+    const val EXPLORATION_BUDGET = 0.1
+
+    /**
+     * [uncertainty] is each candidate's 0..1 uncertainty; with [explorationBudget] > 0 it adds `budget * uncertainty * relevance`
+     * to the score, so exploring only ever helps a partner that is relevant to the note. A zero budget or an empty map ranks exactly as before.
+     */
+    fun rank(
+        noteText: String,
+        candidates: List<PeerAttentionCandidate>,
+        maxPending: Int = MAX_PENDING,
+        uncertainty: Map<String, Double> = emptyMap(),
+        explorationBudget: Double = 0.0,
+    ): List<PeerAttentionScore> =
         candidates.filter { it.pendingNotes < maxPending }.map { c ->
             val relevance = routingTextSimilarity(noteText, c.expertiseText).toDouble().coerceIn(0.0, 1.0)
             val acked = c.acknowledgedCount.coerceAtLeast(0)
             val history = acked / (acked + 3.0)
             val capacity = 1.0 - c.pendingNotes.coerceAtLeast(0).toDouble() / maxPending
-            PeerAttentionScore(c.id, WEIGHT_RELEVANCE * relevance + WEIGHT_HISTORY * history + WEIGHT_CAPACITY * capacity,
-                relevance, history, capacity)
+            val explore = explorationBudget.coerceIn(0.0, 0.5) * (uncertainty[c.id] ?: 0.0).coerceIn(0.0, 1.0) * relevance
+            PeerAttentionScore(c.id, WEIGHT_RELEVANCE * relevance + WEIGHT_HISTORY * history + WEIGHT_CAPACITY * capacity + explore,
+                relevance, history, capacity, explore)
         }.sortedWith(compareByDescending<PeerAttentionScore> { it.score }.thenBy { it.id })
 }
 
