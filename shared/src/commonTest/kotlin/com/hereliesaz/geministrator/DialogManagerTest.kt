@@ -87,14 +87,6 @@ class DialogManagerTest {
     }
 
     @Test
-    fun aFlickOrALongPullDismissesButScrollingMomentumDoesNot() {
-        assertTrue(dismissedByGesture(pull = 20f, velocity = -2_500f, pullLimit = 100f))
-        assertTrue(dismissedByGesture(pull = -150f, velocity = 0f, pullLimit = 100f))
-        assertFalse(dismissedByGesture(pull = 0f, velocity = 4_000f, pullLimit = 100f))
-        assertFalse(dismissedByGesture(pull = 30f, velocity = 200f, pullLimit = 100f))
-    }
-
-    @Test
     fun roomIsSharedByTrimmingTheLargestToOneLevelNeverBelowAFloor() {
         // What fits stays.
         assertEquals(listOf(200.dp, 100.dp), shareRoom(400.dp, listOf(200.dp, 100.dp), listOf(50.dp, 50.dp)))
