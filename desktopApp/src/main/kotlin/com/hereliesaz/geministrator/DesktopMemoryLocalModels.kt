@@ -15,7 +15,6 @@ import com.hereliesaz.geministrator.memory.HostedMemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryAdapterReleaseAsset
 import com.hereliesaz.geministrator.memory.MemoryEmbeddingInferenceRequest
 import com.hereliesaz.geministrator.memory.MemoryEngineProvider
-import com.hereliesaz.geministrator.memory.MemoryEngineKind
 import com.hereliesaz.geministrator.memory.MemoryEpoch8ModelCatalog
 import com.hereliesaz.geministrator.memory.MemoryGenerativeInferenceRequest
 import com.hereliesaz.geministrator.memory.MemoryLocalModelManager
@@ -406,16 +405,12 @@ internal class DesktopMemoryLocalModels(
  */
 internal class DesktopMemoryEngineProvider(
     private val hosted: HostedMemoryEngineProvider,
-    private val installer: DesktopMemoryModelInstaller,
+    installer: DesktopMemoryModelInstaller,
     sessions: DesktopOrtMemorySessionManager,
 ) : MemoryEngineProvider by hosted {
     private val resolver = InstalledDesktopMemoryArtifactResolver(installer)
     private val generativeRuntime = DesktopOrtGenerativeInferenceRuntime(sessions, resolver, DesktopEpoch8GenerativeAdapter(installer))
     private val embeddingRuntime = DesktopOrtEmbeddingInferenceRuntime(sessions, resolver, DesktopEpoch8EmbeddingAdapter(installer))
-
-    /** The semantic embedder is used as soon as its model is installed; every other clerk stays programmatic until the keeper picks one. */
-    override fun defaultEngine(role: MemoryMicroAgentRole): MemoryEngineKind? =
-        if (role == MemoryMicroAgentRole.AssociationLinker && installer.installed(role) != null) MemoryEngineKind.LocalModel else null
 
     override fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? {
         if (MemoryEpoch8ModelCatalog.bundleFor(role) == null) return null
