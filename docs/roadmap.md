@@ -160,7 +160,7 @@ Data safety
 
 ### Major
 Correctness
-- [ ] Desktop code that throws where a user can reach it. Read on 2026-12-15: the throw in `LocalTestRunnerClient.kt` guards the two-argument `start` (the runner needs the task's approval and upstream work, so only the context overload runs); `DesktopOrtMemoryRuntime.kt` raises "Unsupported desktop platform" from a lazy value, reached only on an OS that is not Windows, macOS or Linux, which no installer targets. Neither crashes a supported install. Still to read: `DesktopOrchestrationAgentRuntime.kt`.
+- [ ] Desktop code that throws where a user can reach it. Read on 2026-12-15: the throw in `LocalTestRunnerClient.kt` guards the two-argument `start` (the runner needs the task's approval and upstream work, so only the context overload runs); `DesktopOrtMemoryRuntime.kt` raises "Unsupported desktop platform" from a lazy value, reached only on an OS that is not Windows, macOS or Linux, which no installer targets. Neither crashes a supported install. `DesktopOrchestrationAgentRuntime.kt` throws when the local planner model is not installed, when the planner returns no JSON object, and for plan repair (which runs on the linked LLM); each is caught by the planner path's failure handling, not a start-up crash (not traced to the end). Open: confirm that catch, and if it holds, close this item.
 - [ ] Android Play flavor: confirm the stubbed `InstalledGeminiTextGenerationApi` Source is hidden, not a dead option.
 
 Robustness

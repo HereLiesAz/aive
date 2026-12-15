@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Roadmap: the third desktop file read.** `DesktopOrchestrationAgentRuntime.kt` throws on guards (planner not installed, no JSON in the reply, plan repair), not at start-up; the catch is still to be confirmed. Docs only.
+
 - **Design: sleep.** `docs/architecture/SLEEP.md` records the owner's proposal: short-term memory while the app is open, heavy consolidation while it sleeps (a background job when the device is idle and charging), with the open questions. Docs only.
 
 - **Roadmap: desktop throws read.** Two of the three named files only throw on guards a supported install does not reach; the third is still to read. Docs only.
