@@ -91,6 +91,8 @@ internal class SourcesActions(
     val disconnect: (String) -> Unit,
     /** The keeper's spend caps, shown under the Sources: they are about what these Sources cost. Null where there is nowhere to keep them. */
     val spend: SpendCapStore? = null,
+    /** What each failed Source really said (its HTTP status and a short excerpt), by id: the proof under "Rate limited" or "Having trouble". */
+    val failedDetail: Map<String, String> = emptyMap(),
 ) {
     /** There is something to do about the Sources themselves (the caps do not need one). */
     val listed: Boolean get() = saveKey != null || connectFree != null
@@ -325,7 +327,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(failureLabelFor(failureEntry, failure), style = hudCaps(10))
+            if (failure != null) Text(failureLabelFor(failureEntry, failure) + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith("HTTP") }?.let { " \u00b7 $it" }.orEmpty(), style = hudCaps(10))
         }
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }
@@ -366,6 +368,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(failureLabelFor(failureEntry, failure), style = hudCaps(10))
+        failedWay?.let { actions.failedDetail[it] }?.let { Text(it, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim)) }
         if (linked) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.mcp_elicit_on), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -497,6 +500,12 @@ internal fun Throwable.failedSources(): Map<String, ErrorKind> =
     generateSequence(this) { it.cause }.take(8)
         .filterIsInstance<com.hereliesaz.geministrator.workflow.AllProvidersFailedException>().firstOrNull()
         ?.failures?.associate { it.providerId to it.kind }.orEmpty()
+
+/** What each Source said when the launch failed with it: [failureStatusDetail] of its raw reply. Empty when it was not a failure of every Source. */
+internal fun Throwable.failedSourceDetails(): Map<String, String> =
+    generateSequence(this) { it.cause }.take(8)
+        .filterIsInstance<com.hereliesaz.geministrator.workflow.AllProvidersFailedException>().firstOrNull()
+        ?.failures?.mapNotNull { f -> failureStatusDetail(f.raw)?.let { f.providerId to it } }?.toMap().orEmpty()
 
 /** Whether a launch failure is one the keeper mends under Sources: every Source failed, or a key was rejected or credit spent. */
 internal fun launchFailureIsSourceProblem(failure: Throwable, raw: String?): Boolean =

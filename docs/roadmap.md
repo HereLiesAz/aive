@@ -116,7 +116,7 @@ Moved from `tasks/todo.md` (open items only).
 ### Providers and platforms
 - [ ] "Run on this phone" for a Store GGUF model (docs/Local-GGUF.md) was built and unit-tested for its pure parts only: not run on a device, and not compiled here (no Android platform). Check first: `apt-get install llama-cpp`, proot's `-b host:guest` mapping onto `/azphalt-models`, and `llama-server`'s flags on the Termux build.
 - [ ] Web-session Sources (Claude, ChatGPT, Gemini; docs/Web-Sessions.md) were built and tested against fixtures only: not run against the live sites or on a phone. First thing to check on a device: the Google sign-in inside the WebView, and each site's page selectors in `WebChatDriver`.
-- [ ] Google AI Mode (a hidden WebView on Android, a headless browser on desktop) was not run in the build sandbox.
+- [ ] Google AI Mode (a hidden WebView on Android, a headless browser on desktop) was not run on a device or against the live page; it now ends with a named reason (sign-in, consent, human check, plain results instead of AI Mode, blank page, HTTP error) instead of a silent timeout, from fixtures only. A plain HTTP client was redirected from `udm=50` to ordinary search (2026-12-15), so check on a phone whether AI Mode loads in the WebView at all.
 
 ### Bisociation (docs/Bisociation.md)
 - [ ] Run a real plan with a writing step on a live Source: do planners fill `bisociation`, and does the gate turn a bare plan back and get it fixed in three rounds?

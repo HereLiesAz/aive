@@ -80,6 +80,36 @@ object ProviderFailover {
 
     private const val MINUTE = 60_000L
 
+    /** The longest a provider is passed over, whatever it asked for: an hour. */
+    const val MAX_COOLDOWN_MILLIS = 60 * MINUTE
+
+    private val retryAfterSeconds = Regex("""retry[ _-]?after\D{0,6}(\d{1,7})""", RegexOption.IGNORE_CASE)
+    private val retryInSeconds = Regex("""retry in (\d{1,7}) ?(?:seconds?|secs?|s)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * How long the provider itself asked to be left alone, read from the text of its failure: the `Retry-After` the transport
+     * appends ("retry-after 30s"), an error body's `retry_after` field, or its sentence ("Please retry in 3600 seconds"). Null when none.
+     * Pure.
+     */
+    fun retryAfterMillisIn(raw: String?): Long? {
+        val text = raw ?: return null
+        val seconds = (retryAfterSeconds.find(text) ?: retryInSeconds.find(text))?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        return seconds * 1000L
+    }
+
+    /**
+     * How long to pass a provider over after it failed with [raw] as a [kind] failure: the cooldown its kind earns, stretched to
+     * what the provider asked for when it said (a rate limit or an outage only; capped at [MAX_COOLDOWN_MILLIS]), plus up to a
+     * quarter more by [jitter] (0..1) so several clients do not come back in the same second. Zero stays zero. Pure.
+     */
+    fun cooldownMillis(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long {
+        val base = cooldownMillis(kind)
+        if (base <= 0L) return 0L
+        val asked = if (kind == ErrorKind.RateLimited || kind == ErrorKind.ServerError) retryAfterMillisIn(raw) else null
+        val wait = minOf(maxOf(base, asked ?: 0L), MAX_COOLDOWN_MILLIS)
+        return wait + (wait * 0.25 * jitter.coerceIn(0.0, 1.0)).toLong()
+    }
+
     fun failureOf(providerId: String, providerName: String, raw: String?): ProviderFailure =
         ProviderFailure(providerId, providerName, classifyError(raw), raw)
 
@@ -160,6 +190,8 @@ object ProviderFailover {
 class ProviderBench @OptIn(ExperimentalTime::class) constructor(
     /** Told of each conclusive failure ([ProviderFailover.isConclusive]) as it is benched: the app switches that Source off. */
     private val onConclusive: (ProviderFailure) -> Unit = {},
+    /** 0..1: how much of the extra quarter of jitter a cooldown gets. */
+    private val jitter: () -> Double = { kotlin.random.Random.nextDouble() },
     // Last, so `ProviderBench { now }` (a test's clock) still means the clock.
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
@@ -169,7 +201,7 @@ class ProviderBench @OptIn(ExperimentalTime::class) constructor(
     /** Passes [failure]'s provider over for the cooldown its kind earns. A non-failover failure is only remembered. */
     fun bench(failure: ProviderFailure) {
         last[failure.providerId] = failure
-        val cooldown = ProviderFailover.cooldownMillis(failure.kind)
+        val cooldown = ProviderFailover.cooldownMillis(failure.kind, failure.raw, jitter())
         if (cooldown > 0) until[failure.providerId] = now() + cooldown
         if (ProviderFailover.isConclusive(failure.kind)) onConclusive(failure)
     }
