@@ -7,7 +7,6 @@
 com/hereliesaz/geministrator/ComputeSection.kt=13
 com/hereliesaz/geministrator/CreatureCard.kt=2
 com/hereliesaz/geministrator/DeviceSection.kt=1
-com/hereliesaz/geministrator/HiveDependencyEditor.kt=12
 com/hereliesaz/geministrator/MemoryWebViewLogic.kt=4
 com/hereliesaz/geministrator/SchedulesSection.kt=2
 com/hereliesaz/geministrator/SettingsMore.kt=34

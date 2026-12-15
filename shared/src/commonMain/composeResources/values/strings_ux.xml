@@ -410,4 +410,15 @@
     <string name="card_assign_field">Tell this creature what to do next</string>
     <string name="card_role_hint">How this role should work</string>
     <string name="card_role_field">Your instructions for this role</string>
+    <string name="hive_dep_pick">Pick what %1$s should wait for.</string>
+    <string name="hive_dep_waits">%1$s waits for %2$s.</string>
+    <string name="hive_dep_back">Back to %1$s</string>
+    <string name="hive_dep_waits_for">%1$s waits for</string>
+    <string name="hive_dep_remove">Remove strand from %1$s</string>
+    <string name="hive_dep_kept">%1$s (kept)</string>
+    <string name="hive_dep_list_hide">Hide step list</string>
+    <string name="hive_dep_list_show">Pick from step list</string>
+    <string name="hive_dep_new_name">New hive name</string>
+    <string name="hive_dep_saving">Saving…</string>
+    <string name="hive_dep_save">Save as new hive</string>
 </resources>

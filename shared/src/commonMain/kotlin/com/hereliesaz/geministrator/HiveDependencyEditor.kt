@@ -5,6 +5,17 @@ import com.hereliesaz.geministrator.resources.hive_dep_pick_which_step_should_wa
 import com.hereliesaz.geministrator.resources.hive_dep_add_strand
 import com.hereliesaz.geministrator.resources.hive_dep_no_prerequisites
 import com.hereliesaz.geministrator.resources.hive_dep_add_prerequisite
+import com.hereliesaz.geministrator.resources.hive_dep_pick
+import com.hereliesaz.geministrator.resources.hive_dep_waits
+import com.hereliesaz.geministrator.resources.hive_dep_back
+import com.hereliesaz.geministrator.resources.hive_dep_waits_for
+import com.hereliesaz.geministrator.resources.hive_dep_remove
+import com.hereliesaz.geministrator.resources.hive_dep_kept
+import com.hereliesaz.geministrator.resources.hive_dep_list_hide
+import com.hereliesaz.geministrator.resources.hive_dep_list_show
+import com.hereliesaz.geministrator.resources.hive_dep_new_name
+import com.hereliesaz.geministrator.resources.hive_dep_saving
+import com.hereliesaz.geministrator.resources.hive_dep_save
 import com.hereliesaz.geministrator.resources.hive_dep_cancel
 import com.hereliesaz.geministrator.resources.hive_dep_undo
 import com.hereliesaz.geministrator.resources.Res
@@ -170,16 +181,16 @@ internal fun HiveDependencyEditor(
                     Text(stringResource(Res.string.hive_dep_pick_which_step_should_wait), color = HudInk)
                 } else if (picking) {
                     val from = pending
-                    if (from == null) Text("Pick what ${name(downstream.id)} should wait for.", color = HudInk)
+                    if (from == null) Text(stringResource(Res.string.hive_dep_pick, name(downstream.id)), color = HudInk)
                     else {
-                        Text("${name(downstream.id)} waits for ${name(from)}.", color = HudInk)
+                        Text(stringResource(Res.string.hive_dep_waits, name(downstream.id), name(from)), color = HudInk)
                         HudAction(stringResource(Res.string.hive_dep_add_strand), { change(downstream.id, from, add = true) }, enabled = !saving)
                     }
-                    HudAction("Back to ${name(downstream.id)}", {
+                    HudAction(stringResource(Res.string.hive_dep_back, name(downstream.id)), {
                         picking = false; pending = null; listOpen = false; feedback = null
                     }, enabled = !saving)
                 } else {
-                    Text("${name(downstream.id)} waits for", color = HudInk)
+                    Text(stringResource(Res.string.hive_dep_waits_for, name(downstream.id)), color = HudInk)
                     val condition = downstream.condition
                     val conditionWords = when (condition) {
                         TaskCondition.Always -> null
@@ -193,17 +204,17 @@ internal fun HiveDependencyEditor(
                             HudAction(name(from), { strandPicked = from; feedback = null }, enabled = !saving,
                                 tag = "hive-edit-strand-${from.value}")
                             if (strandPicked == from) {
-                                HudAction("Remove strand from ${name(from)}", { change(downstream.id, from, add = false) },
+                                HudAction(stringResource(Res.string.hive_dep_remove, name(from)), { change(downstream.id, from, add = false) },
                                     enabled = !saving, tag = "hive-edit-remove-${from.value}")
                             }
                         } else {
-                            Text("${name(from)} (kept)", color = HudDim)
+                            Text(stringResource(Res.string.hive_dep_kept, name(from)), color = HudDim)
                         }
                     }
                     HudAction(stringResource(Res.string.hive_dep_add_prerequisite), { picking = true; strandPicked = null; feedback = null }, enabled = !saving, tag = "hive-edit-prerequisite")
                 }
                 if (spatialHiveSupported && !renderFailed) {
-                    HudAction(if (listOpen) "Hide step list" else "Pick from step list", { listOpen = !listOpen }, enabled = !saving)
+                    HudAction(stringResource(if (listOpen) Res.string.hive_dep_list_hide else Res.string.hive_dep_list_show), { listOpen = !listOpen }, enabled = !saving)
                 }
                 if (seeList) {
                     for (task in eligible) {
@@ -213,12 +224,12 @@ internal fun HiveDependencyEditor(
                     }
                 }
                 feedback?.let { Text(it, color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                HudField(name, { if (!saving) name = it }, "New hive name", "New hive name")
+                HudField(name, { if (!saving) name = it }, stringResource(Res.string.hive_dep_new_name), stringResource(Res.string.hive_dep_new_name))
                 Row {
                     HudAction(stringResource(Res.string.hive_dep_cancel), onCancel, enabled = !saving)
                     HudAction(stringResource(Res.string.hive_dep_undo), { draft.undo(); strandPicked = null; pending = null; picking = false; feedback = null }, enabled = !saving && draft.canUndo)
                 }
-                HudAction(if (saving) "Saving…" else "Save as new hive", {
+                HudAction(stringResource(if (saving) Res.string.hive_dep_saving else Res.string.hive_dep_save), {
                     if (!saving) {
                         saving = true
                         feedback = null
