@@ -1435,12 +1435,29 @@ class ProviderBackedManagedSessionGateway(
         val notes = mutex.withLock { peerNotesAwaitingAck.remove(handle) }.orEmpty()
         for (mail in notes) {
             try {
-                if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) recordRelationship(mail, RelationshipEvent.Acknowledged)
+                if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) {
+                    recordRelationship(mail, RelationshipEvent.Acknowledged)
+                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged)
+                }
             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
         }
     }
 
     /** Durable sender-to-recipient tally between the two specialist instances, when the host attributed both. */
+    @OptIn(ExperimentalTime::class)
+    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind) {
+        try {
+            providerRegistry.cognitiveEvents.append(CognitiveEvent(
+                at = Clock.System.now().toEpochMilliseconds(), kind = kind,
+                fromRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.senderRole),
+                toRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.recipientRole),
+                noteId = mail.id, replyTo = mail.replyTo, intent = mail.intent,
+                text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
+                    com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
+            ))
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+    }
+
     private suspend fun recordRelationship(mail: PeerMail, event: RelationshipEvent) {
         val from = mail.senderSpecialist ?: return
         val to = mail.recipientSpecialist ?: return
@@ -1508,6 +1525,11 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Accepted -> RelationshipEvent.Accepted
                     PeerDelivery.Rejected -> RelationshipEvent.Rejected
                     else -> RelationshipEvent.Uncertain
+                })
+                recordCognitiveEvent(mail, when (outcome) {
+                    PeerDelivery.Accepted -> CognitiveEventKind.NoteSent
+                    PeerDelivery.Rejected -> CognitiveEventKind.NoteRejected
+                    else -> CognitiveEventKind.NoteUncertain
                 })
                 if (outcome == PeerDelivery.Accepted) mutex.withLock { peerNotesAwaitingAck.getOrPut(handle) { mutableListOf() }.add(mail) }
                 recordPeerDelivery(handle, mail, outcome)

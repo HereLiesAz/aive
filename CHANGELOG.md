@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A durable record of what the agents observably did to one another.** `CognitiveEventLedger` keeps the last 200 peer events (note sent, rejected, uncertain, acknowledged) with sender and recipient role, the note's ID and what it answers, and the scrubbed text cut at 240 characters; `thread(noteId)` follows replies to replies. The gateway writes it as notes are delivered and acknowledged. Nothing about thought is inferred, and no screen reads it yet. Tests added. *Not compiled or run.*
+
 - **Typed peer notes can cite evidence.** A leading `EVIDENCE <ref> ...` line (up to four references) in a `PEER` or `PEER-RUN` note is kept as `evidence` on the note and the mail, is part of the note's ID, and reaches the receiver labelled as unverified references; a malformed line stays in the text. References are cited, never checked. Test added. *Not compiled or run.*
 
 - **Specialists keep a durable record of who they have written to.** `SpecialistProfileStore.observeRelationship` tallies, per direction between two specialist instances, notes accepted, rejected, uncertain and acknowledged; it outlives the mailbox's retention window and counts only observed events, never agreement or trust. The gateway records it as notes are delivered and acknowledged. Test added. *Not compiled or run.*
