@@ -36,17 +36,5 @@ class MycelialLayoutCacheTest {
         MycelialLayoutCache.save(vectors, MemoryWebLayout.layout(graph(10), iterations = 5))
         assertNull(MycelialLayoutCache.approximate(vectors, graph(20)))
         assertNull(MycelialLayoutCache.approximate(InMemoryVectorStore(), graph(3)))
-    fun aLayoutIsKeptForExactlyTheGraphItWasMadeFor() = runTest {
-        val vectors = InMemoryVectorStore()
-        val g = graph(3)
-        val layout = MemoryWebLayout.layout(g, iterations = 5)
-        val stamp = MycelialLayoutCache.stamp(7L, g)
-        MycelialLayoutCache.save(vectors, stamp, layout)
-        val loaded = assertNotNull(MycelialLayoutCache.load(vectors, stamp, g))
-        assertEquals(layout.radius, loaded.radius)
-        assertEquals(layout.positions.getValue("n1"), loaded.positions.getValue("n1"))
-        // the bank has moved on, or grown: a stale layout is not used
-        assertNull(MycelialLayoutCache.load(vectors, MycelialLayoutCache.stamp(8L, g), g))
-        assertNull(MycelialLayoutCache.load(vectors, stamp, graph(4)))
     }
 }

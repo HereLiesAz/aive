@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.queen.RelationshipEvent
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.agentui.AgentUi
@@ -964,6 +965,7 @@ class ProviderBackedManagedSessionGateway(
         activity.record(handle, effectiveEvent)
         if (effectiveEvent is AgentEvent.PlanApproved) schedulePeerDelivery(handle)
         if (effectiveEvent is AgentEvent.Message) {
+            acknowledgePeerNotes(handle)
             routePeerConsultation(handle, effectiveEvent.content)
         }
         recordMemory { memoryObserver.onSessionEvent(handle, effectiveEvent) { text -> sendMemoryMessage(handle, text) } }
@@ -986,6 +988,10 @@ class ProviderBackedManagedSessionGateway(
             )
             if (status == ManagedSessionStatus.Completed) {
                 providerRegistry.recordOutcome(handle.providerId, success = true)
+                runCatchingCancellable {
+                    providerRegistry.specialistProfiles.managedIdentity(handle.specialistSessionKey())
+                        ?.let { providerRegistry.specialistProfiles.observeSkill(it, "managed-session") }
+                }
             }
             recordMemory { memoryObserver.onSessionFinished(handle, status) }
             recordMemory { duplexAttachment?.onSessionFinished(handle, status) }
@@ -1425,6 +1431,45 @@ class ProviderBackedManagedSessionGateway(
     }
 
     /** Claim only for an unambiguous live advisory role; never deliver as keeper speech. */
+    /** Accepted peer notes whose receiving session has not produced output since; in memory only, so a restart simply leaves them unacknowledged. */
+    private val peerNotesAwaitingAck = mutableMapOf<ManagedSessionHandle, MutableList<PeerMail>>()
+
+    /** The receiver's first message after an accepted note is its acknowledgement; it is not agreement or work. */
+    private suspend fun acknowledgePeerNotes(handle: ManagedSessionHandle) {
+        val notes = mutex.withLock { peerNotesAwaitingAck.remove(handle) }.orEmpty()
+        for (mail in notes) {
+            try {
+                if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) {
+                    recordRelationship(mail, RelationshipEvent.Acknowledged)
+                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+        }
+    }
+
+    /** Durable sender-to-recipient tally between the two specialist instances, when the host attributed both. */
+    @OptIn(ExperimentalTime::class)
+    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind) {
+        try {
+            providerRegistry.cognitiveEvents.append(CognitiveEvent(
+                at = Clock.System.now().toEpochMilliseconds(), kind = kind,
+                fromRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.senderRole),
+                toRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.recipientRole),
+                noteId = mail.id, replyTo = mail.replyTo, intent = mail.intent,
+                text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
+                    com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
+            ))
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+    }
+
+    private suspend fun recordRelationship(mail: PeerMail, event: RelationshipEvent) {
+        val from = mail.senderSpecialist ?: return
+        val to = mail.recipientSpecialist ?: return
+        try {
+            providerRegistry.specialistProfiles.observeRelationship(from, to, event)
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+    }
+
     private suspend fun drainPeerMailbox(handle: ManagedSessionHandle) {
         try {
             val context = mutex.withLock {
@@ -1455,7 +1500,7 @@ class ProviderBackedManagedSessionGateway(
                     continue
                 }
                 val note = PeerConsultationNote(mail.recipientRole, mail.text, mail.intent, mail.replyTo,
-                    groupAction = mail.groupAction, groupId = mail.groupId)
+                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence)
                 val outcome = try {
                     when (withTimeout(PEER_SEND_TIMEOUT_MILLIS) {
                         val advisory = note.advisoryText(mail.senderRole, mail.id) +
@@ -1480,6 +1525,17 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Uncertain
                 }
                 providerRegistry.peerMailbox.finish(mail, outcome)
+                recordRelationship(mail, when (outcome) {
+                    PeerDelivery.Accepted -> RelationshipEvent.Accepted
+                    PeerDelivery.Rejected -> RelationshipEvent.Rejected
+                    else -> RelationshipEvent.Uncertain
+                })
+                recordCognitiveEvent(mail, when (outcome) {
+                    PeerDelivery.Accepted -> CognitiveEventKind.NoteSent
+                    PeerDelivery.Rejected -> CognitiveEventKind.NoteRejected
+                    else -> CognitiveEventKind.NoteUncertain
+                })
+                if (outcome == PeerDelivery.Accepted) mutex.withLock { peerNotesAwaitingAck.getOrPut(handle) { mutableListOf() }.add(mail) }
                 recordPeerDelivery(handle, mail, outcome)
             }
         } catch (cancelled: CancellationException) {

@@ -1,0 +1,42 @@
+package com.hereliesaz.geministrator
+
+import com.hereliesaz.geministrator.control.ControlRedaction
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.time.Instant
+
+/**
+ * A local crash log for the desktop app (docs/roadmap.md, Robustness): an uncaught failure on any thread is written, with its stack, to a file
+ * on this computer before the process goes on or ends, so a crash leaves something to read. Nothing is sent anywhere. The text is scrubbed of
+ * the common shapes of keys, each entry is capped, and the file keeps its newest [MAX_BYTES] bytes.
+ */
+internal object DesktopCrashLog {
+    const val MAX_BYTES: Long = 200_000
+    const val MAX_ENTRY_CHARS: Int = 6_000
+
+    /** `~/.aive/crash.log`. */
+    fun defaultFile(): File = File(System.getProperty("user.home"), ".aive/crash.log")
+
+    /** Routes every uncaught failure through [record], then to whatever handler there was before. */
+    fun install(file: File = defaultFile()) {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
+            runCatching { record(file, thread.name, failure) }
+            previous?.uncaughtException(thread, failure)
+        }
+    }
+
+    fun record(file: File, threadName: String, failure: Throwable, now: Instant = Instant.now()) {
+        val trace = StringWriter().also { failure.printStackTrace(PrintWriter(it)) }.toString()
+        val entry = "${now} thread=$threadName\n" + ControlRedaction.scrub(trace).take(MAX_ENTRY_CHARS).trimEnd() + "\n\n"
+        file.parentFile?.mkdirs()
+        file.appendText(entry)
+        if (file.length() > MAX_BYTES) {
+            // Keep the newest half, from the start of an entry.
+            val text = file.readText()
+            val tail = text.takeLast((MAX_BYTES / 2).toInt())
+            file.writeText(tail.substringAfter("\n\n", tail))
+        }
+    }
+}

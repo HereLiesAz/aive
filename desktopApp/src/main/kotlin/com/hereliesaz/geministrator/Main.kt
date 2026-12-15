@@ -80,6 +80,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    // A crash leaves a note on this computer (~/.aive/crash.log): nothing is sent anywhere.
+    DesktopCrashLog.install()
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
     // operating system's, which clashes with both the app and the desktop.
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
@@ -290,7 +292,8 @@ fun main() {
             val closeScope = rememberCoroutineScope()
             if (finishingUp) {
                 Tray(
-                    icon = DesktopIcons.painter,
+                    // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
+                    icon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black),
                     tooltip = "The Aive is finishing what it was learning",
                     menu = { Item("Quit now", onClick = ::exitApplication) },
                 )

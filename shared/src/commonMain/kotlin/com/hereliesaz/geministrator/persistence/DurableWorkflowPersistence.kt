@@ -20,4 +20,7 @@ interface DurableWorkflowPersistence : WorkflowPersistence {
 
     /** Discards unreadable workflow state. Returns whether there was any to discard. */
     suspend fun recoverFromCorruption(): Boolean
+
+    /** What the last [recoverFromCorruption] kept aside before it cleared, and where; null when it kept nothing. */
+    val lastRecoveryNote: String? get() = null
 }

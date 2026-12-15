@@ -18,7 +18,7 @@ internal class MemoryReembedder(
     private val onBatch: suspend (List<MemoryNode>) -> Unit = {},
 ) {
     /** Embeds batches until nothing is left, [shouldYield] says stop, or [maxBatches] is reached; returns how many memories got a vector. */
-    suspend fun run(shouldYield: () -> Boolean = { false }, maxBatches: Int = Int.MAX_VALUE): Int {
+    suspend fun run(shouldYield: suspend () -> Boolean = { false }, maxBatches: Int = Int.MAX_VALUE): Int {
         var done = 0
         var batches = 0
         while (batches < maxBatches && !shouldYield()) {

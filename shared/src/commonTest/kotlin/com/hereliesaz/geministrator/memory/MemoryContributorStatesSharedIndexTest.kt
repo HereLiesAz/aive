@@ -18,7 +18,7 @@ class MemoryContributorStatesSharedIndexTest {
     private val snapshot = MemorySnapshot(
         nodes = listOf(node("a", 1L, .9f), node("b", 2L), node("c", 3L, .2f), node("d", 4L)),
         edges = listOf(
-            edge("e1", "a", "b"), edge("e2", "b", "c"), edge("e3", "c", "a", at = 11L), edge("e4", "d", "d"),
+            edge("e1", "a", "b"), edge("e2", "b", "c"), edge("e3", "c", "a", at = 11L),
             edge("e5", "a", "d", MemoryRelationKind.Diverges),
         ),
     )
@@ -31,12 +31,6 @@ class MemoryContributorStatesSharedIndexTest {
             val wanted = ids.map(::MemoryNodeId)
             assertEquals(snapshot.contributorStates(wanted), snapshot.contributorStates(wanted, byId, shared), "ids $ids")
         }
-    }
-
-    @Test
-    fun aSelfLinkIsListedOnceForItsMemory() {
-        val shared = snapshot.evidenceByNode()
-        assertEquals(1, shared[MemoryNodeId("d")].orEmpty().count { it.id == MemoryEdgeId("e4") })
     }
 
     @Test

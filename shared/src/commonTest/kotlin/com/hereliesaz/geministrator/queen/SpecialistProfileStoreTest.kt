@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -83,5 +84,53 @@ class SpecialistProfileStoreTest {
         }
         assertEquals(128, store.profiles().size)
         assertTrue(store.profiles().none { it.id == "0".repeat(64) })
+    }
+
+    @Test
+    fun relationshipsAreDirectionalDurableAndCountOnlyObservedEvents() = runTest {
+        val store = SpecialistProfileStore(MapSettings()) { 7L }
+        val a = "a".repeat(64)
+        val b = "b".repeat(64)
+        store.observeRelationship(a, b, RelationshipEvent.Accepted)
+        store.observeRelationship(a, b, RelationshipEvent.Accepted)
+        store.observeRelationship(a, b, RelationshipEvent.Acknowledged)
+        store.observeRelationship(b, a, RelationshipEvent.Rejected)
+        val byPair = store.relationships().associateBy { it.from to it.to }
+        assertEquals(listOf(2L, 0L, 0L, 1L), byPair.getValue(a to b).let { listOf(it.accepted, it.rejected, it.uncertain, it.acknowledged) })
+        assertEquals(listOf(0L, 1L, 0L, 0L), byPair.getValue(b to a).let { listOf(it.accepted, it.rejected, it.uncertain, it.acknowledged) })
+        assertFailsWith<IllegalArgumentException> { store.observeRelationship(a, a, RelationshipEvent.Accepted) }
+        assertFailsWith<IllegalArgumentException> { store.observeRelationship("not-an-id", b, RelationshipEvent.Accepted) }
+    }
+
+    @Test
+    fun skillsCountObservedCompletionsAndStayBounded() = runTest {
+        val settings = MapSettings()
+        val store = SpecialistProfileStore(settings) { 5L }
+        val id = "a".repeat(64)
+        store.observeSkill(id, "review")
+        store.observeSkill(id, "review", verified = true)
+        for (i in 0 until 40) store.observeSkill(id, "kind-$i")
+        val skills = SpecialistProfileStore(settings) { 6L }.skills().filter { it.specialist == id }
+        assertEquals(16, skills.size)
+        assertTrue(skills.none { it.kind == "review" })
+        store.observeSkill(id, "review", verified = true)
+        val review = store.skills().single { it.kind == "review" }
+        assertEquals(1L, review.completed)
+        assertEquals(1L, review.verified)
+        assertFailsWith<IllegalArgumentException> { store.observeSkill("short", "x") }
+    }
+
+    @Test
+    fun provisionedIdentityKeepsIdAcrossRoleEdits() = runTest {
+        val store = SpecialistProfileStore(MapSettings()) { 1L }
+        val first = store.provision("Ada", BuiltInRoles.Architect)
+        val second = store.provision(" ada ", BuiltInRoles.Reviewer)
+        assertEquals(first.id, second.id)
+        assertEquals(BuiltInRoles.Reviewer.id.value, second.roleId)
+        assertEquals(1, store.provisioned().size)
+        assertEquals(64, first.id.length)
+        store.observeSkill(first.id, "review")
+        assertEquals(1, store.skills().size)
+        assertFailsWith<IllegalArgumentException> { store.provision("  ", BuiltInRoles.Architect) }
     }
 }

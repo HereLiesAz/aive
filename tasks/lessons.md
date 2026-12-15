@@ -325,3 +325,10 @@ A reviewer, gate or helper agent that gives a separate context, parallel work, a
 - Delete only what was superseded and replaced later, and show both in the code: the old thing, and the newer one that does its job.
 - List anything else that is uncalled as "unwired, decide?" and ask where it should be wired. Do not remove it, and do not rule on it from an audit alone.
 - An audit's "delete" verdict is a lead, not a decision.
+
+## Merge scripts must never keep both sides of a code conflict (2026-12-15)
+
+- My ship script resolved a conflict in any file by keeping both sides. That is right for `CHANGELOG.md` and for docs, where entries are appended, and wrong for code: two of my own PRs that touched the same lines of a file merged into a file with two copies of a declaration, two doc comments (one unclosed, which swallows the code under it), doubled `val`s and unbalanced braces. A static review of the last ninety merges found it in fourteen files (`SleepState.kt`, `MycelialLayoutCache.kt`, `MemoryLayerController.kt`, `Requirements.kt`, `WorldLog.kt` and more).
+- Rule: only `CHANGELOG.md` and `docs/*.md` are ever resolved by keeping both sides. A conflict in any other file stops the script, and I resolve it by reading both versions. The script now enforces this.
+- Rule: with no compiler, check every merge of code by a brace and comment count against the file's state before the change, and a scan for lines repeated within a few lines; a reviewer that only reads the diff will not see a merge that duplicated an old line.
+- Rule: do not open a second PR that rewrites the same file while the first is unmerged; build on the merged state.

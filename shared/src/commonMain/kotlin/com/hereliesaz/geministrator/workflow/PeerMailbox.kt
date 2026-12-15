@@ -83,14 +83,23 @@ internal data class PeerMail(
     val senderSpecialist: String? = null,
     val recipientSpecialist: String? = null,
     val paidActivation: Boolean = false,
+    /** Envelope schema; not part of [id], so deduplication is unchanged. Records stored before it existed read as 1. */
+    val schemaVersion: Int = SCHEMA_VERSION,
+    /** Set only by the receiving session itself, after transport accepted the note: the one record that it was seen, still not agreement or work. Not part of [id]. */
+    val acknowledgedAt: Long? = null,
+    /** References the sender cited; part of the note's meaning, so part of [id]. */
+    val evidence: List<String> = emptyList(),
 ) {
+    companion object { const val SCHEMA_VERSION = 1 }
+
     /** Stable content-derived identifier for this scoped, deduplicated envelope. */
     val id: String get() = Sha256.hex(Json.encodeToString(listOf(project, run, provider, senderRole,
         senderTask, recipientRole, text, intent.name, replyTo.orEmpty()) +
         (targetRun?.let { listOf(it, grantGeneration.toString()) } ?: emptyList()) +
         (groupAction?.let { listOf(it.name, groupId.orEmpty()) } ?: emptyList()) +
         (if (activation) listOf("activation", grantGeneration.toString()) else emptyList()) +
-        (if (paidActivation) listOf("paid") else emptyList())).encodeToByteArray())
+        (if (paidActivation) listOf("paid") else emptyList()) +
+        (if (evidence.isEmpty()) emptyList() else listOf("evidence") + evidence)).encodeToByteArray())
     val destinationRun: String get() = targetRun ?: run
     val route: PeerRoute get() = PeerRoute(project, provider, run, senderRole, destinationRun, recipientRole, activation, paidActivation)
 }
@@ -101,11 +110,16 @@ internal data class PeerMail(
  * uncertain sends are not retried automatically. Scope is deliberately
  * restricted to the originating project and provider; a different run requires an exact, current Keeper grant.
  */
-internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
+internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_RETENTION_MILLIS, private val now: () -> Long) {
+    /** How long a note, a receipt and a group invitation stay; clamped so a bad setting can neither drop mail at once nor keep it forever. */
+    private val ttl = retentionMillis.coerceIn(MIN_RETENTION_MILLIS, MAX_RETENTION_MILLIS)
     private val store = ChunkedStringSettings.unbounded(settings)
     private val mutex = Mutex()
     private val json = Json
-    private companion object {
+    companion object {
+        const val DEFAULT_RETENTION_MILLIS = 86_400_000L
+        const val MIN_RETENTION_MILLIS = 3_600_000L
+        const val MAX_RETENTION_MILLIS = 30L * 86_400_000L
         const val KEY = "hive.peer.mailbox.v1"
         const val GRANTS = "hive.peer.grants.v1"
         const val GENERATION = "hive.peer.grant-generation.v1"
@@ -114,14 +128,13 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
         const val PER_SENDER = 4
         const val MAX_PENDING_PER_ROLE = 4
         const val MAX_INVITEES = 3
-        const val TTL = 86_400_000L
     }
 
     private fun read(): List<PeerMail> =
         store.getStringOrNull(KEY)?.let { json.decodeFromString<List<PeerMail>>(it) }.orEmpty()
 
     private fun live(entries: List<PeerMail>, time: Long): List<PeerMail> =
-        entries.filter { it.createdAt <= time && time - it.createdAt < TTL }
+        entries.filter { it.createdAt <= time && time - it.createdAt < ttl }
 
     private fun save(entries: List<PeerMail>) = store.putString(KEY, json.encodeToString(entries))
 
@@ -166,7 +179,7 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
     /** Called again immediately before provider delivery; a stale grant is not authority. */
     suspend fun authorized(mail: PeerMail): Boolean = mutex.withLock {
         mail in live(read(), now()) && mail.delivery == PeerDelivery.Claimed &&
-            (mail.groupCreatedAt?.let { now() - it < TTL } ?: true) &&
+            (mail.groupCreatedAt?.let { now() - it < ttl } ?: true) &&
             ((mail.destinationRun == mail.run && !mail.activation) || grants().any { it.route == mail.route && it.generation == mail.grantGeneration })
     }
 
@@ -308,7 +321,7 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
                     val invitations = entries.filter { it.groupId == id && it.groupAction == PeerGroupAction.Invite }
                     if (note.groupId != null && invitations.isEmpty()) return@withLock false
                     groupCreatedAt = invitations.firstOrNull()?.groupCreatedAt ?: time
-                    if (time - checkNotNull(groupCreatedAt) >= TTL) return@withLock false
+                    if (time - checkNotNull(groupCreatedAt) >= ttl) return@withLock false
                     if (invitations.any { it.project != origin.projectId || it.run != origin.runId ||
                             it.provider != provider || it.senderRole != origin.roleId ||
                             it.senderTask != senderTask || it.senderSession != senderSession } ||
@@ -322,7 +335,7 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
                     if (entries.any { it.replyTo == parent.id &&
                             it.groupAction in setOf(PeerGroupAction.Volunteer, PeerGroupAction.Decline) }) return@withLock false
                     groupCreatedAt = parent.groupCreatedAt ?: return@withLock false
-                    if (time - checkNotNull(groupCreatedAt) >= TTL) return@withLock false
+                    if (time - checkNotNull(groupCreatedAt) >= ttl) return@withLock false
                     requiredRecipientSession = parent.senderSession
                     parent.groupId
                 }
@@ -333,7 +346,7 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
                         it.provider == provider && it.groupId == note.groupId && it.groupAction == PeerGroupAction.Invite }
                     val first = invitations.firstOrNull() ?: return@withLock false
                     groupCreatedAt = first.groupCreatedAt ?: return@withLock false
-                    if (time - checkNotNull(groupCreatedAt) >= TTL) return@withLock false
+                    if (time - checkNotNull(groupCreatedAt) >= ttl) return@withLock false
                     val members = mutableMapOf(first.senderRole to first.senderSession)
                     invitations.forEach { invitation ->
                         val accepted = entries.singleOrNull { it.replyTo == invitation.id &&
@@ -356,7 +369,8 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
                 targetRun = targetRun.takeIf { it != origin.runId }, grantGeneration = generation,
                 recruitmentKey = recruitmentKey, groupAction = note.groupAction, groupId = groupId,
                 requiredRecipientSession = requiredRecipientSession, groupCreatedAt = groupCreatedAt,
-                activation = note.activation, senderSpecialist = senderSpecialist, paidActivation = note.paidActivation)
+                activation = note.activation, senderSpecialist = senderSpecialist, paidActivation = note.paidActivation,
+                evidence = note.evidence.take(PeerConsultationNote.MAX_EVIDENCE))
             if (note.activation && entries.any { it.activation && it.project == mail.project && it.run == mail.run &&
                     it.provider == provider && it.recipientRole == mail.recipientRole }) return@withLock false
             if (entries.size >= LIMIT || entries.count {
@@ -378,7 +392,7 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
         val updated = entries.map {
             if (!it.activation && it.delivery == PeerDelivery.Queued && it.project == recipient.projectId && it.destinationRun == recipient.runId &&
                 it.provider == provider && it.recipientRole == recipient.roleId) {
-                if ((it.groupCreatedAt?.let { created -> now() - created >= TTL } ?: false) ||
+                if ((it.groupCreatedAt?.let { created -> now() - created >= ttl } ?: false) ||
                     (it.requiredRecipientSession != null && it.requiredRecipientSession != session)) {
                     it.copy(delivery = PeerDelivery.Rejected)
                 } else if (it.run != it.destinationRun && activeGrants.none { grant -> grant.route == it.route && grant.generation == it.grantGeneration }) {
@@ -409,6 +423,28 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long) {
     }
 
     /** Record the transport outcome only for an exact persisted claim; never requeue it. */
+    /**
+     * The receiver's acknowledgement of an accepted note. Only the exact recipient session that took the note may acknowledge it,
+     * only once, and only while it is still retained; returns whether the acknowledgement was recorded.
+     */
+    suspend fun acknowledge(messageId: String, recipientSession: String): Boolean = mutex.withLock {
+        val time = now()
+        val entries = live(read(), time)
+        val target = entries.firstOrNull {
+            it.id == messageId && it.delivery == PeerDelivery.Accepted && it.recipientSession == recipientSession && it.acknowledgedAt == null
+        } ?: return@withLock false
+        save(entries.map { if (it == target) it.copy(acknowledgedAt = time) else it })
+        true
+    }
+
+    /** Notes the transport accepted but the receiver has not acknowledged. */
+    suspend fun unacknowledged(project: String, run: String, provider: String): List<PeerMail> = mutex.withLock {
+        live(read(), now()).filter {
+            it.project == project && it.run == run && it.provider == provider &&
+                it.delivery == PeerDelivery.Accepted && it.acknowledgedAt == null
+        }
+    }
+
     suspend fun finish(claim: PeerMail, outcome: PeerDelivery, specialist: String? = null) = mutex.withLock {
         require(outcome in setOf(PeerDelivery.Accepted, PeerDelivery.Rejected, PeerDelivery.Uncertain))
         require(claim.delivery == PeerDelivery.Claimed)

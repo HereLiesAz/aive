@@ -401,4 +401,43 @@ class PeerMailboxTest {
         assertTrue(mailbox.claim(recipient.copy(roleId = "worker"), "provider", "worker-session").isEmpty())
         assertFalse(mailbox.enqueue(sender, "provider", "task", first.copy(roleId = "researcher", groupId = group), "host"))
     }
+
+    @Test
+    fun anEnvelopeStoredBeforeSchemaVersionsReadsAsVersionOneAndKeepsItsId() {
+        val old = """{"project":"p","run":"r","provider":"g","senderRole":"a","senderTask":"t","recipientRole":"b","text":"hi","createdAt":1}"""
+        val mail = kotlinx.serialization.json.Json.decodeFromString(PeerMail.serializer(), old)
+        kotlin.test.assertEquals(1, mail.schemaVersion)
+        kotlin.test.assertEquals(mail.id, mail.copy(schemaVersion = 2).id)
+    }
+
+    @Test
+    fun retentionIsClampedAndAShorterWindowExpiresNotesSooner() = runBlocking {
+        fun claimedAfter(retention: Long, wait: Long): Int = runBlocking {
+            var time = 1_000L
+            val mailbox = PeerMailbox(InMemorySettings(), retention) { time }
+            assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))
+            time += wait
+            mailbox.claim(recipient, "provider", "receiver").size
+        }
+        val twoHours = 2 * PeerMailbox.MIN_RETENTION_MILLIS
+        assertEquals(1, claimedAfter(twoHours, PeerMailbox.MIN_RETENTION_MILLIS))
+        assertEquals(0, claimedAfter(twoHours, twoHours))
+        // A zero setting is raised to the floor rather than dropping mail at once.
+        assertEquals(1, claimedAfter(0L, PeerMailbox.MIN_RETENTION_MILLIS - 1))
+    }
+
+    @Test
+    fun onlyTheReceivingSessionAcknowledgesAnAcceptedNoteOnce() = runBlocking {
+        val mailbox = PeerMailbox(InMemorySettings()) { 5_000L }
+        assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))
+        val claim = mailbox.claim(recipient, "provider", "receiver").single()
+        assertFalse(mailbox.acknowledge(claim.id, "receiver"), "a claimed note is not yet accepted")
+        mailbox.finish(claim, PeerDelivery.Accepted)
+        assertEquals(1, mailbox.unacknowledged("project", "run", "provider").size)
+        val id = mailbox.unacknowledged("project", "run", "provider").single().id
+        assertFalse(mailbox.acknowledge(id, "someone-else"))
+        assertTrue(mailbox.acknowledge(id, "receiver"))
+        assertFalse(mailbox.acknowledge(id, "receiver"), "a second acknowledgement is refused")
+        assertTrue(mailbox.unacknowledged("project", "run", "provider").isEmpty())
+    }
 }

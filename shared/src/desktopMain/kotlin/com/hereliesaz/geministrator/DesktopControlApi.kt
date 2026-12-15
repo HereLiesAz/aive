@@ -221,4 +221,5 @@ internal abstract class ControlHostDelegate : ControlHost {
     override suspend fun setRoleProvider(roleId: String, providerId: String?) = target().setRoleProvider(roleId, providerId)
     override suspend fun startRun(spec: kotlinx.serialization.json.JsonObject) = target().startRun(spec)
     override suspend fun stopRun(runId: String) = target().stopRun(runId)
+    override suspend fun collectiveChat(conversationId: String?, question: String) = target().collectiveChat(conversationId, question)
 }

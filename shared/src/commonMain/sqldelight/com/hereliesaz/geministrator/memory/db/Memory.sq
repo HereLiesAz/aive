@@ -169,7 +169,7 @@ termCandidates:
 SELECT node_id, COUNT(*) AS hits FROM memory_term WHERE term IN ? GROUP BY node_id ORDER BY hits DESC, node_id LIMIT ?;
 
 nodesAfterRow:
-SELECT rowid, body FROM memory_node WHERE rowid > ? ORDER BY rowid LIMIT ?;
+SELECT id, body FROM memory_node WHERE id > ? ORDER BY id LIMIT ?;
 
 episodesByIds:
 SELECT body FROM memory_episode WHERE id IN ?;

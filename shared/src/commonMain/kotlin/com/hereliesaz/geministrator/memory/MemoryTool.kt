@@ -1257,7 +1257,7 @@ internal class MemoryBm25Index(nodes: List<MemoryNode>) {
         return if (best <= 0.0) 0f else (score / best).toFloat().coerceIn(0f, 1f)
     }
 
-    private companion object {
+    companion object {
         const val K1 = 1.2
 
         /** Bookkeeping metadata whose values are ids, provenance or scores, not content. */
@@ -1278,10 +1278,9 @@ private val RECALL_STOPWORDS = setOf(
 internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
     node.text.memoryTermCounts().keys +
         node.metadata[TAG_ALIASES].orEmpty().memoryTermCounts().keys +
-        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys +
+        node.metadata.filterKeys { it !in MemoryBm25Index.UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys +
         // A tag is also found by its stored keywords (the lexicon's related words), as the keyword index finds it.
         MemoryTagKeywords.decode(node.metadata[TAG_KEYWORDS]).joinToString(" ") { it.first }.memoryTermCounts().keys
-        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys
 
 /** The words of a query, as an index of [memoryIndexTerms] holds them. */
 internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys
