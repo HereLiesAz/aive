@@ -702,6 +702,7 @@ class MemoryLayerController(
             // While the swarm works only the keeper's own banked memories go; the rest of the backlog waits for the swarm to stop.
             val packet = queued?.takeIf { state.allowsBacklog || it.second.priority == MemoryQueuePriority.Next }
             // Heavy upkeep only once asleep, and the long kind only when no short kind is left.
+            upkeepPendingBanks = upkeepSince.keys.toSet()
             val shortUpkeep = upkeepSince.filter { (bank, _) -> costs.estimate("upkeep:$bank", DEFAULT_UPKEEP_MILLIS) <= SleepState.HEAVY_SHORT_MILLIS }
             val eligibleUpkeep = when {
                 !state.allowsHeavyShort -> emptyMap()
@@ -815,6 +816,21 @@ class MemoryLayerController(
         swarmWorking = working
         mutableSleep.value = SleepState.of(appRunning = true, swarmWorking = working, backlogPending = mutableSleep.value != SleepState.Sleeping)
         if (!working) drainSoon()
+    }
+
+    /** The banks the drain last saw waiting for upkeep (what a drain that stopped early leaves for deep REM). */
+    @Volatile private var upkeepPendingBanks: Set<String> = emptySet()
+
+    /** What processing is left, for deciding whether deep REM's background process must be scheduled when the app closes. */
+    suspend fun pendingSleepWork(): PendingSleepWork {
+        var packets = 0
+        for (workflow in banks.known()) {
+            val summary = summaryOf(workflow) ?: continue
+            if (!summary.hasWork) continue
+            packets += runCatchingCancellable { layerFor(workflow).store.read().workable(settings.value.policy).size }.getOrDefault(0)
+        }
+        val (short, long) = upkeepPendingBanks.partition { costs.estimate("upkeep:$it", DEFAULT_UPKEEP_MILLIS) <= SleepState.HEAVY_SHORT_MILLIS }
+        return PendingSleepWork(packets, short.size, long.size)
     }
 
     /** Recomputes the state from what the drain just saw. */
