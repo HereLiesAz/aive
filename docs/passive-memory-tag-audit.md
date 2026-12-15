@@ -1,0 +1,27 @@
+# Passive memory tag audit
+
+Checked against `shared/src/commonMain` on 2026-12-15. Invariant: every agent turn that reaches a model or provider carries
+bounded, recipient-scoped, cue-only tags. `PassiveMemoryCallSiteScanTest` (desktopTest) enforces the provider-bound rows.
+Searched for: provider `sendMessage`, `provider.start`, `draftPlanWithUsage`, `reconnect`, `QueenModel.answer`,
+`OrchestrationAgentRuntime.plan/repair`, `PlanReviewer.review`.
+
+| Call site | Path | Cue adapter | Status |
+|---|---|---|---|
+| `ProviderBackedManagedSessionGateway.message` | Keeper message to session | `withIncomingMemory` | covered |
+| `...externalMessage` | duplex/peer ingress | `withIncomingMemory` (untrusted label, no Keeper attribution) | covered |
+| `...answerKeeperQuestion` | structured Keeper answer | `withIncomingMemory` | covered |
+| `...` peer consultation, two advisory sends (about lines 1119, 1544) | peer/group | `withIncomingMemory` | covered |
+| `...sendMemoryMessage` | memory's own text from the observer | none, by design (already the cue text; a second recall would loop) | intentional |
+| `...startSession` (`provider.start`) | entry for every new session | `withRecalledMemory(newSession = true)` | covered |
+| `...draftPlanWithUsage` | provider plan drafts | `withRecalledMemory()` | covered |
+| `...reconnect` | resumed session | observer `onSessionReconnected`; no new model text | roadmap: reconnect without request context still open |
+| `DirectChatMemory.planner` / `reviewer` | launch and draft planners, companions, repair, plan review | scoped cue adapter | covered (`planAndDecide`, `draftSwarm`, `repairFailureEscalation`, Hall Monitor trial) |
+| `DirectChatMemory.voice` / `configuredVoice` | disputes, training, research facts, collective answer, peer advisory, Queen wording | scoped cue adapter | covered |
+| Tutorial planner / reviewer / writer | `TutorialLaunch` | scoped cue adapter | covered |
+| `OrchestrationDecisions` (`model.answer`) | local decision model | none | not an agent turn; dormant, never released |
+| `StructuredMemoryMicroAgent.generate` | memory's own consolidation | none | not an agent turn; memory writing |
+| Inference fabric `planner.plan` | inference plan, no model text | none | not a model call |
+
+Result: no provider-bound call site was found without the adapter, so nothing was added to the call sites. The scan test
+fails if a new `sendMessage` appears outside the gateway, an unadapted one appears inside it, or a second
+`provider.start` is added.
