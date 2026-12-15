@@ -182,7 +182,7 @@ internal data class TrainTarget(val roleId: String, val name: String)
 @Composable
 private fun PlaceCard(modifier: Modifier, content: @Composable () -> Unit) {
     HudCard(modifier.sheetHeight()) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CompositionLocalProvider(LocalSheetScrolls provides true) { content() }
         }
     }
