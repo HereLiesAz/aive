@@ -115,6 +115,8 @@ fun App(
     platformAsks: List<PlatformAsk> = emptyList(),
     /** What the platform says in the message box (a newer version); empty where it has nothing. */
     platformNotes: List<PlatformNote> = emptyList(),
+    /** Whether the update check has given a definite answer (an offer, or none): until then no update notice leaves the message log. */
+    updateSettled: Boolean = false,
     /** Buying breeds from the platform store; null where there is none (prices show, Buy doesn't). */
     breedPurchases: BreedPurchases? = null,
     /** Entire on the desktop (docs/Entire.md); null elsewhere. */
@@ -1081,6 +1083,7 @@ fun App(
                     asks = WorldAsks(
                         mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer) + delegationAsks,
                         platformNotes = platformNotes,
+                        updateSettled = updateSettled,
                         answerQuestion = { taskId, questionKey, answer ->
                             val activeRuntime = runtime
                             if (activeRuntime == null) getString(Res.string.app_not_ready)
