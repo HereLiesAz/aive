@@ -155,6 +155,46 @@ class DisputeGateTest {
         assertEquals(listOf(Triple("antagonist", "The cost argument.", 2)), heard)
     }
 
+    /** Counts every model call and every permission check, so metering can be compared with what was actually spent. */
+    private class Metered(private val replies: List<String>) {
+        var calls = 0
+        var checks = 0
+        private val queue = replies.toMutableList()
+        val model = QueenModel { calls++; queue.removeAt(0) }
+        fun mayCall(allowAfter: Int = Int.MAX_VALUE): () -> Boolean = { checks++; calls < allowAfter }
+    }
+
+    @Test
+    fun everyIndependentAssessmentAndEveryLaterCallIsCheckedBeforeItIsMadeAndNeverExceedsTheBound() = runBlocking {
+        val queen = Metered(listOf(rulePass))
+        val nanny = Metered(listOf("It scored higher [f1].", "ANSWER: AGREE"))
+        val antagonist = Metered(listOf("Also higher [f1].", "ANSWER: AGREE"))
+        var checks = 0
+        var calls = 0
+        fun tally(m: Metered) = QueenModel { prompt -> calls++; m.model.answer(prompt) }
+        val resolution = settleWithAgreement(dispute, parties, tally(queen), mapOf("nanny" to tally(nanny), "antagonist" to tally(antagonist)),
+            independentProposals = true, mayCall = { checks++; true })
+        assertIs<DisputeResolution.Agreed>(resolution)
+        // Two assessments, one ruling, two answers to it: five calls, and a check made for each one before it.
+        assertEquals(5, calls)
+        assertEquals(calls, checks)
+        assertTrue(calls <= 8, "at most eight calls with independent proposals")
+    }
+
+    @Test
+    fun whenMeteringStopsTheAssessmentsNoFurtherCallIsMadeAndTheKeeperHasIt() = runBlocking {
+        val queen = Metered(listOf(rulePass))
+        val nanny = Metered(listOf("First view."))
+        val antagonist = Metered(listOf("Second view."))
+        var calls = 0
+        fun tally(m: Metered) = QueenModel { prompt -> calls++; m.model.answer(prompt) }
+        // The gate refuses after the two independent assessments: the facilitator and the answers are never called.
+        val resolution = settleWithAgreement(dispute, parties, tally(queen), mapOf("nanny" to tally(nanny), "antagonist" to tally(antagonist)),
+            independentProposals = true, mayCall = { calls < 2 })
+        assertEquals(2, calls)
+        assertIs<DisputeResolution.Escalated>(resolution)
+    }
+
     @Test
     fun bothAgreeingLetsHerRule() {
         val resolution = settle(script(rulePass), script("ANSWER: AGREE"), script("ANSWER: AGREE"))

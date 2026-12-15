@@ -98,4 +98,31 @@ class SqlMemoryStoreKeyedCommitTest {
         assertTrue(counter!!.queries.none { "ORDER BY rowid" in it && "FROM memory_node" in it })
         assertEquals(1L, store.read().revision)
     }
+
+    /** The verdicts of a fixed run of commits: accepted, refused as stale, or refused as invalid. */
+    private suspend fun verdicts(store: SqlMemoryStore): List<String> {
+        suspend fun ask(revision: Long, mutation: MemoryStoreMutation) =
+            try { if (store.commit(revision, mutation)) "accepted" else "stale" } catch (_: IllegalArgumentException) { "invalid" }
+        return listOf(
+            ask(9, MemoryStoreMutation(nodesToAdd = listOf(node("x")))),
+            ask(1, MemoryStoreMutation(nodesToAdd = listOf(node("n1")))),
+            ask(1, MemoryStoreMutation(edgesToAdd = listOf(edge("e", "n1", "ghost")))),
+            ask(1, MemoryStoreMutation(edgesToAdd = listOf(edge("e", "n1", "n2")))),
+            ask(2, MemoryStoreMutation(edgesToAdd = listOf(edge("e", "n1", "n3")))),
+            ask(2, MemoryStoreMutation(nodesToAdd = listOf(node("v", "x".repeat(500))), edgesToAdd = listOf(edge("s", "v", "n1", MemoryRelationKind.Supersedes)))),
+            ask(2, MemoryStoreMutation(nodesToAdd = listOf(node("w")), edgesToAdd = listOf(edge("f", "w", "n2")))),
+        )
+    }
+
+    @Test
+    fun aBankHeldInMemoryAcceptsAndRefusesExactlyAsAnUnloadedOneDoes() = runBlocking {
+        val unloaded = verdicts(open(bank(5)).first)
+        val (held, _) = open(bank(5))
+        held.read() // the bank is now held in memory
+        assertEquals(unloaded, verdicts(held))
+        // The held snapshot followed the accepted commits.
+        val after = held.read()
+        assertEquals(setOf("e", "f"), after.edges.map { it.id.value }.toSet())
+        assertTrue(after.nodes.any { it.id.value == "w" })
+    }
 }
