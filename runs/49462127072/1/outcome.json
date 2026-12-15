@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49462127072",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:19:33Z",
+  "conclusion": "cancelled",
+  "target_sha": "c41eb3dc0736f0923981825d781fceca5e292175",
+  "target_ref": "claude/model-priority-gate",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4077,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4077,
+        "sha": "acb2c59affd4c390b142d4078469f8862e9b0bd5"
+      }
+    ]
+  }
+}
