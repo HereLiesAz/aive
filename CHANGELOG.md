@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Fix: the roadmap is whole again.** #1521 (the narrowing of a specialist identity) saved `docs/roadmap.md` cut off after its 44th line, losing the other 187 lines (every open item below the identity section), and #1522 and #1523 edited the cut copy. The file is restored from the last whole version (#1519) with the identities line as #1523 left it (checked off, with its remaining items named). Documentation only.
+
 - **A tool-by-tool picker for specialist limits.** In Settings, a specialist whose role names its tools shows each one (`specialists_tool_allowed` / `specialists_tool_removed`, imported in `SettingsAgentPanels.kt`); tapping one takes it away or allows it again, and what is unchecked becomes the identity's limit (`toolChoices`, `limitFromChoices` in `AgentPanelsModel.kt`; `ApplicationRuntime.restrictSpecialistTools`). A limit can only name the role's own tools and only narrows. Authorities are not narrowed per identity: no code path reads authorities for a managed specialist instance (decisions read the role, and the identity exists only after a session starts), so none was added; the roadmap says which paths. Tests: `ToolPickerModelTest`. Roadmap line checked off. Compiled/run: nothing.
 
 - **The specialist-identities roadmap line reads cleanly again.** #1521 left its tail duplicated and dropped the list of what is still open; restored (docs only). Compiled/run: nothing.
