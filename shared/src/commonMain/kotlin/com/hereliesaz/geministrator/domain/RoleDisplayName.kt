@@ -12,7 +12,13 @@ const val QUEEN_DISPLAY_NAME = "Queen"
  * the orchestrator apart keeps comparing the stored id or name, never this.
  */
 fun roleDisplayName(id: String?, name: String): String =
-    if (id == ORCHESTRATOR_ROLE_ID || name == "Orchestrator") QUEEN_DISPLAY_NAME else name
+    if (id == ORCHESTRATOR_ROLE_ID || name == "Orchestrator") QUEEN_DISPLAY_NAME else RoleText.name(id, name) ?: name
+
+/** The description the keeper reads for role [id]: the template's own words in their language while the stored text is still the template's, else the stored text. */
+fun roleDisplayDescription(id: String?, description: String): String = RoleText.description(id, description) ?: description
+
+/** [roleDisplayDescription] for a role definition. */
+fun RoleDefinition.keeperDescription(): String = roleDisplayDescription(id.value, description)
 
 /** [roleDisplayName] for a role definition. */
 fun RoleDefinition.keeperName(): String = roleDisplayName(id.value, name)
