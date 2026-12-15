@@ -1,0 +1,8 @@
+-- Adds the cache of recall's vectors (docs/architecture/VECTOR_STORES.md) to a bank made before it existed. Nothing else changes.
+CREATE TABLE memory_vector (
+    node_id TEXT NOT NULL,
+    space TEXT NOT NULL,
+    text_hash INTEGER NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (node_id, space)
+);

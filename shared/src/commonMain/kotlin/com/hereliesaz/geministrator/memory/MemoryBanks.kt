@@ -105,6 +105,17 @@ class MemoryBanks(
     private inner class LeasedBankStore(private val key: String) : MemoryStore {
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
 
+        /** The bank's vectors, reached through the lease like everything else (a closed bank is opened for the call). */
+        override val vectors: MemoryVectorStore = object : MemoryVectorStore {
+            override suspend fun load(space: String, action: (String, Int, FloatArray) -> Unit) {
+                withBank(key) { it.vectors?.load(space, action) }
+            }
+
+            override suspend fun save(space: String, vectors: List<StoredVector>) {
+                withBank(key) { it.vectors?.save(space, vectors) }
+            }
+        }
+
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
             withBank(key) { it.commit(expectedRevision, mutation) }.also { noteWrite(key) }
 
@@ -168,6 +179,8 @@ class WorkflowBankStore(
     private val delegate: MemoryStore,
 ) : MemoryStore {
     override suspend fun read(): MemorySnapshot = delegate.read()
+
+    override val vectors: MemoryVectorStore? get() = delegate.vectors
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         requireOwn(mutation.episodesToAdd)

@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.memory.db.MemoryDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.hereliesaz.geministrator.vector.VectorCodec
 import kotlinx.serialization.json.Json
 import kotlin.time.TimeSource
 
@@ -31,6 +32,28 @@ class SqlMemoryStore(
     private val mutex = Mutex()
     private var cached: MemorySnapshot? = null
     private var ids: MemoryIdIndex? = null
+
+    override val vectors: MemoryVectorStore = object : MemoryVectorStore {
+        override suspend fun load(space: String, action: (String, Int, FloatArray) -> Unit) {
+            var after = ""
+            while (true) {
+                val page = queries.vectorsOfSpace(space, after, VECTOR_PAGE.toLong()).awaitAsList()
+                page.forEach { row ->
+                    // A row that cannot be read is a cache miss, not an error: the vector is embedded again.
+                    runCatching { VectorCodec.decode(row.bytes) }.getOrNull()?.let { action(row.node_id, row.text_hash.toInt(), it) }
+                }
+                if (page.size < VECTOR_PAGE) return
+                after = page.last().node_id
+            }
+        }
+
+        override suspend fun save(space: String, vectors: List<StoredVector>) {
+            if (vectors.isEmpty()) return
+            database.transaction {
+                vectors.forEach { queries.upsertVector(it.nodeId, space, it.textHash.toLong(), VectorCodec.encode(it.vector)) }
+            }
+        }
+    }
 
     /** Releases the database connection; the store is reopened from its file, not reused. */
     override fun close() = driver.close()
@@ -171,6 +194,8 @@ class SqlMemoryStore(
         queries.deleteEdges()
         queries.deleteQueue()
         queries.deleteDeclined()
+        // The cached vectors belong to the records just cleared.
+        queries.deleteVectors()
     }
 
 }
@@ -179,3 +204,6 @@ class SqlMemoryStore(
 internal fun memoryLoadLine(snapshot: MemorySnapshot, millis: Long): String =
     "AiveMemory bank loaded: revision ${snapshot.revision}, ${snapshot.episodes.size} episodes, ${snapshot.sections.size} sections, " +
         "${snapshot.nodes.size} nodes, ${snapshot.edges.size} links, ${snapshot.queue.size} queued, in $millis ms"
+
+/** Vectors read back at a time, so a large bank is not held twice while it loads. */
+private const val VECTOR_PAGE = 1_000

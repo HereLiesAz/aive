@@ -549,6 +549,8 @@ class MemoryLayerController(
 
     /** Refuse writes from recall, including the graph tool's missing-pair-summary repair fallback. */
     private fun readOnlyBank(store: MemoryStore): MemoryStore = object : MemoryStore by store {
+        // A shared bank is never written, not even a cache.
+        override val vectors: MemoryVectorStore? get() = null
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
             error("Recall cannot modify a shared bank")
         override suspend fun replace(snapshot: MemorySnapshot) {
