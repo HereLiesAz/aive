@@ -1589,6 +1589,45 @@ class ApplicationRuntime private constructor(
     suspend fun revisionAdvisoriesOf(runId: WorkflowRunId): List<String> = runtimeMutex.withLock { revisionAdvisories[runId.value].orEmpty() }
 
     /**
+     * The keeper asks for a re-plan of the running swarm. [planner] drafts a plan for what the run still needs, the reviewer
+     * reads it ([com.hereliesaz.geministrator.orchestration.reviewUntilApproved], gated like a launch review: no review, no
+     * plan), and only an approved plan reaches [amendRunFromPlan]. Returns null when steps were added, or why not.
+     * Only the app calls it; no remote interface reaches it.
+     */
+    suspend fun replanRun(
+        planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
+        reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer,
+    ): String? {
+        val snapshot = current ?: return "No active workflow is loaded."
+        val run = newestRun(snapshot.state.run)
+        if (run.status != WorkflowRunStatus.Running) return "Only a swarm that is running can be re-planned."
+        val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
+        val role = com.hereliesaz.geministrator.orchestration.planReviewerRole(rolesNow) ?: return "No role may review a plan, so the swarm is not re-planned."
+        if (reviewGateFor(reviewer, 1) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return "The plan cannot be reviewed now, so the swarm is not re-planned."
+        val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
+            objective = run.objective,
+            currentState = "re-plan: steps now " + snapshot.definition.tasks.joinToString(", ") { it.id.value + "=" + (run.taskRuns[it.id]?.status?.name ?: "?") }.take(1500),
+            availableAgents = rolesNow.map { r ->
+                com.hereliesaz.geministrator.orchestration.OrchestrationRole(r.id.value, r.name, r.authorities.map { it.name }.sorted())
+            },
+            instruction = "Keep every step already in the run and add only the steps the run still needs.",
+        )
+        val first = try { planner.plan(packet) } catch (cancellation: CancellationException) { throw cancellation } catch (_: Exception) { return "The planner could not be reached." }
+        val outcome = com.hereliesaz.geministrator.orchestration.reviewUntilApproved(
+            packet = packet,
+            firstPlan = first,
+            planner = planner,
+            reviewer = reviewer,
+            reviewerName = role.name,
+            instructions = role.instructions,
+            pinnedProviderId = role.preferredProviderId?.value,
+            plannerSource = { planner.lastSourceId },
+            reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
+        )
+        return amendRunFromPlan(outcome.plan, outcome)
+    }
+
+    /**
      * Applies the steps an approved plan adds to the run on screen, through [amendRun]'s rules (so the revision gate and
      * [com.hereliesaz.geministrator.workflow.RunAmend] both apply). [review] is the plan's review: a plan whose review did not
      * approve it is refused here, so the reviewer always comes first. Steps already in the run are never rebuilt or changed.
@@ -2338,7 +2377,8 @@ class ApplicationRuntime private constructor(
                     takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value),
                 )
             }
-            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.queenUpdate(
+            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.revisionAdvisoryNotes(run.id.value, revisionAdvisories[run.id.value].orEmpty()) +
+                com.hereliesaz.geministrator.queen.queenUpdate(
                 definition, run, roles, queenLevel(), review, researchRecords[run.id.value],
                 missing = queenMissing[run.id.value].orEmpty(),
                 disputes = queenDisputes[run.id.value].orEmpty(),

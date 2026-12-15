@@ -139,6 +139,9 @@ enum class QueenVoice(val relay: QueenRelay?) {
 
     // --- The Antagonist's plea the queen sent up to the keeper (ApplicationRuntimeAntagonist.kt). Kept apart, after every other voice. ---
     AntagonistAsks(QueenRelay.Dispute),
+
+    // --- What the revision gate flagged in an amendment, for the keeper's eye; advisory (queen/RevisionAdvisoryNotes.kt). Kept apart, after every other voice. ---
+    RevisionNeedsKeeper(QueenRelay.Watch),
 }
 
 /** Where a note leads: an existing place, never a new one. */
