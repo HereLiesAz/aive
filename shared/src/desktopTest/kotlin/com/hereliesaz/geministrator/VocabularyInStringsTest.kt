@@ -83,6 +83,7 @@ class VocabularyInStringsTest {
             "gemini_bridge_disclosure_body",
             "more_a_model_you_run_or_reach_oll",
             "delegation_ask_text",
+            "queen_say_hive_rested",
             "more_cli_allow_config_detail",
             "more_cli_no_phone_way",
             "hive_edit_outcome_wait",
