@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49458631528",
+  "attempt": "1",
+  "created_at": "2026-12-15T03:53:36Z",
+  "conclusion": "cancelled",
+  "target_sha": "ac9ad46d90a6dafe53b7f26eff69aa8c1258af21",
+  "target_ref": "claude/plan-approval-default",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4075,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4075,
+        "sha": "4e197561f1b28be2930059daa796e08948a0e434"
+      }
+    ]
+  }
+}
