@@ -164,7 +164,7 @@ Correctness
 - [x] Android Play flavor: the stubbed `InstalledGeminiTextGenerationApi` Source is hidden, not a dead option. Read 2026-12-15: the Play `InstalledGeminiPreference.isEnabled` is always false, so `installedGeminiReady` stays false, `installedGeminiApi` is null (`MainActivity.kt`), and the Source is registered only when it is not null; the stub is never built, and `main` has no switch that could turn it on. Not run on a device.
 
 Robustness
-- [ ] No `CoroutineExceptionHandler`; many `.launch {` calls. Add one on the UI scope that logs and shows an error.
+- [x] Every UI scope is a `rememberLoggedScope()` (`LoggedScope.kt`): an uncaught failure is written to the app log instead of ending the process. Still open: it logs and does not show the keeper an error; the work's own handlers say what failed.
 - [ ] Raw exception text shown to users: launch and send failures in `App.kt` now go through `UserFacingError`, and `HallMonitorActions.kt` now says a parsing error plainly (2026-12-15).
 - [x] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`): the four that dropped a failure now write it to the app log (2026-12-15).
 - [ ] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`).
