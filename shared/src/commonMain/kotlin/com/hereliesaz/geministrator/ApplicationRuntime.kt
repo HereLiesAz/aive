@@ -2825,6 +2825,10 @@ class ApplicationRuntime private constructor(
                 // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
                 bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
             )
+            val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
+                persistence.inferenceSettings, ::nowEpochMillis,
+            )
+
             val gateway = ProviderBackedManagedSessionGateway(
                 providerRegistry = registry,
                 scope = runtimeScope,
@@ -2832,6 +2836,10 @@ class ApplicationRuntime private constructor(
                 contextRetriever = contextRetriever,
                 duplexAttachment = duplexAttachment,
                 peerRoster = { resolveRoleCollection(persistence.roles.all()) },
+                peerClaimSink = { run, sender, text, basis, refs ->
+                    collectiveEvidence.recordPeerClaim("peer:$run", "Peer note in run $run", text, sender,
+                        com.hereliesaz.geministrator.queen.DeclaredBasis.valueOf(basis), refs)
+                },
             )
             val publisher = WorkflowRuntimePublisher()
             val effectiveExecutorIntegrations = executorIntegrations
@@ -2842,10 +2850,6 @@ class ApplicationRuntime private constructor(
                         registry.genealogyGovernance,
                     ),
                 )
-
-            val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
-                persistence.inferenceSettings, ::nowEpochMillis,
-            )
 
             var builtRuntime: ApplicationRuntime? = null
             fun build(roles: List<RoleDefinition>): ApplicationRuntime {

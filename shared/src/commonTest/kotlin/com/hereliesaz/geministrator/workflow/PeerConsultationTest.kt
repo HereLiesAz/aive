@@ -141,4 +141,16 @@ class PeerConsultationTest {
         assertTrue(citationOnly.evidence.isEmpty())
         assertEquals("EVIDENCE a", citationOnly.body)
     }
+
+    @Test
+    fun declaredBasisParsesAlongsideEvidenceAndMalformedStaysInText() {
+        val note = requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nBASIS Observation\nEVIDENCE m1 m2\nIt crashed."))
+        kotlin.test.assertEquals(com.hereliesaz.geministrator.queen.DeclaredBasis.Observation, note.basis)
+        kotlin.test.assertEquals(listOf("m1", "m2"), note.evidence)
+        kotlin.test.assertEquals("It crashed.", note.body)
+        val bad = requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nBASIS Verified\nIt crashed."))
+        kotlin.test.assertEquals(null, bad.basis)
+        kotlin.test.assertTrue(bad.body.startsWith("BASIS Verified"))
+        kotlin.test.assertEquals(null, requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nIt crashed.")).basis)
+    }
 }
