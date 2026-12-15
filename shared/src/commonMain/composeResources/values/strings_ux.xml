@@ -611,7 +611,7 @@
     <string name="peerretention_seven_days">7 days</string>
     <string name="peerretention_thirty_days">30 days</string>
     <string name="more_memory_remember">Remember</string>
-    <string name="more_memory_remember_on">Runs are remembered and read back at the next task.</string>
+    <string name="more_memory_remember_on">Swarms are remembered and read back at the next task.</string>
     <string name="more_memory_remember_off">Nothing is remembered or read back.</string>
     <string name="more_memory_pause_consolidation">Pause consolidation</string>
     <string name="more_memory_paused_detail">What was learned waits; nothing is reworked.</string>
@@ -620,8 +620,8 @@
     <string name="more_traces_endpoint_first">Give an endpoint first.</string>
     <string name="more_traces_include_content">Include what was said</string>
     <string name="more_traces_content_detail">Off: only timings, steps and counts leave.</string>
-    <string name="more_entire_record">Record runs</string>
-    <string name="more_entire_record_detail">Local Git runs become Entire checkpoints, where Entire is set up.</string>
+    <string name="more_entire_record">Record swarms</string>
+    <string name="more_entire_record_detail">Local Git swarms become Entire checkpoints, where Entire is set up.</string>
     <string name="more_agent_reading_card">Reading its card…</string>
     <string name="more_agent_let_in">Let it in</string>
     <string name="more_chat_listen">Listen</string>
@@ -639,7 +639,7 @@
     <string name="more_cli_pass_keys_detail">Off: it uses its own login.</string>
     <string name="more_cli_allow_config">Allow neighborhood settings</string>
     <string name="more_cli_allow_config_detail">A repository that tracks this agent's own settings can make it run commands.</string>
-    <string name="more_artifacts_saved_into">Saved into %1$s, one folder per run.</string>
+    <string name="more_artifacts_saved_into">Saved into %1$s, one folder per swarm.</string>
     <string name="places_more_colony">Colony</string>
     <string name="places_more_memory">Memory</string>
     <string name="places_ways_in">Ways in</string>
@@ -768,7 +768,7 @@
     <string name="app_starting_starter">Starting the starter swarm…</string>
     <string name="app_not_ready">The app is not ready.</string>
     <string name="app_creature_no_words">The creature could not take your words</string>
-    <string name="app_run_not_rerun">The run could not be run again</string>
+    <string name="app_run_not_rerun">The swarm could not be started again</string>
     <string name="app_reading_objective">Reading your objective…</string>
     <string name="app_setup_saved_to">Saved to %1$s.</string>
     <string name="app_setup_nothing_saved">Nothing was saved.</string>
