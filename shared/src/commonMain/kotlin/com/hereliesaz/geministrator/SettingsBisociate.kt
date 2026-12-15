@@ -1,0 +1,76 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.memory.BisociationReach
+import com.hereliesaz.geministrator.memory.BisociationReachStore
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.bisociate_action
+import com.hereliesaz.geministrator.resources.bisociate_current
+import com.hereliesaz.geministrator.resources.bisociate_field
+import com.hereliesaz.geministrator.resources.bisociate_hint
+import com.hereliesaz.geministrator.resources.bisociate_lead
+import com.hereliesaz.geministrator.resources.bisociate_none
+import com.hereliesaz.geministrator.resources.bisociate_reach_near
+import com.hereliesaz.geministrator.resources.bisociate_reach_usual
+import com.hereliesaz.geministrator.resources.bisociate_reach_wide
+import com.hereliesaz.geministrator.resources.bisociate_title
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+/* Settings > Memory: Bisociate a note or goal (docs/Bisociation.md): type it, see the unlinked memory pairs it touches, and choose how many. */
+
+private fun reachLabel(reach: BisociationReach): StringResource = when (reach) {
+    BisociationReach.Near -> Res.string.bisociate_reach_near
+    BisociationReach.Usual -> Res.string.bisociate_reach_usual
+    BisociationReach.Wide -> Res.string.bisociate_reach_wide
+}
+
+@Composable
+internal fun BisociatePanel(keeper: MemoryKeeperActions) {
+    val scope = rememberLoggedScope()
+    var draft by remember { mutableStateOf("") }
+    var reach by remember { mutableStateOf(BisociationReachStore.device.reach) }
+    var lines by remember { mutableStateOf<List<String>?>(null) }
+    var working by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(Res.string.bisociate_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(stringResource(Res.string.bisociate_lead), style = deviceDim)
+        Text(stringResource(Res.string.bisociate_current, stringResource(reachLabel(reach))), style = deviceDim)
+        BisociationReach.entries.forEach { choice ->
+            HudAction(stringResource(reachLabel(choice)), {
+                BisociationReachStore.device.reach = choice
+                reach = choice
+            }, enabled = reach != choice, tag = "bisociate-reach-${choice.name}")
+        }
+        HudField(draft, { draft = it }, stringResource(Res.string.bisociate_hint), stringResource(Res.string.bisociate_field))
+        HudAction(stringResource(Res.string.bisociate_action), {
+            if (!working) {
+                working = true
+                scope.launch {
+                    try {
+                        lines = runCatchingCancellable { keeper.controller.bisociate(draft, reach) }.getOrDefault(emptyList())
+                    } finally {
+                        working = false
+                    }
+                }
+            }
+        }, enabled = !working && draft.isNotBlank(), tag = "bisociate-run")
+        lines?.let { found ->
+            if (found.isEmpty()) Text(stringResource(Res.string.bisociate_none), style = deviceDim)
+            else found.forEach { Text(it, style = deviceDim) }
+        }
+    }
+}
