@@ -64,7 +64,7 @@ class ReplicationLog {
 /** Why a settlement may not close yet. */
 sealed interface ConvergencePacing {
     data object MayClose : ConvergencePacing
-    data class Wait(val missingAssessments: Set<String>, val roundsRemaining: Int) : ConvergencePacing
+    data class Wait(val missingAssessments: Set<String>, val roundsRemaining: Int, val unrevealed: Boolean = false) : ConvergencePacing
 }
 
 object ConvergencePacingGuard {
@@ -73,8 +73,10 @@ object ConvergencePacingGuard {
      * revealed) and at least [minimumRounds] exchange rounds have elapsed.
      */
     fun check(ledger: AssessmentLedger, expectedParties: Set<String>, roundsElapsed: Int, minimumRounds: Int): ConvergencePacing {
-        val missing = ledger.missing(expectedParties) + if (ledger.revealed) emptySet() else expectedParties
+        val missing = ledger.missing(expectedParties)
         val remaining = (minimumRounds - roundsElapsed).coerceAtLeast(0)
-        return if (missing.isEmpty() && remaining == 0) ConvergencePacing.MayClose else ConvergencePacing.Wait(missing, remaining)
+        val unrevealed = !ledger.revealed
+        return if (missing.isEmpty() && !unrevealed && remaining == 0) ConvergencePacing.MayClose
+        else ConvergencePacing.Wait(missing, remaining, unrevealed)
     }
 }
