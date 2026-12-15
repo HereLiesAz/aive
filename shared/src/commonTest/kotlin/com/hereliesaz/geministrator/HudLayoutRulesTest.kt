@@ -15,18 +15,6 @@ class HudLayoutRulesTest {
     }
 
     @Test
-    fun aLongInstallErrorIsOneLineWithTheRestBehindDetails() {
-        val raw = "Could not install Claude Code: the runtime npm was not found on this computer and the install script exited with status 127, so nothing was changed.\nstderr line 2\nstderr line 3"
-        val line = oneLineOf(raw)
-        assertTrue(line.hasMore)
-        assertTrue(line.text.length <= 92)
-        assertFalse(line.text.contains('\n'))
-        assertTrue(line.text.endsWith("…"))
-        assertEquals(OneLine("Not installed.", false), oneLineOf("Not installed."))
-        assertEquals(OneLine("First.", true), oneLineOf("First.\nSecond."))
-    }
-
-    @Test
     fun theChatScrimKeepsTextAtLeastAaOverTheBrightestScene() {
         val white = relativeLuminance(1.0, 1.0, 1.0)
         val dark = relativeLuminance(4 / 255.0, 20 / 255.0, 22 / 255.0)

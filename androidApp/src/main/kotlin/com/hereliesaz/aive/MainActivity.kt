@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(AndroidAiModeBrowser(applicationContext))
         // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): sign-in window, Keystore-sealed session, unseen WebView.
         com.hereliesaz.geministrator.providers.llm.WebSessionHost.install(AndroidWebSessions(applicationContext, AndroidProviderCredentialStore(applicationContext)))
+        com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = AndroidTraceHeaderVault(AndroidProviderCredentialStore(applicationContext))
         CrashReporting.install(this) { crashReportNoticeVisible = true }
         // Before the queue reaches App: a request that waited too long is reported, not launched.
         AiveRemoteBridge.pruneExpired()
@@ -570,7 +571,15 @@ class MainActivity : ComponentActivity() {
                     emptyList()
                 }
                 val platformAsks = crashSentAsk
+                val googleBlockedFor = WebSignInCoordinator.googleBlockedFor
                 val platformNotes = listOfNotNull(
+                    googleBlockedFor?.let {
+                        com.hereliesaz.geministrator.PlatformNote(
+                            com.hereliesaz.geministrator.queen.QueenNote(
+                                "web-google-signin-$it", com.hereliesaz.geministrator.queen.QueenVoice.WebGoogleSignInBlocked, args = listOf(it.filterNot { c -> c.isISOControl() }.take(40)),
+                            ),
+                        )
+                    },
                     androidUpdateNote(
                         state = updateCoordinator.state,
                         onOpenGithubRelease = updateCoordinator::openGithubRelease,

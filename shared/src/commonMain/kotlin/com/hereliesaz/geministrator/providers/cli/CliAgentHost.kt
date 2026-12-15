@@ -16,6 +16,8 @@ data class CliAgentStatus(
     val allowProjectConfig: Boolean = false,
     /** A plain-words line the host wants shown on the card (what it is preparing, or why this CLI cannot run here), or null. */
     val note: String? = null,
+    /** The checks and the program's own text behind [note], shown only when the keeper opens "details"; null when there are none. */
+    val noteDetails: String? = null,
     /** True while the host is working on this CLI or its runtime (the screen asks again every couple of seconds). */
     val busy: Boolean = false,
     /** Whether the card offers Install while the CLI is missing. The desktop: when it has an npm package. */
