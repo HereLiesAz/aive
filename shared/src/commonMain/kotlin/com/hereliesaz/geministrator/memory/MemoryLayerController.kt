@@ -697,10 +697,21 @@ class MemoryLayerController(
         while (active && !settings.value.consolidationPaused && (!DeviceResources.auto || DeviceResources.levers.consolidate)) {
             val now = nowEpochMillis()
             val cooling = coolingUntil.filterValues { it > now }.keys
-            val packet = nextPacket(skip = cooling)
+            val queued = nextPacket(skip = cooling)
+            val state = updateSleep(backlogPending = queued != null)
+            // While the swarm works only the keeper's own banked memories go; the rest of the backlog waits for the swarm to stop.
+            val packet = queued?.takeIf { state.allowsBacklog || it.second.priority == MemoryQueuePriority.Next }
+            // Heavy upkeep only once asleep, and the long kind only when no short kind is left.
+            val shortUpkeep = upkeepSince.filter { (bank, _) -> costs.estimate("upkeep:$bank", DEFAULT_UPKEEP_MILLIS) <= SleepState.HEAVY_SHORT_MILLIS }
+            val eligibleUpkeep = when {
+                !state.allowsHeavyShort -> emptyMap()
+                shortUpkeep.isNotEmpty() -> shortUpkeep
+                state.allowsHeavyLong -> upkeepSince
+                else -> emptyMap()
+            }
             val choice = MemoryWorkPlanner.next(
                 packet = packet,
-                upkeep = upkeepSince.map { (bank, since) -> MemoryWorkPlanner.UpkeepRequest(bank, since) },
+                upkeep = eligibleUpkeep.map { (bank, since) -> MemoryWorkPlanner.UpkeepRequest(bank, since) },
                 now = now,
                 packetsWaitingSince = packetsWaitingSince,
                 upcomingInMillis = upcomingPackets(now),
@@ -792,14 +803,23 @@ class MemoryLayerController(
 
     private val mutableSleep = kotlinx.coroutines.flow.MutableStateFlow(SleepState.Sleeping)
 
-    /** How asleep the layer is now: told by the host through [setSwarm]. */
+    /** How asleep the layer is now (docs/architecture/SLEEP.md): the app's swarm activity from [setSwarm], and whether a backlog is left, from the drain. */
     val sleep: kotlinx.coroutines.flow.StateFlow<SleepState> = mutableSleep
 
-    /** The host says what the swarm is doing (the app is running whenever this is called); [SleepState.DeepRem] belongs to the background service. */
+    private var swarmWorking = false
+
+    /** The host says what the swarm is doing (the app is running whenever this is called). A swarm that stops working lets the backlog catch up. */
     fun setSwarm(running: Boolean, paused: Boolean) {
-        val next = SleepState.of(appRunning = true, swarmRunning = running, swarmPaused = paused)
-        if (mutableSleep.value != next) mutableSleep.value = next
+        val working = running && !paused
+        if (swarmWorking == working) return
+        swarmWorking = working
+        mutableSleep.value = SleepState.of(appRunning = true, swarmWorking = working, backlogPending = mutableSleep.value != SleepState.Sleeping)
+        if (!working) drainSoon()
     }
+
+    /** Recomputes the state from what the drain just saw. */
+    private fun updateSleep(backlogPending: Boolean): SleepState =
+        SleepState.of(appRunning = true, swarmWorking = swarmWorking, backlogPending = backlogPending).also { mutableSleep.value = it }
 
     private var openedSecond: SecondModelEmbedder? = null
 
@@ -813,7 +833,7 @@ class MemoryLayerController(
 
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
-        if (!mutableSleep.value.allowsSecondStage) return false
+        if (!mutableSleep.value.allowsHeavyLong) return false
         val embedder = secondEmbedder() ?: installedSecondEmbedder() ?: return false
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
