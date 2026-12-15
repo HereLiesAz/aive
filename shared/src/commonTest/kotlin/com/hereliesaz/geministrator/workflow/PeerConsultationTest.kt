@@ -153,4 +153,12 @@ class PeerConsultationTest {
         kotlin.test.assertTrue(bad.body.startsWith("BASIS Verified"))
         kotlin.test.assertEquals(null, requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nIt crashed.")).basis)
     }
+
+    @Test
+    fun advisoryTextRendersDeclaredBasisAsUnverified() {
+        val note = requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nBASIS Opinion\nSeems fine."))
+        val text = note.advisoryText("alpha")
+        kotlin.test.assertTrue("Declared basis (sender's own label, unverified): Opinion" in text)
+        kotlin.test.assertTrue("BASIS Opinion" !in text)
+    }
 }
