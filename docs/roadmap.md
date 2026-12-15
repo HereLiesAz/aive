@@ -169,7 +169,7 @@ Robustness
 - [x] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`): the four that dropped a failure now write it to the app log (2026-12-15).
 - [ ] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`).
 - [ ] Startup failure: read 2026-12-15. The world offers **retry** and **start fresh** (a confirmed yes, damaged data only) on the startup notice (`StartupNotice.kt`, `SpatialWorld.kt` `onRetryStore`/`onStartFresh`); the SQL store keeps every raw record aside in its `meta` table before it clears (`SqlWorkflowPersistence.recoverFromCorruption`, `lastRecoveryNote`). Still open: **export** of the damaged data from that notice (nothing offers it), and whether the settings-backed store (`SettingsWorkflowPersistence.kt`) keeps its blob aside as the SQL store does.
-- [ ] No desktop or web crash reporting; Android has opt-in (Settings > This device > Send crash reports). Add a local crash log at least.
+- [ ] No desktop or web crash reporting; Android has opt-in (Settings > This device > Send crash reports). Desktop now keeps a local crash log (`DesktopCrashLog`, `~/.aive/crash.log`, scrubbed, capped at 200 KB; built 2026-12-15, not compiled or run); nothing is sent. Web has none, and nothing on desktop offers to send one.
 - [ ] No desktop auto-update.
 
 Security (from THREAT_MODEL.md open items)

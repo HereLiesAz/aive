@@ -80,6 +80,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    // A crash leaves a note on this computer (~/.aive/crash.log): nothing is sent anywhere.
+    DesktopCrashLog.install()
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
     // operating system's, which clashes with both the app and the desktop.
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
