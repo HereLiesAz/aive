@@ -8,8 +8,9 @@ import com.russhwolf.settings.Settings
 /**
  * Process-wide reduced-motion switch. Each platform entry point sets [platformReduceMotion] from its
  * own signal (Android: `Settings.Global.ANIMATOR_DURATION_SCALE == 0`; web: `prefers-reduced-motion`;
- * desktop: the JVM has no portable OS signal, so it follows the `AIVE_REDUCE_MOTION` environment
- * variable or `aive.reduceMotion` system property, and is otherwise off). The keeper can also turn
+ * desktop: the JVM has no portable call, so it asks the system in the background (macOS Reduce motion,
+ * GNOME animations, Windows Animation effects: `DesktopOsReduceMotion`) and also follows the
+ * `AIVE_REDUCE_MOTION` environment variable or `aive.reduceMotion` system property). The keeper can also turn
  * motion off in Keeper's room › Appearance ([keeperReduceMotion], stored on this device). The two
  * are OR-ed ([effectiveReduceMotion]): the keeper's switch can only turn motion off, never back on
  * against the platform. Looping decorative animations (the mascot terrarium clocks, the creature

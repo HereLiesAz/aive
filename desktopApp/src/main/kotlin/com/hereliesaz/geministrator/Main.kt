@@ -86,6 +86,8 @@ fun main() {
         animatorDurationScale = null,
         systemPrefersReduced = desktopPrefersReducedMotion(),
     )
+    // The operating system's own preference, asked in the background: it can only turn motion off.
+    DesktopOsReduceMotion.askInBackground { AzphaltMotion.platformReduceMotion = true }
     val providerCredentialStore = DesktopProviderCredentialStore()
     // Gemini in Google Search needs a Chromium-based browser on this computer (a Source the keeper adds on purpose).
     ChromiumLocator.find()?.let { chromium ->
