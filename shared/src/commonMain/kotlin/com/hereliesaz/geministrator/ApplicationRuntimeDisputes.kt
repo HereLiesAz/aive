@@ -118,11 +118,9 @@ internal suspend fun ApplicationRuntime.raiseDispute(
 
 /** The advisory anchor note for an agreed ruling that cited facts, or null (nothing cited, not agreed, or the evidence book unreadable). */
 private suspend fun ApplicationRuntime.anchorNote(runId: String, caseKey: String, dispute: Dispute, resolution: DisputeResolution): com.hereliesaz.geministrator.queen.QueenNote? {
-    val agreed = resolution as? DisputeResolution.Agreed ?: return null
-    val cited = agreed.approach.factIds.takeIf { it.isNotEmpty() } ?: return null
+    if (resolution !is DisputeResolution.Agreed) return null
     val book = runCatching { collectiveEvidence.snapshot() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else return null }
-    val summary = com.hereliesaz.geministrator.queen.ExternalAnchors.summary(com.hereliesaz.geministrator.queen.ExternalAnchors.check(dispute, cited, book)) ?: return null
-    return com.hereliesaz.geministrator.queen.anchorAdvisoryNote(runId, caseKey, summary)
+    return com.hereliesaz.geministrator.queen.anchorNoteFor(runId, caseKey, dispute, resolution, book)
 }
 
 /** Convergence pacing for disputes: agreement does not close before this many exchange rounds (the guard also needs every assessment revealed). Must not exceed MAX_APPROACH_ROUNDS. */
