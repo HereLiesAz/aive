@@ -802,6 +802,9 @@ class MemoryLayerController(
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
         val embedder = secondEmbedder() ?: installedSecondEmbedder() ?: return false
+    /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
+    private suspend fun reembedWhileIdle(): Boolean {
+        val embedder = secondEmbedder() ?: return false
         for (workflow in banks.known()) {
             val store = layerFor(workflow).store
             val vectors = store.vectors ?: continue
