@@ -53,3 +53,8 @@ Memory is add-only; clerks add and never judge truth; a memory never grows; ever
 2. Should a keeper be able to say "sleep now", and see what the last sleep did (a short journal line)?
 3. For hosted clerks: do they run only while asleep (cheaper, delayed) or may awake work use them for the first tags?
 4. How long may short-term memory wait before the app insists on a sleep (a cap on the awake backlog)?
+
+
+## The second embedding stage
+
+`MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (none on any platform yet, so nothing runs). A waiting packet stops it between batches. Not yet: re-ranking recall with the second vectors, and association links from them.

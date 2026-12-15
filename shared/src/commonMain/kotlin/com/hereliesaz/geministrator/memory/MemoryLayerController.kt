@@ -119,6 +119,8 @@ class MemoryLayerController(
     private val nowEpochMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** How the drain waits after a failed packet; a test swaps it for one that does not sleep. */
     private val pause: suspend (millis: Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    /** The better embedder of the second stage (MiniLM), or null where the platform has none installed. Asked each time, so installing one takes effect at once. */
+    private val secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
 ) {
     /**
      * Told of each keeper message to a managed session, with the time. The app uses it to note the message
@@ -742,6 +744,8 @@ class MemoryLayerController(
                 MemoryWorkPlanner.Choice.Nothing -> {
                     // Nothing to do now. A bank that is only cooling is waited for; otherwise the drain is done.
                     val waiting = coolingUntil.filterValues { it > now }
+                    // Idle: the second embedding stage gets the time, a batch at a time, and stops the moment a packet is waiting.
+                    if (reembedWhileIdle()) continue
                     if (waiting.isEmpty()) break
                     pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS))
                 }
@@ -781,6 +785,21 @@ class MemoryLayerController(
                 maxHoldMillis = (MemoryWorkPlanner.DEFAULT_MAX_DEFERRAL_MILLIS - (now - since)).coerceAtLeast(0L),
             ),
         )
+    }
+
+    /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
+    private suspend fun reembedWhileIdle(): Boolean {
+        val embedder = secondEmbedder() ?: return false
+        for (workflow in banks.known()) {
+            val store = layerFor(workflow).store
+            val vectors = store.vectors ?: continue
+            val done = runCatchingCancellable {
+                MemoryReembedder(embedder, vectors, { space, limit -> store.clerkNodesWithoutVectors(space, limit) })
+                    .run(shouldYield = { nextPacket(skip = emptySet()) != null }, maxBatches = 1)
+            }.getOrDefault(0)
+            if (done > 0) return true
+        }
+        return false
     }
 
     /** Packets expected but not yet queued: a live session of a bank banks one when it closes, in about its typical length less how long it has run (recalculated, and weighted by how likely it is, once overdue). */
