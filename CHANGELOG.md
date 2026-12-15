@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Roadmap: two more stale items read.** The step token allowance is enforced and shown, and `aive agents install|enable|disable|test` is built and tested; the MCP package field waits on a specified `mcp` block in Azphalt packages (`MCP_HOST.md`). Docs only.
+
 - **The chat's spoken labels are localized.** The click labels on the chat log (show everything, jump to the message, read all or shorten, open the card or the Sources), the "You" speaker name and the chat handle's labels (resize, show, make taller) moved to `strings_ux.xml`; `LogTarget.localLabel` is the displayed form of `LogTarget.label`, which stays for its test. Not compiled or run here.
 
 - **Clickable rows say what they are, and none is a short target.** Twenty-five clickable rows and cards (the chat messages and detent handle, store listings, the stable rows, repository and queen pickers, mailbox and place lists, note and link rows, choice rows) now carry a role (button, radio button or checkbox) so a screen reader announces them, and every one that was under 48dp (32 to 44) now has a 48dp minimum. The two mailbox scrims, which only dismiss, are left as they were. Still open from the HUD audit: the `onClickLabel` strings in `WorldLog.kt` and `ChatDetents.kt` are literals, not resources; 200% font scale not checked. Not compiled or run here.
