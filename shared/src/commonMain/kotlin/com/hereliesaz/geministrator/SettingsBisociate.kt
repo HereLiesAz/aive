@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.memory.BisociateAction
 import com.hereliesaz.geministrator.memory.BisociationReach
 import com.hereliesaz.geministrator.memory.BisociationReachStore
 import com.hereliesaz.geministrator.resources.Res
@@ -22,7 +25,9 @@ import com.hereliesaz.geministrator.resources.bisociate_field
 import com.hereliesaz.geministrator.resources.bisociate_hint
 import com.hereliesaz.geministrator.resources.bisociate_lead
 import com.hereliesaz.geministrator.resources.bisociate_none
+import com.hereliesaz.geministrator.resources.bisociate_hide_prompt
 import com.hereliesaz.geministrator.resources.bisociate_reach_near
+import com.hereliesaz.geministrator.resources.bisociate_show_prompt
 import com.hereliesaz.geministrator.resources.bisociate_reach_usual
 import com.hereliesaz.geministrator.resources.bisociate_reach_wide
 import com.hereliesaz.geministrator.resources.bisociate_title
@@ -38,6 +43,16 @@ private fun reachLabel(reach: BisociationReach): StringResource = when (reach) {
     BisociationReach.Wide -> Res.string.bisociate_reach_wide
 }
 
+/** A note or goal sent here from elsewhere (a goal row, an open memory); the panel takes it as its text when [revision] changes. */
+internal object BisociateSeed {
+    var text by mutableStateOf("")
+        private set
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun offer(value: String) { text = value; revision++ }
+}
+
 @Composable
 internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
@@ -45,6 +60,8 @@ internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     var reach by remember { mutableStateOf(BisociationReachStore.device.reach) }
     var lines by remember { mutableStateOf<List<String>?>(null) }
     var working by remember { mutableStateOf(false) }
+    var shownPrompt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(BisociateSeed.revision) { if (BisociateSeed.revision > 0) { draft = BisociateSeed.text; lines = null; shownPrompt = null } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.bisociate_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.bisociate_lead), style = deviceDim)
@@ -70,7 +87,13 @@ internal fun BisociatePanel(keeper: MemoryKeeperActions) {
         }, enabled = !working && draft.isNotBlank(), tag = "bisociate-run")
         lines?.let { found ->
             if (found.isEmpty()) Text(stringResource(Res.string.bisociate_none), style = deviceDim)
-            else found.forEach { Text(it, style = deviceDim) }
+            else found.forEach { line ->
+                Text(line, style = deviceDim)
+                val open = shownPrompt == line
+                HudAction(stringResource(if (open) Res.string.bisociate_hide_prompt else Res.string.bisociate_show_prompt),
+                    { shownPrompt = if (open) null else line }, tag = "bisociate-prompt")
+                if (open) Text(BisociateAction.promptFor(line), style = deviceDim)
+            }
         }
     }
 }

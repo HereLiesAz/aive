@@ -127,6 +127,9 @@
     <string name="bisociate_hint">A note or a goal</string>
     <string name="bisociate_field">Note or goal</string>
     <string name="bisociate_action">Bisociate</string>
+    <string name="bisociate_show_prompt">Show the prompt for this pair</string>
+    <string name="bisociate_hide_prompt">Hide the prompt</string>
+    <string name="bisociate_from_here">Bisociate</string>
     <string name="bisociate_none">No unlinked pairs touch this.</string>
     <string name="compute_send_tasks_here">Send my tasks here</string>
     <string name="compute_cannot_receive_sealed">Cannot receive sealed tasks</string>
