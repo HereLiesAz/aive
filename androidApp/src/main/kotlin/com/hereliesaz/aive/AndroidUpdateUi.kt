@@ -35,6 +35,15 @@ internal fun androidUpdateNote(
 }
 
 /**
+ * The checker's offer as a state: the update is offered only when [candidate] is strictly newer than the [installed] build (every
+ * dotted part compared in order, so the four-part `0.92.286.x` is read whole). An older or equal offer, or an installed version that
+ * cannot be read, is no offer: the app never offers a downgrade.
+ */
+internal fun githubOfferOrIdle(candidate: String, pageUrl: String, installed: String?): AndroidUpdateState =
+    if (installed != null && isNewerVersion(candidate, installed)) AndroidUpdateState.GithubUpdateAvailable(candidate, pageUrl)
+    else AndroidUpdateState.Idle
+
+/**
  * True when [candidate] is a later version than [current]. Dotted numeric parts compare in order;
  * a non-numeric or oversized part counts as 0. At equal numbers a final release is newer than a
  * pre-release of it (`1.0.0` > `1.0.0-rc1`), and a pre-release is never newer than the final.
