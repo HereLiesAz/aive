@@ -129,6 +129,12 @@ SELECT id FROM memory_node WHERE id IN ?;
 existingEdgeIds:
 SELECT id FROM memory_edge WHERE id IN ?;
 
+queueByStatus:
+SELECT body FROM memory_queue WHERE status = ? ORDER BY sequence;
+
+sectionsByIds:
+SELECT body FROM memory_section WHERE id IN ?;
+
 queueByIds:
 SELECT body FROM memory_queue WHERE id IN ?;
 

@@ -79,3 +79,33 @@ class SqlMemoryStoreEpisodeSourceTest {
         }
     }
 }
+
+class SqlMemoryStoreQueueByStatusTest {
+    @Test
+    fun sectionsAreReadByIdWithoutLoadingTheBank() {
+        val file = File.createTempFile("aive-sections", ".db").apply { deleteOnExit() }
+        runBlocking {
+            val store = desktopSqlMemoryStore(file)
+            val episode = MemoryEpisode(id = MemoryEpisodeId("e1"), sourceSessionId = "s", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)
+            val section = MemorySection(MemorySectionId("s1"), MemoryEpisodeId("e1"), emptySet(), 0, "text")
+            store.commit(store.read().revision, MemoryStoreMutation(episodesToAdd = listOf(episode), sectionsToAdd = listOf(section)))
+            kotlin.test.assertEquals(listOf("s1"), store.sectionsByIds(listOf(MemorySectionId("s1"), MemorySectionId("zz"))).map { it.id.value })
+            (store as? ClosableMemoryStore)?.close()
+        }
+    }
+
+    @Test
+    fun queueEntriesAreReadByStatusWithoutLoadingTheBank() {
+        val file = File.createTempFile("aive-queue", ".db").apply { deleteOnExit() }
+        runBlocking {
+            val store = desktopSqlMemoryStore(file)
+            MemoryConsolidationQueue(store).enqueueSession(
+                MemorySessionEnvelope("a", workflowRunId = "wf", userPrompt = "Something about keystores.", parts = emptyList(), closedAtEpochMillis = 1L),
+            )
+            val all = store.read().queue
+            kotlin.test.assertEquals(all.filter { it.status == MemoryQueueStatus.Pending }.map { it.id }, store.queueEntries(MemoryQueueStatus.Pending).map { it.id })
+            kotlin.test.assertEquals(emptyList(), store.queueEntries(MemoryQueueStatus.Failed))
+            (store as? ClosableMemoryStore)?.close()
+        }
+    }
+}

@@ -1107,8 +1107,7 @@ class MemoryLayerController(
     }
 
     suspend fun retryAllParked() {
-        (selectedOwnStore() ?: return).read().queue
-            .filter { it.status == MemoryQueueStatus.Failed }
+        (selectedOwnStore() ?: return).queueEntries(MemoryQueueStatus.Failed)
             .forEach { entry -> retry(entry.id) }
     }
 
@@ -2183,14 +2182,16 @@ class MemoryLayerController(
             val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
             val matchingNodes = tagCandidates(runId, query, null).map { it.node.id }.toSet()
             // The recall layer may include lineage; only the exact physical run/project is eligible.
-            val snapshot = banks.store(runId).read()
-            val sections = snapshot.nodes.asSequence()
-                .filter { it.id in matchingNodes && it.kind in AttentionGatedRecall.CUE_KINDS }
+            // Keyed reads: the matching memories, their sections, and the episodes those sections belong to (an episode with no
+            // matching section yields no identity, so the others need not be read).
+            val store = banks.store(runId)
+            val sections = store.nodesByIds(matchingNodes).asSequence()
+                .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
                 .flatMap { it.sourceSectionIds.asSequence() }.toSet()
-            val matchingByEpisode = snapshot.sections.filter { it.id in sections }.groupBy { it.episodeId }
+            val matchingByEpisode = store.sectionsByIds(sections).groupBy { it.episodeId }
             val counts = mutableMapOf<Pair<String, String>, Int>()
             val latest = mutableMapOf<Pair<String, String>, Long>()
-            for (episode in snapshot.episodes) {
+            for (episode in store.episodesByIds(matchingByEpisode.keys)) {
                 val role = episode.roleId ?: continue
                 if (episode.workflowRunId != runId || episode.projectId != projectId || episode.purged != null ||
                     !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue

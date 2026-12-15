@@ -312,6 +312,8 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
     override suspend fun episodeIds(): List<MemoryEpisodeId> = inner.episodeIds()
     override suspend fun revision(): Long = inner.revision()
     override suspend fun firstNodeId(): MemoryNodeId? = inner.firstNodeId()
+    override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = inner.sectionsByIds(ids)
+    override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = inner.queueEntries(status)
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = inner.episodesBySource(sourceSessionId)
 
     override val supportsKeyedRecall: Boolean get() = inner.supportsKeyedRecall
