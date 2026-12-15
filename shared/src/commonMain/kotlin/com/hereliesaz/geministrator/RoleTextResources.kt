@@ -62,6 +62,40 @@ import com.hereliesaz.geministrator.resources.role_lesson_writer_name
 import com.hereliesaz.geministrator.resources.role_lesson_writer_description
 import com.hereliesaz.geministrator.resources.role_connected_editor_name
 import com.hereliesaz.geministrator.resources.role_connected_editor_description
+import com.hereliesaz.geministrator.resources.role_product_manager_name
+import com.hereliesaz.geministrator.resources.role_product_manager_description
+import com.hereliesaz.geministrator.resources.role_researcher_name
+import com.hereliesaz.geministrator.resources.role_researcher_description
+import com.hereliesaz.geministrator.resources.role_architect_name
+import com.hereliesaz.geministrator.resources.role_architect_description
+import com.hereliesaz.geministrator.resources.role_epa_representative_name
+import com.hereliesaz.geministrator.resources.role_epa_representative_description
+import com.hereliesaz.geministrator.resources.role_ux_designer_name
+import com.hereliesaz.geministrator.resources.role_ux_designer_description
+import com.hereliesaz.geministrator.resources.role_implementation_engineer_name
+import com.hereliesaz.geministrator.resources.role_implementation_engineer_description
+import com.hereliesaz.geministrator.resources.role_crash_test_dummy_name
+import com.hereliesaz.geministrator.resources.role_crash_test_dummy_description
+import com.hereliesaz.geministrator.resources.role_qa_engineer_name
+import com.hereliesaz.geministrator.resources.role_qa_engineer_description
+import com.hereliesaz.geministrator.resources.role_planner_name
+import com.hereliesaz.geministrator.resources.role_planner_description
+import com.hereliesaz.geministrator.resources.role_reviewer_name
+import com.hereliesaz.geministrator.resources.role_reviewer_description
+import com.hereliesaz.geministrator.resources.role_trainer_name
+import com.hereliesaz.geministrator.resources.role_trainer_description
+import com.hereliesaz.geministrator.resources.role_worker_name
+import com.hereliesaz.geministrator.resources.role_worker_description
+import com.hereliesaz.geministrator.resources.role_adversarial_reviewer_name
+import com.hereliesaz.geministrator.resources.role_adversarial_reviewer_description
+import com.hereliesaz.geministrator.resources.role_code_reviewer_name
+import com.hereliesaz.geministrator.resources.role_code_reviewer_description
+import com.hereliesaz.geministrator.resources.role_recovery_engineer_name
+import com.hereliesaz.geministrator.resources.role_recovery_engineer_description
+import com.hereliesaz.geministrator.resources.role_release_engineer_name
+import com.hereliesaz.geministrator.resources.role_release_engineer_description
+import com.hereliesaz.geministrator.resources.role_hall_monitor_name
+import com.hereliesaz.geministrator.resources.role_hall_monitor_description
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -95,7 +129,23 @@ internal val roleTextResources: Map<String, Pair<StringResource, StringResource>
     "clarifier" to (Res.string.role_clarifier_name to Res.string.role_clarifier_description),
     "policy-drafter" to (Res.string.role_policy_drafter_name to Res.string.role_policy_drafter_description),
     "lesson-writer" to (Res.string.role_lesson_writer_name to Res.string.role_lesson_writer_description),
-    "connected-editor" to (Res.string.role_connected_editor_name to Res.string.role_connected_editor_description),
+    "connected-editor" to (Res.string.role_connected_editor_name to Res.string.role_connected_editor_description),    "product-manager" to (Res.string.role_product_manager_name to Res.string.role_product_manager_description),
+    "researcher" to (Res.string.role_researcher_name to Res.string.role_researcher_description),
+    "architect" to (Res.string.role_architect_name to Res.string.role_architect_description),
+    "epa-representative" to (Res.string.role_epa_representative_name to Res.string.role_epa_representative_description),
+    "ux-designer" to (Res.string.role_ux_designer_name to Res.string.role_ux_designer_description),
+    "implementation-engineer" to (Res.string.role_implementation_engineer_name to Res.string.role_implementation_engineer_description),
+    "crash-test-dummy" to (Res.string.role_crash_test_dummy_name to Res.string.role_crash_test_dummy_description),
+    "qa-engineer" to (Res.string.role_qa_engineer_name to Res.string.role_qa_engineer_description),
+    "planner" to (Res.string.role_planner_name to Res.string.role_planner_description),
+    "reviewer" to (Res.string.role_reviewer_name to Res.string.role_reviewer_description),
+    "trainer" to (Res.string.role_trainer_name to Res.string.role_trainer_description),
+    "worker" to (Res.string.role_worker_name to Res.string.role_worker_description),
+    "adversarial-reviewer" to (Res.string.role_adversarial_reviewer_name to Res.string.role_adversarial_reviewer_description),
+    "code-reviewer" to (Res.string.role_code_reviewer_name to Res.string.role_code_reviewer_description),
+    "recovery-engineer" to (Res.string.role_recovery_engineer_name to Res.string.role_recovery_engineer_description),
+    "release-engineer" to (Res.string.role_release_engineer_name to Res.string.role_release_engineer_description),
+    "hall-monitor" to (Res.string.role_hall_monitor_name to Res.string.role_hall_monitor_description),
 )
 
 /**
