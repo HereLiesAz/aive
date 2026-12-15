@@ -174,7 +174,7 @@ Robustness
 Security (from THREAT_MODEL.md open items)
 - [ ] CI files (`.github/workflows/`, `.gitlab-ci.yml`) not blocked in workspace-agent change sets. Add a path denylist. S.
 - [ ] Workspace agents write branches without a `HumanApproval` task (invariant 4). Make plan approval the default.
-- [ ] Stored secrets fall back to plaintext on desktop (relay node keys) and on web (`WebCredentialStore.kt`, http origins). Refuse or warn.
+- [ ] Stored secrets fall back to plaintext on web (`WebCredentialStore.kt`, http origins): refuse or warn (web is out of scope for now). Desktop is done: the chat-bot, MCP and compute-relay stores keep ciphertext in the OS store or refuse, and the plaintext preferences fallback needs the keeper's explicit `AIVE_ALLOW_PLAINTEXT_SECRETS=1` (`DesktopDistributedComputeCredentialStore.kt`).
 - [ ] Android `allowBackup="true"`: confirm backup and extraction rules exclude secrets and the run store.
 - [ ] Trace-export headers stored as plain settings (`TraceExportSettings.kt`): move to the secret store before any control for trace export returns.
 - [ ] Connector CORS on `/register` and `/token` (`connector/src/worker.js`): check the allowed origin.
