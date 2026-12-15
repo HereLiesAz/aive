@@ -32,6 +32,7 @@ data class RepositoryFileProposal(val baseCommit: String, val files: List<Reposi
     fun validate() {
         require(isGitObjectId(baseCommit)) { "Proposal requires a full base commit SHA" }
         validateProposalPaths(files.map { it.path })
+        requireNoAutomationPaths(files.map { it.path })
         require(files.sumOf { it.content.encodeToByteArray().size.toLong() } <= MAX_TOTAL_BYTES.toLong()) { "Proposal exceeds total content limit" }
         for (file in files) {
             require(file.expectedBlob == null || isGitObjectId(file.expectedBlob)) { "Expected blob must be a full SHA or null" }
@@ -85,6 +86,28 @@ data class RepositoryFileProposal(val baseCommit: String, val files: List<Reposi
                 }
             }
         }
+
+        /**
+         * A proposal may not write the files that run on a repository's own automation: a changed workflow runs with the repository's rights the
+         * next time anything triggers it, whoever approved the change. Reading them is not refused here (snapshots use [validateSnapshotPaths]).
+         */
+        fun requireNoAutomationPaths(paths: List<String>) {
+            val denied = paths.filter { isAutomationPath(it) }
+            require(denied.isEmpty()) { "A proposal may not change CI or automation files: ${denied.joinToString()}" }
+        }
+
+        /** Whether [path] is a CI or automation definition, by directory or file name, ignoring case. */
+        fun isAutomationPath(path: String): Boolean {
+            val lower = path.lowercase()
+            val name = lower.substringAfterLast('/')
+            return AUTOMATION_PREFIXES.any { lower.startsWith(it) || "/$it" in "/$lower" } || name in AUTOMATION_FILES
+        }
+
+        private val AUTOMATION_PREFIXES = listOf(".github/workflows/", ".github/actions/", ".gitlab/", ".circleci/", ".buildkite/", ".azure-pipelines/", ".woodpecker/")
+        private val AUTOMATION_FILES = setOf(
+            ".gitlab-ci.yml", ".gitlab-ci.yaml", ".travis.yml", "jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml",
+            "bitbucket-pipelines.yml", "cloudbuild.yaml", "cloudbuild.yml", ".drone.yml", "appveyor.yml", "codecov.yml",
+        )
 
         /** Validate literal snapshot targets before accessing any backend, including platform readers. */
         fun validateSnapshotPaths(paths: List<String>) {
