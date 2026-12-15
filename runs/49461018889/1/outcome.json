@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49461018889",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:11:22Z",
+  "conclusion": "cancelled",
+  "target_sha": "793ed38090599c6645af926babd1514307210d81",
+  "target_ref": "claude/merge-plan-and-gate",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 17174,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 17174,
+        "sha": "60e088d0d0b361ebf1d0d651f3bf31125f4af13d"
+      }
+    ]
+  }
+}
