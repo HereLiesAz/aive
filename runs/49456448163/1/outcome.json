@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49456448163",
+  "attempt": "1",
+  "created_at": "2026-12-15T03:37:12Z",
+  "conclusion": "cancelled",
+  "target_sha": "8f5828016031defa6c8299d505e3bce384df79c1",
+  "target_ref": "claude/subgraph-recall-switch",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4091,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4091,
+        "sha": "0e48c38caf9b7f998752c16723634fd6e164dc99"
+      }
+    ]
+  }
+}
