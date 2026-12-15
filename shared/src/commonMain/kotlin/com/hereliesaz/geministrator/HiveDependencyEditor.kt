@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.hive_dep_any_outcome
+import com.hereliesaz.geministrator.resources.hive_dep_failure_of
+import com.hereliesaz.geministrator.resources.hive_edit_already_prerequisite
+import com.hereliesaz.geministrator.resources.hive_edit_save_failed
+import com.hereliesaz.geministrator.resources.hive_edit_strand_locked
 import com.hereliesaz.geministrator.resources.hive_dep_editing_copy
 import com.hereliesaz.geministrator.resources.hive_dep_pick_which_step_should_wait
 import com.hereliesaz.geministrator.resources.hive_dep_add_strand
@@ -111,7 +116,7 @@ internal fun HiveDependencyEditor(
     var strandPicked by remember(seed) { mutableStateOf<TaskDefinitionId?>(null) }
     var listOpen by remember(seed) { mutableStateOf(false) }
     var name by remember(seed) { mutableStateOf("${seed.definition.name} copy") }
-    var feedback by remember(seed) { mutableStateOf<String?>(null) }
+    var feedback by remember(seed) { mutableStateOf<HiveFeedback?>(null) }
     var saving by remember(seed) { mutableStateOf(false) }
     var renderFailed by remember(seed) { mutableStateOf(false) }
     var newName by remember(seed) { mutableStateOf("") }
@@ -127,7 +132,7 @@ internal fun HiveDependencyEditor(
         if (saving) return
         when (val result = draft.edit(change)) {
             is HiveEdit.Valid -> { feedback = null; afterwards() }
-            is HiveEdit.Refused -> feedback = result.reason
+            is HiveEdit.Refused -> feedback = HiveFeedback(result.reason, result.args)
         }
     }
 
@@ -138,8 +143,8 @@ internal fun HiveDependencyEditor(
             val target = selected ?: return
             pending = when (val test = draft.preview(target, id, add = true)) {
                 is HiveStrandChange.Valid -> id
-                is HiveStrandChange.Invalid -> { feedback = test.error.humanReadable(); null }
-                HiveStrandChange.Unavailable -> { feedback = "That step is already a prerequisite."; null }
+                is HiveStrandChange.Invalid -> { feedback = HiveFeedback(null, raw = test.error.humanReadable()); null }
+                HiveStrandChange.Unavailable -> { feedback = HiveFeedback(Res.string.hive_edit_already_prerequisite); null }
             }
         } else {
             selected = id
@@ -152,8 +157,8 @@ internal fun HiveDependencyEditor(
     fun change(target: TaskDefinitionId, prerequisite: TaskDefinitionId, add: Boolean) {
         feedback = when (val result = draft.apply(target, prerequisite, add)) {
             is HiveStrandChange.Valid -> null
-            is HiveStrandChange.Invalid -> result.error.humanReadable()
-            HiveStrandChange.Unavailable -> "That strand cannot be edited."
+            is HiveStrandChange.Invalid -> HiveFeedback(null, raw = result.error.humanReadable())
+            HiveStrandChange.Unavailable -> HiveFeedback(Res.string.hive_edit_strand_locked)
         }
         strandPicked = null
         pending = null
@@ -219,8 +224,8 @@ internal fun HiveDependencyEditor(
                     val condition = downstream.condition
                     val conditionWords = when (condition) {
                         TaskCondition.Always -> null
-                        is TaskCondition.OnAnyOutcome -> "Any outcome from ${name(condition.ofTask)} (kept)"
-                        is TaskCondition.OnFailure -> "Failure of ${name(condition.ofTask)} (kept)"
+                        is TaskCondition.OnAnyOutcome -> stringResource(Res.string.hive_dep_any_outcome, name(condition.ofTask))
+                        is TaskCondition.OnFailure -> stringResource(Res.string.hive_dep_failure_of, name(condition.ofTask))
                     }
                     if (conditionWords != null) Text(conditionWords, color = HudDim)
                     if (downstream.dependsOn.isEmpty() && conditionWords == null) Text(stringResource(Res.string.hive_dep_no_prerequisites), color = HudDim)
@@ -263,9 +268,9 @@ internal fun HiveDependencyEditor(
                 HudAction(stringResource(Res.string.hive_edit_copy_card), {
                     when (val card = com.hereliesaz.geministrator.a2a.A2aHiveCard.export(definition, seed.roles)) {
                         is com.hereliesaz.geministrator.a2a.HiveCardExport.Ready -> {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(card.text)); feedback = cardCopied
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(card.text)); feedback = HiveFeedback(null, raw = cardCopied)
                         }
-                        is com.hereliesaz.geministrator.a2a.HiveCardExport.Refused -> feedback = cardTooBig
+                        is com.hereliesaz.geministrator.a2a.HiveCardExport.Refused -> feedback = HiveFeedback(null, raw = cardTooBig)
                     }
                 }, enabled = !saving, tag = "hive-edit-copy-card")
                 if (spatialHiveSupported && !renderFailed) {
@@ -278,7 +283,7 @@ internal fun HiveDependencyEditor(
                         }
                     }
                 }
-                feedback?.let { Text(it, color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                feedback?.let { Text(it.text(), color = HudInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 HudField(name, { if (!saving) name = it }, stringResource(Res.string.hive_dep_new_name), stringResource(Res.string.hive_dep_new_name))
                 Row {
                     HudAction(stringResource(Res.string.hive_dep_cancel), onCancel, enabled = !saving)
@@ -295,7 +300,7 @@ internal fun HiveDependencyEditor(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                feedback = "Couldn't save the new hive. The original is unchanged."
+                                feedback = HiveFeedback(Res.string.hive_edit_save_failed)
                             } finally {
                                 saving = false
                             }
@@ -306,3 +311,9 @@ internal fun HiveDependencyEditor(
         }
     }
 }
+
+/** What the editor says under its controls: a string resource with its arguments, or words that arrive already made (an error from the graph check). */
+private class HiveFeedback(val res: org.jetbrains.compose.resources.StringResource?, val args: List<Any> = emptyList(), val raw: String = "")
+
+@Composable
+private fun HiveFeedback.text(): String = if (res != null) stringResource(res, *args.toTypedArray()) else raw

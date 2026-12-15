@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.prompts_agent_asks
+import com.hereliesaz.geministrator.resources.prompts_an_agent
+import com.hereliesaz.geministrator.resources.prompts_let_agents_use
+import com.hereliesaz.geministrator.resources.prompts_mcp_question
+import com.hereliesaz.geministrator.resources.prompts_plan_reviewed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,11 +152,11 @@ internal fun WorldPrompts(
     val queenAsking = liveWorkflow?.queen.orEmpty().filter { it.takeover != null || it.suggestion != null }.map { queenTitle(it) }
     val asking = asks?.platform.orEmpty().map { it.title } +
         listOfNotNull(
-            consentWaiting?.let { "Let agents use ${it.serverName}?" },
-            elicitationWaiting?.let { "A question from an MCP server" },
+            consentWaiting?.let { stringResource(Res.string.prompts_let_agents_use, it.serverName) },
+            elicitationWaiting?.let { stringResource(Res.string.prompts_mcp_question) },
         ) +
-        agentQuestionsOf(liveWorkflow).map { "${it.who.ifBlank { "An agent" }} asks you something" } +
-        listOfNotNull(plan?.let { "The plan, reviewed" }) + queenAsking
+        agentQuestionsOf(liveWorkflow).map { stringResource(Res.string.prompts_agent_asks, it.who.ifBlank { stringResource(Res.string.prompts_an_agent) }) } +
+        listOfNotNull(plan?.let { stringResource(Res.string.prompts_plan_reviewed) }) + queenAsking
     androidx.compose.runtime.SideEffect { mailbox?.asking = asking }
     val run = liveWorkflow?.run
     val running = run != null && run.status !in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)

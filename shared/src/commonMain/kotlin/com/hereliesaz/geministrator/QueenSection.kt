@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.queen_level_helpful
+import com.hereliesaz.geministrator.resources.queen_level_helpful_what
+import com.hereliesaz.geministrator.resources.queen_level_quiet
+import com.hereliesaz.geministrator.resources.queen_level_quiet_what
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +31,9 @@ import com.hereliesaz.geministrator.queen.QueenLevel
 internal class QueenActions(val level: () -> QueenLevel, val set: (QueenLevel) -> Unit)
 
 /** What each level means, in a sentence. */
-internal fun queenLevelWords(level: QueenLevel): Pair<String, String> = when (level) {
-    QueenLevel.Quiet -> "Quiet" to "What needs you, why a swarm stopped, what she and the Nanny noticed, her suggestions, and one note at the end."
-    QueenLevel.Helpful -> "Helpful" to "Quiet, plus one living line on how far the swarm has got and a digest of what waits."
+internal fun queenLevelWords(level: QueenLevel): Pair<org.jetbrains.compose.resources.StringResource, org.jetbrains.compose.resources.StringResource> = when (level) {
+    QueenLevel.Quiet -> Res.string.queen_level_quiet to Res.string.queen_level_quiet_what
+    QueenLevel.Helpful -> Res.string.queen_level_helpful to Res.string.queen_level_helpful_what
 }
 
 @Composable
@@ -35,7 +41,9 @@ internal fun QueenSection(queen: QueenActions) {
     var level by remember { mutableStateOf(queen.level()) }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (option in QueenLevel.entries) {
-            val (name, what) = queenLevelWords(option)
+            val (nameRes, whatRes) = queenLevelWords(option)
+            val name = stringResource(nameRes)
+            val what = stringResource(whatRes)
             Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { queen.set(option); level = option }.padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (level == option) HudInk else HudDim), modifier = Modifier.weight(1f))

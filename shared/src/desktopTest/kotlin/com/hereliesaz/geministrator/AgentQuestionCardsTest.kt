@@ -47,7 +47,7 @@ class AgentQuestionCardsTest {
     @Test
     fun aNumberFieldThatHoldsWordsIsSaidSoAndNothingIsSent() {
         val wrong = encodeAgentAnswer(request, confirm, mapOf("replicas" to AgentUiValue.Text("lots")))
-        assertEquals("A number was asked for.", wrong.exceptionOrNull()?.message)
+        assertEquals(AgentAnswerProblemKind.NotANumber, (wrong.exceptionOrNull() as AgentAnswerProblem).kind)
         val right = encodeAgentAnswer(request, confirm, mapOf("replicas" to AgentUiValue.Text("3"), "plan" to AgentUiValue.Choices(listOf("large"))))
         assertTrue(right.getOrThrow().contains("\"confirm\""))
     }
