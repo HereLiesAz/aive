@@ -46,8 +46,14 @@ internal class DesktopOrchestrationDecisionModel(
     override fun minConfidence(question: OrchestrationQuestion): Double? =
         runCatching { load()?.thresholds?.get(question.id) }.getOrNull()
 
-    @Synchronized
+    /** Waits its turn on the CPU lane (small classifier, so it runs on the CPU), then answers. Callers are synchronous, so this blocks the calling thread. */
     override fun answer(text: String, questions: List<OrchestrationQuestion>): Map<OrchestrationQuestion, List<Double>>? =
+        kotlinx.coroutines.runBlocking {
+            com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared.run(com.hereliesaz.geministrator.scheduling.ComputeLane.Cpu) { answerNow(text, questions) }
+        }
+
+    @Synchronized
+    private fun answerNow(text: String, questions: List<OrchestrationQuestion>): Map<OrchestrationQuestion, List<Double>>? =
         runCatching {
             val model = load() ?: return null
             val ids = model.tokenizer.encode(text).ids
