@@ -47,7 +47,7 @@ class PassiveMemoryCallSiteScanTest {
      */
     @Test
     fun everyModelAnswerCallSiteIsKnown() {
-        val ask = Regex("""(?m)(\b(?:model|base|caller|planner|writer)|voice\.model|^[ \t]*)\.answer\(""")
+        val ask = Regex("""(?m)(\b(?:model|queen|base|caller|planner|writer)|voice\.model|^[ \t]*)\.answer\(""")
         val found = sources().filter { !it.path.contains("/providers/") }
             .associate { it.name to ask.findAll(code(it).joinToString("\n")).count() }.filterValues { it > 0 }
         val known = mapOf(
