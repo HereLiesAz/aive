@@ -125,4 +125,20 @@ class PeerConsultationTest {
         assertNull(PeerConsultationNote.parse("DECLINE architect\nNo"))
         assertNull(PeerConsultationNote.parse("GROUP-NOTE reviewer made-up\nFinding"))
     }
+
+    @Test
+    fun aLeadingEvidenceLineCitesReferencesAndAMalformedOneStaysInTheText() {
+        val cited = requireNotNull(PeerConsultationNote.parse("PEER Objection reviewer\nEVIDENCE mem:42 msg-7 mem:42\nThe cache is stale."))
+        assertEquals(listOf("mem:42", "msg-7"), cited.evidence)
+        assertEquals("The cache is stale.", cited.body)
+        assertTrue("Cited evidence (unverified references): mem:42, msg-7" in cited.advisoryText("architect"))
+
+        val tooMany = requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nEVIDENCE a b c d e\nText"))
+        assertTrue(tooMany.evidence.isEmpty())
+        assertTrue(tooMany.body.startsWith("EVIDENCE a b c d e"))
+
+        val citationOnly = requireNotNull(PeerConsultationNote.parse("PEER Observation reviewer\nEVIDENCE a"))
+        assertTrue(citationOnly.evidence.isEmpty())
+        assertEquals("EVIDENCE a", citationOnly.body)
+    }
 }
