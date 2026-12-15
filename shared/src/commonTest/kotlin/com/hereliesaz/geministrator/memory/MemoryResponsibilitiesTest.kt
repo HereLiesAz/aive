@@ -116,3 +116,19 @@ class MemoryResponsibilityRunnerTest {
         assertEquals(null, HabitReview.note(HabitReview.flagged(com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState())))
     }
 }
+
+class MemoryResponsibilityPersistenceTest {
+    @Test
+    fun theSettingsBackedLedgerRoundTripsAndClearErasesIt() {
+        val settings = com.russhwolf.settings.MapSettings()
+        val first = MemoryLayerSettingsStore(settings).responsibilities
+        MemoryResponsibilityDefaults.ensure(first)
+        first.recordRun(MemoryResponsibilityDefaults.HABIT_REVIEW, 42L, 3)
+        val reloaded = MemoryLayerSettingsStore(settings).responsibilities
+        assertEquals(42L, reloaded.all.single { it.id == MemoryResponsibilityDefaults.HABIT_REVIEW }.lastRunAtEpochMillis)
+        reloaded.clear()
+        assertEquals(0, reloaded.all.size)
+        assertEquals(null, settings.getStringOrNull(MemoryLayerSettingsStore.RESPONSIBILITIES_KEY))
+        assertEquals(0, MemoryLayerSettingsStore(settings).responsibilities.all.size)
+    }
+}
