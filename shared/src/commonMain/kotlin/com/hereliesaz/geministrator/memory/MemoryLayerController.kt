@@ -288,6 +288,7 @@ class MemoryLayerController(
             keywordTriggers.clear()
         }
         settingsStore.directAttention.clear()
+        settingsStore.roleRelevance.clear()
         cueMutex.withLock {
             settingsStore.managedAttention.clear()
             attention.clear()
@@ -914,6 +915,28 @@ class MemoryLayerController(
     private var lastHabitReviewNote: String? = null
     private val recollectionLinkers = HashMap<String, MemoryRecollectionLinker>()
 
+    /**
+     * Set by the app: runs one idle pass of creatures weighting memories ([MemorySortPlanner]) with the queen's model, given the paged
+     * candidate source and the weight store. Null until the app sets it, so nothing runs without it; and nothing runs unless the keeper's
+     * switch ([MemoryLayerSettings.creaturesSortMemory]) is on.
+     */
+    var creatureSort: (suspend (store: RoleRelevanceStore, candidates: suspend (Set<String>) -> List<SortCandidate>) -> Int)? = null
+
+    /** The newest notes of every bank, a few pages at a time, skipping [skip]: never a whole bank. */
+    private suspend fun sortCandidates(skip: Set<String>): List<SortCandidate> {
+        val out = ArrayList<SortCandidate>()
+        for (workflow in banks.known()) {
+            val store = banks.store(workflow)
+            for (page in 0 until SORT_PAGES) {
+                val nodes = store.recentClerkNodes(SORT_PAGE_SIZE, page * SORT_PAGE_SIZE)
+                nodes.filter { it.id.value !in skip && it.text.isNotBlank() }.forEach { out += SortCandidate(it.id.value, it.text.take(MemorySortPlanner.MAX_EXCERPT)) }
+                if (nodes.size < SORT_PAGE_SIZE || out.size >= SORT_POOL) break
+            }
+            if (out.size >= SORT_POOL) break
+        }
+        return out.take(SORT_POOL)
+    }
+
     private val responsibilityRunner by lazy {
         MemoryResponsibilityRunner(
             responsibilityLedger,
@@ -924,6 +947,11 @@ class MemoryLayerController(
                     if (note != null && note != lastHabitReviewNote) journal.record("habits", note)
                     lastHabitReviewNote = note
                     flagged.size
+                },
+                MemoryResponsibilityDefaults.MEMORY_SORT to { _: Int ->
+                    // Only when the keeper switched it on and the app wired a pass; the scheduler already waits out a working swarm (Awake).
+                    val sort = creatureSort
+                    if (!settings.value.creaturesSortMemory || !active || sort == null) 0 else sort(settingsStore.roleRelevance, ::sortCandidates)
                 },
                 MemoryResponsibilityDefaults.RECOLLECTION_LINK to { budget: Int ->
                     // Only adds Recalled/AssociatedWith edges; nothing is merged, discarded or resolved.
@@ -2373,7 +2401,11 @@ class MemoryLayerController(
         val (ranked, chronological) = if (planned) gripPlan(request, queryPlan) else emptyList<MemoryRecallHit>() to emptySet<String>()
         // Cue-first: the Attention Deficit Dial decides whether deeper resolutions may surface.
         // Attention selects from the collective ranking; provenance is descriptive only.
-        val hits = agentAttention.select(ranked)
+        // A role's own weights may reorder only the hits that tie on score, after attention has chosen them: the set is never changed.
+        val hits = MemorySortPlanner.tieBreakByRelevance(
+            agentAttention.select(ranked),
+            request.orchestrationContext.roleId?.value?.let { role -> settingsStore.roleRelevance.forRole(role).associate { it.memoryId to it.weight } }.orEmpty(),
+        )
         // Recalls the agent asked for that its provider could not take mid-session arrive now.
         val (pending, firstPrompt) = cueMutex.withLock {
             val first = !session.protocolGiven
@@ -2904,6 +2936,11 @@ private const val MINIMUM_UNTIL_READY_MILLIS = 1_000L
 private const val OPEN_SESSION_BANKS_PROBABILITY = 0.9
 private const val MINIMUM_PAUSE_MILLIS = 250L
 private const val RESPONSIBILITY_UNITS_PER_PASS = 500
+
+/** How many notes a memory-sort pass reads at once, in how many pages, and the most it keeps as its pool. */
+private const val SORT_PAGE_SIZE = 25
+private const val SORT_PAGES = 4
+private const val SORT_POOL = 40
 
 /** Of two packets, the more urgent: the higher priority, then the one queued earlier. */
 internal fun mostUrgent(a: Pair<String, MemoryQueueEntry>?, b: Pair<String, MemoryQueueEntry>): Pair<String, MemoryQueueEntry> {

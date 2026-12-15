@@ -4,6 +4,7 @@ import android.os.Build
 import com.hereliesaz.geministrator.providers.cli.CliProbe
 import com.hereliesaz.geministrator.providers.cli.CliRunResultParser
 import com.hereliesaz.geministrator.providers.cli.CliRunScript
+import com.hereliesaz.geministrator.providers.cli.ProotRuntimeLayout
 import io.ktor.client.HttpClient
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -51,7 +52,8 @@ internal sealed interface CliRuntimeState {
 
     data object Ready : CliRuntimeState
 
-    data class Failed(val reason: String) : CliRuntimeState
+    /** [reason] is one line; [details] is the checks and the program's own text, shown behind a "details" control. */
+    data class Failed(val reason: String, val details: String? = null) : CliRuntimeState
 }
 
 /** What a run in the runtime printed: standard output and error together, its tail only, and how it ended. */
@@ -127,6 +129,16 @@ internal class AndroidCliRuntime(
 
     private fun lib(name: String) = File(nativeLibraryDir, name)
 
+    /** The preconditions of a runtime run that do not hold, read from the file system now (see [ProotRuntimeLayout.failedPreconditions]). */
+    private fun failedPreconditions(): List<String> = ProotRuntimeLayout.failedPreconditions(
+        ProotRuntimeLayout.Facts(
+            abi = supportedAbis.firstOrNull(),
+            prootPresent = lib("libproot.so").isFile, loaderPresent = lib("libproot-loader.so").isFile, tallocPresent = lib("libtalloc.so").isFile,
+            rootPresent = root.isDirectory, bashPresent = File(prefix, "bin/bash").exists(), shPresent = File(prefix, "bin/sh").exists(),
+        ),
+        AndroidCliRuntimePins.ABI,
+    )
+
     /** Why the runtime cannot exist here, or null. The proot libraries are put in the APK by the build; a build without them says so. */
     fun unavailableReason(): String? = when {
         AndroidCliRuntimePins.ABI !in supportedAbis -> "The Linux runtime needs a 64-bit ARM phone; this one is not."
@@ -175,8 +187,10 @@ internal class AndroidCliRuntime(
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             if (result.startFailure != null) throw IOException("Could not start the runtime: ${result.startFailure}")
             if (!outcome.ok) {
-                val detail = if (outcome.summary == CliRunResultParser.NO_INSTALL_RESULT) " " + result.diagnosis() else ""
-                throw IOException("Installing the base packages failed: ${outcome.summary}$detail")
+                if (outcome.summary == CliRunResultParser.NO_INSTALL_RESULT) {
+                    throw IOException(ProotRuntimeLayout.noResultMessage("Installing the base packages", failedPreconditions(), result.diagnosis()))
+                }
+                throw IOException("Installing the base packages failed: ${outcome.summary}")
             }
             readyMarker.writeText(readyContent)
             mutableState.value = CliRuntimeState.Ready
@@ -184,7 +198,8 @@ internal class AndroidCliRuntime(
             mutableState.value = initialState()
             throw cancelled
         } catch (failure: Exception) {
-            mutableState.value = CliRuntimeState.Failed((failure.message ?: "Preparing the Linux runtime failed.").take(600) + " Press Install to try again.")
+            val reason = ProotRuntimeLayout.split(failure.message ?: "Preparing the Linux runtime failed.")
+            mutableState.value = CliRuntimeState.Failed(reason.headline + " Press Install to try again.", reason.details)
         }
     }
 
@@ -349,6 +364,11 @@ internal class AndroidCliRuntime(
         if (File("/linkerconfig/ld.config.txt").exists()) { add("-b"); add("/linkerconfig/ld.config.txt") }
         // Folders of the app's own that the guest is given a path to (a model's files): host folder, then where the guest sees it.
         binds.forEach { (host, guestPath) -> add("-b"); add(host.absolutePath + ":" + guestPath) }
+        // The prefix's folders where programs expect them (/bin/sh above all), as termux-chroot does; apt and dpkg start hooks through /bin/sh.
+        ProotRuntimeLayout.chrootBinds(prefix.absolutePath).forEach { (host, guestPath) ->
+            File(root, guestPath.removePrefix("/")).mkdirs()
+            if (File(host).exists()) { add("-b"); add("$host:$guestPath") }
+        }
         add("-w"); add(CliRunScript.RUNTIME_HOME)
         addAll(guest)
     }

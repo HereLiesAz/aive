@@ -1,5 +1,26 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.adopt_already_decided
+import com.hereliesaz.geministrator.resources.adopt_breaks_loop
+import com.hereliesaz.geministrator.resources.adopt_cannot
+import com.hereliesaz.geministrator.resources.adopt_not_recorded
+import com.hereliesaz.geministrator.resources.adopt_noted
+import com.hereliesaz.geministrator.resources.adopt_revert_conflict
+import com.hereliesaz.geministrator.resources.adopt_save_failed
+import com.hereliesaz.geministrator.resources.adopt_stale
+import com.hereliesaz.geministrator.resources.places_adopted_mark
+import com.hereliesaz.geministrator.resources.places_blocker_field
+import com.hereliesaz.geministrator.resources.places_blocker_hint
+import com.hereliesaz.geministrator.resources.places_child_authority
+import com.hereliesaz.geministrator.resources.places_child_tools
+import com.hereliesaz.geministrator.resources.places_hive_not_opened
+import com.hereliesaz.geministrator.resources.places_hive_unavailable
+import com.hereliesaz.geministrator.resources.places_more_colony
+import com.hereliesaz.geministrator.resources.places_more_memory
+import com.hereliesaz.geministrator.resources.places_not_decided
+import com.hereliesaz.geministrator.resources.places_replan_failed
+import com.hereliesaz.geministrator.resources.places_revise_failed
+import com.hereliesaz.geministrator.resources.places_ways_in
 import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.places_edit_a_copy
 import com.hereliesaz.geministrator.resources.places_revised
@@ -47,6 +68,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.bisociate_from_here
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_colony
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
@@ -74,6 +96,7 @@ import com.hereliesaz.geministrator.resources.world_train_send
 import com.hereliesaz.geministrator.resources.world_train_started
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -131,16 +154,16 @@ internal data class ProposalRow(val id: String, val kind: String, val summary: S
 internal enum class ProposalVerb { Adopt, Dismiss, Revert, Use }
 
 /** What an adoption's result says to the keeper, in a few words; null when it simply went. */
-internal fun AdoptionResult.keeperWords(): String? = when (this) {
+internal suspend fun AdoptionResult.keeperWords(): String? = when (this) {
     AdoptionResult.Done -> null
-    AdoptionResult.Noted -> "Noted: the app does not apply this kind by itself; it is yours to do by hand."
-    AdoptionResult.Stale -> "The role changed since this was drafted, so it was set aside."
-    AdoptionResult.AlreadyDecided -> "It was already decided."
-    is AdoptionResult.Cannot -> "It cannot be applied as written: $why"
-    is AdoptionResult.BreaksLoop -> "It would break the loop's own rules, so it was not applied."
-    AdoptionResult.RevertConflict -> "It cannot be put back: the text is no longer what it was when adopted."
-    is AdoptionResult.SaveFailed -> "It could not be saved: $reason"
-    AdoptionResult.NotRecorded -> "It was applied, but is no longer on record as waiting."
+    AdoptionResult.Noted -> getString(Res.string.adopt_noted)
+    AdoptionResult.Stale -> getString(Res.string.adopt_stale)
+    AdoptionResult.AlreadyDecided -> getString(Res.string.adopt_already_decided)
+    is AdoptionResult.Cannot -> getString(Res.string.adopt_cannot, why)
+    is AdoptionResult.BreaksLoop -> getString(Res.string.adopt_breaks_loop)
+    AdoptionResult.RevertConflict -> getString(Res.string.adopt_revert_conflict)
+    is AdoptionResult.SaveFailed -> getString(Res.string.adopt_save_failed, reason)
+    AdoptionResult.NotRecorded -> getString(Res.string.adopt_not_recorded)
 }
 
 /** A hive to start by name: what it is called and what it does. */
@@ -190,18 +213,18 @@ internal fun WorldPlacePanel(
 ) {
     when (place) {
         HudPlace.Colony -> {
-            val more: @Composable () -> Unit = { settings?.let { SectionMenu("Colony", it, SettingsGroup.Colony, null) } }
+            val more: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_more_colony), it, SettingsGroup.Colony, null) } }
             if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, more)
             else if (settings != null && settings.sectionsIn(SettingsGroup.Colony).isNotEmpty()) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_colony)); more() }
         }
         HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, modifier)
         HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) PlaceCard(modifier) {
-            SectionMenu("Memory", settings, SettingsGroup.Memory, onClose)
+            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose)
         }
         HudPlace.Evolve -> {
             // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
             val start = if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
-            val ways: @Composable () -> Unit = { settings?.let { SectionMenu("Ways in", it, SettingsGroup.Evolve, null, startOn = start) } }
+            val ways: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_ways_in), it, SettingsGroup.Evolve, null, startOn = start) } }
             if (actions != null) EvolvePanel(actions, onClose, modifier, ways)
             else if (settings != null) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_evolve)); ways() }
         }
@@ -257,7 +280,10 @@ private fun WorkPanel(
     var hiveObjective by remember { mutableStateOf("") }
     var openingEditor by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<String?>(null) }
+    val hiveUnavailable = stringResource(Res.string.places_hive_unavailable)
+    val hiveNotOpened = stringResource(Res.string.places_hive_not_opened)
     val editorScope = rememberLoggedScope()
+    val placeState = LocalWorldPlace.current
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
@@ -288,11 +314,11 @@ private fun WorkPanel(
                                 try {
                                     val seed = editor.load(hive.id)
                                     if (seed != null && chosen?.id == hive.id && orchestrating) onEditHive(seed)
-                                    else if (seed == null) editorError = "That hive isn't available to edit."
+                                    else if (seed == null) editorError = hiveUnavailable
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {
-                                    editorError = "Couldn't open that hive."
+                                    editorError = hiveNotOpened
                                 } finally {
                                     openingEditor = false
                                 }
@@ -328,6 +354,7 @@ private fun WorkPanel(
                         if (isPicked) Glyph(HudGlyph.Check, 16.dp)
                     }
                     Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!merging && run.objective.isNotBlank()) HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(run.objective); placeState?.open = HudPlace.Memory }, tag = "work-bisociate-${run.id.value}")
                 }
             }
         }
@@ -382,13 +409,14 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
     var replanning by remember(runId) { mutableStateOf(false) }
     var replanResult by remember(runId) { mutableStateOf<String?>(null) }
     val replanDone = stringResource(Res.string.places_replanned)
+    val replanFailed = stringResource(Res.string.places_replan_failed)
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         actions.replan?.let { replan ->
             if (!replanning) HudAction(stringResource(Res.string.places_replan), {
                 replanning = true
                 replanResult = null
                 scope.launch {
-                    replanResult = try { replan(runId) ?: replanDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { "The re-plan failed." }
+                    replanResult = try { replan(runId) ?: replanDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { replanFailed }
                     replanning = false
                     revision++
                 }
@@ -400,13 +428,14 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
             var reviseResult by remember(runId) { mutableStateOf<String?>(null) }
             var revising by remember(runId) { mutableStateOf(false) }
             val reviseDone = stringResource(Res.string.places_revised)
+            val reviseFailed = stringResource(Res.string.places_revise_failed)
             val reviseSend = {
                 val clean = objection.trim()
                 if (clean.isNotEmpty() && !revising) {
                     revising = true
                     reviseResult = null
                     scope.launch {
-                        reviseResult = try { revise(clean)?.also { } ?: reviseDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { "The revision failed." }
+                        reviseResult = try { revise(clean)?.also { } ?: reviseDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { reviseFailed }
                         if (reviseResult == reviseDone) objection = ""
                         revising = false
                         revision++
@@ -428,7 +457,7 @@ private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
             }
         }
         HudField(
-            line, { line = it; outcome = null }, "Something this hive still needs", "Name something this hive still needs", onSend = add,
+            line, { line = it; outcome = null }, stringResource(Res.string.places_blocker_hint), stringResource(Res.string.places_blocker_field), onSend = add,
             trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
         )
         if (outcome == false) Text(stringResource(Res.string.places_not_added_it_is_already_ther), style = hudCaps(9))
@@ -483,8 +512,8 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
             parents = child.parents.mapNotNull { byId[it]?.keeperName() },
             description = child.description,
             lines = listOfNotNull(
-                child.authorities.takeIf { it.isNotEmpty() }?.let { "Authority" to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
-                child.toolCeiling.takeIf { it.isNotEmpty() }?.let { "Tools" to it.sorted().joinToString(", ") },
+                child.authorities.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.places_child_authority) to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
+                child.toolCeiling.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.places_child_tools) to it.sorted().joinToString(", ") },
             ),
         )
     }
@@ -517,6 +546,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
         }
     }
     var said by remember { mutableStateOf<String?>(null) }
+    val couldNotDecide = stringResource(Res.string.places_not_decided)
     val scope = rememberLoggedScope()
     val hatched = actions.hatching()
     val stableActions = LocalStable.current
@@ -566,7 +596,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
             }
             for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(p.kind.uppercase() + if (p.adopted) "  ·  ADOPTED" else "", style = hudCaps(9), maxLines = 1)
+                Text(p.kind.uppercase() + if (p.adopted) stringResource(Res.string.places_adopted_mark) else "", style = hudCaps(9), maxLines = 1)
                 if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
@@ -579,7 +609,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {
-                                    "It could not be decided."
+                                    couldNotDecide
                                 }
                                 reload++
                                 state?.let { it.revision++ }

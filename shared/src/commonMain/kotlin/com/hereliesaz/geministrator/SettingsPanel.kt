@@ -5,6 +5,23 @@ import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.settings_back
 import com.hereliesaz.geministrator.resources.settings_close_named
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.settings_section_repositories
+import com.hereliesaz.geministrator.resources.settings_section_schedules
+import com.hereliesaz.geministrator.resources.settings_section_artifacts
+import com.hereliesaz.geministrator.resources.settings_section_memory
+import com.hereliesaz.geministrator.resources.settings_section_sources
+import com.hereliesaz.geministrator.resources.settings_section_local_agents
+import com.hereliesaz.geministrator.resources.settings_section_tools
+import com.hereliesaz.geministrator.resources.settings_section_remote_agents
+import com.hereliesaz.geministrator.resources.settings_section_store
+import com.hereliesaz.geministrator.resources.settings_section_device
+import com.hereliesaz.geministrator.resources.settings_section_other_devices
+import com.hereliesaz.geministrator.resources.settings_section_chat_bots
+import com.hereliesaz.geministrator.resources.settings_section_traces
+import com.hereliesaz.geministrator.resources.settings_section_entire
+import com.hereliesaz.geministrator.resources.settings_section_setup_file
+import com.hereliesaz.geministrator.resources.settings_section_log
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,14 +104,23 @@ internal class SettingsActions(
 internal enum class SettingsGroup { Colony, Memory, Evolve, Settings }
 
 /** The sections. */
-internal enum class SettingsSection(val title: String, val group: SettingsGroup) {
-    Repositories("Repositories", SettingsGroup.Colony), Schedules("Schedules", SettingsGroup.Colony), Artifacts("Artifacts", SettingsGroup.Colony),
-    Memory("Memory", SettingsGroup.Memory),
-    Sources("Sources", SettingsGroup.Evolve), LocalAgents("Local agents", SettingsGroup.Evolve), Tools("Tools", SettingsGroup.Evolve),
-    Agents("Remote agents", SettingsGroup.Evolve), Store("Store", SettingsGroup.Evolve),
-    Device("This device", SettingsGroup.Settings), Compute("Other devices", SettingsGroup.Settings), Chat("Chat bots", SettingsGroup.Settings),
-    Telemetry("Traces", SettingsGroup.Settings), Entire("Entire", SettingsGroup.Settings), Setup("Setup file", SettingsGroup.Settings),
-    Log("Log", SettingsGroup.Settings),
+internal enum class SettingsSection(val title: StringResource, val group: SettingsGroup) {
+    Repositories(Res.string.settings_section_repositories, SettingsGroup.Colony),
+    Schedules(Res.string.settings_section_schedules, SettingsGroup.Colony),
+    Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Colony),
+    Memory(Res.string.settings_section_memory, SettingsGroup.Memory),
+    Sources(Res.string.settings_section_sources, SettingsGroup.Evolve),
+    LocalAgents(Res.string.settings_section_local_agents, SettingsGroup.Evolve),
+    Tools(Res.string.settings_section_tools, SettingsGroup.Evolve),
+    Agents(Res.string.settings_section_remote_agents, SettingsGroup.Evolve),
+    Store(Res.string.settings_section_store, SettingsGroup.Evolve),
+    Device(Res.string.settings_section_device, SettingsGroup.Settings),
+    Compute(Res.string.settings_section_other_devices, SettingsGroup.Settings),
+    Chat(Res.string.settings_section_chat_bots, SettingsGroup.Settings),
+    Telemetry(Res.string.settings_section_traces, SettingsGroup.Settings),
+    Entire(Res.string.settings_section_entire, SettingsGroup.Settings),
+    Setup(Res.string.settings_section_setup_file, SettingsGroup.Settings),
+    Log(Res.string.settings_section_log, SettingsGroup.Settings),
 }
 
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
@@ -128,7 +154,7 @@ internal fun SectionMenu(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { open = section }.testTag("settings-open-${section.name.lowercase()}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(section.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk), modifier = Modifier.weight(1f))
+                        Text(stringResource(section.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk), modifier = Modifier.weight(1f))
                         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudDim))
                     }
                 }

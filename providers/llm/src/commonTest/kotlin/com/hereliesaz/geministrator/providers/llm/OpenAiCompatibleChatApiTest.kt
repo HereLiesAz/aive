@@ -312,3 +312,50 @@ class OpenAiCompatibleChatApiTest {
         )
     }
 }
+
+/** Kilo's `kilo-auto/free` routes to reasoning models that can spend a small output cap before writing any text (seen 2026-12-15). */
+class ReasoningRouteTest {
+    private val spent = """{"id":"x","object":"chat.completion","model":"meta/muse-ember-1.1:free","provider":"Meta",
+        "choices":[{"index":0,"finish_reason":"length","native_finish_reason":"max_output_tokens",
+        "message":{"role":"assistant","content":null,"refusal":null,"reasoning":null,
+        "reasoning_details":[{"type":"reasoning.encrypted","data":"abc"}]}}],"usage":{"prompt_tokens":15,"completion_tokens":20}}"""
+    private val answered = """{"id":"y","object":"chat.completion","model":"meta/muse-ember-1.1:free",
+        "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"ready","reasoning":"thinking it over"}}],
+        "usage":{"prompt_tokens":15,"completion_tokens":109}}"""
+
+    private fun api(bodies: MutableList<String>, sent: MutableList<String>): Pair<OpenAiCompatibleChatApi, HttpClient> {
+        val client = HttpClient(MockEngine { request ->
+            sent += (request.body as TextContent).text
+            respond(bodies.removeAt(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+        return OpenAiCompatibleChatApi(LlmApiKeyProvider { "" }, "kilo-auto/free", "https://kilo.test/api/gateway", requireApiKey = false, freeOfCharge = true, client = client) to client
+    }
+
+    @Test
+    fun aCapSpentOnHiddenReasoningIsAskedAgainWithNoCapAndTheReasoningIsNotTheAnswer() = runTest {
+        val sent = mutableListOf<String>()
+        val (api, client) = api(mutableListOf(spent, answered), sent)
+        try {
+            val result = api.generateWithBudget("Reply with ready", 20)
+            assertEquals("ready", result.text)
+            assertEquals(2, sent.size)
+            assertContains(sent[0], "max_tokens")
+            assertEquals(false, "max_tokens" in sent[1])
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun anEmptyReplyWithNoCapToDropStillFailsAsBefore() = runTest {
+        val sent = mutableListOf<String>()
+        val (api, client) = api(mutableListOf(spent), sent)
+        try {
+            val e = assertFailsWith<SpentGenerationFailure> { api.generate("Reply with ready") }
+            assertContains(e.message.orEmpty(), "did not contain assistant text")
+            assertEquals(1, sent.size)
+        } finally {
+            client.close()
+        }
+    }
+}

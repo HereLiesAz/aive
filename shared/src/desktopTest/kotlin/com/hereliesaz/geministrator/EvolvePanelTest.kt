@@ -58,9 +58,11 @@ class EvolvePanelTest {
 
     @Test
     fun anAdoptionSaysWhyOnlyWhenItDidNotGo() {
-        assertEquals(null, AdoptionResult.Done.keeperWords())
-        assertTrue(AdoptionResult.Stale.keeperWords()!!.contains("changed"))
-        assertTrue(AdoptionResult.Cannot("no such hive").keeperWords()!!.contains("no such hive"))
+        kotlinx.coroutines.runBlocking {
+            assertEquals(null, AdoptionResult.Done.keeperWords())
+            assertTrue(AdoptionResult.Stale.keeperWords()!!.contains("changed"))
+            assertTrue(AdoptionResult.Cannot("no such hive").keeperWords()!!.contains("no such hive"))
+        }
     }
 
     @Test

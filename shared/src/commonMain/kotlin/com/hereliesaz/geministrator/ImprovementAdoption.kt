@@ -80,7 +80,7 @@ internal class ImprovementAdoption(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            AdoptionResult.SaveFailed(failure.message ?: failure::class.simpleName.orEmpty())
+            AdoptionResult.SaveFailed(plainFailureLineOutsideComposition(failure.message))
         }
 
     suspend fun adopt(id: String): AdoptionResult = decisions.withLock {
@@ -123,7 +123,7 @@ internal class ImprovementAdoption(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    return@withLock AdoptionResult.SaveFailed(failure.message ?: failure::class.simpleName.orEmpty())
+                    return@withLock AdoptionResult.SaveFailed(plainFailureLineOutsideComposition(failure.message))
                 }
                 if (!recordedRevision) return@withLock AdoptionResult.Stale
                 val decided = this.store.decide(proposal.id) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }

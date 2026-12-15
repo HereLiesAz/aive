@@ -1,5 +1,70 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.more_agent_bad_address_long
+import com.hereliesaz.geministrator.resources.more_agent_token_not_kept
+import com.hereliesaz.geministrator.resources.more_agent_trouble_bad_address
+import com.hereliesaz.geministrator.resources.more_agent_trouble_no_card
+import com.hereliesaz.geministrator.resources.more_agent_trouble_no_rpc
+import com.hereliesaz.geministrator.resources.more_agent_trouble_not_card
+import com.hereliesaz.geministrator.resources.more_agent_trouble_other
+import com.hereliesaz.geministrator.resources.more_agent_trouble_unreachable
+import com.hereliesaz.geministrator.resources.more_chat_link_connected
+import com.hereliesaz.geministrator.resources.more_chat_link_connecting
+import com.hereliesaz.geministrator.resources.more_chat_link_failed
+import com.hereliesaz.geministrator.resources.more_chat_link_off
+import com.hereliesaz.geministrator.resources.more_chat_link_refused
+import com.hereliesaz.geministrator.resources.more_cli_no_phone_way
+import com.hereliesaz.geministrator.resources.more_cli_not_available
+import com.hereliesaz.geministrator.resources.more_noun_hive
+import com.hereliesaz.geministrator.resources.more_noun_hives
+import com.hereliesaz.geministrator.resources.more_noun_neighborhood
+import com.hereliesaz.geministrator.resources.more_noun_neighborhoods
+import com.hereliesaz.geministrator.resources.more_noun_repository_key
+import com.hereliesaz.geministrator.resources.more_noun_repository_keys
+import com.hereliesaz.geministrator.resources.more_noun_role
+import com.hereliesaz.geministrator.resources.more_noun_roles
+import com.hereliesaz.geministrator.resources.more_noun_setting
+import com.hereliesaz.geministrator.resources.more_noun_settings
+import com.hereliesaz.geministrator.resources.more_noun_source_key
+import com.hereliesaz.geministrator.resources.more_noun_source_keys
+import com.hereliesaz.geministrator.resources.more_setup_brought_in
+import com.hereliesaz.geministrator.resources.more_setup_fail_crypto
+import com.hereliesaz.geministrator.resources.more_setup_fail_newer
+import com.hereliesaz.geministrator.resources.more_setup_fail_not_file
+import com.hereliesaz.geministrator.resources.more_setup_fail_passphrase
+import com.hereliesaz.geministrator.resources.more_setup_left_out
+import com.hereliesaz.geministrator.resources.more_setup_moved
+import com.hereliesaz.geministrator.resources.more_setup_nothing_new
+import com.hereliesaz.geministrator.resources.more_agent_let_in
+import com.hereliesaz.geministrator.resources.more_agent_reading_card
+import com.hereliesaz.geministrator.resources.more_artifacts_auto
+import com.hereliesaz.geministrator.resources.more_artifacts_auto_detail
+import com.hereliesaz.geministrator.resources.more_artifacts_choose_another
+import com.hereliesaz.geministrator.resources.more_artifacts_choose_folder
+import com.hereliesaz.geministrator.resources.more_artifacts_no_folder
+import com.hereliesaz.geministrator.resources.more_artifacts_saved_into
+import com.hereliesaz.geministrator.resources.more_chat_listen
+import com.hereliesaz.geministrator.resources.more_cli_allow_config
+import com.hereliesaz.geministrator.resources.more_cli_allow_config_detail
+import com.hereliesaz.geministrator.resources.more_cli_pass_keys
+import com.hereliesaz.geministrator.resources.more_cli_pass_keys_detail
+import com.hereliesaz.geministrator.resources.more_entire_record
+import com.hereliesaz.geministrator.resources.more_entire_record_detail
+import com.hereliesaz.geministrator.resources.more_memory_pause_consolidation
+import com.hereliesaz.geministrator.resources.more_memory_paused_detail
+import com.hereliesaz.geministrator.resources.more_memory_remember
+import com.hereliesaz.geministrator.resources.more_memory_remember_off
+import com.hereliesaz.geministrator.resources.more_memory_remember_on
+import com.hereliesaz.geministrator.resources.more_memory_working_detail
+import com.hereliesaz.geministrator.resources.more_sources_allow_per_call
+import com.hereliesaz.geministrator.resources.more_sources_per_call_off
+import com.hereliesaz.geministrator.resources.more_sources_per_call_on
+import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first
+import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first_detail
+import com.hereliesaz.geministrator.resources.more_traces_content_detail
+import com.hereliesaz.geministrator.resources.more_traces_endpoint_first
+import com.hereliesaz.geministrator.resources.more_traces_include_content
+import com.hereliesaz.geministrator.resources.more_traces_send
 import com.hereliesaz.geministrator.resources.more_finished_runs_as_opentelemet
 import com.hereliesaz.geministrator.resources.more_that_is_not_an_address_the_e
 import com.hereliesaz.geministrator.resources.more_headers_are_name_value_separ
@@ -40,6 +105,8 @@ import com.hereliesaz.geministrator.resources.more_unpair
 import com.hereliesaz.geministrator.resources.more_forget_token
 import com.hereliesaz.geministrator.resources.more_stop_saving_here
 import com.hereliesaz.geministrator.resources.more_install
+import com.hereliesaz.geministrator.resources.more_details_hide
+import com.hereliesaz.geministrator.resources.more_details_show
 import com.hereliesaz.geministrator.resources.more_sign_in2
 import com.hereliesaz.geministrator.resources.more_sign_out
 import com.hereliesaz.geministrator.resources.more_test
@@ -61,6 +128,9 @@ import com.hereliesaz.geministrator.resources.memhabit_detail_on
 import com.hereliesaz.geministrator.resources.bisoc_roles_detail
 import com.hereliesaz.geministrator.resources.bisoc_roles_label
 import com.hereliesaz.geministrator.resources.memhabit_label
+import com.hereliesaz.geministrator.resources.memsort_detail_off
+import com.hereliesaz.geministrator.resources.memsort_detail_on
+import com.hereliesaz.geministrator.resources.memsort_label
 import com.hereliesaz.geministrator.resources.memsub_detail_off
 import com.hereliesaz.geministrator.resources.memsub_detail_on
 import com.hereliesaz.geministrator.resources.memsub_label
@@ -98,6 +168,7 @@ import com.hereliesaz.geministrator.resources.setup_memory_hosted_allow
 import com.hereliesaz.geministrator.resources.setup_memory_hosted_consent
 import com.hereliesaz.geministrator.resources.setup_memory_hosted_decline
 import com.hereliesaz.geministrator.resources.setup_memory_hosted_declined
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.telemetry.TraceExportSettings
 import com.hereliesaz.geministrator.telemetry.TraceExportSettingsStore
@@ -128,13 +199,13 @@ internal fun MemorySection(memory: MemoryActions) {
     val now by memory.settings.collectAsState()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DeviceSwitch(
-            "Remember", now.enabled, "memory-enabled",
-            detail = if (now.enabled) "Runs are remembered and read back at the next task." else "Nothing is remembered or read back.",
+            stringResource(Res.string.more_memory_remember), now.enabled, "memory-enabled",
+            detail = if (now.enabled) stringResource(Res.string.more_memory_remember_on) else stringResource(Res.string.more_memory_remember_off),
         ) { on -> memory.update { it.copy(enabled = on) } }
         if (now.enabled) {
             DeviceSwitch(
-                "Pause consolidation", now.consolidationPaused, "memory-paused",
-                detail = if (now.consolidationPaused) "What was learned waits; nothing is reworked." else "What was learned is reworked in the background.",
+                stringResource(Res.string.more_memory_pause_consolidation), now.consolidationPaused, "memory-paused",
+                detail = if (now.consolidationPaused) stringResource(Res.string.more_memory_paused_detail) else stringResource(Res.string.more_memory_working_detail),
             ) { on -> memory.update { it.copy(consolidationPaused = on) } }
             // Habits: off until switched on here, and kept on this device (docs/PRIVACY.md, "Execution receipts for procedural memory").
             DeviceSwitch(
@@ -155,6 +226,11 @@ internal fun MemorySection(memory: MemoryActions) {
                 stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
                 detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
             ) { on -> memory.update { it.copy(subgraphRecall = on) } }
+            // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
+            DeviceSwitch(
+                stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
+                detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
+            ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
         }
         // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
         memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
@@ -197,11 +273,11 @@ internal fun TelemetrySection(telemetry: TelemetryActions) {
         if (endpoint != saved.endpoint || headers != saved.headers) {
             if (endpointOk && headersOk) HudAction(stringResource(Res.string.more_save), { commit { it.copy(endpoint = endpoint.trim(), headers = headers.trim()) } }, tag = "telemetry-save")
         }
-        DeviceSwitch("Send traces", saved.enabled, "telemetry-enabled", detail = if (ready || saved.enabled) null else "Give an endpoint first.") { on ->
+        DeviceSwitch(stringResource(Res.string.more_traces_send), saved.enabled, "telemetry-enabled", detail = if (ready || saved.enabled) null else stringResource(Res.string.more_traces_endpoint_first)) { on ->
             if (on && !ready) return@DeviceSwitch
             commit { it.copy(enabled = on, endpoint = endpoint.trim(), headers = headers.trim(), enabledAtEpochMillis = if (on) telemetry.now() else it.enabledAtEpochMillis) }
         }
-        DeviceSwitch("Include what was said", saved.includeContent, "telemetry-content", detail = "Off: only timings, steps and counts leave.") { on ->
+        DeviceSwitch(stringResource(Res.string.more_traces_include_content), saved.includeContent, "telemetry-content", detail = stringResource(Res.string.more_traces_content_detail)) { on ->
             commit { it.copy(includeContent = on) }
         }
     }
@@ -225,7 +301,7 @@ internal fun EntireSection(actions: EntireActions) {
                 Text(s.version.orEmpty(), style = deviceDim)
                 if (s.account == null) HudAction(stringResource(Res.string.more_sign_in), { scope.launch { said = actions.entire.logIn(); reload++ } }, tag = "entire-login")
                 else Text(stringResource(Res.string.more_entire_account, s.account), style = deviceDim)
-                DeviceSwitch("Record runs", s.recordRuns, "entire-record", detail = "Local Git runs become Entire checkpoints, where Entire is set up.") { on ->
+                DeviceSwitch(stringResource(Res.string.more_entire_record), s.recordRuns, "entire-record", detail = stringResource(Res.string.more_entire_record_detail)) { on ->
                     actions.entire.setRecordRuns(on); reload++
                 }
             }
@@ -262,7 +338,7 @@ internal fun AgentsSection(agents: AgentsActions) {
         HudField(address, { address = it; said = null }, stringResource(Res.string.more_agent_address), stringResource(Res.string.more_agent_address_field))
         HudField(token, { token = it }, stringResource(Res.string.more_agent_token_hint), stringResource(Res.string.more_agent_token_field), hidden = true)
         HudAction(
-            if (busy) "Reading its card…" else "Let it in",
+            if (busy) stringResource(Res.string.more_agent_reading_card) else stringResource(Res.string.more_agent_let_in),
             {
                 busy = true
                 scope.launch {
@@ -284,25 +360,25 @@ internal suspend fun connectAgent(agents: AgentsActions, address: String, token:
     val connection: A2aAgentConnection = try {
         A2aAgentConnections.add(drifter.cardUrl)
     } catch (failure: IllegalArgumentException) {
-        return failure.message ?: "That address is not one an agent can be let in from."
+        return failure.message ?: getString(Res.string.more_agent_bad_address_long)
     }
     if (token.isNotBlank()) {
-        if (!agents.saveKey(connection.providerId, token.trim())) return "The token was not kept."
+        if (!agents.saveKey(connection.providerId, token.trim())) return getString(Res.string.more_agent_token_not_kept)
     } else {
         agents.connectFree(connection.providerId)
     }
     return null
 }
 
-internal fun agentTroubleWords(trouble: DrifterTrouble, detail: String?): String {
+internal suspend fun agentTroubleWords(trouble: DrifterTrouble, detail: String?): String {
     val extra = detail?.let { " ($it)" }.orEmpty()
     return when (trouble) {
-        DrifterTrouble.BadAddress -> "That is not an address."
-        DrifterTrouble.NoCard -> "Nothing there is an agent: no card at that address$extra."
-        DrifterTrouble.Unreachable -> "It did not answer$extra."
-        DrifterTrouble.NotACard -> "What is there is not an agent's card."
-        DrifterTrouble.NoJsonRpc -> "That agent cannot be spoken to this way."
-        else -> "It cannot be let in$extra."
+        DrifterTrouble.BadAddress -> getString(Res.string.more_agent_trouble_bad_address)
+        DrifterTrouble.NoCard -> getString(Res.string.more_agent_trouble_no_card, extra)
+        DrifterTrouble.Unreachable -> getString(Res.string.more_agent_trouble_unreachable, extra)
+        DrifterTrouble.NotACard -> getString(Res.string.more_agent_trouble_not_card)
+        DrifterTrouble.NoJsonRpc -> getString(Res.string.more_agent_trouble_no_rpc)
+        else -> getString(Res.string.more_agent_trouble_other, extra)
     }
 }
 
@@ -330,7 +406,7 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
                 if (refused) Text(stringResource(Res.string.more_that_does_not_look_like_a_bo), style = deviceDim)
             } else Text(stringResource(Res.string.more_the_token_comes_from_the_env), style = deviceDim)
         } else {
-            DeviceSwitch("Listen", status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
+            DeviceSwitch(stringResource(Res.string.more_chat_listen), status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
             status.pairingCode?.let { Text(stringResource(Res.string.more_chat_pair_code, it), style = deviceDim) }
             if (status.paired) HudAction(stringResource(Res.string.more_unpair), { host.unpair(platform) }, tag = "chat-unpair-$tag")
             if (host.canStoreTokens) HudAction(stringResource(Res.string.more_forget_token), { host.clearToken(platform) }, tag = "chat-forget-$tag")
@@ -338,12 +414,13 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
     }
 }
 
+@Composable
 internal fun chatLinkWords(link: ChatLink): String = when (link) {
-    ChatLink.Off -> "Not listening."
-    ChatLink.Connecting -> "Connecting…"
-    ChatLink.Connected -> "Listening."
-    ChatLink.Failed -> "Could not connect; it will try again."
-    ChatLink.TokenRefused -> "The token was refused."
+    ChatLink.Off -> stringResource(Res.string.more_chat_link_off)
+    ChatLink.Connecting -> stringResource(Res.string.more_chat_link_connecting)
+    ChatLink.Connected -> stringResource(Res.string.more_chat_link_connected)
+    ChatLink.Failed -> stringResource(Res.string.more_chat_link_failed)
+    ChatLink.TokenRefused -> stringResource(Res.string.more_chat_link_refused)
 }
 
 /** A folder for the open project's artifacts (docs/Artifact-Folders.md): offered where the platform can write to a folder the keeper picks. */
@@ -356,12 +433,12 @@ internal fun ArtifactsSection(actions: ArtifactsActions) {
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(actions.projectName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-        Text(folder?.let { "Saved into ${it.displayName}, one folder per run." } ?: "No folder: nothing is saved outside the app.", style = deviceDim)
-        HudAction(if (folder == null) "Choose a folder" else "Choose another", {
+        Text(folder?.let { stringResource(Res.string.more_artifacts_saved_into, it.displayName) } ?: stringResource(Res.string.more_artifacts_no_folder), style = deviceDim)
+        HudAction(if (folder == null) stringResource(Res.string.more_artifacts_choose_folder) else stringResource(Res.string.more_artifacts_choose_another), {
             scope.launch { actions.service.chooseFolder()?.let { ArtifactFolderSettings.setFolder(actions.projectId, it) } }
         }, tag = "artifacts-choose")
         if (folder != null) {
-            DeviceSwitch("Save as they are made", ArtifactFolderSettings.automatic(actions.projectId), "artifacts-auto", detail = "Each artifact is written once, nothing is overwritten.") {
+            DeviceSwitch(stringResource(Res.string.more_artifacts_auto), ArtifactFolderSettings.automatic(actions.projectId), "artifacts-auto", detail = stringResource(Res.string.more_artifacts_auto_detail)) {
                 ArtifactFolderSettings.setAutomatic(actions.projectId, it)
             }
             HudAction(stringResource(Res.string.more_stop_saving_here), { ArtifactFolderSettings.setFolder(actions.projectId, null) }, tag = "artifacts-clear")
@@ -387,13 +464,13 @@ internal fun LocalAgentsSection() {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         DeviceSwitch(
-            "Use my subscriptions first", preference.subscriptionFirst, "sources-subscription-first",
-            detail = "Work the app places goes to the agents turned on below, then to free Sources, before any key that bills every call. A step in your repository still waits for your approval.",
+            stringResource(Res.string.more_sources_subscriptions_first), preference.subscriptionFirst, "sources-subscription-first",
+            detail = stringResource(Res.string.more_sources_subscriptions_first_detail),
         ) { change(preference.copy(subscriptionFirst = it)) }
         if (preference.subscriptionFirst) {
             DeviceSwitch(
-                "Allow Sources that bill every call", preference.allowPerCall, "sources-allow-per-call",
-                detail = if (preference.allowPerCall) "Used only when nothing else can do the step." else "Off: a step nothing else can do fails, and says so, instead of spending.",
+                stringResource(Res.string.more_sources_allow_per_call), preference.allowPerCall, "sources-allow-per-call",
+                detail = if (preference.allowPerCall) stringResource(Res.string.more_sources_per_call_on) else stringResource(Res.string.more_sources_per_call_off),
             ) { change(preference.copy(allowPerCall = it)) }
         }
         // An agent that cannot be installed or found here is one line with the rest of its kind, not a row each: twenty inert entries
@@ -428,6 +505,11 @@ internal fun CliAgentEntry(
             if (status.path == null) {
                 Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
                 Text(status.note ?: stringResource(Res.string.more_not_installed), style = deviceDim)
+                status.noteDetails?.let { details ->
+                    var open by remember(id) { mutableStateOf(false) }
+                    HudAction(stringResource(if (open) Res.string.more_details_hide else Res.string.more_details_show), { open = !open }, tag = "cli-details-$id")
+                    if (open) Text(details, style = deviceDim)
+                }
                 if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
@@ -447,9 +529,9 @@ internal fun CliAgentEntry(
                     if (!status.busy && !testing) HudAction(stringResource(Res.string.more_test), { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
                     if (testing) Text(stringResource(Res.string.more_testing), style = deviceDim)
                     if (status.spec.optionalKeyEnvironment.isNotEmpty()) {
-                        DeviceSwitch("Pass its key variable", status.passKeys, "cli-keys-$id", detail = "Off: it uses its own login.") { host.setPassKeys(id, it); reload() }
+                        DeviceSwitch(stringResource(Res.string.more_cli_pass_keys), status.passKeys, "cli-keys-$id", detail = stringResource(Res.string.more_cli_pass_keys_detail)) { host.setPassKeys(id, it); reload() }
                     }
-                    DeviceSwitch("Allow project settings", status.allowProjectConfig, "cli-config-$id", detail = "A repository that tracks this agent's own settings can make it run commands.") { host.setAllowProjectConfig(id, it); reload() }
+                    DeviceSwitch(stringResource(Res.string.more_cli_allow_config), status.allowProjectConfig, "cli-config-$id", detail = stringResource(Res.string.more_cli_allow_config_detail)) { host.setAllowProjectConfig(id, it); reload() }
                 }
             }
         }
@@ -457,9 +539,10 @@ internal fun CliAgentEntry(
 }
 
 /** Why an agent cannot be used here, said once for all that share it: a phone has no way for most of them, and a build may lack the runtime. */
+@Composable
 private fun unavailableReason(status: com.hereliesaz.geministrator.providers.cli.CliAgentStatus): String {
     val note = status.note.orEmpty()
-    return if (note.contains("has no known way to run on a phone yet")) "No known way to run on a phone yet: their makers install them another way." else note.ifBlank { "Not available here." }
+    return if (note.contains("has no known way to run on a phone yet")) stringResource(Res.string.more_cli_no_phone_way) else note.ifBlank { stringResource(Res.string.more_cli_not_available) }
 }
 
 /** What an import did, in words, and the pairing change it held back for the keeper to confirm. */
@@ -479,21 +562,25 @@ internal class SetupActions(
     val import: suspend (passphrase: String) -> SetupImportResult,
 )
 
-internal fun setupFailureWords(failure: SetupFileFailure): String = when (failure) {
-    SetupFileFailure.NotASetupFile -> "That is not a setup file."
-    SetupFileFailure.UnsupportedVersion -> "That setup file is from a newer version of the app."
-    SetupFileFailure.WrongPassphrase -> "Wrong passphrase, or the file is damaged. Nothing was changed."
-    SetupFileFailure.CryptoUnavailable -> "This device cannot open a sealed file."
+internal suspend fun setupFailureWords(failure: SetupFileFailure): String = when (failure) {
+    SetupFileFailure.NotASetupFile -> getString(Res.string.more_setup_fail_not_file)
+    SetupFileFailure.UnsupportedVersion -> getString(Res.string.more_setup_fail_newer)
+    SetupFileFailure.WrongPassphrase -> getString(Res.string.more_setup_fail_passphrase)
+    SetupFileFailure.CryptoUnavailable -> getString(Res.string.more_setup_fail_crypto)
 }
 
-internal fun setupSummaryWords(summary: SetupImportSummary): String {
+internal suspend fun setupSummaryWords(summary: SetupImportSummary): String {
     fun count(n: Int, one: String, many: String) = if (n == 0) null else "$n ${if (n == 1) one else many}"
     val parts = listOfNotNull(
-        count(summary.projects, "project", "projects"), count(summary.definitions, "hive", "hives"), count(summary.roles, "role", "roles"),
-        count(summary.settings, "setting", "settings"), count(summary.providers, "source key", "source keys"), count(summary.repositories, "repository key", "repository keys"),
+        count(summary.projects, getString(Res.string.more_noun_neighborhood), getString(Res.string.more_noun_neighborhoods)),
+        count(summary.definitions, getString(Res.string.more_noun_hive), getString(Res.string.more_noun_hives)),
+        count(summary.roles, getString(Res.string.more_noun_role), getString(Res.string.more_noun_roles)),
+        count(summary.settings, getString(Res.string.more_noun_setting), getString(Res.string.more_noun_settings)),
+        count(summary.providers, getString(Res.string.more_noun_source_key), getString(Res.string.more_noun_source_keys)),
+        count(summary.repositories, getString(Res.string.more_noun_repository_key), getString(Res.string.more_noun_repository_keys)),
     )
-    val head = if (parts.isEmpty()) "Nothing new was in it." else "Brought in " + parts.joinToString(", ") + "."
-    return (listOf(head) + summary.destinationChanges.map { "Moved: $it" } + summary.skipped.map { "Left out: $it" }).joinToString("\n")
+    val head = if (parts.isEmpty()) getString(Res.string.more_setup_nothing_new) else getString(Res.string.more_setup_brought_in, parts.joinToString(", "))
+    return (listOf(head) + summary.destinationChanges.map { getString(Res.string.more_setup_moved, it) } + summary.skipped.map { getString(Res.string.more_setup_left_out, it) }).joinToString("\n")
 }
 
 @Composable

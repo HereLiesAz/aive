@@ -92,3 +92,14 @@ object WebSessionAccountsHost {
         ProviderCatalog.webSessionsAvailable = true
     }
 }
+
+/**
+ * True when [url] is Google's own sign-in page. Google refuses to sign anyone in inside an app's embedded browser ("this browser or app may
+ * not be secure"), so a chat site's "Continue with Google" cannot work in the sign-in window; the keeper is told to use the site's email
+ * sign-in instead. Only the host is read: the address's path and query are never looked at or kept.
+ */
+fun isGoogleSignInUrl(url: String?): Boolean {
+    val host = url?.trim()?.substringAfter("://", "")?.substringBefore('/')?.substringBefore('?')?.substringBefore('#')
+        ?.substringAfter('@')?.substringBefore(':')?.lowercase().orEmpty()
+    return host == "accounts.google.com"
+}

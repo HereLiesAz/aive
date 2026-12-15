@@ -164,7 +164,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            searchFailure = failure.message?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(160) ?: failure::class.simpleName.orEmpty()
+            searchFailure = plainFailureLineOutsideComposition(failure.message)
             emptyList()
         }
     }
@@ -177,7 +177,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            said = getString(Res.string.settings_store_package_unreadable, failure.message ?: getString(Res.string.settings_store_not_a_package))
+            said = getString(Res.string.settings_store_package_unreadable, failure.message?.let { plainFailureLineOutsideComposition(it) } ?: getString(Res.string.settings_store_not_a_package))
             null
         }
         busy = false
@@ -201,7 +201,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    getString(Res.string.settings_store_not_added, failure.message ?: failure::class.simpleName.orEmpty())
+                    getString(Res.string.settings_store_not_added, plainFailureLineOutsideComposition(failure.message))
                 }
                 busy = false
             }
@@ -216,7 +216,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    getString(Res.string.settings_store_not_installed, failure.message ?: failure::class.simpleName.orEmpty())
+                    getString(Res.string.settings_store_not_installed, plainFailureLineOutsideComposition(failure.message))
                 }
                 busy = false
             }
@@ -231,7 +231,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    getString(Res.string.settings_store_not_installed, failure.message ?: failure::class.simpleName.orEmpty())
+                    getString(Res.string.settings_store_not_installed, plainFailureLineOutsideComposition(failure.message))
                 }
                 busy = false
             }
@@ -266,7 +266,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                said = getString(Res.string.settings_store_listing_not_removed, asked.name, failure.message ?: failure::class.simpleName.orEmpty())
+                                said = getString(Res.string.settings_store_listing_not_removed, asked.name, plainFailureLineOutsideComposition(failure.message))
                             }
                             busy = false
                         }
@@ -294,7 +294,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                                 } catch (failure: Exception) {
                                     said = getString(
                                         if (isInstalled) Res.string.settings_store_listing_not_removed else Res.string.settings_store_listing_not_prepared,
-                                        pkg.name, failure.message ?: failure::class.simpleName.orEmpty(),
+                                        pkg.name, plainFailureLineOutsideComposition(failure.message),
                                     )
                                 }
                                 busy = false
@@ -340,7 +340,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                                         said = try {
                                             val hives = store.service.uninstall(id)
                                             getPluralString(Res.plurals.settings_store_removed_hives, hives, id, hives)
-                                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { getString(Res.string.settings_store_could_not_remove, failure.message ?: failure::class.simpleName.orEmpty()) }
+                                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { getString(Res.string.settings_store_could_not_remove, plainFailureLineOutsideComposition(failure.message)) }
                                         confirmRemove = null
                                         reload++
                                     }
@@ -367,7 +367,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                                     runner?.stop(id)
                                     sources?.let { it.disconnect(running.endpoint.providerId) }
                                 }
-                                said = try { store.service.removeModel(id); reload++; getString(Res.string.settings_store_removed, id) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { getString(Res.string.settings_store_could_not_remove, failure.message ?: failure::class.simpleName.orEmpty()) }
+                                said = try { store.service.removeModel(id); reload++; getString(Res.string.settings_store_removed, id) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { getString(Res.string.settings_store_could_not_remove, plainFailureLineOutsideComposition(failure.message)) }
                             }
                         }, tag = "store-remove-$id")
                     }
@@ -399,7 +399,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (failure: Exception) {
-                                        getString(Res.string.settings_store_could_not_run, gguf.name, failure.message ?: failure::class.simpleName.orEmpty())
+                                        getString(Res.string.settings_store_could_not_run, gguf.name, plainFailureLineOutsideComposition(failure.message))
                                     }
                                 }
                             }, glyph = HudGlyph.Check, tag = "store-gguf-run-$id")

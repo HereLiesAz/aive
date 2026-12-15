@@ -88,6 +88,16 @@ interface MemoryStore {
     /** How many clerk-made memories hold [term], or null when this store cannot say without reading the bank. */
     suspend fun termMemoryCount(term: String): Int? = null
 
+    /**
+     * A page of clerk-made memories, newest first ([limit] from [offset]): what a pass that wants "the newest ones it has not seen" reads, without
+     * reading the bank. The default sorts the snapshot; a database store answers from its table.
+     */
+    suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> {
+        if (limit <= 0 || offset < 0) return emptyList()
+        return read().nodes.asSequence().filter { it.kind.isClerkMemory }
+            .sortedWith(compareByDescending<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value }).drop(offset).take(limit).toList()
+    }
+
     /** Up to [limit] clerk-made memories with no saved vector in [space]: what recall still has to embed. */
     suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> {
         val saved = vectors ?: return emptyList()

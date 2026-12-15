@@ -80,6 +80,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = DesktopTraceHeaderVault(DesktopChatBotCredentialStore())
     // A crash leaves a note on this computer (~/.aive/crash.log): nothing is sent anywhere.
     DesktopCrashLog.install()
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
@@ -319,6 +320,16 @@ fun main() {
             ) {
                 // Every size, so the title bar, the taskbar and alt-tab each take the one that suits them.
                 LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
+                // A newer build on GitHub is said once in the message box, every six hours at most; nothing is downloaded.
+                var updateNote by remember { mutableStateOf<PlatformNote?>(null) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        DesktopUpdateCheck.newerRelease()?.let { release ->
+                            updateNote = DesktopUpdateCheck.note(release) { url -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }
+                        }
+                        kotlinx.coroutines.delay(DesktopUpdateCheck.INTERVAL_MILLIS)
+                    }
+                }
                 var credentials by remember { mutableStateOf(initialProviderCredentials) }
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
                 var suppressedEnvironmentRepositoryServiceIds by remember { mutableStateOf(emptySet<String>()) }
@@ -629,6 +640,7 @@ fun main() {
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
                     App(
+                        platformNotes = listOfNotNull(updateNote),
                         entire = desktopEntire,
                         mcpHost = mcpHost,
                         mcpConsent = mcpConsent,

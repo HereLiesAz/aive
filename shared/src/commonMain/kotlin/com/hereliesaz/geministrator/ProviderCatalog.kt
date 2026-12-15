@@ -109,7 +109,7 @@ object ProviderCatalog {
 
     /**
      * The request limits the catalog text states for a keyless Source: at most [requests] in [windowMillis] per
-     * IP address. Sources whose text gives no number (LLM7: "tight") have none here, and are paced only by the
+     * IP address. Sources whose text gives no number (BlockRun) have none here, and are paced only by the
      * rate-limit answers they send back.
      */
     data class KeylessRateLimit(val requests: Int, val windowMillis: Long)
@@ -117,6 +117,8 @@ object ProviderCatalog {
     fun keylessRateLimit(id: String): KeylessRateLimit? = when (id) {
         KILO_ID -> KeylessRateLimit(requests = 200, windowMillis = 60 * 60_000L)
         OVHCLOUD_ID -> KeylessRateLimit(requests = 2, windowMillis = 60_000L)
+        // Seen 2026-12-15: a second request at once got HTTP 429 "Please retry in 1 seconds". The hourly token allowance has no stated number.
+        LLM7_ID -> KeylessRateLimit(requests = 1, windowMillis = 1_000L)
         else -> null
     }
 

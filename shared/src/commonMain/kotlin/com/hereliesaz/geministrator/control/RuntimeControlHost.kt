@@ -647,15 +647,9 @@ class RuntimeControlHost(
             "agent" -> {
                 val role = roleFor(spec.str("roleId"), available)
                 val wantsApproval = (spec["requiresHumanApproval"] as? JsonPrimitive)?.booleanOrNull == true
-                TaskDefinition(
-                    id = TaskDefinitionId(id),
-                    name = name.take(NAME_MAX),
-                    objective = objective.ifEmpty { role.description.ifBlank { role.name } },
-                    roleId = role.id,
-                    executor = TaskExecutor.RoleAgent(role.id),
-                    dependsOn = deps,
-                    acceptanceCriteria = criteria,
-                    approvalPolicy = if (wantsApproval) ApprovalPolicy.HumanApproval else ApprovalPolicy.None,
+                // The step itself is made in one place (HiveSteps.agent), shared with the app's own hive editor.
+                com.hereliesaz.geministrator.HiveSteps.agent(
+                    role, id, name, objective, deps, wantsApproval, criteria,
                     // What it works from (read-only here: listed in the hive's JSON by the app, not editable by patch yet).
                     resources = com.hereliesaz.geministrator.domain.TaskResources.fromJson((spec["resources"] as? JsonArray)?.toList().orEmpty()) { written ->
                         TaskDefinitionId(written).takeIf { written in taken || written in known }
