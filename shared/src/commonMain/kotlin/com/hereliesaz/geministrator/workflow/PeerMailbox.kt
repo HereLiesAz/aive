@@ -87,6 +87,8 @@ internal data class PeerMail(
     val schemaVersion: Int = SCHEMA_VERSION,
     /** Set only by the receiving session itself, after transport accepted the note: the one record that it was seen, still not agreement or work. Not part of [id]. */
     val acknowledgedAt: Long? = null,
+    /** References the sender cited; part of the note's meaning, so part of [id]. */
+    val evidence: List<String> = emptyList(),
 ) {
     companion object { const val SCHEMA_VERSION = 1 }
 
@@ -96,7 +98,8 @@ internal data class PeerMail(
         (targetRun?.let { listOf(it, grantGeneration.toString()) } ?: emptyList()) +
         (groupAction?.let { listOf(it.name, groupId.orEmpty()) } ?: emptyList()) +
         (if (activation) listOf("activation", grantGeneration.toString()) else emptyList()) +
-        (if (paidActivation) listOf("paid") else emptyList())).encodeToByteArray())
+        (if (paidActivation) listOf("paid") else emptyList()) +
+        (if (evidence.isEmpty()) emptyList() else listOf("evidence") + evidence)).encodeToByteArray())
     val destinationRun: String get() = targetRun ?: run
     val route: PeerRoute get() = PeerRoute(project, provider, run, senderRole, destinationRun, recipientRole, activation, paidActivation)
 }
@@ -366,7 +369,8 @@ internal class PeerMailbox(settings: Settings, private val now: () -> Long, rete
                 targetRun = targetRun.takeIf { it != origin.runId }, grantGeneration = generation,
                 recruitmentKey = recruitmentKey, groupAction = note.groupAction, groupId = groupId,
                 requiredRecipientSession = requiredRecipientSession, groupCreatedAt = groupCreatedAt,
-                activation = note.activation, senderSpecialist = senderSpecialist, paidActivation = note.paidActivation)
+                activation = note.activation, senderSpecialist = senderSpecialist, paidActivation = note.paidActivation,
+                evidence = note.evidence.take(PeerConsultationNote.MAX_EVIDENCE))
             if (note.activation && entries.any { it.activation && it.project == mail.project && it.run == mail.run &&
                     it.provider == provider && it.recipientRole == mail.recipientRole }) return@withLock false
             if (entries.size >= LIMIT || entries.count {

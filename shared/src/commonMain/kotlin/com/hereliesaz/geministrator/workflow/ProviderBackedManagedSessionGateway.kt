@@ -1479,7 +1479,7 @@ class ProviderBackedManagedSessionGateway(
                     continue
                 }
                 val note = PeerConsultationNote(mail.recipientRole, mail.text, mail.intent, mail.replyTo,
-                    groupAction = mail.groupAction, groupId = mail.groupId)
+                    groupAction = mail.groupAction, groupId = mail.groupId, evidence = mail.evidence)
                 val outcome = try {
                     when (withTimeout(PEER_SEND_TIMEOUT_MILLIS) {
                         val advisory = note.advisoryText(mail.senderRole, mail.id) +
