@@ -41,6 +41,16 @@ internal class HiveDependencyDraft(val original: WorkflowDefinition) {
         return change
     }
 
+    /** Applies a structural edit ([HiveStructureEdits]) to the copy; refused edits change nothing and are not undoable steps. */
+    fun edit(change: (WorkflowDefinition) -> HiveEdit): HiveEdit {
+        val result = change(definition)
+        if (result is HiveEdit.Valid && result.definition != definition) {
+            undoStack += definition
+            definition = result.definition
+        }
+        return result
+    }
+
     fun undo() {
         if (undoStack.isNotEmpty()) definition = undoStack.removeAt(undoStack.lastIndex)
     }
