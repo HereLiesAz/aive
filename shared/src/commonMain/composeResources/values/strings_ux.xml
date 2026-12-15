@@ -482,4 +482,7 @@
     <string name="device_motion_percent">%1$d of 100</string>
     <string name="device_motion_platform">The device already asks for no motion, so everything stays still here.</string>
     <string name="device_motion_detail">All the way down holds the hive and the creatures still. Partway, they move slower and settle quicker; the memory clerks walk from half up.</string>
+    <string name="device_auto_label">Adjust to this device</string>
+    <string name="device_auto_detail">Heavy options turn down when the battery is low, the device is hot or memory runs short, and back up when it recovers. What you set is the most it ever uses.</string>
+    <string name="device_auto_now">Turned down for now: %1$s.</string>
 </resources>

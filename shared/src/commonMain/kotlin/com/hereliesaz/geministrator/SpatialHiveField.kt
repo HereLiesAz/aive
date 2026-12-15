@@ -176,7 +176,9 @@ internal fun SpatialHiveField(
         // Where the keeper is looking: the selected creature, or the selected note. Discrete (it changes with a selection, not with the camera),
         // so the world's mesh is not rebuilt as the view moves.
         val focusPoint = marked?.position ?: memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.position
-        val frame = remember(scene, journal, movers, quality, previewStrand, focusPoint) { scene.renderFrame(journal, movers, quality, previewStrand, focusPoint) }
+        // A strained device builds the world Lean whatever it could bear; the keeper's own Cinematic is left alone.
+        val builtQuality = if (DeviceResources.auto && DeviceResources.levers.leanWorld && quality == SpatialQuality.Balanced) SpatialQuality.Lean else quality
+        val frame = remember(scene, journal, movers, builtQuality, previewStrand, focusPoint) { scene.renderFrame(journal, movers, builtQuality, previewStrand, focusPoint) }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
