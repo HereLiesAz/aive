@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.settings_menu_title
 import androidx.compose.ui.semantics.Role
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.settings_back
@@ -126,7 +127,7 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
-    SectionMenu("Settings", settings, SettingsGroup.Settings, onClose, modifier, startOn)
+    SectionMenu(stringResource(Res.string.settings_menu_title), settings, SettingsGroup.Settings, onClose, modifier, startOn)
 }
 
 /**
