@@ -1,0 +1,64 @@
+package com.hereliesaz.geministrator.workflow
+
+import com.hereliesaz.geministrator.orchestration.routingTextSimilarity
+
+/** One eligible recipient with the observed facts attention scoring may use. */
+data class PeerAttentionCandidate(
+    val id: String,
+    /** Role name and description: the expertise text compared with the note. */
+    val expertiseText: String,
+    /** Notes already waiting for this recipient. */
+    val pendingNotes: Int = 0,
+    /** Past notes this recipient accepted or acknowledged for the sender (observed, never inferred). */
+    val acknowledgedCount: Int = 0,
+    /** Past notes sent to this recipient that were never returned; informational, never penalised. */
+    val unreturnedCount: Int = 0,
+)
+
+data class PeerAttentionScore(val id: String, val score: Double, val relevance: Double, val history: Double, val capacity: Double)
+
+/**
+ * Pure, deterministic ranking of recipients for a peer note: relevance of the expertise text to the
+ * note (the router's own embedder similarity), observed relationship history (saturating, so one
+ * favourite cannot drown out relevance) and remaining capacity. Candidates at or over
+ * [maxPending] are dropped. Ties break by id.
+ */
+object PeerAttention {
+    const val MAX_PENDING = 4
+    const val WEIGHT_RELEVANCE = 0.6
+    const val WEIGHT_HISTORY = 0.15
+    const val WEIGHT_CAPACITY = 0.25
+
+    fun rank(noteText: String, candidates: List<PeerAttentionCandidate>, maxPending: Int = MAX_PENDING): List<PeerAttentionScore> =
+        candidates.filter { it.pendingNotes < maxPending }.map { c ->
+            val relevance = routingTextSimilarity(noteText, c.expertiseText).toDouble().coerceIn(0.0, 1.0)
+            val acked = c.acknowledgedCount.coerceAtLeast(0)
+            val history = acked / (acked + 3.0)
+            val capacity = 1.0 - c.pendingNotes.coerceAtLeast(0).toDouble() / maxPending
+            PeerAttentionScore(c.id, WEIGHT_RELEVANCE * relevance + WEIGHT_HISTORY * history + WEIGHT_CAPACITY * capacity,
+                relevance, history, capacity)
+        }.sortedWith(compareByDescending<PeerAttentionScore> { it.score }.thenBy { it.id })
+}
+
+/**
+ * Bounded wake events: an idle specialist may be woken at most [maxWakes] times within [windowMillis]
+ * and not again within [cooldownMillis] of its last wake. Pure over the wake timestamps given.
+ */
+object PeerWakePolicy {
+    const val MAX_WAKES = 3
+    const val WINDOW_MILLIS = 60 * 60 * 1000L
+    const val COOLDOWN_MILLIS = 60 * 1000L
+
+    fun mayWake(
+        wakeTimes: List<Long>,
+        nowMillis: Long,
+        maxWakes: Int = MAX_WAKES,
+        windowMillis: Long = WINDOW_MILLIS,
+        cooldownMillis: Long = COOLDOWN_MILLIS,
+    ): Boolean {
+        val recent = wakeTimes.filter { nowMillis - it in 0 until windowMillis }
+        if (recent.size >= maxWakes) return false
+        val last = recent.maxOrNull() ?: return true
+        return nowMillis - last >= cooldownMillis
+    }
+}
