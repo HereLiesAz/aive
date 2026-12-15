@@ -934,7 +934,7 @@
     <string name="setup_note_compute_relay_moved">Compute relay: %1$s -&gt; %2$s</string>
     <string name="setup_note_model_endpoint_added">Language model endpoint added: %1$s -&gt; %2$s</string>
     <string name="hive_deleted_name">Deleted swarm</string>
-    <string name="hive_deleted_description">This swarm was deleted. Its runs stay in history and can be viewed, not resumed.</string>
+    <string name="hive_deleted_description">This swarm was deleted. Its past swarms stay in history and can be viewed, not resumed.</string>
     <string name="log_not_in_shape">The answer was not in a shape the app could use. Try again, or turn another Source on.</string>
     <string name="log_try_later">Try again later, or turn another Source on.</string>
 </resources>

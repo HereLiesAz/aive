@@ -99,4 +99,4 @@ internal fun deletedHiveStandIn(
 
 /** The English of the stand-in's name and description (the app passes them in the person's language: `hive_deleted_name`, `hive_deleted_description`). */
 internal const val DELETED_HIVE_NAME = "Deleted swarm"
-internal const val DELETED_HIVE_DESCRIPTION = "This swarm was deleted. Its runs stay in history and can be viewed, not resumed."
+internal const val DELETED_HIVE_DESCRIPTION = "This swarm was deleted. Its past swarms stay in history and can be viewed, not resumed."
