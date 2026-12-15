@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.memory.lane
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
 import com.hereliesaz.geministrator.memory.DesktopOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentModelSpec
@@ -37,15 +38,20 @@ internal class DesktopOrchestrationAgentRuntime(
             ),
         )
         HuggingFaceTokenizer.newInstance(installed.root.toPath()).use { tokenizer ->
-            val generated = generator.generate(
-                session = prepared.session,
-                tokenizer = tokenizer,
-                modelRoot = installed.root,
-                prompt = buildPrompt(packet),
-                maxNewTokens = MAX_NEW_TOKENS,
-                progress = progress,
-                writingLabel = "Writing plan",
-            )
+            // The plan is a long generation: it waits its turn on the lane of the processor the planner model is on, behind anything more urgent.
+            val generated = com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared.run(
+                prepared.selection.device.deviceType.lane(),
+            ) {
+                generator.generate(
+                    session = prepared.session,
+                    tokenizer = tokenizer,
+                    modelRoot = installed.root,
+                    prompt = buildPrompt(packet),
+                    maxNewTokens = MAX_NEW_TOKENS,
+                    progress = progress,
+                    writingLabel = "Writing plan",
+                )
+            }
             progress("Decoding plan…")
             prepared.captureExecutionProfile()
             decodePlan(generated).validateAgainst(packet)
