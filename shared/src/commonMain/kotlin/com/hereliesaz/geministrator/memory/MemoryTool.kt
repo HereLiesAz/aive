@@ -1200,21 +1200,18 @@ private const val FAN_FREE_LINKS = 8
  * (0.8, b 0.3) and remaining metadata (0.3, b 0.5); k1 1.2. Scores are normalized by the query's best
  * possible score, so 1.0 means every query term saturated.
  */
-internal class MemoryBm25Index(nodes: List<MemoryNode>) {
+internal class MemoryBm25Index private constructor(accumulated: Accumulator, nodeCount: Int) {
     private class Fields(val text: Map<String, Int>, val aliases: Map<String, Int>, val meta: Map<String, Int>)
 
-    private val fields = HashMap<MemoryNodeId, Fields>(nodes.size * 2)
-    private val postings = HashMap<String, MutableList<MemoryNodeId>>()
-    private val documents = nodes.size.coerceAtLeast(1)
-    private val averageText: Double
-    private val averageAliases: Double
-    private val averageMeta: Double
-
-    init {
+    /** The tokenizing pass, one memory at a time, so it can be run whole or in yielding chunks ([build]) with the same result. */
+    private class Accumulator(size: Int) {
+        val fields = HashMap<MemoryNodeId, Fields>(size * 2)
+        val postings = HashMap<String, MutableList<MemoryNodeId>>()
         var textTotal = 0L
         var aliasTotal = 0L
         var metaTotal = 0L
-        nodes.forEach { node ->
+
+        fun add(node: MemoryNode) {
             val text = node.text.memoryTermCounts()
             val aliases = node.metadata[TAG_ALIASES].orEmpty().memoryTermCounts()
             val meta = node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts()
@@ -1224,10 +1221,16 @@ internal class MemoryBm25Index(nodes: List<MemoryNode>) {
             metaTotal += meta.values.sum()
             (text.keys + aliases.keys + meta.keys).forEach { term -> postings.getOrPut(term) { mutableListOf() } += node.id }
         }
-        averageText = (textTotal.toDouble() / documents).coerceAtLeast(1.0)
-        averageAliases = (aliasTotal.toDouble() / documents).coerceAtLeast(1.0)
-        averageMeta = (metaTotal.toDouble() / documents).coerceAtLeast(1.0)
     }
+
+    constructor(nodes: List<MemoryNode>) : this(Accumulator(nodes.size).also { acc -> nodes.forEach(acc::add) }, nodes.size)
+
+    private val fields = accumulated.fields
+    private val postings = accumulated.postings
+    private val documents = nodeCount.coerceAtLeast(1)
+    private val averageText = (accumulated.textTotal.toDouble() / documents).coerceAtLeast(1.0)
+    private val averageAliases = (accumulated.aliasTotal.toDouble() / documents).coerceAtLeast(1.0)
+    private val averageMeta = (accumulated.metaTotal.toDouble() / documents).coerceAtLeast(1.0)
 
     fun candidates(terms: Collection<String>, allowed: Set<MemoryNodeId>): Set<MemoryNodeId> =
         terms.flatMapTo(HashSet()) { postings[it].orEmpty() }.filterTo(HashSet()) { it in allowed }
@@ -1259,6 +1262,19 @@ internal class MemoryBm25Index(nodes: List<MemoryNode>) {
 
     companion object {
         const val K1 = 1.2
+
+        /** Memories tokenized between yields: a large bank's index is built without holding its thread for the whole pass. */
+        const val BUILD_CHUNK = 200
+
+        /** The same index as `MemoryBm25Index(nodes)`, tokenized [BUILD_CHUNK] memories at a time with a yield between chunks. */
+        suspend fun build(nodes: List<MemoryNode>): MemoryBm25Index {
+            val acc = Accumulator(nodes.size)
+            nodes.forEachIndexed { index, node ->
+                acc.add(node)
+                if ((index + 1) % BUILD_CHUNK == 0) kotlinx.coroutines.yield()
+            }
+            return MemoryBm25Index(acc, nodes.size)
+        }
 
         /** Bookkeeping metadata whose values are ids, provenance or scores, not content. */
         val UNINDEXED_METADATA = setOf(
