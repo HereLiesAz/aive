@@ -1,5 +1,14 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.sources_failure_failed
+import com.hereliesaz.geministrator.resources.sources_failure_key_rejected
+import com.hereliesaz.geministrator.resources.sources_failure_offline
+import com.hereliesaz.geministrator.resources.sources_failure_out_of_credit
+import com.hereliesaz.geministrator.resources.sources_failure_rate_limited
+import com.hereliesaz.geministrator.resources.sources_failure_refused
+import com.hereliesaz.geministrator.resources.sources_failure_server_error
+import com.hereliesaz.geministrator.resources.sources_failure_sign_in_again
+import com.hereliesaz.geministrator.resources.sources_failure_timed_out
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -43,6 +52,7 @@ import com.hereliesaz.geministrator.resources.settings_sources_spend_caps_note
 import com.hereliesaz.geministrator.resources.settings_sources_waiting_signin
 import com.hereliesaz.geministrator.resources.settings_sources_ways_to_connect
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -150,20 +160,20 @@ private fun waitText(millis: Long): String {
 }
 
 /** What a failure said, in a few words for a Source's row. */
-internal fun failureLabel(kind: ErrorKind): String = when (kind) {
-    ErrorKind.OutOfCredit -> "Out of credit"
-    ErrorKind.KeyRejected -> "Key rejected"
-    ErrorKind.RateLimited -> "Rate limited"
-    ErrorKind.Offline -> "Could not be reached"
-    ErrorKind.TimedOut -> "Took too long"
-    ErrorKind.ServerError -> "Having trouble"
-    ErrorKind.Blocked -> "Refused"
-    ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> "Failed"
+internal fun failureLabel(kind: ErrorKind): StringResource = when (kind) {
+    ErrorKind.OutOfCredit -> Res.string.sources_failure_out_of_credit
+    ErrorKind.KeyRejected -> Res.string.sources_failure_key_rejected
+    ErrorKind.RateLimited -> Res.string.sources_failure_rate_limited
+    ErrorKind.Offline -> Res.string.sources_failure_offline
+    ErrorKind.TimedOut -> Res.string.sources_failure_timed_out
+    ErrorKind.ServerError -> Res.string.sources_failure_server_error
+    ErrorKind.Blocked -> Res.string.sources_failure_refused
+    ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> Res.string.sources_failure_failed
 }
 
 /** What a failure of [entry] says: an expired web session is a sign-in to redo, not a key to replace. */
-internal fun failureLabelFor(entry: ProviderCatalogEntry, kind: ErrorKind): String =
-    if (ProviderCatalog.isWebSession(entry.id) && kind == ErrorKind.KeyRejected) "Sign in again" else failureLabel(kind)
+internal fun failureLabelFor(entry: ProviderCatalogEntry, kind: ErrorKind): StringResource =
+    if (ProviderCatalog.isWebSession(entry.id) && kind == ErrorKind.KeyRejected) Res.string.sources_failure_sign_in_again else failureLabel(kind)
 
 /** Whether the Source can take a key the keeper types (it has a label for one, and is not a CLI, local or browser Source). */
 internal fun takesKey(entry: ProviderCatalogEntry): Boolean = entry.credentialLabel.isNotBlank()
@@ -361,7 +371,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(failureLabelFor(failureEntry, failure) + failedWay?.let { actions.failedWait[it] }?.let { ", " + waitText(it) }.orEmpty() + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith("HTTP") }?.let { " \u00b7 $it" }.orEmpty(), style = hudCaps(10))
+            if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)) + failedWay?.let { actions.failedWait[it] }?.let { ", " + waitText(it) }.orEmpty() + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith("HTTP") }?.let { " \u00b7 $it" }.orEmpty(), style = hudCaps(10))
         }
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }
@@ -401,7 +411,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         HudAction(stringResource(Res.string.settings_sources), onBack, tag = "source-back")
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-        if (failure != null) Text(failureLabelFor(failureEntry, failure), style = hudCaps(10))
+        if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)), style = hudCaps(10))
         if (failure == ErrorKind.RateLimited || failure == ErrorKind.Blocked) {
             if (failureEntry.keyOptional) Text(stringResource(Res.string.settings_sources_per_address), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim))
         }
@@ -436,7 +446,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                         ProviderCatalog.entry(target)?.let { member ->
                             val memberLinked = target in actions.linked
                             if (memberLinked) MemberSwitch(member)
-                            actions.failed[target]?.let { Text(failureLabelFor(member, it), style = hudCaps(10)) }
+                            actions.failed[target]?.let { Text(stringResource(failureLabelFor(member, it)), style = hudCaps(10)) }
                             if (webPlatform != null) WebSignInControls(member, memberLinked, webPlatform, actions)
                         }
                     }
@@ -448,7 +458,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                                 MemberSwitch(member)
                                 HudAction(stringResource(Res.string.settings_sources_remove_this), { ProviderEnablement.set(target, true); actions.disconnect(target) }, glyph = HudGlyph.Close, tag = "source-disconnect-$target")
                             }
-                            actions.failed[target]?.let { Text(failureLabelFor(member, it), style = hudCaps(10)) }
+                            actions.failed[target]?.let { Text(stringResource(failureLabelFor(member, it)), style = hudCaps(10)) }
                         }
                     }
                 }
