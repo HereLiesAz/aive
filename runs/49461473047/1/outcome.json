@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/security-review.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49461473047",
+  "attempt": "1",
+  "created_at": "2026-12-15T04:14:44Z",
+  "conclusion": "cancelled",
+  "target_sha": "a27c7fb65794be7dadff770f5735870cb6daa95f",
+  "target_ref": "claude/batching-embedder",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 4079,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 4079,
+        "sha": "a749a7d2a7c9cc5b685dfeb31d341b9fd93ff4c7"
+      }
+    ]
+  }
+}
