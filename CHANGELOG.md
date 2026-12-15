@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Roadmap: desktop throws read.** Two of the three named files only throw on guards a supported install does not reach; the third is still to read. Docs only.
+
 - **A failed send to a provider says it plainly.** The send path in `App.kt` showed the raw exception text; it now gives a plain line and keeps the raw text behind it for Technical details, as a failed launch does (`packFailureText`, `plainFailureLineOutsideComposition`). Not compiled or run here.
 
 - **Two more cheap associations between memories.** (1) Valid time: episodes whose source carried its own time (an imported chat, a commit) are now linked by when they happened (`valid-time:<level>` over `MemoryTemporalIndex.build(..., MemoryTimeAxis.Valid)`); before, an import's messages all fell in one ingest bucket and said nothing of when they were written. Episodes with no time of their own keep their ingest links. (2) Shared category: memories whose text falls in the same taxonomy category (`memoryCategoriesOf`: security, deployment, errors and so on) are chained oldest first, weight 0.52 discounted by how common the category is; a category most of memory shares (over 25%, and at least 50) is skipped. Both run in `programmaticAssociationCandidates`; `MemoryCategoryAndValidTimeAssociationTest`. Also: screens launch from `rememberLoggedScope`, whose uncaught failures are logged under "Uncaught" instead of ending the app. Not compiled or run here.

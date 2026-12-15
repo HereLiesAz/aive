@@ -160,7 +160,7 @@ Data safety
 
 ### Major
 Correctness
-- [ ] Desktop code that throws where a user can reach it: `LocalTestRunnerClient.kt`, `DesktopOrchestrationAgentRuntime.kt`, `DesktopOrtMemoryRuntime.kt` (unknown OS or arch crashes on start).
+- [ ] Desktop code that throws where a user can reach it. Read on 2026-12-15: the throw in `LocalTestRunnerClient.kt` guards the two-argument `start` (the runner needs the task's approval and upstream work, so only the context overload runs); `DesktopOrtMemoryRuntime.kt` raises "Unsupported desktop platform" from a lazy value, reached only on an OS that is not Windows, macOS or Linux, which no installer targets. Neither crashes a supported install. Still to read: `DesktopOrchestrationAgentRuntime.kt`.
 - [ ] Android Play flavor: confirm the stubbed `InstalledGeminiTextGenerationApi` Source is hidden, not a dead option.
 
 Robustness
