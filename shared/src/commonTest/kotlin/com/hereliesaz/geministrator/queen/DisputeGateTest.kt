@@ -232,6 +232,21 @@ class DisputeGateTest {
         assertEquals(EscalationReason.NotAgreed, assertIs<DisputeResolution.Escalated>(result).escalation.reason)
     }
 
+    @Test
+    fun pacingKeepsAnAgreedSettlementOpenUntilTheMinimumRounds() = runBlocking {
+        var approachAsks = 0
+        val voice = QueenModel { prompt ->
+            if (prompt.startsWith("Give your independent")) "Assessment [f1]" else { approachAsks++; "ANSWER: AGREE" }
+        }
+        val voices = mapOf("nanny" to voice, "antagonist" to voice)
+        val paced = settleWithAgreement(dispute, parties, script(rulePass), voices, independentProposals = true, minimumRounds = 2)
+        assertIs<DisputeResolution.Agreed>(paced)
+        assertEquals(4, approachAsks) // two parties, two rounds
+        approachAsks = 0
+        assertIs<DisputeResolution.Agreed>(settleWithAgreement(dispute, parties, script(rulePass), voices, independentProposals = true))
+        assertEquals(2, approachAsks)
+    }
+
     // --- findings and notes ----------------------------------------------------------------------------------------
 
     @Test
