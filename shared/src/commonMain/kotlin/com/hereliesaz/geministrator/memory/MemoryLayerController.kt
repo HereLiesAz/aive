@@ -821,6 +821,15 @@ class MemoryLayerController(
     private fun updateSleep(backlogPending: Boolean): SleepState =
         SleepState.of(appRunning = true, swarmWorking = swarmWorking, backlogPending = backlogPending).also { mutableSleep.value = it }
 
+    /** How asleep the layer is now: told by the host through [setSwarm]. */
+    val sleep: kotlinx.coroutines.flow.StateFlow<SleepState> = mutableSleep
+
+    /** The host says what the swarm is doing (the app is running whenever this is called); [SleepState.DeepRem] belongs to the background service. */
+    fun setSwarm(running: Boolean, paused: Boolean) {
+        val next = SleepState.of(appRunning = true, swarmRunning = running, swarmPaused = paused)
+        if (mutableSleep.value != next) mutableSleep.value = next
+    }
+
     private var openedSecond: SecondModelEmbedder? = null
 
     /** The installed MiniLM, as the platform's AssociationLinker offers it (whatever engine that stage runs), opened once; null until it can answer. */
@@ -834,6 +843,7 @@ class MemoryLayerController(
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {
         if (!mutableSleep.value.allowsHeavyLong) return false
+        if (!mutableSleep.value.allowsSecondStage) return false
         val embedder = secondEmbedder() ?: installedSecondEmbedder() ?: return false
     /** Runs one bounded batch of the second embedding stage on the first bank that has memories left to embed; true when it did some work. */
     private suspend fun reembedWhileIdle(): Boolean {

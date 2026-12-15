@@ -73,3 +73,10 @@ While the swarm performs a run the layer is **awake**: only the keeper's own ban
 - **Deep REM**: the app is closed with processing left; a scheduled background notification process completes it, and may open the long-term banks across the lineage.
 
 Built: the state, the app's feed of it (`MemoryLayerController.setSwarm`, polled every 5 s from `App.kt`; a swarm that stops working starts the drain), and the gates in the drain (backlog beyond `Next` packets waits for the swarm to stop; heavy upkeep needs sleeping, short before long; the second stage needs sleeping and an otherwise empty drain). Not built: deep REM's scheduled background process (WorkManager on Android, an OS scheduler or tray process on desktop) and the long-term passes it would run.
+Sleep is what the app and the swarm are doing (`SleepState`):
+
+- **Sleeping**: the app is running and the swarm is not performing a run.
+- **Napping**: the app is running and the swarm is paused (a run waits on the keeper: `AwaitingHuman`).
+- **Deep REM**: the app is not running and a notification service is.
+
+While the swarm performs a run the layer is **awake**: short-term work only. My assignment of work to state, for the owner to correct: whole-bank consolidation from sleeping on; the second embedding stage (MiniLM) from napping on; passes that open the long-term banks across the lineage only in deep REM. Built: the state, the app's feed of it (`MemoryLayerController.setSwarm`, polled every 5 s from `App.kt`), and the second stage's gate. Not built: deep REM itself (the background service) and the long-term passes it would run; the drain still runs heavy work whenever it is not paused, awake included.
