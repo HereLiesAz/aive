@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
+import com.hereliesaz.geministrator.vector.space
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,5 +67,24 @@ class MemorySubgraphRecallTest {
         }
         val tool = GraphMemoryTool(plain, subgraphRecall = true)
         assertTrue(top(tool, "keystore number8").isNotEmpty())
+    }
+
+    private object Second : com.hereliesaz.geministrator.vector.TextEmbedder {
+        override val id = "second"
+        override val version = 1
+        override val dimension = 2
+        override suspend fun embed(texts: List<String>): List<FloatArray> = texts.map { floatArrayOf(1f, 0f) }
+    }
+
+    @Test
+    fun theSecondStagesVectorsLiftTheSeedTheyPointAt() = runBlocking {
+        val store = bank()
+        val space = Second.space
+        store.vectors!!.save(space, (0 until 160).map { i -> StoredVector("n$i", 0, if (i == 24) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)) })
+        val tool = GraphMemoryTool(store, secondEmbedder = { Second })
+        assertEquals("n24", top(tool, "keystore").first())
+        // no vectors in the second space for the hits: recall is what it was
+        val plain = GraphMemoryTool(store, secondEmbedder = { null })
+        assertTrue(top(plain, "keystore").isNotEmpty())
     }
 }

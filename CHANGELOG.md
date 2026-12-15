@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Recall re-ranks its top seeds with the second stage's vectors.** `GraphMemoryTool` takes `secondEmbedder` (passed through `AgentMemoryLayer.create`/`createWithMicroAgents`; the controller supplies the installed MiniLM): after the seeds are chosen, each one with a vector in the second space gains 0.25 × its similarity to the query and the seeds are sorted again; seeds without one keep their score, so a half-finished stage never lowers anything. Test `theSecondStagesVectorsLiftTheSeedTheyPointAt`. Not compiled or run.
+
 - **The second embedding stage finds the installed MiniLM on its own.** `SecondModelEmbedder.open` asks the model the platform's AssociationLinker agent offers (`engineProvider.localAgent`, desktop and Android alike) for one answer to learn its width, and returns nothing if it cannot; the drain's idle step uses it when no `secondEmbedder` is given. Its vectors are in the model's own space, never a fallback. Not compiled or run; no test of the controller path.
 
 - **The drain runs the second embedding stage when idle.** `MemoryLayerController` takes `secondEmbedder` (default none); in the drain's idle branch it runs one `MemoryReembedder` batch on the first bank with memories left and carries on, and stops when a packet waits. No platform supplies an embedder yet, so nothing runs. Not compiled or run; no test of the controller path.

@@ -139,6 +139,8 @@ class AgentMemoryLayer private constructor(
             /** What recall reads when it is not [store]: a workflow's consolidators work on its own bank, and recall on the lineage. */
             recallStore: MemoryStore = store,
             subgraphRecall: Boolean = false,
+            /** The better embedder of the second stage, if one is ready: recall re-ranks its top hits with the vectors it made. */
+            secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
         ): AgentMemoryLayer {
             val queue = MemoryConsolidationQueue(
                 store,
@@ -146,7 +148,7 @@ class AgentMemoryLayer private constructor(
             )
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall)
+            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder)
             return AgentMemoryLayer(
                 store = store,
                 tool = LexicalMemoryTool(graphTool, lexicon),
@@ -176,6 +178,7 @@ class AgentMemoryLayer private constructor(
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = embedderFor(agents),
             recallStore: MemoryStore = store,
             subgraphRecall: Boolean = false,
+            secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
         ): AgentMemoryLayer {
             val routedAgents = if (programmaticSemanticFastPaths) {
                 agents.withProgrammaticSemanticFastPaths()
@@ -194,6 +197,7 @@ class AgentMemoryLayer private constructor(
                 embedder = embedder,
                 recallStore = recallStore,
                 subgraphRecall = subgraphRecall,
+                secondEmbedder = secondEmbedder,
             )
         }
 
