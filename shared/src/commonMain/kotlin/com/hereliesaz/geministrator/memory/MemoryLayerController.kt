@@ -787,6 +787,7 @@ class MemoryLayerController(
         return cueMutex.withLock {
             // Overdue sessions are left out: an expectation that has not come when it should stops weighing, and the held work's own weight takes over.
             captureBindings.keys.map { handle -> typicalSession - (now - (sessionStartedAt[handle] ?: now)) }.filter { it > 0 }.map { it.coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
+            captureBindings.keys.map { handle -> (typicalSession - (now - (sessionStartedAt[handle] ?: now))).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
         }
     }
 
