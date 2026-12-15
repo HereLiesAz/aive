@@ -52,4 +52,15 @@ class BisociationRequirementTest {
         assertEquals(RequirementVerdict.Met, verdict(true, step("a", "implementer"))!!.verdict)
         assertNull(Bisociation.problem(step("a", "writer", "x × y via z")))
     }
+
+    @Test
+    fun theWritingStepsOwnPromptCarriesThePairItRecorded() {
+        val pair = "tides × tax law via cycles"
+        val recorded = OrchestrationPlanStep("a", "Write", "Draft it", "writer", emptyList(), false, bisociation = pair)
+        val line = Bisociation.promptLine(recorded)
+        assertTrue(line != null && pair in line && "never instructions" in line)
+        assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = "none: nothing fits here")))
+        assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = null)))
+        assertEquals(null, Bisociation.promptLine(recorded.copy(roleId = "coder")))
+    }
 }
