@@ -3,13 +3,13 @@ package com.hereliesaz.geministrator
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.chat_resize
+import com.hereliesaz.geministrator.resources.chat_shorter
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import com.hereliesaz.geministrator.resources.chat_show
 import com.hereliesaz.geministrator.resources.chat_taller
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -31,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /**
- * The heights the chat can stand at, as fractions of the room the prompts have. The keeper drags the handle above the chat (or taps it,
+ * The heights the chat can stand at, as fractions of the room the prompts have. The keeper sweeps the handle above the chat sideways (or taps it,
  * which steps up and, past the tallest, back to the lowest) to settle it at one. Whatever the detent, the controls under the chat keep
  * [RESERVE] of room, so what the keeper must decide is never pushed off the screen by what was said.
  */
@@ -85,32 +81,46 @@ internal object ChatDetents {
         else -> index + 1
     }
 
-    /** Where a drag of [dragPx] (negative is up) from [index] settles, in a room of [availablePx]: the detent nearest the dragged height. */
-    fun settle(index: Int, dragPx: Float, availablePx: Float): Int {
-        if (availablePx <= 0f) return index
-        val from = if (index == COLLAPSED) 0f else fractions[index.coerceIn(fractions.indices)]
-        val target = from - dragPx / availablePx
-        // Dragged below the lowest detent by more than half of it, the chat folds away.
-        if (target < fractions.first() / 2) return COLLAPSED
-        return fractions.indices.minByOrNull { abs(fractions[it] - target) } ?: index
+    /** A sweep to the left: one detent taller; from folded, open at the lowest; from the tallest, it stays (a tap is what folds). */
+    fun taller(index: Int): Int = when {
+        index == COLLAPSED -> 0
+        else -> (index + 1).coerceAtMost(fractions.lastIndex)
+    }
+
+    /** A sweep to the right: one detent shorter; from the lowest, the chat folds away; folded, it stays. */
+    fun shorter(index: Int): Int = when {
+        index == COLLAPSED -> COLLAPSED
+        index <= 0 -> COLLAPSED
+        else -> index - 1
+    }
+
+    /** Where a sideways sweep leaves the chat: left is taller, right is shorter, anything else changes nothing. Vertical drags are never read: they scroll the log. */
+    fun swiped(index: Int, side: SwipeSide): Int = when (side) {
+        SwipeSide.Left -> taller(index)
+        SwipeSide.Right -> shorter(index)
+        SwipeSide.None -> index
     }
 }
 
 /** The handle's touch target: tall enough for a thumb, with the drawn bar centred in it. */
 internal val HANDLE_HEIGHT = 48.dp
 
-/** The handle on the chat's top edge: drag it up for a taller chat, down for a shorter; tap to step through the detents. */
+/** The handle on the chat's top edge: sweep it sideways (left for a taller chat, right for a shorter) or tap it to step through the detents. A vertical drag is never taken, so it scrolls. */
 @Composable
-internal fun ChatDetentHandle(detent: Int, availablePx: Float, onDetent: (Int) -> Unit, modifier: Modifier = Modifier) {
-    var dragged by remember { mutableFloatStateOf(0f) }
+internal fun ChatDetentHandle(detent: Int, onDetent: (Int) -> Unit, modifier: Modifier = Modifier) {
     val resizeLabel = stringResource(Res.string.chat_resize)
+    val tallerLabel = stringResource(Res.string.chat_taller)
+    val shorterLabel = stringResource(Res.string.chat_shorter)
     Box(
         modifier.fillMaxWidth().height(HANDLE_HEIGHT)
-            .semantics { contentDescription = resizeLabel }
-            .draggable(
-                rememberDraggableState { dragged += it }, Orientation.Vertical, startDragImmediately = true,
-                onDragStopped = { onDetent(ChatDetents.settle(detent, dragged, availablePx)); dragged = 0f },
-            )
+            .semantics {
+                contentDescription = resizeLabel
+                customActions = listOf(
+                    CustomAccessibilityAction(tallerLabel) { onDetent(ChatDetents.taller(detent)); true },
+                    CustomAccessibilityAction(shorterLabel) { onDetent(ChatDetents.shorter(detent)); true },
+                )
+            }
+            .sideSwipe(follow = false) { side -> onDetent(ChatDetents.swiped(detent, side)) }
             .clickable(onClickLabel = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller), role = Role.Button) { onDetent(ChatDetents.next(detent)) },
         contentAlignment = Alignment.Center,
     ) {

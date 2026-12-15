@@ -31,17 +31,18 @@ class ChatDetentsTest {
     }
 
     @Test
-    fun `a drag down past the lowest folds the chat, and a drag up from folded opens it`() {
-        assertEquals(ChatDetents.COLLAPSED, ChatDetents.settle(0, 200f, 1000f))
-        assertEquals(0, ChatDetents.settle(ChatDetents.COLLAPSED, -300f, 1000f))
+    fun `a sweep to the right shortens the chat and folds it past the lowest, and a sweep to the left opens it again`() {
+        assertEquals(ChatDetents.COLLAPSED, ChatDetents.swiped(0, SwipeSide.Right))
+        assertEquals(0, ChatDetents.swiped(ChatDetents.COLLAPSED, SwipeSide.Left))
+        assertEquals(ChatDetents.COLLAPSED, ChatDetents.swiped(ChatDetents.COLLAPSED, SwipeSide.Right))
     }
 
     @Test
-    fun `a drag settles at the detent nearest the dragged height`() {
-        assertEquals(2, ChatDetents.settle(1, -300f, 1000f), "up 30% of the room from 60% is 90%")
-        assertEquals(0, ChatDetents.settle(1, 300f, 1000f))
-        assertEquals(1, ChatDetents.settle(1, -10f, 1000f), "a small drag stays")
-        assertEquals(1, ChatDetents.settle(1, -500f, 0f), "no room, no change")
+    fun `a sweep to the left steps one detent taller and stops at the tallest, and no sweep changes nothing`() {
+        assertEquals(2, ChatDetents.swiped(1, SwipeSide.Left))
+        assertEquals(ChatDetents.fractions.lastIndex, ChatDetents.swiped(ChatDetents.fractions.lastIndex, SwipeSide.Left))
+        assertEquals(0, ChatDetents.swiped(1, SwipeSide.Right))
+        assertEquals(1, ChatDetents.swiped(1, SwipeSide.None))
     }
 
     @Test
