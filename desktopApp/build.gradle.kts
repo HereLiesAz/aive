@@ -112,6 +112,10 @@ val buildNumber = appVersionComponents[3].toInt()
 require(publicMajor in 0..2 && publicMinor in 0..99) {
     "Native package version encoding supports public MAJOR 0..2 and MINOR 0..99"
 }
+// The middle part is MAJOR * 100 + MINOR, and an installer field holds at most 255 (Windows MSI, macOS): 2.56 would encode as 256.
+require(publicMajor * 100 + publicMinor <= 255) {
+    "Native package version encoding supports MAJOR * 100 + MINOR up to 255 (2.55 at most): $publicMajor.$publicMinor is over it"
+}
 require(buildNumber in 0..65535) {
     "Native package build component must fit package-manager limits (0..65535)"
 }
