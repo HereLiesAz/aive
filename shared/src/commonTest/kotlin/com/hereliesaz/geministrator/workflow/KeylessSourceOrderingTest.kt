@@ -95,8 +95,14 @@ class KeylessSourceOrderingTest {
         now = 61_000
         assertTrue(pacer.hasRoom(ovh))
         // A Source whose text names no number is never paced here.
-        repeat(1000) { pacer.record(ProviderCatalog.LLM7_ID) }
-        assertTrue(pacer.hasRoom(ProviderCatalog.LLM7_ID))
+        repeat(1000) { pacer.record(ProviderCatalog.BLOCKRUN_ID) }
+        assertTrue(pacer.hasRoom(ProviderCatalog.BLOCKRUN_ID))
+        // LLM7 answered HTTP 429 "retry in 1 seconds" to a second request at once: one a second.
+        val llm7 = ProviderCatalog.LLM7_ID
+        pacer.record(llm7)
+        assertFalse(pacer.hasRoom(llm7))
+        now = 62_000
+        assertTrue(pacer.hasRoom(llm7))
     }
 
     @Test

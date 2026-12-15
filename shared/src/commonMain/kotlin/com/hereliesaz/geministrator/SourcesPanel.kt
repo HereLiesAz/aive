@@ -19,6 +19,11 @@ import com.hereliesaz.geministrator.resources.settings_sources_connect
 import com.hereliesaz.geministrator.resources.settings_sources_empty_available
 import com.hereliesaz.geministrator.resources.settings_sources_empty_enabled
 import com.hereliesaz.geministrator.resources.settings_sources_empty_saved
+import com.hereliesaz.geministrator.resources.settings_sources_back_in_days
+import com.hereliesaz.geministrator.resources.settings_sources_back_in_hours
+import com.hereliesaz.geministrator.resources.settings_sources_back_in_minutes
+import com.hereliesaz.geministrator.resources.settings_sources_back_in_seconds
+import com.hereliesaz.geministrator.resources.settings_sources_per_address
 import com.hereliesaz.geministrator.resources.settings_sources_get_key
 import com.hereliesaz.geministrator.resources.settings_sources_keep
 import com.hereliesaz.geministrator.resources.settings_sources_named_on
@@ -93,6 +98,8 @@ internal class SourcesActions(
     val spend: SpendCapStore? = null,
     /** What each failed Source really said (its HTTP status and a short excerpt), by id: the proof under "Rate limited" or "Having trouble". */
     val failedDetail: Map<String, String> = emptyMap(),
+    /** How long each failed Source asked to be left alone, in milliseconds, by id (its own `Retry-After`, not capped). */
+    val failedWait: Map<String, Long> = emptyMap(),
 ) {
     /** There is something to do about the Sources themselves (the caps do not need one). */
     val listed: Boolean get() = saveKey != null || connectFree != null
@@ -115,6 +122,32 @@ internal fun sourceSteps(
 /** The Sources, failed ones first, then the connected, then the rest. */
 internal fun orderedSources(entries: List<ProviderCatalogEntry>, linked: Set<String>, failed: Set<String>): List<ProviderCatalogEntry> =
     entries.sortedWith(compareBy({ if (it.id in failed) 0 else 1 }, { if (it.id in linked) 0 else 1 }))
+
+/** A wait in the largest whole unit it reaches, rounded: 16 days, 1 hour, 90 seconds becomes 2 minutes. Pure. */
+internal enum class WaitUnit { Seconds, Minutes, Hours, Days }
+
+internal fun humanWait(millis: Long): Pair<WaitUnit, Long> {
+    val seconds = (millis.coerceAtLeast(0L) + 500L) / 1000L
+    return when {
+        seconds < 90L -> WaitUnit.Seconds to maxOf(seconds, 1L)
+        seconds < 90L * 60L -> WaitUnit.Minutes to (seconds + 30L) / 60L
+        seconds < 36L * 3600L -> WaitUnit.Hours to (seconds + 1800L) / 3600L
+        else -> WaitUnit.Days to (seconds + 43_200L) / 86_400L
+    }
+}
+
+/** The wait a failed Source asked for, drawn as words ("back in about 2 hours"). */
+@Composable
+private fun waitText(millis: Long): String {
+    val (unit, n) = humanWait(millis)
+    val count = n.toInt()
+    return when (unit) {
+        WaitUnit.Seconds -> stringResource(Res.string.settings_sources_back_in_seconds, count)
+        WaitUnit.Minutes -> stringResource(Res.string.settings_sources_back_in_minutes, count)
+        WaitUnit.Hours -> stringResource(Res.string.settings_sources_back_in_hours, count)
+        WaitUnit.Days -> stringResource(Res.string.settings_sources_back_in_days, count)
+    }
+}
 
 /** What a failure said, in a few words for a Source's row. */
 internal fun failureLabel(kind: ErrorKind): String = when (kind) {
@@ -328,7 +361,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(failureLabelFor(failureEntry, failure) + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith("HTTP") }?.let { " \u00b7 $it" }.orEmpty(), style = hudCaps(10))
+            if (failure != null) Text(failureLabelFor(failureEntry, failure) + failedWay?.let { actions.failedWait[it] }?.let { ", " + waitText(it) }.orEmpty() + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith("HTTP") }?.let { " \u00b7 $it" }.orEmpty(), style = hudCaps(10))
         }
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }
@@ -369,6 +402,10 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
         Text(entry.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(failureLabelFor(failureEntry, failure), style = hudCaps(10))
+        if (failure == ErrorKind.RateLimited || failure == ErrorKind.Blocked) {
+            if (failureEntry.keyOptional) Text(stringResource(Res.string.settings_sources_per_address), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim))
+        }
+        failedWay?.let { actions.failedWait[it] }?.let { Text(waitText(it), style = hudCaps(10)) }
         failedWay?.let { actions.failedDetail[it] }?.let { Text(it, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim)) }
         if (linked) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -507,6 +544,12 @@ internal fun Throwable.failedSourceDetails(): Map<String, String> =
     generateSequence(this) { it.cause }.take(8)
         .filterIsInstance<com.hereliesaz.geministrator.workflow.AllProvidersFailedException>().firstOrNull()
         ?.failures?.mapNotNull { f -> failureStatusDetail(f.raw)?.let { f.providerId to it } }?.toMap().orEmpty()
+
+/** How long each Source asked to be left alone, by id, read from its failure text; empty when none did. */
+internal fun Throwable.failedSourceWaits(): Map<String, Long> =
+    generateSequence(this) { it.cause }.take(8)
+        .filterIsInstance<com.hereliesaz.geministrator.workflow.AllProvidersFailedException>().firstOrNull()
+        ?.failures?.mapNotNull { f -> com.hereliesaz.geministrator.workflow.ProviderFailover.retryAfterMillisIn(f.raw)?.let { f.providerId to it } }?.toMap().orEmpty()
 
 /** Whether a launch failure is one the keeper mends under Sources: every Source failed, or a key was rejected or credit spent. */
 internal fun launchFailureIsSourceProblem(failure: Throwable, raw: String?): Boolean =

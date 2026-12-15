@@ -48,7 +48,7 @@ class FailoverOrchestrationAgentRuntime(
      */
     private fun tightlyLimited(providerId: String): Boolean =
         com.hereliesaz.geministrator.ProviderCatalog.keylessRateLimit(providerId)
-            ?.let { limit -> limit.windowMillis <= TIGHT_WINDOW_MILLIS && limit.requests <= TIGHT_REQUESTS } == true
+            ?.let { limit -> limit.windowMillis in TIGHT_MIN_WINDOW_MILLIS..TIGHT_WINDOW_MILLIS && limit.requests <= TIGHT_REQUESTS } == true
 
     override suspend fun plan(packet: OrchestrationPacket): OrchestrationPlan = attempt { it.plan(packet) }
 
@@ -94,3 +94,6 @@ class FailoverOrchestrationAgentRuntime(
 /** A Source that allows this few requests in a window this short cannot carry the drafts and the merge (OVHcloud: 2 a minute); Kilo's 200 an hour can. */
 private const val TIGHT_REQUESTS = 5
 private const val TIGHT_WINDOW_MILLIS = 5 * 60_000L
+
+/** A limit of one request a second (LLM7) only spaces calls out; it does not queue a draft for minutes. */
+private const val TIGHT_MIN_WINDOW_MILLIS = 10_000L
