@@ -212,7 +212,7 @@ private suspend fun changeModel(controller: MemoryLayerController, row: MemoryMo
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
-        return Told(Res.string.memmodel_failed, listOf(failure.message.orEmpty()))
+        return Told(Res.string.memmodel_failed, listOf(plainFailureLineOutsideComposition(failure.message)))
     }
     val status = manager.models.value.firstOrNull { it.id == row.id }
     if (install && (status == null || !status.installed)) {
