@@ -698,6 +698,7 @@ class MemoryLayerController(
                 upkeep = upkeepSince.map { (bank, since) -> MemoryWorkPlanner.UpkeepRequest(bank, since) },
                 now = now,
                 packetsWaitingSince = packetsWaitingSince,
+                upcomingInMillis = upcomingPackets(now),
             )
             when (choice) {
                 is MemoryWorkPlanner.Choice.Packet -> {
@@ -777,6 +778,14 @@ class MemoryLayerController(
                 maxHoldMillis = (MemoryWorkPlanner.DEFAULT_MAX_DEFERRAL_MILLIS - (now - since)).coerceAtLeast(0L),
             ),
         )
+    }
+
+    /** Packets expected but not yet queued: a live session of a bank banks one when it closes, in about its typical length less how long it has run. */
+    private suspend fun upcomingPackets(now: Long): List<Long> {
+        val typicalSession = costs.estimate("session", DEFAULT_SESSION_MILLIS)
+        return cueMutex.withLock {
+            captureBindings.keys.map { handle -> (typicalSession - (now - (sessionStartedAt[handle] ?: now))).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
+        }
     }
 
     /** When each packet seen at the last [nextPacket] was queued: the small tasks whose weights add up against a large one. */

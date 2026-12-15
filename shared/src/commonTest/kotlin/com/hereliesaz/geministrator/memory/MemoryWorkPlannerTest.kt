@@ -61,4 +61,22 @@ class MemoryWorkPlannerTest {
         // upkeep 4; one packet 1, five packets 5: the small tasks together are heavier and go first
         assertEquals(MemoryWorkPlanner.Choice.Packet("a"), MemoryWorkPlanner.next(first, listOf(up("b", 0L)), now = 4 * minute, packetsWaitingSince = many))
     }
+
+    @Test
+    fun expectedButUnqueuedWorkWeighsNegativeAndShrinksAsItNears() {
+        val minute = 60_000L
+        val first = "a" to packet("a").second.copy(createdAtEpochMillis = 4 * minute)
+        val many = List(3) { 4 * minute } // packets 3 against upkeep 4 at now = 4 minutes: upkeep wins
+        assertEquals(MemoryWorkPlanner.Choice.Upkeep("b"), MemoryWorkPlanner.next(first, listOf(up("b", 0L)), now = 4 * minute, packetsWaitingSince = many))
+        // an upcoming packet far off only drags the packets' side down further
+        assertEquals(
+            MemoryWorkPlanner.Choice.Upkeep("b"),
+            MemoryWorkPlanner.next(first, listOf(up("b", 0L)), now = 4 * minute, packetsWaitingSince = List(4) { 4 * minute }, upcomingInMillis = listOf(10 * minute)),
+        )
+        // the same packets without it tie the upkeep, and a tie goes to the packets
+        assertEquals(
+            MemoryWorkPlanner.Choice.Packet("a"),
+            MemoryWorkPlanner.next(first, listOf(up("b", 0L)), now = 4 * minute, packetsWaitingSince = List(4) { 4 * minute }),
+        )
+    }
 }
