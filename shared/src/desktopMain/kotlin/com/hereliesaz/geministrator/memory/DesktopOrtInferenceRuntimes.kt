@@ -52,7 +52,10 @@ class DesktopOrtGenerativeInferenceRuntime(
         require(request.artifact.platform == platform)
         val path = artifactResolver.resolvePath(request.artifact)
         val prepared = sessionManager.sessionFor(path, request.model, providerOptions(request.model))
-        val text = modelAdapter.generate(prepared.session, request)
+        // On the lane of the processor the session landed on: the most urgent job goes next when it frees, and a job in hand is never cut off.
+        val text = com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared.run(prepared.selection.device.deviceType.lane()) {
+            modelAdapter.generate(prepared.session, request)
+        }
         val report = prepared.captureExecutionProfile()
         reports[request.model.modelId] = report
         return MemoryGenerativeInferenceResult(text = text, execution = report)
@@ -84,7 +87,9 @@ class DesktopOrtEmbeddingInferenceRuntime(
         require(request.artifact.platform == platform)
         val path = artifactResolver.resolvePath(request.artifact)
         val prepared = sessionManager.sessionFor(path, request.model, providerOptions(request.model))
-        val vectors = modelAdapter.embed(prepared.session, request)
+        val vectors = com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared.run(prepared.selection.device.deviceType.lane()) {
+            modelAdapter.embed(prepared.session, request)
+        }
         val report = prepared.captureExecutionProfile()
         reports[request.model.modelId] = report
         return MemoryEmbeddingInferenceResult(vectors = vectors, execution = report)

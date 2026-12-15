@@ -28,7 +28,7 @@ class BatchingTextEmbedderTest {
     fun requestsThatWaitBehindARunAreEmbeddedTogetherInOneBatch() = runTest {
         val release = CompletableDeferred<Unit>()
         val inner = Counting(release)
-        val embedder = BatchingTextEmbedder(inner, ComputeScheduler(cpuSlots = 1, clock = { 0L }))
+        val embedder = BatchingTextEmbedder(inner, PriorityGate(clock = { 0L }))
         val first = async { embedder.embed(listOf("a")) }
         advanceUntilIdle()
         val second = async { embedder.embed(listOf("bb", "ccc")) }
@@ -48,7 +48,7 @@ class BatchingTextEmbedderTest {
     fun theUrgentRequestIsFirstInTheBatch() = runTest {
         val release = CompletableDeferred<Unit>()
         val inner = Counting(release)
-        val embedder = BatchingTextEmbedder(inner, ComputeScheduler(cpuSlots = 1, clock = { 0L }))
+        val embedder = BatchingTextEmbedder(inner, PriorityGate(clock = { 0L }))
         val holder = async { embedder.embed(listOf("x")) }
         advanceUntilIdle()
         val heavy = launch { withWorkClass(WorkClass.Heavy) { embedder.embed(listOf("heavy")) } }
@@ -64,7 +64,7 @@ class BatchingTextEmbedderTest {
     fun aBatchIsCutAtTheSizeLimit() = runTest {
         val release = CompletableDeferred<Unit>()
         val inner = Counting(release)
-        val embedder = BatchingTextEmbedder(inner, ComputeScheduler(cpuSlots = 1, clock = { 0L }), maxTexts = 2)
+        val embedder = BatchingTextEmbedder(inner, PriorityGate(clock = { 0L }), maxTexts = 2)
         val holder = async { embedder.embed(listOf("x")) }
         advanceUntilIdle()
         val a = async { embedder.embed(listOf("1", "2")) }
