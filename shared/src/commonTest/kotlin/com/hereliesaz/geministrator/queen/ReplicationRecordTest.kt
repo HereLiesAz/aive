@@ -28,7 +28,8 @@ class ReplicationRecordTest {
         val early = assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 5, 2))
         assertEquals(setOf("b"), early.missingAssessments)
         ledger.record("b", "y")
-        assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 5, 2)) // not yet revealed
+        val sealedOnly = assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 5, 2)) // not yet revealed
+        assertTrue(sealedOnly.unrevealed && sealedOnly.missingAssessments.isEmpty())
         ledger.reveal(parties)
         assertEquals(1, assertIs<ConvergencePacing.Wait>(ConvergencePacingGuard.check(ledger, parties, 1, 2)).roundsRemaining)
         assertEquals(ConvergencePacing.MayClose, ConvergencePacingGuard.check(ledger, parties, 2, 2))

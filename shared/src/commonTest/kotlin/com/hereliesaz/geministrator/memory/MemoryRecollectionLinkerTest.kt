@@ -55,6 +55,24 @@ class MemoryRecollectionLinkerTest {
     }
 
     @Test
+    fun aBudgetBoundsTheEdgesWrittenAndTheRestComeOnTheNextPass() = runBlocking {
+        val store = InMemoryMemoryStore()
+        val s = session(1, listOf("old1", "old2"))
+        val from = setOf(s.first.id)
+        add(store, listOf(s), listOf(
+            node("old1", 1L), node("old2", 1L),
+            node("a", 2L, from, salience = .9f), node("b", 2L, from, salience = .8f), node("c", 2L, from, salience = .7f),
+        ))
+        val linker = MemoryRecollectionLinker(store)
+        assertEquals(0, linker.refresh(10L, maxEdges = 0), "a pass with no budget does nothing")
+        assertEquals(0, store.read().edges.size)
+        assertEquals(2, linker.refresh(10L, maxEdges = 2))
+        assertEquals(2, store.read().edges.size)
+        assertEquals(4, linker.refresh(11L), "the remainder is found, and nothing is written twice")
+        assertEquals(6, store.read().edges.size)
+    }
+
+    @Test
     fun aSessionStillBeingConsolidatedWaitsAndIsLinkedWhenItCompletes() = runBlocking {
         val store = InMemoryMemoryStore()
         val s = session(1, listOf("old1"), MemoryQueueStatus.Pending)
