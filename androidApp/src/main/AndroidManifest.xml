@@ -21,6 +21,7 @@
 
 
     <application
+        android:name=".AiveApplication"
         android:allowBackup="true"
         android:largeHeap="true"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -78,9 +79,9 @@
         </service>
 
         <!-- litertlm 0.20.0 pulls WorkManager in transitively (litert-api -> Play ai-delivery -> asset-delivery).
-             The app never uses it, and its startup initializer built WorkManager's Room database at process
+             Deep REM uses it through AiveApplication's on-demand configuration. Its startup initializer built WorkManager's Room database at process
              start, which crashed release builds before the first activity. Dropping the initializer restores
-             the behavior before that bump; WorkManager would only start if something asks for it. -->
+             the behavior before that bump; WorkManager now starts only when deep REM first asks for it. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

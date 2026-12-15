@@ -105,6 +105,7 @@ class RelayDistributedComputeClient(
 
     /** Leases this node took as a sealed offer: who sent each, for sealing its progress and result back to the sender alone. */
     private val sealedOrigins = HashMap<String, String>()
+    private val sealedOriginsMutex = Mutex()
 
     fun start(scope: CoroutineScope) {
         if (loopJob?.isActive == true) return
@@ -206,7 +207,7 @@ class RelayDistributedComputeClient(
 
     private suspend fun sealToOrigin(leaseId: String, purpose: String, body: ByteArray): SealedPayload? {
         val sealing = sealing ?: return null
-        val origin = sealedOrigins[leaseId] ?: return null
+        val origin = sealedOriginsMutex.withLock { sealedOrigins[leaseId] } ?: return null
         val key = encryptionKeyOf(origin) ?: return null
         return sealing.crypto.seal(body, "$leaseId#$purpose", node.nodeId, signer, mapOf(origin to key))
     }
@@ -247,18 +248,23 @@ class RelayDistributedComputeClient(
 
     suspend fun progress(leaseId: String, progress: DistributedExecutionProgress) {
         val sealed = sealToOrigin(leaseId, "progress", json.encodeToString(DistributedExecutionProgress.serializer(), progress).encodeToByteArray())
-        if (sealed != null) send(ComputeRelayClientMessage.SealedLeaseProgress(leaseId, sealed)) else send(ComputeRelayClientMessage.LeaseProgress(leaseId, progress))
+        if (sealed != null) send(ComputeRelayClientMessage.SealedLeaseProgress(leaseId, sealed))
+        else if (!isSealedLease(leaseId)) send(ComputeRelayClientMessage.LeaseProgress(leaseId, progress))
+        // A sealed lease never falls back to plaintext: with no origin key the progress is dropped.
     }
 
     suspend fun complete(leaseId: String, result: DistributedExecutionResult) {
         val sealed = sealToOrigin(leaseId, "result", json.encodeToString(DistributedExecutionResult.serializer(), result).encodeToByteArray())
         if (sealed != null) {
             send(ComputeRelayClientMessage.CompleteSealedLease(leaseId, result.status, sealed))
-            sealedOrigins.remove(leaseId)
+            sealedOriginsMutex.withLock { sealedOrigins.remove(leaseId) }
         } else {
+            check(!isSealedLease(leaseId)) { "The origin's encryption key is unknown; a sealed result is never sent in the clear" }
             send(ComputeRelayClientMessage.CompleteLease(leaseId, result))
         }
     }
+
+    private suspend fun isSealedLease(leaseId: String): Boolean = sealedOriginsMutex.withLock { leaseId in sealedOrigins }
 
     suspend fun cancel(leaseId: String, reason: String? = null) {
         send(ComputeRelayClientMessage.CancelLease(leaseId, reason))
@@ -415,7 +421,7 @@ class RelayDistributedComputeClient(
                     _errors.emit(ComputeRelayServerMessage.Error("sealed-mismatch", "A sealed lease did not match its routing", message.routing.leaseId))
                     return
                 }
-                sealedOrigins[envelope.leaseId] = envelope.originNodeId
+                sealedOriginsMutex.withLock { sealedOrigins[envelope.leaseId] = envelope.originNodeId }
                 _offers.emit(envelope)
             }
             is ComputeRelayServerMessage.SealedLeaseProgress -> {
@@ -424,6 +430,8 @@ class RelayDistributedComputeClient(
                 if (progress != null) onProgress(message.leaseId, message.workerNodeId, progress)
             }
             is ComputeRelayServerMessage.SealedLeaseCompleted -> {
+                // The relay echoes the completion to the worker too; it is sealed for the origin only.
+                if (message.workerNodeId == node.nodeId) return
                 val body = openSealed(message.sealed, message.workerNodeId, message.leaseId)
                 val result = body?.let { runCatching { json.decodeFromString(DistributedExecutionResult.serializer(), it.decodeToString()) }.getOrNull() }
                 if (result != null) onCompleted(message.leaseId, message.workerNodeId, result)

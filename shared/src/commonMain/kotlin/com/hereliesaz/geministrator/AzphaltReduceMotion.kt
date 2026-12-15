@@ -32,7 +32,6 @@ object AzphaltMotion {
     /** What the platform and the keeper allow together, 0..1: the platform's request wins, otherwise the keeper's range. */
     val motionScale: Float
         get() = effectiveMotionScale(platformReduceMotion, keeperMotion) * DeviceResources.motionCeiling * MotionFit.scale
-        get() = effectiveMotionScale(platformReduceMotion, keeperMotion)
 
     /** Whether everything holds still: [motionScale] is too small to see. Looping decorative clocks freeze while this is on. */
     val reduceMotion: Boolean
