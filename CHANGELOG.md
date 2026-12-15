@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Procedural memory enforcement: the replay planner refuses a habit below the Habit rung (offered only); approving a Procedure-rung habit lifts it to Habit, a demoted one must be promoted again; executor habits are refused when the Keeper's narrow-only operation bounds exclude them (counted as Mutating); `HabitReplayObserver` now calls `demote` when a replayed result is turned back or fails. NOT compiled and NOT run: no Gradle build or test was executed (`ProcedureLifecycleTest` extended).
+
 - Procedural memory: replay habits keep prior versions (no silent overwrite), roll back as a new version needing fresh approval, carry a promotion rung (deliberation, experience, procedure, habit, reflex) with Keeper-gated promotion and demotion to deliberation, and narrow-only permission bounds (`ProcedureLifecycle.kt`, `HabitReplayLedger`). NOT compiled and NOT run: `ProcedureLifecycleTest` was written but no Gradle build or test was executed. Not yet enforced by the planner.
 
 - **An inbound-message envelope fixes origin and trust before routing.** `gateway/InboundMessageEnvelope.kt` wraps a chat or peer message with its origin and a trust level set only by the receiving transport (paired Keeper or untrusted); `route()` sends only a paired direct chat message to the command path and treats everything else as data or refuses it. Not yet called from the chat service, duplex peer or mesh (roadmap follow-up). Not compiled and its test (`InboundMessageEnvelopeTest`) was not run.
