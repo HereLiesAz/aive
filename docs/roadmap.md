@@ -122,7 +122,7 @@ Moved from `tasks/todo.md` (open items only).
 
 ### Bisociation (docs/Bisociation.md)
 - [ ] Run a real plan with a writing step on a live Source: do planners fill `bisociation`, and does the gate turn a bare plan back and get it fixed in three rounds?
-- [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach. Core built 2026-12-15 (`BisociateAction`: pairs from `BisociationSource.candidatesFor`, prompts from the engine's `synthesisPrompt`; `BisociationReachStore`: Near 1 / Usual 3 / Wide 6 pairs, stored on the device). Still open: the button on a note or goal in the UI and the reach control in Settings (neither is wired).
+- [ ] A keeper-facing **Bisociate** action on a note or goal, and a setting for the reach. Core built 2026-12-15 (`BisociateAction`: pairs from `BisociationSource.candidatesFor`, prompts from the engine's `synthesisPrompt`; `BisociationReachStore`: Near 1 / Usual 3 / Wide 6 pairs, stored on the device). The Bisociate panel (field, button, reach choice) is in Settings > Memory (`SettingsBisociate.kt`, `MemoryLayerController.bisociate`); built and compiled, not looked at on a screen. Still open: a Bisociate button on the note and goal screens themselves, and engine prompts from a found pair are not yet offered in the panel.
 - [ ] The seed pack (rhetorical devices, system archetypes) as a Store package, and mechanism extraction for new notes.
 - [x] Per-role switching of the gate in Settings (`BisociationRoles`, built 2026-12-15, not compiled or run).
 - [x] Give the writing step's own prompt the pair it recorded (`Bisociation.promptLine`, added to the step's objective in `OrchestratedWorkflowFactory`; built 2026-12-15, not compiled or run).
