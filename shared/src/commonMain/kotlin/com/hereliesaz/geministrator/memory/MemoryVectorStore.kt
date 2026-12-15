@@ -15,6 +15,12 @@ interface MemoryVectorStore {
 
     /** Saves [vectors] for [space], replacing any already saved for the same memory. */
     suspend fun save(space: String, vectors: List<StoredVector>)
+
+    /**
+     * The saved vectors of just these memories, by id. A store that cannot answer by id returns nothing, and the caller falls back to an index
+     * that keeps its own floats. Lets a big bank keep only small codes in memory and re-score a shortlist from here.
+     */
+    suspend fun fetch(space: String, nodeIds: Collection<String>): Map<String, FloatArray> = emptyMap()
 }
 
 /** One saved vector: the memory's [nodeId], the hash of the text it was made from, and the vector as the embedder returned it. */
@@ -31,6 +37,9 @@ class InMemoryVectorStore : MemoryVectorStore {
     override suspend fun save(space: String, vectors: List<StoredVector>) {
         vectors.forEach { rows[space to it.nodeId] = it.textHash to it.vector }
     }
+
+    override suspend fun fetch(space: String, nodeIds: Collection<String>): Map<String, FloatArray> =
+        nodeIds.mapNotNull { id -> rows[space to id]?.let { id to it.second } }.toMap()
 
     /** How many vectors are saved for [space]. */
     fun count(space: String): Int = rows.keys.count { it.first == space }

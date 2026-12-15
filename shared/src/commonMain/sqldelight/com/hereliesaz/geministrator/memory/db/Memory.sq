@@ -134,6 +134,9 @@ DELETE FROM memory_queue;
 deleteDeclined:
 DELETE FROM memory_declined_condensation;
 
+vectorsByIds:
+SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ? AND node_id IN ?;
+
 vectorsOfSpace:
 SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ? AND node_id > ? ORDER BY node_id LIMIT ?;
 

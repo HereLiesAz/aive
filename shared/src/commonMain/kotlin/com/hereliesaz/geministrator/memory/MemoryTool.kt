@@ -3,11 +3,14 @@ package com.hereliesaz.geministrator.memory
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.hereliesaz.geministrator.runCatchingCancellable
+import com.hereliesaz.geministrator.vector.BinaryVectorIndex
 import com.hereliesaz.geministrator.vector.FlatVectorIndex
 import com.hereliesaz.geministrator.vector.HnswVectorIndex
 import com.hereliesaz.geministrator.vector.QuantizedVectorIndex
 import com.hereliesaz.geministrator.vector.TextEmbedder
+import com.hereliesaz.geministrator.vector.VectorHit
 import com.hereliesaz.geministrator.vector.VectorIndex
+import com.hereliesaz.geministrator.vector.normalized
 import com.hereliesaz.geministrator.vector.space
 import kotlin.math.max
 import kotlin.time.Clock
@@ -151,7 +154,7 @@ class GraphMemoryTool(
             index is FlatVectorIndex && active.size > HNSW_THRESHOLD && active.size <= QUANTIZED_LIMIT ->
                 QuantizedVectorIndex(embedder.dimension, keepFloats = false).also { codes -> index.forEachVector { id, vector -> codes.upsert(id, vector) } }
             index is FlatVectorIndex && active.size > QUANTIZED_LIMIT ->
-                HnswVectorIndex(embedder.dimension).also { graph -> index.forEachVector { id, vector -> graph.upsert(id, vector) } }
+                largeIndex(embedder.dimension).also { big -> index.forEachVector { id, vector -> big.upsert(id, vector) } }
             // The codes cannot give back the exact vectors a graph wants: start over, from the vectors the bank saved (or by embedding).
             index is QuantizedVectorIndex && active.size > QUANTIZED_LIMIT -> {
                 semantic = null
@@ -189,11 +192,40 @@ class GraphMemoryTool(
     private fun newSemanticIndex(dimension: Int, expected: Int): VectorIndex = when {
         expected <= HNSW_THRESHOLD -> FlatVectorIndex(dimension)
         expected <= QUANTIZED_LIMIT -> QuantizedVectorIndex(dimension, keepFloats = false)
-        else -> HnswVectorIndex(dimension)
+        else -> largeIndex(dimension)
     }
+
+    /**
+     * Past [QUANTIZED_LIMIT]: sign bits only in memory (a thirty-second of the float size) when the bank saves its vectors, so the exact ones can be
+     * fetched for a shortlist ([semanticHits]); otherwise a graph index that holds its own floats.
+     */
+    private fun largeIndex(dimension: Int): VectorIndex =
+        if (store.vectors != null) BinaryVectorIndex(dimension, keepFloats = false) else HnswVectorIndex(dimension)
 
     /** Which kind of similarity index recall holds now (tests and diagnostics); null before the first recall. */
     internal fun semanticIndexKind(): String? = semantic?.let { it::class.simpleName }
+
+    /**
+     * The [k] nearest memories. A sign-bit index only shortlists: its candidates' exact vectors are fetched from the bank's saved vectors and
+     * re-scored here, so the shortlist's order is the exact cosine one. A candidate whose vector cannot be fetched keeps its place by the
+     * index's own score.
+     */
+    private suspend fun semanticHits(
+        index: VectorIndex, space: String, queryVector: FloatArray, k: Int, filter: (String) -> Boolean,
+    ): List<VectorHit> {
+        if (index !is BinaryVectorIndex) return indexLock.withLock { index.search(queryVector, k, filter) }
+        val shortlist = indexLock.withLock { index.shortlist(queryVector, k * BINARY_RERANK_FACTOR, filter) }
+        val exact = runCatchingCancellable { store.vectors?.fetch(space, shortlist) }.getOrNull().orEmpty()
+        val unit = normalized(queryVector)
+        return shortlist.mapNotNull { id ->
+            exact[id]?.takeIf { it.size == unit.size }?.let { vector ->
+                var dot = 0f
+                val v = normalized(vector)
+                for (i in unit.indices) dot += unit[i] * v[i]
+                VectorHit(id, dot)
+            }
+        }.sortedByDescending { it.score }.take(k)
+    }
 
     /** Active memories at least [SEMANTIC_MIN_SIMILARITY] similar to the query, by similarity. */
     private suspend fun semanticMatches(index: MemoryRecallIndex, query: MemoryQuery, active: List<MemoryNode>): Map<MemoryNodeId, Float> {
@@ -208,7 +240,7 @@ class GraphMemoryTool(
         }
         val allowed = if (active === index.active) index.activeIds else active.mapTo(hashSetOf()) { it.id }
         // The index is updated in place by the next snapshot's build, so a search waits for any build in progress.
-        return indexLock.withLock { semantic.search(queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in allowed } }
+        return semanticHits(semantic, embedder.space, queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in allowed }
             .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
             .associate { MemoryNodeId(it.id) to it.score }
     }
@@ -688,6 +720,9 @@ internal const val HNSW_THRESHOLD = 5_000
 
 /** Memories up to which recall holds int8 codes (a linear scan of bytes); beyond it, a graph. */
 internal const val QUANTIZED_LIMIT = 250_000
+
+/** How many sign-bit candidates are fetched and re-scored for each hit wanted. */
+internal const val BINARY_RERANK_FACTOR = 10
 
 /** Dropped memories an HNSW index keeps before it is compacted (and a quarter of its size, whichever is more). */
 internal const val HNSW_COMPACT_MINIMUM = 1_000
