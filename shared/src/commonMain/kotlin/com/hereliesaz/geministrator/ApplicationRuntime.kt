@@ -445,6 +445,18 @@ class ApplicationRuntime private constructor(
         com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.promptContextProvider
             .importCollectiveHistory(id, conversation.historicalMemoryRequests(nowEpochMillis()))
     }
+    /**
+     * The stored conversation a transport's own thread id continues (its [transport] name and [externalId]), made on first use or
+     * when the old one was deleted, so one dialogue keeps one identity across transports. No text is kept; a stored id is not reused
+     * for another transport's label.
+     */
+    internal suspend fun collectiveConversationFor(transport: String, externalId: String): String {
+        val known = providerRegistry.conversationAliases.resolve(transport, externalId)
+        if (known != null && collectiveConversations.get(known) != null) return known
+        val fresh = newCollectiveConversation().id
+        providerRegistry.conversationAliases.bind(transport, externalId, fresh)
+        return fresh
+    }
     internal suspend fun newCollectiveConversation() = collectiveChatMutex.withLock { collectiveConversations.create() }
     internal suspend fun setCollectiveAutomaticEvidence(id: String, enabled: Boolean): com.hereliesaz.geministrator.queen.CollectiveConversation? {
         collectiveBackgroundJob.value?.cancel()
@@ -466,6 +478,7 @@ class ApplicationRuntime private constructor(
             collectiveProfiles.clear()
             providerRegistry.dissentStore.clear()
             providerRegistry.facilitationStore.clear()
+            providerRegistry.conversationAliases.clear()
             providerRegistry.persuasionStore.clear()
             providerRegistry.replicationStore.clear()
             providerRegistry.cognitiveEvents.clear()
