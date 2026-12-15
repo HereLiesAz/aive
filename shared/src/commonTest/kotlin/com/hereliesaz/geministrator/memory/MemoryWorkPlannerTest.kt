@@ -52,4 +52,13 @@ class MemoryWorkPlannerTest {
         val choice = MemoryWorkPlanner.next(fresh, listOf(up("b", 0L)), now = 4 * minute) // upkeep 4, packet 1; under the 5-minute cap
         assertEquals(MemoryWorkPlanner.Choice.Upkeep("b"), choice)
     }
+
+    @Test
+    fun theCombinedWeightOfManySmallPacketsIsComparedToTheOneLargeTask() {
+        val minute = 60_000L
+        val first = "a" to packet("a").second.copy(createdAtEpochMillis = 4 * minute)
+        val many = List(5) { 4 * minute }
+        // upkeep 4; one packet 1, five packets 5: the small tasks together are heavier and go first
+        assertEquals(MemoryWorkPlanner.Choice.Packet("a"), MemoryWorkPlanner.next(first, listOf(up("b", 0L)), now = 4 * minute, packetsWaitingSince = many))
+    }
 }

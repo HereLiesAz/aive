@@ -8,7 +8,7 @@ package com.hereliesaz.geministrator.memory
  * 1. The keeper's own banked memories (a `Next` packet) go first, always.
  * 2. Upkeep that has waited longer than [maxDeferralMillis] takes one step ahead of the ordinary backlog, so a steady stream of packets cannot
  *    keep it waiting for ever. (A pass stops between its chunks if a `Next` packet arrives, so this never holds up rule 1 for long.)
- * 3. Otherwise the weightier goes: a packet starts at 1 (small work first) and upkeep at 0, and each gains 1 for every [AGE_STEP_MILLIS] it has
+ * 3. Otherwise the weightier goes, the combined weight of all the waiting packets against the one upkeep: a packet starts at 1 (small work first) and upkeep at 0, and each gains 1 for every [AGE_STEP_MILLIS] it has
  *    spent waiting, so a long-waiting upkeep outweighs a fresh packet; a tie goes to the packet.
  * 4. Requests for the same bank are one request: the earliest time stands.
  */
@@ -34,13 +34,16 @@ internal object MemoryWorkPlanner {
         upkeep: List<UpkeepRequest>,
         now: Long,
         maxDeferralMillis: Long = DEFAULT_MAX_DEFERRAL_MILLIS,
+        /** When every waiting packet was queued (the one in [packet] among them); empty means just [packet]. Their weights are added together. */
+        packetsWaitingSince: List<Long> = emptyList(),
     ): Choice {
         val due = merge(upkeep)
         val oldest = due.firstOrNull()
         if (packet != null && packet.second.priority == MemoryQueuePriority.Next) return Choice.Packet(packet.first)
         if (oldest != null && now - oldest.since >= maxDeferralMillis) return Choice.Upkeep(oldest.bank)
         if (packet != null && oldest != null) {
-            val packetWeight = 1.0 + (now - packet.second.createdAtEpochMillis).coerceAtLeast(0) / AGE_STEP_MILLIS.toDouble()
+            val all = packetsWaitingSince.ifEmpty { listOf(packet.second.createdAtEpochMillis) }
+            val packetWeight = all.sumOf { 1.0 + (now - it).coerceAtLeast(0) / AGE_STEP_MILLIS.toDouble() }
             val upkeepWeight = (now - oldest.since).coerceAtLeast(0) / AGE_STEP_MILLIS.toDouble()
             return if (upkeepWeight > packetWeight) Choice.Upkeep(oldest.bank) else Choice.Packet(packet.first)
         }

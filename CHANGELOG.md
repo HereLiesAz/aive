@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The drain adds the small tasks' weights together before weighing them against the large one.** `MemoryWorkPlanner.next` takes `packetsWaitingSince` (every workable packet across banks, from the new `MemorySnapshot.workable`) and compares their summed weight (1 + 1 per minute waited each) with the longest-waiting upkeep's, instead of only the first packet's. Test `theCombinedWeightOfManySmallPacketsIsComparedToTheOneLargeTask`. Not compiled or run.
+
 - **The memory drain's packet-versus-upkeep choice weighs time in the queue too.** `MemoryWorkPlanner.next`: after a `Next` packet and the five-minute upkeep cap, a packet is weight 1 and upkeep 0, each plus 1 per minute waited (`AGE_STEP_MILLIS`); the weightier goes, ties to the packet. Before, any packet always beat any upkeep. Test `upkeepThatHasWaitedFarLongerThanAPacketOutweighsIt`. Not compiled or run.
 
 - **Queued work gains weight with the time it spends in the queue.** `PriorityGate` no longer orders waiters by class first and age second: each waiter's weight is its class (interactive 2, quick 1, heavy 0) plus one per 20 s waited (`ageStepMillis`), the heaviest goes next, ties to the longest waiting; the one-minute hard cap stays. A heavy job that has waited 40 s now ties a fresh interactive one. Test `timeInTheQueueAddsWeightSoALongWaitCanOutweighAHigherClass`. Not compiled or run.
