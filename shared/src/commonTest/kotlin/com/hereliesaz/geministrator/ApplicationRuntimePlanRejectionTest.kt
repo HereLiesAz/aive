@@ -87,6 +87,39 @@ class ApplicationRuntimePlanRejectionTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun negotiatedRevisionIsRefusedByTheGateAndNothingIsApplied() = runBlocking {
+        val persistence = InMemoryWorkflowPersistence()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val runtime = ApplicationRuntime.create(providers = listOf(RejectablePlanProvider()), scope = scope, persistence = persistence)
+            runtime.launchStarterWorkflow(
+                projectName = "Negotiation",
+                objective = "Negotiate a revision",
+                repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
+            )
+            withTimeout(12_000L) { while (runtime.state.value !is ApplicationRuntimeState.Live) delay(25L) }
+            val stepsBefore = (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys
+
+            var asked = 0
+            // A proposal written against another version of the swarm is rejected by the gate every round; the loop is bounded.
+            val stale = runtime.negotiateRunRevision(maxRounds = 2) { base, _, _ ->
+                asked++
+                com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal("stale", base, "why", "test")
+            }
+            assertTrue(stale != null && stale.contains("No acceptable revision"))
+            assertEquals(2, asked)
+
+            // A proposer with nothing to offer ends the loop at once.
+            assertTrue(runtime.negotiateRunRevision { _, _, _ -> null } != null)
+
+            val stepsAfter = (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys
+            assertEquals(stepsBefore, stepsAfter)
+        } finally {
+            scope.cancel()
+        }
+    }
 }
 
 private class RejectablePlanProvider : AgentProvider {
