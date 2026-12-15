@@ -523,4 +523,10 @@
     <string name="specialists_name_hint">Name for a specialist</string>
     <string name="specialists_role_hint">Role id it answers as</string>
     <string name="specialists_provision">Give this name</string>
+    <string name="dissent_title">Open objections</string>
+    <string name="dissent_lead">Objections raised in disputes and not yet closed. Entries have no clock time, so they are listed in the order they were filed. Closing one is your decision alone.</string>
+    <string name="dissent_none">No open objections.</string>
+    <string name="dissent_row">Objection %1$d, raised by %2$s:</string>
+    <string name="dissent_decide">Material: the dispute cannot close until you decide.</string>
+    <string name="dissent_resolve">Close this objection</string>
 </resources>
