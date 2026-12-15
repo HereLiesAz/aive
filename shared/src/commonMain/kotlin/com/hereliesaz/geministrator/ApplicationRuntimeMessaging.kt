@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.rt_question_changed
+import com.hereliesaz.geministrator.resources.rt_task_not_waiting
+import org.jetbrains.compose.resources.getString
 import com.hereliesaz.geministrator.agentui.AgentUi
 import com.hereliesaz.geministrator.agentui.awaitsKeeperAnswer
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -54,9 +58,9 @@ suspend fun ApplicationRuntime.answerKeeperQuestion(
     val taskRun = live.presentation.run.taskRuns[taskDefinitionId]
         ?: error("Task ${taskDefinitionId.value} is not part of the live run")
     val question = taskRun.keeperQuestion?.takeIf { taskRun.awaitsKeeperAnswer() }
-        ?: return ProviderActionResult.Rejected("Task ${taskDefinitionId.value} is not waiting on an answer")
+        ?: return ProviderActionResult.Rejected(getString(Res.string.rt_task_not_waiting, taskDefinitionId.value))
     if (AgentUi.questionKey(question) != questionKey) {
-        return ProviderActionResult.Rejected("The question changed; answer the new one")
+        return ProviderActionResult.Rejected(getString(Res.string.rt_question_changed))
     }
     val providerId = taskRun.assignedProviderId
         ?: error("Task ${taskDefinitionId.value} has no assigned provider")

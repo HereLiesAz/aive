@@ -1,5 +1,15 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.app_creature_no_words
+import com.hereliesaz.geministrator.resources.app_not_ready
+import com.hereliesaz.geministrator.resources.app_reading_objective
+import com.hereliesaz.geministrator.resources.app_run_not_rerun
+import com.hereliesaz.geministrator.resources.app_setup_not_exported
+import com.hereliesaz.geministrator.resources.app_setup_not_imported
+import com.hereliesaz.geministrator.resources.app_setup_nothing_chosen
+import com.hereliesaz.geministrator.resources.app_setup_nothing_saved
+import com.hereliesaz.geministrator.resources.app_setup_saved_to
+import com.hereliesaz.geministrator.resources.app_starting_starter
 import com.hereliesaz.geministrator.memory.stageWords
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -774,7 +784,7 @@ fun App(
                 requireReview = requireReview,
             )
         } else {
-            launchSteps.push("Starting the starter workflow…")
+            launchSteps.push(getString(Res.string.app_starting_starter))
             activeRuntime.launchStarterWorkflow(
                 projectName = projectName,
                 objective = objective,
@@ -1054,7 +1064,7 @@ fun App(
                         platformNotes = platformNotes,
                         answerQuestion = { taskId, questionKey, answer ->
                             val activeRuntime = runtime
-                            if (activeRuntime == null) "The app is not ready."
+                            if (activeRuntime == null) getString(Res.string.app_not_ready)
                             else try {
                                 when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
                                     com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted -> null
@@ -1226,11 +1236,11 @@ fun App(
                         try {
                             val activeRuntime = runtime ?: error("Runtime is unavailable")
                             val result = activeRuntime.messageTask(TaskDefinitionId(taskId), text)
-                            if (result is ProviderActionResult.Rejected) actionFailure = actionFailureOf("The creature could not take your words", IllegalStateException(result.reason))
+                            if (result is ProviderActionResult.Rejected) actionFailure = actionFailureOf(getString(Res.string.app_creature_no_words), IllegalStateException(result.reason))
                         } catch (failure: kotlinx.coroutines.CancellationException) {
                             throw failure
                         } catch (failure: Exception) {
-                            actionFailure = actionFailureOf("The creature could not take your words", failure)
+                            actionFailure = actionFailureOf(getString(Res.string.app_creature_no_words), failure)
                         }
                     }
                 },
@@ -1242,7 +1252,7 @@ fun App(
                         } catch (failure: kotlinx.coroutines.CancellationException) {
                             throw failure
                         } catch (failure: Exception) {
-                            actionFailure = actionFailureOf("The run could not be run again", failure)
+                            actionFailure = actionFailureOf(getString(Res.string.app_run_not_rerun), failure)
                         }
                     }
                 },
@@ -1317,7 +1327,7 @@ fun App(
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,
-                    launchStatus = if (launching && planDecision == null) launchStepRows.lastOrNull { !it.exiting }?.text ?: "Reading your objective…" else null,
+                    launchStatus = if (launching && planDecision == null) launchStepRows.lastOrNull { !it.exiting }?.text ?: stringResource(Res.string.app_reading_objective) else null,
                     settings = SettingsActions(
                         sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, failedDetail = failedSourceDetail, failedWait = failedSourceWait, problem = sourcesProblem,
@@ -1340,18 +1350,18 @@ fun App(
                                     export = { passphrase ->
                                         try {
                                             val sealed = exportSetupFile(activeRuntime.persistence, setupSecretStore, crashReportingSetting?.enabled, passphrase)
-                                            files.saveSetupFileAs("The Aive setup$SETUP_FILE_EXTENSION", sealed)?.let { "Saved to ${it.displayName}." } ?: "Nothing was saved."
+                                            files.saveSetupFileAs("The Aive setup$SETUP_FILE_EXTENSION", sealed)?.let { getString(Res.string.app_setup_saved_to, it.displayName) } ?: getString(Res.string.app_setup_nothing_saved)
                                         } catch (failure: CancellationException) {
                                             throw failure
                                         } catch (failure: Exception) {
                                             appLog("Setup", "Export failed: ${failure::class.simpleName}".take(300))
-                                            "It could not be exported."
+                                            getString(Res.string.app_setup_not_exported)
                                         }
                                     },
                                     import = { passphrase ->
                                         try {
                                             val read = files.chooseAndReadSetupFile()
-                                            if (read == null) SetupImportResult("Nothing was chosen.")
+                                            if (read == null) SetupImportResult(getString(Res.string.app_setup_nothing_chosen))
                                             else {
                                                 // Opened and checked first, nothing written: a file that would move memory work to a hosted source waits for the keeper's yes.
                                                 val decoded = decodeSetupFile(read.content, passphrase)
@@ -1366,7 +1376,7 @@ fun App(
                                                         SetupImportResult(setupFailureWords(failure.failure))
                                                     } catch (failure: Exception) {
                                                         appLog("Setup", "Import failed: ${failure::class.simpleName}".take(300))
-                                                        SetupImportResult("It could not be imported.")
+                                                        SetupImportResult(getString(Res.string.app_setup_not_imported))
                                                     }
                                                 }
                                                 if (hosted.isEmpty()) applyNow()
@@ -1378,7 +1388,7 @@ fun App(
                                             SetupImportResult(setupFailureWords(failure.failure))
                                         } catch (failure: Exception) {
                                             appLog("Setup", "Import failed: ${failure::class.simpleName}".take(300))
-                                            SetupImportResult("It could not be imported.")
+                                            SetupImportResult(getString(Res.string.app_setup_not_imported))
                                         }
                                     },
                                 )
