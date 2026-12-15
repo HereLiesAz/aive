@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **An inbound-message envelope fixes origin and trust before routing.** `gateway/InboundMessageEnvelope.kt` wraps a chat or peer message with its origin and a trust level set only by the receiving transport (paired Keeper or untrusted); `route()` sends only a paired direct chat message to the command path and treats everything else as data or refuses it. Not yet called from the chat service, duplex peer or mesh (roadmap follow-up). Not compiled and its test (`InboundMessageEnvelopeTest`) was not run.
+
 - **Roadmap corrected: the UI scope already has its exception handler.** Every `rememberCoroutineScope()` in `commonMain` was replaced by `rememberLoggedScope()` earlier (#1341); the roadmap line saying there was none is updated. Documentation only.
 
 - **The keeper chooses which writing roles the bisociation gate asks.** `BisociationRoles` holds the list (the five roles at first, kept on the device); `Bisociation.ROLE_IDS` reads it, the planner's instruction (`plannerInstruction()`, was a constant) names only the roles asked now, and Settings › Memory has one switch per role. Also fixes a broken merge in #1411: a leftover doc comment in `Requirements.kt` had left an unclosed nested comment that would have swallowed `promptLine`'s neighbours. Test added. Not compiled or run.

@@ -72,7 +72,7 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 - [ ] Persistent specialist profiles and isolated execution/worktrees; reuse existing session search, context compression and scheduling mechanisms where applicable.
 - [ ] Idle consolidation and ongoing responsibilities: associative recall, scheduled review and maintenance within explicit budgets; respect existing memory banking and contradiction-preservation rules.
 - [ ] Real cognitive activity visualization: consultation queue and provider outcome metadata were shown in the creature activity panel and run log of the old UI; those are gone and the world's log carries only what agents say. Remaining: durable cognitive event stream, attention/recruitment/deliberation/dissent visualization, distinct cognitive links, conversation-level inspection and live acceptance; no fabricated thoughts or synthetic telemetry.
-- [ ] Unified messaging gateway and external agent integration using existing duplex interfaces; preserve origin and trust boundaries.
+- [ ] Unified messaging gateway and external agent integration using existing duplex interfaces; preserve origin and trust boundaries. `gateway/InboundMessageEnvelope.kt` now records origin and trust and decides a route (Keeper command, data only, refuse); trust comes only from the pairing, never the text. Not yet wired into `ChatBotService`, `DuplexMcpPeer` or the mesh: each should build an envelope at its inbound point and act on `route()`.
 - [ ] End-to-end acceptance: restart/recovery, concurrent sessions, delivery and privacy boundaries, cap enforcement, protected dissent, permission revocation, cancellation, verified work and unified response across supported platforms.
 
 ### P0 — Compound inference foundation
