@@ -833,6 +833,7 @@ class MainActivity : ComponentActivity() {
             com.hereliesaz.geministrator.ErrorKind.ServerError -> R.string.remote_problem_server_error
             com.hereliesaz.geministrator.ErrorKind.NoAgent,
             com.hereliesaz.geministrator.ErrorKind.BadRequest,
+            com.hereliesaz.geministrator.ErrorKind.Blocked,
             com.hereliesaz.geministrator.ErrorKind.OutputTooLong,
             com.hereliesaz.geministrator.ErrorKind.InputTooLong,
             com.hereliesaz.geministrator.ErrorKind.Other,
