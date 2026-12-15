@@ -68,4 +68,41 @@ class MemorySortPlannerTest {
         store.clear()
         assertTrue(store.all().isEmpty())
     }
+
+    private fun hit(id: String, score: Float) =
+        MemoryRecallHit(MemoryNode(MemoryNodeId(id), MemoryNodeKind.Phrase, "text-$id", createdAtEpochMillis = 0L), score)
+
+    @Test
+    fun aWeightOnlyReordersHitsThatTieAndNeverChangesTheResultSet() {
+        val hits = listOf(hit("a", 0.9f), hit("b", 0.8f), hit("c", 0.8f), hit("d", 0.8f), hit("e", 0.5f))
+        val weights = mapOf("d" to 0.9f, "b" to 0.1f, "e" to 1.0f, "a" to 0.0f)
+        val out = MemorySortPlanner.tieBreakByRelevance(hits, weights)
+        // Exactly the same hits: nothing dropped, hidden or added.
+        assertEquals(hits.map { it.node.id.value }.toSet(), out.map { it.node.id.value }.toSet())
+        assertEquals(hits.size, out.size)
+        // Scores are still non-increasing: a weight never outranks a better score (e, weighted 1.0, stays last).
+        assertEquals(out.map { it.score }, hits.map { it.score })
+        assertEquals(listOf("a", "d", "c", "b", "e"), out.map { it.node.id.value })
+        // No weights, or no ties: untouched.
+        assertEquals(hits, MemorySortPlanner.tieBreakByRelevance(hits, emptyMap()))
+        val distinct = listOf(hit("x", 0.9f), hit("y", 0.8f))
+        assertEquals(distinct, MemorySortPlanner.tieBreakByRelevance(distinct, mapOf("y" to 1f)))
+    }
+
+    @Test
+    fun tiedHitsWithEqualOrNoWeightKeepTheirOrder() {
+        val hits = listOf(hit("p", 0.7f), hit("q", 0.7f), hit("r", 0.7f))
+        assertEquals(listOf("p", "q", "r"), MemorySortPlanner.tieBreakByRelevance(hits, mapOf("zzz" to 1f)).map { it.node.id.value })
+    }
+
+    @Test
+    fun theNewestPagesComeNewestFirstAndAreBounded() = runBlocking {
+        val nodes = (1..10).map { MemoryNode(MemoryNodeId("n$it"), MemoryNodeKind.Phrase, "t$it", createdAtEpochMillis = it.toLong()) } +
+            MemoryNode(MemoryNodeId("ep"), MemoryNodeKind.Frame, "not a note", createdAtEpochMillis = 99L)
+        val store = InMemoryMemoryStore(MemorySnapshot(nodes = nodes))
+        assertEquals(listOf("n10", "n9", "n8"), store.recentClerkNodes(3, 0).map { it.id.value })
+        assertEquals(listOf("n7", "n6", "n5"), store.recentClerkNodes(3, 3).map { it.id.value })
+        assertTrue(store.recentClerkNodes(0, 0).isEmpty())
+        assertTrue(store.recentClerkNodes(3, 50).isEmpty())
+    }
 }

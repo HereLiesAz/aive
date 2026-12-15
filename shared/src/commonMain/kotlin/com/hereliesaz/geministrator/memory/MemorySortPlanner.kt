@@ -29,6 +29,9 @@ data class SortAssignment(val creature: FreeCreature, val candidate: SortCandida
 data class RoleRelevance(val roleId: String, val memoryId: String, val weight: Float, val atEpochMillis: Long)
 
 object MemorySortPlanner {
+    /** See the top-level [tieBreakByRelevance]; kept here so the planner's users reach it by one name. */
+    fun tieBreakByRelevance(hits: List<MemoryRecallHit>, weights: Map<String, Float>): List<MemoryRecallHit> = com.hereliesaz.geministrator.memory.tieBreakByRelevance(hits, weights)
+
     const val MAX_EXCERPT = 400
     const val MAX_PER_PASS = 4
 
@@ -73,6 +76,27 @@ object MemorySortPlanner {
         return if (n in 0f..10f) n / 10f else null
     }
 }
+
+/**
+ * A role's own weights as a tie-break, nothing more: hits that tie exactly on score are put in order of that role's weight (highest first,
+ * a note it never weighed counts as neutral), and every other hit stays where it was. The same hits come back, the same number, in the same
+ * places except within a run of equal scores; a weight never drops, hides or outranks anything, and is never shown as truth.
+ */
+fun tieBreakByRelevance(hits: List<MemoryRecallHit>, weights: Map<String, Float>): List<MemoryRecallHit> {
+    if (weights.isEmpty() || hits.size < 2) return hits
+    val out = ArrayList<MemoryRecallHit>(hits.size)
+    var i = 0
+    while (i < hits.size) {
+        var j = i + 1
+        while (j < hits.size && hits[j].score == hits[i].score) j++
+        val run = hits.subList(i, j)
+        out += if (run.size < 2) run else run.sortedByDescending { weights[it.node.id.value] ?: NEUTRAL_WEIGHT }
+        i = j
+    }
+    return out
+}
+
+private const val NEUTRAL_WEIGHT = 0.5f
 
 /** Bounded, durable relevance weights, one per (role, memory); holds no memory text. Erased with the other memory records. */
 class RoleRelevanceStore(settings: Settings) {
