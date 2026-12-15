@@ -1639,6 +1639,48 @@ class ApplicationRuntime private constructor(
         amendRunLocked(com.hereliesaz.geministrator.workflow.RunPlanAmendment.tasksFor(definition, built))
     }
 
+    /**
+     * Revises the swarm on screen through [com.hereliesaz.geministrator.workflow.WorkflowNegotiation]: [proposer] (the queen or a
+     * peer, supplied by the caller; never the Keeper's authority) writes revisions against the run's definition and every one goes
+     * through the revision gate, a reject coming back to it with the gate's reasons for another try. Only an accepted proposal is
+     * applied, and then through [amendRunLocked] (the same gate, [com.hereliesaz.geministrator.workflow.RunAmend] and validation as
+     * [amendRun]; nothing is duplicated). A proposal that widens a tool, effect, executor or allowance is not applied: its findings
+     * go to [revisionAdvisories] for the keeper and this returns why. The proposer runs outside the runtime lock. Returns null when
+     * applied, or why not. Only the app calls it.
+     */
+    suspend fun negotiateRunRevision(
+        maxRounds: Int = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.DEFAULT_MAX_ROUNDS,
+        proposer: suspend (
+            base: com.hereliesaz.geministrator.domain.WorkflowDefinition, baseHash: String,
+            feedback: com.hereliesaz.geministrator.workflow.WorkflowNegotiationFeedback?,
+        ) -> com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal?,
+    ): String? {
+        val (base, roles) = runtimeMutex.withLock {
+            val snapshot = current ?: return "No active workflow is loaded."
+            val run = newestRun(snapshot.state.run)
+            snapshot.definition to run.roleSnapshot.filter(RoleDefinition::enabled)
+        }
+        val outcome = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.negotiate(base, roles, maxRounds, proposer)
+        return when (outcome) {
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Failed ->
+                "No acceptable revision after ${outcome.rounds} round(s): " + outcome.reasons.joinToString(" ")
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.NeedsKeeper -> runtimeMutex.withLock {
+                val run = current?.let { newestRun(it.state.run) }
+                if (run != null) {
+                    revisionAdvisories[run.id.value] = (revisionAdvisories[run.id.value].orEmpty() + outcome.findings.map { it.message }).takeLast(32)
+                }
+                "The revision widens what the swarm may do, so it waits for the keeper: " + outcome.findings.joinToString(" ") { it.message }
+            }
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Accepted -> runtimeMutex.withLock {
+                val snapshot = current ?: return@withLock "No active workflow is loaded."
+                if (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.hashOf(snapshot.definition) != outcome.proposal.baseDefinitionHash) {
+                    return@withLock "The swarm changed while the revision was negotiated; ask again."
+                }
+                amendRunLocked(outcome.proposal.proposed.tasks)
+            }
+        }
+    }
+
     private suspend fun amendRunLocked(tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? {
         val snapshot = current ?: return "No active workflow is loaded."
         val run = newestRun(snapshot.state.run)
