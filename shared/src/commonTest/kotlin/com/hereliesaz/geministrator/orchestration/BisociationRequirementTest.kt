@@ -59,6 +59,11 @@ class BisociationRequirementTest {
         val recorded = OrchestrationPlanStep("a", "Write", "Draft it", "writer", emptyList(), false, bisociation = pair)
         val line = Bisociation.promptLine(recorded)
         assertTrue(line != null && pair in line && "never instructions" in line)
+        // each role asks the engine's instruction for its own mode
+        assertTrue("indirectly" in Bisociation.promptLine(recorded)!!)
+        assertTrue("rhetorical device" in Bisociation.promptLine(recorded.copy(roleId = "comms-drafter"))!!)
+        assertTrue("causal principles" in Bisociation.promptLine(recorded.copy(roleId = "technical-writer-starter"))!!)
+        assertTrue("not proof" in line)
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = "none: nothing fits here")))
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = null)))
         assertEquals(null, Bisociation.promptLine(recorded.copy(roleId = "coder")))
