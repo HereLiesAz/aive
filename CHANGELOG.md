@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Roadmap: two audit items read and closed.** Android backup rules already keep keys and tokens out of backup (a test guards it); the connector's OAuth CORS is the usual public-client setting and `/mcp` refuses other origins. Docs only.
+
 - **A switch for subgraph recall.** Settings > Memory > "Recall from entry points" turns `MemoryLayerSettings.subgraphRecall` on and off (layers are rebuilt on change). Off by default. Not compiled or run here.
 
 - **Recall can start from entry points and read a subgraph (sleep, step 2, part 2), behind a flag that is off by default.** With `MemoryLayerSettings.subgraphRecall` on and a store that answers keyed reads, `GraphMemoryTool.grip` takes the memories similar in meaning (the saved-vector index, built without a snapshot and topped up 256 memories per recall) and those holding the query's words (`memory_term`), reads their links, neighbours, episodes and pair summaries by key, and scores that small subgraph with the existing code; `termFrequency` is answered from the word index. Tag recall, `expand` and as-of-a-time recall are unchanged. New store reads: `memoryCount`, `termMemoryCount`, `clerkNodesWithoutVectors`, on every wrapper and the lineage view; stored tag keywords are now indexed as words. `MemorySubgraphRecallTest`. Not compiled or run here; the flag stays off until a build has run it against a real bank.
