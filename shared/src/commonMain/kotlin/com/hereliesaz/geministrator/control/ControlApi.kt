@@ -102,6 +102,12 @@ class ControlApi(
             } else {
                 if (method != "POST") controlError(ControlErrorCode.MethodNotAllowed, "Method not allowed here")
                 val call = OpenAiCompat.parseChatRequest(body)
+                // The text is data from an external client: its origin is fixed here and it can only ever be advisory data, never a Keeper command.
+                val inbound = com.hereliesaz.geministrator.gateway.InboundMessageEnvelope.fromPeer(
+                    com.hereliesaz.geministrator.gateway.MessageOrigin.External("openai-api"), call.question)
+                if (inbound.route() != com.hereliesaz.geministrator.gateway.GatewayRoute.DataOnly) {
+                    controlError(ControlErrorCode.Forbidden, "That message is not accepted as data")
+                }
                 if (call.stream) {
                     val id = "chatcmpl-$now"
                     return ControlHttpResponse(200, "", contentType = "text/event-stream",
