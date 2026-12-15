@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Stores can be asked for part of a bank.** `MemoryStore.nodesByIds` and `edgesTouching` answer from the snapshot by default and from indexed queries in `SqlMemoryStore` (`nodesByIds` in chunks of 500, `edgesTouching` through the `from_id`/`to_id` indexes); the workflow-bank and keyword-trigger wrappers forward them. Nothing calls them yet: they are the first step of `docs/architecture/BOUNDED_MEMORY.md` step 4. `MemoryIndexedReadsTest`. Not compiled or run here.
+
 - **The world lays out at most 6,000 memories.** `projectSpatialMemory` keeps the largest `SPATIAL_MEMORY_NODE_LIMIT` nodes (ties by id) before the force layout, so layout time and the spore list stay bounded however large a bank grows; the rest stay in the bank and the Memory place. `SpatialMemoryLimitTest`. Not compiled or run here.
 
 - **Design: bounded memory.** `docs/architecture/BOUNDED_MEMORY.md` lists what is already bounded, the whole-bank readers that are not, the store reads they need, and the build order. Docs only.

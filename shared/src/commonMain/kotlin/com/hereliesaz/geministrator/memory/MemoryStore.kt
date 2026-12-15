@@ -33,6 +33,22 @@ interface MemoryStore {
      */
     suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean
 
+    /**
+     * The memories with these ids, in no particular order; unknown ids are skipped. A pass that knows what it wants reads only that
+     * (docs/architecture/BOUNDED_MEMORY.md). The default reads the snapshot; a database store overrides it with an indexed read.
+     */
+    suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> {
+        if (ids.isEmpty()) return emptyList()
+        val wanted = ids.toHashSet()
+        return read().nodes.filter { it.id in wanted }
+    }
+
+    /** Up to [limit] links that start or end at [id], oldest first. Same default and override as [nodesByIds]. */
+    suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> {
+        if (limit <= 0) return emptyList()
+        return read().edges.asSequence().filter { it.from == id || it.to == id }.take(limit).toList()
+    }
+
     /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */
     val vectors: MemoryVectorStore? get() = null
 }
