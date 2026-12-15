@@ -142,6 +142,8 @@
     <string name="schedules_not_now">Not now</string>
     <string name="places_edit_a_copy">Edit a copy</string>
     <string name="places_still_missing">Still missing</string>
+    <string name="places_replan">Re-plan</string>
+    <string name="places_replanned">The reviewed plan added its new steps.</string>
     <string name="places_done">Done</string>
     <string name="places_drop">Drop</string>
     <string name="places_not_added_it_is_already_ther">NOT ADDED: IT IS ALREADY THERE, OR THE LIST IS FULL</string>
