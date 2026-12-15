@@ -226,7 +226,7 @@ private fun capsStyle(size: Int = 10, color: Color = Dim) =
     TextStyle(fontFamily = AzphaltFonts.text, fontSize = size.sp, letterSpacing = (size * .16f).sp, color = color, fontWeight = FontWeight.Medium)
 
 /** The glyphs the HUD uses, drawn by hand as thin strokes in a 24 x 24 box scaled to the canvas. */
-internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close }
+internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close, Back }
 
 internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
     val u = size.minDimension / 24f
@@ -262,6 +262,7 @@ internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
         HudGlyph.Tree -> { ring(12f, 5f, 2f); ring(6f, 19f, 2f); ring(18f, 19f, 2f); line(11f, 7f, 7f, 17f); line(13f, 7f, 17f, 17f) }
         HudGlyph.Send -> { line(3f, 11f, 21f, 3f); line(21f, 3f, 14f, 21f); line(14f, 21f, 11f, 13f); line(11f, 13f, 3f, 11f); line(11f, 13f, 21f, 3f) }
         HudGlyph.Close -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
+        HudGlyph.Back -> { line(19f, 12f, 5f, 12f); line(11f, 6f, 5f, 12f); line(5f, 12f, 11f, 18f) }
         HudGlyph.Database -> { for (y in listOf(6f, 12f, 18f)) { drawOval(color, p(5f, y - 2.5f), Size(14f * u, 5f * u), style = st) } ; line(5f, 6f, 5f, 18f); line(19f, 6f, 19f, 18f) }
     }
 }
