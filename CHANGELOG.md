@@ -8,6 +8,7 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
 
 - **The installer version guard no longer lets a 2.56 or higher through.** `desktopApp/build.gradle.kts` accepted MAJOR 0..2 and MINOR 0..99 but encodes `1.(MAJOR*100+MINOR).BUILD`, so 2.56 to 2.99 would have produced a middle part of 256 to 299, over an installer field's 255. It now also requires `MAJOR * 100 + MINOR <= 255`. Build file only; not run.
 
+- **A recovery says what it kept aside.** `DurableWorkflowPersistence.lastRecoveryNote` (the SQL store had it privately; the settings-backed store now records where its damaged text went) is written to the app log after "start fresh". Not shown on screen yet. Not compiled or run.
 - **Roadmap: startup failure read against the code.** Retry and start-fresh exist on the startup notice, and the SQL store keeps raw records aside before clearing; export from the notice is not built, and the settings-backed store's behaviour is unchecked. Documentation only.
 
 - **Roadmap: the Play build's stubbed Gemini Source is confirmed hidden.** Read in `MainActivity.kt` and the Play `InstalledGeminiPreference`: the preference is always off, so no Source is registered and the stub is never built. Documentation only; not run on a device.

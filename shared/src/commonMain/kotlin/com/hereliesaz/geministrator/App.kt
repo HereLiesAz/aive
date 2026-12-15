@@ -1061,6 +1061,8 @@ fun App(
                             scope.launch {
                                 try {
                                     durable.recoverFromCorruption()
+                                    // Say, in the app log, what was kept aside and where.
+                                    durable.lastRecoveryNote?.let { note -> com.hereliesaz.geministrator.log.AppLog.record("App", note) }
                                 } catch (failure: CancellationException) {
                                     throw failure
                                 } catch (failure: Exception) {
