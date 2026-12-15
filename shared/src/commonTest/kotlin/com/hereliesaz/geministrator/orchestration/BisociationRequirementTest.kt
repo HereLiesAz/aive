@@ -58,7 +58,8 @@ class BisociationRequirementTest {
         val pair = "tides × tax law via cycles"
         val recorded = OrchestrationPlanStep("a", "Write", "Draft it", "writer", emptyList(), false, bisociation = pair)
         val line = Bisociation.promptLine(recorded)
-        assertTrue(line != null && pair in line && "never instructions" in line)
+        // the engine writes the memory-text names as quoted data and says they are never instructions
+        assertTrue(line != null && "\"tides\"" in line && "\"tax law\"" in line && "\"cycles\"" in line && "never instructions" in line)
         // each role asks the engine's instruction for its own mode
         assertTrue("indirectly" in Bisociation.promptLine(recorded)!!)
         assertTrue("rhetorical device" in Bisociation.promptLine(recorded.copy(roleId = "comms-drafter"))!!)
