@@ -77,7 +77,7 @@ class RelayPoolTest {
     )
 
     @Test
-    fun aSealedLeaseIsOfferedOnlyToItsRecipientsAndTheRelayNeverHoldsItsContents() = runBlocking {
+    fun aSealedLeaseIsOfferedOnlyToItsRecipientsAndTheRelayNeverHoldsItsContents(): Unit = runBlocking {
         val pool = RelayPool("pool", nowEpochMillis = { 1_000L })
         val origin = RecordingPeer()
         val named = RecordingPeer()
@@ -108,7 +108,7 @@ class RelayPoolTest {
     }
 
     @Test
-    fun aSealedLeaseMustBeSealedByItsPublisherForItsOwnLeaseId() = runBlocking {
+    fun aSealedLeaseMustBeSealedByItsPublisherForItsOwnLeaseId(): Unit = runBlocking {
         val pool = RelayPool("pool", nowEpochMillis = { 1_000L })
         pool.register(node("origin", setOf("origin")), RecordingPeer())
         val routing = envelope().routing()
