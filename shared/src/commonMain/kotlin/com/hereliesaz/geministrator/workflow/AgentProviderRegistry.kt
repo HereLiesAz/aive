@@ -96,6 +96,9 @@ class AgentProviderRegistry(
         PeerMailbox(defaultSettings) { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     }
 
+    /** Durable record of observed peer events, for the log and the inspector. */
+    internal val cognitiveEvents: CognitiveEventLedger by lazy { CognitiveEventLedger(defaultSettings) }
+
     /** One shared profile ledger for managed and advisory specialists. */
     @OptIn(kotlin.time.ExperimentalTime::class)
     internal val specialistProfiles by lazy {
