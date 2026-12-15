@@ -13,8 +13,9 @@ object RoleText {
     @kotlin.concurrent.Volatile
     private var descriptions: Map<String, String> = emptyMap()
 
-    private val templateNames: Map<String, String> by lazy { RoleStartingTemplates.roles.associate { it.id.value to it.name } }
-    private val templateDescriptions: Map<String, String> by lazy { RoleStartingTemplates.roles.associate { it.id.value to it.description } }
+    private val known: List<RoleDefinition> by lazy { RoleStartingTemplates.roles + BuiltInRoles.all + HallMonitorRole.definition }
+    private val templateNames: Map<String, String> by lazy { known.associate { it.id.value to it.name } }
+    private val templateDescriptions: Map<String, String> by lazy { known.associate { it.id.value to it.description } }
 
     fun install(names: Map<String, String>, descriptions: Map<String, String>) {
         this.names = names
