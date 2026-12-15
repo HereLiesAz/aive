@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The revision gate closes four holes a review found.** In `WorkflowRevisionGate`: a deterministic verification is a gate like a required one (changing it or removing its step is rejected); executors are resolved through the step's role (new optional `roles` argument), and a role that cannot be found goes to the Keeper; losing a tool restriction (no contract, or a starting-point contract) goes to the Keeper; making a step optional counts as weaker recovery. Tests: four cases added to `WorkflowRevisionGateTest`. Nothing was compiled and no test was run.
+
 - **Protected dissent survives across turns.** New `queen/DissentStore.kt` persists each dispute's `DissentLog` (bounded to 64 disputes, 32 entries each, 400 characters per objection) under one settings key; `ApplicationRuntimeDisputes` loads it by case key before each `settleWithAgreement` and saves it after, and `clearCollectiveConversations` erases it with the other collective records. `Dissent` and `DissentStatus` became `@Serializable`. Not compiled; no tests were run; no store test yet.
 
 - Procedural memory enforcement: the replay planner refuses a habit below the Habit rung (offered only); approving a Procedure-rung habit lifts it to Habit, a demoted one must be promoted again; executor habits are refused when the Keeper's narrow-only operation bounds exclude them (counted as Mutating); `HabitReplayObserver` now calls `demote` when a replayed result is turned back or fails. NOT compiled and NOT run: no Gradle build or test was executed (`ProcedureLifecycleTest` extended).
