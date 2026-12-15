@@ -70,6 +70,9 @@ interface MemoryStore {
         return read().episodes.filter { it.id in wanted }
     }
 
+    /** Every episode id, without reading the bank's records: a database store reads one column. Default reads the snapshot. */
+    suspend fun episodeIds(): List<MemoryEpisodeId> = read().episodes.map { it.id }
+
     /** Whether this store answers the keyed reads above from indexes, so recall may work from entry points ([GraphMemoryTool]'s subgraph path). */
     val supportsKeyedRecall: Boolean get() = false
 

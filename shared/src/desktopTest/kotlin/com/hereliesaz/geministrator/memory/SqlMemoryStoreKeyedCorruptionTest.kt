@@ -25,3 +25,19 @@ class SqlMemoryStoreKeyedCorruptionTest {
         }
     }
 }
+
+class SqlMemoryStoreEpisodeIdsTest {
+    @Test
+    fun episodeIdsAreReadWithoutLoadingTheBank() {
+        val file = File.createTempFile("aive-episodes", ".db").apply { deleteOnExit() }
+        runBlocking {
+            val store = desktopSqlMemoryStore(file)
+            val episode = MemoryEpisode(id = MemoryEpisodeId("e1"), sourceSessionId = "s", userPrompt = "prompt", chunks = emptyList(), createdAtEpochMillis = 1L)
+            store.commit(store.read().revision, MemoryStoreMutation(episodesToAdd = listOf(episode)))
+            (store as? ClosableMemoryStore)?.close()
+            val reopened = desktopSqlMemoryStore(file)
+            kotlin.test.assertEquals(listOf("e1"), reopened.episodeIds().map { it.value })
+            (reopened as? ClosableMemoryStore)?.close()
+        }
+    }
+}
