@@ -317,3 +317,11 @@ A reviewer, gate or helper agent that gives a separate context, parallel work, a
 - An objection that can force a rewrite must come with a runnable check that fails before the fix. A bare argument is advisory.
 - Keep the last output that passed its checks; a later round replaces it only by passing too.
 - A claim that a team beats a stronger model needs the same model alone, the team at the same budget, and the stronger model inside the same setup. Check the grader first.
+
+## Uncalled is not obsolete
+
+"No production caller" says only that code is not wired yet. It may be a feature that is meant to be there (the Hebbian co-recall linker, the memory inspector, the procedure catalog), and the docs saying a behaviour is "no longer written" tell where it happens today, not that the code should go.
+
+- Delete only what was superseded and replaced later, and show both in the code: the old thing, and the newer one that does its job.
+- List anything else that is uncalled as "unwired, decide?" and ask where it should be wired. Do not remove it, and do not rule on it from an audit alone.
+- An audit's "delete" verdict is a lead, not a decision.

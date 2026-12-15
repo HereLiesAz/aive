@@ -21,6 +21,9 @@ class AgentMemoryLayer private constructor(
     private val lexicalAssociator: MemoryLexicalAssociator,
     private val summarizer: MemorySummarizerChain,
 ) {
+    /** Links what a consolidated session produced to the memories it recalled, and memories recalled together to each other. */
+    private val recollections = MemoryRecollectionLinker(store)
+
     /** How many links the bank had, and the last one, when no pair summary was pending (null: unknown, or some may be). */
     private var pairsSettledAt: PairLinksMark? = null
 
@@ -35,6 +38,8 @@ class AgentMemoryLayer private constructor(
         if (result is MemoryConsolidationResult.Completed) {
             while (programmaticAssociator.refresh(nowEpochMillis) > 0) { /* drain */ }
             while (lexicalAssociator.refresh(nowEpochMillis) > 0) { /* drain */ }
+            // Sleep on it: what was recalled while the session ran is linked to what the session produced, now that it is consolidated.
+            recollections.refresh(nowEpochMillis)
         }
         // Pair summaries for links made so far, bounded per pass; the remainder carries over.
         if (consolidator == null) return result

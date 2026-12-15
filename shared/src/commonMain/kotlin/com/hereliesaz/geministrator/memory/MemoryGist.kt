@@ -10,6 +10,24 @@ package com.hereliesaz.geministrator.memory
 internal const val GIST_CHARS = 240
 internal const val DETAIL_GIST_CHARS = 400
 
+/** The most characters of one recalled memory shown at the deepest level, however large and important it is (a block is cut at [MAX_RECALL_CHARS] besides). */
+internal const val DETAIL_RECALL_CEILING_CHARS = 1_500
+
+/**
+ * How many characters of [node] to show, and so to save again with the session, at [depth]. The shallower levels keep the gist line. At
+ * the deepest level it follows the memory's size and importance: its current text cut to `size × importance` (importance is its weight,
+ * `confidence × (1 − (1 − salience)(1 − strength))`, the measure a fold keeps sentences by), never below the detail gist line, never above
+ * the text or [DETAIL_RECALL_CEILING_CHARS]. A memory saved in great detail and weighty therefore shows much of it; a thin or slight one shows its gist.
+ * [strength] is the memory's associative strength when it is at hand (0 otherwise).
+ */
+internal fun recallChars(node: MemoryNode, depth: MemoryDepth, strength: Double = 0.0): Int {
+    if (depth != MemoryDepth.Detail) return GIST_CHARS
+    val size = node.text.length
+    val weight = memoryContributorWeight(node.salience.toDouble(), node.confidence.toDouble(), strength)
+    val wanted = (size * weight).toInt()
+    return minOf(size, DETAIL_RECALL_CEILING_CHARS, maxOf(DETAIL_GIST_CHARS, wanted))
+}
+
 /** [text] on one line, cut at a word boundary to at most [maxChars] (plus an ellipsis when cut). */
 internal fun gistOf(text: String, maxChars: Int = GIST_CHARS): String {
     val flat = text.trim().replace(GIST_WHITESPACE, " ")

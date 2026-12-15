@@ -44,6 +44,8 @@ data class MemorySourceChunk(
     val kind: MemorySourceKind,
     val label: String,
     val text: String,
+    /** Ids of the memories this chunk recalls, when it is a recollection (see [MemorySessionPart.recalled]); empty for anything else. */
+    val recalled: List<String> = emptyList(),
 )
 
 @Serializable
@@ -340,6 +342,11 @@ data class MemorySessionPart(
     val kind: MemorySourceKind,
     val label: String,
     val text: String,
+    /**
+     * Ids of the memories memory delivered into the session, when this part is the recollection of them: remembering is saved with the
+     * memory ([docs/architecture/RECONSOLIDATION.md]). Empty for everything else.
+     */
+    val recalled: List<String> = emptyList(),
 )
 
 @Serializable

@@ -27,7 +27,7 @@ Everything the layer holds, none held back. The note panel names the family:
 | Habit | Habits and sequences the swarm's runs formed |
 | Procedure | Procedures |
 
-A note's size is its weight: salience, plus a little for each time it was recalled; for a habit, how often it was used. A link's width is its edge weight. A recall is not a link: it makes the memory bigger.
+A note's size is its weight: salience, plus a little for each time it was recalled; for a habit, how often it was used. A link's width is its edge weight. A recall is not itself a link: it is saved with the session, and when that session is consolidated the memories it produced are linked to what it recalled (an access event), which makes the memory bigger; memories recalled together get linked too.
 
 ## Not built
 

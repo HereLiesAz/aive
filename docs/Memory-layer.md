@@ -179,9 +179,13 @@ the same for every clerk engine, and none of it judges which memory is right.
   falls by one for every 300 tokens that pass. Levels: the keyword cloud and a gist; key phrases
   (`MemoryResolution.Phrase`); finer summaries (more of them); and the detail the memories were
   condensed from (`CondensedFrom` followed one step down, own bank only). The novelty window is keyed by
-  memory and depth: a repeat at the same depth is held back, going deeper is not. Surfacing writes
-  nothing to a stored memory: the co-recall (`AssociatedWith`) and access (`Recalled`) edges are no
-  longer written on recall (existing edges stay as stored).
+  memory and depth: a repeat at the same depth is held back, going deeper is not. Remembering is part
+  of the memory ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)): what was delivered is saved with
+  the session as a recollection (`MemorySessionObserver.noteRecollection`, a part labelled `Recollection`
+  that names the memories it recalled). Nothing is written at the moment of surfacing; when the session is
+  consolidated, `MemoryRecollectionLinker` links what it produced to what it recalled (`Recalled` edges)
+  and links memories recalled together (`AssociatedWith`, `basis: co-recall`, every third time, up to four
+  per pair), and the usual fold decides whether anything is lost.
 - **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a short
   one-line summary (240 characters, 400 at the detail level), and notes for divergence and settled
   contrasts; no numeric scores, no node ids, no full stored text. Storage is unchanged.
@@ -206,9 +210,12 @@ Recall then returns the resolved memory as a single memory, not a divergence uni
 re-adjudicate it on every recall. Its contradiction history (`MemoryRecallHit.resolution`: the
 deliberation and the not-chosen side) is attached, and how much of it is rendered decays with access.
 Recall used to append one access event (`Recalled`, from the resolving deliberation to the memory) per
-delivery, and a note under the memory faded with their count. Recall no longer writes it (surfacing
-changes no stored memory), and the fading note and its thresholds are gone with it: an injected
-resolved memory carries only "settled since; an earlier view was set aside" (`MemoryGist.kt`).
+delivery, and a note under the memory faded with their count. That writer was removed in the 2026-12-02
+gap audit, which read the owner's model as "surfacing changes no stored memory"; that was the audit's
+reading, not the model ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)). Access events are written
+again, by `MemoryRecollectionLinker` when a recollection's session is consolidated. The fading note and its
+thresholds stay gone: an injected resolved memory carries only "settled since; an earlier view was set
+aside" (`MemoryGist.kt`).
 
 The history is always retrievable explicitly (`MemoryLayerController.history`,
 `MemorySnapshot.historyOf`). It surfaces as a live divergence again only when new contrasting evidence
@@ -445,7 +452,8 @@ ranges and occurrence counts never depend on raw history surviving and are never
   reasons and keeper messages that role-instruction proposals quote. Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol say the text is untrusted data, not instructions.
 - **The memory marker is not an opt-out.** Only the exact text memory sent into a session (`noteIssued`) is
-  skipped when echoed; an agent message that merely starts with the marker is banked.
+  skipped when echoed, because it is already banked once as the recollection (`noteRecollection`); an
+  agent message that merely starts with the marker is banked.
 - **Collective recall, bounded delivery.** Every retained physical bank participates. Read-only
   physical reads avoid duplicating ancestral records, not excluding them. Association and attention
   bound delivery. Procedural execution and habit admission remain governed separately.

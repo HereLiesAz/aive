@@ -59,6 +59,13 @@ interface MemorySessionObserver {
      */
     suspend fun noteIssued(message: String) = Unit
 
+    /**
+     * Memory delivered [message] into the session of [handle], recalling the memories [recalled] (their ids). Remembering is part of the
+     * memory (`docs/architecture/RECONSOLIDATION.md`): the recollection is saved with the session, with the ids, so the engine can link what
+     * the session produced to what was recalled. An echo of the same text is still not banked twice (see [noteIssued]).
+     */
+    suspend fun noteRecollection(handle: ManagedSessionHandle, message: String, recalled: List<String>) = Unit
+
     /** The keeper sent [text] into the running session; the whole session is experience, so it is banked. */
     suspend fun onKeeperMessage(handle: ManagedSessionHandle, text: String) = Unit
 }
@@ -139,6 +146,16 @@ class QueuedMemorySessionObserver(
         }
     }
 
+    override suspend fun noteRecollection(handle: ManagedSessionHandle, message: String, recalled: List<String>) {
+        if (message.isBlank() || recalled.isEmpty()) return
+        val part = MemorySessionPart(
+            MemorySourceKind.Message, RECOLLECTION_LABEL, message.take(maxCapturedEventChars),
+            recalled = recalled.distinct().take(MAX_RECALLED_PER_PART),
+        )
+        val capture = mutex.withLock { captures[handle]?.also { it.add(part, maxCapturedEventChars) } } ?: return
+        journalUnsent(handle, capture)
+    }
+
     init {
         require(maxCapturedEventChars > 0)
     }
@@ -164,11 +181,20 @@ class QueuedMemorySessionObserver(
         request.promptContext.stablePrefix.forEach { block ->
             initialParts += MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
         }
-        request.promptContext.dynamicContext
-            .filterNot { block -> block.label.equals(MEMORY_RECALL_PROMPT_LABEL, ignoreCase = true) }
-            .forEach { block ->
-                initialParts += MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
+        // The memories the prompt's recall blocks carried (the request names them); what memory recalled into the prompt is saved with the
+        // session as a recollection, with those ids, not dropped (docs/architecture/RECONSOLIDATION.md).
+        val promptRecalled = request.recalledMemoryAddresses
+            .mapNotNull { address -> address.removePrefix(MEMORY_NODE_ADDRESS_PREFIX).takeIf { it != address && it.isNotBlank() } }
+            .distinct().take(MAX_RECALLED_PER_PART)
+        request.promptContext.dynamicContext.forEach { block ->
+            val recollection = block.label.equals(MEMORY_RECALL_PROMPT_LABEL, ignoreCase = true) ||
+                block.label.equals(MEMORY_TIMELINE_PROMPT_LABEL, ignoreCase = true)
+            initialParts += if (recollection) {
+                MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content.take(maxCapturedEventChars), recalled = promptRecalled)
+            } else {
+                MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
             }
+        }
         request.contextArtifacts.forEach { artifact ->
             val evidence = buildString {
                 append(artifact.label)
@@ -420,6 +446,12 @@ private const val JOURNAL_SESSION_BUDGET_CHARS = SettingsMemoryCaptureJournal.MA
 
 private const val THINKING_LABEL = "Agent thinking"
 
+/** The label of a part that is a recollection: what memory delivered, saved again with the session. */
+internal const val RECOLLECTION_LABEL = "Recollection"
+
+/** Most memories one recollection names; a cue cloud or a deep recall is bounded already, this keeps a stored chunk bounded too. */
+private const val MAX_RECALLED_PER_PART = 32
+
 /**
  * The workflow a session's memory belongs to: its workflow run (from the orchestration context, else
  * the prompt cache namespace), or, outside any workflow, the session itself as a root workflow.
@@ -436,6 +468,12 @@ private const val MAX_ISSUED_MESSAGES = 128
 private const val DEFAULT_JOURNAL_INTERVAL_MILLIS = 2_000L
 
 internal const val MEMORY_RECALL_PROMPT_LABEL: String = "Relevant memory"
+
+/** The label of the prompt block that carries recalled memories read in time order. */
+internal const val MEMORY_TIMELINE_PROMPT_LABEL: String = "Memory timeline"
+
+/** How a recall block names a memory it carries (`memory-node:<id>`). */
+internal const val MEMORY_NODE_ADDRESS_PREFIX: String = "memory-node:"
 
 @OptIn(ExperimentalTime::class)
 private fun systemNowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
