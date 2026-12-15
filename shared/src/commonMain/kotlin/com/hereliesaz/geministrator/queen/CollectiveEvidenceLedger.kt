@@ -46,7 +46,19 @@ internal data class EvidenceEntry(
     val promptEvidenceIds: List<String> = emptyList(),
     /** Latest retraction IDs present when the actual reply was obtained, if any. */
     val promptEvidenceRetractions: Map<String, String> = emptyMap(),
+    /** The sender's declared basis for a peer claim; null for entries not from a peer claim. */
+    val declaredBasis: DeclaredBasis? = null,
+    /** Unverified reference IDs the sender cited (as on a peer note). */
+    val citedRefs: List<String> = emptyList(),
 )
+
+/**
+ * What a SENDER says a cited claim rests on. It is the sender's own label, never a host finding,
+ * and no value (nor agreement among senders) means verified. Host observations use
+ * [EvidenceKind.Observation] with [EvidenceLocalTest], which a peer claim can never carry.
+ */
+@Serializable
+internal enum class DeclaredBasis { Observation, Inference, Opinion }
 
 /** Process result independent of report content, not an acceptance-criteria verdict. */
 @Serializable
@@ -487,6 +499,36 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         ))
     }
 
+    /**
+     * Retain a peer's claim with its declared basis. The stored kind never exceeds the label:
+     * Observation is a cited claim (not a host Observation), Inference a hypothesis, Opinion an opinion.
+     * Bounded: past [MAX_PEER_CLAIMS] the oldest peer claims (and their reviews) are dropped.
+     */
+    suspend fun recordPeerClaim(issue: String, question: String, text: String, senderRole: String,
+        basis: DeclaredBasis, refs: List<String> = emptyList()): EvidenceEntry = mutex.withLock {
+        val kind = when (basis) {
+            DeclaredBasis.Observation -> EvidenceKind.CitedClaim
+            DeclaredBasis.Inference -> EvidenceKind.Hypothesis
+            DeclaredBasis.Opinion -> EvidenceKind.Opinion
+        }
+        val entry = EvidenceEntry(identity(), issue, clean(question, 1500), kind, clean(text, 12_000),
+            clean("Peer claim from $senderRole", 512), now(), declaredBasis = basis,
+            citedRefs = refs.map { clean(it, 64) }.filter { it.isNotBlank() }.distinct().take(4))
+        require(entry.question.isNotBlank() && entry.text.isNotBlank())
+        val book = read()
+        val all = book.entries + entry
+        val overflow = all.filter { it.declaredBasis != null }.dropLast(MAX_PEER_CLAIMS).map { it.id }.toSet()
+        write(book.copy(entries = all.filterNot { it.id in overflow },
+            reviews = book.reviews.filterNot { it.targetId in overflow || it.relatedId in overflow }))
+        entry
+    }
+
+    /** Support and contradiction links touching a claim, both directions, none overwritten. */
+    suspend fun links(id: String): List<EvidenceReview> = mutex.withLock {
+        read().reviews.filter { (it.targetId == id || it.relatedId == id) &&
+            it.relation in setOf(EvidenceRelation.Supports, EvidenceRelation.Contradicts) }
+    }
+
     /** Explicit local Keeper contribution with a stated source. */
     suspend fun recordKeeper(issue: String?, question: String, kind: EvidenceKind, text: String, source: String): EvidenceEntry =
         append(issue ?: issueId(), question, kind, text, source, keeper = true)
@@ -543,6 +585,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     private companion object {
         const val KEY = "aive.collective.evidence.v1"
         const val MAX_PENDING_ARTIFACTS = 256
+        const val MAX_PEER_CLAIMS = 200
         /** Conservative local topic-routing threshold, not a credibility or argument score. */
         const val AUTO_TOPIC_SIMILARITY = 0.65f
     }
