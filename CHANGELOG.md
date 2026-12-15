@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **The vector-table upgrade test builds a real version-1 bank.** `SqlMemoryStoreVectorsTest.aBankMadeBeforeTheTableExistedIsUpgradedInPlace` dropped only `memory_vector` before setting `user_version = 1`, so the second migration (the word index) tried to create `memory_term` again and failed. It now drops `memory_term` too. Test setup only; not run here, found by the bounded-memory agent's run.
+
 - **First compile: the desktop build of `shared` now compiles.** The compiler found what reading could not: SQLDelight cannot select `rowid` (the word-index backfill now pages by memory id, under a renamed cursor key), a keep-both-sides merge had left two `clickable` lines in `ChatDetents.kt` and two `val chosen` in the deliberation absorber, `DeviceResources` was not imported in the memory controller, a suspending call sat inside a `Sequence` filter, `UNINDEXED_METADATA` was private to its companion, and the peer mailbox's new retention parameter had captured its trailing clock lambda (it now comes before it). Checked with `:shared:compileKotlinDesktop` against the pinned `otherwise` engine. Tests, the desktop app, Android and the relay are still not compiled or run.
 
 - **A note's thread folds into drawable rows.** `cognitiveThreadRows` turns the events of one thread into rows (who, to whom, intent, text, depth in the replies, observed outcome, when acknowledged) without choosing any wording, so a screen can draw it and localize it. Cycles in reply links cannot loop. Tests added. *Not compiled or run.*

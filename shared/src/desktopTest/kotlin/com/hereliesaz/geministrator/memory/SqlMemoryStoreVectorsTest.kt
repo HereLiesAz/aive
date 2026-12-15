@@ -68,6 +68,8 @@ class SqlMemoryStoreVectorsTest {
         // Make it look like a bank from before: no vector table, the old schema version.
         DriverManager.getConnection("jdbc:sqlite:${path.absolutePath}").use { connection ->
             connection.createStatement().use { it.execute("DROP TABLE memory_vector") }
+            // 2.sqm (the word index) is applied after 1.sqm, so a version-1 bank has no term table either.
+            connection.createStatement().use { it.execute("DROP TABLE memory_term") }
             connection.createStatement().use { it.execute("PRAGMA user_version = 1") }
         }
         val store = desktopSqlMemoryStore(path)
