@@ -414,7 +414,7 @@ class PeerMailboxTest {
     fun retentionIsClampedAndAShorterWindowExpiresNotesSooner() = runBlocking {
         fun claimedAfter(retention: Long, wait: Long): Int = runBlocking {
             var time = 1_000L
-            val mailbox = PeerMailbox(InMemorySettings(), { time }, retention)
+            val mailbox = PeerMailbox(InMemorySettings(), retention) { time }
             assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))
             time += wait
             mailbox.claim(recipient, "provider", "receiver").size
@@ -428,7 +428,7 @@ class PeerMailboxTest {
 
     @Test
     fun onlyTheReceivingSessionAcknowledgesAnAcceptedNoteOnce() = runBlocking {
-        val mailbox = PeerMailbox(InMemorySettings(), { 5_000L })
+        val mailbox = PeerMailbox(InMemorySettings()) { 5_000L }
         assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "Question"), "origin"))
         val claim = mailbox.claim(recipient, "provider", "receiver").single()
         assertFalse(mailbox.acknowledge(claim.id, "receiver"), "a claimed note is not yet accepted")

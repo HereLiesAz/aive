@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.DeviceResources
 import com.hereliesaz.geministrator.vector.space
 import com.hereliesaz.geministrator.putIfAbsent
 import kotlin.concurrent.Volatile
