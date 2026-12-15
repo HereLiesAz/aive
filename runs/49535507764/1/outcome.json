@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49535507764",
+  "attempt": "1",
+  "created_at": "2026-12-15T12:03:01Z",
+  "conclusion": "success",
+  "target_sha": "db48bd2eff3f6a85fe40d0766cff4d44c488d1dc",
+  "target_ref": "feat/independent-assessments-metering",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24545,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24545,
+        "sha": "a5caf83a21ec09ef7c7a2a3ac12a5d327d81f1aa"
+      }
+    ]
+  }
+}
