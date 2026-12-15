@@ -111,6 +111,42 @@ class PeerConsultationGatewayTest {
     }
 
     @Test
+    fun repeatedWakeOfOneRoleWithinCooldownIsDeferredThenAdmittedAfterIt() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val provider = AdvisoryProvider()
+        val registry = AgentProviderRegistry(listOf(provider), inferenceSettings = InMemorySettings())
+        val sender = handle(provider, "architect")
+        val idle = BuiltInRoles.Reviewer.copy(id = RoleDefinitionId("idle-index"), name = "Database indexing",
+            description = "database indexing query optimization", tokenBudget = null, budgetClass = null)
+        val route = PeerRoute("project", provider.id.value, "run", "architect", "run", idle.id.value, activation = true)
+        var now = 1_000_000L
+        try {
+            val gateway = ProviderBackedManagedSessionGateway(registry, scope, activity = SessionActivityFeeds(),
+                peerRoster = { listOf(BuiltInRoles.Architect, idle) }, wakeClock = { now })
+            val calls = Channel<String>(Channel.UNLIMITED)
+            gateway.dormantSpecialistAnswer = { mail, _ ->
+                calls.send(mail.recipientRole)
+                DormantSpecialistAnswer("a".repeat(64), "Index advice")
+            }
+            gateway.reconnect(sender, ManagedSessionStatus.Running, request(sender, "architect"))
+            suspend fun wake(marker: String) {
+                assertTrue(registry.peerMailbox.grant(route))
+                provider.events.send(AgentEvent.Message(sender.providerRunId, "RECRUIT database indexing\nQuestion $marker"))
+                provider.events.send(AgentEvent.Progress(sender.providerRunId, "done $marker"))
+                withTimeout(5_000L) { while (gateway.progress(sender)?.message != "done $marker") delay(10) }
+            }
+            wake("one")
+            assertEquals(idle.id.value, withTimeout(5_000L) { calls.receive() })
+            wake("two")
+            delay(200)
+            assertTrue(calls.tryReceive().isFailure)
+            now += PeerWakePolicy.COOLDOWN_MILLIS
+            wake("three")
+            assertEquals(idle.id.value, withTimeout(5_000L) { calls.receive() })
+        } finally { scope.cancel() }
+    }
+
+    @Test
     fun grantedWakeClaimsBeforeInferenceAndReturnsOnlyToOriginWithMemory() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val provider = AdvisoryProvider()

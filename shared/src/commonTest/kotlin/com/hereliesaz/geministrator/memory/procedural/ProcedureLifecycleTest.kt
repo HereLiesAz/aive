@@ -70,14 +70,43 @@ class ProcedureLifecycleTest {
         assertEquals(PromotionRung.Procedure, habit(l).rung)
         assertNotNull(l.promote(id, 1))
         l.approve(id)
-        assertNull(l.promote(id, 2))
         assertEquals(PromotionRung.Habit, habit(l).rung)
         assertNotNull(l.promote(id, 3))
         assertTrue(l.bound(id, ReplayPermissions(maxSideEffect = ProcedureSideEffect.ReadOnly)))
         assertNull(l.promote(id, 4))
         assertEquals(PromotionRung.Reflex, habit(l).rung)
         assertNotNull(l.promote(id, 5))
-        assertEquals(3, habit(l).ladderLog.size)
+        assertEquals(1, habit(l).ladderLog.size)
+    }
+
+    @Test
+    fun aDemotedHabitIsNotReplayedEvenAfterReapprovalUntilPromotedAgain() {
+        val l = learned()
+        val id = habit(l).id
+        l.approve(id)
+        l.demote(id, "failed", 1)
+        l.approve(id)
+        assertEquals(PromotionRung.Deliberation, habit(l).rung)
+        val planner = HabitReplayPlanner(l)
+        val q = ReplayQuery("writer", ReplayInputs("Write the status update for Heron2 v3.0.0", criteria), emptySet(), emptySet(), false, false)
+        val d = planner.decide(q)
+        assertTrue(d is ReplayDecision.NotApplicable && "only offered" in d.reason)
+        assertNull(l.promote(id, 2))
+        assertNull(l.promote(id, 3))
+        assertNull(l.promote(id, 4))
+        assertEquals(PromotionRung.Habit, habit(l).rung)
+        assertTrue(planner.decide(q) is ReplayDecision.Replay)
+    }
+
+    @Test
+    fun operationBoundsOnlyNarrowAndRefuseAnExceedingOperation() {
+        val l = learned()
+        assertTrue(l.boundOperation("github-action:ci.yml", ReplayPermissions(ProcedureSideEffect.Privileged, setOf("GitHubAction"))))
+        assertFalse(l.boundOperation("github-action:ci.yml", ReplayPermissions(ProcedureSideEffect.Privileged, setOf("GitHubAction", "Deployment"))))
+        val p = l.state.value.operationBounds.getValue("github-action:ci.yml")
+        assertTrue(p.permits(ProcedureSideEffect.Mutating, "GitHubAction"))
+        assertFalse(p.permits(ProcedureSideEffect.Mutating, "Deployment"))
+        assertTrue(l.boundOperation("github-action:ci.yml", ReplayPermissions(ProcedureSideEffect.Reversible)).not())
     }
 
     @Test

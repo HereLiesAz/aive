@@ -67,7 +67,9 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         val voicesWithMemory = voices.mapValues { (roleId, model) ->
             memory.configuredVoice(model, roleId, conversationId, roles)
         }
-        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true)
+        val dissentLog = providerRegistry.dissentStore.load(caseKey)
+        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog)
+        providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null
         val agreed = resolution as? DisputeResolution.Agreed
         val request = (agreed?.outcome as? DisputeOutcome.Investigate)?.request
@@ -87,7 +89,8 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         val found = if (request?.kind == InvestigationKind.Research && investigationRunId != null) findingsOf(investigationRunId) else emptyList()
         if (found.isNotEmpty()) {
             // One investigation per dispute: the second pass may not commission another, and both disputants agree again.
-            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true)
+            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog)
+        providerRegistry.dissentStore.save(caseKey, dissentLog)
             rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
         }
         val testRun = investigationRunId
@@ -95,7 +98,8 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             val read = testFacts(testRun).orEmpty()
             if (read.isNotEmpty()) {
                 // One more agreed ruling on what the test found; she may not commission another investigation.
-                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true)
+                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog)
+        providerRegistry.dissentStore.save(caseKey, dissentLog)
                 rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
             }
         }

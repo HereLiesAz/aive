@@ -81,6 +81,8 @@ class ProviderBackedManagedSessionGateway(
         MemoryRuntimeBridge.promptContextProvider,
     /** Receives an accepted note that declared a basis: run, sender role, text, basis name, cited refs. */
     private val peerClaimSink: (suspend (String, String, String, String, List<String>) -> Unit)? = null,
+    /** Wall clock for [PeerWakePolicy] admission; injectable so tests need no real waiting. */
+    private val wakeClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ManagedSessionGateway {
     private val inferenceFabric: CompoundInferenceFabric =
         if (inferenceFabric is GovernedCompoundInferenceFabric) {
@@ -124,6 +126,8 @@ class ProviderBackedManagedSessionGateway(
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
+    /** In-memory admitted-wake times per woken role (project/run/role); bounded by [PeerWakePolicy] pruning. */
+    private val wakeTimes = mutableMapOf<String, MutableList<Long>>()
     private val peerDeliveryJobs = mutableMapOf<ManagedSessionHandle, Job>()
     private val peerDeliverySignals = mutableSetOf<ManagedSessionHandle>()
     private val peerSendSlots = Semaphore(MAX_PEER_SENDS)
@@ -1080,6 +1084,18 @@ class ProviderBackedManagedSessionGateway(
                                 }
                         } && peerRoleAllowed(origin.roleId, sender.providerId) && peerRoleAllowed(note.roleId, sender.providerId)
                     if (!eligible()) return@launch
+                    // Cooldown and hourly cap, after every existing eligibility and consent check.
+                    val admitted = mutex.withLock {
+                        val now = wakeClock()
+                        val times = wakeTimes.getOrPut("${origin.projectId}/${origin.runId}/${note.roleId}") { mutableListOf() }
+                        times.removeAll { now - it !in 0 until PeerWakePolicy.WINDOW_MILLIS }
+                        PeerWakePolicy.mayWake(times, now).also { if (it) times.add(now) }
+                    }
+                    if (!admitted) {
+                        activity.record(sender.activityKey(), SessionActivityKind.Consultation,
+                            "Advisory activation for ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(note.roleId)} deferred: woken too recently or too often")
+                        return@launch
+                    }
                     val mailbox = providerRegistry.peerMailbox
                     if (!mailbox.enqueue(origin, sender.providerId.value, sender.taskRunId.value, note,
                             sender.providerRunId.value, sender.inferenceInvocationId, specialistIdentity(sender))) return@launch
@@ -1378,11 +1394,14 @@ class ProviderBackedManagedSessionGateway(
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
             experience.any { it.roleId == role.id.value && it.specialistId == current && it.matchedEpisodes > 0 }
         }
-        val ranked = experienced.ifEmpty { roster }.sortedWith(
-            com.hereliesaz.geministrator.orchestration.bySimilarityTo<RoleDefinition>(expertise) {
-                "${it.name} ${it.description}".take(1024)
-            }.thenBy { it.id.value })
-        val selected = ranked.first()
+        // Order only within the already eligible, consented pool; attention may drop a saturated
+        // recipient but never adds one.
+        val pool = experienced.ifEmpty { roster }.associateBy { it.id.value }
+        val ranked = PeerAttention.rank(expertise, pool.values.map { role ->
+            PeerAttentionCandidate(role.id.value, "${role.name} ${role.description}".take(1024),
+                pendingNotes = providerRegistry.peerMailbox.pendingCount(origin.copy(roleId = role.id.value), sender.providerId.value))
+        })
+        val selected = ranked.firstOrNull()?.let { pool[it.id] } ?: return null
         if (peerRoster().singleOrNull { it.id == selected.id } != selected) return null
         val grant = grants.single { it.route.targetRole == selected.id.value &&
             it.route.paidActivation == (selected.effectiveTokenBudget() != null) }

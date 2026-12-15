@@ -464,6 +464,7 @@ class ApplicationRuntime private constructor(
             collectiveConversations.clear()
             collectiveEvidence.clear()
             collectiveProfiles.clear()
+            providerRegistry.dissentStore.clear()
             providerRegistry.cognitiveEvents.clear()
         }
     }
