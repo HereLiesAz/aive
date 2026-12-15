@@ -79,13 +79,20 @@ class GraphMemoryTool(
     /** Rebuilt only when the store hands out a different snapshot; recall between commits reuses it. */
     private var cachedIndex: MemoryRecallIndex? = null
 
-    /** Vectors by node, kept across snapshots so a commit embeds only new or changed memories. */
-    private val vectors = HashMap<MemoryNodeId, Pair<String, FloatArray>>()
+    /**
+     * The similarity index, kept across snapshots and updated in place: the bank only grows, so a commit adds its new memories and drops the
+     * ones it superseded, and nothing else is embedded or inserted again. (It used to be built afresh from a cache of every vector on each
+     * snapshot, which held each vector twice and redid the whole insert after every commit.)
+     */
+    private var semantic: VectorIndex? = null
 
-    /** The embedding space [vectors] belong to; when the embedder's space changes they are dropped. */
+    /** The text each indexed memory was embedded from (as a hash): a bank replaced whole (an import, a restore) can reuse an id for new text. */
+    private val indexedText = HashMap<MemoryNodeId, Int>()
+
+    /** The embedding space [semantic] belongs to; when the embedder's space changes it is dropped. */
     private var vectorSpace: String? = null
 
-    /** Guards [cachedIndex], [vectors] and [vectorSpace]: concurrent recalls would otherwise mutate the plain map together. */
+    /** Guards [cachedIndex], [semantic], [indexedText] and [vectorSpace]: the index is mutated in place and none of them is thread-safe. */
     private val indexLock = Mutex()
 
     /**
@@ -102,34 +109,50 @@ class GraphMemoryTool(
         return indexLock.withLock {
             cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return@withLock it }
             kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot) }.also { index ->
-                index.semantic = embedder?.let { semanticIndex(it, index.active) }
+                index.semantic = embedder?.let { semanticIndex(it, index.active, index.activeIds) }
                 cachedIndex = index
             }
         }
     }
 
-    private suspend fun semanticIndex(embedder: TextEmbedder, active: List<MemoryNode>): VectorIndex {
-        if (vectorSpace != embedder.space) {
-            vectors.clear()
+    private suspend fun semanticIndex(embedder: TextEmbedder, active: List<MemoryNode>, activeIds: Set<MemoryNodeId>, retried: Boolean = false): VectorIndex {
+        if (vectorSpace != embedder.space || semantic?.dimension != embedder.dimension) {
+            semantic = null
+            indexedText.clear()
             vectorSpace = embedder.space
         }
-        val stale = active.filter { vectors[it.id]?.first != it.text }
+        val index = semantic ?: newSemanticIndex(embedder.dimension, active.size).also { semantic = it }
+        // Superseded memories leave the index; only current ones are searched.
+        val gone = indexedText.keys.filter { it !in activeIds }
+        gone.forEach { id -> index.remove(id.value); indexedText.remove(id) }
+        val stale = active.filter { indexedText[it.id] != it.text.hashCode() }
         if (stale.isNotEmpty()) {
-            embedder.embed(stale.map { it.text }).forEachIndexed { i, vector -> vectors[stale[i].id] = stale[i].text to vector }
+            val embedded = embedder.embed(stale.map { it.text })
+            if (vectorSpace != embedder.space && !retried) {
+                // The model fell back while embedding: start over in the fallback space (the switch is permanent).
+                semantic = null
+                indexedText.clear()
+                vectorSpace = embedder.space
+                return semanticIndex(embedder, active, activeIds, retried = true)
+            }
+            stale.forEachIndexed { i, node ->
+                index.upsert(node.id.value, embedded[i])
+                indexedText[node.id] = node.text.hashCode()
+            }
         }
-        if (vectorSpace != embedder.space) {
-            // The model fell back while embedding: start over in the fallback space (the switch is permanent).
-            vectors.clear()
-            vectorSpace = embedder.space
-            embedder.embed(active.map { it.text }).forEachIndexed { i, vector -> vectors[active[i].id] = active[i].text to vector }
+        // Exact search is fast enough for an ordinary bank; a graph index takes over beyond that, and sheds what it dropped when much of it is gone.
+        val sized = when {
+            index is FlatVectorIndex && active.size > HNSW_THRESHOLD ->
+                HnswVectorIndex(embedder.dimension).also { graph -> index.forEachVector { id, vector -> graph.upsert(id, vector) } }
+            index is HnswVectorIndex && index.deletedCount > maxOf(HNSW_COMPACT_MINIMUM, index.size / 4) -> index.compact()
+            else -> index
         }
-        val activeIds = active.mapTo(hashSetOf()) { it.id }
-        vectors.keys.retainAll(activeIds)
-        // Exact search is fast enough for an ordinary bank; a graph index takes over beyond that.
-        val index: VectorIndex = if (active.size > HNSW_THRESHOLD) HnswVectorIndex(embedder.dimension) else FlatVectorIndex(embedder.dimension)
-        active.forEach { node -> vectors[node.id]?.let { index.upsert(node.id.value, it.second) } }
-        return index
+        semantic = sized
+        return sized
     }
+
+    private fun newSemanticIndex(dimension: Int, expected: Int): VectorIndex =
+        if (expected > HNSW_THRESHOLD) HnswVectorIndex(dimension) else FlatVectorIndex(dimension)
 
     /** Active memories at least [SEMANTIC_MIN_SIMILARITY] similar to the query, by similarity. */
     private suspend fun semanticMatches(index: MemoryRecallIndex, query: MemoryQuery, active: List<MemoryNode>): Map<MemoryNodeId, Float> {
@@ -143,7 +166,8 @@ class GraphMemoryTool(
             return emptyMap()
         }
         val allowed = if (active === index.active) index.activeIds else active.mapTo(hashSetOf()) { it.id }
-        return semantic.search(queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in allowed }
+        // The index is updated in place by the next snapshot's build, so a search waits for any build in progress.
+        return indexLock.withLock { semantic.search(queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in allowed } }
             .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
             .associate { MemoryNodeId(it.id) to it.score }
     }
@@ -620,6 +644,9 @@ private const val SEMANTIC_RELEVANCE = 0.5f
 
 /** Above this many active memories the semantic index is HNSW rather than exact. */
 internal const val HNSW_THRESHOLD = 5_000
+
+/** Dropped memories an HNSW index keeps before it is compacted (and a quarter of its size, whichever is more). */
+internal const val HNSW_COMPACT_MINIMUM = 1_000
 
 private const val MAX_RECALL_DEPTH = 6
 
