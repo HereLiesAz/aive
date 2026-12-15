@@ -116,4 +116,13 @@ class WorkflowRevisionGateTest {
         val verdict = WorkflowRevisionGate.check(base, WorkflowRevisionProposal(hash, roleOnly, "why", "queen"), listOf(engineerRole))
         assertEquals(WorkflowRevisionVerdict.Accept, verdict)
     }
+
+    @Test
+    fun anAmendmentThatDropsAnApprovalIsRejectedAndOneThatAddsAToolIsNotAcceptedSilently() {
+        val noApproval = base.tasks.map { if (it.id.value == "a") it.copy(approvalPolicy = ApprovalPolicy.None) else it }
+        assertIs<WorkflowRevisionVerdict.Reject>(WorkflowRevisionGate.checkAmendment(base, noApproval, listOf(engineerRole), "t"))
+        val withTool = base.tasks + qTask("c").copy(contract = contract(listOf("web")))
+        assertIs<WorkflowRevisionVerdict.NeedsKeeper>(WorkflowRevisionGate.checkAmendment(base, withTool, listOf(engineerRole), "t"))
+        assertEquals(WorkflowRevisionVerdict.Accept, WorkflowRevisionGate.checkAmendment(base, base.tasks + qTask("d"), listOf(engineerRole), "t"))
+    }
 }
