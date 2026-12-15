@@ -168,7 +168,7 @@ Robustness
 - [ ] Raw exception text shown to users: launch and send failures in `App.kt` now go through `UserFacingError`, and `HallMonitorActions.kt` now says a parsing error plainly (2026-12-15).
 - [x] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`): the four that dropped a failure now write it to the app log (2026-12-15).
 - [ ] Silent catches (`App.kt`, `WorkspaceAgentMode.kt`).
-- [ ] Startup failure: confirm the world offers retry, export and reset. Corrupt store: keep the blob aside and say so (`SettingsWorkflowPersistence.kt`).
+- [ ] Startup failure: read 2026-12-15. The world offers **retry** and **start fresh** (a confirmed yes, damaged data only) on the startup notice (`StartupNotice.kt`, `SpatialWorld.kt` `onRetryStore`/`onStartFresh`); the SQL store keeps every raw record aside in its `meta` table before it clears (`SqlWorkflowPersistence.recoverFromCorruption`, `lastRecoveryNote`). Still open: **export** of the damaged data from that notice (nothing offers it), and whether the settings-backed store (`SettingsWorkflowPersistence.kt`) keeps its blob aside as the SQL store does.
 - [ ] No desktop or web crash reporting; Android has opt-in (Settings > This device > Send crash reports). Add a local crash log at least.
 - [ ] No desktop auto-update.
 
