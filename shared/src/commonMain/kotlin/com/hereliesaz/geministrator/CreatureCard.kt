@@ -42,7 +42,10 @@ import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import com.hereliesaz.geministrator.resources.card_open_sheet
+import com.hereliesaz.geministrator.resources.card_shut_sheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -267,24 +270,27 @@ internal const val MAX_ASSIGN_CHARS = 4_000
 
 /**
  * The card on a phone, tablet or the web, as in the keeper's mockup: a sheet over the rail with a drag handle. Shut it is a peek (the name,
- * what it is, a chevron); drag the handle up, or tap it, and it opens to the whole card, and down shuts it again. A creature that waits
+ * what it is, a chevron); sweep the handle left, or tap it, and it opens to the whole card, and sweep right shuts it again. A creature that waits
  * on the keeper opens already, so what it asks is never hidden.
  */
 @Composable
 internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
     var expanded by remember(card.id) { mutableStateOf(card.actions.isNotEmpty()) }
     Column(modifier.fillMaxWidth().frosted(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
-        var dragged by remember { mutableStateOf(0f) }
         val sheetName = stringResource(Res.string.hud_cd_card_sheet)
+        val openLabel = stringResource(Res.string.card_open_sheet)
+        val shutLabel = stringResource(Res.string.card_shut_sheet)
         Box(
-            Modifier.fillMaxWidth().pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = { if (dragged < -24f) expanded = true else if (dragged > 24f) expanded = false; dragged = 0f },
-                    onDragCancel = { dragged = 0f },
-                    onVerticalDrag = { _, dy -> dragged += dy },
-                )
-            }.heightIn(min = 48.dp).clickable(onClickLabel = sheetName, role = Role.Button) { expanded = !expanded }
-                .semantics { contentDescription = sheetName },
+            // Sweep the handle sideways: left opens the card, right shuts it. A vertical drag is never taken here, so it scrolls the card.
+            Modifier.fillMaxWidth().sideSwipe(follow = false) { side -> if (side == SwipeSide.Left) expanded = true else if (side == SwipeSide.Right) expanded = false }
+                .heightIn(min = 48.dp).clickable(onClickLabel = sheetName, role = Role.Button) { expanded = !expanded }
+                .semantics {
+                    contentDescription = sheetName
+                    customActions = listOf(
+                        CustomAccessibilityAction(openLabel) { expanded = true; true },
+                        CustomAccessibilityAction(shutLabel) { expanded = false; true },
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
         if (expanded) {

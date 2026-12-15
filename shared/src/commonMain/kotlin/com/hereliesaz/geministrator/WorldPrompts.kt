@@ -181,7 +181,6 @@ internal fun WorldPrompts(
     val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, room, windowsWant, windowsFloor) else 0.dp
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val roomPx = with(density) { room.toPx() }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
@@ -191,7 +190,7 @@ internal fun WorldPrompts(
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
             HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
-        if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(detent, roomPx, { detent = it; sized = true })
+        if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(detent, { detent = it; sized = true })
         val chat = rememberScrollState()
         // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
         var follow by remember { mutableStateOf(true) }

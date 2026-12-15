@@ -530,6 +530,10 @@
     <string name="chat_resize">Resize the chat</string>
     <string name="chat_show">Show the chat</string>
     <string name="chat_taller">Make the chat taller</string>
+    <string name="chat_shorter">Make the chat shorter</string>
+    <string name="dialog_close">Close this window</string>
+    <string name="card_open_sheet">Open the card</string>
+    <string name="card_shut_sheet">Shut the card</string>
     <string name="device_motion_label">Motion</string>
     <string name="device_motion_percent">%1$d of 100</string>
     <string name="device_motion_platform">The device already asks for no motion, so everything stays still here.</string>
