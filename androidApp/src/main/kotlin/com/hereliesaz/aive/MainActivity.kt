@@ -473,7 +473,14 @@ class MainActivity : ComponentActivity() {
                     } else {
                         null
                     }
-                    if (signer != null && token != null) {
+                    // Tasks are sealed so the relay cannot read them, and the Keystore can hold the key for that only from Android 12 (API 31):
+                    // below it, this device does not take part in distributed compute. No key, no session: nothing falls back to plain.
+                    val encryption = if (signer != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        runCatching { AndroidLeaseKeyAgreement.loadOrCreate() }.getOrNull()
+                    } else {
+                        null
+                    }
+                    if (signer != null && encryption != null && token != null) {
                         AndroidDistributedComputeSession(
                             context = this,
                             configuration = computeConfiguration,
@@ -481,6 +488,7 @@ class MainActivity : ComponentActivity() {
                             baseIntegrations = baseExecutorIntegrations,
                             supportedExecutorKinds = androidDistributedExecutorKinds(repositoryCredentials),
                             signer = signer,
+                            encryption = encryption,
                             ownerToken = relayOwnerToken,
                         )
                     } else {
