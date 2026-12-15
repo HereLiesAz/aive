@@ -68,7 +68,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             memory.configuredVoice(model, roleId, conversationId, roles)
         }
         val dissentLog = providerRegistry.dissentStore.load(caseKey)
-        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog)
+        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
         providerRegistry.dissentStore.save(caseKey, dissentLog)
         var investigationRunId: String? = null
         val agreed = resolution as? DisputeResolution.Agreed
@@ -89,7 +89,9 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         val found = if (request?.kind == InvestigationKind.Research && investigationRunId != null) findingsOf(investigationRunId) else emptyList()
         if (found.isNotEmpty()) {
             // One investigation per dispute: the second pass may not commission another, and both disputants agree again.
-            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog)
+            val firstRuling = resolution
+            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+            recordReplication(caseKey, firstRuling, resolution, "research findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
             rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
         }
@@ -98,7 +100,9 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             val read = testFacts(testRun).orEmpty()
             if (read.isNotEmpty()) {
                 // One more agreed ruling on what the test found; she may not commission another investigation.
-                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog)
+                val firstRuling = resolution
+                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS)
+                recordReplication(caseKey, firstRuling, resolution, "test findings")
         providerRegistry.dissentStore.save(caseKey, dissentLog)
                 rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
             }
@@ -107,6 +111,19 @@ internal suspend fun ApplicationRuntime.raiseDispute(
     } finally {
         memory.flushReplies()
     }
+}
+
+/** Convergence pacing for disputes: agreement does not close before this many exchange rounds (the guard also needs every assessment revealed). Must not exceed MAX_APPROACH_ROUNDS. */
+internal const val DISPUTE_MINIMUM_ROUNDS = 2
+
+/** Keeps what the findings did to the first ruling beside the case, append-only and durable; a failed replication is never dropped. */
+private suspend fun ApplicationRuntime.recordReplication(caseKey: String, first: DisputeResolution, second: DisputeResolution, by: String) {
+    runCatching {
+        val store = providerRegistry.replicationStore
+        val log = store.load()
+        log.record("dispute:$caseKey", by, com.hereliesaz.geministrator.queen.replicationOf(first, second))
+        store.save(log)
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 }
 
 /** How long a finished test report is waited for, and how often it is looked for. The keeper's own waiting is not counted against any creature. */

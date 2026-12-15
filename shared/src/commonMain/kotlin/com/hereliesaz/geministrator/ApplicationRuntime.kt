@@ -1583,6 +1583,143 @@ class ApplicationRuntime private constructor(
         amendRunLocked(tasks)
     }
 
+    /** What the revision gate said needs the keeper's eye in amendments made to a run (advisory; kept for the app's lifetime, newest last). */
+    private val revisionAdvisories = mutableMapOf<String, List<String>>()
+
+    suspend fun revisionAdvisoriesOf(runId: WorkflowRunId): List<String> = runtimeMutex.withLock { revisionAdvisories[runId.value].orEmpty() }
+
+    /**
+     * The keeper asks for a re-plan of the running swarm. [planner] drafts a plan for what the run still needs, the reviewer
+     * reads it ([com.hereliesaz.geministrator.orchestration.reviewUntilApproved], gated like a launch review: no review, no
+     * plan), and only an approved plan reaches [amendRunFromPlan]. Returns null when steps were added, or why not.
+     * Only the app calls it; no remote interface reaches it.
+     */
+    suspend fun replanRun(
+        planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
+        reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer,
+    ): String? {
+        val snapshot = current ?: return "No active workflow is loaded."
+        val run = newestRun(snapshot.state.run)
+        if (run.status != WorkflowRunStatus.Running) return "Only a swarm that is running can be re-planned."
+        val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
+        val role = com.hereliesaz.geministrator.orchestration.planReviewerRole(rolesNow) ?: return "No role may review a plan, so the swarm is not re-planned."
+        if (reviewGateFor(reviewer, 1) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return "The plan cannot be reviewed now, so the swarm is not re-planned."
+        val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
+            objective = run.objective,
+            currentState = "re-plan: steps now " + snapshot.definition.tasks.joinToString(", ") { it.id.value + "=" + (run.taskRuns[it.id]?.status?.name ?: "?") }.take(1500),
+            availableAgents = rolesNow.map { r ->
+                com.hereliesaz.geministrator.orchestration.OrchestrationRole(r.id.value, r.name, r.authorities.map { it.name }.sorted())
+            },
+            instruction = "Keep every step already in the run and add only the steps the run still needs.",
+        )
+        val first = try { planner.plan(packet) } catch (cancellation: CancellationException) { throw cancellation } catch (_: Exception) { return "The planner could not be reached." }
+        val outcome = com.hereliesaz.geministrator.orchestration.reviewUntilApproved(
+            packet = packet,
+            firstPlan = first,
+            planner = planner,
+            reviewer = reviewer,
+            reviewerName = role.name,
+            instructions = role.instructions,
+            pinnedProviderId = role.preferredProviderId?.value,
+            plannerSource = { planner.lastSourceId },
+            reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
+        )
+        return amendRunFromPlan(outcome.plan, outcome)
+    }
+
+    /**
+     * Applies the steps an approved plan adds to the run on screen, through [amendRun]'s rules (so the revision gate and
+     * [com.hereliesaz.geministrator.workflow.RunAmend] both apply). [review] is the plan's review: a plan whose review did not
+     * approve it is refused here, so the reviewer always comes first. Steps already in the run are never rebuilt or changed.
+     * Returns null when applied, or why not. Only the app calls it.
+     */
+    suspend fun amendRunFromPlan(
+        plan: com.hereliesaz.geministrator.orchestration.OrchestrationPlan,
+        review: com.hereliesaz.geministrator.orchestration.PlanReviewOutcome,
+    ): String? = runtimeMutex.withLock {
+        if (!review.approved) return@withLock "The plan was not approved by its review."
+        val snapshot = current ?: return@withLock "No active workflow is loaded."
+        val run = newestRun(snapshot.state.run)
+        if (run.status != WorkflowRunStatus.Running) return@withLock "Only a swarm that is running can take more steps."
+        val definition = snapshot.definition
+        val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
+            ?: return@withLock "A step of this swarm has no role, so it cannot be changed."
+        val known = currentSteps.map { it.id }.toSet()
+        val extension = plan.steps.filter { it.id !in known }
+        if (extension.isEmpty()) return@withLock "The plan adds no steps."
+        val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
+        val inputs = com.hereliesaz.geministrator.orchestration.RequirementInputs(
+            objective = run.objective,
+            objectiveExternal = run.objectiveProvenance.isUntrusted(),
+            roles = rolesNow,
+            availableRoleIds = rolesNow.map { it.id.value }.toSet(),
+        )
+        com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { return@withLock it }
+        val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
+            objective = run.objective,
+            currentState = "amend-run",
+            availableAgents = rolesNow.map { role ->
+                com.hereliesaz.geministrator.orchestration.OrchestrationRole(role.id.value, role.name, role.authorities.map { it.name }.sorted())
+            },
+            instruction = "Add the steps of the approved plan to the run.",
+        )
+        val built = try {
+            com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory.create(
+                id = definition.id,
+                objective = run.objective,
+                plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(currentSteps + extension),
+                packet = packet,
+                roles = rolesNow,
+                templates = com.hereliesaz.geministrator.template.DeviceTemplates.catalog(),
+            )
+        } catch (failure: IllegalArgumentException) {
+            return@withLock failure.message ?: "The steps were not accepted."
+        }
+        amendRunLocked(com.hereliesaz.geministrator.workflow.RunPlanAmendment.tasksFor(definition, built))
+    }
+
+    /**
+     * Revises the swarm on screen through [com.hereliesaz.geministrator.workflow.WorkflowNegotiation]: [proposer] (the queen or a
+     * peer, supplied by the caller; never the Keeper's authority) writes revisions against the run's definition and every one goes
+     * through the revision gate, a reject coming back to it with the gate's reasons for another try. Only an accepted proposal is
+     * applied, and then through [amendRunLocked] (the same gate, [com.hereliesaz.geministrator.workflow.RunAmend] and validation as
+     * [amendRun]; nothing is duplicated). A proposal that widens a tool, effect, executor or allowance is not applied: its findings
+     * go to [revisionAdvisories] for the keeper and this returns why. The proposer runs outside the runtime lock. Returns null when
+     * applied, or why not. Only the app calls it.
+     */
+    suspend fun negotiateRunRevision(
+        maxRounds: Int = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.DEFAULT_MAX_ROUNDS,
+        proposer: suspend (
+            base: com.hereliesaz.geministrator.domain.WorkflowDefinition, baseHash: String,
+            feedback: com.hereliesaz.geministrator.workflow.WorkflowNegotiationFeedback?,
+        ) -> com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal?,
+    ): String? {
+        val (base, roles) = runtimeMutex.withLock {
+            val snapshot = current ?: return "No active workflow is loaded."
+            val run = newestRun(snapshot.state.run)
+            snapshot.definition to run.roleSnapshot.filter(RoleDefinition::enabled)
+        }
+        val outcome = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.negotiate(base, roles, maxRounds, proposer)
+        return when (outcome) {
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Failed ->
+                "No acceptable revision after ${outcome.rounds} round(s): " + outcome.reasons.joinToString(" ")
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.NeedsKeeper -> runtimeMutex.withLock {
+                val run = current?.let { newestRun(it.state.run) }
+                if (run != null) {
+                    revisionAdvisories[run.id.value] = (revisionAdvisories[run.id.value].orEmpty() + outcome.findings.map { it.message }).takeLast(32)
+                }
+                "The revision widens what the swarm may do, so it waits for the keeper: " + outcome.findings.joinToString(" ") { it.message }
+            }
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Accepted -> runtimeMutex.withLock {
+                val snapshot = current ?: return@withLock "No active workflow is loaded."
+                if (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.hashOf(snapshot.definition) != outcome.proposal.baseDefinitionHash) {
+                    return@withLock "The swarm changed while the revision was negotiated; ask again."
+                }
+                amendRunLocked(outcome.proposal.proposed.tasks)
+            }
+        }
+    }
+
     private suspend fun amendRunLocked(tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? {
         val snapshot = current ?: return "No active workflow is loaded."
         val run = newestRun(snapshot.state.run)
@@ -1591,8 +1728,16 @@ class ApplicationRuntime private constructor(
             .ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
         val now = decisionTime(nowEpochMillis(), run)
         // The revision gate runs first: an amendment that drops an approval, verification or approval step is refused here too.
-        (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.checkAmendment(snapshot.definition, tasks, rolesNow, "amendRun")
-            as? com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.Reject)?.let { return it.reasons.joinToString(" ") }
+        when (val verdict = com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.checkAmendment(snapshot.definition, tasks, rolesNow, "amendRun")) {
+            is com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.Reject -> return verdict.reasons.joinToString(" ")
+            // Advisory only: the amendment goes on, and the keeper can read what it added.
+            is com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.NeedsKeeper -> {
+                val lines = verdict.findings.map { it.message }
+                revisionAdvisories[run.id.value] = (revisionAdvisories[run.id.value].orEmpty() + lines).takeLast(32)
+                com.hereliesaz.geministrator.log.AppLog.record("revision", "Amendment needs the keeper's eye: " + lines.joinToString(" "))
+            }
+            com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.Accept -> Unit
+        }
         val amended = when (
             val result = com.hereliesaz.geministrator.workflow.RunAmend.amend(snapshot.definition, run, tasks, rolesNow, now)
         ) {
@@ -2232,7 +2377,8 @@ class ApplicationRuntime private constructor(
                     takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value),
                 )
             }
-            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.queenUpdate(
+            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.revisionAdvisoryNotes(run.id.value, revisionAdvisories[run.id.value].orEmpty()) +
+                com.hereliesaz.geministrator.queen.queenUpdate(
                 definition, run, roles, queenLevel(), review, researchRecords[run.id.value],
                 missing = queenMissing[run.id.value].orEmpty(),
                 disputes = queenDisputes[run.id.value].orEmpty(),

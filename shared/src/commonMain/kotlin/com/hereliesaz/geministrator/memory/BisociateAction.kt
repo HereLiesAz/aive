@@ -1,0 +1,45 @@
+package com.hereliesaz.geministrator.memory
+
+import com.hereliesaz.otherwise.PairLine
+import com.hereliesaz.otherwise.PairRecord
+import com.hereliesaz.otherwise.PromptOptions
+import com.hereliesaz.otherwise.SynthesisMode
+import com.hereliesaz.otherwise.synthesisInstruction
+import com.hereliesaz.otherwise.synthesisPrompt
+import com.russhwolf.settings.Settings
+
+/** How many unlinked pairs a keeper's Bisociate action offers (docs/Bisociation.md). */
+enum class BisociationReach(val pairs: Int) { Near(1), Usual(BisociationSource.DEFAULT_PAIRS), Wide(6) }
+
+/** The keeper's choice of [BisociationReach], kept on this device. [settings] is null where none is available (the default is used). */
+class BisociationReachStore(private val settings: Settings?) {
+    var reach: BisociationReach
+        get() = runCatching { settings?.getStringOrNull(KEY) }.getOrNull()
+            ?.let { name -> BisociationReach.entries.firstOrNull { it.name == name } } ?: BisociationReach.Usual
+        set(value) { runCatching { settings?.putString(KEY, value.name) } }
+
+    companion object { const val KEY = "aive.bisociation.reach.v1" }
+}
+
+/**
+ * The keeper-facing Bisociate action on a note or goal: the unlinked memory pairs for its text ([BisociationSource.candidatesFor], the
+ * existing search) and, for each, the engine's own synthesis prompt (`hereliesaz/otherwise`: [PairLine], [synthesisPrompt]). Nothing of the
+ * search or the prompt is written here; pair text is memory text, so the engine quotes it as untrusted data.
+ */
+object BisociateAction {
+    fun pairLines(snapshot: MemorySnapshot, text: String, reach: BisociationReach, embed: ((String) -> List<Double>?)? = null): List<String> =
+        BisociationSource.candidatesFor(snapshot, text, reach.pairs, embed)
+
+    fun prompts(
+        snapshot: MemorySnapshot,
+        text: String,
+        reach: BisociationReach,
+        mode: SynthesisMode = SynthesisMode.CREATIVE_WRITING,
+        embed: ((String) -> List<Double>?)? = null,
+    ): List<String> = pairLines(snapshot, text, reach, embed).map { line ->
+        when (val parsed = PairLine.parse(line)) {
+            is PairRecord -> synthesisPrompt(parsed, mode, PromptOptions(untrustedText = true))
+            else -> synthesisInstruction(mode) + "\nPair: " + line
+        }
+    }
+}
