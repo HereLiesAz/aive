@@ -60,6 +60,18 @@ class SqlMemoryStore(
 
     override suspend fun read(): MemorySnapshot = mutex.withLock { loadUnlocked() }
 
+    override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = mutex.withLock {
+        // SQLite caps the variables of one statement: ask in chunks.
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
+            queries.nodesByIds(chunk).awaitAsList().map { json.decodeFromString(MemoryNode.serializer(), it) }
+        }
+    }
+
+    override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = mutex.withLock {
+        if (limit <= 0) emptyList()
+        else queries.edgesTouching(id.value, id.value, limit.toLong()).awaitAsList().map { json.decodeFromString(MemoryEdge.serializer(), it) }
+    }
+
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         mutex.withLock {
             val current = loadUnlocked()
@@ -207,3 +219,4 @@ internal fun memoryLoadLine(snapshot: MemorySnapshot, millis: Long): String =
 
 /** Vectors read back at a time, so a large bank is not held twice while it loads. */
 private const val VECTOR_PAGE = 1_000
+private const val ID_CHUNK = 500

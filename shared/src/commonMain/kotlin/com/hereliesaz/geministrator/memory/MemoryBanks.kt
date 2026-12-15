@@ -182,6 +182,10 @@ class WorkflowBankStore(
 
     override val vectors: MemoryVectorStore? get() = delegate.vectors
 
+    override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = delegate.nodesByIds(ids)
+
+    override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = delegate.edgesTouching(id, limit)
+
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         requireOwn(mutation.episodesToAdd)
         return delegate.commit(expectedRevision, mutation)

@@ -302,6 +302,10 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
 
     override val vectors: MemoryVectorStore? get() = inner.vectors
 
+    override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = inner.nodesByIds(ids)
+
+    override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = inner.edgesTouching(id, limit)
+
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         inner.commit(expectedRevision, mutation).also { ok -> if (ok) triggers.committed(expectedRevision, mutation.nodesToAdd) }
 

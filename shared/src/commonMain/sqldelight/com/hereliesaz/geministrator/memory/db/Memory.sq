@@ -83,6 +83,12 @@ SELECT body FROM memory_node ORDER BY rowid;
 allEdges:
 SELECT body FROM memory_edge ORDER BY rowid;
 
+nodesByIds:
+SELECT body FROM memory_node WHERE id IN ?;
+
+edgesTouching:
+SELECT body FROM memory_edge WHERE from_id = ? OR to_id = ? ORDER BY rowid LIMIT ?;
+
 allQueue:
 SELECT body FROM memory_queue ORDER BY sequence;
 
