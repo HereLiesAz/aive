@@ -137,6 +137,8 @@ class SqlMemoryStore(
         sourcesReady = true
     }
 
+    override suspend fun firstNodeId(): MemoryNodeId? = mutex.withLock { queries.firstNodeId().awaitAsOneOrNull()?.let { MemoryNodeId(it) } }
+
     override suspend fun revision(): Long = mutex.withLock { cached?.revision ?: (queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L) }
 
     override suspend fun episodeIds(): List<MemoryEpisodeId> = mutex.withLock { queries.allEpisodeIds().awaitAsList().map { MemoryEpisodeId(it) } }

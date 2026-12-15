@@ -914,8 +914,8 @@ class MemoryLayerController(
             val store = runCatchingCancellable { banks.store(workflow) }.getOrNull() ?: continue
             if (second != null) secondLeft += runCatchingCancellable { store.clerkNodesWithoutVectors(second.space, SECOND_STAGE_COUNT_CAP).size }.getOrDefault(0)
             val vectors = store.vectors ?: continue
-            val first = runCatchingCancellable { store.read().nodes.firstOrNull() }.getOrNull() ?: continue
-            if (runCatchingCancellable { vectors.fetch(MycelialLayoutCache.SPACE, listOf(first.id.value)) }.getOrNull().isNullOrEmpty()) noLayout++
+            val first = runCatchingCancellable { store.firstNodeId() }.getOrNull() ?: continue
+            if (runCatchingCancellable { vectors.fetch(MycelialLayoutCache.SPACE, listOf(first.value)) }.getOrNull().isNullOrEmpty()) noLayout++
         }
         return PendingSleepWork(packets, short.size, long.size, secondLeft, noLayout)
     }
@@ -2145,14 +2145,15 @@ class MemoryLayerController(
                 val hits = tagCandidates(bank, query, null, physicalOnly = true)
                 // Re-read the physical bank, not a lineage view: only retained local provenance
                 // can contribute. A cleared/forgotten episode or purged attribution is not a pointer.
-                val snapshot = banks.store(bank).read()
+                // Keyed reads: only the matching memories and the episodes they cite, not the bank.
+                val store = banks.store(bank)
                 val matchingNodes = hits.map { it.node.id }.toSet()
-                val matchingEpisodes = snapshot.nodes.asSequence()
-                    .filter { it.id in matchingNodes && it.kind in AttentionGatedRecall.CUE_KINDS }
+                val matchingEpisodes = store.nodesByIds(matchingNodes).asSequence()
+                    .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
                     .flatMap { it.sourceEpisodeIds.asSequence() }.toSet()
-                for (episode in snapshot.episodes) {
+                for (episode in store.episodesByIds(matchingEpisodes)) {
                     val role = episode.roleId ?: continue
-                    if (episode.id !in matchingEpisodes || episode.workflowRunId != bank ||
+                    if (episode.workflowRunId != bank ||
                         episode.purged != null || !episode.sourceSessionId.startsWith("$bank:turn:") ||
                         !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
                     val identities = episode.chunks.asSequence().filter { it.kind == MemorySourceKind.AgentNote }

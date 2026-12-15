@@ -77,7 +77,13 @@ internal data class LogLine(
     val count: Int = 1,
     /** When the line was last said (epoch millis), 0 when it is not known (a saved line from before this was kept). A repeat moves it to the latest. */
     val atEpochMillis: Long = 0L,
+    /** What kind of notice the line is ([PLATFORM_UPDATE_KIND] for the update notice) and which one, so a notice no longer current can be taken out of the log (see [WorldLog.retire]). Kept between sessions. */
+    val kind: String? = null,
+    val kindId: String? = null,
 )
+
+/** The kind of the log lines that are the platform's update notice. */
+internal const val PLATFORM_UPDATE_KIND = "platform-update"
 
 /** True when [other] says the same thing as this line, whatever its count, stamp or whole text. */
 internal fun LogLine.saysSameAs(other: LogLine): Boolean =
@@ -254,6 +260,22 @@ internal class WorldLog {
     /** The queen's notes already logged, by their stable id. */
     val queenHeard = mutableSetOf<String>()
 
+    /**
+     * Takes out of the log every line of [kind] whose id is not [keepId] (all of them when it is null): a notice that is no longer current
+     * (a newer version offered, the app updated, an error cleared) disappears from the log, and from the queen's bookkeeping, so it can be said
+     * again if it becomes current again. The current line, if the log holds it, is kept. Returns whether anything was removed.
+     */
+    fun retire(kind: String, keepId: String?): Boolean {
+        val gone = lines.filter { it.kind == kind && it.kindId != keepId }
+        if (gone.isEmpty()) return false
+        lines.removeAll { it.kind == kind && it.kindId != keepId }
+        gone.forEach { it.kindId?.let(queenHeard::remove) }
+        return true
+    }
+
+    /** Whether the log already holds the line of [kind] with [kindId] (one put back from a saved log counts). */
+    fun holds(kind: String, kindId: String): Boolean = lines.any { it.kind == kind && it.kindId == kindId }
+
     /** Marks the lines equal to [done] as held by the memory layer; the saved copy then says so. */
     fun markCommitted(done: Collection<LogLine>) {
         val set = done.toHashSet()
@@ -268,12 +290,12 @@ internal class WorldLog {
     }
 
     /** Adds a line, unless it is empty; one that says what the last line said (or, with [once], what any of the recent lines said) raises that line's count instead. */
-    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null, target: LogTarget? = null, once: Boolean = false) {
+    fun add(voice: LogVoice, text: String, speaker: String? = null, living: String? = null, target: LogTarget? = null, once: Boolean = false, kind: String? = null, kindId: String? = null) {
         val plain = plainFailure(text, words)
         val clean = logText(plain)
         if (clean.isEmpty()) return
         // Where the failure was said plainly, tapping the line opens the Source's own words.
-        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living, target, atEpochMillis = clock())
+        val line = LogLine(voice, speaker, clean, logWhole(text).takeIf { it != clean }, living, target, atEpochMillis = clock(), kind = kind, kindId = kindId)
         foldLine(lines, line, once)
     }
 
@@ -512,7 +534,7 @@ internal object WorldLogKeeping {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     @kotlinx.serialization.Serializable
-    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false, val count: Int = 1, val at: Long = 0L)
+    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false, val count: Int = 1, val at: Long = 0L, val kind: String? = null, val kindId: String? = null)
 
     val keeping: Boolean get() = store.getBoolean(KEEP_KEY) == true
 
@@ -527,7 +549,7 @@ internal object WorldLogKeeping {
     fun encode(lines: List<LogLine>): String = json.encodeToString(
         kotlinx.serialization.builtins.ListSerializer(Saved.serializer()),
         lines.takeLast(KEPT_LINES).map { line ->
-            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living, line.committed, line.count, line.atEpochMillis)
+            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living, line.committed, line.count, line.atEpochMillis, line.kind, line.kindId)
         },
     )
 
@@ -536,7 +558,7 @@ internal object WorldLogKeeping {
         runCatching {
             json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Saved.serializer()), it).mapNotNull { saved ->
                 val voice = LogVoice.entries.firstOrNull { v -> v.name == saved.voice } ?: return@mapNotNull null
-                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed, count = saved.count.coerceAtLeast(1), atEpochMillis = saved.at)
+                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed, count = saved.count.coerceAtLeast(1), atEpochMillis = saved.at, kind = saved.kind, kindId = saved.kindId)
             }
         }.getOrNull()
     }.orEmpty()

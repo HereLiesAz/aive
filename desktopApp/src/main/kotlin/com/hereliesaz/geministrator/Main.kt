@@ -322,11 +322,13 @@ fun main() {
                 LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
                 // A newer build on GitHub is said once in the message box, every six hours at most; nothing is downloaded.
                 var updateNote by remember { mutableStateOf<PlatformNote?>(null) }
+                var updateChecked by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     while (true) {
                         DesktopUpdateCheck.newerRelease()?.let { release ->
                             updateNote = DesktopUpdateCheck.note(release) { url -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }
                         }
+                        updateChecked = true
                         kotlinx.coroutines.delay(DesktopUpdateCheck.INTERVAL_MILLIS)
                     }
                 }
@@ -641,6 +643,7 @@ fun main() {
                     ) {
                     App(
                         platformNotes = listOfNotNull(updateNote),
+                        updateSettled = updateChecked,
                         entire = desktopEntire,
                         mcpHost = mcpHost,
                         mcpConsent = mcpConsent,
