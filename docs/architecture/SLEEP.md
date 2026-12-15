@@ -26,6 +26,8 @@ What does not match yet is the implementation. `LineageMemoryStore.read()` merge
 
 Sleep is then the pass that works across the lineage: it opens the long-term banks, consolidates the finished short-term records into them (condensation across old and new, pair summaries, associators over the whole), and is the only time the long-term bank is read whole.
 
+**Built (step 1).** The memory layer's consolidators now work on the workflow's own bank (`ShortTermView`, `LineageMemoryStore.ownSnapshot`); recall still reads the whole lineage (`recallStore`). `LineageMemoryStore.commit` checks ids against the own bank and looks up what an edge cites in an ancestor by key (`nodesByIds`), instead of merging the lineage. Two consequences, both intended for now: awake consolidation no longer sees ancestors' memories, so it forms no new links to them until a sleep pass exists (the lineage merge's contrasts and the recollection linker's links to old memories wait for it); and a duplicate id against an ancestor is no longer caught at commit (ids embed the episode id, which is unique). Still whole-lineage reads: recall's index, `withProvenance`, the Memory Web, and the keyword-trigger table.
+
 ## What stays awake and what sleeps
 
 Awake (cheap, bounded, per episode): deposit the episode and its sections; the quick clerks that give an episode its first tags and phrases; recall by recency, keyword triggers and the saved vectors; the recollection record (what was recalled is banked with the session).

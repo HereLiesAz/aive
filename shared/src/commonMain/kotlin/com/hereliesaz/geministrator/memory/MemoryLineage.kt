@@ -314,13 +314,33 @@ class LineageMemoryStore(
         }
     }
 
+    /** The workflow's own bank alone (its short-term memory); the ancestors are not read. See [ShortTermView]. */
+    suspend fun ownSnapshot(): MemorySnapshot = own.read()
+
+    /**
+     * A commit needs only the workflow's own bank: ids are checked for duplicates against it, and a reference to a record it does not hold
+     * (an ancestor's memory, which an association or a marked contrast may cite) is looked up by key in the ancestors, not by merging them.
+     */
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
-        val view = read()
+        val view = own.read()
         if (view.revision != expectedRevision) return false
         val stamped = stamp(mutation, view)
-        // Validates every reference against the whole lineage (throws when one is missing or a duplicate).
-        view.applyMutation(stamped, MemoryIdIndex(view))
+        view.applyMutation(stamped, MemoryIdIndex(view, allowExternalReferences = true))
+        requireAncestorNodes(stamped, view)
         return own.commit(expectedRevision, stamped)
+    }
+
+    /** Every memory an edge cites that is neither in the own bank nor new in [mutation] must exist in an ancestor. */
+    private suspend fun requireAncestorNodes(mutation: MemoryStoreMutation, view: MemorySnapshot) {
+        val known = HashSet<MemoryNodeId>(view.nodes.size * 2)
+        view.nodes.forEach { known += it.id }
+        mutation.nodesToAdd.forEach { known += it.id }
+        val missing = mutation.edgesToAdd.flatMapTo(hashSetOf()) { listOf(it.from, it.to) }.filter { it !in known }
+        if (missing.isEmpty()) return
+        val found = HashSet<MemoryNodeId>()
+        ancestors().forEach { ancestor -> ancestor.nodesByIds(missing.filter { it !in found }).forEach { found += it.id } }
+        val absent = missing.filter { it !in found }
+        require(absent.isEmpty()) { "Memory edge references missing node ${absent.first().value}" }
     }
 
     override suspend fun replace(snapshot: MemorySnapshot) {

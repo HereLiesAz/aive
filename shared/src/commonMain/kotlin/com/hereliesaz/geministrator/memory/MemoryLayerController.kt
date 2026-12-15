@@ -244,9 +244,21 @@ class MemoryLayerController(
             layers.getOrPut(workflowId) {
                 // Every commit through the layer reaches its keyword trigger table at once.
                 val triggers = keywordTriggers.getOrPut(workflowId) { MemoryKeywordTriggers() }
-                build(KeywordTriggeringStore(store, triggers), settings.value)
+                lineageViews[workflowId] = store
+                // The consolidators work on the workflow's own bank (short-term memory); recall reads the whole lineage (docs/architecture/SLEEP.md).
+                build(KeywordTriggeringStore(ShortTermView(store), triggers), settings.value, recallStore = KeywordTriggeringStore(store, triggers))
             }
         }
+    }
+
+    /** Each workflow layer's lineage view (its own bank plus its ancestors', read through), kept so its merge is reused between reads. */
+    private val lineageViews = HashMap<String, LineageMemoryStore>()
+
+    /** [workflowId]'s whole lineage as one snapshot: what recall and provenance read, not what consolidation works on. */
+    private suspend fun lineageSnapshot(workflowId: String): MemorySnapshot {
+        layerFor(workflowId)
+        val view = layersMutex.withLock { lineageViews.getValue(workflowId) }
+        return view.read()
     }
 
     /** Each workflow layer's cue trigger table (keyword -> tags), held ready for [cueCloud]. */
@@ -255,13 +267,14 @@ class MemoryLayerController(
     private suspend fun triggersFor(workflowId: String): MemoryKeywordTriggers {
         val layer = layerFor(workflowId)
         val triggers = layersMutex.withLock { keywordTriggers.getValue(workflowId) }
-        triggers.ensureCurrent(layer.store.read())
+        triggers.ensureCurrent(lineageSnapshot(workflowId))
         return triggers
     }
 
     private suspend fun resetLayers() {
         layersMutex.withLock {
             layers.clear()
+            lineageViews.clear()
             keywordTriggers.clear()
         }
         settingsStore.directAttention.clear()
@@ -362,8 +375,8 @@ class MemoryLayerController(
         scope.launch { publish() }
     }
 
-    private fun build(store: MemoryStore, settings: MemoryLayerSettings): AgentMemoryLayer =
-        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy).also { layer ->
+    private fun build(store: MemoryStore, settings: MemoryLayerSettings, recallStore: MemoryStore = store): AgentMemoryLayer =
+        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore).also { layer ->
             (layer.sessionObserver as? QueuedMemorySessionObserver)?.let { observer ->
                 observer.journal = settingsStore.captureJournal
                 observer.flushScope = scope
@@ -1893,7 +1906,7 @@ class MemoryLayerController(
 
     /** Tags each hit of [reader]'s lineage with its producing workflow and the lineage path from it. */
     private suspend fun withProvenance(reader: String, hits: List<MemoryRecallHit>): List<MemoryRecallHit> {
-        val view = layerFor(reader).store.read()
+        val view = lineageSnapshot(reader)
         val episodes = view.episodes.associateBy { it.id }
         return hits.map { hit ->
             val producer = hit.node.metadata[PRODUCED_BY_WORKFLOW]
@@ -2303,7 +2316,7 @@ class MemoryLayerController(
     /** One step down condensation, restricted to the same authorized bank view as the parent hits. */
     private suspend fun condensedFrom(workflow: String, hits: List<MemoryRecallHit>,
         physicalOnly: Boolean = false): List<MemoryRecallHit> {
-        val snapshot = if (physicalOnly) banks.store(workflow).read() else layerFor(workflow).store.read()
+        val snapshot = if (physicalOnly) banks.store(workflow).read() else lineageSnapshot(workflow)
         val byId = snapshot.nodes.associateBy { it.id }
         return hits.filter { it.provenance?.readOnlyFromWorkflow == (if (physicalOnly) workflow else null) }
             .flatMap { hit ->
