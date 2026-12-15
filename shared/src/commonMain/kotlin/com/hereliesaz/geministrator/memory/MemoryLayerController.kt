@@ -760,7 +760,8 @@ class MemoryLayerController(
         }
         if (elapsed.isEmpty()) return null
         val typicalSession = costs.estimate("session", DEFAULT_SESSION_MILLIS)
-        val untilReady = elapsed.minOf { (typicalSession - it).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
+        // A session that has run longer than a typical one is overdue: what was expected of it has not come, so it no longer justifies holding.
+        val untilReady = elapsed.map { typicalSession - it }.filter { it > 0 }.minOfOrNull { it.coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) } ?: return null
         val first = costs.estimate("upkeep:$bank", DEFAULT_UPKEEP_MILLIS)
         val packet = costs.estimate("packet", DEFAULT_PACKET_MILLIS)
         // Sessions that close before the last one each bring a small packet that goes first.
@@ -784,6 +785,8 @@ class MemoryLayerController(
     private suspend fun upcomingPackets(now: Long): List<Long> {
         val typicalSession = costs.estimate("session", DEFAULT_SESSION_MILLIS)
         return cueMutex.withLock {
+            // Overdue sessions are left out: an expectation that has not come when it should stops weighing, and the held work's own weight takes over.
+            captureBindings.keys.map { handle -> typicalSession - (now - (sessionStartedAt[handle] ?: now)) }.filter { it > 0 }.map { it.coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
             captureBindings.keys.map { handle -> (typicalSession - (now - (sessionStartedAt[handle] ?: now))).coerceAtLeast(MINIMUM_UNTIL_READY_MILLIS) }
         }
     }
