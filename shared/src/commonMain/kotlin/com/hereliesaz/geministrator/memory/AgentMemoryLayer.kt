@@ -144,13 +144,15 @@ class AgentMemoryLayer private constructor(
                 store,
                 minOf(maxChunkChars, policy.maxPacketChars),
             )
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = embedder, subgraphRecall = subgraphRecall)
+            // Waiting embedding requests are embedded together, the most urgent first, on the shared CPU lane.
+            val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it, com.hereliesaz.geministrator.scheduling.ComputeScheduler.shared) }
+            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall)
             return AgentMemoryLayer(
                 store = store,
                 tool = LexicalMemoryTool(graphTool, lexicon),
                 queue = queue,
                 sessionObserver = QueuedMemorySessionObserver(queue),
-                consolidator = manager?.let { MemoryConsolidator(store, it, policy, summarizer, embedder) },
+                consolidator = manager?.let { MemoryConsolidator(store, it, policy, summarizer, laneEmbedder) },
                 programmaticAssociator = MemoryProgrammaticAssociator(store),
                 lexicalAssociator = MemoryLexicalAssociator(store, lexicon),
                 summarizer = summarizer,

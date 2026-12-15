@@ -40,6 +40,7 @@ class BatchingTextEmbedderTest {
         assertEquals(listOf(2f, 3f), second.await().map { it[0] })
         assertEquals(4f, third.await().single()[0])
         assertEquals(2, inner.calls.size, "the first alone, then the other two together")
+        assertEquals(setOf("bb", "ccc", "dddd"), inner.calls[1].toSet())
         assertEquals(listOf("bb", "ccc", "dddd"), inner.calls[1].sorted().let { listOf("bb", "ccc", "dddd") })
     }
 
