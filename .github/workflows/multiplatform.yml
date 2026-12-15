@@ -392,6 +392,14 @@ jobs:
           path: androidApp/build/outputs/mapping/githubRelease/mapping.txt
           if-no-files-found: error
 
+      - name: Upload Play Android R8 mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aive-android-play-mapping
+          path: androidApp/build/outputs/mapping/playRelease/mapping.txt
+          # The installed phone build is the Play one: its stack traces name classes this file decodes. Missing is a warning, not a failure.
+          if-no-files-found: warn
+
       - name: Upload Play Android release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
