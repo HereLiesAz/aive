@@ -1,0 +1,51 @@
+# Bounded memory: no pass reads the whole bank
+
+Status: **design**. Records what already holds, what does not, and the order the rest is built in.
+
+## The rule
+
+The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md`](../Memory-layer.md)). The store still breaks it: `SqlMemoryStore.loadUnlocked` reads every row of a bank into one `MemorySnapshot`, and every reader receives that snapshot. A bank that grows without bound therefore grows the heap without bound. The Android heap is capped at 512 MB.
+
+## Already bounded
+
+- Pair summaries: 32 per pass, and the contributor index is built once per pass (#1316).
+- Recall tools per bank are cached; the similarity index is kept and updated in place (#1314, #1320).
+- Vectors are saved (`memory_vector`), held as int8 codes between 5,000 and 250,000 memories, and as HNSW beyond (#1325, #1326).
+- A deliberation or step with nothing to do exits before scanning (#1318).
+- `publish()` reads only the selected bank; per-bank totals come from per-bank summaries.
+
+## Not bounded (the work)
+
+| Reader | Whole-bank cost | Bounded form |
+| --- | --- | --- |
+| `SqlMemoryStore.loadUnlocked` | every node, edge, episode, section | read by id set and by neighbourhood; keep a small header (revision, counts) in memory |
+| Caches keyed on `snapshot ===` | rebuilt whenever a snapshot is re-read | key on a revision token; derive incrementally from the commit's own additions |
+| Associators with `Int.MAX_VALUE` limits | compare every memory to every other | candidate sets from the keyword table and the vector index, top-K per memory |
+| `condensationClusters`, `episodeNodes`, `relatedNeighborhood` | scan all nodes and edges | per-pass window over unprocessed episodes plus their neighbourhood |
+| Memory Web | lays out every node | rank by relevance to the camera focus first, lay out only the top K |
+| Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads |
+
+## The store contract this needs
+
+`MemoryStore` keeps `read()` for small banks and tools that truly need everything (export, restore). It gains reads that return only what was asked for:
+
+~~~
+suspend fun header(): MemoryHeader                       // revision, counts
+suspend fun nodes(ids: Collection<MemoryNodeId>): List<MemoryNode>
+suspend fun neighbours(id: MemoryNodeId, relations: Set<MemoryRelationKind>, limit: Int): List<MemoryEdge>
+suspend fun nodesSince(revision: Long, limit: Int): List<MemoryNode>
+~~~
+
+Add-only storage makes this safe: a row, once written, never changes, so a cache entry is valid for the life of the bank, and "what is new since revision r" is a plain range read. The two rows that are updated in place (queue entries, the revision row) are read fresh.
+
+## Order
+
+1. Revision token and incremental derived indexes (replaces `snapshot ===`).
+2. Bounded associator candidates.
+3. Memory Web top-K before layout.
+4. Indexed `SqlMemoryStore` reads behind the new methods; `loadUnlocked` kept for export and restore.
+5. Lineage reads through the same methods.
+
+Each step ships with a test that runs the pass against a bank larger than the pass's window and checks the work done, not only the result (the `MemoryStepScanSavingsTest` pattern), and the desktop heap test (`desktopBoundedMemoryTest`) is the ratchet.
+
+Superseded by nothing; nothing is removed by this plan.
