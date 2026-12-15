@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.chat_resize
+import com.hereliesaz.geministrator.resources.chat_show
+import com.hereliesaz.geministrator.resources.chat_taller
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -98,14 +103,15 @@ internal val HANDLE_HEIGHT = 48.dp
 @Composable
 internal fun ChatDetentHandle(detent: Int, availablePx: Float, onDetent: (Int) -> Unit, modifier: Modifier = Modifier) {
     var dragged by remember { mutableFloatStateOf(0f) }
+    val resizeLabel = stringResource(Res.string.chat_resize)
     Box(
         modifier.fillMaxWidth().height(HANDLE_HEIGHT)
-            .semantics { contentDescription = "Resize the chat" }
+            .semantics { contentDescription = resizeLabel }
             .draggable(
                 rememberDraggableState { dragged += it }, Orientation.Vertical, startDragImmediately = true,
                 onDragStopped = { onDetent(ChatDetents.settle(detent, dragged, availablePx)); dragged = 0f },
             )
-            .clickable(onClickLabel = if (detent == ChatDetents.COLLAPSED) "Show the chat" else "Make the chat taller", role = Role.Button) { onDetent(ChatDetents.next(detent)) },
+            .clickable(onClickLabel = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller), role = Role.Button) { onDetent(ChatDetents.next(detent)) },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RoundedCornerShape(2.dp)))
