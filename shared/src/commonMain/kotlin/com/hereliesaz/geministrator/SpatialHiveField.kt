@@ -39,6 +39,7 @@ import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryWeb
+import com.hereliesaz.geministrator.memory.MemoryWebLayout
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -105,6 +106,11 @@ internal fun SpatialHiveField(
                     val prepared = spatialMemoryGraph(graph)
                     // An approximate layout from the one sleep made, if there is one close enough to this web (docs/architecture/SLEEP.md); else it is computed here.
                     val finished = source.cachedMycelialLayout(run.id.value, prepared)
+                        ?: prepared.takeIf { it.nodes.isNotEmpty() }?.let { memoryWeb ->
+                            // None close enough: compute it here and keep it, so the next hive finds one.
+                            MemoryWebLayout.layout(memoryWeb, iterations = spatialLayoutIterations(memoryWeb.nodes.size))
+                                .also { source.saveMycelialLayout(run.id.value, it) }
+                        }
                     // The finished layout, if sleep made one for exactly this web (docs/architecture/SLEEP.md); else it is computed here.
                     val finished = source.cachedMycelialLayout(run.id.value, prepared, bank.snapshot.revision)
                     SpatialMemoryRead(
