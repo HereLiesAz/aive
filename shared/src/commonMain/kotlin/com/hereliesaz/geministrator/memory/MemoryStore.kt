@@ -70,6 +70,9 @@ interface MemoryStore {
         return read().episodes.filter { it.id in wanted }
     }
 
+    /** The episodes made by this source session (empty when none): the "already recorded" check, without scanning every episode. Default reads the snapshot. */
+    suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = read().episodes.filter { it.sourceSessionId == sourceSessionId }
+
     /** The store's revision without reading its records: a database store reads one row (or its cache). Default reads the snapshot. */
     suspend fun revision(): Long = read().revision
 

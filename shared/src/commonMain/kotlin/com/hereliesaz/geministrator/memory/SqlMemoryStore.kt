@@ -109,6 +109,29 @@ class SqlMemoryStore(
         else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
     }
 
+    /** Whether every episode already in the bank has its source session recorded in the column (a bank made before it existed is filled once, a page at a time). */
+    private var sourcesReady = false
+
+    override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = mutex.withLock {
+        ensureEpisodeSourcesUnlocked()
+        queries.episodesBySource(sourceSessionId).awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) }
+    }
+
+    private suspend fun ensureEpisodeSourcesUnlocked() {
+        if (sourcesReady) return
+        var after = ""
+        while (true) {
+            val page = queries.episodesWithoutSource(after, TERM_PAGE.toLong()).awaitAsList()
+            if (page.isEmpty()) break
+            database.transaction {
+                page.forEach { row -> queries.setEpisodeSource(decodeRow(MemoryEpisode.serializer(), row.body).sourceSessionId, row.id) }
+            }
+            after = page.last().id
+            if (page.size < TERM_PAGE) break
+        }
+        sourcesReady = true
+    }
+
     override suspend fun revision(): Long = mutex.withLock { cached?.revision ?: (queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L) }
 
     override suspend fun episodeIds(): List<MemoryEpisodeId> = mutex.withLock { queries.allEpisodeIds().awaitAsList().map { MemoryEpisodeId(it) } }
@@ -304,7 +327,7 @@ class SqlMemoryStore(
 
     private suspend fun writeMutation(mutation: MemoryStoreMutation) {
         mutation.episodesToAdd.forEach {
-            queries.insertEpisode(it.id.value, it.projectId, it.createdAtEpochMillis, json.encodeToString(MemoryEpisode.serializer(), it))
+            queries.insertEpisode(it.id.value, it.projectId, it.createdAtEpochMillis, json.encodeToString(MemoryEpisode.serializer(), it), it.sourceSessionId)
         }
         mutation.sectionsToAdd.forEach {
             queries.insertSection(it.id.value, it.episodeId.value, json.encodeToString(MemorySection.serializer(), it))

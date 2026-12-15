@@ -1,0 +1,5 @@
+-- Adds the source session to each episode, with an index, so "was this already recorded" is one lookup instead of a scan of every episode (docs/architecture/BOUNDED_MEMORY.md).
+-- Existing rows keep NULL and are filled lazily, in pages, the first time the lookup is asked.
+ALTER TABLE memory_episode ADD COLUMN source_session_id TEXT;
+
+CREATE INDEX memory_episode_source ON memory_episode(source_session_id);
