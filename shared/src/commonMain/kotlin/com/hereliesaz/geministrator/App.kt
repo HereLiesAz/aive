@@ -1114,6 +1114,7 @@ fun App(
                                 blockers = { runId -> active.blockersOf(runId) },
                                 addBlocker = { runId, sentence -> active.addKeeperBlocker(runId, sentence) },
                                 replan = { runId -> active.replanRun(runId, orchestrationRuntime, planReviewer) },
+                                revise = { objection -> active.reviseRunWithQueenModel(objection) },
                                 settleBlocker = { runId, id, state -> active.settleBlocker(runId, id, state) },
                                 decide = { id, verb ->
                                     when (verb) {

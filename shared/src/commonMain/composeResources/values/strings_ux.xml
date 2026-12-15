@@ -143,6 +143,9 @@
     <string name="places_edit_a_copy">Edit a copy</string>
     <string name="places_still_missing">Still missing</string>
     <string name="places_replan">Re-plan</string>
+    <string name="places_revise">Revise</string>
+    <string name="places_revise_hint">Object to the plan and the queen will propose steps</string>
+    <string name="places_revised">The queen's revision added its steps.</string>
     <string name="places_replanned">The reviewed plan added its new steps.</string>
     <string name="places_done">Done</string>
     <string name="places_drop">Drop</string>
