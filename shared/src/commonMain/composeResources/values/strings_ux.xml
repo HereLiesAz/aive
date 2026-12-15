@@ -190,4 +190,7 @@
     <string name="more_chat_pair_code">Send this in the chat to pair: %1$s</string>
     <string name="more_import_relay">The file would move your remote pairing to %1$s.</string>
     <string name="more_endpoint_line">%1$s · %2$s</string>
+    <string name="memhabit_label">Learn habits</string>
+    <string name="memhabit_detail_on">A short receipt of each action another system takes (a deployment, a test, a repository step) is kept in memory, so habits can form.</string>
+    <string name="memhabit_detail_off">Those actions leave no receipt, so no habit forms.</string>
 </resources>

@@ -29,6 +29,9 @@ import com.hereliesaz.geministrator.resources.more_entire_account
 import com.hereliesaz.geministrator.resources.more_chat_pair_code
 import com.hereliesaz.geministrator.resources.more_import_relay
 import com.hereliesaz.geministrator.resources.more_endpoint_line
+import com.hereliesaz.geministrator.resources.memhabit_detail_off
+import com.hereliesaz.geministrator.resources.memhabit_detail_on
+import com.hereliesaz.geministrator.resources.memhabit_label
 import com.hereliesaz.geministrator.resources.more_add
 import com.hereliesaz.geministrator.resources.more_not_now
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +95,11 @@ internal fun MemorySection(memory: MemoryActions) {
                 "Pause consolidation", now.consolidationPaused, "memory-paused",
                 detail = if (now.consolidationPaused) "What was learned waits; nothing is reworked." else "What was learned is reworked in the background.",
             ) { on -> memory.update { it.copy(consolidationPaused = on) } }
+            // Habits: off until switched on here, and kept on this device (docs/PRIVACY.md, "Execution receipts for procedural memory").
+            DeviceSwitch(
+                stringResource(Res.string.memhabit_label), now.proceduralTraceCaptureEnabled, "memory-habits",
+                detail = stringResource(if (now.proceduralTraceCaptureEnabled) Res.string.memhabit_detail_on else Res.string.memhabit_detail_off),
+            ) { on -> memory.update { it.copy(proceduralTraceCaptureEnabled = on) } }
         }
         // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
         memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
