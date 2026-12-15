@@ -1,6 +1,6 @@
 # computeRelay: end-to-end encrypted leases
 
-Status: **design**, for the owner to review before any code. Written 2026-12-15 against the code as it is.
+Status: **being built** (owner's answers 2026-12-15: only allowed nodes; Android 31 and up; progress shown in place, one updating status, not a log; build before 1.0). Built: the sealing crypto (`SealedLease.kt`, `JcaSealedLeaseCrypto`), the protocol (`DistributedLeaseRouting`, sealed publish, progress, result and offer messages, the enrolled encryption key), the relay (routes by `routing`, offers a sealed lease only to the nodes it was sealed for, counts outcomes from the clear status), and the client (`LeaseSealing`: seals on publish, opens on offer, seals progress and results to the origin alone). Not built: each platform's ECDH key and its use of `LeaseSealing`, the allowed-nodes setting, the Android 31 gate, the in-place progress display, the Cloudflare Worker relay.
 
 ## What is true today
 

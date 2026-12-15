@@ -62,6 +62,18 @@ data class ComputeNodeDescriptor(
         return supportedExecutorKinds.isEmpty() || kind in supportedExecutorKinds
     }
 
+    /** The same test for a lease the relay cannot read: it has only the kind of executor, not the executor. */
+    fun canRun(requirements: DistributedComputeRequirements, executorKind: String): Boolean {
+        if (!acceptsWork) return false
+        if (logicalProcessors < requirements.minLogicalProcessors) return false
+        if (memoryMiB < requirements.minMemoryMiB) return false
+        if (!accelerators.containsAll(requirements.requiredAccelerators)) return false
+        if (!capabilities.containsAll(requirements.requiredCapabilities)) return false
+        if (!installedModelIds.containsAll(requirements.requiredModelIds)) return false
+        if (requirements.requiredNodeIds.isNotEmpty() && nodeId !in requirements.requiredNodeIds) return false
+        return supportedExecutorKinds.isEmpty() || executorKind in supportedExecutorKinds
+    }
+
     fun preferenceScore(requirements: DistributedComputeRequirements): Int {
         var score = requirements.preferredCapabilities.count(capabilities::contains) * 10
         if (nodeId in requirements.preferredNodeIds) score += 100
@@ -128,6 +140,36 @@ data class DistributedExecutionProgress(
     }
 }
 
+/**
+ * What the relay needs to route a lease it cannot read (docs/architecture/COMPUTE_RELAY_E2E.md): who it is from, what a worker must be, for how
+ * long it is leased. Everything else is in the sealed payload.
+ */
+@Serializable
+data class DistributedLeaseRouting(
+    val leaseId: String,
+    val originNodeId: String,
+    val requirements: DistributedComputeRequirements,
+    val executorKind: String,
+    val submittedAtEpochMillis: Long,
+    val leaseDurationMillis: Long = 30_000,
+) {
+    init {
+        require(leaseId.isNotBlank()) { "leaseId must not be blank" }
+        require(originNodeId.isNotBlank()) { "originNodeId must not be blank" }
+        require(leaseDurationMillis >= 5_000) { "leaseDurationMillis must be at least 5 seconds" }
+    }
+}
+
+/** The routing of a plain envelope: what the relay has always read of it. */
+fun DistributedTaskEnvelope.routing(): DistributedLeaseRouting = DistributedLeaseRouting(
+    leaseId = leaseId,
+    originNodeId = originNodeId,
+    requirements = requirements,
+    executorKind = delegatedExecutor.distributedKind(),
+    submittedAtEpochMillis = submittedAtEpochMillis,
+    leaseDurationMillis = leaseDurationMillis,
+)
+
 @Serializable
 data class DistributedExecutionResult(
     val status: TaskRunStatus,
@@ -161,6 +203,21 @@ sealed interface ComputeRelayClientMessage {
     @Serializable
     @SerialName("publish_lease")
     data class PublishLease(val envelope: DistributedTaskEnvelope) : ComputeRelayClientMessage
+
+    /** A lease the relay cannot read: routing in the clear, the envelope sealed for the nodes the origin allows. */
+    @Serializable
+    @SerialName("publish_sealed_lease")
+    data class PublishSealedLease(val routing: DistributedLeaseRouting, val sealed: SealedPayload) : ComputeRelayClientMessage
+
+    /** A worker's sealed progress, readable by the origin only. */
+    @Serializable
+    @SerialName("sealed_lease_progress")
+    data class SealedLeaseProgress(val leaseId: String, val sealed: SealedPayload) : ComputeRelayClientMessage
+
+    /** A worker's sealed result; [status] is in the clear so the relay can count the outcome. */
+    @Serializable
+    @SerialName("complete_sealed_lease")
+    data class CompleteSealedLease(val leaseId: String, val status: TaskRunStatus, val sealed: SealedPayload) : ComputeRelayClientMessage
 
     @Serializable
     @SerialName("claim_lease")
@@ -235,6 +292,23 @@ sealed interface ComputeRelayServerMessage {
     @Serializable
     @SerialName("lease_offered")
     data class LeaseOffered(val envelope: DistributedTaskEnvelope) : ComputeRelayServerMessage
+
+    @Serializable
+    @SerialName("sealed_lease_offered")
+    data class SealedLeaseOffered(val routing: DistributedLeaseRouting, val sealed: SealedPayload) : ComputeRelayServerMessage
+
+    @Serializable
+    @SerialName("sealed_lease_progress")
+    data class SealedLeaseProgress(val leaseId: String, val workerNodeId: String, val sealed: SealedPayload) : ComputeRelayServerMessage
+
+    @Serializable
+    @SerialName("sealed_lease_completed")
+    data class SealedLeaseCompleted(
+        val leaseId: String,
+        val workerNodeId: String,
+        val status: TaskRunStatus,
+        val sealed: SealedPayload,
+    ) : ComputeRelayServerMessage
 
     @Serializable
     @SerialName("lease_claimed")

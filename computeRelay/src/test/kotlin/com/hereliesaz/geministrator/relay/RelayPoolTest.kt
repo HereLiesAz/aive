@@ -5,6 +5,9 @@ import com.hereliesaz.geministrator.distributed.ComputeRelayServerMessage
 import com.hereliesaz.geministrator.distributed.DistributedExecutionProgress
 import com.hereliesaz.geministrator.distributed.DistributedExecutionResult
 import com.hereliesaz.geministrator.distributed.DistributedTaskEnvelope
+import com.hereliesaz.geministrator.distributed.SealedKey
+import com.hereliesaz.geministrator.distributed.SealedPayload
+import com.hereliesaz.geministrator.distributed.routing
 import com.hereliesaz.geministrator.domain.ComputePlatform
 import com.hereliesaz.geministrator.domain.DistributedComputeRequirements
 import com.hereliesaz.geministrator.domain.Project
@@ -66,6 +69,51 @@ class RelayPoolTest {
             ineligible.messages.filterIsInstance<ComputeRelayServerMessage.Error>()
                 .any { it.code == "lease-already-claimed" || it.code == "worker-ineligible" },
         )
+    }
+
+    private fun sealedFor(leaseId: String, origin: String, vararg recipients: String) = SealedPayload(
+        subject = leaseId, senderNodeId = origin, nonce = "n", ciphertext = "c",
+        keys = recipients.map { SealedKey(it, "e", "n", "w") }, signature = "s",
+    )
+
+    @Test
+    fun aSealedLeaseIsOfferedOnlyToItsRecipientsAndTheRelayNeverHoldsItsContents() = runBlocking {
+        val pool = RelayPool("pool", nowEpochMillis = { 1_000L })
+        val origin = RecordingPeer()
+        val named = RecordingPeer()
+        val notNamed = RecordingPeer()
+        pool.register(node("origin", setOf("origin")), origin)
+        pool.register(node("named", setOf("tests")), named)
+        pool.register(node("other", setOf("tests")), notNamed)
+
+        val routing = envelope().routing()
+        val sealed = sealedFor(routing.leaseId, "origin", "named")
+        pool.publishSealed("origin", routing, sealed)
+
+        assertTrue(origin.messages.any { it is ComputeRelayServerMessage.LeaseAccepted })
+        val offered = named.messages.filterIsInstance<ComputeRelayServerMessage.SealedLeaseOffered>().single()
+        assertEquals(sealed, offered.sealed)
+        assertTrue(notNamed.messages.none { it is ComputeRelayServerMessage.SealedLeaseOffered || it is ComputeRelayServerMessage.LeaseOffered })
+
+        // a node that was not named cannot claim it
+        pool.claim("other", routing.leaseId)
+        assertTrue(notNamed.messages.filterIsInstance<ComputeRelayServerMessage.Error>().any { it.code == "worker-ineligible" })
+
+        pool.claim("named", routing.leaseId)
+        val result = sealedFor("${routing.leaseId}#result", "named", "origin")
+        pool.completeSealed("named", routing.leaseId, TaskRunStatus.Completed, result)
+        val done = origin.messages.filterIsInstance<ComputeRelayServerMessage.SealedLeaseCompleted>().single()
+        assertEquals(TaskRunStatus.Completed, done.status)
+        assertEquals(result, done.sealed)
+    }
+
+    @Test
+    fun aSealedLeaseMustBeSealedByItsPublisherForItsOwnLeaseId() = runBlocking {
+        val pool = RelayPool("pool", nowEpochMillis = { 1_000L })
+        pool.register(node("origin", setOf("origin")), RecordingPeer())
+        val routing = envelope().routing()
+        assertFailsWith<IllegalArgumentException> { pool.publishSealed("origin", routing, sealedFor("another", "origin", "x")) }
+        assertFailsWith<IllegalArgumentException> { pool.publishSealed("origin", routing, sealedFor(routing.leaseId, "someone-else", "x")) }
     }
 
     @Test
