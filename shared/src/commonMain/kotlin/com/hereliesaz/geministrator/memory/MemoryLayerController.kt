@@ -1852,12 +1852,14 @@ class MemoryLayerController(
     }
 
     val promptContextProvider: MemoryPromptContextProvider = object : MemoryPromptContextProvider {
+        // Every entry runs on Default: the recall reads banks, the settings store and the index, and an ANR trace showed the
+        // main thread parked here (the usage drain and withRecalledMemory call in from a Compose frame).
         override suspend fun recallFor(request: AgentTaskRequest, queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan): MemoryPromptRecall =
-            recallForPrompt(request, queryPlan)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { recallForPrompt(request, queryPlan) }
 
         override suspend fun recallForNewSession(request: AgentTaskRequest,
             queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan): MemoryPromptRecall =
-            recallForPrompt(request, queryPlan, newSession = true)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { recallForPrompt(request, queryPlan, newSession = true) }
 
         override suspend fun directChatTags(workflowIds: List<String>, roleId: String, text: String): List<String> =
             openDirectChat(workflowIds, roleId).tags(text)
@@ -1882,7 +1884,9 @@ class MemoryLayerController(
                             nowEpochMillis(), attentionPolicy, attention.defaultLevel, block)
                     } else block(localGate)
 
-                override suspend fun tags(text: String): List<String> = mutex.withLock {
+                override suspend fun tags(text: String): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tagsNow(text) }
+
+                private suspend fun tagsNow(text: String): List<String> = mutex.withLock {
                     if (!active) {
                         localGate = AttentionGatedRecall(attentionPolicy, MemoryAttentionState(baselineLevel = attention.defaultLevel))
                         return@withLock emptyList()
@@ -2151,12 +2155,16 @@ class MemoryLayerController(
         }
 
         override suspend fun queryHints(request: AgentTaskRequest): MemoryQueryHints =
-            if (!active) MemoryQueryHints() else runCatchingCancellable { queryHintsFor(request) }.getOrDefault(MemoryQueryHints())
+            if (!active) MemoryQueryHints() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatchingCancellable { queryHintsFor(request) }.getOrDefault(MemoryQueryHints())
+            }
 
         override suspend fun feedbackTerms(
             request: AgentTaskRequest,
             queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan,
-        ): Map<String, Int> = if (!active) emptyMap() else runCatchingCancellable { feedbackTermsFor(request, queryPlan) }.getOrDefault(emptyMap())
+        ): Map<String, Int> = if (!active) emptyMap() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatchingCancellable { feedbackTermsFor(request, queryPlan) }.getOrDefault(emptyMap())
+        }
     }
 
     /** One grip per planned query; each hit keeps its best score and whether a chronological query found it. */
