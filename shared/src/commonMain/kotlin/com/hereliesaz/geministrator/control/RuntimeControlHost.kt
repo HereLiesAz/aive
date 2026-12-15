@@ -95,6 +95,16 @@ class RuntimeControlHost(
 
     private fun fail(code: ControlErrorCode, message: String): Nothing = controlError(code, message)
 
+    override suspend fun collectiveChat(conversationId: String?, question: String): CollectiveChatReply {
+        val r = rt()
+        val id = if (conversationId == null) r.newCollectiveConversation().id else {
+            if (r.collectiveHistory().none { it.id == conversationId }) fail(ControlErrorCode.NotFound, "No such conversation")
+            conversationId
+        }
+        val turn = r.collectiveAdvisory(question, id).turns.lastOrNull() ?: fail(ControlErrorCode.Unavailable, "The collective gave no turn")
+        return CollectiveChatReply(id, turn.result.answer, turn.result.unavailable)
+    }
+
     // ---- Read ----------------------------------------------------------------------------
 
     override suspend fun status(): JsonObject {
