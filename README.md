@@ -10,7 +10,11 @@ The central theme of both of these apps are now entire markets of their own. Sho
 
 ---
 
-The Aive is a living, breathing, consuming, thinking swarm orchestration literally and figuratively designed around both how neurology functions... and how fungus similarly networks, progresses, and accomplishes. You say what you want done, and a hive ecosystem begins the work of procreating, maintianing hygene and security, and survival, because the systems that keep us alive came at the cost of billions of lives before us. Immunity is not so automatic. Sometimes the fittest are the wrong kind of fit to survive. The literal work of your models and agents is mirrored in a microscopic 3D ecosystem that harmonizes to produce and grow, and likewise the tiny hive is mirrored in your agents as they learn to cull and abandon incestuous reasoning and mutations of trust and purpose.  
+The Aive is a living, breathing, consuming, thinking swarm orchestration literally and figuratively designed around both how neurology functions... and how fungus similarly networks, progresses, and accomplishes. 
+
+You say what you want done, and a hive ecosystem begins the work of procreating, maintianing hygene and security, and survival, because the systems that keep us alive came at the cost of billions of lives before us. Immunity is not so automatic. Sometimes the fittest are the wrong kind of fit to survive. 
+
+The literal work of your models and agents is mirrored in a microscopic 3D ecosystem that harmonizes to produce and grow, and likewise the tiny hive is mirrored in your agents as they learn to cull and abandon incestuous reasoning and mutations of trust and purpose.  
 
 Available for Android, Linux, MacOS, Windows, and (at some point) on the web.
 
