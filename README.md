@@ -9,13 +9,13 @@ This project was abandoned until TMux Orchestrator hit the scene, and I realized
 The central theme of both of these apps are now entire markets of their own. Shoulda stuck with it. So I rebegan again--no time like the present and all--transforming Geministrator into the first version of The Aive (how similarly designed Google's Swarm feature is in Antigravity is now beyond suspicious), and recently moving beyond into the stunning second iteration of The Aive, with its official 1.0 release coming in the next week or two. A new, completely reimagined and wholly unique approach to how the user themselves interface with IDEaz and creates software is also underway.
 
 ---
-<p align="center"><img src="branding/screenshot2.png" alt="screenshot 2" width="80%"></p>
+<p align="left"><img src="branding/screenshot2.png" alt="screenshot 2" width="80%"></p>
 
 The Aive is a living, breathing, consuming, thinking swarm orchestration literally and figuratively designed around both how neurology functions... and how fungus similarly networks, progresses, and accomplishes. 
 
 You say what you want done, and a hive ecosystem begins the work of procreating, maintianing hygene and security, and survival, because the systems that keep us alive came at the cost of billions of lives before us. Immunity is not so automatic. Sometimes the fittest are the wrong kind of fit to survive. 
 
-<p align="left"><img src="branding/screenshot1.png" alt="screenshot 1" width="60%"></p>
+<p align="center"><img src="branding/screenshot1.png" alt="screenshot 1" width="60%"></p>
 
 The literal work of your models and agents is mirrored in a microscopic 3D ecosystem that harmonizes to produce and grow, and likewise the tiny hive is mirrored in your agents as they learn to cull and abandon incestuous reasoning and mutations of trust and purpose.  
 
