@@ -136,21 +136,23 @@ class AndroidWorkflowLifecycleSmokeTest {
             )
 
             withTimeout(15_000L) {
-                var implementationApproved = false
+                val gated = listOf("implementation--pre-code-tests", "implementation", "implementation--post-code-tests").map(::TaskDefinitionId)
+                val approved = mutableSetOf<TaskDefinitionId>()
                 while (true) {
                     val live = runtime.state.value as? ApplicationRuntimeState.Live
                     if (live == null) {
                         delay(25L)
                         continue
                     }
-                    val implementation = live.presentation.run.taskRuns[TaskDefinitionId("implementation")]
-                    if (!implementationApproved && implementation?.status == TaskRunStatus.AwaitingApproval) {
-                        runtime.approveTask(TaskDefinitionId("implementation"))
-                        implementationApproved = true
+                    for (id in gated) {
+                        if (id !in approved && live.presentation.run.taskRuns[id]?.status == TaskRunStatus.AwaitingApproval) {
+                            runtime.approveTask(id)
+                            approved += id
+                        }
                     }
                     val release = live.presentation.run.taskRuns[TaskDefinitionId("release-approval")]
                     if (release?.status == TaskRunStatus.AwaitingApproval) {
-                        assertTrue(implementationApproved)
+                        assertEquals(gated.toSet(), approved)
                         runtime.approveTask(TaskDefinitionId("release-approval"))
                         break
                     }
@@ -168,6 +170,9 @@ class AndroidWorkflowLifecycleSmokeTest {
                 TaskRunStatus.Completed,
                 completed.presentation.run.taskRuns.getValue(TaskDefinitionId("review")).status,
             )
+            for (id in listOf("implementation--pre-code-tests", "implementation", "implementation--post-code-tests", "release-approval")) {
+                assertEquals(TaskRunStatus.Completed, completed.presentation.run.taskRuns.getValue(TaskDefinitionId(id)).status)
+            }
             assertTrue(provider.startedTaskIds.isNotEmpty())
         } finally {
             runtime.close()
