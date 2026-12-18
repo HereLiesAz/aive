@@ -500,38 +500,37 @@ internal fun SpatialWorld(
                     val systemBottom = WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
                     val openPlace = placeState.open
                     val placeShown = openPlace != null && (places != null || settings != null)
-                    // The column gives each window a bounded height, so a window has no sheet reserve of its own and nothing in it scrolls inside a scroll.
-                    CompositionLocalProvider(LocalSheetReserve provides 0.dp) {
-                        Column(
-                            Modifier.align(Alignment.TopStart).windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom).width(sideWidth),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (placeShown) WorldPlacePanel(
-                                openPlace!!, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
-                                onEditHive = { seed -> editorSeed = seed; placeState.open = null },
-                                // The panel takes what height the windows beside it leave and scrolls inside that: this column does not scroll, so every
-                                // panel is measured with a bounded height, as the phone's dock measures them (a scroll inside a scroll throws).
-                                startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                            )
-                            DesktopWindowStack(dialogs)
-                        }
-                        val queenOptions = settings?.queen
-                        Column(
-                            Modifier.align(Alignment.TopEnd).windowInsetsPadding(systemBottom).padding(end = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom).width(sideWidth),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
+                    // Every window stands in the column it likes (popup windows left, list dialogs right) unless that column is pressed and the other has room:
+                    // then the newest moves over, and back when there is room again (placeDesktopItems). Each is drawn once, so it keeps its state when it moves.
+                    val queenOptions = settings?.queen
+                    val slots = buildList {
+                        add(DesktopSlot("prompts", ColumnSide.Right) {
                             WorldPromptDialogs(
                                 liveWorkflow = liveWorkflow, plan = plan, settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it },
                                 asks = asks, onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover,
-                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            // The queen's card: her options, where she was selected (idle or live).
-                            if (queenSelection.open && queenOptions != null) QueenCard(
-                                queenOptions, onClose = { queenSelection.open = false },
-                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        })
+                        if (placeShown) add(DesktopSlot("place", ColumnSide.Left) {
+                            WorldPlacePanel(
+                                openPlace!!, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                                onEditHive = { seed -> editorSeed = seed; placeState.open = null },
+                                // The panel is measured with a bounded height and scrolls inside it (a scroll inside a scroll throws).
+                                startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth(),
                             )
-                        }
+                        })
+                        for (id in dialogs.open) add(DesktopSlot("window-" + id.name, ColumnSide.Left) {
+                            CompositionLocalProvider(LocalDockedDialog provides id) { dialogs.contentOf(id)?.invoke() }
+                        })
+                        // The queen's card: her options, where she was selected (idle or live).
+                        if (queenSelection.open && queenOptions != null) add(DesktopSlot("queen", ColumnSide.Right) {
+                            QueenCard(queenOptions, onClose = { queenSelection.open = false }, modifier = Modifier.fillMaxWidth())
+                        })
                     }
+                    DesktopSideColumns(
+                        slots, sideWidth,
+                        Modifier.fillMaxSize().windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, end = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom),
+                    )
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
                 // The keyboard is counted once: the prompts lift by it (their safeDrawing padding), the rail is covered by it, and the HUD keeps clear of it
