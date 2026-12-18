@@ -262,7 +262,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, settings: MemoryLaye
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            getString(Res.string.habits_add_failed, error.message ?: error::class.simpleName.orEmpty())
+                            getString(Res.string.habits_add_failed, plainFailureLineOutsideComposition(error.message))
                         }
                     }
                 }, tag = "habit-add-${entry.definition.id.value}")

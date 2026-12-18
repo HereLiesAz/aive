@@ -362,7 +362,7 @@ internal suspend fun connectAgent(agents: AgentsActions, address: String, token:
     val connection: A2aAgentConnection = try {
         A2aAgentConnections.add(drifter.cardUrl)
     } catch (failure: IllegalArgumentException) {
-        return failure.message ?: getString(Res.string.more_agent_bad_address_long)
+        return failure.message?.let { raw -> if (isPlainReason(raw)) raw.trim() else null } ?: getString(Res.string.more_agent_bad_address_long)
     }
     if (token.isNotBlank()) {
         if (!agents.saveKey(connection.providerId, token.trim())) return getString(Res.string.more_agent_token_not_kept)
