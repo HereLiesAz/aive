@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -418,7 +419,7 @@ internal fun SpatialWorld(
         refs.place = { placeState.open = it }
         refs.home = { placeState.open = null }
         val queenSelection = remember { QueenSelection() }
-        val prompts: @Composable (Modifier) -> Unit = { placed ->
+        val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
                 liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
                 onLaunch = { objective, continues, repository ->
@@ -430,7 +431,7 @@ internal fun SpatialWorld(
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
                 settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.open = HudPlace.Evolve }, asks = asks, repositories = repositories,
                 launchStatus = launchStatus,
-                dialogsApart = isDesktopApp(),
+                dialogsApart = isDesktopApp(), chatMaxWidth = chatWidth,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
                 modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             )
@@ -442,14 +443,15 @@ internal fun SpatialWorld(
             // Back (Android) and Escape (desktop, web) close the topmost surface over the world, one at a time; with none open they are left alone.
             val placeShown = placeState.open != null && (places != null || settings != null)
             val backSurface = surfaceToClose(
-                dockedDialog = dialogs.open.isNotEmpty(), place = placeShown, settings = settingsOpen && settings != null,
+                dockedDialog = dialogs.open.any { it != DialogId.Search }, place = placeShown, settings = settingsOpen && settings != null,
                 queen = queenSelection.open && settings?.queen != null, mailbox = mailbox.open, creature = selectedTaskId != null,
             )
             // The tour has its own Back and Escape; while it shows, it has them.
             val tourShowing = com.hereliesaz.geministrator.tour.TourController.let { it.active || it.closingOpen }
             val closeTopmost: () -> Unit = {
                 when (backSurface) {
-                    BackSurface.DockedDialog -> dialogs.open.lastOrNull()?.let { dialogs.close(it) }
+                    // The memory search is a window in the left column that is not shut; it stays while the Memory place is on.
+                    BackSurface.DockedDialog -> dialogs.open.lastOrNull { it != DialogId.Search }?.let { dialogs.close(it) }
                     BackSurface.Place -> placeState.open = null
                     BackSurface.Settings -> settingsOpen = false
                     BackSurface.Queen -> queenSelection.open = false
@@ -485,27 +487,50 @@ internal fun SpatialWorld(
                         startInOrchestrate = returnToOrchestrate, modifier = placed,
                     ) }
                     // On a phone the dialogs share one dock that sizes and stacks them (DialogManager); a window has room beside each other.
-                    // On a desktop window they stand in a column of their own at the left, not over the chat in the middle.
+                    // On a desktop window they stand in the side columns (below), not over the chat in the middle.
                     if (!isDesktopApp()) PresentDialog(DialogId.Place, { placeState.open = null }) { panel(Modifier) }
                 }
-                if (isDesktopApp()) {
+                // A desktop window has three columns: the popup windows at the left (the open place, then the windows the world holds: a creature's card,
+                // a note, the camera's controls, the memory search), the chat alone in the middle, and the dialogs that hold lists of options at the right
+                // (Settings, what waits on the keeper, the queen's card). Each side column shares its own height among what stands in it, so another
+                // dialog resizes the others; neither makes room for the chat, only for the rail of places and the system bar under it.
+                if (isDesktopApp()) BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val sideWidth = desktopColumnWidths(maxWidth).side
+                    val columnBottom = desktopColumnBottom(railShown)
+                    val systemBottom = WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
                     val openPlace = placeState.open
                     val placeShown = openPlace != null && (places != null || settings != null)
-                    Column(
-                        Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 80.dp, bottom = promptsHeight + 16.dp).width(440.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        WorldPromptDialogs(
-                            liveWorkflow = liveWorkflow, plan = plan, settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it },
-                            asks = asks, onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover,
-                        )
-                        if (placeShown) WorldPlacePanel(
-                            openPlace!!, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
-                            onEditHive = { seed -> editorSeed = seed; placeState.open = null },
-                            // The panel takes what height the dialogs above it leave and scrolls inside that: this column does not scroll, so every
-                            // panel is measured with a bounded height, as the phone's dock measures them (a scroll inside a scroll throws).
-                            startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                        )
+                    // The column gives each window a bounded height, so a window has no sheet reserve of its own and nothing in it scrolls inside a scroll.
+                    CompositionLocalProvider(LocalSheetReserve provides 0.dp) {
+                        Column(
+                            Modifier.align(Alignment.TopStart).windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom).width(sideWidth),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (placeShown) WorldPlacePanel(
+                                openPlace!!, places, settings, liveWorkflow?.run?.id, trainTarget, onClose = { placeState.open = null },
+                                onEditHive = { seed -> editorSeed = seed; placeState.open = null },
+                                // The panel takes what height the windows beside it leave and scrolls inside that: this column does not scroll, so every
+                                // panel is measured with a bounded height, as the phone's dock measures them (a scroll inside a scroll throws).
+                                startInOrchestrate = returnToOrchestrate, modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                            )
+                            DesktopWindowStack(dialogs)
+                        }
+                        val queenOptions = settings?.queen
+                        Column(
+                            Modifier.align(Alignment.TopEnd).windowInsetsPadding(systemBottom).padding(end = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom).width(sideWidth),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            WorldPromptDialogs(
+                                liveWorkflow = liveWorkflow, plan = plan, settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it },
+                                asks = asks, onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover,
+                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                            )
+                            // The queen's card: her options, where she was selected (idle or live).
+                            if (queenSelection.open && queenOptions != null) QueenCard(
+                                queenOptions, onClose = { queenSelection.open = false },
+                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                            )
+                        }
                     }
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
@@ -513,17 +538,17 @@ internal fun SpatialWorld(
         // by its own safeDrawing, so the height the HUD is told about leaves the keyboard out.
         val imeBottom = WindowInsets.ime.getBottom(density)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { promptsHeightPx(it.height, imeBottom).toDp() } }.padding(bottom = if (railShown && imeBottom == 0) HUD_RAIL_HEIGHT else 0.dp)) {
-                    prompts(Modifier.align(Alignment.BottomCenter))
+                    // On a desktop window the chat is the middle column alone: its width leaves the two side columns theirs (desktopColumnWidths).
+                    if (isDesktopApp()) BoxWithConstraints(Modifier.fillMaxWidth()) { prompts(Modifier.align(Alignment.BottomCenter), desktopColumnWidths(maxWidth).chat) }
+                    else prompts(Modifier.align(Alignment.BottomCenter), DESKTOP_CHAT_MAX)
                 }
                 // The tutorial the hive writes for the keeper: a ring round the real control and a card beside it. Nothing while none runs.
                 TourOverlayHost()
                 // The queen's card: her options, where she was selected (idle or live).
                 val queenOptions = settings?.queen
                 if (queenSelection.open && queenOptions != null) {
-                    if (isDesktopApp()) QueenCard(
-                        queenOptions, onClose = { queenSelection.open = false },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp),
-                    ) else PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }) }
+                    // On a desktop window it stands in the right column with the other dialogs (above), not over the chat.
+                    if (!isDesktopApp()) PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }) }
                 }
                 // The dock stands below the HUD's top bar (crumbs, mailbox): its reserve begins under the status bar and camera cutout, as the bar does.
                 if (!isDesktopApp()) DialogDock(

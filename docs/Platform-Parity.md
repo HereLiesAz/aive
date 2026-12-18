@@ -113,3 +113,17 @@ Each needs an owner decision or a larger build than a parity pass:
 ## Local model inference (ONNX)
 
 Android and Desktop run ONNX models through the native ONNX Runtime; Web runs them through ONNX Runtime Web (`BrowserOrt.wasmJs.kt`, WebGPU then WASM, single-threaded). The Web runtime is built and unit-tested for its wire format, but loading ORT and running a model in a real browser have not been verified, and no web model is bundled or registered with the memory layer yet. See [Memory layer](Memory-layer.md).
+
+## World layout: phone and desktop window
+
+A phone (and the web's narrow layouts) has one dock: the open windows (a place, the queen's card, a note) stack over the bottom of the world in `DialogDock`, sharing height with the chat, which gives way to them (`ChatDetents`, `DialogManager`).
+
+A desktop window (`isDesktopApp()`) has three columns, and the chat shares height with nothing:
+
+| Column | Holds | Source |
+|---|---|---|
+| Left | The popup windows: the open place's panel (`WorldPlacePanel`), then what the world presents as windows, in the order they opened: a creature's card, a note, the camera's controls, the Memory search (`DialogManager` + `DesktopWindowStack`) | `SpatialWorld.kt`, `DesktopColumns.kt` |
+| Middle | The chat alone (`WorldPrompts`, `dialogsApart`; its height is the detent fraction of the room under the HUD's top) | `WorldPrompts.kt`, `ChatDetents.kt` |
+| Right | The dialogs that hold lists of options: Settings, what waits on the keeper (asks, the plan, MCP consent), the queen's card (`WorldPromptDialogs`, `QueenCard`) | `SpatialWorld.kt` |
+
+Each side column starts under the HUD's bar (80dp), keeps clear of the rail of places and the system bar at its bottom (`desktopColumnBottom`), never of the chat, and shares its own height among the windows in it (each is a weighted item with a bounded height, so nothing scrolls inside a scroll). Widths come from `desktopColumnWidths`: side columns 440dp and the chat up to 640dp, narrowing the chat to no less than 480dp, then the side columns to no less than 320dp as the window narrows. Below about 1200dp the side columns reach over the chat's edges. Escape and Back close the topmost surface as before (`surfaceToClose`; a window in the left column counts as a docked dialog, except the Memory search, which Escape leaves alone).
