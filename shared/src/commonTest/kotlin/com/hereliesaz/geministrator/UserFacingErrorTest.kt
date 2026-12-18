@@ -109,4 +109,23 @@ class UserFacingErrorTest {
     fun aReplyWithNoAssistantTextIsAProviderThatIsUpButFailingSoAnotherSourceTakesOver() {
         assertEquals(ErrorKind.ServerError, classifyError("Compatible chat response did not contain assistant text"))
     }
+
+    @Test
+    fun exceptionTextIsNeverTakenForTheAppsOwnSentence() {
+        listOf(
+            "java.net.UnknownHostException: api.example.com",
+            "kotlin.IllegalStateException: boom",
+            "Unexpected JSON token at offset 12: {\"a\"}",
+            "HTTP 500 Internal Server Error",
+            "Connection reset\nat io.ktor.client.HttpClient",
+            "",
+        ).forEach { assertTrue(!isPlainReason(it), it) }
+        assertTrue(!isPlainReason(null))
+    }
+
+    @Test
+    fun theAppsOwnShortSentenceIsKeptAsItIs() {
+        assertTrue(isPlainReason("That address is not one an agent can be let in from."))
+        assertTrue(!isPlainReason("x".repeat(400)))
+    }
 }

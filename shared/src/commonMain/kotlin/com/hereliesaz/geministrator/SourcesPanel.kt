@@ -502,7 +502,7 @@ private fun WebSignInControls(
             working = true
             said = null
             scope.launch {
-                val result = runCatching { platform.signIn(vendor) }.getOrElse { WebSignInResult(false, it.message ?: getString(Res.string.settings_sources_signin_window_failed)) }
+                val result = runCatching { platform.signIn(vendor) }.getOrElse { WebSignInResult(false, it.message?.let { raw -> if (isPlainReason(raw)) raw else null } ?: getString(Res.string.settings_sources_signin_window_failed)) }
                 working = false
                 if (result.signedIn) {
                     actions.connectFree?.invoke(entry.id)

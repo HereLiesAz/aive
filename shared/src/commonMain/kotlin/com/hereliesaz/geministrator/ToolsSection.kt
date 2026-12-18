@@ -100,7 +100,7 @@ internal fun ToolsSection(tools: ToolsActions) {
                         scope.launch {
                             val line = host.check(server.id).fold(
                                 onSuccess = { found -> getString(Res.string.mcp_tool_count, found.size) },
-                                onFailure = { failure -> getString(Res.string.mcp_check_failed, failure.message ?: failure::class.simpleName.orEmpty()) },
+                                onFailure = { failure -> getString(Res.string.mcp_check_failed, plainFailureLineOutsideComposition(failure.message)) },
                             )
                             checks = checks + (server.id to line)
                         }
@@ -234,7 +234,7 @@ private fun AddServer(host: McpHost, onAdded: () -> Unit) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    problem = failure.message ?: failure::class.simpleName
+                    problem = plainFailureLineOutsideComposition(failure.message)
                 }
             }
         }, glyph = HudGlyph.Check, tag = "mcp-add")
