@@ -163,6 +163,8 @@ fun App(
     onRevokeComputeNode: (String) -> Unit = {},
     distributedComputeAvailable: Boolean = true,
     crashReportingSetting: CrashReportingSetting? = null,
+    /** The crash log kept on this computer (desktop), viewable, copyable and erasable from Settings; null elsewhere. */
+    localCrashLogSetting: LocalCrashLogSetting? = null,
     remoteAccessSetting: RemoteAccessSetting? = null,
     platformLimits: PlatformLimits = PlatformLimits(),
     /** The desktop's A2A server switch (docs/A2A.md); null where there is none. */
@@ -1439,6 +1441,7 @@ fun App(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
                             a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,
                             motion = true,
+                            localCrashLog = localCrashLogSetting,
                         ),
                         repositories = onSaveRepositoryCredential?.let {
                             RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService)

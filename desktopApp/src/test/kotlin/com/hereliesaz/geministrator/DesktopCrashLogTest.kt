@@ -4,6 +4,9 @@ import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DesktopCrashLogTest {
@@ -23,5 +26,41 @@ class DesktopCrashLogTest {
         repeat(200) { DesktopCrashLog.record(file, "t", RuntimeException("failure number $it ".repeat(40))) }
         assertTrue(file.length() <= DesktopCrashLog.MAX_BYTES + DesktopCrashLog.MAX_ENTRY_CHARS)
         assertTrue("failure number 199" in file.readText())
+    }
+
+    @Test
+    fun theHomeFolderIsHiddenInBothSeparatorStyles() {
+        assertEquals("at ~/proj/A.kt and ~/proj/B.kt", DesktopCrashLog.redactPaths("at /home/ann/proj/A.kt and /home/ann/proj/B.kt", "/home/ann"))
+        assertEquals("at ~\\proj\\A.kt", DesktopCrashLog.redactPaths("at C:\\Users\\ann\\proj\\A.kt", "C:\\Users\\ann"))
+        assertEquals("nothing to hide", DesktopCrashLog.redactPaths("nothing to hide", "/"))
+        assertEquals("nothing to hide", DesktopCrashLog.redactPaths("nothing to hide", ""))
+    }
+
+    @Test
+    fun aRecordedFailureHasNoHomeFolderOrKeyInIt() {
+        val file = file()
+        val home = System.getProperty("user.home")
+        DesktopCrashLog.record(file, "t", RuntimeException("opened $home/secret-notes with sk-abcdefghijklmnopqrstuvwxyz0123"))
+        val text = file.readText()
+        assertFalse(home.length > 1 && home in text)
+        assertFalse("sk-abcdefghijklmnopqrstuvwxyz0123" in text)
+    }
+
+    @Test
+    fun readReturnsNullWithoutALogAndTheTextWithOne() {
+        val file = file()
+        assertNull(DesktopCrashLog.read(file))
+        DesktopCrashLog.record(file, "t", RuntimeException("boom"))
+        assertTrue("boom" in DesktopCrashLog.read(file).orEmpty())
+    }
+
+    @Test
+    fun clearRemovesTheLogAndIsHarmlessWithoutOne() {
+        val file = file()
+        assertTrue(DesktopCrashLog.clear(file))
+        DesktopCrashLog.record(file, "t", RuntimeException("boom"))
+        assertTrue(DesktopCrashLog.clear(file))
+        assertFalse(file.exists())
+        assertNull(DesktopCrashLog.read(file))
     }
 }

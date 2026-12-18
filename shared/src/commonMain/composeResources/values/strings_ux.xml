@@ -672,6 +672,13 @@
     <string name="device_crash_waiting">Waiting: %1$s</string>
     <string name="device_crash_detail">A report is sent only after a crash.</string>
     <string name="device_crash_send">Send crash reports</string>
+    <string name="device_crashlog_name">Crash log on this computer</string>
+    <string name="device_crashlog_detail">Kept here, never sent. Keys and your home folder are hidden. Copy it only if you choose to share it.</string>
+    <string name="device_crashlog_show">View</string>
+    <string name="device_crashlog_hide">Hide</string>
+    <string name="device_crashlog_copy">Copy</string>
+    <string name="device_crashlog_clear">Erase</string>
+    <string name="device_crashlog_empty">Nothing has been recorded.</string>
     <string name="device_planner_name">On-device planner</string>
     <string name="device_planner_install_detail">Plans without a linked Source. %1$s to fetch.</string>
     <string name="device_install">Install</string>

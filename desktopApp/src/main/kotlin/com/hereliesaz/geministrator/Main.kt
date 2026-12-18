@@ -733,6 +733,7 @@ fun main() {
                         queenModelFor = queenModelFor,
                         localPlannerSetting = localPlannerSetting.takeIf { DesktopPlannerModel.ENABLED },
                         a2aServerSetting = a2aServerSetting,
+                        localCrashLogSetting = LocalCrashLogSetting(read = { DesktopCrashLog.read() }, clear = { DesktopCrashLog.clear() }),
                         externalWorkflowLaunchRequests = a2aPendingLaunches,
                         onExternalWorkflowLaunchHandled = { requestId, failure ->
                             // Read now: right after a launch the runtime shows its new run.

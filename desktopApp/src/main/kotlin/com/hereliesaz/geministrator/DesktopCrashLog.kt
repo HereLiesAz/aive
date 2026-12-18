@@ -29,7 +29,7 @@ internal object DesktopCrashLog {
 
     fun record(file: File, threadName: String, failure: Throwable, now: Instant = Instant.now()) {
         val trace = StringWriter().also { failure.printStackTrace(PrintWriter(it)) }.toString()
-        val entry = "${now} thread=$threadName\n" + ControlRedaction.scrub(trace).take(MAX_ENTRY_CHARS).trimEnd() + "\n\n"
+        val entry = "${now} thread=$threadName\n" + redactPaths(ControlRedaction.scrub(trace)).take(MAX_ENTRY_CHARS).trimEnd() + "\n\n"
         file.parentFile?.mkdirs()
         file.appendText(entry)
         if (file.length() > MAX_BYTES) {
@@ -39,4 +39,22 @@ internal object DesktopCrashLog {
             file.writeText(tail.substringAfter("\n\n", tail))
         }
     }
+
+    /**
+     * Replaces this user's home folder (and so their account name) in [text] with `~`, for both separators, so a copied log does not carry the
+     * keeper's login name. [home] is the folder to hide; a blank or one-character value hides nothing.
+     */
+    fun redactPaths(text: String, home: String = System.getProperty("user.home").orEmpty()): String {
+        val trimmed = home.trimEnd('/', '\\')
+        if (trimmed.length < 2) return text
+        return text.replace(trimmed, "~").replace(trimmed.replace('\\', '/'), "~")
+    }
+
+    /** The log as it stands, or null when none has been written. Read again on every call; the keeper chooses to look or copy. */
+    fun read(file: File = defaultFile()): String? =
+        runCatching { file.takeIf { it.isFile }?.readText()?.takeIf { it.isNotBlank() } }.getOrNull()
+
+    /** Deletes the log. True when nothing is left afterwards. */
+    fun clear(file: File = defaultFile()): Boolean =
+        runCatching { !file.exists() || file.delete() }.getOrDefault(false)
 }
