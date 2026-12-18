@@ -531,6 +531,16 @@ jobs:
             fi
           done
 
+      - name: Test desktop on this operating system
+        # The Linux leg is already covered by the main job's desktop tests; this
+        # runs the same shared and desktop-app suites on Windows and macOS before
+        # packaging, so an OS-specific path or file-system regression fails here.
+        # No credentials are needed.
+        if: matrix.platform != 'linux'
+        shell: bash
+        timeout-minutes: 30
+        run: ./gradlew :shared:desktopTest :desktopApp:test
+
       - name: Package native installer
         shell: bash
         run: |
