@@ -185,7 +185,7 @@ Security (from THREAT_MODEL.md open items)
 
 Tests and CI
 - [ ] No web tests of any kind (`wasmJsBrowserTest`, a bundle smoke test, offline and manifest checks).
-- [ ] No emulator smoke test for Android; JVM unit tests only.
+- [ ] Android has a launch smoke test on an emulator (`emulator-smoke` in `android-ci.yml`, `scripts/android-emulator-smoke.sh`, non-blocking, added 2026-12-18) but it has not run yet and covers launch only, not any flow; leave open until it passes once on a runner and a flow test exists.
 - [x] Read 2026-12-15 against `multiplatform.yml` and `android-ci.yml`: the Rust and cargo-ndk installs are `continue-on-error` only so that a retry step can run after a failed download (the retry is not); `:cliApp:test`, `:mcpBridge:test` and `:computeRelay:test` run; `cancel-in-progress` is `false` ("no run is ever cancelled once an immutable tag may exist"); `android-ci.yml` runs `lintVitalPlayRelease` and `lintVitalGithubRelease` on main and opens an issue when they fail. Open (small): the release build does not wait on that lint job.
 
 Accessibility and UX
