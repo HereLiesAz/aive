@@ -154,7 +154,7 @@ Release
 - [x] MSI version guard (`desktopApp/build.gradle.kts`): checked 2026-12-15. MAJOR 0 and 1 encode inside the installer's 255 limit (0.99 → 99, 1.99 → 199); MAJOR 2 did not (2.56 → 256), so the guard now also requires `MAJOR * 100 + MINOR <= 255`. BUILD stays at or below 65535 by its own guard; the GitHub run number is far below it.
 
 Tests and CI
-- [ ] Desktop installer legs in `multiplatform.yml` run no tests on Windows or macOS.
+- [x] Desktop installer legs in `multiplatform.yml` now run `:shared:desktopTest` and `:desktopApp:test` on Windows and macOS before packaging (added 2026-12-18; the workflow has not yet run on a runner, so the first main push confirms it).
 
 Data safety
 - [ ] The 0.x to 1.0 memory-store split has only been run on web (Persistence and recovery above). Run it on an Android device and a desktop install holding an old store before release.
