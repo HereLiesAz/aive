@@ -6,6 +6,13 @@ import com.hereliesaz.geministrator.resources.device_agent_server_detail
 import com.hereliesaz.geministrator.resources.device_crash_detail
 import com.hereliesaz.geministrator.resources.device_crash_send
 import com.hereliesaz.geministrator.resources.device_crash_waiting
+import com.hereliesaz.geministrator.resources.device_crashlog_name
+import com.hereliesaz.geministrator.resources.device_crashlog_detail
+import com.hereliesaz.geministrator.resources.device_crashlog_show
+import com.hereliesaz.geministrator.resources.device_crashlog_hide
+import com.hereliesaz.geministrator.resources.device_crashlog_copy
+import com.hereliesaz.geministrator.resources.device_crashlog_clear
+import com.hereliesaz.geministrator.resources.device_crashlog_empty
 import com.hereliesaz.geministrator.resources.device_failed
 import com.hereliesaz.geministrator.resources.device_fetching
 import com.hereliesaz.geministrator.resources.device_install
@@ -81,11 +88,13 @@ internal class DeviceActions(
     val limits: PlatformLimits = PlatformLimits(),
     /** Offers the Reduce motion switch: the app's own, on top of the platform's setting, kept on this device ([AzphaltMotion]). */
     val motion: Boolean = false,
+    /** The crash log kept on this computer, with ways to look at, copy and erase it; null where there is none ([LocalCrashLogSetting]). */
+    val localCrashLog: LocalCrashLogSetting? = null,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || motion
+            crash != null || limits.remote != null || motion || localCrashLog != null
 }
 
 internal val deviceDim: TextStyle
@@ -136,6 +145,29 @@ internal fun DeviceSection(device: DeviceActions) {
         device.crash?.let { crash ->
             DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
         }
+        device.localCrashLog?.let { LocalCrashLogRows(it) }
+    }
+}
+
+/** The crash log on this computer: nothing is read until the keeper asks to see it, and nothing is ever sent. */
+@Composable
+private fun LocalCrashLogRows(log: LocalCrashLogSetting) {
+    var shown by remember { mutableStateOf<String?>(null) }
+    var looked by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    Column(Modifier.fillMaxWidth()) {
+        Text(stringResource(Res.string.device_crashlog_name), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(stringResource(Res.string.device_crashlog_detail), style = deviceDim)
+        Row {
+            HudAction(stringResource(if (looked) Res.string.device_crashlog_hide else Res.string.device_crashlog_show), {
+                if (looked) { looked = false; shown = null } else { shown = log.read(); looked = true }
+            }, tag = "device-crashlog-show")
+            if (looked && shown != null) {
+                HudAction(stringResource(Res.string.device_crashlog_copy), { clipboard.setText(androidx.compose.ui.text.AnnotatedString(shown.orEmpty())) }, tag = "device-crashlog-copy")
+                HudAction(stringResource(Res.string.device_crashlog_clear), { log.clear(); shown = null; looked = true }, tag = "device-crashlog-clear")
+            }
+        }
+        if (looked) Text(shown ?: stringResource(Res.string.device_crashlog_empty), style = deviceDim, modifier = Modifier.testTag("device-crashlog-text"))
     }
 }
 
