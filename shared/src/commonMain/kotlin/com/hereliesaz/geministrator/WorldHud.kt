@@ -391,16 +391,22 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
         // The rail runs along the bottom edge, so the card stops above it.
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (viewOpen) ViewPanel(model, c)
+        // Where the world holds the windows in its left column (a desktop window), the camera's controls and the card stand there, with the other
+        // windows, and this column is empty; with no such column they stand here, as they always did.
+        val docked = LocalDialogs.current != null
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).then(if (docked) Modifier else Modifier.scrollWithArrows()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (viewOpen) PresentDialog(DialogId.View, { viewOpen = false }) { ViewPanel(model, c) }
         model.card?.let { card ->
+          PresentDialog(DialogId.Creature, { c.closeCard() }) {
+            // In the column the card is given a height and scrolls inside it; here the column scrolls, and a scroll inside it would be measured unbounded.
             Column(
-                Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).padding(22.dp),
+                Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(22.dp),
             ) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
                 CreatureCardBody(card, c)
             }
+          }
         }
         }
     }

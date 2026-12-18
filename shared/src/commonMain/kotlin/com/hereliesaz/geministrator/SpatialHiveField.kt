@@ -450,23 +450,25 @@ internal fun SpatialHiveField(
             // On a phone the line gives way to an open place's panel and to a note being read (they stand where it would).
             val searchYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
             if (camera.mode == SpatialCameraMode.Memory && memory?.notes?.isNotEmpty() == true && !searchYields) {
-                MemorySearchCard(
+                val pickNote: (String) -> Unit = { id ->
+                    memoryId = id
+                    frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                }
+                // On a desktop window it is one of the popup windows in the left column (with the note, the places and the card); the phone's stands over its header.
+                if (isDesktopApp()) {
+                    val allNotes = memory?.notes?.values.orEmpty()
+                    PresentDialog(DialogId.Search, { }) { MemorySearchCard(allNotes, onPick = pickNote, modifier = Modifier.fillMaxWidth()) }
+                } else MemorySearchCard(
                     memory?.notes?.values.orEmpty(),
-                    onPick = { id ->
-                        memoryId = id
-                        frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
-                    },
-                    modifier = if (isDesktopApp()) Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(top = memorySearchTop(true), start = 24.dp).width(300.dp)
+                    onPick = pickNote,
                     // Below the whole header (the title and the trail), not over it.
-                    else Modifier.align(androidx.compose.ui.Alignment.TopCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)).padding(start = 12.dp, end = 12.dp, top = memorySearchTop(false)),
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)).padding(start = 12.dp, end = 12.dp, top = memorySearchTop(false)),
                 )
             }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
                 val onSelect = { id: String -> if (memory?.notes?.containsKey(id) == true) memoryId = id }
-                if (isDesktopApp()) NotePanel(
-                    note, onSelect = onSelect, onClose = { memoryId = null },
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = LocalHudBottomInset.current + 12.dp).then(Modifier.width(340.dp)),
-                ) else PresentDialog(DialogId.Note, { memoryId = null }) { NotePanel(note, onSelect = onSelect, onClose = { memoryId = null }) }
+                // On a desktop window the dock is the left column (DesktopWindowStack): the note stands there with the other popup windows.
+                PresentDialog(DialogId.Note, { memoryId = null }) { NotePanel(note, onSelect = onSelect, onClose = { memoryId = null }) }
             }
             }
         }

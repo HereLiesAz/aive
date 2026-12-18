@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.WorkflowRunId
@@ -113,6 +114,8 @@ internal fun WorldPrompts(
     launchStatus: String? = null,
     /** A desktop window has room: the dialogs (Settings, asks, the plan, the queen's cards) are drawn by [WorldPromptDialogs] in a dock of their own, not in this column. */
     dialogsApart: Boolean = false,
+    /** The widest the chat stands: a phone and the default keep 640dp; a desktop window narrows it so the side columns keep theirs (see [desktopColumnWidths]). */
+    chatMaxWidth: Dp = 640.dp,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
@@ -183,7 +186,7 @@ internal fun WorldPrompts(
     val settingsInline = settingsOpen && !dialogsApart
     val showWorking = !running && plan == null && launchStatus != null
     val showField = !running && plan == null && launchStatus == null
-    BoxWithConstraints(modifier.widthIn(max = 640.dp).fillMaxWidth().tourTarget(TourTargetId.PROMPTS)) {
+    BoxWithConstraints(modifier.widthIn(max = chatMaxWidth).fillMaxWidth().tourTarget(TourTargetId.PROMPTS)) {
     // The chat is everything the app has to say, in the order it was said, and the keeper can scroll back through all of it. It takes at
     // most 60% of the screen to begin with; its handle settles it at another detent (ChatDetents). The controls under it (the feed, or
     // Rest and Stop) are never pushed off.
@@ -193,7 +196,8 @@ internal fun WorldPrompts(
     // The chat never reaches the HUD's top, and it shares the room with the windows standing over it: they ask for theirs, and the chat
     // (down to a floor) gives way, then takes the height back when they close. Folded, only the log goes; the asks and cards that share
     // its column keep the room they had.
-    val windows = LocalDialogs.current
+    // Where the dialogs stand apart (a desktop window) the chat is the middle column alone and yields no height to anything.
+    val windows = LocalDialogs.current.takeUnless { dialogsApart }
     val windowsWant = windows?.wantedHeight ?: 0.dp
     val windowsFloor = windows?.floorHeight ?: 0.dp
     val room = (maxHeight - HUD_TOP_RESERVE - ChatDetents.CHROME).coerceAtLeast(0.dp)
