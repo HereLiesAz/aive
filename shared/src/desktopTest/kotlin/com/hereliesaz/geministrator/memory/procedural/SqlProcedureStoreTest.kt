@@ -103,15 +103,15 @@ class SqlProcedureStoreTest {
     }
 
     @Test
-    fun clearingBankPersistsAndRejectsPreClearRevision() = runBlocking {
+    fun replacingABankWithAnEmptyOneAdvancesItsRevisionAndRejectsTheOldRevision() = runBlocking {
         val dir = directory()
         val store = desktopSqlProcedureStore("root", dir)
         assertTrue(store.commit(0L, ProcedureMutation(
             definitionsToAdd = listOf(definition()),
             tracesToAdd = listOf(trace()),
         )))
-        assertFalse(store.clear(0L))
-        assertTrue(store.clear(1L))
+        assertFalse(store.replace(0L, ProcedureSnapshot()))
+        assertTrue(store.replace(1L, ProcedureSnapshot()))
         val reopened = desktopSqlProcedureStore("root", dir)
         assertEquals(2L, reopened.read().revision)
         assertTrue(reopened.read().definitions.isEmpty())

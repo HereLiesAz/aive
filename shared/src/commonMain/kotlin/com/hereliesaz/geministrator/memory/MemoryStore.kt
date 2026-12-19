@@ -262,15 +262,6 @@ class SettingsMemoryStore(
             true
         }
 
-    suspend fun clear() {
-        mutex.withLock {
-            clearLog()
-            settings.remove(storageKey)
-            cached = MemorySnapshot()
-            ids = MemoryIdIndex(MemorySnapshot(), allowExternalReferences)
-        }
-    }
-
     private fun loadUnlocked(): MemorySnapshot {
         cached?.let { return it }
         val base = try {
@@ -278,7 +269,7 @@ class SettingsMemoryStore(
                 ?: MemorySnapshot()
         } catch (failure: Exception) {
             throw MemoryStoreCorruptionException(
-                "Memory persistence data is unreadable and must be repaired or cleared.",
+                "Memory persistence data is unreadable and must be repaired.",
                 failure,
             )
         }

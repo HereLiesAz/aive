@@ -64,7 +64,7 @@ class ProcedureControllerLifecycleTest {
             artifactsToAdd = listOf(artifact),
         )))
         val exported = controller.exportProceduresJson()
-        assertTrue(procedures.own("workflow").clear(1))
+        assertTrue(procedures.own("workflow").replace(1, ProcedureSnapshot()))
         controller.importProceduresJson(exported)
         assertEquals(1, procedures.own("workflow").read().definitions.size)
         assertEquals(1, procedures.own("workflow").read().artifacts.size)

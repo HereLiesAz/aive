@@ -586,8 +586,8 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
 - **Settings › Memory** (`SettingsMemory.kt`) has two switches, **Remember** (`enabled`) and **Pause
   consolidation** (`consolidationPaused`; a change rebuilds the layer), and the keeper's controls over what
-  is held: **Choose what to forget** (`forgetEpisodeFrom`, the newest sessions and notes, after a yes),
-  **Clear all memory** (`clearEverything`), **Export as notes** (`MemoryWebExport`) and **Export as one
+  is held: **Choose what to forget** (`forgetEpisodeFrom`, the newest sessions and notes, after a yes; there is no wipe of the whole memory, by the keeper's decision),
+  **Export as notes** (`MemoryWebExport`) and **Export as one
   file** (JSON), **Raw history** retention (keep all, 30 days, 90 days or a year, saying how many sessions
   lose their raw text and asking first), and a passphrase-sealed **Back up now** and **Restore from a
   file** (`MemoryBackup`). See [Keepers-Room.md](Keepers-Room.md). `MemoryLayerSettings` is kept on the
