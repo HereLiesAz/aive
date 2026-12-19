@@ -1,0 +1,96 @@
+# `aive-runtime` design: from Kotlin supervision to tokio task trees
+
+**Status: design.** Migration step 3 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md). The first compiling slice (effect executor, process supervisor, event feedback loop) lives in `rust/crates/aive-runtime`; everything marked *later* below is not built. Kotlin is unchanged and remains the behavior of record.
+
+What was read to write this: `shared/src/desktopMain/.../BoundedProcess.kt`, `CliProcess.kt`, `CliAgentProvider.kt`, `mcp/McpStdioTransport.kt`; `shared/src/commonMain/.../mcp/McpTransport.kt`, `duplex/DuplexMcpPeer.kt`, `control/ControlApi.kt`, `net/BoundedBody.kt`; `mcpBridge/.../McpServer.kt`; `relay/src/worker.js`; `computeRelay/.../ComputeRelayServer.kt`. The provider adapters that call hosted LLM APIs were **not** inventoried (see Open questions).
+
+## 1. What Kotlin does today
+
+| Concern | Kotlin | Behavior to keep |
+|---|---|---|
+| Run an external program with limits | `BoundedProcess.kt` (`runBoundedProcess`), `CliProcess.kt` | Argument list, never a shell string. Environment replaced, or inherited with Git variables cleared. Stdin closed unless a prompt is piped. Both streams drained concurrently; stdout and stderr keep only their last N characters and report the total. On timeout **or caller cancellation** the whole process tree is destroyed (`destroyTree`: descendants, then the process). A process that starts as the caller is cancelled must not be left running (`started` held outside the suspension). |
+| Limits | `CliProcess.kt:43-44` | 64,000 characters per stdout line (overlong lines are dropped, not buffered), 8,000 characters of stderr tail. `CliAgentProvider.kt:373` default timeout 30 minutes; git helpers use their own short timeout and 400,000 characters. |
+| CLI agent run | `CliAgentProvider.kt` | Allowlisted environment (no API key unless the keeper passes one), prompt on stdin or argument, output parsed line by line into agent events, result redacted (`ControlRedaction.scrub`) and truncated before it reaches the swarm; a timeout becomes a `Failed` event with a plain message. |
+| MCP over stdio | `mcp/McpStdioTransport.kt` | Keeper-configured command as a fixed argument list, one JSON-RPC message per line each way, `pending` map from request id to a waiting caller, a write lock, stderr kept as a bounded tail so an exit or timeout can say what the server printed, reader stop fails all waiting calls and refuses later ones. |
+| MCP over HTTP | `mcp/McpTransport.kt` (`McpStreamableHttpTransport`) | Streamable HTTP; a reply may arrive as an SSE stream read line by line. |
+| Duplex peer | `duplex/DuplexMcpPeer.kt` | Server-sent events as a low-latency hint, not the acknowledged inbox; SSE line capped at 1 MiB. |
+| Bounded network bodies | `net/BoundedBody.kt` | Byte cap enforced while reading, so a server that never stops costs at most the cap. |
+| The app as an MCP server | `mcpBridge/.../McpServer.kt` | Newline-delimited JSON-RPC (revision 2025-06-18, tools and resources); every tool is one control API route sent through a `ControlTransport`; unreachable app is an error, not a hang. |
+| App control API | `control/ControlApi.kt:150-160` | OpenAI-compatible chat, with `text/event-stream` when the call asks to stream. |
+| Remote relay (edge) | `relay/src/worker.js` | Cloudflare Durable Object rooms; forwards frames unread; stores only token hashes; frame size and client count limits. Stays JavaScript; it is not a Rust target. |
+| Compute relay | `computeRelay/.../ComputeRelayServer.kt`, `RelayPool.kt` | Ktor server with bounded request bodies, node enrolment and signatures, a pool that places work on nodes. |
+
+## 2. Target shape
+
+```
+            Input (Command | Event)                      DomainEffect
+ world ───────────────────────────────▶  aive-core  ─────────────────────▶  effect executor
+ (users, runtime)       mpsc            State::advance   Vec<DomainEffect>   (aive-runtime)
+        ▲                                                                            │
+        └────────────── typed Event (worker exit, MCP result, stream chunk) ◀────────┘
+                                   mpsc, carries the NodeId with its generation
+```
+
+Rules (from the blueprint, restated as runtime obligations):
+
+1. **One owner of state.** A single task owns `State` and is the only caller of `advance`. Nothing else mutates graph state; everything else sends `Input` over a bounded `mpsc` channel.
+2. **Effects out, events in.** After each tick the owner hands every `DomainEffect` to an `EffectExecutor`. The executor starts or stops work and returns nothing; results come back later as `Input::Event`.
+3. **Generations protect against late callbacks.** Every event names a `NodeId` with its generation. A worker that outlives its node reports against a stale id and `aive-core` drops and logs it (`StaleRejected`). The runtime never has to remember "is this worker still wanted".
+4. **Structured cancellation.** Every unit of work holds a `CancellationToken` that is a child of its node's token, which is a child of the run's token. Cancelling a node (it was flagged, started culling, was pruned) or the run cancels everything beneath it. No detached tasks.
+5. **Bounded everywhere.** Channels, captured output, lines and request bodies all have caps; overflow is dropped and counted, never buffered without limit.
+
+### Which effect starts or stops what (first slice)
+
+| Effect from `aive-core` | Runtime action |
+|---|---|
+| `NodeSpawned { id }` | If a launcher maps the node to a `ProcessSpec`, spawn it under the supervisor with a token for `id`. |
+| `NodeFlagged`, `NodeCullingStarted`, `NodePruned` | Cancel the token for `id`: the supervisor kills the process group. |
+| Worker exits non-zero, times out, fails to start | Send `Event::InjectTrustDrift { target: id, delta }`. A clean exit sends nothing. |
+| `StaleRejected`, `TransitionRejected`, `InputRejected`, `FilamentLinked`, `ImmunityWaveStarted` | No action (logged by the core). |
+
+`DomainEffect` does not yet have variants for "start an LLM stream" or "call an MCP tool". They are added to `aive-core` when the first executor needs them, with the replay format recording only the resulting events.
+
+## 3. Components
+
+### 3.1 Process supervisor (built)
+
+Ports `runBoundedProcess` / `CliProcess`:
+
+- `tokio::process::Command` with an argument list, no shell, `kill_on_drop(true)`.
+- Unix: the child leads its own process group (`process_group(0)`), and timeout, cancellation or normal exit end with `killpg(SIGKILL)` on the group, so grandchildren die with it. This replaces `descendants().forEach(destroyForcibly)` and also covers children re-parented after the parent exits. Windows: kills the child only; a job object is *later*.
+- stdout and stderr drained concurrently into bounded tail buffers that count what was dropped.
+- Outcome is one value: exited with a code, killed by signal, timed out, cancelled, or failed to start.
+- Environment: replaced when given (allowlist), otherwise inherited.
+
+### 3.2 Effect executor and feedback loop (built)
+
+An `EffectExecutor` trait and a `RuntimeLoop` that owns `State`, drains the inbox each tick, calls `advance`, dispatches effects, and stops on its token. Tests use a fake executor, a fake clock (`tokio::time::pause`) and the scripted `hygiene_cascade` inputs.
+
+### 3.3 MCP client over stdio (later)
+
+A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map to `oneshot` senders in a map owned by the reader task; when the reader stops, every waiter is failed and later calls are refused, exactly as in `McpStdioTransport`. Tool results become `Event`s.
+
+### 3.4 MCP server for the app (later)
+
+`mcpBridge` in Rust: the same JSON-RPC surface, but in-process against `aive-core` instead of through the loopback control API. The loopback transport stays as a compatibility mode because Kotlin remains the host for a while.
+
+### 3.5 LLM streaming (later)
+
+`reqwest` with `rustls-tls` (default features off) or `hyper` with `hyper-rustls`; SSE parsed by a bounded line reader (1 MiB line cap like `DuplexMcpPeer`, byte cap like `readAllBounded`). One task per stream under the node's token; chunks become events batched per tick so the core is not called per token. Time to first token is network-bound; the gain is memory per stream.
+
+### 3.6 Relays (later, probably not)
+
+`computeRelay` could become a Rust service reusing the same bounded-body and signature code; `relay/` stays on Cloudflare. Neither blocks the app.
+
+## 4. Constraints
+
+- **TLS: rustls only.** No `openssl`, no `native-tls`. CI should fail if `cargo tree` mentions either (checked by the runtime crate's tests when HTTP lands).
+- `aive-runtime` stays `#![forbid(unsafe_code)]`. Process-group kill uses `nix`'s safe `killpg`.
+- No Gradle involvement; `rust/` is a separate workspace.
+- Android: the supervisor is for desktop and Termux. The Android app keeps its own platform process APIs until `aive-ffi` exists.
+
+## 5. Open questions
+
+1. The hosted-LLM provider adapters (Ktor clients in `providers/`) were not inventoried; their retry, cancellation and token-accounting behavior needs the same table before 3.5.
+2. Should worker exit codes map to a trust drift only, or also to a `StalledExecution` flag? The first slice uses a fixed drift; the amount is a tunable.
+3. Windows process-tree kill (job objects need `unsafe` or a crate) is deferred.
