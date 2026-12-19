@@ -27,6 +27,7 @@ aive resume
 ~~~sh
 aive serve                            # separate process; no desktop app
 # In a second shell:
+aive desk                             # the keeper desk: answer what other programs (Claude Code, Codex, Gemini) asked of the daemon; `--once` just looks
 aive status --json
 aive providers
 aive hives list

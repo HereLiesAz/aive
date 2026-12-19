@@ -227,9 +227,13 @@ class HostBridgeEngineTest {
         assertEquals("declined", e.board.session("sess-1")!!.state.wire)
         assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionJoin(body("sessionId" to "sess-1", "host" to "h", "role" to "reviewer")) })
         assertEquals(ControlErrorCode.Forbidden, codeOf { e.sessionNextTask("sess-1", body("sessionKey" to "wrong")) })
-        for (r in listOf("dev", "off", "script")) {
+        for (r in listOf("off", "script")) {
             assertEquals(ControlErrorCode.PolicyDenied, codeOf { e.sessionJoin(body("sessionId" to "s-$r", "host" to "h", "role" to r)) })
         }
+        // A role that may change a repository can be joined now: the session never writes it, and the person is told so before allowing it.
+        val dev = e.sessionJoin(body("sessionId" to "s-dev", "host" to "h", "role" to "dev"))
+        assertEquals("waiting_for_you", dev.s("state"))
+        assertTrue(e.waiting().last().lines.any { "never does" in it && "approve the plan" in it })
         assertEquals(ControlErrorCode.NotFound, codeOf { e.sessionJoin(body("sessionId" to "sess-9", "host" to "h", "role" to "ghost")) })
         assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.sessionJoin(body("sessionId" to "x", "host" to "h", "role" to "reviewer")) })
         assertTrue(j.s("sessionKey").length >= 24)

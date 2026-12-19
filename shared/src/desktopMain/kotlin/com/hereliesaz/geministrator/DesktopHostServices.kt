@@ -30,9 +30,15 @@ object DesktopHostServices {
     fun create(
         runtime: () -> ApplicationRuntime?,
         memory: MemoryLayerController?,
-        schedules: WorkflowScheduleStore,
+        /** The schedule store; null where nothing ticks schedules (the headless engine has no ticker), so hosts are told Schedules is not available. */
+        schedules: WorkflowScheduleStore?,
         dataDir: File = File(System.getProperty("user.home"), ".aive/host-bridge"),
         audit: (String) -> Unit = { com.hereliesaz.geministrator.log.AppLog.record("host", it) },
+        /** Whether a screen is there to answer requests: the app's own Host desk always is; `aive serve` has one only while `aive desk` is attached. */
+        deskPresent: () -> Boolean = { true },
+        /** With no desk, a request unanswered this long is declined (null: it waits). */
+        declineUnattendedAfterMillis: Long? = null,
+        changes: com.hereliesaz.geministrator.hostbridge.SessionWorkspaces? = SessionRepoWorkspaces(),
     ): HostBridgeEngine {
         val random = SecureRandom()
         fun token(bytes: Int) = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(bytes).also(random::nextBytes))
@@ -74,9 +80,9 @@ object DesktopHostServices {
             memorySearch = searchMemory.takeIf { memory != null },
             memoryRead = readMemory.takeIf { memory != null },
             bankMemory = bankMemory.takeIf { memory != null },
-            schedules = RuntimeHostServices.schedules(schedules),
+            schedules = schedules?.let { RuntimeHostServices.schedules(it) },
             hiveExists = RuntimeHostServices.hiveExists(runtime),
-            applySchedule = RuntimeHostServices.applySchedule(schedules, { System.currentTimeMillis() }, { token(9) }),
+            applySchedule = schedules?.let { RuntimeHostServices.applySchedule(it, { System.currentTimeMillis() }, { token(9) }) },
             packages = { q -> HostBridgeLinks.searchPackages(q) },
             packageDetail = { id -> HostBridgeLinks.packageDetail(id) },
             repositories = RuntimeHostServices.repositories(runtime),
@@ -92,6 +98,7 @@ object DesktopHostServices {
                 attachments.attach(sessionId, checkout, RoleKit.slug(roleId), files)
             },
             detachKit = { sessionId -> attachments.detach(sessionId) },
+            changes = changes,
         )
         return HostBridgeEngine(
             services = services,
@@ -99,6 +106,8 @@ object DesktopHostServices {
             newId = { token(12) },
             newKey = { token(24) },
             auditSink = audit,
+            deskPresent = deskPresent,
+            declineUnattendedAfterMillis = declineUnattendedAfterMillis,
         )
     }
 

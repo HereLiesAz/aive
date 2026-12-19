@@ -254,6 +254,10 @@ fun main() {
         memory = memoryLayer,
         schedules = com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore(),
     )
+    // Joining from another computer: a separate TLS listener, off until the Host desk turns it on, and off again at every start.
+    val remoteJoin = com.hereliesaz.geministrator.remotejoin.DesktopRemoteJoin(hostBridge)
+    // The Store's listings, read-only, for the tie-in: the desktop has no Store screen to link, so the tie-in makes its own read-only service.
+    com.hereliesaz.geministrator.DesktopStoreLink.install(httpClient)
     val controlHost = com.hereliesaz.geministrator.control.RuntimeControlHost(
             runtime = controlRuntime::get,
             authoredStore = com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore(),
@@ -356,7 +360,7 @@ fun main() {
                         listOfNotNull(onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, onDeviceTextGenerator)) +
                         configuredCliProviders() +
                         // A role may prefer this one by id: its steps go to a session of another program that you allowed to work in that role.
-                        listOf(com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(hostBridge.board))
+                        listOf(com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(hostBridge.board, hostBridge.workspaces))
                 }
                 val baseExecutorIntegrations = remember(repositoryCredentials, credentials) {
                     val configured = configuredDesktopExecutorIntegrations(repositoryCredentials, httpClient, roleSurfaceRuntime)
@@ -650,6 +654,7 @@ fun main() {
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
+                        com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin provides remoteJoin,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKitGlobalHost() },
                         com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopPluginSourceHost() },
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
@@ -812,7 +817,8 @@ fun main() {
         testRunner.close()
         runCatching { a2aServer.stop() }
         runCatching { controlApi.stop() }
-        // Sessions end and any role kit attached into a checkout is taken out.
+        // The listener for another computer closes, sessions end, any role kit attached into a checkout is taken out and any worktree a joined session had is removed.
+        runCatching { kotlinx.coroutines.runBlocking { remoteJoin.stop() } }
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         memoryLayer.detach()
         memoryScope.cancel()

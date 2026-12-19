@@ -24,7 +24,7 @@ class HeadlessControlServer private constructor(private val delegate: DesktopCon
             port: Int = System.getenv("AIVE_HEADLESS_PORT")?.toIntOrNull()?.takeIf { it in 1024..65535 }
                 ?: DEFAULT_PORT,
         ): HeadlessControlServer {
-            val server = DesktopControlApi(dir = File(directory, "control"), port = port)
+            val server = DesktopControlApi(dir = File(directory, "control"), port = port, deskEnabled = true)
             server.attachHost(engine.controlHost)
             server.start()
             return HeadlessControlServer(server)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remotejoin_title">Let a program on another computer join</string>
+    <string name="remotejoin_detail">Off by default, and off again every time The Aive starts. When it is on, a program on another computer (Claude Code, Codex or Gemini, say) that has the one-time code below can ask to work as one of your roles. Only that, and you still answer each join here. Everything it sends is untrusted text. Traffic is encrypted, and the other computer checks the fingerprint below, so it knows it reached this one.</string>
+    <string name="remotejoin_addresses">Addresses allowed to connect (empty: your own networks only)</string>
+    <string name="remotejoin_addresses_hint">for example 192.168.1.20 or 10.0.0.0/24</string>
+    <string name="remotejoin_turn_on">Turn it on</string>
+    <string name="remotejoin_confirm_on">I understand: let computers on those addresses reach this one</string>
+    <string name="remotejoin_confirm_public">I understand this includes addresses outside my own networks</string>
+    <string name="remotejoin_stop">Stop now</string>
+    <string name="remotejoin_new_code">Make a new code</string>
+    <string name="remotejoin_on">It is on, port %1$d. Connections now: %2$d.</string>
+    <string name="remotejoin_code">Pairing code: %1$s (about %2$d seconds left; it works once)</string>
+    <string name="remotejoin_no_code">There is no valid code. Make a new one.</string>
+    <string name="remotejoin_fingerprint">Fingerprint to check on the other computer: %1$s</string>
+    <string name="remotejoin_settings">What to set on the other computer</string>
+    <string name="remotejoin_recent">What happened lately</string>
+</resources>

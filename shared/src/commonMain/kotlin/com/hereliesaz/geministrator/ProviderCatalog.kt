@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.resources.catalog_endpoint_local_description
 import com.hereliesaz.geministrator.resources.catalog_local_model_description
 import com.hereliesaz.geministrator.resources.catalog_a2a_description
 import com.hereliesaz.geministrator.resources.catalog_cli_description
+import com.hereliesaz.geministrator.resources.catalog_external_session_description
 import com.hereliesaz.geministrator.resources.catalog_web_description
 import com.hereliesaz.geministrator.resources.catalog_endpoint_credential
 import com.hereliesaz.geministrator.resources.catalog_a2a_credential
@@ -492,7 +493,26 @@ object ProviderCatalog {
     fun isA2aAgent(id: String): Boolean = id.startsWith(A2aAgentConnection.PROVIDER_ID_PREFIX)
 
     fun entry(id: String): ProviderCatalogEntry? =
-        entries.firstOrNull { it.id == id } ?: CliAgentSpecs.byId(id)?.let(::cliEntry)
+        entries.firstOrNull { it.id == id } ?: CliAgentSpecs.byId(id)?.let(::cliEntry) ?: if (id == EXTERNAL_SESSION_ID) externalSessionEntry() else null
+
+    /** The id of the Source that hands a role's steps to a program you allowed to work in that role (`hostbridge/ExternalSessionAgentProvider`). */
+    const val EXTERNAL_SESSION_ID = "external-session"
+
+    /**
+     * Another program (Claude Code, Codex, Gemini or the like) that joined The Aive as this role. Not a Source you connect with a key, so it is not
+     * in [entries]; it is named here so a role's Source list says what it is instead of its id.
+     */
+    private fun externalSessionEntry() = ProviderCatalogEntry(
+        id = EXTERNAL_SESSION_ID,
+        displayName = "A program you let join (Claude Code, Codex, Gemini...)",
+        apiKeyUrl = "",
+        credentialLabel = "",
+        description = "Hands this role's steps to a program on your computer, or another one you allowed, that joined The Aive as this role. " +
+            "You approve the plan first, and what it sends back is untrusted text that is checked like any other result. " +
+            "It never touches your files or runs commands for The Aive. Used only by roles that prefer it.",
+        descriptionRes = Res.string.catalog_external_session_description,
+        keyOptional = true,
+    )
 
     /** True for a vendor CLI the app drives on this computer ([CliAgentSpecs]). */
     fun isCliAgent(id: String): Boolean = CliAgentSpecs.byId(id) != null

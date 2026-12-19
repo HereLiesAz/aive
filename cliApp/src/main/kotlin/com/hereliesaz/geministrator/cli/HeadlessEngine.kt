@@ -57,6 +57,9 @@ class HeadlessEngine private constructor(
     val controlHost: RuntimeControlHost,
     val planner: OrchestrationAgentRuntime?,
     val reviewer: PlanReviewer?,
+    /** The two-way tie-in for provider hosts, answered by `aive desk` (docs/MCP.md, "A desk for the headless engine"). */
+    val hostBridge: com.hereliesaz.geministrator.hostbridge.HostBridgeEngine,
+    val deskGate: com.hereliesaz.geministrator.hostbridge.KeeperDeskGate,
     private val scope: CoroutineScope,
     private val httpClient: HttpClient,
     private val channel: FileChannel,
@@ -66,6 +69,8 @@ class HeadlessEngine private constructor(
         java.util.concurrent.atomic.AtomicReference(null),
 ) : AutoCloseable {
     override fun close() {
+        // Sessions are ended and any role kit or worktree a host left is taken out before the runtime goes.
+        runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         runtime.close()
         scope.cancel()
         httpClient.close()
@@ -100,9 +105,23 @@ class HeadlessEngine private constructor(
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val httpClient = HttpClient(CIO)
             try {
+                // The two-way tie-in: hosts read and file requests; only a keeper desk (`aive desk`) answers them. The runtime and the desk
+                // gate are not built yet, so both are reached through references the engine fills in below.
+                val runtimeRef = java.util.concurrent.atomic.AtomicReference<ApplicationRuntime?>(null)
+                val gateRef = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.hostbridge.KeeperDeskGate?>(null)
+                val bridge = com.hereliesaz.geministrator.DesktopHostServices.create(
+                    runtime = runtimeRef::get,
+                    memory = null,
+                    schedules = null,
+                    dataDir = File(directory, "host-bridge"),
+                    deskPresent = { gateRef.get()?.attached() == true },
+                    declineUnattendedAfterMillis = HeadlessDesk.declineAfterMillis(env),
+                )
                 val providerCredentials = HeadlessCredentials.providers(env)
                 val repositoryCredentials = HeadlessCredentials.repositories(env)
-                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient)
+                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient) +
+                    // A role may prefer this one by id: its steps go to a session of another program that was allowed to work in that role.
+                    com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(bridge.board, bridge.workspaces)
                 val chatPoster = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?>(null)
                 val integrations = headlessExecutors(repositoryCredentials, httpClient, chatPoster)
                 val persistence = desktopSqlWorkflowPersistence(File(directory, "workflows.db"))
@@ -120,6 +139,16 @@ class HeadlessEngine private constructor(
                         com.hereliesaz.geministrator.DisputeModels(model, com.hereliesaz.geministrator.queen.disputeVoices(model, roles))
                     }
                 }
+                runtimeRef.set(runtime)
+                val hostRef = java.util.concurrent.atomic.AtomicReference<RuntimeControlHost?>(null)
+                val gate = com.hereliesaz.geministrator.hostbridge.KeeperDeskGate(
+                    desk = bridge,
+                    now = { System.currentTimeMillis() },
+                    approvals = { hostRef.get()?.listApprovals() ?: kotlinx.serialization.json.JsonNull },
+                    approveCreature = { runId, creatureId -> approveForDesk(runtime, runId, creatureId) },
+                    declineAfterMillis = HeadlessDesk.declineAfterMillis(env),
+                    audit = { line -> com.hereliesaz.geministrator.log.AppLog.record("desk", line) },
+                ).also { gateRef.set(it) }
                 val planner = configuredPlanningRuntime(providerCredentials)
                 val reviewer = configuredPlanReviewer(providerCredentials)
                 val authored = SettingsAuthoredWorkflowStore(
@@ -143,8 +172,11 @@ class HeadlessEngine private constructor(
                         }
                     },
                     allowRemoteApproval = { env["AIVE_ALLOW_REMOTE_APPROVAL"] == "1" },
+                    bridge = bridge,
+                    desk = gate,
                 )
-                return HeadlessEngine(runtime, host, planner, reviewer, scope, httpClient, channel, lock, chatPoster)
+                hostRef.set(host)
+                return HeadlessEngine(runtime, host, planner, reviewer, bridge, gate, scope, httpClient, channel, lock, chatPoster)
             } catch (failure: Throwable) {
                 httpClient.close()
                 scope.cancel()
@@ -154,6 +186,25 @@ class HeadlessEngine private constructor(
             }
         }
     }
+}
+
+/** What the keeper desk's policy is, read from the environment. */
+internal object HeadlessDesk {
+    /** `AIVE_DESK_DECLINE_AFTER_SECONDS`: with no desk attached, a host request still unanswered after this long is declined. Default 600; `0` or `off` lets it wait. */
+    fun declineAfterMillis(env: Map<String, String>): Long? {
+        val raw = env["AIVE_DESK_DECLINE_AFTER_SECONDS"]?.trim()?.lowercase()
+        if (raw == null || raw.isEmpty()) return 600_000L
+        if (raw == "off" || raw == "0") return null
+        return raw.toLongOrNull()?.takeIf { it in 10..86_400 }?.times(1000) ?: 600_000L
+    }
+}
+
+/** Approves one creature waiting in the open run, for the keeper desk: the same check the control API makes, on the desk's own credential. */
+private suspend fun approveForDesk(runtime: ApplicationRuntime, runId: String, creatureId: String): String {
+    val open = (runtime.state.value as? com.hereliesaz.geministrator.ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
+    require(open == runId) { "That run is not the one the engine has open." }
+    runtime.approveTask(com.hereliesaz.geministrator.domain.TaskDefinitionId(creatureId))
+    return "Approved. The run's record shows an approval decision like any other."
 }
 
 /** The credentials are injected from the environment, never written to run state or diagnostics. */

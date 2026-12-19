@@ -46,6 +46,8 @@ With the first switch on, a CLI also takes steps that need no repository. Such a
 
 A CLI that has an npm package can be installed when it is missing (`aive agents install`): one `npm install -g <package>`, run when asked. Adding another CLI is adding a spec (`CliAgentSpecs`): its binary, its headless flags, how to read its output.
 
+A joined session of another program (docs/MCP.md, "A session that writes a repository") reuses steps 2, 7 and 8 above rather than a second copy: the same worktree on a new branch `aive/cli-session-<task>-<id>`, git with hooks off and the fixed identity, a change to `.git`, `.gitattributes` or `.gitmodules` refused, a symbolic link refused, the branch kept only when it holds a commit. The difference is who writes: the session sends a validated change and the app applies and commits it (`SessionRepoWorkspaces`); no program runs in the worktree.
+
 ## Role kits
 
 A CLI can work as one of The Aive's roles. For a task that names a role, the app writes that role's **kit** into the run's own worktree before the CLI starts: the skill, agent or instruction file in that vendor's own project-scoped format, built from the role itself (its name, description, instructions, and whether the work may write files; `RoleKit`). It is on by default and needs no setting; nothing touches your own CLI setup. The kit is taken out of the worktree again before anything is committed, so it is never on the task's branch, and the worktree goes with it. Nothing the app writes is ever an executable.

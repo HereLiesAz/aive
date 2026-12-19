@@ -34,16 +34,23 @@ class DesktopControlApi(
     /** The configured port; 0 picks a free one (tests). */
     val port: Int = configuredPort(),
     preferencesNode: () -> Preferences = { Preferences.userRoot().node(PREFERENCES_NODE) },
+    /**
+     * Serve the keeper desk routes (`aive desk`) too, with a second credential kept in [DESK_TOKEN_FILE] beside the token. Only the headless
+     * engine switches it on; the desktop app has its own screen and answers nothing over HTTP.
+     */
+    private val deskEnabled: Boolean = false,
 ) {
     private val preferences by lazy(preferencesNode)
     private val hostRef = AtomicReference<ControlHost?>(null)
     private val token = AtomicReference<String?>(null)
+    private val deskToken = AtomicReference<String?>(null)
 
     @Volatile
     private var http: HttpServer? = null
     private var executor: ExecutorService? = null
 
     val tokenFile: File get() = File(dir, TOKEN_FILE)
+    val deskTokenFile: File get() = File(dir, DESK_TOKEN_FILE)
     val discoveryFile: File get() = File(dir, DISCOVERY_FILE)
     val boundPort: Int get() = http?.address?.port ?: port
     val baseUrl: String get() = "http://127.0.0.1:$boundPort"
@@ -57,6 +64,7 @@ class DesktopControlApi(
             )
         },
         token = { token.get() },
+        deskToken = { deskToken.get() },
     )
 
     fun attachHost(value: ControlHost?) = hostRef.set(value)
@@ -79,7 +87,8 @@ class DesktopControlApi(
     @Synchronized
     fun start() {
         if (http != null) return
-        token.set(loadOrCreateToken())
+        token.set(loadOrCreateToken(tokenFile))
+        if (deskEnabled) deskToken.set(loadOrCreateToken(deskTokenFile))
         HttpRequestGuard.applyRequestTimeout()
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
         val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "aive-control").apply { isDaemon = true } }
@@ -100,7 +109,7 @@ class DesktopControlApi(
         runCatching { discoveryFile.delete() }
     }
 
-    private fun loadOrCreateToken(): String {
+    private fun loadOrCreateToken(tokenFile: File): String {
         secureDir()
         runCatching { tokenFile.readText().trim() }.getOrNull()?.takeIf { it.length >= 32 }?.let { return it }
         val fresh = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
@@ -114,7 +123,8 @@ class DesktopControlApi(
         // The address and where the token lives; never the token.
         writePrivate(
             discoveryFile,
-            """{"url":"$baseUrl","tokenFile":${jsonString(tokenFile.absolutePath)}}""",
+            if (deskEnabled) """{"url":"$baseUrl","tokenFile":${jsonString(tokenFile.absolutePath)},"deskTokenFile":${jsonString(deskTokenFile.absolutePath)}}"""
+            else """{"url":"$baseUrl","tokenFile":${jsonString(tokenFile.absolutePath)}}""",
         )
     }
 
@@ -193,6 +203,7 @@ class DesktopControlApi(
     companion object {
         const val DEFAULT_PORT = 41242
         const val TOKEN_FILE = "control-token"
+        const val DESK_TOKEN_FILE = "desk-token"
         const val DISCOVERY_FILE = "control.json"
         private const val PREFERENCES_NODE = "com/hereliesaz/aive/control-api"
         private const val ENABLED_KEY = "enabled"
@@ -239,4 +250,5 @@ internal abstract class ControlHostDelegate : ControlHost {
     override suspend fun listSources() = target().listSources()
     override suspend fun listAgents() = target().listAgents()
     override val hostBridge: com.hereliesaz.geministrator.control.HostBridge get() = target().hostBridge
+    override val deskBridge: com.hereliesaz.geministrator.control.DeskBridge get() = target().deskBridge
 }

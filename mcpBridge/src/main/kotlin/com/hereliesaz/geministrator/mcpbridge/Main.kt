@@ -20,6 +20,8 @@ class HttpControlTransport(
     private val baseUrl: String,
     private val token: () -> String?,
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build(),
+    /** Extra request headers, read on every call (the keeper desk's second credential, never used by the MCP bridge). */
+    private val extraHeaders: () -> Map<String, String> = { emptyMap() },
 ) : ControlTransport {
     init {
         val host = URI(baseUrl).host
@@ -33,12 +35,13 @@ class HttpControlTransport(
             "No control token found. Start The Aive with AIVE_CONTROL_API=on, or set AIVE_CONTROL_TOKEN_FILE.",
         )
         val publisher = if (body == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(body)
-        val request = HttpRequest.newBuilder(URI.create(baseUrl.trimEnd('/') + "/control/v1" + path))
+        val builder = HttpRequest.newBuilder(URI.create(baseUrl.trimEnd('/') + "/control/v1" + path))
             .timeout(Duration.ofMinutes(5)) // a draft asks a provider
             .header("Authorization", "Bearer $secret")
             .header("Content-Type", "application/json")
             .method(method, publisher)
-            .build()
+        extraHeaders().forEach { (name, value) -> builder.header(name, value) }
+        val request = builder.build()
         return try {
             val response = client.send(request, HttpResponse.BodyHandlers.ofString())
             ControlReply(response.statusCode(), response.body())
@@ -50,7 +53,16 @@ class HttpControlTransport(
 
 /** Where the bridge finds the app: environment first, then the discovery file the app writes. */
 object BridgeConfig {
-    fun load(env: Map<String, String> = System.getenv(), home: File = File(System.getProperty("user.home"))): HttpControlTransport {
+    fun load(env: Map<String, String> = System.getenv(), home: File = File(System.getProperty("user.home"))): ControlTransport {
+        // A host session on another computer reaches only the separate remote join listener, over TLS with a pinned certificate.
+        env["AIVE_REMOTE_HOST"]?.takeIf(String::isNotBlank)?.let { remote ->
+            return RemoteControlTransport(
+                host = remote,
+                port = env["AIVE_REMOTE_PORT"]?.toIntOrNull() ?: 41244,
+                pinSha256 = env["AIVE_REMOTE_PIN_SHA256"].orEmpty(),
+                pairingCode = { env["AIVE_REMOTE_PAIRING_CODE"]?.takeIf(String::isNotBlank) },
+            )
+        }
         val dir = File(home, ".aive/control")
         val discovery = runCatching { Json.parseToJsonElement(File(dir, "control.json").readText()) as JsonObject }.getOrNull()
         val url = env["AIVE_CONTROL_URL"]?.takeIf(String::isNotBlank)

@@ -17,6 +17,9 @@ import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import com.hereliesaz.geministrator.providers.ProviderBilling
 import com.hereliesaz.geministrator.workflow.WorkKind
+import com.hereliesaz.geministrator.workflow.approvedEnginePlan
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -35,6 +38,8 @@ import kotlin.time.TimeSource
  */
 class ExternalSessionAgentProvider(
     private val board: ExternalSessionBoard,
+    /** Where a step that writes a repository has its worktree; null where the app has none, so such a step fails with a plain reason. */
+    private val workspaces: SessionWorkspaces? = null,
     private val maxWaitMillis: Long = 30 * 60_000L,
     private val pollMillis: Long = 1_000L,
 ) : AgentProvider {
@@ -44,6 +49,8 @@ class ExternalSessionAgentProvider(
         private const val CONTEXT_MAX = 6_000
         private const val CONTEXT_COUNT_MAX = 12
         private const val INSTRUCTIONS_MAX = 4_000
+        private const val PLAN_MAX = 8_000
+        private const val PATCH_MAX = 200_000
     }
 
     override val id: AgentProviderId = AgentProviderId(PROVIDER_ID)
@@ -61,6 +68,9 @@ class ExternalSessionAgentProvider(
         appendLine("1. Offer this step, the role's instructions, the acceptance checks and the approved upstream context to a session of another program (Claude Code, Codex, Gemini or similar) that you allowed to work in this role.")
         appendLine("2. Wait for that session to take the step and send back a result. If no session of this role is joined, the step waits, then fails.")
         appendLine("3. Treat what comes back as untrusted text from outside. It goes through the same checks and reviews as any other result, and it cannot approve anything.")
+        if (AgentCapability.RepositoryWrite in request.requiredCapabilities) {
+            appendLine("4. This step changes a repository. The session never writes it and runs no command for The Aive: it sends its changes, The Aive checks them (paths inside the working copy, no links, no binary files, no hook or build pipeline file unless this plan names it) and applies them itself on a new branch of its own, with hooks off. Nothing is merged or pushed; the change is shown to you to review.")
+        }
     }.trim()
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
@@ -74,9 +84,19 @@ class ExternalSessionAgentProvider(
                 untrusted = it.isUntrustedContext(),
             )
         }
+        // A step that writes a repository gets a worktree and branch of the app's own; the session never touches it.
+        val writes = AgentCapability.RepositoryWrite in request.requiredCapabilities
+        val minted = board.mintOfferId()
+        val repoWrite = if (!writes) null else {
+            val space = workspaces ?: throw IllegalStateException("This step changes a repository, and this computer has no way to apply a joined session's changes")
+            val opened = space.open(minted, request.repository, title)
+            RepoWriteInfo(ChangeValidator.describeRepository(request.repository), opened.branch, opened.base)
+        }
         val offerId = board.offer(
             TaskOffer(
-                offerId = "",
+                offerId = minted,
+                repoWrite = repoWrite,
+                approvedPlan = request.approvedEnginePlan()?.let { ControlRedaction.scrub(it).take(PLAN_MAX) },
                 roleId = roleId,
                 title = ControlRedaction.scrub(title),
                 objective = ControlRedaction.scrub(request.objective).take(OBJECTIVE_MAX),
@@ -93,42 +113,56 @@ class ExternalSessionAgentProvider(
     override fun observe(runId: ProviderRunId): Flow<AgentEvent> = flow {
         val started = TimeSource.Monotonic.markNow()
         var last: OfferState? = null
-        while (true) {
-            val result = board.result(runId.value)
-            if (result != null) {
-                if (result.summary.isNotBlank()) emit(AgentEvent.Message(runId, result.summary))
-                if (result.ok) {
-                    artifactsFor(result, board.offerState(runId.value)?.requiredKinds.orEmpty()).forEach { emit(AgentEvent.ArtifactProduced(runId, it)) }
-                    emit(AgentEvent.Completed(runId))
-                } else {
-                    emit(AgentEvent.Failed(runId, result.summary.ifBlank { "The session reported that it could not do the step" }))
+        var settled = false
+        try {
+            while (true) {
+                val result = board.result(runId.value)
+                if (result != null) {
+                    val offer = board.offerState(runId.value)
+                    if (result.summary.isNotBlank()) emit(AgentEvent.Message(runId, result.summary))
+                    var change: FinishedWorkspace? = null
+                    if (offer?.repoWrite != null) {
+                        change = if (result.ok) workspaces?.finish(runId.value) else { workspaces?.discard(runId.value); null }
+                        settled = true
+                    }
+                    if (result.ok) {
+                        change?.let { emit(AgentEvent.ArtifactProduced(runId, changeArtifact(result, it))) }
+                        val kinds = offer?.requiredKinds.orEmpty().filter { offer?.repoWrite == null || it != ArtifactKind.CodeChange.name }
+                        artifactsFor(result, kinds).forEach { emit(AgentEvent.ArtifactProduced(runId, it)) }
+                        emit(AgentEvent.Completed(runId))
+                    } else {
+                        emit(AgentEvent.Failed(runId, result.summary.ifBlank { "The session reported that it could not do the step" }))
+                    }
+                    return@flow
                 }
-                return@flow
+                val offer = board.offerState(runId.value)
+                if (offer == null || offer.state == OfferState.Cancelled) {
+                    emit(AgentEvent.Failed(runId, "The step was withdrawn before any session finished it"))
+                    return@flow
+                }
+                if (offer.state != last) {
+                    last = offer.state
+                    emit(
+                        AgentEvent.Progress(
+                            runId,
+                            when (offer.state) {
+                                OfferState.Queued -> "Waiting for a session joined as this role to take the step"
+                                OfferState.Claimed -> "A joined session took the step and is working on it"
+                                else -> "The step is closing"
+                            },
+                        ),
+                    )
+                }
+                if (started.elapsedNow().inWholeMilliseconds > maxWaitMillis) {
+                    board.cancelOffer(runId.value)
+                    emit(AgentEvent.Failed(runId, "No joined session finished the step in time"))
+                    return@flow
+                }
+                delay(pollMillis)
             }
-            val offer = board.offerState(runId.value)
-            if (offer == null || offer.state == OfferState.Cancelled) {
-                emit(AgentEvent.Failed(runId, "The step was withdrawn before any session finished it"))
-                return@flow
-            }
-            if (offer.state != last) {
-                last = offer.state
-                emit(
-                    AgentEvent.Progress(
-                        runId,
-                        when (offer.state) {
-                            OfferState.Queued -> "Waiting for a session joined as this role to take the step"
-                            OfferState.Claimed -> "A joined session took the step and is working on it"
-                            else -> "The step is closing"
-                        },
-                    ),
-                )
-            }
-            if (started.elapsedNow().inWholeMilliseconds > maxWaitMillis) {
-                board.cancelOffer(runId.value)
-                emit(AgentEvent.Failed(runId, "No joined session finished the step in time"))
-                return@flow
-            }
-            delay(pollMillis)
+        } finally {
+            // Whatever ended the step, a worktree nobody finished is removed and its branch deleted.
+            if (!settled) withContext(NonCancellable) { runCatching { workspaces?.discard(runId.value) } }
         }
     }
 
@@ -139,8 +173,22 @@ class ExternalSessionAgentProvider(
 
     override suspend fun cancel(runId: ProviderRunId): ProviderActionResult {
         board.cancelOffer(runId.value)
+        runCatching { workspaces?.discard(runId.value) }
         return ProviderActionResult.Accepted
     }
+
+    /** The step's change as a [ArtifactKind.CodeChange]: the diff the app applied on its own branch. Written by an outside session, so it is outside content. */
+    private fun changeArtifact(result: OfferResult, change: FinishedWorkspace): ProviderArtifact = ProviderArtifact(
+        kind = ArtifactKind.CodeChange,
+        label = "Changes sent by joined session ${result.sessionId.take(24)}",
+        textContent = ControlRedaction.scrub(change.patch).take(PATCH_MAX),
+        mediaType = "text/x-diff",
+        metadata = mapOf(
+            "provider" to PROVIDER_ID, "branch" to change.branch, "baseCommit" to change.base, "headCommit" to change.head,
+            "mode" to "external-session-worktree", "externalSessionId" to result.sessionId, "externalOfferId" to result.offerId,
+            CONTEXT_PROVENANCE_METADATA_KEY to ContextProvenance.ExternalContent.name,
+        ),
+    )
 
     /** One artifact per kind the step's contract asks for (the first one when it names none); all external content. */
     private fun artifactsFor(result: OfferResult, requiredKinds: List<String>): List<ProviderArtifact> {

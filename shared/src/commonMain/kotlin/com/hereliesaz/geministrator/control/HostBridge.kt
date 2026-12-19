@@ -45,6 +45,7 @@ interface HostBridge {
     suspend fun sessionStatus(sessionId: String, body: JsonObject): JsonObject = hostUnavailable("Sessions")
     suspend fun sessionNextTask(sessionId: String, body: JsonObject): JsonObject = hostUnavailable("Sessions")
     suspend fun sessionSubmitResult(sessionId: String, body: JsonObject): JsonObject = hostUnavailable("Sessions")
+    suspend fun sessionSubmitChange(sessionId: String, body: JsonObject): JsonObject = hostUnavailable("Sessions")
     suspend fun sessionLeave(sessionId: String, body: JsonObject): JsonObject = hostUnavailable("Sessions")
     suspend fun sessionKitAttach(sessionId: String, body: JsonObject): JsonObject = hostUnavailable("Sessions")
 

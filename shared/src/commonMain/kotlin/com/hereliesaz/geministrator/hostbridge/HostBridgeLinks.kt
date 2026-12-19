@@ -15,10 +15,15 @@ import kotlinx.serialization.json.put
 object HostBridgeLinks {
     private var store: AzphaltStoreService? = null
 
+    /** A read-only service a platform without a Store screen (the desktop) makes for the tie-in alone; used only when no screen has linked one. */
+    private var standalone: AzphaltStoreService? = null
+
     fun linkStore(service: AzphaltStoreService?) { store = service }
 
+    fun linkStandaloneStore(service: AzphaltStoreService?) { standalone = service }
+
     private fun service(): AzphaltStoreService =
-        store ?: throw ControlException(ControlErrorCode.Unavailable, "The Store is not open in the app right now")
+        store ?: standalone ?: throw ControlException(ControlErrorCode.Unavailable, "The Store is not open in the app right now")
 
     suspend fun searchPackages(query: String): List<JsonObject> =
         service().search(query).packages.take(20).map(::summaryJson)

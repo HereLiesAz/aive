@@ -10,6 +10,15 @@ import kotlin.test.assertTrue
  * RuntimeControlHostTest; this keeps a later edit from quietly adding such a call.
  */
 class ControlApprovalBoundaryTest {
+    /**
+     * The one deliberate exception, decided by the owner: the keeper desk (`aive desk`, docs/MCP.md "A desk for the headless engine"). Its routes
+     * are dispatched through `host.deskBridge.<member>(...)` in ControlApi.kt, behind a second credential that no MCP tool holds, and the interface
+     * is `DeskBridge`. Only lines of ControlApi.kt that go through `deskBridge.` are exempt; every other line of every control source is still held
+     * to the rules below, and [theDeskDoorIsOnlyReachableWithItsOwnCredential] pins the exemption in place.
+     */
+    private fun withoutTheDeskDispatch(file: File, lines: List<String>): List<String> =
+        if (file.name == "ControlApi.kt") lines.filterNot { it.contains("deskBridge.") } else lines
+
     private val forbidden = listOf(
         "approveTask", "ApprovalGateCoordinator", "WorkflowApprovalService", "liftSpendStop", "liftSpendPause",
         "ProgressiveDelegation", "recordPlanRejection", "PlanRejectionService", "\\.approve\\(", "\\.reject\\(", "\\.applying\\(",
@@ -22,7 +31,7 @@ class ControlApprovalBoundaryTest {
         val files = dir.walkTopDown().filter { it.extension == "kt" }.toList()
         assertTrue(files.size >= 5, "control sources not found under ${dir.absolutePath}")
         for (file in files) {
-            val code = file.readLines().filterNot { line ->
+            val code = withoutTheDeskDispatch(file, file.readLines()).filterNot { line ->
                 val t = line.trim()
                 t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
             }
@@ -59,7 +68,7 @@ class ControlApprovalBoundaryTest {
         val answering = listOf("HostDesk", "\\.answer\\(", "\\.activate\\(", "\\.revoke\\(", "\\.turnAway\\(", "HostRequestInbox", "ExternalSessionBoard").map { Regex(it) }
         val dir = File("src/commonMain/kotlin/com/hereliesaz/geministrator/control")
         for (file in dir.walkTopDown().filter { it.extension == "kt" }) {
-            val code = file.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
+            val code = withoutTheDeskDispatch(file, file.readLines()).filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
             for (pattern in answering) {
                 val hit = code.firstOrNull { pattern.containsMatchIn(it) }
                 assertTrue(hit == null, "${file.name} refers to the answering side (${pattern.pattern}): $hit")
@@ -69,5 +78,19 @@ class ControlApprovalBoundaryTest {
         val names = com.hereliesaz.geministrator.control.HostBridge::class.java.methods.map { it.name.removePrefix("access$").substringBefore('$') }.toSet()
         assertTrue(names.any { it == "sessionJoin" }, "the host interface was not found: $names")
         assertTrue(names.none { verbs.containsMatchIn(it) }, "HostBridge members: $names")
+    }
+
+    /** The exemption above is only as wide as it says: the desk is reached through its own credential check, and the bridge has no tool for it. */
+    @Test
+    fun theDeskDoorIsOnlyReachableWithItsOwnCredential() {
+        val api = File("src/commonMain/kotlin/com/hereliesaz/geministrator/control/ControlApi.kt").readText()
+        assertTrue("if (route.name.startsWith(\"desk_\")) checkDesk(headers)" in api, "every desk route checks the desk credential before it dispatches")
+        val desk = api.lines().filter { it.contains("deskBridge.") }
+        assertTrue(desk.isNotEmpty() && desk.all { Regex("\"desk_[a-z_]+\" ->").containsMatchIn(it) || it.trim().startsWith("host.deskBridge.") }, "deskBridge is only called from desk_ branches: $desk")
+        val tools = File("../mcpBridge/src/main/kotlin/com/hereliesaz/geministrator/mcpbridge/Tools.kt").readText()
+        assertTrue("/desk" !in tools, "the bridge has no tool for a desk route")
+        val verbs = Regex("approve|reject|resolve|decide|release|lift|grant|allow|answer|activate|revoke|remove|decline|turnAway", RegexOption.IGNORE_CASE)
+        val hostMembers = com.hereliesaz.geministrator.control.ControlHost::class.java.methods.map { it.name.removePrefix("access$").substringBefore('$') }.toSet()
+        assertTrue("getDeskBridge" in hostMembers && hostMembers.none { it != "approveCreature" && it != "listApprovals" && verbs.containsMatchIn(it) }, "ControlHost members: $hostMembers")
     }
 }

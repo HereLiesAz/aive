@@ -26,6 +26,7 @@ fun main(args: Array<String>) {
                 println("aive run --objective <text> [--project <name>] | --hive <id> [--objective <text>]")
                 0
             } else runBlocking { runOnce(args.drop(1)) }
+            "desk" -> runDesk(args.drop(1))
             "resume" -> {
                 require(args.size == 1) { "Usage: aive resume" }
                 runBlocking { resume() }
@@ -41,6 +42,7 @@ fun main(args: Array<String>) {
                 val help = args.isEmpty() || args.first() in setOf("--help", "-h", "help")
                 if (help) {
                     println("Engine commands (handled here, not by the control API):\n  aive serve               Start the daemon and local keeper console\n" +
+                        "  aive desk [--once]       The keeper desk: answer what hosts asked of the running daemon\n" +
                         "  aive run --objective ...  Plan and run in this terminal\n" +
                         "  aive run --hive <id>      Run a saved hive in this terminal\n" +
                         "  aive resume              Resume an interrupted run in this terminal\n" +
@@ -69,6 +71,33 @@ fun main(args: Array<String>) {
     exitProcess(exitCode)
 }
 
+/**
+ * `aive desk`: the screen for the headless engine (docs/MCP.md, "A desk for the headless engine"). It needs the engine running and this
+ * user's two credential files; `--once` prints what waits and leaves (it does not count as a desk being there).
+ */
+private fun runDesk(args: List<String>): Int {
+    if (args == listOf("--help") || args == listOf("-h")) {
+        println("aive desk [--once]: show what waits for you in the running 'aive serve' and answer it with single keys (a allow, d decline, r remove, q quit)")
+        return 0
+    }
+    require(args.isEmpty() || args == listOf("--once")) { "Usage: aive desk [--once]" }
+    val client = DeskClient(DeskConnection.transport())
+    if (args == listOf("--once")) {
+        println(DeskRender.render(DeskState(view = client.peek())))
+        return 0
+    }
+    require(System.console() != null || System.getenv("AIVE_DESK_ALLOW_PIPE") == "1") { "The desk needs a terminal. Use 'aive desk --once' to look without one." }
+    val terminal = DeskTerminal()
+    val raw = terminal.enterRaw()
+    val keys = DeskLoop.queue()
+    Thread({ terminal.pump(keys, raw) }, "aive-desk-keys").apply { isDaemon = true }.start()
+    return try {
+        DeskLoop(client, keys, System.out, width = { System.getenv("COLUMNS")?.toIntOrNull() ?: 80 }).run()
+    } finally {
+        terminal.restore()
+    }
+}
+
 private fun keeperConsole(): KeeperConsole? =
     System.console()?.let { terminal -> KeeperConsole { prompt -> terminal.readLine("%s", prompt) } }
 
@@ -91,6 +120,7 @@ private suspend fun resume(): Int = HeadlessEngine.open().use { engine ->
 private suspend fun serve(): Int = HeadlessEngine.open().use { engine ->
     HeadlessControlServer.start(engine).use { server ->
         println("The Aive headless engine listening at ${server.address}. State is independent of the desktop application.")
+        println("Requests from other programs (Claude Code, Codex, Gemini) wait for a keeper desk: run 'aive desk' in a terminal on this computer to answer them.")
         // Telegram and Discord bots, only when the environment switches them on (docs/Chat-Bots.md). They cannot approve.
         HeadlessChatBots.startIfEnabled(engine).use {
             val terminal = System.console()

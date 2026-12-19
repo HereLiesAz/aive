@@ -146,12 +146,16 @@ class HostRequestInbox(
      * The person's answer, from the app's own screen only. A yes runs [apply] once and records what it said; if [apply] throws the
      * request ends Failed and nothing is retried. Answering a request that is no longer pending changes nothing.
      */
-    suspend fun answer(id: String, yes: Boolean, apply: suspend (HostProposal) -> String): HostProposal? {
+    suspend fun answer(id: String, yes: Boolean, declineNote: String? = null, apply: suspend (HostProposal) -> String): HostProposal? {
         val taken = mutex.withLock {
             expire()
             val current = items[id] ?: return null
             if (current.status != ProposalStatus.Pending) return current
-            val next = current.copy(status = if (yes) ProposalStatus.Approved else ProposalStatus.Declined, decidedAt = now())
+            val next = current.copy(
+                status = if (yes) ProposalStatus.Approved else ProposalStatus.Declined,
+                decidedAt = now(),
+                outcome = if (yes) null else declineNote?.let { clean(it, 240) },
+            )
             items[id] = next
             audit("host request $id ${if (yes) "allowed" else "declined"} by the person")
             next

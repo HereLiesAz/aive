@@ -16,4 +16,3 @@ Verified against OpenAI's Codex docs (MCP `config.toml` tables, `.agents/skills`
 
 ## Not included (planned)
 
-- **The two-way tie-in on the headless engine**: The requests need a person to answer them on a screen, and `aive serve` has none. The tools answer `unavailable` there until the keeper terminal can answer them (an owner decision).

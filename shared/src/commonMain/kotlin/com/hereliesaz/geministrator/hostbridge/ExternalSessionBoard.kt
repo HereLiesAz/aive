@@ -42,6 +42,9 @@ data class OfferContext(val label: String, val text: String, val untrusted: Bool
 
 enum class OfferState { Queued, Claimed, Done, Cancelled }
 
+/** Where the app applies the changes a session submits for a step that writes a repository: the repository's name, the app's own branch and the commit it is based on. */
+data class RepoWriteInfo(val repositoryName: String, val branch: String, val baseCommit: String)
+
 /** A step the engine assigned to a role, waiting for a session of that role to take it. */
 data class TaskOffer(
     val offerId: String,
@@ -59,6 +62,12 @@ data class TaskOffer(
     val attempts: Int = 0,
     /** The artifact kinds the step's contract asks for, by name; the answer is filed as these. */
     val requiredKinds: List<String> = emptyList(),
+    /** Set when the step writes a repository: the session never does, it sends changes with `aive_session_submit_change`. */
+    val repoWrite: RepoWriteInfo? = null,
+    /** The plan the person approved for this step; a hook or pipeline file is accepted only when it names the path. */
+    val approvedPlan: String? = null,
+    /** How many times changes were sent for this step. */
+    val changeSubmissions: Int = 0,
 )
 
 data class ResultArtifact(val label: String, val text: String, val kind: String)
@@ -231,6 +240,20 @@ class ExternalSessionBoard(
     suspend fun cancelOffer(offerId: String) = mutex.withLock {
         offers[offerId]?.let { if (it.state != OfferState.Done) offers[offerId] = it.copy(state = OfferState.Cancelled) }
         Unit
+    }
+
+    /** A fresh id for a step, for an adapter that needs it before the step is offered (to open a worktree for it). */
+    fun mintOfferId(): String = newOfferId()
+
+    /** The step this session holds, if any. */
+    suspend fun claimedBy(sessionId: String): TaskOffer? = mutex.withLock { offers.values.firstOrNull { it.state == OfferState.Claimed && it.claimedBy == sessionId } }
+
+    /** Counts one more submission of changes for [offerId] and returns the new count, or null when the step is gone. */
+    suspend fun countChange(offerId: String): Int? = mutex.withLock {
+        val o = offers[offerId] ?: return@withLock null
+        val next = o.copy(changeSubmissions = o.changeSubmissions + 1)
+        offers[offerId] = next
+        next.changeSubmissions
     }
 
     suspend fun result(offerId: String): OfferResult? = mutex.withLock { results[offerId] }

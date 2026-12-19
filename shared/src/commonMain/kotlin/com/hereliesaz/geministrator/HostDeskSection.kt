@@ -17,6 +17,23 @@ import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.hostbridge.HostDeskItem
 import com.hereliesaz.geministrator.hostbridge.HostDeskSession
 import com.hereliesaz.geministrator.hostbridge.LocalHostDesk
+import com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin
+import com.hereliesaz.geministrator.hostbridge.RemoteJoinState
+import com.hereliesaz.geministrator.resources.remotejoin_addresses
+import com.hereliesaz.geministrator.resources.remotejoin_addresses_hint
+import com.hereliesaz.geministrator.resources.remotejoin_code
+import com.hereliesaz.geministrator.resources.remotejoin_confirm_on
+import com.hereliesaz.geministrator.resources.remotejoin_confirm_public
+import com.hereliesaz.geministrator.resources.remotejoin_detail
+import com.hereliesaz.geministrator.resources.remotejoin_fingerprint
+import com.hereliesaz.geministrator.resources.remotejoin_new_code
+import com.hereliesaz.geministrator.resources.remotejoin_no_code
+import com.hereliesaz.geministrator.resources.remotejoin_on
+import com.hereliesaz.geministrator.resources.remotejoin_recent
+import com.hereliesaz.geministrator.resources.remotejoin_settings
+import com.hereliesaz.geministrator.resources.remotejoin_stop
+import com.hereliesaz.geministrator.resources.remotejoin_title
+import com.hereliesaz.geministrator.resources.remotejoin_turn_on
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hostdesk_allow
 import com.hereliesaz.geministrator.resources.hostdesk_decline
@@ -38,6 +55,12 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun HostDeskSection() {
+    HostDeskRequests()
+    RemoteJoinSection()
+}
+
+@Composable
+private fun HostDeskRequests() {
     val desk = LocalHostDesk.current ?: return
     var reload by remember { mutableStateOf(0) }
     val waiting by produceState<List<HostDeskItem>>(emptyList(), reload) {
@@ -71,6 +94,59 @@ internal fun HostDeskSection() {
         if (recent.isNotEmpty()) {
             Text(stringResource(Res.string.hostdesk_recent), style = deviceDim)
             recent.take(8).forEach { Text(it, style = deviceDim) }
+        }
+    }
+}
+
+/**
+ * Settings › Local agents › Let a program on another computer join (docs/THREAT_MODEL.md, "Joining from another computer"): a switch that
+ * is off by default, the addresses allowed (your own networks when empty), a one-time pairing code, the certificate fingerprint to check, and
+ * one tap to stop. Turning it on takes a plain-words confirm, and an address outside your own networks takes a second one.
+ */
+@Composable
+private fun RemoteJoinSection() {
+    val control = LocalRemoteJoin.current ?: return
+    var reload by remember { mutableStateOf(0) }
+    val state by produceState<RemoteJoinState?>(null, reload) {
+        while (true) { value = runCatching { control.state() }.getOrNull(); delay(2_000) }
+    }
+    var allowlist by remember { mutableStateOf<String?>(null) }
+    var confirmed by remember { mutableStateOf(false) }
+    var confirmedPublic by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<String?>(null) }
+    var config by remember { mutableStateOf<String?>(null) }
+    val scope = rememberLoggedScope()
+    val s = state ?: return
+    val text = allowlist ?: s.allowlist
+    val public = control.allowsPublicAddresses(text)
+    val problem = control.allowlistProblem(text)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(Res.string.remotejoin_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(stringResource(Res.string.remotejoin_detail), style = deviceDim)
+        if (!s.running) {
+            Text(stringResource(Res.string.remotejoin_addresses), style = deviceDim)
+            HudField(text, { allowlist = it.take(400); confirmed = false; confirmedPublic = false }, stringResource(Res.string.remotejoin_addresses_hint), stringResource(Res.string.remotejoin_addresses))
+            problem?.let { Text(it, style = deviceDim) }
+            HudAction(stringResource(Res.string.remotejoin_confirm_on), { confirmed = !confirmed }, glyph = if (confirmed) HudGlyph.Check else null, tag = "remotejoin-confirm")
+            if (public) HudAction(stringResource(Res.string.remotejoin_confirm_public), { confirmedPublic = !confirmedPublic }, glyph = if (confirmedPublic) HudGlyph.Check else null, tag = "remotejoin-confirm-public")
+            HudAction(
+                stringResource(Res.string.remotejoin_turn_on),
+                { scope.launch { said = control.start(text, s.port, confirmedPublic); reload++ } },
+                enabled = confirmed && problem == null && (!public || confirmedPublic), tag = "remotejoin-on",
+            )
+        } else {
+            Text(stringResource(Res.string.remotejoin_on, s.port, s.connections), style = deviceDim)
+            Text(s.pairingCode?.let { stringResource(Res.string.remotejoin_code, it, s.codeSecondsLeft.toInt()) } ?: stringResource(Res.string.remotejoin_no_code), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+            s.fingerprint?.let { Text(stringResource(Res.string.remotejoin_fingerprint, it), style = deviceDim) }
+            HudAction(stringResource(Res.string.remotejoin_new_code), { scope.launch { said = control.newCode(); reload++ } }, tag = "remotejoin-new-code")
+            HudAction(stringResource(Res.string.remotejoin_settings), { scope.launch { config = control.bridgeConfig() } }, tag = "remotejoin-config")
+            config?.let { Text(it, style = deviceDim) }
+            HudAction(stringResource(Res.string.remotejoin_stop), { scope.launch { said = control.stop(); config = null; confirmed = false; confirmedPublic = false; reload++ } }, tag = "remotejoin-stop")
+        }
+        (said ?: s.problem)?.let { Text(it, style = deviceDim) }
+        if (s.recent.isNotEmpty()) {
+            Text(stringResource(Res.string.remotejoin_recent), style = deviceDim)
+            s.recent.take(6).forEach { Text(it, style = deviceDim) }
         }
     }
 }
