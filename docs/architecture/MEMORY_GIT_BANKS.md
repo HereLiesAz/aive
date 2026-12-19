@@ -39,12 +39,16 @@ All from the full read of the current docs (2026-12-19).
 | The memory branch and CI | Pushes to `main` run release and Pages jobs. | The workflow triggers on pushes to the memory branch only, and nothing on `main` triggers on it. |
 | The plugin's shape | Memory is not a tool. The only command is a bare `/remindme`; cue clouds arrive by themselves. No model-directed write or delete. ChatGPT cannot host a plugin today (stdio bridge only). | The plugin injects cues and offers no memory tools. ChatGPT is out until a public streamable transport exists. |
 
-## Open questions for the owner
+## The owner's answers (2026-12-19)
 
-1. Is the whole chat archived raw, or scrubbed first?
-2. Do forget and retention go, with the wipe?
-3. Is the key custody above right: a copy in the platform keystore, a copy in the repository secret, both derived from one seed?
-4. May a searcher fetch from the external branch when the user has chosen external saving, with local clones as the cache?
+1. **What is archived.** "You do not get to choose what goes in." The whole chat is archived **encrypted**, and the plugin does that on the device. Nothing is scrubbed first.
+2. **Forget and retention.** The owner answered "Absolutely not" to whether they go, and asked what retention is. Not yet settled: see below.
+3. **Key custody.** Yes: a copy in the platform keystore and a copy in the repository secret, both derived from one seed.
+4. **Fetching.** Yes: a searcher may fetch from the external branch when the user has chosen external saving, with local clones as the cache. This includes **any other external repositories added to the environment context**, called a neighborhood (the app's word for a project; a neighborhood can be widened to include another, `MemoryBankLogic.kt`).
+
+## Still open
+
+**Retention** is the Settings > Memory choice of how long raw session text is kept (`Memory-layer.md` "raw-history retention", `PRIVACY.md`). By default it is kept for good; the keeper may opt in to removing it after an age, and that purge is the one audited exception to add-only. **Forget** removes a memory, its dependent habits and procedures, and its descendants' copies. Both delete, and a committed bank is permanent history, so either would need a history rewrite on the memory branch. The owner's "Absolutely not" needs one more word: do forget and retention **stay** (the memory branch must then allow a rewrite for them), or do they **go** like the wipe?
 
 ## What this changes in the existing docs
 
