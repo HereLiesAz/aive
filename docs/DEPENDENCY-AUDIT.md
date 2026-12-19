@@ -12,8 +12,8 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 |---|---|---|---|---|
 | Gradle wrapper | 9.9.3 | 9.9.4 | **upgrade** (cluster 1) | Patch release; the wrapper's SHA-256 is updated with it. 9.10 and 10.0 exist only as milestone / nightly. |
 | Android Gradle Plugin (`agp`) | 9.5.3 | 9.5.3 | stay | Already the newest stable; 9.7.0-alpha01 is the only newer build. |
-| Kotlin (`kotlin`, KGP, compose compiler, serialization plugin) | 2.4.21 | 2.5.0 | **upgrade** (cluster 2) | 2.5.0 is final (2.5.0-RC2 preceded it). |
-| Compose Multiplatform (`compose`) | 1.12.2 | 1.13.0 | **upgrade** (cluster 2) | Stable; 1.14.0-alpha01 is not taken. |
+| Kotlin (`kotlin`, KGP, compose compiler, serialization plugin) | 2.4.21 | 2.5.0 | **upgraded** (cluster 2, done) | 2.5.0 is final (2.5.0-RC2 preceded it). |
+| Compose Multiplatform (`compose`) | 1.12.2 | 1.13.0 | **upgraded** (cluster 2, done) | Stable; 1.14.0-alpha01 is not taken. |
 | JDK / `jvmTarget` / Java source level | 21 | 25 (LTS) | stay | JDK 21 is the documented build JDK (`docs/BUILDING.md`); AGP/D8 desugaring of Java 25 sources is not something this audit could verify on API 26. Not a regression risk worth taking for no feature need. |
 | `compileSdk` / `targetSdk` | 37 | 37 | stay | Already the newest platform. |
 | `minSdk` | 26 | n/a | stay | A product constraint, not a version to chase. |
@@ -62,7 +62,7 @@ These are minimum versions forced onto transitive requests, not pins to the newe
 
 | Item | Was | Latest stable | Decision | Reason |
 |---|---|---|---|---|
-| `kotlin-gradle-plugin` | 2.4.21 | 2.5.0 | **raise** with Kotlin (cluster 2) | The floor must not sit below the project's own Kotlin. |
+| `kotlin-gradle-plugin` | 2.4.21 | 2.5.0 | **raised** with Kotlin (cluster 2, done) | The floor must not sit below the project's own Kotlin. |
 | `jackson-core` / `jackson-databind` | 2.22.4 | 2.23.1 | raise (cluster 5) | Arrives only transitively. |
 | `bcprov-jdk18on` / `bcpkix-jdk18on` | 1.86 | 1.87 | raise (cluster 5) | Library already uses 1.87. |
 | `commons-lang3` | 3.21.0 | 3.22.0 | raise (cluster 5) | Transitive only. |
