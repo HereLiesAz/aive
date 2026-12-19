@@ -36,21 +36,6 @@ class SqlProcedureStore(
 
     override suspend fun read(): ProcedureSnapshot = mutex.withLock { readUnlocked() }
 
-    override suspend fun clear(expectedRevision: Long): Boolean = mutex.withLock {
-        var cleared = false
-        database.transaction {
-            val current = readUnlocked()
-            if (current.revision != expectedRevision) return@transaction
-            queries.deleteEvidence()
-            queries.deleteTraces()
-            queries.deleteDefinitions()
-            queries.deleteArtifacts()
-            queries.setRevision((current.revision + 1).toString())
-            cleared = true
-        }
-        cleared
-    }
-
     override suspend fun replace(expectedRevision: Long, replacement: ProcedureSnapshot): Boolean = mutex.withLock {
         var written = false
         database.transaction {

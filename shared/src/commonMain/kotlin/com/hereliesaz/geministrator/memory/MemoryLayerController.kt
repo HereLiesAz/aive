@@ -1256,16 +1256,6 @@ class MemoryLayerController(
         forgetEpisode(episodeId)
     }
 
-    /** Clears every swarm's own records, bank by bank ([clearAll]); the Memory screen's selection is put back after. */
-    suspend fun clearEverything() {
-        val before = selectedBank.value
-        for (bank in banks.known()) {
-            selectBank(bank)
-            clearAll()
-        }
-        if (before != null) selectBank(before)
-    }
-
     /**
      * Every swarm's own records as one JSON document ([MemoryBackupPayload]), unsealed: the keeper's plain export, and what a sealed
      * backup is made from. A bank that cannot be read is left out.
@@ -1407,7 +1397,7 @@ class MemoryLayerController(
 
     /**
      * Installs [snapshot] over all of [own], as a compare-and-set against the revision just read. A bank whose records cannot
-     * be decoded has no revision to compare with, and it is exactly what Clear all and an import are for: it is replaced outright.
+     * be decoded has no revision to compare with, and it is exactly what a restore or an import is for: it is replaced outright.
      */
     private suspend fun replaceWhole(own: MemoryStore, snapshot: MemorySnapshot) {
         while (true) {
@@ -1419,41 +1409,6 @@ class MemoryLayerController(
                 return
             }
         }
-    }
-
-    /** Clears the selected workflow's own records. Ancestors' and other workflows' banks are untouched. */
-    suspend fun clearAll() {
-        drainMutex.withLock {
-            val own = selectedOwnStore() ?: return@withLock
-            val workflowId = selectedWorkflow() ?: return@withLock
-            // Erase the procedure sidecar first; it must not remain after "clear all memory".
-            procedureCatalog?.own(workflowId)?.let { bank ->
-                while (true) {
-                    val current = bank.read()
-                    if (bank.clear(current.revision)) break
-                }
-            }
-            collectiveCaptureMutex.withLock {
-                // Erase staged collective replies before clearing the bank, so release cannot resurrect them.
-                val held = settingsStore.captureJournal
-                for ((key, envelope) in held.pending()) {
-                    val owner = envelope.workflowRunId ?: memoryWorkflowOf(null, envelope.taskRunId, envelope.sourceSessionId)
-                    if (owner == workflowId) {
-                        if (key.startsWith("collective:") || key.startsWith("direct-reply:")) held.record(key, null)
-                        else runCatchingCancellable { held.record(key, null) }
-                    }
-                }
-                // Compare-and-set, as forgetting does, so a deposit racing the clear is not half-erased.
-                replaceWhole(own, MemorySnapshot())
-            }
-            resetLayers()
-            // Replay templates were generalised from what this memory held: they go with it.
-            MemoryRuntimeBridge.replayLedger?.invalidateAll()
-            responsibilityLedger.clear()
-            recollectionLinkers.clear()
-            MemoryResponsibilityDefaults.ensure(responsibilityLedger)
-        }
-        publish()
     }
 
     /**

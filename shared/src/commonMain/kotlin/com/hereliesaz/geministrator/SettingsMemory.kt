@@ -49,7 +49,6 @@ private class Said(val res: StringResource, val args: List<Any> = emptyList())
 
 /** What waits for the keeper's yes. */
 private sealed interface Pending {
-    data object Clear : Pending
     data object Restore : Pending
     class Forget(val row: MemoryEpisodeListing) : Pending
     class Retain(val choice: RawRetentionChoice, val goesNow: Int) : Pending
@@ -116,24 +115,9 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLaye
             HudAction(stringResource(Res.string.memctl_forget_close), { listing = null; if (pending is Pending.Forget) pending = null }, tag = "memory-forget-close")
         }
 
-        // Clear all.
-        HudAction(stringResource(Res.string.memctl_clear_open), { pending = Pending.Clear }, tag = "memory-clear-open")
-
         // The one question that waits for a yes, wherever it was asked from.
         when (val ask = pending) {
             null -> Unit
-            Pending.Clear -> Confirm(
-                stringResource(Res.string.memctl_clear_confirm), stringResource(Res.string.memctl_clear_yes), "memory-clear-yes",
-                onNo = { pending = null },
-                onYes = {
-                    pending = null
-                    launchWork {
-                        keeper.controller.clearEverything()
-                        listing = null
-                        Said(Res.string.memctl_clear_done)
-                    }
-                },
-            )
             is Pending.Forget -> Confirm(
                 stringResource(Res.string.memctl_forget_confirm), stringResource(Res.string.memctl_forget_yes), "memory-forget-yes",
                 onNo = { pending = null },

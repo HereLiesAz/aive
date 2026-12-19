@@ -35,8 +35,6 @@ interface ProcedureStore {
     suspend fun read(): ProcedureSnapshot
     /** False on revision conflict; invalid or cross-bank writes throw. */
     suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean
-    /** Explicit privacy erasure; its revision is advanced so old writers cannot restore data. */
-    suspend fun clear(expectedRevision: Long): Boolean
     /** Atomic, revision-checked replacement for validated imports. Never copy imported revisions. */
     suspend fun replace(expectedRevision: Long, snapshot: ProcedureSnapshot): Boolean
     /** Erase an episode's derived candidates, evidence and exact trace receipts. */
@@ -60,12 +58,6 @@ class InMemoryProcedureStore(
     }
 
     override suspend fun read(): ProcedureSnapshot = mutex.withLock { snapshot }
-
-    override suspend fun clear(expectedRevision: Long): Boolean = mutex.withLock {
-        if (snapshot.revision != expectedRevision) return@withLock false
-        snapshot = ProcedureSnapshot(revision = snapshot.revision + 1)
-        true
-    }
 
     override suspend fun replace(expectedRevision: Long, replacement: ProcedureSnapshot): Boolean = mutex.withLock {
         if (snapshot.revision != expectedRevision) return@withLock false
