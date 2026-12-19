@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -66,6 +67,14 @@ private class FakeApp : ControlHost {
     override suspend fun setRoleProvider(roleId: String, providerId: String?): JsonObject { log += "provider:$roleId:$providerId"; return o("id" to s(roleId)) }
     override suspend fun startRun(spec: JsonObject): JsonObject { log += "start:$spec"; return o("id" to s("r2")) }
     override suspend fun stopRun(runId: String): JsonObject { runLive = false; log += "stop:$runId"; return o("stopped" to s(runId)) }
+
+    /** The two-way tie-in: only what these tests drive is answered; the rest is the interface's own "not available". */
+    override val hostBridge: com.hereliesaz.geministrator.control.HostBridge = object : com.hereliesaz.geministrator.control.HostBridge {
+        override suspend fun memorySearch(query: String, limit: Int): JsonObject { log += "memory:$query:$limit"; return o("results" to JsonArray(emptyList())) }
+        override suspend fun memoryPropose(body: JsonObject): JsonObject { log += "propose:$body"; return o("requestId" to s("r-1"), "status" to s("pending")) }
+        override suspend fun sessionJoin(body: JsonObject): JsonObject { log += "join:$body"; return o("state" to s("waiting_for_you")) }
+        override suspend fun sessionNextTask(sessionId: String, body: JsonObject): JsonObject { log += "next:$sessionId:$body"; return o("task" to JsonNull) }
+    }
 }
 
 class BridgeAgainstControlApiTest {
@@ -138,6 +147,48 @@ class BridgeAgainstControlApiTest {
         assertEquals(listOf("aive_list_approvals"), approvalTools.map { it.name })
         assertEquals("GET", approvalTools.single().method)
         assertTrue(approvalTools.single().readOnly)
+    }
+
+    @Test
+    fun theTieInToolsOnlyReadOrFileARequestAndNoneAnswersOne() {
+        val tieIn = Tools.all.filter { it.path.startsWith("/memory") || it.path.startsWith("/schedules") || it.path.startsWith("/packages") || it.path.startsWith("/package-requests") ||
+            it.path.startsWith("/repositories") || it.path.startsWith("/proposals") || it.path.startsWith("/sessions") }
+        assertEquals(19, tieIn.size, tieIn.map { it.name }.toString())
+        val answering = Regex("answer|activate|revoke|remove|decline|approve|allow|grant|decide|resolve", RegexOption.IGNORE_CASE)
+        for (t in tieIn) {
+            assertTrue(t.name.startsWith("aive_"), t.name)
+            assertFalse(answering.containsMatchIn(t.name), t.name)
+            assertFalse(t.destructive, t.name)
+            // A read is a GET; everything else only files a request or acts as the session itself, and says so.
+            if (t.method == "GET") assertTrue(t.readOnly, t.name) else assertTrue(t.path.contains("proposals") || t.path.contains("requests") || t.path.startsWith("/sessions"), t.name)
+        }
+        // The tools that file a request say that nothing changes until the person answers in the app.
+        for (name in listOf("aive_memory_propose", "aive_schedule_propose", "aive_package_request", "aive_repository_plan", "aive_session_join", "aive_session_request_kit")) {
+            val d = Tools.byName(name)!!.description
+            assertTrue("NOT" in d || "files a request" in d, "$name: $d")
+        }
+    }
+
+    @Test
+    fun theTieInReachesTheAppThroughTheSameDoorAndAnUnwiredPartIsPlainlyUnavailable() {
+        assertFalse(isError(callTool("aive_memory_search", buildJsonObject { put("query", "cache"); put("limit", 3) })))
+        assertEquals("memory:cache:3", app.log.last())
+        val filed = callTool("aive_memory_propose", buildJsonObject { put("text", "a note"); put("host", "Claude Code") })
+        assertFalse(isError(filed))
+        assertTrue("pending" in text(filed))
+        val join = callTool("aive_session_join", buildJsonObject { put("sessionId", "sess-1"); put("host", "Claude Code"); put("role", "product-manager") })
+        assertFalse(isError(join))
+        assertTrue(app.log.last().startsWith("join:") && "sess-1" in app.log.last())
+        // The session id travels in the path and the key in the body, and the key is never part of the path.
+        val (_, path, body) = Tools.request(Tools.byName("aive_session_next_task")!!, buildJsonObject { put("id", "sess-1"); put("sessionKey", "k-secret") })
+        assertEquals("/sessions/sess-1/next-task", path)
+        assertTrue("k-secret" in body!! && "k-secret" !in path)
+        assertFalse(isError(callTool("aive_session_next_task", buildJsonObject { put("id", "sess-1"); put("sessionKey", "k") })))
+        val unwired = callTool("aive_schedules_list")
+        assertTrue(isError(unwired) && "unavailable" in text(unwired), text(unwired))
+        // The arguments are checked against the tool's own schema: no extra fields, and the required ones.
+        assertTrue(isError(callTool("aive_memory_propose", buildJsonObject { put("text", "x"); put("host", "h"); put("approve", true) })))
+        assertTrue(isError(callTool("aive_session_join", buildJsonObject { put("sessionId", "sess-2") })))
     }
 
     @Test

@@ -247,10 +247,18 @@ fun main() {
     val controlRuntime = java.util.concurrent.atomic.AtomicReference<ApplicationRuntime?>(null)
     val controlDrafter = java.util.concurrent.atomic.AtomicReference<(suspend (String) -> com.hereliesaz.geministrator.control.ControlDraftOutcome)?>(null)
     val controlApi = DesktopControlApi()
+    // Two-way tie-in for provider hosts (docs/MCP.md): memory, schedules, Store, repositories and sessions working as roles. It reads, and files
+    // requests that wait on the Host desk (Settings > Local agents); only that screen answers them, never the control API.
+    val hostBridge = com.hereliesaz.geministrator.DesktopHostServices.create(
+        runtime = controlRuntime::get,
+        memory = memoryLayer,
+        schedules = com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore(),
+    )
     val controlHost = com.hereliesaz.geministrator.control.RuntimeControlHost(
             runtime = controlRuntime::get,
             authoredStore = com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore(),
             drafter = controlDrafter::get,
+            bridge = hostBridge,
             appVersion = System.getProperty("jpackage.app-version")?.takeIf(String::isNotBlank) ?: "dev",
             sourcesView = { ControlViews.sources() },
             agentsView = { ControlViews.agents() },
@@ -346,7 +354,9 @@ fun main() {
                 val providers = remember(credentials, repositoryCredentials, onDeviceSmallTasksEnabled, cliAgentsGeneration) {
                     configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, codeExecution) +
                         listOfNotNull(onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, onDeviceTextGenerator)) +
-                        configuredCliProviders()
+                        configuredCliProviders() +
+                        // A role may prefer this one by id: its steps go to a session of another program that you allowed to work in that role.
+                        listOf(com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(hostBridge.board))
                 }
                 val baseExecutorIntegrations = remember(repositoryCredentials, credentials) {
                     val configured = configuredDesktopExecutorIntegrations(repositoryCredentials, httpClient, roleSurfaceRuntime)
@@ -639,6 +649,7 @@ fun main() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKitGlobalHost() },
                         com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopPluginSourceHost() },
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
@@ -801,6 +812,8 @@ fun main() {
         testRunner.close()
         runCatching { a2aServer.stop() }
         runCatching { controlApi.stop() }
+        // Sessions end and any role kit attached into a checkout is taken out.
+        runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         memoryLayer.detach()
         memoryScope.cancel()
         memorySessions.close()

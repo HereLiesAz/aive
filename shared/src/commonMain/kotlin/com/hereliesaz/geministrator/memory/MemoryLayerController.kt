@@ -548,14 +548,20 @@ class MemoryLayerController(
      * deliberate note is: the same queue and consolidation, so afterwards it is an ordinary memory, recalled and linked like any other.
      * Null when no swarm's bank is selected or [text] is blank.
      */
-    suspend fun bankKeeperMemory(text: String, title: String = "Keeper memory", suggestMechanisms: Boolean = true): MemoryQueueEntry? {
+    suspend fun bankKeeperMemory(
+        text: String,
+        title: String = "Keeper memory",
+        suggestMechanisms: Boolean = true,
+        /** Who the note is from, in the stored source id: the keeper's own vault by default; a host's note the keeper allowed says `external:<host>`. */
+        source: String = "keeper:vault",
+    ): MemoryQueueEntry? {
         val body = text.trim()
         if (body.isEmpty()) return null
         val workflow = selectedWorkflow() ?: return null
         val now = nowEpochMillis()
         val entry = layerFor(workflow).queue.enqueueBank(
             MemoryBankRequest(
-                sourceSessionId = "keeper:vault:$now",
+                sourceSessionId = "$source:$now",
                 text = body,
                 label = title.trim().ifEmpty { "Keeper memory" },
                 sourceKind = MemorySourceKind.Message,
@@ -568,6 +574,21 @@ class MemoryLayerController(
         drainSoon()
         if (suggestMechanisms) proposeMechanismsSoon(body)
         return entry
+    }
+
+    /**
+     * What a provider host may read through the control API's tie-in (docs/MCP.md): the best matches in the selected swarm's memory,
+     * bounded. Empty when no bank is selected. Read-only; it records no recall, banks nothing and changes no attention.
+     */
+    suspend fun recallForHost(text: String, max: Int): List<MemoryRecallHit> {
+        val workflow = selectedWorkflow() ?: return emptyList()
+        return recallFor(workflow, text, MemoryResolution.Context, max.coerceIn(1, 10))
+    }
+
+    /** One memory of the selected swarm's lineage by id, for a provider host's read; null when there is none or no bank is selected. */
+    suspend fun nodeForHost(id: String): MemoryNode? {
+        val workflow = selectedWorkflow() ?: return null
+        return lineageSnapshot(workflow).nodes.firstOrNull { it.id.value == id }
     }
 
     /**

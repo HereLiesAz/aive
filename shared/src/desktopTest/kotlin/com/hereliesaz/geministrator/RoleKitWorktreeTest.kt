@@ -64,4 +64,21 @@ class RoleKitWorktreeTest {
         assertEquals("", git("status", "--porcelain").trim(), "nothing for `git add -A` to pick up")
         dir.deleteRecursively()
     }
+
+    @Test
+    fun createOnlyNeverAddsABlockToAFileThatIsThere_andPreviewSaysSoWithoutWriting() {
+        val dir = tree()
+        File(dir, "AGENTS.md").writeText("# mine\n")
+        val said = RoleKitWorktree.preview(dir, listOf(whole, block), createOnly = true)
+        assertEquals(listOf("Will create ${whole.relativePath}", "Will skip AGENTS.md: a file of that name is already there"), said)
+        assertFalse(File(dir, whole.relativePath).exists(), "a preview writes nothing")
+        val kit = RoleKitWorktree.install(dir, "x", listOf(whole, block), createOnly = true)
+        assertEquals("# mine\n", File(dir, "AGENTS.md").readText(), "the tracked file is untouched")
+        assertEquals(listOf(whole.relativePath), kit.written)
+        assertTrue(kit.createdPaths.single().endsWith("SKILL.md"))
+        kit.remove()
+        assertEquals("# mine\n", File(dir, "AGENTS.md").readText())
+        assertFalse(File(dir, whole.relativePath).exists())
+        dir.deleteRecursively()
+    }
 }

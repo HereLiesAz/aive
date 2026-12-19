@@ -75,7 +75,11 @@ class RuntimeControlHost(
     private val agentsView: suspend () -> JsonObject = { JsonObject(emptyMap()) },
     /** Whether the owner switched remote approval on (never on by default); read each time, so turning it off takes effect at once. */
     private val allowRemoteApproval: () -> Boolean = { false },
+    /** The two-way tie-in for provider hosts (docs/MCP.md, "Two-way tie-in"); nothing is wired unless the app gives one. */
+    private val bridge: HostBridge = HostBridge.None,
 ) : ControlHost {
+
+    override val hostBridge: HostBridge get() = bridge
 
     override val remoteApprovalAllowed: Boolean get() = allowRemoteApproval()
 

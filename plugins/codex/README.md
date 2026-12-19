@@ -16,6 +16,4 @@ Verified against OpenAI's Codex docs (MCP `config.toml` tables, `.agents/skills`
 
 ## Not included (planned)
 
-- **Role kits for vendor CLIs**: Written by the app itself (RoleKit, docs/Local-CLI-Agents.md); there is no MCP tool or CLI command to drive it from a host.
-- **Query and edit memory**: The MCP bridge has no memory tool (docs/MCP.md lists none).
-- **Schedule workflows; Store packages; repository work**: No MCP tool or control API route exists for these; hives made over MCP cannot hold repository operations.
+- **The two-way tie-in on the headless engine**: The requests need a person to answer them on a screen, and `aive serve` has none. The tools answer `unavailable` there until the keeper terminal can answer them (an owner decision).
