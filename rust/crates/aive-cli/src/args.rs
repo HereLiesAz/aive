@@ -1,0 +1,245 @@
+//! Command-line parsing and exit codes.
+
+/// Process exit codes.
+pub mod exit {
+    /// Success.
+    pub const OK: i32 = 0;
+    /// Runtime or I/O failure.
+    pub const FAILURE: i32 = 1;
+    /// Usage error or malformed replay file.
+    pub const USAGE: i32 = 2;
+    /// Replay verification found a divergent tick.
+    pub const DIVERGED: i32 = 3;
+}
+
+/// Parsed options.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// Scenario name (`hygiene_cascade`).
+    pub scenario: String,
+    /// PRNG seed.
+    pub seed: u64,
+    /// Replay journal to write.
+    pub record: Option<String>,
+    /// Replay journal to read.
+    pub replay: Option<String>,
+    /// Verify the replay and exit.
+    pub verify: bool,
+    /// No TTY, no sleeping.
+    pub headless: bool,
+    /// Fast-forward to this tick.
+    pub from_tick: Option<u64>,
+    /// Disable colour.
+    pub no_color: bool,
+    /// Active fps override.
+    pub fps: Option<u32>,
+    /// Cell height/width ratio.
+    pub cell_aspect: f32,
+    /// Print the resolved profile and exit.
+    pub print_profile: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            scenario: "hygiene_cascade".into(),
+            seed: 424_242,
+            record: None,
+            replay: None,
+            verify: false,
+            headless: false,
+            from_tick: None,
+            no_color: false,
+            fps: None,
+            cell_aspect: 2.0,
+            print_profile: false,
+        }
+    }
+}
+
+/// What the command line asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// Run with options.
+    Run(Options),
+    /// Print help.
+    Help,
+    /// Print version.
+    Version,
+}
+
+/// Help text.
+pub const HELP: &str = "\
+aive-cli - native terminal front end for The Aive swarm
+
+USAGE:
+  aive-cli [--scenario NAME] [--seed N] [--record FILE]
+  aive-cli --replay FILE [--verify] [--headless] [--from-tick N]
+
+OPTIONS:
+  --scenario NAME    synthetic scenario (default: hygiene_cascade)
+  --seed N           PRNG seed (default: 424242)
+  --record FILE      write an .aive-replay.jsonl journal while running
+  --replay FILE      play back a journal
+  --verify           with --replay: check every tick hash, no UI
+  --headless         never touch the terminal; no frame-rate sleeps
+  --from-tick N      with --replay: restore nearest checkpoint, fast-forward
+                     to tick N, then open the interactive view
+  --no-color         disable colour (also honours NO_COLOR)
+  --fps N            active frame rate (default 60 desktop / 24 Termux)
+  --cell-aspect F    terminal cell height/width ratio (default 2.0)
+  --print-profile    print the resolved runtime profile and exit
+  -h, --help         this text
+  -V, --version      version
+
+KEYS (interactive):
+  h j k l / arrows   orbit          + - / scroll   zoom
+  Tab                cycle focus (flagged and culling first)
+  1-4                isolate layer (nodes, edges, pulses, hygiene); again = all
+  Space              pause the sim clock (orbit continues)
+  ?                  help overlay      q / Esc / Ctrl-C   quit
+
+ENVIRONMENT:
+  NO_COLOR, COLORTERM, TERM   colour depth
+  TERMUX_VERSION              Termux profile (24/10 fps)
+  AIVE_THREADS                worker thread cap (single-thread below 4800 cells)
+  TMPDIR, PREFIX              temp dir (TMPDIR, then $PREFIX/tmp, then cwd)
+
+EXIT CODES:
+  0  success
+  1  runtime or I/O failure
+  2  usage error or malformed replay file
+  3  replay verification found a divergent tick (printed)
+";
+
+fn value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(String::as_str)
+        .ok_or_else(|| format!("{flag} needs a value"))
+}
+
+/// Parses arguments (without the program name).
+pub fn parse(args: &[String]) -> Result<Command, String> {
+    let mut o = Options::default();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "-h" | "--help" => return Ok(Command::Help),
+            "-V" | "--version" => return Ok(Command::Version),
+            "--scenario" => o.scenario = value(args, &mut i, a)?.to_string(),
+            "--seed" => {
+                o.seed = value(args, &mut i, a)?
+                    .parse()
+                    .map_err(|_| "--seed must be an unsigned integer".to_string())?;
+            }
+            "--record" => o.record = Some(value(args, &mut i, a)?.to_string()),
+            "--replay" => o.replay = Some(value(args, &mut i, a)?.to_string()),
+            "--verify" => o.verify = true,
+            "--headless" => o.headless = true,
+            "--from-tick" => {
+                o.from_tick = Some(
+                    value(args, &mut i, a)?
+                        .parse()
+                        .map_err(|_| "--from-tick must be an unsigned integer".to_string())?,
+                );
+            }
+            "--no-color" => o.no_color = true,
+            "--print-profile" => o.print_profile = true,
+            "--fps" => {
+                let n: u32 = value(args, &mut i, a)?
+                    .parse()
+                    .map_err(|_| "--fps must be an integer".to_string())?;
+                if !(1..=240).contains(&n) {
+                    return Err("--fps must be between 1 and 240".into());
+                }
+                o.fps = Some(n);
+            }
+            "--cell-aspect" => {
+                let f: f32 = value(args, &mut i, a)?
+                    .parse()
+                    .map_err(|_| "--cell-aspect must be a number".to_string())?;
+                if !(0.25..=8.0).contains(&f) {
+                    return Err("--cell-aspect must be between 0.25 and 8".into());
+                }
+                o.cell_aspect = f;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    if o.verify && o.replay.is_none() {
+        return Err("--verify requires --replay".into());
+    }
+    if o.from_tick.is_some() && o.replay.is_none() {
+        return Err("--from-tick requires --replay".into());
+    }
+    if o.replay.is_some() && o.record.is_some() {
+        return Err("--record cannot be combined with --replay".into());
+    }
+    if o.verify && o.from_tick.is_some() {
+        return Err("--verify cannot be combined with --from-tick".into());
+    }
+    Ok(Command::Run(o))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(s: &str) -> Result<Command, String> {
+        let v: Vec<String> = s.split_whitespace().map(String::from).collect();
+        parse(&v)
+    }
+
+    #[test]
+    fn defaults() {
+        assert_eq!(p("").unwrap(), Command::Run(Options::default()));
+    }
+
+    #[test]
+    fn record_flags() {
+        let Command::Run(o) = p("--scenario hygiene_cascade --seed 7 --record r.jsonl").unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(o.seed, 7);
+        assert_eq!(o.record.as_deref(), Some("r.jsonl"));
+    }
+
+    #[test]
+    fn replay_flags() {
+        let Command::Run(o) = p("--replay r --verify --headless").unwrap() else {
+            panic!()
+        };
+        assert!(o.verify && o.headless);
+        let Command::Run(o) = p("--replay r --from-tick 116 --no-color --fps 30").unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (o.from_tick, o.fps, o.no_color),
+            (Some(116), Some(30), true)
+        );
+    }
+
+    #[test]
+    fn errors() {
+        assert!(p("--verify").is_err());
+        assert!(p("--from-tick 3").is_err());
+        assert!(p("--seed x").is_err());
+        assert!(p("--fps 0").is_err());
+        assert!(p("--seed").is_err());
+        assert!(p("--bogus").is_err());
+        assert!(p("--replay a --record b").is_err());
+        assert!(p("--replay a --verify --from-tick 1").is_err());
+        assert!(p("--cell-aspect 100").is_err());
+    }
+
+    #[test]
+    fn help_and_version() {
+        assert_eq!(p("--help").unwrap(), Command::Help);
+        assert_eq!(p("-V").unwrap(), Command::Version);
+        assert!(HELP.contains("EXIT CODES"));
+    }
+}
