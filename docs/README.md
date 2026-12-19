@@ -87,6 +87,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`THREAT_MODEL.md`](THREAT_MODEL.md) (**current**): trust boundaries, actors, invariants (numbered 1 to 17) and accepted risks. Its open items are in the roadmap.
 - [`PRIVACY.md`](PRIVACY.md) and [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) (**current**): published at `/privacy/` and `/terms/` of the Pages site, generated from these files by `site/legal_pages.py` at deploy time.
 - [`BUILDING.md`](BUILDING.md) (**current**): the repository map, building and testing, release signing, updating H2G2.
+- [`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md) (**current**): every Gradle-resolved version against the latest stable release, what moved, what stayed and why (including the JGit / Android API 26 evidence).
 - [`VERSIONING.md`](VERSIONING.md) (**current**): build identity, tags, grouped releases, Google Play version codes.
 
 ## Open work
