@@ -178,197 +178,188 @@ Terminal flicker and SSH/mux latency usually come from rewriting unchanged bytes
 
 ---
 
-In aive-ascii, the core trick is computing the screen-space Sobel gradient in physical aspect-corrected units (dx = 1.0, dy = 2.0) and rotating it by \(90^{\circ }\) to get the contour tangent before bucketing into |, /, -, and \. Without that 2:1 metric correction, a circular silhouette at \(45^{\circ }\) in world space only rises half as many rows as columns on screen, which pushes diagonal strokes into - and leaves spheres looking flattened at the shoulders.
+To test budding, immunity waves, and culling in aive-cli without calling live LLMs, drive aive-core with a seeded fixed-timestep generator (dt = 1/20 s) that emits the exact same Command / Event stream as aive-runtime, paired with an append-only JSON Lines (.aive-replay.jsonl) journal and periodic checkpoint hashes. Because aive-core is pure and deterministic, replaying the log (or rewinding to a checkpoint node to fork a branch, matching your checkpoint-graph design) reproduces identical RenderSnapshot buffers down to the last bit. [1] (https://drive.google.com/file/d/1x3S96RcK0idX71EolDxkhLY7VekkBXF-mwFj9EcvW6M/view?authuser=0)
 
-1. Why 2:1 Monospace Cells Skew Naive Edge Angles
+1. Deterministic Replay Format (.aive-replay.jsonl)
 
-A typical terminal cell has width \(w_c = 1\) and height \(h_c \approx 2\) (with row index \(y\) increasing downward). A true \(45^{\circ }\) diagonal edge in world space advances \(\Delta x = 2\) columns for every \(\Delta y = 1\) row on the grid:
-• Raw grid slope: \(\vert{}\Delta y / \Delta x\vert{} = 0.5\) (\(\approx 26.6^{\circ }\)), which falls inside a naive horizontal - sector (\(\vert{}\theta\vert{} < 22.5^\circ\) or \(30^{\circ }\)) instead of / or \.
-• Physical metric fix: Treat one column step as 1.0 unit and one row step as cell_aspect (2.0 units). Dividing raw finite differences by step distance scales the vertical derivative by 1.0 / cell_aspect (0.5), mapping physical \(45^{\circ }\) edges back to exact \(45^{\circ }\) angles in (gx, gy).
+Use newline-delimited JSON with one header record, typed tick records, and periodic state hashes. Line-oriented text diffs cleanly in Git, streams line-by-line without loading whole runs into RAM, and lets you slice or fork a transcript at any tick:
+json
+{"kind":"header","schema":1,"seed":424242,"dt_ms":50,"scenario":"hygiene_cascade","parent_fork":null}
+{"kind":"tick","tick":1,"inputs":[{"SpawnBud":{"parent":{"index":0,"generation":1},"offset":[0.42,-0.18,0.31],"role":"worker"}}],"hash":"9f2c41e0b8a17d03"}
+{"kind":"tick","tick":24,"inputs":[{"InjectTrustDrift":{"target":{"index":2,"generation":1},"delta":-0.45,"reason":"CircularReasoning"}}],"hash":"3a71d0c9124e881b"}
+{"kind":"checkpoint","tick":40,"hash":"7c0e991a4b2210ff","arena_blob_b64":"..."}
+Use code with caution.
 
-2. Combined Depth + Normal Edge Response
+Design Rules That Keep Replay Bit-Exact
 
-Using depth alone misses creases where two fused smin agent nodes meet at the same distance from the camera; using normals alone misses background silhouettes against empty space. Combine both into a single scalar edge field edge_strength[idx] across the w * h G-buffer before angle bucketing:
-1. Relative depth jump (silhouettes & overlapping hyphae): Compare center hit depth zc against 4-connected neighbors (zl, zr, zu, zd), treating background misses as f32::INFINITY. Normalize by zc.max(0.25) so foreground clusters and distant spore clusters trigger at the same visual threshold:
-\(e_{z}=\frac{\max (|{}z_{r}-z_{c}|{},\ |{}z_{l}-z_{c}|{},\ |{}z_{d}-z_{c}|{},\ |{}z_{u}-z_{c}|{})}{\max (z_{c},0.25)}\)
-2. Normal crease discontinuity (fused smin seams & immune shells): When both center and neighbor hit geometry, measure angular divergence with \(1 - \max(0, \mathbf{n}_c \cdot \mathbf{n}_k)\):
-\(e_{n}=\max _{k\in \{l,r,u,d\}}\left(1.0-\max (0.0,\ \mathbf{n}_{c}\cdot \mathbf{n}_{k})\right)\)
-3. Combined gate with hysteresis: Set score = (e_z / 0.14).max(e_n / 0.55). Emit a directional edge glyph when score >= 1.0, or when score >= 0.78 and at least one 4-neighbor already crossed 1.0. That hysteresis band keeps thin neural/fungal filaments from breaking into dotted gaps on shallow slopes.
+• Record inputs, never derived state: Only store external Command and Event inputs per tick. Derived values (pos_x, cull_erosion, filament flux, pulse_radius) come solely from stepping aive-core.
+• Fixed PRNG (SplitMix64 / ChaCha8): Avoid rand::thread_rng() and HashMap iteration order anywhere inside aive-core or the generator. Iterate arenas in dense slot order (0..slots.len()).
+• Canonical float hashing: Hash f32::to_bits() (after normalizing -0.0 to +0.0) across RenderSnapshot arrays using FNV-1a or BLAKE3 at every tick. If a refactor changes culling math or smin clustering, replay immediately flags the exact first tick where the hash diverges.
+• Checkpoint rewinding & branching: Embedding periodic serialized arena snapshots every N ticks (such as every 40 ticks / 2 seconds) lets aive-cli scrub backward, rewind to an immutable checkpoint node, and fork a new replay with "parent_fork": {"tick": 40, "hash": "7c0e991a4b2210ff"} to test an alternate hygiene threshold or verifier response without re-running earlier ticks. [1] (https://drive.google.com/file/d/1x3S96RcK0idX71EolDxkhLY7VekkBXF-mwFj9EcvW6M/view?authuser=0)
 
-3. Aspect-Corrected Sobel Gradient & Tangent Angle
+2. Scripted Scenario Phases for Visual & Logic Testing
 
-To keep background infinity values from blowing up atan2, clamp neighbor depths to zc + clamp_span (where clamp_span = zc * 0.35 + 0.15) before applying the \(3 \times 3\) Sobel kernels:
-\(G_{x}^{\text{raw}}=(z_{tr}+2z_{r}+z_{br})-(z_{tl}+2z_{l}+z_{bl})\)
-\(G_{y}^{\text{raw}}=(z_{bl}+2z_{d}+z_{br})-(z_{tl}+2z_{u}+z_{tr})\)
-Convert from grid-index differences to physical screen derivatives (with \(+x\) right and \(+y\) down):
-\(g_{x}=G_{x}^{\text{raw}},\qquad g_{y}=\frac{G_{y}^{\text{raw}}}{\text{cell\_aspect}}\)
-The gradient vector \((g_x, g_y)\) points across the edge (normal to the contour). Rotating it \(90^{\circ }\) yields the contour tangent \((t_x, t_y) = (-g_y, g_x)\). Fold \((t_x, t_y)\) into the upper/right half-plane (if \(t_x < 0\), negate both \(t_{x}\) and \(t_{y}\)) so opposite traversal directions share one angle in \([-\frac{\pi}{2}, +\frac{\pi}{2}]\):
+A single 240-tick (12 s at 20 Hz) synthetic scenario exercises every primitive in aive-ascii on a predictable timeline so you can visually inspect frames or assert invariants headlessly:
 
-Tangent Angle \(\theta = \operatorname{atan2}(t_y, t_x)\) (+y down)	Physical Screen Direction	Glyph	Equivalent Grid Step (\(\Delta x : \Delta y\) at 2:1)
-\([-20^\circ,\ +20^\circ]\)
-	Horizontal run	-	Wide flat run (3+ cols per row)
-\((+20^\circ,\ +70^\circ)\)
-	Down-right diagonal (+x, +y)	\	~2 cols per 1 row down
-\([+70^\circ,\ +90^\circ]\) or \([-90^\circ,\ -70^\circ]\)
-	Vertical column	|	0–1 col per 2+ rows
-\((-70^\circ,\ -20^\circ)\)
-	Up-right diagonal (+x, -y)	/	~2 cols per 1 row up
+Tick Window	Scenario Phase	Generator Inputs	What to Verify in aive-ascii
+0..60
+	Budding & fusion	Spawn root node at origin; bud 6 child nodes along a golden-angle spiral with edge_flux ramping 0.0 -> 1.0	Smooth-min (smin) necking pulls cleanly apart into distinct spheres while capsule filaments stay unbroken across /, \, |, -
+60..115
+	Circular reasoning drift	Link nodes 2, 3, and 4 into a closed 3-cycle with high reciprocal flux and falling trust	Trust score drops across the cycle; aive-core transitions all three from Active to Flagged { reason: CircularReasoning }
+115..165
+	Immunity wave	Trigger an immune pulse centered on the flagged cluster centroid (pulse_radius expanding 0.1 -> 2.4)	Expanding spherical shell renders *, +, : overlays cleanly without washing out interior node silhouettes
+165..220
+	Culling & erosion	Advance flagged nodes into Culling { progress: 0..=255 }, then Pruned	3D noise erosion + Bayer 4x4 dithering dissolves nodes smoothly through . and , to ' ' with zero sudden pop-out
+220..240
+	Slot reuse check	Spawn a fresh node into a recycled arena slot (generation increments from 1 to 2)	Late injected events referencing generation: 1 are ignored cleanly and never attach to the new node
 
 
-Why ±20° and ±70° Beat Equal 45° Cuts
+3. Minimal Rust Generator & Replay Harness (#![forbid(unsafe_code)])
 
-In monospace fonts (JetBrains Mono, Cascadia Code, Iosevka, DejaVu Sans Mono), the drawn ink stroke of / and \ spans roughly \(58^\circ\text{–}66^\circ\) from horizontal inside a 1:2 glyph box—closer to vertical than a geometric \(45^{\circ }\) line. Narrowing - slightly to 40° total width ([-20°, +20°]) and giving / and \ 50° each (20°..70°) aligns the ink stroke visually with curved node rims and diagonal filaments instead of leaving stair-stepped dashes on the sides of spheres.
-• Row-alignment refinement for horizontal edges: When a cell lands in - ([-20°, +20°]), you can optionally split vertical sub-cell position v_sub (from the ray hit's screen-space y fraction in 0.0..1.0) into _ for bottom rims (v_sub > 0.68) and - for mid-line filaments, tightening underside silhouettes without adding extra SDF evaluations.
-
-4. Reference Implementation for aive-ascii (#![forbid(unsafe_code)])
-
+Drop this directly into aive-core (behind a synth module or feature flag) so both aive-cli --scenario hygiene_cascade and cargo test share the exact same driver:
 rust
+use std::f32::consts::TAU;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NodeId {
+    pub index: u32,
+    pub generation: u32,
+}
+
 #[derive(Clone, Copy, Debug)]
-pub struct EdgeConfig {
-    /// Monospace cell height / width ratio (typically 1.9..=2.2).
-    pub cell_aspect: f32,
-    pub depth_rel_thresh: f32,
-    pub normal_thresh: f32,
-    pub hysteresis_ratio: f32,
+pub enum SynthInput {
+    SpawnBud {
+        parent: Option<NodeId>,
+        offset: [f32; 3],
+    },
+    LinkFilament {
+        from: NodeId,
+        to: NodeId,
+        flux: f32,
+    },
+    InjectTrustDrift {
+        target: NodeId,
+        delta: f32,
+    },
+    EmitImmunityWave {
+        origin: [f32; 3],
+        max_radius: f32,
+    },
+    AdvanceCull {
+        target: NodeId,
+        step: u8,
+    },
 }
 
-impl Default for EdgeConfig {
-    fn default() -> Self {
-        Self {
-            cell_aspect: 2.0,
-            depth_rel_thresh: 0.14,
-            normal_thresh: 0.55,
-            hysteresis_ratio: 0.78,
-        }
+/// Zero-dependency deterministic PRNG (SplitMix64).
+#[derive(Clone, Copy, Debug)]
+pub struct DetRng(u64);
+
+impl DetRng {
+    pub const fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    pub fn unit_f32(&mut self) -> f32 {
+        ((self.next_u64() >> 40) as u32) as f32 / ((1u32 << 24) as f32)
     }
 }
 
-#[inline]
-pub fn pick_directional_glyph(tx_raw: f32, ty_raw: f32) -> char {
-    // Fold into right half-plane (tx >= 0) with +y pointing downward on screen.
-    let (tx, ty) = if tx_raw < 0.0 {
-        (-tx_raw, -ty_raw)
-    } else {
-        (tx_raw, ty_raw)
-    };
-    let deg = ty.atan2(tx).to_degrees(); // -90.0 ..= +90.0
+/// Generates deterministic per-tick inputs for the 240-tick lifecycle test.
+pub fn generate_tick_inputs(tick: u64, rng: &mut DetRng, out: &mut Vec<SynthInput>) {
+    out.clear();
 
-    if deg.abs() <= 20.0 {
-        '-'
-    } else if deg.abs() >= 70.0 {
-        '|'
-    } else if deg > 0.0 {
-        '\\' // +x right, +y down
-    } else {
-        '/'  // +x right, -y up
+    match tick {
+        0 => {
+            out.push(SynthInput::SpawnBud {
+                parent: None,
+                offset: [0.0, 0.0, 0.0],
+            });
+        }
+        10 | 18 | 26 | 34 | 42 | 50 => {
+            let k = ((tick - 10) / 8) as f32;
+            let theta = k * (TAU / 6.0) + (rng.unit_f32() - 0.5) * 0.12;
+            let y = (k - 2.5) * 0.16;
+            out.push(SynthInput::SpawnBud {
+                parent: Some(NodeId { index: 0, generation: 1 }),
+                offset: [theta.cos() * 1.15, y, theta.sin() * 1.15],
+            });
+        }
+        62 => {
+            // Form an incestuous 3-cycle across nodes 2 -> 3 -> 4 -> 2.
+            for (a, b) in [(2, 3), (3, 4), (4, 2)] {
+                out.push(SynthInput::LinkFilament {
+                    from: NodeId { index: a, generation: 1 },
+                    to: NodeId { index: b, generation: 1 },
+                    flux: 0.95,
+                });
+            }
+        }
+        65..=110 if tick % 5 == 0 => {
+            for idx in 2..=4 {
+                out.push(SynthInput::InjectTrustDrift {
+                    target: NodeId { index: idx, generation: 1 },
+                    delta: -0.09,
+                });
+            }
+        }
+        116 => {
+            out.push(SynthInput::EmitImmunityWave {
+                origin: [-0.35, 0.0, 0.45],
+                max_radius: 2.4,
+            });
+        }
+        166..=216 if tick % 2 == 0 => {
+            for idx in 2..=4 {
+                out.push(SynthInput::AdvanceCull {
+                    target: NodeId { index: idx, generation: 1 },
+                    step: 11,
+                });
+            }
+        }
+        224 => {
+            // Re-spawn into a recycled slot (generation 2) and send a stale gen-1 drift.
+            out.push(SynthInput::SpawnBud {
+                parent: Some(NodeId { index: 0, generation: 1 }),
+                offset: [-0.8, 0.35, 0.25],
+            });
+            out.push(SynthInput::InjectTrustDrift {
+                target: NodeId { index: 2, generation: 1 },
+                delta: -0.99, // Must be rejected as stale generation.
+            });
+        }
+        _ => {}
     }
 }
 
-/// Writes `Some(glyph)` into `out_edges` for silhouette/crease cells.
-/// `depth` holds hit distance `t` (`f32::INFINITY` on background miss).
-pub fn detect_edges(
-    w: usize,
-    h: usize,
-    depth: &[f32],
-    normals: &[[f32; 3]],
-    cfg: EdgeConfig,
-    scratch_score: &mut Vec<f32>,
-    out_edges: &mut Vec<Option<char>>,
-) {
-    let len = w * h;
-    scratch_score.clear();
-    scratch_score.resize(len, 0.0);
-    out_edges.clear();
-    out_edges.resize(len, None);
-
-    if w < 3 || h < 3 {
-        return;
-    }
-
-    // Pass 1: Normalized depth + normal discontinuity score.
-    for y in 1..(h - 1) {
-        let row = y * w;
-        for x in 1..(w - 1) {
-            let idx = row + x;
-            let zc = depth[idx];
-            if !zc.is_finite() {
-                continue;
-            }
-            let nc = normals[idx];
-            let denom = zc.max(0.25);
-            let mut max_dz = 0.0_f32;
-            let mut max_dn = 0.0_f32;
-
-            for n_idx in [idx - 1, idx + 1, idx - w, idx + w] {
-                let zn = depth[n_idx];
-                if zn.is_finite() {
-                    max_dz = max_dz.max((zn - zc).abs() / denom);
-                    let nn = normals[n_idx];
-                    let dot = (nc[0] * nn[0] + nc[1] * nn[1] + nc[2] * nn[2]).clamp(0.0, 1.0);
-                    max_dn = max_dn.max(1.0 - dot);
-                } else {
-                    max_dz = max_dz.max(1.0);
-                }
-            }
-
-            scratch_score[idx] =
-                (max_dz / cfg.depth_rel_thresh).max(max_dn / cfg.normal_thresh);
+/// Canonical FNV-1a hash over float slices with -0.0 normalized to +0.0.
+pub fn hash_f32_slice(mut hash: u64, values: &[f32]) -> u64 {
+    for &v in values {
+        let canonical = if v == 0.0 { 0.0_f32 } else { v };
+        for byte in canonical.to_bits().to_le_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01B3);
         }
     }
-
-    // Pass 2: Hysteresis gate + aspect-corrected 3x3 Sobel tangent selection.
-    let low_thresh = cfg.hysteresis_ratio;
-    let inv_aspect = 1.0 / cfg.cell_aspect.max(0.5);
-
-    for y in 1..(h - 1) {
-        let row = y * w;
-        for x in 1..(w - 1) {
-            let idx = row + x;
-            let s = scratch_score[idx];
-            if s < low_thresh {
-                continue;
-            }
-            let strong_neighbor = scratch_score[idx - 1] >= 1.0
-                || scratch_score[idx + 1] >= 1.0
-                || scratch_score[idx - w] >= 1.0
-                || scratch_score[idx + w] >= 1.0;
-            if s < 1.0 && !strong_neighbor {
-                continue;
-            }
-
-            let zc = depth[idx];
-            let clamp_hi = zc + zc * 0.35 + 0.15;
-            let sample = |i: usize| -> f32 {
-                let z = depth[i];
-                if z.is_finite() { z.min(clamp_hi) } else { clamp_hi }
-            };
-
-            let tl = sample(idx - w - 1);
-            let t  = sample(idx - w);
-            let tr = sample(idx - w + 1);
-            let l  = sample(idx - 1);
-            let r  = sample(idx + 1);
-            let bl = sample(idx + w - 1);
-            let b  = sample(idx + w);
-            let br = sample(idx + w + 1);
-
-            let gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
-            let gy = ((bl + 2.0 * b + br) - (tl + 2.0 * t + tr)) * inv_aspect;
-
-            if gx * gx + gy * gy > 1e-6 {
-                // Rotate normal gradient (gx, gy) by 90 deg to get contour tangent (-gy, gx).
-                out_edges[idx] = Some(pick_directional_glyph(-gy, gx));
-            }
-        }
-    }
+    hash
 }
 Use code with caution.
 
-Integration Note for Tapered Filaments
+CLI Flags That Wire This Into aive-cli
 
-For ultra-thin capsule filaments whose projected radius is narrower than 0.6 cells (so neighboring rays occasionally step cleanly past both sides), bypass Sobel on filament hits and pass the projected 2D capsule vector (p1_x - p0_x, (p1_y - p0_y) * cfg.cell_aspect) directly into pick_directional_glyph. That guarantees unbroken /, \, |, and - strands between linked swarm nodes at any zoom level.
-If you want to continue fleshing out the aive blueprint specs, I can draft:
-The aive-ffi UniFFI interface signatures for streaming flat RenderSnapshot buffers to KotlinThe synthetic swarm generator + deterministic replay format for testing budding, immunity waves, and culling in aive-cliA unit-test suite of golden ASCII sphere and filament frames verifying pick_directional_glyph across 1.8, 2.0, and 2.2 cell aspect ratios
+• aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl: Runs the synthetic swarm live in the terminal while writing the replay log and checkpoint hashes.
+• aive-cli --replay run.aive-replay.jsonl --verify --headless: Runs with no TTY or sleep delays, asserting every tick's hash matches and exiting non-zero on the exact divergent tick.
+• aive-cli --replay run.aive-replay.jsonl --from-tick 116: Restores the nearest prior checkpoint, fast-forwards deterministically to tick 116, and opens interactive orbit right as the immunity wave fires.
+
+---
 
 
 
