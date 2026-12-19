@@ -110,7 +110,7 @@ pub fn generate_tick_inputs(tick: u64, rng: &mut DetRng, out: &mut Vec<SynthInpu
                 });
             }
         }
-        65..=110 if tick % 5 == 0 => {
+        65..=110 if tick.is_multiple_of(5) => {
             for idx in 2..=4 {
                 out.push(SynthInput::InjectTrustDrift {
                     target: id(idx),
@@ -122,7 +122,7 @@ pub fn generate_tick_inputs(tick: u64, rng: &mut DetRng, out: &mut Vec<SynthInpu
             origin: [-0.35, 0.0, 0.45],
             max_radius: 2.4,
         }),
-        166..=216 if tick % 2 == 0 => {
+        166..=216 if tick.is_multiple_of(2) => {
             for idx in 2..=4 {
                 out.push(SynthInput::AdvanceCull {
                     target: id(idx),
