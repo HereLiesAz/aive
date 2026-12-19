@@ -28,6 +28,8 @@ pub struct Usage {
     pub prompt_tokens: Option<u64>,
     /// Completion tokens.
     pub completion_tokens: Option<u64>,
+    /// Prompt tokens served from the provider's cache.
+    pub cached_tokens: Option<u64>,
 }
 
 /// A completed generation.
@@ -177,6 +179,10 @@ impl ChatAccumulator {
             self.usage = Usage {
                 prompt_tokens: u.get("prompt_tokens").and_then(Value::as_u64),
                 completion_tokens: u.get("completion_tokens").and_then(Value::as_u64),
+                cached_tokens: u
+                    .get("prompt_tokens_details")
+                    .and_then(|d| d.get("cached_tokens"))
+                    .and_then(Value::as_u64),
             };
         }
         for choice in v
@@ -236,6 +242,21 @@ impl ChatAccumulator {
             thinking: (!thinking.is_empty()).then(|| thinking.to_string()),
             usage: self.usage,
         })
+    }
+}
+
+impl super::decode::StreamDecoder for ChatAccumulator {
+    fn on_event(
+        &mut self,
+        _event: Option<&str>,
+        data: &str,
+        out: &mut Vec<LlmChunk>,
+    ) -> Result<(), ChatFailure> {
+        self.on_data(data, out)
+    }
+
+    fn finish(self: Box<Self>, out: &mut Vec<LlmChunk>) -> Result<ChatResult, ChatFailure> {
+        ChatAccumulator::finish(*self, out)
     }
 }
 
@@ -307,7 +328,8 @@ mod tests {
             r.usage,
             Usage {
                 prompt_tokens: Some(5),
-                completion_tokens: Some(2)
+                completion_tokens: Some(2),
+                cached_tokens: None
             }
         );
     }
