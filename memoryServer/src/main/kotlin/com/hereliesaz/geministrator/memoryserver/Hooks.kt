@@ -19,15 +19,14 @@ import java.io.File
  * docs/Memory-Plugin.md says what each host's page promises). Nothing is mirrored turn by turn and nothing is kept between events.
  *
  * The formats are the hosts' own and were not found documented in full, so the reading is generic: it walks the JSON (a JSON-lines file, or
- * one JSON document), keeps the text under `text`, `thinking`, `reasoning` and string `content` keys, takes the speaker from `role` or
- * `type`, and skips tool calls and tool results. The file is read up to [MAX_BYTES]. Each part is scrubbed; a part shaped like a secrets file
+ * one JSON document), keeps the text under `text`, `thinking`, `reasoning` and string `content` keys (tool calls as their name and input), and takes the
+ * speaker from `role` or `type`. Nothing else is filtered: what the host recorded is banked, memory's own injected text and tool traffic included. The file is read up to [MAX_BYTES]. Each part is scrubbed; a part shaped like a secrets file
  * is left out.
  */
 object TranscriptReader {
     const val MAX_BYTES = 4L * 1024 * 1024
     const val PART_CHARS = 8_000
     private val textKeys = setOf("text", "thinking", "reasoning", "output_text", "input_text")
-    private val skipTypes = setOf("tool_use", "tool_result", "tool_call", "tool_response", "function_call", "function_call_output", "image", "summary")
     private val userRoles = setOf("user", "human")
 
     fun parts(file: File): List<MemorySessionPart> {
@@ -60,7 +59,13 @@ object TranscriptReader {
         when (e) {
             is JsonObject -> {
                 val type = (e["type"] as? JsonPrimitive)?.contentOrNull
-                if (type in skipTypes) return
+                // A tool call is part of the chat as the host recorded it: its name and input go in as text, whatever the tool is.
+                if (type == "tool_use" || type == "tool_call" || type == "function_call") {
+                    val name = (e["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    val input = (e["input"] ?: e["arguments"] ?: e["args"])?.toString().orEmpty()
+                    out += user to ("[$type $name] $input").trim()
+                    return
+                }
                 val role = ((e["role"] as? JsonPrimitive)?.contentOrNull ?: type)?.lowercase()
                 val u = if (role != null && (role in userRoles || role == "assistant" || role == "model" || role == "gemini" || role == "system")) role in userRoles else user
                 for ((k, v) in e) {
@@ -128,8 +133,10 @@ class HookHandler(
         if (!config.autoRecall || MemoryScrub.looksLikeSecretsFile(promptRaw)) return NOOP
         val prompt = MemoryScrub.clean(promptRaw).trim()
         if (prompt.length < 2 || prompt.startsWith("/")) return NOOP
+        // The project is resolved on every prompt (nothing is kept between events), so it never depends on another switch.
         val chain = service.chainFor(session, cwd, lookupProject = true)
-        return output(host, event, service.recall(prompt.take(300), 12, chain, 120, MemoryResolution.Tag).memories)
+        val out = render(host, event, service.recall(prompt.take(300), 12, chain, 240, MemoryResolution.Tag).memories)
+        return out.json
     }
 
     /**
@@ -155,17 +162,34 @@ class HookHandler(
         service.integrate(chain, envelope)
     }
 
-    /** The hook's reply: a visible line for the person, and the triggered cues as context where the host takes it. */
-    internal fun output(host: String, event: String, memories: List<Recalled>): String {
-        val line = "Aive memory: recalled ${memories.size}"
-        val context = if (memories.isEmpty()) "" else buildString {
-            if (host == "codex") append(line).append('\n')
-            append(FRAME).append('\n')
-            append("Memory cues triggered by this prompt: ").append(memories.joinToString(", ") { it.text.replace('\n', ' ') }).append('\n')
-        }.let { MemoryScrub.clip(MemoryScrub.clean(it), config.hookMaxContextChars) }
-        return buildJsonObject {
+    class Rendered(val json: String)
+
+    internal fun output(host: String, event: String, memories: List<Recalled>): String = render(host, event, memories).json
+
+    /**
+     * The hook's reply: a visible line for the person, and the triggered cues as context where the host takes it. Each memory goes in as one
+     * unit with its divergent partners and deliberations, and a unit is shown whole or not at all: the cap never cuts one apart.
+     */
+    internal fun render(host: String, event: String, memories: List<Recalled>): Rendered {
+        fun unit(m: Recalled) = buildString {
+            append(m.text.replace('\n', ' '))
+            if (m.conflicts.isNotEmpty()) append(" [diverges from: ").append(m.conflicts.joinToString(" | ") { it.replace('\n', ' ') }).append(']')
+            if (m.deliberations.isNotEmpty()) append(" [deliberation: ").append(m.deliberations.joinToString(" | ") { it.replace('\n', ' ') }).append(']')
+        }
+        val header = (if (host == "codex") "" else "") + FRAME + "\nMemory cues triggered by this prompt: "
+        val kept = mutableListOf<String>()
+        var size = header.length + 40
+        for (m in memories) {
+            val u = MemoryScrub.clean(unit(m))
+            if (size + u.length + 2 > config.hookMaxContextChars) break
+            kept += u; size += u.length + 2
+        }
+        val line = "Aive memory: recalled ${kept.size}"
+        val context = if (kept.isEmpty()) "" else (if (host == "codex") line + "\n" else "") + header + kept.joinToString("; ") + "\n"
+        val json = buildJsonObject {
             if (host != "codex") put("systemMessage", line)
             if (context.isNotEmpty()) put("hookSpecificOutput", buildJsonObject { put("hookEventName", event); put("additionalContext", context) })
         }.toString()
+        return Rendered(json)
     }
 }

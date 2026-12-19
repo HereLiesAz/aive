@@ -45,9 +45,13 @@ class MemoryConfig(
 
         /** Writes [text] to [file], which is created 0600 before any content goes in; an existing file is tightened first. */
         fun privateWrite(file: File, text: String) {
-            if (!file.exists()) runCatching { java.nio.file.Files.createFile(file.toPath(), java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))) }
-            tighten(file)
-            file.writeText(text)
+            // Written whole to an owner-only temporary file beside it, then moved over it in one step: a reader sees the old file or the new one, never half.
+            val tmp = File(file.parentFile, file.name + ".tmp-" + ProcessHandle.current().pid() + "-" + System.nanoTime())
+            runCatching { java.nio.file.Files.createFile(tmp.toPath(), java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))) }
+            tmp.writeText(text)
+            tighten(tmp)
+            try { java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+            catch (e: java.io.IOException) { tmp.delete(); throw e }
         }
 
         /** Appends [text] to [file], created 0600 first; an existing file is tightened. */

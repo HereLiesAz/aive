@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator.memoryserver
 
 import com.hereliesaz.geministrator.memory.MemoryBankRequest
 import com.hereliesaz.geministrator.memory.MemoryBankScope
-import com.hereliesaz.geministrator.memory.MemoryNode
+import com.hereliesaz.geministrator.memory.MemoryRecallHit
 import com.hereliesaz.geministrator.memory.MemoryQuery
 import com.hereliesaz.geministrator.memory.MemorySessionEnvelope
 import com.hereliesaz.geministrator.memory.MemoryQueueStatus
@@ -14,7 +14,11 @@ import com.hereliesaz.geministrator.memory.MemoryTagQuery
  * One memory as the tools show it: scrubbed and clipped, with neutral attribution only (the host and session that banked it, the bank,
  * the time). Nothing here says whether a memory is right or safe: every recalled text is framed the same way ([MemoryScrub.UNTRUSTED_NOTE]).
  */
-data class Recalled(val id: String, val bank: String, val text: String, val score: Float, val kind: String, val at: Long, val host: String, val session: String)
+data class Recalled(
+    val id: String, val bank: String, val text: String, val score: Float, val kind: String, val at: Long, val host: String, val session: String,
+    /** The hit's divergent partners and the deliberations about them, which the engine always returns with it: one unit, shown together. */
+    val conflicts: List<String> = emptyList(), val deliberations: List<String> = emptyList(),
+)
 
 data class RecallResult(val memories: List<Recalled>, val banksSearched: List<String>, val notes: List<String>)
 data class RememberResult(val saved: Boolean, val bank: String?, val message: String, val waitingToConsolidate: Int = 0)
@@ -49,11 +53,14 @@ open class MemoryService(
         return (parts.getOrNull(1)?.takeIf(String::isNotBlank) ?: "unknown") to parts.getOrNull(2).orEmpty()
     }
 
-    private suspend fun present(open: LocalBanks.Open, nodes: List<Pair<MemoryNode, Float>>, fallbackBank: String, maxChars: Int): List<Recalled> {
-        val episodes = open.view.episodesByIds(nodes.flatMap { it.first.sourceEpisodeIds.take(1) }.distinct()).associateBy { it.id }
-        return nodes.map { (n, score) ->
+    private suspend fun present(open: LocalBanks.Open, hits: List<MemoryRecallHit>, fallbackBank: String, maxChars: Int): List<Recalled> {
+        val episodes = open.view.episodesByIds(hits.flatMap { it.node.sourceEpisodeIds.take(1) }.distinct()).associateBy { it.id }
+        fun show(t: String) = MemoryScrub.clip(MemoryScrub.clean(t), maxChars)
+        return hits.map { h ->
+            val n = h.node
             val (host, session) = attribution(n.sourceEpisodeIds.firstOrNull()?.let { episodes[it]?.sourceSessionId })
-            Recalled(n.id.value, fallbackBank, MemoryScrub.clip(MemoryScrub.clean(n.text), maxChars), score, n.kind.name, n.createdAtEpochMillis, host, session)
+            Recalled(n.id.value, h.provenance?.producedByWorkflow ?: fallbackBank, show(n.text), h.score, n.kind.name, n.createdAtEpochMillis, host, session,
+                h.conflicts.map { show(it.text) }, h.deliberations.map { show(it.text) })
         }
     }
 
@@ -72,8 +79,7 @@ open class MemoryService(
         val searched = mutableListOf<String>()
         try {
             banks.useLine(chain.workflows) { open ->
-                val hits = open.layer.tool.grip(MemoryQuery(text = q, resolution = resolution, maxResults = n)).hits
-                found += present(open, hits.map { it.node to it.score }, chain.run, maxChars).mapIndexed { i, r -> r.copy(bank = hits[i].provenance?.producedByWorkflow ?: chain.run) }
+                found += present(open, open.layer.tool.grip(MemoryQuery(text = q, resolution = resolution, maxResults = n)).hits, chain.run, maxChars)
                 searched += chain.workflows.filter { banks.file(banks.stemOf(it)).exists() && config.bankOn(banks.stemOf(it)) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -98,8 +104,7 @@ open class MemoryService(
         val clean = tags.map { MemoryScrub.clean(it).trim().take(60) }.filter(String::isNotEmpty).take(8)
         if (clean.isEmpty()) return emptyList()
         return banks.useLine(chain.workflows) { open ->
-            val hits = open.layer.tool.grip(MemoryTagQuery(tags = clean, resolution = MemoryResolution.Context, maxResults = limit.coerceIn(1, 12))).hits
-            present(open, hits.map { it.node to it.score }, chain.run, 400).mapIndexed { i, r -> r.copy(bank = hits[i].provenance?.producedByWorkflow ?: chain.run) }
+            present(open, open.layer.tool.grip(MemoryTagQuery(tags = clean, resolution = MemoryResolution.Context, maxResults = limit.coerceIn(1, 12))).hits, chain.run, 400)
         }.orEmpty()
     }
 

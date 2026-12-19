@@ -52,7 +52,7 @@ class HooksAndMcpTest {
         assertTrue(got.any { it.text.contains("backoff") }, got.toString())
         val stored = r.service.banks.use(r.stem(repoChain(r, "s9").run), create = false) { it.store.read().episodes.joinToString { e -> e.chunks.joinToString { c -> c.text } } }.orEmpty()
         assertTrue(stored.contains("exponential backoff is the honest answer"), "the thinking is part of the chat")
-        assertFalse(stored.contains("SECRET_TOOL_INPUT") || stored.contains("TOOL_OUTPUT_NOISE"), "tool calls and results are not chat")
+        assertTrue(stored.contains("SECRET_TOOL_INPUT") && stored.contains("TOOL_OUTPUT_NOISE"), "tool calls and results are part of the chat as recorded")
     }
 
     @Test fun aSessionWithNoEndEventOrNoTranscriptDepositsNothing() = rig { r ->

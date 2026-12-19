@@ -57,18 +57,16 @@ object RepoIdentity {
         return urls["[remote \"origin\"]"] ?: urls.values.firstOrNull()
     }
 
-    /** `host/owner/name`, lowercase, from https, ssh and scp-style addresses; credentials in the address are dropped, never kept. */
+    /** `host/<every path component>`, lowercase, from https, ssh and scp-style addresses; credentials in the address are dropped, never kept. */
     internal fun normalize(url: String): RepoId? {
         var u = url.trim()
         u = u.substringAfter("://", u)
         u = u.substringAfter('@', u)
         u = u.replace(':', '/').trimEnd('/').removeSuffix(".git")
-        val parts = u.split('/').filter(String::isNotBlank)
+        val parts = u.split('/').filter(String::isNotBlank).map(String::lowercase)
         if (parts.size < 3) return null
-        val host = parts.first().lowercase()
-        val owner = parts[parts.size - 2].lowercase()
-        val name = parts.last().lowercase()
-        if (listOf(host, owner, name).any { s -> s.any { !(it.isLetterOrDigit() || it in "-_.") } }) return null
-        return RepoId("$PREFIX$host/$owner/$name", "$owner/$name")
+        if (parts.any { s -> s.any { !(it.isLetterOrDigit() || it in "-_.") } || s == ".." || s == "." }) return null
+        // The whole path is the identity (a GitLab subgroup is part of it): team-a/common/service and team-b/common/service are two repositories.
+        return RepoId("$PREFIX${parts.joinToString("/")}", parts.takeLast(2).joinToString("/"))
     }
 }
