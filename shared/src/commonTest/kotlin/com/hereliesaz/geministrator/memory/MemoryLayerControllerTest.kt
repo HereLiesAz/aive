@@ -11,19 +11,27 @@ import kotlin.test.assertTrue
 private const val WORKFLOW = "wf"
 
 class MemoryLayerControllerTest {
+    /**
+     * The clock stands still, and a pause returns at once, unless [advancing]: then a pause moves the clock on by that long, as a real wait
+     * would. A test with a failing clerk needs that: a bank cooling after a failure is never done cooling on a clock that does not move,
+     * and the drain loops for ever. The others keep the still clock, so no idle work falls due while they look at the last result.
+     */
     private fun controller(
         store: MemoryStore = InMemoryMemoryStore(),
         provider: MemoryEngineProvider = object : MemoryEngineProvider {},
+        advancing: Boolean = false,
         pause: suspend (Long) -> Unit = {},
-    ) =
-        MemoryLayerController(
+    ): MemoryLayerController {
+        var clock = 1_000L
+        return MemoryLayerController(
             banks = MemoryBanks.inMemory(mapOf(WORKFLOW to store)),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = provider,
             scope = CoroutineScope(Dispatchers.Unconfined),
-            nowEpochMillis = { 1_000L },
-            pause = pause,
+            nowEpochMillis = { clock },
+            pause = { millis -> pause(millis); if (advancing) clock += millis },
         )
+    }
 
     private suspend fun MemoryStore.bank(id: String, text: String) {
         MemoryConsolidationQueue(this).enqueueSession(
@@ -40,7 +48,9 @@ class MemoryLayerControllerTest {
         assertTrue(controller.snapshot.value.queue.all { it.status == MemoryQueueStatus.Complete })
         assertTrue(controller.snapshot.value.nodes.isNotEmpty())
         assertEquals(null, controller.activity.value.working)
-        assertEquals(MemoryConsolidationResult.Idle, controller.activity.value.last)
+        // With no queue work left the idle step may write pair summaries (it reports them as the last result); either way nothing failed.
+        val last = controller.activity.value.last
+        assertTrue(last == MemoryConsolidationResult.Idle || last is MemoryConsolidationResult.PairSummaries, "the drain ended cleanly: $last")
     }
 
     @Test
@@ -67,7 +77,7 @@ class MemoryLayerControllerTest {
                 }
         }
         val pauses = mutableListOf<Long>()
-        val controller = controller(store, provider) { pauses += it }
+        val controller = controller(store, provider, advancing = true) { pauses += it }
         controller.updateSettings { it.withEngine(MemoryMicroAgentRole.Sectioner, MemoryStageEngine(MemoryEngineKind.HostedModel)) }
         controller.drain()
         assertTrue(pauses.size >= 2, "every failed attempt waits before the next: $pauses")
@@ -87,7 +97,7 @@ class MemoryLayerControllerTest {
                     if (failing) error("provider down") else """{"sections":[],"nodes":[],"links":[]}"""
                 }
         }
-        val controller = controller(store, provider)
+        val controller = controller(store, provider, advancing = true)
         controller.updateSettings { it.withEngine(MemoryMicroAgentRole.Sectioner, MemoryStageEngine(MemoryEngineKind.HostedModel)) }
         controller.drain()
         val parked = store.read().parked(controller.settings.value.policy)
