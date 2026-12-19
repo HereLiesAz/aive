@@ -15,6 +15,7 @@ path = "src/main.rs"
 aive-core = { workspace = true }
 aive-ascii = { workspace = true }
 aive-runtime = { workspace = true }
+crossterm = "0.29.0"
 
 [lints]
 workspace = true

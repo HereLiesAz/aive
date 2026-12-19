@@ -17,6 +17,7 @@ and is **not** part of the Gradle build.
 | `aive-ffi` | The one boundary crate for Kotlin (UniFFI later). | allowed here only |
 
 `aive-core` modules: `arena`, `lifecycle`, `snapshot`, `ring`, `rng`, `hash`, `sim` (pure step), `synth` (seeded `hygiene_cascade` generator), `replay` (`.aive-replay.jsonl` write, read, verify, rewind, fork). The other crates are compiling stubs.
+`aive-core` and `aive-cli` have content (see `crates/aive-cli/README.md`); the others are compiling stubs.
 
 ## Build and test
 
