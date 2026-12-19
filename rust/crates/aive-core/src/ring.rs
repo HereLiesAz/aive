@@ -1,8 +1,10 @@
 //! Fixed-capacity append-only event log: the oldest entry is overwritten, and
 //! memory never grows past `capacity`.
 
+use serde::{Deserialize, Serialize};
+
 /// Bounded ring buffer.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EventRing<T> {
     buf: Vec<T>,
     capacity: usize,
