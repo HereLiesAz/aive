@@ -1,0 +1,39 @@
+{
+  "description": "Recall relevant memory at session start and on each prompt; keep what mattered at the end. Switch off per host or bank with `aive-memory switch`. Fails open.",
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "aive-memory hook SessionEnd --host claude",
+            "timeout": 2,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "aive-memory hook SessionStart --host claude",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "startup|resume"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "aive-memory hook UserPromptSubmit --host claude",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

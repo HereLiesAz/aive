@@ -17,6 +17,10 @@ The Aive can be driven from other coding agents through its local MCP bridge ([M
 
 All of them launch the `aive-mcp` bridge (`./gradlew :mcpBridge:installDist`, put it on PATH). No file holds a token or key; the bridge reads the app's own local token file.
 
+## The memory plugin
+
+`aive-memory` is a second plugin in the same catalog (`memory_plugin` in `capabilities.json`): the memory layers as a local MCP server plus hooks that recall and save automatically, with switches per host and per bank. It runs without the Aive app. See [Memory-Plugin](Memory-Plugin.md).
+
 ## What cannot work, and why
 
 - **ChatGPT (web, app, custom GPTs).** It reaches only remote MCP servers or Actions over public HTTPS. The bridge is stdio only and the app has no public hosting: the control API is loopback only and refuses other `Host` and any `Origin` headers. No connector is generated. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API. Needs a Streamable HTTP transport and a hosted, authenticated endpoint first.

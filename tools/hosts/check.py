@@ -21,6 +21,13 @@ sys.path.insert(0, HERE)
 import generate  # noqa: E402
 
 TOOLS_KT = os.path.join(ROOT, "mcpBridge/src/main/kotlin/com/hereliesaz/geministrator/mcpbridge/Tools.kt")
+MEM_TOOLS_KT = os.path.join(ROOT, "memoryServer/src/main/kotlin/com/hereliesaz/geministrator/memoryserver/MemoryMcpServer.kt")
+MEM_HOOKS_KT = os.path.join(ROOT, "memoryServer/src/main/kotlin/com/hereliesaz/geministrator/memoryserver/Hooks.kt")
+MEM_BUILD = os.path.join(ROOT, "memoryServer/build.gradle.kts")
+# what each host's hooks file may name, and the unit its timeout is counted in (read from the vendors' docs, docs/Memory-Plugin.md)
+HOOK_EVENTS = {"claude": {"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}, "codex": {"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"},
+               "gemini": {"SessionStart", "BeforeAgent", "AfterAgent", "SessionEnd"}}
+HOOK_FILES = {"claude": "plugins/claude/aive-memory/hooks/hooks.json", "codex": "plugins/codex/memory/hooks.json", "gemini": "plugins/gemini/aive-memory/hooks/hooks.json"}
 errors = []
 
 
@@ -31,6 +38,41 @@ def err(m):
 def real_tools():
     src = open(TOOLS_KT, encoding="utf8").read()
     return set(re.findall(r'Tool\(\s*"(aive_[a-z_]+)"', src))
+
+
+def real_mem_tools():
+    return set(re.findall(r'MemTool\(\s*"(aive_mem_[a-z_]+)"', open(MEM_TOOLS_KT, encoding="utf8").read()))
+
+
+def check_hooks(host, rel):
+    """A hooks file may only run `aive-memory hook <event> --host <host>`: no shell tricks, no env, no tokens, a short timeout."""
+    j = jload(rel)
+    hooks = j.get("hooks")
+    if not isinstance(hooks, dict) or not hooks:
+        err(rel + ": no hooks object")
+        return
+    cmd_name = re.search(r'applicationName\s*=\s*"([^"]+)"', open(MEM_BUILD, encoding="utf8").read())
+    if not cmd_name or cmd_name.group(1) != "aive-memory":
+        err("memoryServer/build.gradle.kts does not name the launcher aive-memory")
+    handled = open(MEM_HOOKS_KT, encoding="utf8").read()
+    for ev, groups in hooks.items():
+        if ev not in HOOK_EVENTS[host]:
+            err("%s: event %s is not one this host's docs list for these hooks" % (rel, ev))
+        if ev not in handled:
+            err("%s: event %s is not handled by Hooks.kt" % (rel, ev))
+        for g in groups:
+            for h in g.get("hooks", []):
+                cmd = h.get("command", "")
+                if h.get("type") != "command":
+                    err("%s: only command hooks are allowed" % rel)
+                if not re.fullmatch(r"aive-memory hook %s --host %s" % (re.escape(ev), host), cmd):
+                    err("%s: command must be exactly 'aive-memory hook %s --host %s', got %r" % (rel, ev, host, cmd))
+                if any(k in h for k in ("env", "headers", "token", "args")) or re.search(r"[;&|`$<>]", cmd):
+                    err("%s: hook holds env/args/shell syntax" % rel)
+                t = h.get("timeout")
+                limit = 10_000 if host == "gemini" else 10
+                if not isinstance(t, int) or not 0 < t <= limit:
+                    err("%s: timeout %r must be a positive number at most %d (%s)" % (rel, t, limit, "ms" if host == "gemini" else "seconds"))
 
 
 def files_under(base, subs):
@@ -86,17 +128,33 @@ def validate(files):
                 err("capability %s has nothing grounded" % c["id"])
         elif not c.get("planned_reason"):
             err("planned capability %s needs planned_reason" % c["id"])
+    mem_tools = real_mem_tools()
+    if len(mem_tools) < 4:
+        err("could not read the memory tool list from MemoryMcpServer.kt (found %d)" % len(mem_tools))
+    for c in cat["memory_plugin"]["capabilities"]:
+        for t in c["tools"]:
+            if t not in mem_tools:
+                err("memory catalog %s names a tool that does not exist: %s" % (c["id"], t))
+        need(c, ["title", "description", "when", "example", "safety", "steps"], "memory capability " + c["id"])
     mp = jload(".claude-plugin/marketplace.json")
     need(mp, ["name", "owner", "plugins"], "marketplace.json")
     for p in mp.get("plugins", []):
         need(p, ["name", "source"], "marketplace.json plugin")
         if not os.path.isdir(os.path.join(ROOT, p.get("source", "x"))):
             err("marketplace source missing: " + str(p.get("source")))
-    pj = jload("plugins/claude/aive/.claude-plugin/plugin.json")
-    need(pj, ["name", "version", "description"], "plugin.json")
-    if pj.get("name") and mp.get("plugins") and mp["plugins"][0]["name"] != pj["name"]:
-        err("marketplace entry name and plugin.json name differ")
-    for rel in ("plugins/claude/aive/.mcp.json", "plugins/antigravity/mcp_config.json"):
+    for rel in ("plugins/claude/aive/.claude-plugin/plugin.json", "plugins/claude/aive-memory/.claude-plugin/plugin.json"):
+        pj = jload(rel)
+        need(pj, ["name", "version", "description"], rel)
+        if not any(e.get("name") == pj.get("name") for e in mp.get("plugins", [])):
+            err("%s: no marketplace entry has this plugin's name" % rel)
+    for host, rel in HOOK_FILES.items():
+        check_hooks(host, rel)
+    gm = jload("plugins/gemini/aive-memory/gemini-extension.json")
+    need(gm, ["name", "version", "mcpServers"], "memory gemini-extension.json")
+    mtoml = open(os.path.join(ROOT, "plugins/codex/memory/config.toml.snippet"), encoding="utf8").read()
+    if "[mcp_servers.aive-memory]" not in mtoml or 'command = "aive-memory"' not in mtoml:
+        err("codex memory snippet lacks [mcp_servers.aive-memory] command")
+    for rel in ("plugins/claude/aive/.mcp.json", "plugins/antigravity/mcp_config.json", "plugins/claude/aive-memory/.mcp.json", "plugins/antigravity/memory/mcp_config.json"):
         j = jload(rel)
         for n, s in j.get("mcpServers", {}).items():
             need(s, ["command"], rel + " server " + n)
@@ -115,7 +173,7 @@ def validate(files):
     for f in files:
         text = open(os.path.join(ROOT, f), encoding="utf8").read()
         for t in set(re.findall(r"aive_[a-z_]+", text)):
-            if t not in tools:
+            if t not in tools and t not in mem_tools:
                 err("%s names an unknown tool: %s" % (f, t))
         for pat in bad:
             for m in re.finditer(pat, text, re.I):
@@ -131,7 +189,8 @@ def validate(files):
                 err(f + ": name does not match folder")
             elif len(fm.group(1)) > 64:
                 err(f + ": name too long")
-            for must in ("approv", "untrusted"):
+            is_mem = f.startswith(("plugins/claude/aive-memory/", "plugins/codex/memory/", "plugins/gemini/aive-memory/", "plugins/antigravity/memory/"))
+            for must in (("secret", "untrusted") if is_mem else ("approv", "untrusted")):
                 if must not in text.lower():
                     err("%s: safety text lacks '%s'" % (f, must))
 

@@ -1,0 +1,17 @@
+{
+  "author": {
+    "name": "HereLiesAz"
+  },
+  "description": "The Aive's memory layers as a local plugin: recall earlier work at session start and on each prompt, keep what mattered, forget on request. Works with no Aive app running. Switchable per host and per bank.",
+  "homepage": "https://github.com/HereLiesAz/aive",
+  "keywords": [
+    "aive",
+    "memory",
+    "mcp",
+    "hooks"
+  ],
+  "license": "Apache-2.0",
+  "name": "aive-memory",
+  "repository": "https://github.com/HereLiesAz/aive",
+  "version": "0.1.0"
+}
