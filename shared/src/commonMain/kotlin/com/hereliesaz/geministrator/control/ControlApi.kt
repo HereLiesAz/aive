@@ -22,13 +22,14 @@ import kotlinx.serialization.json.put
  */
 class ControlApi(
     private val host: ControlHost,
-    /** The bearer token; null or blank refuses every call. */
-    private val token: () -> String?,
     /**
      * The keeper desk's second credential (header `X-Aive-Desk`), or null where there is no desk. The desk routes ([deskRoutes]) answer
      * only a caller that presents it **and** the bearer token; they are not in [routes] and no MCP tool maps to them.
+     * It stands before [token] so that a trailing lambda, `ControlApi(host) { token }`, still binds to [token]; pass it by name.
      */
     private val deskToken: () -> String? = { null },
+    /** The bearer token; null or blank refuses every call. */
+    private val token: () -> String?,
 ) {
     companion object {
         const val PREFIX = "/control/v1"

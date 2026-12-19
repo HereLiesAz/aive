@@ -56,7 +56,7 @@ class HostServices(
     /** What attaching the kit into [checkout] would write and skip, without writing. */
     val previewAttach: (suspend (roleId: String, hostKind: String, checkout: String) -> List<String>)? = null,
     val attachKit: (suspend (sessionId: String, roleId: String, hostKind: String, checkout: String) -> HostKitAttachResult)? = null,
-    val detachKit: (suspend (sessionId: String) -> String)? = null,
+    val detachKit: (suspend (sessionId: String) -> String?)? = null,
     /** The wrapper that applies a joined session's changes in a worktree of the app's own; null where there is none. */
     val changes: SessionWorkspaces? = null,
 )
