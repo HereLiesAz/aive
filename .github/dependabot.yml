@@ -27,7 +27,13 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
   - package-ecosystem: "cargo"
-    directories: ["/native/djl-tokenizer", "/native/bitcos"]
+    directories: ["/native/djl-tokenizer", "/native/bitcos", "/rust"]
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  # The DSPy pin for the specialist optimisation tooling.
+  - package-ecosystem: "pip"
+    directory: "/tools/specialist_optimization"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
