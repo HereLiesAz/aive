@@ -46,7 +46,7 @@ jobs:
           java-version: '21'
 
       - name: Submit runtime dependency graph
-        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           dependency-graph: generate-and-submit
           dependency-graph-include-projects: ':androidApp|:desktopApp|:webApp|:shared|:providers:llm'
