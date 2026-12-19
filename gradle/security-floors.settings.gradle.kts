@@ -8,7 +8,7 @@
 
 val securityFloorRule = Action<DependencyResolveDetails> {
     // Jackson (GHSA alerts #21-#30: ReDoS, unbounded parse and token growth, SSRF, type-ID retention)
-    // arrives only transitively (quickjs4j, Android tooling); lift every older core/databind to 2.22.4.
+    // arrives only transitively (quickjs4j, Android tooling); lift every older core/databind to 2.23.1.
     if (requested.group == "com.fasterxml.jackson.core" &&
         (requested.name == "jackson-core" || requested.name == "jackson-databind")
     ) {
@@ -16,10 +16,10 @@ val securityFloorRule = Action<DependencyResolveDetails> {
         if (parts != null) {
             val (major, minor, patch) = parts
             val old = major.toInt() == 2 &&
-                (minor.toInt() < 22 || (minor.toInt() == 22 && patch.ifEmpty { "0" }.toInt() < 4))
+                (minor.toInt() < 23 || (minor.toInt() == 23 && patch.ifEmpty { "0" }.toInt() < 1))
             if (old) {
-                useVersion("2.22.4")
-                because("Jackson DoS and SSRF advisories fixed in 2.22.4")
+                useVersion("2.23.1")
+                because("Jackson DoS and SSRF advisories fixed in 2.22.4; floor kept at the newest stable 2.23.1")
             }
         }
     }
@@ -27,12 +27,12 @@ val securityFloorRule = Action<DependencyResolveDetails> {
     // Kotlin Gradle plugin build-cache deserialization, commons-lang3 recursion, HttpClient XSS). All arrive only
     // transitively; lift every older request to the fixed release. Pre-release suffixes compare by their numeric core.
     val securityFloors = mapOf(
-        "org.bouncycastle:bcprov-jdk18on" to "1.86",
-        "org.bouncycastle:bcpkix-jdk18on" to "1.86",
+        "org.bouncycastle:bcprov-jdk18on" to "1.87",
+        "org.bouncycastle:bcpkix-jdk18on" to "1.87",
         "org.jdom:jdom2" to "2.0.6.1",
         "org.bitbucket.b_c:jose4j" to "0.9.7",
         "org.jetbrains.kotlin:kotlin-gradle-plugin" to "2.5.0",
-        "org.apache.commons:commons-lang3" to "3.21.0",
+        "org.apache.commons:commons-lang3" to "3.22.0",
         "org.apache.httpcomponents:httpclient" to "4.5.14",
     )
     securityFloors["${requested.group}:${requested.name}"]?.let { floor ->
@@ -51,9 +51,9 @@ val securityFloorRule = Action<DependencyResolveDetails> {
         val version = requested.version.orEmpty()
         val (major, minor, patch) = (Regex("""^(\d+)\.(\d+)(?:\.(\d+))?""").find(version)?.destructured
             ?: return@Action)
-        val old = major.toInt() < 33 || (major.toInt() == 33 && (minor.toInt() < 7 || (minor.toInt() == 7 && patch.ifEmpty { "0" }.toInt() < 2)))
+        val old = major.toInt() < 33 || (major.toInt() == 33 && minor.toInt() < 8)
         if (old) {
-            useVersion(if (version.endsWith("-android")) "33.7.2-android" else "33.7.2-jre")
+            useVersion(if (version.endsWith("-android")) "33.8.0-android" else "33.8.0-jre")
             because("CVE-2026-102554")
         }
     }
