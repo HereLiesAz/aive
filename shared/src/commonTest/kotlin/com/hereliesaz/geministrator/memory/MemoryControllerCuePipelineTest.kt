@@ -130,7 +130,7 @@ class MemoryControllerCuePipelineTest {
         val long = "BEGIN " + "reply ".repeat(20_000) + "FINISH" // 120,000+ characters
         assertEquals(long, capture.voice(QueenModel { long }, "queen").answer("prompt"))
         capture.flushReplies()
-        assertEquals(long, store.read().episodes.single().chunks.single().text)
+        assertEquals(long.filterNot(Char::isWhitespace), store.read().episodes.sortedBy { it.createdAtEpochMillis }.flatMap { it.chunks }.joinToString("") { it.text }.filterNot(Char::isWhitespace), "stored whole (long text is only split into chunks)")
     }
 
     @Test

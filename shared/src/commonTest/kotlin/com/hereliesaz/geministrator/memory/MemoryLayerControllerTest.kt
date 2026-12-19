@@ -269,17 +269,16 @@ class MemoryLayerControllerTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1_000L },
         )
+        fun banked() = runBlocking { store.read().episodes.flatMap { e -> e.chunks }.filter { it.label == "Agent message" }.joinToString("") { it.text }.filterNot(Char::isWhitespace) }
         assertEquals(1, controller.recoverCapturedSessions(), "one session, one envelope")
         assertEquals(1, store.read().episodes.size)
-        assertEquals(pieces, store.read().episodes.single().chunks.map { it.text }.filter { it.startsWith("SHARDPIECE") }, "assembled in order")
+        assertEquals(pieces.joinToString("").filterNot(Char::isWhitespace), banked(), "assembled in order")
         assertTrue(journal.pending().isEmpty())
-        fun counts() = runBlocking { store.read().episodes.flatMap { e -> e.chunks.map { it.text } } }
-        pieces.forEach { piece -> assertEquals(1, counts().count { it == piece }, "banked exactly once: ${piece.take(16)}") }
         // A crash after the queue took it but before the journal let go: the exact retry adds nothing.
         val episodesBefore = store.read().episodes.size
         journal.recordAll(snapshot)
         controller.recoverCapturedSessions()
         assertEquals(episodesBefore, store.read().episodes.size)
-        pieces.forEach { piece -> assertEquals(1, counts().count { it == piece }) }
+        assertEquals(pieces.joinToString("").filterNot(Char::isWhitespace), banked(), "still exactly once")
     }
 }

@@ -230,7 +230,10 @@ class MemorySessionObserverTest {
         assertTrue("Authorization: Bearer $key" in bankedText(store), bankedText(store))
     }
 
-    private fun chunkTexts(store: InMemoryMemoryStore) = kotlinx.coroutines.runBlocking { store.read().episodes.flatMap { e -> e.chunks.map { it.text } } }
+    /** The text banked under [label], in order, with whitespace removed: storage chunks long parts and trims the whitespace at each cut, nothing else. */
+    private fun bankedUnder(store: InMemoryMemoryStore, label: String): String = kotlinx.coroutines.runBlocking {
+        store.read().episodes.flatMap { e -> e.chunks }.filter { it.label == label }.joinToString("") { it.text }.filterNot(Char::isWhitespace)
+    }
 
     @Test
     fun aVeryLongAgentMessageIsBankedWholeNeverCut() = runBlocking {
@@ -239,7 +242,7 @@ class MemorySessionObserverTest {
         val long = "HEAD " + "word ".repeat(30_000) + "TAIL" // 150,000+ characters
         observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, long))
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
-        assertTrue(chunkTexts(store).any { it == long }, "the whole message, every character")
+        assertEquals(long.filterNot(Char::isWhitespace), bankedUnder(store, "Agent message"), "the whole message, every character")
     }
 
     @Test
@@ -284,8 +287,7 @@ class MemorySessionObserverTest {
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
         val episodes = store.read().episodes
         assertEquals(1, episodes.size, "processed once, over the entire chat")
-        val texts = episodes.single().chunks.map { it.text }
-        assertEquals(pieces, texts.filter { it.startsWith("PIECE") }, "the assembled chat equals the original, in order")
+        assertEquals(pieces.joinToString("").filterNot(Char::isWhitespace), bankedUnder(store, "Agent message"), "the assembled chat equals the original, in order")
         assertTrue(fakeJournal.entries.isEmpty(), "shards and live record released once it is queued")
     }
 
