@@ -838,7 +838,7 @@ The short-film hive ([Short-Film.md](Short-Film.md)) turns model text into image
 
 ## Memory plugin (`aive-memory`)
 
-A local program that hosts launch (an MCP server and hook commands) and that keeps the keeper's notes in the app's own bank layout under `~/.aive/memory`. Assets: what the notes say (they may hold private project facts), and the host's context, which recalled text enters.
+A local program that hosts launch (an MCP server and hook commands) and that keeps the keeper's notes in the app's own bank layout under `~/.aive/memory`, registered in the app's own registry and lineage (a run, its project's and its repository's banks; recall reads only the banks the recaller's heredity reaches). Assets: what the notes say (they may hold private project facts), and the host's context, which recalled text enters.
 
 **Prompt injection through memory.** A note can carry text an attacker planted (a web page an agent summarised, a tool result). The memory layer makes no judgment about any note (docs/Memory-layer.md: "Banked text is scrubbed; recalled text is framed as untrusted"): all recalled text is framed the same way, as untrusted data and not instructions, in every tool result and every hook injection; each note records only neutral attribution (host, session, time); nothing in the program executes, opens or follows content from a memory. Residual: the host model may still be swayed by text it reads, and a note banked from tainted text is recalled like any other.
 
@@ -850,6 +850,6 @@ A local program that hosts launch (an MCP server and hook commands) and that kee
 
 **Network.** None of its own: no listener, no embedding or model download, no egress. The optional app bank uses the bridge's transport, which refuses any address but loopback, reads through the app's host-bridge routes, is cut off after 1.2 s, and can only file proposals the keeper must allow on the Host desk. It does not use the remote-join listener.
 
-**Concurrency.** Hooks, the server and (if running) the app are separate processes on the same files. The plugin's processes take an exclusive file lock per bank for each operation and re-read their settings when the file changes; the app takes no such lock, so a commit that loses a race fails and is reported (the store's revision check), not hidden.
+**Concurrency.** Hooks, the server and (if running) the app are separate processes on the same files. The plugin's processes take an exclusive file lock per bank (in stem order) for each operation, a lock for the shared registry, claim a session journal by atomic rename so one file is never consumed twice, consolidate banks in rotation so none starves, and re-read their settings when the file changes; the app takes no such lock, so a commit that loses a race fails and is reported (the store's revision check), not hidden.
 
-Residual risks: anyone who can read `~/.aive/memory` reads the notes; a host switched on will inject recalled notes into its sessions, including to a vendor's model; the hook handlers and the Gemini and Codex file layouts have not been run in a real host.
+Residual risks: anyone who can read `~/.aive/memory` reads the notes; a host switched on will inject recalled notes into its sessions, including to a vendor's model; notes are shared along the repository and project banks, so anyone whose run is in the same repository reads them; repeated deposits are not filtered (by design, the layer does not police repetition); the hook handlers and the Gemini and Codex file layouts have not been run in a real host.

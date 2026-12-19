@@ -14,18 +14,24 @@ It works with no Aive app running; it can also read the app's memory as a second
 
 ## Banks and storage
 
-As [Memory-layer](Memory-layer.md) says ("Workflow banks and lineage"): one bank per workflow run, and a session outside any workflow is its own root workflow, `session:<id>` (`memoryWorkflowOf`). Each bank is one SQLite file named by `memoryBankFileStem`, under `~/.aive/memory/banks/` (the app's own layout; `AIVE_MEMORY_HOME` moves it; settings are `aive-memory.properties` in that folder). Recall lets every retained bank take part ("Access"); to stay bounded a pass reads at most the newest 24 banks within about 1.2 s and says so when it stops early (see the question below). Each operation opens a bank, uses it and closes it, holding an exclusive file lock (`banks/<stem>.lock`) throughout, because the server, the hooks and (if running) the app are separate processes. A process that cannot get the lock within 6 s gives up (a hook answers `{}`).
+The owner's design, on the engine's own lineage machinery ([Memory-layer](Memory-layer.md), "Workflow banks and lineage"). A host session is a **run** with its own bank (`session:<host session id>`; a session outside any workflow is its own root, `memoryWorkflowOf`). If the run's working directory is in a git repository, the run continues that **repository's** collective bank (`repository:<host>/<owner>/<name>`, from the `origin` remote read out of the git config; the address is never stored, and credentials in it are dropped). If the running Aive app has a project whose linked repository is that one (`GET /repositories`, the route behind `aive_repositories_list`; only when the app bank is switched on and the app answers within 1.2 s), the run continues that **project's** bank (`project:<ProjectId>`) and the project continues the repository's. There is no other bank: no global bank, no per-folder bank. Every bank is one SQLite file named by `memoryBankFileStem` under `~/.aive/memory/banks/`, the app's own folder (`AIVE_MEMORY_HOME` moves it); the banks are registered in the app's own bank registry (`SettingsMemoryBankRegistry`) and the run, project and repository in its `MemoryLineage`, so the app lists them and its Settings > Memory controls reach them.
 
-A host session id (from the hook's `session_id`) must be a plain token (letters, digits, `_`, `-`, at most 64 characters); anything else is refused before any path, lock or file is made. Bank file stems are checked the same way.
+**Recall is relative to the recaller.** Every recall carries the recaller's identity (its run and that run's project and repository) and reads the banks that heredity reaches: the run's own and its ancestors', read through together by the engine's `LineageMemoryStore` (nothing copied). A run with no repository and no project is an **unparented root**: it reads only its own bank. A plain terminal session outside any repository therefore remembers only within itself.
 
-Nothing leaves the computer. The server opens no network connection and downloads no model: recall uses the engine's built-in vector space and BM25, with no ONNX model. The only network path is the optional app bank, which uses the bridge's transport and refuses any address but loopback.
+**Integration.** While a session runs, its prompts and answers are journalled; when it ends (`SessionEnd`) the journal is banked as one `MemorySessionEnvelope` by the engine's own session capture, once into the run's bank and once each into its project's and repository's (each bank's own record, consolidated by that bank's own layer), so the session's memories become available to its ancestors and to every run that reads them. A deliberate `aive_mem_remember` is banked the same way. No content test is made on any deposit: the layer does not police repetition, and a repeated deposit is weighted by repetition like any other.
+
+Each operation opens a bank, uses it and closes it, holding an exclusive file lock (`banks/<stem>.lock`) throughout (several banks are locked in stem order), because the server, the hooks and (if running) the app are separate processes. A process that cannot get a lock within 6 s gives up (a hook answers `{}`). Registering banks and lineage takes a separate lock (`registry.lock`).
+
+Host session ids must be plain tokens (letters, digits, `_`, `-`, at most 64 characters) and bank stems the same; anything else is refused before any path, lock or file is made.
+
+Nothing leaves the computer. The server opens no network connection and downloads no model: recall uses the engine's built-in vector space and BM25. The only network path is the optional app bank, which uses the bridge's transport and refuses any address but loopback.
 
 ## Tools (server `aive-memory`)
 
 | Tool | What it does |
 |---|---|
-| `aive_mem_recall` | The engine's recall (`GraphMemoryTool.grip`) over the retained banks: at most 12 memories ranked by the engine's score, scrubbed and clipped. |
-| `aive_mem_remember` | Deliberate banking (`queue.enqueueBank`, the path of `MemoryTool.bank`) into the bank of the given session (default: this server's own session). Text and title are scrubbed; secrets-file-shaped text is refused. `target: app` files a proposal for the app instead. |
+| `aive_mem_recall` | The engine's recall (`GraphMemoryTool.grip`) for this recaller: up to 12 memories, ranked by the engine's score, scrubbed and clipped. |
+| `aive_mem_remember` | Deliberate banking (`queue.enqueueBank`, the path of `MemoryTool.bank`) into the run's bank and its ancestors'. Text and title are scrubbed; secrets-file-shaped text is refused. `target: app` files a proposal for the app instead. |
 | `aive_mem_search_tags` | The engine's tag-addressed recall. |
 | `aive_mem_status` | The newest banks with counts, notes waiting to be consolidated, and every switch. |
 
@@ -43,14 +49,14 @@ All recalled text, in tool results and in hook injections, carries the same fixe
 | Antigravity | none found | manual mode (the skills say when to recall and bank) |
 | ChatGPT | none | no connector (below) |
 
-- **Session start**: banks any session that never ended cleanly (as the app "sends what sessions had captured but not sent"), consolidates a few queued notes, then injects up to six memories recalled for the project's name.
+- **Session start**: records the run's place (its repository and, if the app knows it, its project), banks any session that never ended cleanly (as the app "sends what sessions had captured but not sent"), consolidates queued notes in a few banks fairly (the run's ancestors first, then banks in stem order from a cursor that moves each time, so no bank waits behind newer ones), then injects up to six memories recalled for the folder's name.
 - **Each prompt**: recalls for the prompt (key shapes removed; host slash commands skipped) and injects up to six memories, and journals the prompt.
 - **End of turn** (`Stop`/`AfterAgent`): journals the answer. Nothing is banked yet and no context is returned (on `Stop` that would make the host carry on).
-- **Session end** (`SessionEnd`): banks the journal as one `MemorySessionEnvelope` into the session's own root bank, which is how the app captures a session: parts are collected while it runs and sent when it closes. What is worth keeping is left to the engine's clerks.
+- **Session end** (`SessionEnd`): banks the journal as one `MemorySessionEnvelope` into the run's, project's and repository's banks, which is how the app captures a session: parts are collected while it runs and sent when it closes. What is worth keeping is left to the engine's clerks. The journal file is first claimed by an atomic rename, so two processes closing or recovering the same file cannot both consume it; that is file handling, not a content check. A claimed file a crash leaves is claimed again after ten minutes.
 
-The journal is `~/.aive/memory/hook-journal/<session>.jnl` (folder 0700, files 0600, at most 60,000 characters per session, 1,500 per part, at most 200 files). A prompt or answer shaped like a secrets file is checked as typed and never written; everything written is scrubbed. The visible line is `Aive memory: recalled N (banks)`: as `systemMessage` for Claude Code and Gemini CLI, and the first line of the injected context for Codex (whose page does not say `systemMessage` is shown).
+The journal is `~/.aive/memory/hook-journal/<session>.jnl` (its first line is the run's place: host, project and repository ids, no text) (folder 0700, files 0600, at most 60,000 characters per session, 1,500 per part, at most 200 files). A prompt or answer shaped like a secrets file is checked as typed and never written; everything written is scrubbed. The visible line is `Aive memory: recalled N (banks)`: as `systemMessage` for Claude Code and Gemini CLI, and the first line of the injected context for Codex (whose page does not say `systemMessage` is shown).
 
-Guarantees (each covered by a test in `memoryServer/src/test`): fail open (bad JSON, unknown event or host, any exception, a switch off or a timeout answers `{}`, exit 0); an internal deadline (default 1,800 ms, at most 1,900; 900 ms for `SessionEnd`; the files give hosts 5 s, 2 s for `SessionEnd`); injected context capped (3,000 characters, six memories); key shapes scrubbed both ways; memory content never executed. A hook is a new JVM each time: measured once on a shared machine at about 0.4 s with no banks and 1.4 to 1.6 s for a recall against one small bank, close to the deadline; a slower machine will miss recalls, never block.
+Guarantees (each covered by a test in `memoryServer/src/test`): fail open (bad JSON, unknown event or host, any exception, a switch off or a timeout answers `{}`, exit 0); an internal deadline (default 1,800 ms, at most 1,900; up to 2.5 s for `SessionEnd`, which banks into up to three banks; the files give hosts 5 s, 3 s for `SessionEnd`); injected context capped (3,000 characters, six memories); key shapes scrubbed both ways; memory content never executed. A hook is a new JVM each time: measured once on a shared machine at about 0.4 s with no banks and 1.4 to 1.6 s for a recall against one small bank, close to the deadline; a slower machine will miss recalls, never block.
 
 ## Switches
 
@@ -68,7 +74,7 @@ The switches are enforced in the service, so every tool and hook obeys them. Lim
 
 ## The app as a second bank
 
-`aive-memory switch on app-bank` makes recall also ask the running app's memory through its control API (`GET /memory/search`, the route behind `aive_memory_search`; [MCP](MCP.md), "Two-way tie-in"). Results show the host name `aive-app`. A write with `target: app` posts to `/memory/proposals` and is stored only if the keeper allows it on the Host desk. Calls are cut off after 1.2 s; when the app is not running recall carries on locally and says so in `notices`.
+`aive-memory switch on app-bank` makes recall also ask the running app's memory through its control API (`GET /memory/search`, the route behind `aive_memory_search`; [MCP](MCP.md), "Two-way tie-in"). Results show the host name `aive-app`. A write with `target: app` posts to `/memory/proposals` and is stored only if the keeper allows it on the Host desk. It is also how the plugin learns a run's project. Calls are cut off after 1.2 s; when the app is not running recall carries on locally and says so in `notices`.
 
 ## Install
 
@@ -84,9 +90,10 @@ Notes are plain SQLite files readable by you (owner-only permissions are applied
 
 ## Questions for the owner
 
-- **Recall across all banks.** The spec says every retained bank takes part in recall; with one bank per session that can mean hundreds of files, so a recall reads only the newest 24 within 1.2 s. Is that bound acceptable, or should the plugin read banks differently?
-- **Sharing the app's folder.** Banks live in the app's `~/.aive/memory/banks`, so a running app and the plugin may open one file. A file lock covers the plugin's processes only; the app takes none. Should the plugin use its own folder (`AIVE_MEMORY_HOME`) or the app's?
-- **Which bank an agent's `aive_mem_remember` goes to.** A tool call has no host session id unless the agent passes one, so by default it banks into this server's own session (`session:mcp-<time>`), not the host session's bank.
+- **Descendants.** Recall reaches a run's own and its ancestors' banks through the engine's lineage store. The engine has no standalone "recaller scope" API (the scoping is inside `MemoryLayerController`, private), and its read-only neighbours (`MemoryLineage.readOnlyNeighboursOf`, the project's other runs) need a persisted project membership that the plugin only has when the app names the project. So descendants and siblings are reached only through integration: their sessions are banked into the shared project and repository banks, which every member reads. Is that what you meant by "ancestors and descendants"?
+- **Writing into ancestors.** Memory-layer says "nothing is ever written into an ancestor's bank". Integration banks each session into the project's and repository's banks as those workflows' own records, by the engine's capture. Is that the integration you want, or should something else carry a run's memories up?
+- **Sharing the app's folder.** Banks live in the app's `~/.aive/memory`, registered in the app's own settings. A file lock covers the plugin's processes only, the app takes none, and the registry (java preferences) reaches a running app only when its preferences store re-reads. Should the plugin use its own folder instead?
+- **Which run an agent's `aive_mem_remember` belongs to.** A tool call has no host session id unless the agent passes one, so by default it is this server's own session (`session:mcp-<time>`).
 
 ## Not verified
 

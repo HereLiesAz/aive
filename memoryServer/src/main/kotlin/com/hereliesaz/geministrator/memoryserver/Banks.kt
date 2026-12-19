@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.mcpbridge.ControlTransport
 import com.hereliesaz.geministrator.mcpbridge.ControlUnreachable
 import com.hereliesaz.geministrator.memory.AgentMemoryLayer
 import com.hereliesaz.geministrator.memory.ClosableMemoryStore
+import com.hereliesaz.geministrator.memory.LineageMemoryStore
 import com.hereliesaz.geministrator.memory.MemoryConsolidationResult
 import com.hereliesaz.geministrator.memory.MemoryQueueStatus
 import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
@@ -32,7 +33,14 @@ import java.net.URLEncoder
  * A bank is opened for one operation and closed again, never held, under an exclusive file lock: the server and the hooks are separate
  * processes, and the store's cache assumes one writer.
  */
-class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -> Long = System::currentTimeMillis) {
+class LocalBanks(
+    private val configOf: () -> MemoryConfig,
+    private val now: () -> Long = System::currentTimeMillis,
+    /** Which banks exist, as the app enumerates them (`MemoryBanks.known()`): the app's own settings-backed registry in a real run. */
+    private val registry: com.hereliesaz.geministrator.memory.MemoryBankRegistry = com.hereliesaz.geministrator.memory.InMemoryMemoryBankRegistry(),
+    /** The workflow DAG and project membership, as the app records them (`MemoryLineage`). */
+    private val lineage: com.hereliesaz.geministrator.memory.MemoryLineage = com.hereliesaz.geministrator.memory.MemoryLineage(),
+) {
     constructor(config: MemoryConfig, now: () -> Long = System::currentTimeMillis) : this({ config }, now)
 
     private val config: MemoryConfig get() = configOf()
@@ -51,6 +59,54 @@ class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -
         return memoryWorkflowOf(null, null, sessionId)
     }
 
+    /**
+     * Registers the run, its project and its repository the way the app does: each in the bank registry (so the app's `MemoryBanks.known()`
+     * lists them) and in the lineage (a run continues its project, a project its repository; add-only). Done under a lock shared by every
+     * process, because the registry and the lineage are one settings store.
+     */
+    suspend fun register(chain: Chain) {
+        MemoryConfig.privateDir(config.home)
+        val channel = java.nio.channels.FileChannel.open(File(config.home, "registry.lock").toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE)
+        try {
+            val deadline = now() + LOCK_WAIT_MS
+            var held: java.nio.channels.FileLock? = null
+            while (held == null) {
+                held = try { channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null }
+                if (held == null) { if (now() >= deadline) throw BankBusy("The bank registry is in use by another process."); kotlinx.coroutines.delay(25) }
+            }
+            try {
+                val projectId = chain.project?.removePrefix(RepoIdentity.PROJECT_PREFIX)
+                chain.workflows.forEach { registry.add(it) }
+                lineage.registerWorkflow(chain.run, projectId, listOfNotNull(chain.project ?: chain.repository), now())
+                chain.project?.let { lineage.registerWorkflow(it, projectId, listOfNotNull(chain.repository), now()) }
+                chain.repository?.let { lineage.registerWorkflow(it, null, emptyList(), now()) }
+            } finally { runCatching { held.release() } }
+        } finally { runCatching { channel.close() } }
+    }
+
+    /**
+     * Consolidates queued notes in a few banks per call, fairly: [first] (the caller's own line) and then banks in stem order from a cursor
+     * kept in the folder, which moves on each call, so no bank with pending work waits for ever behind newer ones.
+     */
+    suspend fun drainFairly(first: List<String>, maxBanks: Int = 4, budgetMs: Long = 800) {
+        val deadline = now() + budgetMs
+        val all = config.banksDir.listFiles { f -> f.isFile && f.name.endsWith(".db") }.orEmpty().map { it.name.removeSuffix(".db") }.filter(MemoryConfig::validBankId).sorted()
+        val cursorFile = File(config.home, "drain.cursor")
+        val start = runCatching { cursorFile.readText().trim() }.getOrDefault("")
+        val rotated = all.filter { it > start } + all.filter { it <= start }
+        val order = (first.filter { it in all } + rotated).distinct().take(maxBanks)
+        var last: String? = null
+        for (stem in order) {
+            if (now() >= deadline) break
+            runCatching { use(stem, create = false) { open -> if (open.store.queueEntries(MemoryQueueStatus.Pending).isNotEmpty()) drain(open, maxPackets = 6, budgetMs = 300) } }
+            if (stem !in first) last = stem
+        }
+        last?.let { runCatching { MemoryConfig.privateDir(config.home); MemoryConfig.privateWrite(cursorFile, it) } }
+    }
+
+    /** The bank file stem of a workflow id of any kind (`session:`, `project:`, `repository:`). */
+    fun stemOf(workflowId: String): String = memoryBankFileStem(workflowId)
+
     fun file(stem: String): File {
         require(MemoryConfig.validBankId(stem)) { "Not a bank id: $stem" }
         return File(config.banksDir, "$stem.db")
@@ -60,7 +116,7 @@ class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -
     fun known(): List<String> = config.banksDir.listFiles { f -> f.isFile && f.name.endsWith(".db") }.orEmpty()
         .sortedByDescending { it.lastModified() }.map { it.name.removeSuffix(".db") }.filter(MemoryConfig::validBankId)
 
-    class Open(val store: ClosableMemoryStore, val layer: AgentMemoryLayer)
+    class Open(val store: ClosableMemoryStore, val layer: AgentMemoryLayer, val view: com.hereliesaz.geministrator.memory.MemoryStore = store)
 
     /**
      * Holds an exclusive lock on the bank's own lock file for the whole of [block], so two processes never use one bank at once. Waits up to
@@ -100,6 +156,33 @@ class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -
                 runCatching { store.close() }
             }
         } }
+    }
+
+    /**
+     * Opens the banks of a heredity line (the run's own first, then its ancestors, nearest first), each under its lock (taken in stem order,
+     * so two callers never wait on each other), and hands [block] a layer whose recall reads through all of them with the engine's own
+     * `LineageMemoryStore`. A bank with no file or switched off is left out; null when none is left.
+     */
+    suspend fun <T> useLine(workflows: List<String>, block: suspend (Open) -> T): T? {
+        val present = workflows.map { it to memoryBankFileStem(it) }.filter { (_, stem) -> file(stem).exists() && config.bankOn(stem) }
+        if (present.isEmpty()) return null
+        return lock.withLock {
+            val opened = linkedMapOf<String, ClosableMemoryStore>()
+            suspend fun go(rest: List<Pair<String, String>>): T {
+                if (rest.isEmpty()) {
+                    val stores = present.map { opened.getValue(it.second) }
+                    val own = stores.first()
+                    val view = LineageMemoryStore(present.first().first, own) { stores.drop(1) }
+                    return block(Open(own, AgentMemoryLayer.createWithMicroAgents(own, ProgrammaticMemoryClerks.all(now), recallStore = view, subgraphRecall = true), view))
+                }
+                val stem = rest.first().second
+                return exclusive(stem) {
+                    opened[stem] = desktopSqlMemoryStore(file(stem), allowExternalReferences = true)
+                    try { go(rest.drop(1)) } finally { runCatching { opened.remove(stem)?.close() } }
+                }
+            }
+            go(present.sortedBy { it.second })
+        }
     }
 
     /** Consolidates queued notes, a packet at a time, stopping at [maxPackets] or [budgetMs]. Returns (packets done, notes still waiting). */
@@ -175,6 +258,24 @@ class AppBank(private val transport: ControlTransport, private val timeoutMs: Lo
             val text = (o["text"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
             AppHit((o["id"] as? JsonPrimitive)?.contentOrNull.orEmpty(), text, (o["score"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull())
         }.take(limit) to null
+    }
+
+    /**
+     * The app's project whose linked repository is [ownerName] (`owner/name`): `project:<ProjectId>`, from `GET /repositories` (the route behind
+     * `aive_repositories_list`; an entry's id is its project's id). Null when the app is not running, answers late or has no such project.
+     */
+    suspend fun projectOf(ownerName: String): String? {
+        val reply = try { call("GET", "/repositories", null) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return null }
+        if (reply.status !in 200..299) return null
+        val root = runCatching { Json.parseToJsonElement(reply.body) }.getOrNull() ?: return null
+        val body = (root as? JsonObject)?.let { (it["result"] as? JsonObject) ?: it } ?: root
+        val rows: List<JsonObject> = when (body) {
+            is JsonArray -> body.mapNotNull { it as? JsonObject }
+            is JsonObject -> body.values.filterIsInstance<JsonArray>().firstOrNull()?.mapNotNull { it as? JsonObject }.orEmpty()
+            else -> emptyList()
+        }
+        val id = rows.firstOrNull { (it["name"] as? JsonPrimitive)?.contentOrNull.equals(ownerName, ignoreCase = true) }?.get("id")?.let { (it as? JsonPrimitive)?.contentOrNull }
+        return id?.takeIf { MemoryConfig.validSessionId(it) }?.let { RepoIdentity.PROJECT_PREFIX + it }
     }
 
     /** Files a proposal; returns what the app said or why it could not. Never stored until the keeper allows it. */

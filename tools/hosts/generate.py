@@ -229,7 +229,7 @@ def mem_hooks(m, host, ms=False):
 
 MEM_BRIDGE = ("## The server\n\n"
               "These files expect the `aive-memory` launcher on your PATH. Build it with `./gradlew :memoryServer:installDist`; it is at `memoryServer/build/install/aive-memory/bin/aive-memory`. "
-              "It keeps its banks in `~/.aive/memory/banks`, one per session or workflow as in the app (set `AIVE_MEMORY_HOME` to move them), works with no Aive app running, opens no network connection, and never downloads a model. "
+              "It keeps its banks in `~/.aive/memory/banks`, the app's own folder: one per run, and one each for the run's project and repository (set `AIVE_MEMORY_HOME` to move them), works with no Aive app running, opens no network connection, and never downloads a model. "
               "Settings are a plain file, `~/.aive/memory/aive-memory.properties`; no secret goes in any file here.\n\n")
 
 MEM_SWITCHES = ("## Switches\n\n"

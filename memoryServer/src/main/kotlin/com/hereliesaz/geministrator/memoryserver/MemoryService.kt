@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.memory.MemoryBankRequest
 import com.hereliesaz.geministrator.memory.MemoryBankScope
 import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.memory.MemoryQuery
+import com.hereliesaz.geministrator.memory.MemorySessionEnvelope
 import com.hereliesaz.geministrator.memory.MemoryQueueStatus
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemorySourceKind
@@ -34,29 +35,34 @@ open class MemoryService(
 
     val banks: LocalBanks = banks ?: LocalBanks({ config }, now)
 
-    private fun allowed(bank: String): Boolean = MemoryConfig.validBankId(bank) && config.enabled && config.bankOn(bank)
+    /** This run's place in the heredity: its own bank, its project's and its repository's (docs/Memory-Plugin.md). */
+    suspend fun chainFor(session: String, cwd: String?, knownProject: String? = null, lookupProject: Boolean = true): Chain {
+        val repo = cwd?.let(RepoIdentity::of)
+        val project = knownProject ?: if (lookupProject && repo != null && config.appBank) appBank()?.projectOf(repo.ownerName) else null
+        return Chain(banks.workflowOfSession(session), project, repo?.workflowId)
+    }
 
-    /** (host, session) from a source id this program wrote (`aive-memory:host:session:time`); "unknown" otherwise. A fact, not a verdict. */
+    /** (host, session) from a source id this program wrote (`aive-memory:host:session[:time]`); "unknown" otherwise. A fact, not a verdict. */
     private fun attribution(source: String?): Pair<String, String> {
         val parts = source.orEmpty().split(':', limit = 4)
         if (parts.getOrNull(0) != SOURCE_TAG) return "unknown" to ""
         return (parts.getOrNull(1)?.takeIf(String::isNotBlank) ?: "unknown") to parts.getOrNull(2).orEmpty()
     }
 
-    private suspend fun present(open: LocalBanks.Open, bank: String, nodes: List<Pair<MemoryNode, Float>>, maxChars: Int): List<Recalled> {
-        val episodes = open.store.episodesByIds(nodes.flatMap { it.first.sourceEpisodeIds.take(1) }.distinct()).associateBy { it.id }
+    private suspend fun present(open: LocalBanks.Open, nodes: List<Pair<MemoryNode, Float>>, fallbackBank: String, maxChars: Int): List<Recalled> {
+        val episodes = open.view.episodesByIds(nodes.flatMap { it.first.sourceEpisodeIds.take(1) }.distinct()).associateBy { it.id }
         return nodes.map { (n, score) ->
             val (host, session) = attribution(n.sourceEpisodeIds.firstOrNull()?.let { episodes[it]?.sourceSessionId })
-            Recalled(n.id.value, bank, MemoryScrub.clip(MemoryScrub.clean(n.text), maxChars), score, n.kind.name, n.createdAtEpochMillis, host, session)
+            Recalled(n.id.value, fallbackBank, MemoryScrub.clip(MemoryScrub.clean(n.text), maxChars), score, n.kind.name, n.createdAtEpochMillis, host, session)
         }
     }
 
     /**
-     * Recall for [query]. Every retained bank takes part (docs/Memory-layer.md, "Access"), newest first; to stay bounded the pass stops
-     * at [maxBanks] banks or [budgetMs], and says so in `notes`. Hits are ordered by the engine's own score. The app's bank, when the
-     * keeper switched it on, is asked too.
+     * Recall for [query] by the recaller [chain]: the run's own bank and its ancestors' (project, repository), read through together by the
+     * engine's lineage store. No other bank is read and none is added: a run with no project or repository is an unparented root and reads only
+     * its own. The app's bank, when the keeper switched it on, is asked too.
      */
-    open suspend fun recall(query: String, limit: Int, maxChars: Int = 600, budgetMs: Long = 1_200, maxBanks: Int = 24): RecallResult {
+    open suspend fun recall(query: String, limit: Int, chain: Chain, maxChars: Int = 600): RecallResult {
         val q = MemoryScrub.clean(query).take(300).trim()
         if (!config.enabled) return RecallResult(emptyList(), emptyList(), listOf("Memory is switched off."))
         if (q.length < 2) return RecallResult(emptyList(), emptyList(), listOf("The query was empty."))
@@ -64,20 +70,16 @@ open class MemoryService(
         val n = limit.coerceIn(1, 12)
         val found = mutableListOf<Recalled>()
         val searched = mutableListOf<String>()
-        val started = now()
-        val all = banks.known().filter { config.bankOn(it) }
-        for ((i, id) in all.withIndex()) {
-            if (i >= maxBanks || now() - started > budgetMs) { notes += "Searched the newest $i of ${all.size} banks (time or count limit)."; break }
-            try {
-                val rows = banks.use(id, create = false) { open ->
-                    present(open, id, open.layer.tool.grip(MemoryQuery(text = q, resolution = MemoryResolution.Context, maxResults = n)).hits.map { it.node to it.score }, maxChars)
-                }
-                if (rows != null) { searched += id; found += rows }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                notes += "Bank $id could not be read (${e::class.simpleName}); skipped."
+        try {
+            banks.useLine(chain.workflows) { open ->
+                val hits = open.layer.tool.grip(MemoryQuery(text = q, resolution = MemoryResolution.Context, maxResults = n)).hits
+                found += present(open, hits.map { it.node to it.score }, chain.run, maxChars).mapIndexed { i, r -> r.copy(bank = hits[i].provenance?.producedByWorkflow ?: chain.run) }
+                searched += chain.workflows.filter { banks.file(banks.stemOf(it)).exists() && config.bankOn(banks.stemOf(it)) }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notes += "The banks could not be read (${e::class.simpleName})."
         }
         if (config.appBank) appBank()?.let { app ->
             val (hits, why) = app.search(q, minOf(n, 10))
@@ -87,60 +89,76 @@ open class MemoryService(
                 hits.forEach { found += Recalled(it.id, "app", MemoryScrub.clip(MemoryScrub.clean(it.text), maxChars), (it.score ?: 0.0).toFloat(), "Context", 0L, "aive-app", "") }
             }
         }
-        return RecallResult(found.sortedWith(compareByDescending<Recalled> { it.score }.thenBy { it.bank }.thenBy { it.id }).distinctBy { it.text }.take(n), searched, notes)
+        return RecallResult(found.sortedWith(compareByDescending<Recalled> { it.score }.thenBy { it.bank }.thenBy { it.id }).take(n), searched, notes)
     }
 
-    /** Memories by tag words (the engine's tag-addressed GRIP) across the same banks. */
-    suspend fun searchTags(tags: List<String>, limit: Int, maxBanks: Int = 24, budgetMs: Long = 1_200): List<Recalled> {
+    /** Memories by tag words (the engine's tag-addressed recall) along the same line. */
+    suspend fun searchTags(tags: List<String>, limit: Int, chain: Chain): List<Recalled> {
         if (!config.enabled) return emptyList()
         val clean = tags.map { MemoryScrub.clean(it).trim().take(60) }.filter(String::isNotEmpty).take(8)
         if (clean.isEmpty()) return emptyList()
-        val started = now()
-        val out = mutableListOf<Recalled>()
-        for ((i, id) in banks.known().filter { allowed(it) }.withIndex()) {
-            if (i >= maxBanks || now() - started > budgetMs) break
-            banks.use(id, create = false) { open ->
-                out += present(open, id, open.layer.tool.grip(MemoryTagQuery(tags = clean, resolution = MemoryResolution.Context, maxResults = limit.coerceIn(1, 12))).hits.map { it.node to it.score }, 400)
-            }
-        }
-        return out.sortedByDescending { it.score }.take(limit.coerceIn(1, 12))
+        return banks.useLine(chain.workflows) { open ->
+            val hits = open.layer.tool.grip(MemoryTagQuery(tags = clean, resolution = MemoryResolution.Context, maxResults = limit.coerceIn(1, 12))).hits
+            present(open, hits.map { it.node to it.score }, chain.run, 400).mapIndexed { i, r -> r.copy(bank = hits[i].provenance?.producedByWorkflow ?: chain.run) }
+        }.orEmpty()
     }
 
     /**
-     * Deliberately banks a note (`MemoryTool.bank`'s path: the queue, next in line) into the bank of [session] (its own root workflow,
-     * `session:<id>`), then consolidates a bounded amount. Text and title are scrubbed; text that looks like a secrets file is refused.
+     * The integration step, by the engine's own capture: [envelope] is banked as an episode of the run's bank and again as one of its
+     * project's and its repository's (each bank's own record, consolidated by its own layer into memories), so the session's memories become
+     * available to every ancestor and every run that reads them. Switched-off banks are skipped. Nothing here checks whether the
+     * same text was banked before: repetition is weighted by the engine, as for every other deposit.
      */
-    suspend fun remember(text: String, host: String, session: String, title: String? = null): RememberResult {
+    suspend fun integrate(chain: Chain, envelope: MemorySessionEnvelope): Int {
+        var done = 0
+        for (workflow in chain.workflows) {
+            val stem = banks.stemOf(workflow)
+            if (!config.bankOn(stem)) continue
+            banks.use(stem) { open -> open.layer.queue.enqueueSession(envelope.copy(workflowRunId = workflow, projectId = chain.project)) }
+            done++
+        }
+        return done
+    }
+
+    /**
+     * Deliberately banks a note (`MemoryTool.bank`'s path: the queue, next in line) into the run's bank and its ancestors' (as [integrate]),
+     * then consolidates the run's a bounded amount. Text and title are scrubbed; secrets-file-shaped text is refused.
+     */
+    suspend fun remember(text: String, host: String, session: String, chain: Chain, title: String? = null): RememberResult {
         if (!config.enabled) return RememberResult(false, null, "Memory is switched off (enabled=off).")
         if (!MemoryConfig.validSessionId(session)) return RememberResult(false, null, "Not a session id.")
-        val workflow = banks.workflowOfSession(session)
-        val stem = banks.stemOfSession(session)
-        if (!config.bankOn(stem)) return RememberResult(false, stem, "Bank $stem is switched off.")
-        if (MemoryScrub.looksLikeSecretsFile(text) || (title != null && MemoryScrub.looksLikeSecretsFile(title))) return RememberResult(false, stem, "Not saved: the text looks like the contents of a secrets file.")
+        val ownStem = banks.stemOf(chain.run)
+        banks.register(chain)
+        if (!config.bankOn(ownStem)) return RememberResult(false, ownStem, "Bank $ownStem is switched off.")
+        if (MemoryScrub.looksLikeSecretsFile(text) || (title != null && MemoryScrub.looksLikeSecretsFile(title))) return RememberResult(false, ownStem, "Not saved: the text looks like the contents of a secrets file.")
         val body = MemoryScrub.clean(text).trim().take(4_000)
-        if (body.length < 3) return RememberResult(false, stem, "Nothing to save.")
+        if (body.length < 3) return RememberResult(false, ownStem, "Nothing to save.")
         val stamp = now()
         val safeHost = host.lowercase().filter { it.isLetterOrDigit() || it == '-' }.take(24).ifEmpty { "unknown" }
         val label = MemoryScrub.clean(title ?: "Agent note").trim().take(80).ifBlank { "Agent note" }
-        val waiting = banks.use(stem) { open ->
-            open.layer.queue.enqueueBank(
-                MemoryBankRequest(
-                    sourceSessionId = "$SOURCE_TAG:$safeHost:$session:$stamp",
-                    text = body,
-                    label = label,
-                    sourceKind = MemorySourceKind.AgentNote,
-                    scope = MemoryBankScope(workflowRunId = workflow),
-                    bankedAtEpochMillis = stamp,
-                    occurredAtEpochMillis = stamp,
-                ),
-            )
-            banks.drain(open).second
-        } ?: 0
-        return RememberResult(true, stem, "Saved to bank $stem.", waiting)
+        var waiting = 0
+        for (workflow in chain.workflows) {
+            val stem = banks.stemOf(workflow)
+            if (!config.bankOn(stem)) continue
+            val w = banks.use(stem) { open ->
+                open.layer.queue.enqueueBank(
+                    MemoryBankRequest(
+                        sourceSessionId = "$SOURCE_TAG:$safeHost:$session:$stamp", text = body, label = label, sourceKind = MemorySourceKind.AgentNote,
+                        scope = MemoryBankScope(projectId = chain.project, workflowRunId = workflow), bankedAtEpochMillis = stamp, occurredAtEpochMillis = stamp,
+                    ),
+                )
+                banks.drain(open, maxPackets = 12, budgetMs = 800).second
+            } ?: 0
+            if (workflow == chain.run) waiting = w
+        }
+        return RememberResult(true, ownStem, "Saved to ${chain.workflows.size} bank${if (chain.workflows.size == 1) "" else "s"} (the run's and its ancestors').", waiting)
     }
 
     /** Whether the app's bank answers now, in a few words. */
     suspend fun appReach(): String? = appBank()?.let { when (val r = it.reach()) { AppBank.Reach.Up -> "reachable"; is AppBank.Reach.Down -> "not reachable: ${r.why}" } }
+
+    /** The app's bank, for project lookups. */
+    internal fun app(): AppBank? = appBank()
 
     /** A proposal for the Aive app's own memory: never stored until the keeper allows it in the app. */
     suspend fun proposeToApp(text: String, host: String, title: String?): RememberResult {

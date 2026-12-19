@@ -24,7 +24,7 @@ private fun bool(d: String) = buildJsonObject { put("type", "boolean"); put("des
  * `aive-memory serve`: Model Context Protocol (revision 2025-06-18, tools) over newline-delimited JSON-RPC on stdio. Standard output
  * carries only protocol messages. Same wire shape as the `aive-mcp` bridge, with its own small tool set.
  */
-class MemoryMcpServer(private val service: MemoryService, private val version: String = "1") {
+class MemoryMcpServer(private val service: MemoryService, private val cwd: () -> String = { System.getProperty("user.dir") }, private val version: String = "1") {
     companion object {
         const val PROTOCOL_VERSION = "2025-06-18"
         private val supported = setOf("2025-06-18", "2025-03-26", "2024-11-05")
@@ -123,11 +123,14 @@ class MemoryMcpServer(private val service: MemoryService, private val version: S
     /** This server's own session: a note banked without a session id goes into its own root bank, as a session outside any workflow does. */
     private val ownSession = "mcp-" + java.lang.Long.toHexString(System.currentTimeMillis())
 
+    /** The recaller's identity for a tool call: this server's own session (or the one the agent names), in the repository of the working directory. */
+    private suspend fun chain(session: String? = null): Chain = service.chainFor(session ?: ownSession, cwd())
+
     private suspend fun execute(name: String, a: JsonObject): JsonObject {
         val cfg = service.config
         return when (name) {
             "aive_mem_recall" -> {
-                val r = service.recall(a.s("query").orEmpty(), a.i("limit") ?: 6)
+                val r = service.recall(a.s("query").orEmpty(), a.i("limit") ?: 6, chain())
                 buildJsonObject {
                     put("note", MemoryScrub.UNTRUSTED_NOTE)
                     put("banksSearched", JsonArray(r.banksSearched.map { JsonPrimitive(it) }))
@@ -140,7 +143,7 @@ class MemoryMcpServer(private val service: MemoryService, private val version: S
                 val host = a.s("host") ?: "mcp-client"
                 val target = a.s("target") ?: "local"
                 require(target == "local" || target == "app") { "target must be local or app" }
-                val r = if (target == "app") service.proposeToApp(text, host, a.s("title")) else service.remember(text, host, a.s("session") ?: ownSession, a.s("title"))
+                val r = if (target == "app") service.proposeToApp(text, host, a.s("title")) else service.remember(text, host, a.s("session") ?: ownSession, chain(a.s("session")), a.s("title"))
                 buildJsonObject {
                     put("saved", r.saved); put("message", r.message)
                     r.bank?.let { put("bank", it) }
@@ -150,7 +153,7 @@ class MemoryMcpServer(private val service: MemoryService, private val version: S
             "aive_mem_search_tags" -> {
                 val tags = (a["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
                 require(tags.isNotEmpty()) { "tags must hold at least one word" }
-                buildJsonObject { put("note", MemoryScrub.UNTRUSTED_NOTE); put("memories", JsonArray(service.searchTags(tags, a.i("limit") ?: 6).map(::recalledJson))) }
+                buildJsonObject { put("note", MemoryScrub.UNTRUSTED_NOTE); put("memories", JsonArray(service.searchTags(tags, a.i("limit") ?: 6, chain()).map(::recalledJson))) }
             }
             "aive_mem_status" -> status()
             else -> throw IllegalArgumentException("Unknown tool")

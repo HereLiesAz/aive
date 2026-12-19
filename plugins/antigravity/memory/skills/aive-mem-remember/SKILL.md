@@ -1,11 +1,11 @@
 ---
 name: aive-mem-remember
-description: "Bank a note in local memory. Deliberately bank a note so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks). Use when: The person asks you to remember something, or you have a fact a later session will need. Not for routine progress."
+description: "Bank a note in local memory. Deliberately bank a note into this run's bank and its repository's and project's so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks). Use when: The person asks you to remember something, or you have a fact a later session will need. Not for routine progress."
 ---
 
 # Bank a note in local memory
 
-Deliberately bank a note so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks).
+Deliberately bank a note into this run's bank and its repository's and project's so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks).
 
 ## When to use
 

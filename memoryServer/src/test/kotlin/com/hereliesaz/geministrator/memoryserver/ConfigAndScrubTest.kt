@@ -43,6 +43,7 @@ class ConfigAndScrubTest {
         }
         assertTrue(MemoryConfig.validSessionId("3f2b1c9e-aaaa-4bbb-8ccc-0123456789ab"))
         assertTrue(MemoryConfig.validBankId("w-1a2b3c-session-abc"))
+        assertTrue(MemoryConfig.defaultHome(emptyMap()).path.endsWith(".aive/memory"), "the app's own memory folder")
     }
 
     @Test fun scrubRemovesKeyShapesAndSecretsFilesAreRefused() {

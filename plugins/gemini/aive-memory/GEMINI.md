@@ -4,8 +4,8 @@ The `aive-memory` MCP server is the keeper's local long-term memory. Generated f
 
 ## What you can do
 
-- **Recall earlier work from local memory** (`aive-mem-recall`): Search the keeper's local memory (every retained bank) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed. Tools: `aive_mem_recall`, `aive_mem_search_tags`.
-- **Bank a note in local memory** (`aive-mem-remember`): Deliberately bank a note so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks). Tools: `aive_mem_remember`.
+- **Recall earlier work from local memory** (`aive-mem-recall`): Search the keeper's local memory (this run's bank and its repository's and project's) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed. Tools: `aive_mem_recall`, `aive_mem_search_tags`.
+- **Bank a note in local memory** (`aive-mem-remember`): Deliberately bank a note into this run's bank and its repository's and project's so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks). Tools: `aive_mem_remember`.
 - **See what local memory holds and which switches are on** (`aive-mem-status`): Show the newest banks with counts, notes waiting to be consolidated, and every switch; turn automation off per host or per bank from the command line. Tools: `aive_mem_status`.
 
 ## Rules that always hold

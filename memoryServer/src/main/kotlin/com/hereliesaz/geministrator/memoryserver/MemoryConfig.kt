@@ -22,7 +22,7 @@ class MemoryConfig(
         private val knownKeys = setOf("enabled", "auto.recall", "auto.save", "app.bank", "hook.timeout.ms", "hook.max.context.chars", "hook.max.memories", "hook.save.max.chars")
 
         fun defaultHome(env: Map<String, String> = System.getenv()): File =
-            env["AIVE_MEMORY_HOME"]?.takeIf(String::isNotBlank)?.let(::File) ?: File(System.getProperty("user.home"), ".aive-memory")
+            env["AIVE_MEMORY_HOME"]?.takeIf(String::isNotBlank)?.let(::File) ?: File(System.getProperty("user.home"), ".aive/memory")
 
         fun load(env: Map<String, String> = System.getenv(), home: File = defaultHome(env)): MemoryConfig =
             MemoryConfig(home, parse(runCatching { File(home, "aive-memory.properties").readText() }.getOrDefault("")), env)
@@ -113,7 +113,8 @@ class MemoryConfig(
     fun set(key: String, value: String): MemoryConfig {
         require(writable(key)) { "Not a setting: $key" }
         require(value.length <= 60 && value.all { it.isLetterOrDigit() || it in "-_." }) { "A setting holds a short plain value" }
-        val updated = file + (key to value)
+        // Merged into what the file holds now, not what this process read at its start: two `switch` commands never undo each other.
+        val updated = parse(runCatching { File(home, "aive-memory.properties").readText() }.getOrDefault("")) + (key to value)
         privateDir(home)
         val target = File(home, "aive-memory.properties")
         val body = buildString {

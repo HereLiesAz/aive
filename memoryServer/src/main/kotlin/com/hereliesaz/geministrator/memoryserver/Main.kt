@@ -24,8 +24,11 @@ Forgetting, clearing and exporting memory are the app's Settings > Memory contro
 
 internal fun newService(config: MemoryConfig): MemoryService {
     val app = lazy { runCatching { AppBank(BridgeConfig.load()) }.getOrNull() }
+    // The app's own registry and lineage (the same settings store), so the app lists these banks and their heredity.
+    val settings = com.russhwolf.settings.Settings()
     lateinit var service: MemoryService
-    service = MemoryService(config, appBank = { if (service.config.appBank) app.value else null })
+    val banks = LocalBanks({ service.config }, registry = com.hereliesaz.geministrator.memory.SettingsMemoryBankRegistry(settings), lineage = com.hereliesaz.geministrator.memory.MemoryLineage(settings))
+    service = MemoryService(config, banks, appBank = { if (service.config.appBank) app.value else null })
     return service
 }
 

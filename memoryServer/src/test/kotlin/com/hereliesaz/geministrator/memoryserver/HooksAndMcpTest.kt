@@ -24,13 +24,15 @@ class HooksAndMcpTest {
     private fun obj(s: String) = Json.parseToJsonElement(s) as JsonObject
     private fun ctx(o: JsonObject) = ((o["hookSpecificOutput"] as? JsonObject)?.get("additionalContext") as? JsonPrimitive)?.content
     private val answer = "We decided to keep the sync queue in SQLite and retry with exponential backoff, because the vendor API rate limits at ten calls a second. " + "Details follow. ".repeat(10)
-    private fun prompt(r: Rig, s: String, p: String, event: String = "UserPromptSubmit") = """{"session_id":"$s","cwd":"${r.cwd}","hook_event_name":"$event","prompt":${JsonPrimitive(p)}}"""
-    private fun stop(r: Rig, s: String, a: String, active: Boolean = false) = """{"session_id":"$s","cwd":"${r.cwd}","hook_event_name":"Stop","stop_hook_active":$active,"last_assistant_message":${JsonPrimitive(a)}}"""
-    private fun end(r: Rig, s: String) = """{"session_id":"$s","cwd":"${r.cwd}","hook_event_name":"SessionEnd","reason":"other"}"""
+    private fun repoDir(r: Rig) = r.repo("w", "https://github.com/o/a.git")
+    private fun repoChain(r: Rig, s: String) = r.run(s, null, RepoIdentity.of(repoDir(r))!!.workflowId)
+    private fun prompt(r: Rig, s: String, p: String, event: String = "UserPromptSubmit") = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"$event","prompt":${JsonPrimitive(p)}}"""
+    private fun stop(r: Rig, s: String, a: String, active: Boolean = false) = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"Stop","stop_hook_active":$active,"last_assistant_message":${JsonPrimitive(a)}}"""
+    private fun end(r: Rig, s: String) = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"SessionEnd","reason":"other"}"""
     private fun journal(r: Rig, s: String) = File(r.config.journalDir, "$s.jnl")
 
     @Test fun promptHookRecallsWithOneFixedFramingLine() = rig { r ->
-        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off.", "claude", "old")
+        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off.", "claude", "old", repoChain(r, "old"))
         val out = obj(HookHandler(r.service).handle("claude", "UserPromptSubmit", prompt(r, "s1", "why does the sync queue back off on the vendor API")))
         assertTrue((out["systemMessage"] as JsonPrimitive).content.startsWith("Aive memory: recalled 1"), out.toString())
         val c = assertNotNull(ctx(out))
@@ -39,7 +41,7 @@ class HooksAndMcpTest {
     }
 
     @Test fun geminiUsesItsOwnEventNamesAndCodexCarriesTheLineInContext() = rig { r ->
-        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off.", "claude", "old")
+        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off.", "claude", "old", repoChain(r, "old"))
         val g = obj(HookHandler(r.service).handle("gemini", "BeforeAgent", prompt(r, "g", "explain the vendor API rate limits and sync queue", "BeforeAgent")))
         assertEquals("BeforeAgent", ((g["hookSpecificOutput"] as JsonObject)["hookEventName"] as JsonPrimitive).content)
         val x = obj(HookHandler(r.service).handle("codex", "UserPromptSubmit", prompt(r, "c", "explain the vendor API rate limits and sync queue")))
@@ -48,7 +50,7 @@ class HooksAndMcpTest {
     }
 
     @Test fun contextIsCapped() = rig(mapOf("AIVE_MEMORY_HOOK_MAX_CHARS" to "300")) { r ->
-        repeat(4) { r.service.remember("Billing note $it: the invoice export runs nightly and writes to the archive bucket number $it. ".repeat(4), "claude", "b$it") }
+        repeat(4) { r.service.remember("Billing note $it: the invoice export runs nightly and writes to the archive bucket number $it. ".repeat(4), "claude", "b$it", repoChain(r, "b$it")) }
         val c = assertNotNull(ctx(obj(HookHandler(r.service).handle("claude", "UserPromptSubmit", prompt(r, "k", "when does the invoice export run to the archive bucket")))))
         assertTrue(c.length <= 301, "length ${c.length}")
     }
@@ -62,9 +64,9 @@ class HooksAndMcpTest {
         assertEquals("{}", h.handle("claude", "Stop", stop(r, "s9", answer + " again", active = true)), "an active stop hook is left alone")
         h.handle("claude", "SessionEnd", end(r, "s9"))
         assertFalse(journal(r, "s9").exists())
-        assertEquals(listOf(r.stem("s9")), r.service.banks.known())
-        r.service.banks.use(r.stem("s9")) { r.service.banks.drain(it, 60, 5_000) }
-        val got = r.service.recall("sync queue exponential backoff vendor", 3).memories
+        assertEquals(setOf(r.stem(repoChain(r, "s9").run), r.stem(repoChain(r, "s9").repository!!)), r.service.banks.known().toSet(), "the run's bank and its repository's, integrated by the engine's capture")
+        r.service.banks.drainFairly(emptyList(), maxBanks = 8, budgetMs = 20_000)
+        val got = r.service.recall("sync queue exponential backoff vendor", 3, repoChain(r, "later")).memories
         assertTrue(got.any { it.text.contains("backoff") || it.text.contains("retry") }, got.toString())
         assertEquals("{}", h.handle("claude", "SessionEnd", end(r, "s9")), "ending twice banks nothing more")
     }
@@ -74,7 +76,7 @@ class HooksAndMcpTest {
         val env = "DB_PASSWORD=hunter2hunter2\nAPI_HOSTNAME=db.internal.example\nSOME_TOKEN_VALUE=abcdefgh1234"
         assertEquals("{}", h.handle("claude", "UserPromptSubmit", prompt(r, "sec", env)))
         h.handle("claude", "Stop", stop(r, "sec", "A_KEY=aaaaaaaaa1\nB_KEY=bbbbbbbbb2\nC_KEY=ccccccccc3\n" + "x".repeat(50)))
-        assertFalse(journal(r, "sec").exists(), "nothing persisted for secrets-shaped text")
+        assertFalse(journal(r, "sec").takeIf { it.exists() }?.readText().orEmpty().let { it.contains("hunter2") || it.contains("A_KEY") || it.contains("SOME_TOKEN") }, "nothing of a secrets-shaped text persisted")
     }
 
     @Test fun anAbandonedSessionIsBankedByTheNextStart() = rig { r ->
@@ -82,8 +84,8 @@ class HooksAndMcpTest {
         h.handle("claude", "UserPromptSubmit", prompt(r, "old1", "where is the harbour crane schedule kept"))
         h.handle("claude", "Stop", stop(r, "old1", answer))
         journal(r, "old1").setLastModified(System.currentTimeMillis() - 3 * 3600_000L)
-        h.handle("claude", "SessionStart", """{"session_id":"new1","cwd":"${r.cwd}","source":"startup"}""")
-        assertFalse(journal(r, "old1").exists()); assertTrue(r.stem("old1") in r.service.banks.known())
+        h.handle("claude", "SessionStart", """{"session_id":"new1","cwd":${JsonPrimitive(repoDir(r))},"source":"startup"}""")
+        assertFalse(journal(r, "old1").exists()); assertTrue(r.stem(repoChain(r, "old1").run) in r.service.banks.known())
     }
 
     @Test fun journalAndFolderAreOwnerOnlyAndAutoSaveOffKeepsNothing() = rig { r ->
@@ -128,7 +130,7 @@ class HooksAndMcpTest {
 
     @Test fun aSlowRecallIsCutOffAtTheTimeout() = rig(mapOf("AIVE_MEMORY_HOOK_TIMEOUT_MS" to "300")) { r ->
         val slow = object : MemoryService(r.config, r.service.banks) {
-            override suspend fun recall(query: String, limit: Int, maxChars: Int, budgetMs: Long, maxBanks: Int): RecallResult { delay(5_000); return RecallResult(emptyList(), emptyList(), emptyList()) }
+            override suspend fun recall(query: String, limit: Int, chain: Chain, maxChars: Int): RecallResult { delay(5_000); return RecallResult(emptyList(), emptyList(), emptyList()) }
         }
         val t = System.currentTimeMillis()
         assertEquals("{}", HookHandler(slow).handle("claude", "UserPromptSubmit", prompt(r, "t", "a long enough question here")))

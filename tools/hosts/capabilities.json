@@ -324,7 +324,7 @@
       "args": [
         "serve"
       ],
-      "note": "The launcher built by ./gradlew :memoryServer:installDist. Put its folder on PATH or replace the command with its full path. Banks are the app's own layout under ~/.aive/memory/banks; settings are a plain file, ~/.aive/memory/aive-memory.properties (switches only). Nothing secret goes in any file."
+      "note": "The launcher built by ./gradlew :memoryServer:installDist. Put its folder on PATH or replace the command with its full path. Banks are the app's own layout under ~/.aive/memory/banks, one per run with its project's and repository's; settings are a plain file, ~/.aive/memory/aive-memory.properties (switches only). Nothing secret goes in any file."
     },
     "hooks": {
       "claude": {
@@ -357,7 +357,7 @@
         "id": "aive-mem-recall",
         "title": "Recall earlier work from local memory",
         "status": "available",
-        "description": "Search the keeper's local memory (every retained bank) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed.",
+        "description": "Search the keeper's local memory (this run's bank and its repository's and project's) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed.",
         "when": "Before work that may have history: a new task in a known project, a design decision, a bug that may have been seen before, or when the person says 'what did we decide'.",
         "tools": [
           "aive_mem_recall",
@@ -385,7 +385,7 @@
         "id": "aive-mem-remember",
         "title": "Bank a note in local memory",
         "status": "available",
-        "description": "Deliberately bank a note so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks).",
+        "description": "Deliberately bank a note into this run's bank and its repository's and project's so a later session can recall it; the memory engine consolidates it. Optionally propose a note to The Aive app's own memory, which the keeper must allow. Sessions are also banked for you when they end (the hooks).",
         "when": "The person asks you to remember something, or you have a fact a later session will need. Not for routine progress.",
         "tools": [
           "aive_mem_remember"

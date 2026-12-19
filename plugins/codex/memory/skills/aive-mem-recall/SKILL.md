@@ -1,11 +1,11 @@
 ---
 name: aive-mem-recall
-description: "Recall earlier work from local memory. Search the keeper's local memory (every retained bank) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed. Use when: Before work that may have history: a new task in a known project, a design decision, a bug that may have been seen before, or when the person says 'what did we decide'."
+description: "Recall earlier work from local memory. Search the keeper's local memory (this run's bank and its repository's and project's) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed. Use when: Before work that may have history: a new task in a known project, a design decision, a bug that may have been seen before, or when the person says 'what did we decide'."
 ---
 
 # Recall earlier work from local memory
 
-Search the keeper's local memory (every retained bank) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed.
+Search the keeper's local memory (this run's bank and its repository's and project's) for notes about earlier decisions, conventions and mistakes. Ranked by the memory engine, bounded, scrubbed.
 
 ## When to use
 

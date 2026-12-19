@@ -12,6 +12,7 @@ dependencies {
     implementation(projects.shared)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.multiplatform.settings.no.arg)
     testImplementation(kotlin("test"))
 }
 
