@@ -538,20 +538,46 @@ External agents (Claude Desktop, Claude Code, any MCP client) can read and steer
 
 ### Two-way tie-in for provider hosts (desktop, opt-in with the control API)
 
-Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can search memory, schedules, Store listings and repository state, file requests, and join as a session working in a role (docs/MCP.md, "Two-way tie-in"). It adds no listener and no network exposure: every call is a control API call, so the loopback, `Host`, `Origin` and bearer-token checks of the section above apply unchanged.
+Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can search memory, schedules, Store listings and repository state, file requests, and join as a session working in a role (docs/MCP.md, "Two-way tie-in"). By default it adds no listener and no network exposure: every call is a control API call, so the loopback, `Host`, `Origin` and bearer-token checks of the section above apply unchanged. Two opt-ins add to that and have their own sections below: the keeper desk of the headless engine, and joining from another computer.
 
 **Assets.** Memory text; schedules (which start swarms unattended); the Store's install path; linked repositories; the role's instructions and the swarm's step context sent to a session; your attention (the Host desk).
 
 **Threats and what answers them**
 - A host writes to memory or changes a schedule, a package or a repository on its own: it cannot. Every such action is a *request* that waits for your yes on the app's own screen, and no control route, bridge tool or `ControlHost` member answers one (`ControlApprovalBoundaryTest`, `HostBridgeRoutesTest`, `BridgeAgainstControlApiTest`). A package request installs nothing; a plan approves nothing but text; a new schedule is made switched off.
 - A host floods the desk or the log: 20 waiting at once, 10 per host and 30 in all per 10 minutes, identical pending requests are one, requests expire after 24 hours, text and results are clipped.
-- A session claims more than its role has, or another session's work: it gets only the role's own steps, a role that can write a repository or run commands cannot be joined, each call needs the session id and the key shown once at join (constant-time compare), one join per id, a removed or declined id cannot return.
+- A session claims more than its role has, or another session's work: it gets only the role's own steps, each call needs the session id and the key shown once at join (constant-time compare), one join per id, a removed or declined id cannot return.
 - A session's output is a prompt injection or claims trust: it is filed as `ExternalContent`, goes through the context-taint rule, verification and review, and cannot approve a gate. The text sent to a session marks outside context `untrusted` and says it is material, not orders.
 - A key travels out in a task or back in a result or a note: `ControlRedaction` runs on every string in both directions.
 - A stale or hostile session keeps working: it is dropped after 90 seconds of silence, can be removed at any time, and its taken step goes back once.
+- A session that joined as a role that writes a repository writes it, or runs a command, through The Aive: it cannot. It sends a change; the app validates it (paths inside the working copy, nothing in or under `.git`, no Git control files, no hook or build pipeline file unless the plan you approved names it, no link, submodule, rename, mode change or binary file, size and count bounds, key shapes replaced) and applies it itself in a worktree of its own on its own branch, with hooks off and a fixed identity. The change comes back as a `CodeChange` artifact labelled outside content and meets the plan gate, verification and review; nothing is merged or pushed. Residual risk: a change you approve is text from an outside program that you then run or merge; review it as you would a stranger's pull request.
 - A role kit written into your checkout is committed, overwrites something, or stays behind: only new files are created, they are excluded from commits (or nothing is written), they are recorded with a SHA-256 and removed on leave, on removal and at the next start; a file you edited is left as it is.
 
-**Not covered.** The session is another program's output on your computer: whatever it does outside The Aive (its own tools, its own file access) is outside every approval here. It is not scanned for, sandboxed or timed. The audit trail is the app's log, not a tamper-proof record. The join protocol assumes the host runs on this computer and is not offered over a non-loopback transport.
+**Not covered.** The session is another program's output on your computer: whatever it does outside The Aive (its own tools, its own file access) is outside every approval here. It is not scanned for, sandboxed or timed. The audit trail is the app's log, not a tamper-proof record. The loopback tie-in assumes the host runs on this computer; another computer uses the listener below.
+
+### The keeper desk of the headless engine (`aive desk`, opt-in by running `aive serve`)
+
+`aive serve` serves the tie-in and a terminal desk answers it (docs/MCP.md, "A desk for the headless engine"). It adds routes to the same authenticated loopback API, not a listener.
+
+- *A host answers its own request:* the desk routes need a **second credential** (`desk-token`, a file only this user can read) in addition to the bearer token. The MCP bridge never holds it and has no tool for a desk route (`DeskRoutesTest`, `BridgeAgainstControlApiTest`). Answers are accepted only from a desk that said it is there in the last 15 seconds, which stops a stale script but not one that attaches first. **Residual risk:** a program that runs as you and can read your profile folder can read both files and play the desk. That is the same boundary as a vendor CLI agent (it runs as you); the desk credential protects against a bridge-only caller, not against code running as you.
+- *Nobody is at the desk:* nothing is allowed on a timer. The policy only declines (default after 10 minutes), says so in the request's outcome, and tells hosts `deskAttached: false`.
+- *A person approves the wrong thing at a terminal:* allowing, approving and removing ask first, and show the request in plain words with the host's text as quoted material.
+
+### Joining from another computer (opt-in listener, desktop)
+
+A host session on another computer can join through a separate TLS listener (docs/MCP.md, "Joining from another computer"). **Off by default, off every time the app starts**, switched on only on the Host desk after a plain-words confirm (an address outside private networks needs a second one) and stopped by one tap.
+
+**Assets.** The ability to start a session as a role (and through it, to have a repository changed by the wrapper), your attention (the Host desk), and your network position.
+
+**Threats and what answers them**
+- *Anyone on the network connects:* an address allowlist, empty meaning private ranges only, checked before the TLS handshake; wide public ranges need an extra confirm. Names are never resolved.
+- *Eavesdropping or a fake server:* TLS 1.2 or 1.3 only, no plaintext non-loopback mode; the other computer pins the SHA-256 fingerprint the Host desk shows, and the bridge refuses any other certificate. A self-signed certificate is kept private (mode 0600 files) and reused; you may supply your own.
+- *Guessing the pairing code:* about 40 bits, five minutes, single use, constant-time compare, five wrong tries lock an address for ten minutes, twelve overall withdraw the code. The session key (`ExternalSessionBoard`) is separate, shown once, and works only from the address that joined.
+- *Reaching more than a session:* only join, the joinable roles, and the five session calls; every other path answers 404; no route answers a request, installs, reads memory or starts anything. Everything that arrives is untrusted content, clipped and scrubbed exactly as over loopback, and a join still waits for your yes on the Host desk, which names the address it came from.
+- *A browser is made to call it:* `Origin` or `Sec-Fetch-*` headers are refused, only `POST` with JSON is served, no cookies are read.
+- *Exhaustion:* 8 connections, 2 per address, 10-second reads, a 30-second deadline per request, 8 KB of headers, 200,000 bytes of body, 120 requests a minute per address and 600 in all, one request per connection and no keep-alive; a hostile address costs one accept and one close.
+- *Not noticing:* every start, stop, new code, wrong code, lockout, refused address and join is a line on the Host desk and in the app log.
+
+**Not covered.** The other computer is another person's or program's machine: what a joined session does outside The Aive is outside everything here, and a session you allowed holds a key for as long as it is joined. A public allowlist you confirmed is your decision. Self-signed certificates cannot be revoked, only regenerated (delete `~/.aive/host-bridge/remote/join.p12`). Not run against a real second computer, a real firewall or NAT; `keytool` must be present in the app's JDK.
 
 ### Remote access and relay (Android)
 

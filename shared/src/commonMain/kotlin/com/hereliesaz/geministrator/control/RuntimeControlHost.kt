@@ -77,9 +77,13 @@ class RuntimeControlHost(
     private val allowRemoteApproval: () -> Boolean = { false },
     /** The two-way tie-in for provider hosts (docs/MCP.md, "Two-way tie-in"); nothing is wired unless the app gives one. */
     private val bridge: HostBridge = HostBridge.None,
+    /** The keeper desk of a headless engine; none for the desktop app, whose own screen answers. */
+    private val desk: DeskBridge = DeskBridge.None,
 ) : ControlHost {
 
     override val hostBridge: HostBridge get() = bridge
+
+    override val deskBridge: DeskBridge get() = desk
 
     override val remoteApprovalAllowed: Boolean get() = allowRemoteApproval()
 

@@ -210,7 +210,7 @@ object Tools {
         Tool("aive_proposal_get", "Read one request's state and outcome. An approved repository plan includes the plan. Read-only.", "GET", "/proposals/{id}", props("id" to str("The requestId a propose tool returned.")), required = listOf("id")),
         Tool(
             "aive_session_join",
-            "Ask to work as one of The Aive's roles. This only files a request: nothing is handed out until the person allows it in the app. One join per session id. Returns a sessionKey, shown once: keep it to yourself and send it with every later session call. Roles that can change a repository or run commands are refused.",
+            "Ask to work as one of The Aive's roles. This only files a request: nothing is handed out until the person allows it in the app. One join per session id. Returns a sessionKey, shown once: keep it to yourself and send it with every later session call. A role that can change a repository is allowed: you still never write it or run a command; you send changes with aive_session_submit_change.",
             "POST", "/sessions/join",
             props(
                 "sessionId" to str("A stable id for this session: 3 to 64 letters, digits, dots, dashes or underscores."),
@@ -242,6 +242,21 @@ object Tools {
                 },
             ),
             required = listOf("id", "sessionKey", "taskId", "status"), readOnly = false, idempotent = false,
+        ),
+        Tool(
+            "aive_session_submit_change",
+            "Hand a repository change to The Aive for the step you hold (only a step that writes a repository has one; its task shows a repository block). You never write the repository or run a command: The Aive checks the change and applies it itself on a branch of its own, then shows it to the person as a code change to review. Send either `patch` (a unified diff in git format, made against the task's baseCommit) or `files` (whole files, each {path, content}). Refused: paths outside the working copy or inside .git, links, submodules, renames, mode changes, binary files, Git control files, and hook or build pipeline files the approved plan does not name; at most 40 files and 200,000 characters. Key-shaped text is replaced. Nothing is merged or pushed. Send aive_session_submit_result when you are done.",
+            "POST", "/sessions/{id}/changes",
+            props(
+                "id" to str("Your sessionId."), "sessionKey" to str("The key join gave you."), "taskId" to str("The taskId of the step (optional; it must be the step you hold)."),
+                "patch" to str("A unified diff in git format (a/ and b/ paths)."),
+                "files" to buildJsonObject {
+                    put("type", "array"); put("description", "Whole files to create or replace, instead of a patch.")
+                    put("items", buildJsonObject { put("type", "object"); put("properties", props("path" to str("A relative path inside the repository."), "content" to str("The whole text of the file."))) })
+                },
+                "message" to str("A short note of what the change does (at most 120 characters)."),
+            ),
+            required = listOf("id", "sessionKey"), readOnly = false, idempotent = false,
         ),
         Tool(
             "aive_session_leave", "Leave. Your taken step, if unfinished, goes back to the queue; any role kit attached for you is taken out.",

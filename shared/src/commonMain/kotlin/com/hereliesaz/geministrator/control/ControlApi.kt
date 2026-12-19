@@ -24,6 +24,11 @@ class ControlApi(
     private val host: ControlHost,
     /** The bearer token; null or blank refuses every call. */
     private val token: () -> String?,
+    /**
+     * The keeper desk's second credential (header `X-Aive-Desk`), or null where there is no desk. The desk routes ([deskRoutes]) answer
+     * only a caller that presents it **and** the bearer token; they are not in [routes] and no MCP tool maps to them.
+     */
+    private val deskToken: () -> String? = { null },
 ) {
     companion object {
         const val PREFIX = "/control/v1"
@@ -76,8 +81,24 @@ class ControlApi(
             ControlRoute(ControlMethod.POST, "/sessions/{id}/status", "session_status"),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/next-task", "session_next_task", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/results", "session_submit_result", mutating = true),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/changes", "session_submit_change", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/leave", "session_leave", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/kit-attach", "session_kit_attach", mutating = true),
+        )
+
+        const val DESK_HEADER = "X-Aive-Desk"
+
+        /**
+         * What `aive desk` uses (docs/MCP.md): the only routes that let a person answer a host's request through the API. Each needs the
+         * desk credential as well as the bearer token, and the MCP bridge has no tool for any of them.
+         */
+        val deskRoutes: List<ControlRoute> = listOf(
+            ControlRoute(ControlMethod.GET, "/desk", "desk_state"),
+            ControlRoute(ControlMethod.POST, "/desk/attach", "desk_attach", mutating = true),
+            ControlRoute(ControlMethod.POST, "/desk/detach", "desk_detach", mutating = true),
+            ControlRoute(ControlMethod.POST, "/desk/requests/{id}/answer", "desk_answer", mutating = true),
+            ControlRoute(ControlMethod.POST, "/desk/sessions/{id}/remove", "desk_remove_session", mutating = true),
+            ControlRoute(ControlMethod.POST, "/desk/approvals/{id}/{cid}/approve", "desk_approve", mutating = true),
         )
 
         private val json = Json { ignoreUnknownKeys = true }
@@ -99,7 +120,7 @@ class ControlApi(
             if (openAiPath == OPENAI_MODELS || openAiPath == OPENAI_CHAT) {
                 openAi(method.uppercase(), openAiPath, body)
             } else {
-                val result = dispatch(method.uppercase(), rawPath, body)
+                val result = dispatch(method.uppercase(), rawPath, body, headers)
                 ControlHttpResponse(200, envelope(ok = true, payload = result))
             }
         } catch (failure: ControlException) {
@@ -162,11 +183,12 @@ class ControlApi(
     }
 
     private fun finish(response: ControlHttpResponse, secret: String?): ControlHttpResponse {
-        val scrubbed = ControlRedaction.scrub(response.body, listOfNotNull(secret))
+        val masked = listOfNotNull(secret, deskToken())
+        val scrubbed = ControlRedaction.scrub(response.body, masked)
         val live = response.stream
         return response.copy(
             body = scrubbed,
-            stream = if (live == null) null else { emit -> live { chunk -> emit(ControlRedaction.scrub(chunk, listOfNotNull(secret))) } },
+            stream = if (live == null) null else { emit -> live { chunk -> emit(ControlRedaction.scrub(chunk, masked)) } },
             headers = response.headers + if (response.status == 401) mapOf("WWW-Authenticate" to "Bearer") else emptyMap(),
         )
     }
@@ -195,16 +217,17 @@ class ControlApi(
         return diff == 0
     }
 
-    private suspend fun dispatch(method: String, rawPath: String, body: String): JsonElement {
+    private suspend fun dispatch(method: String, rawPath: String, body: String, headers: Map<String, String>): JsonElement {
         val path = rawPath.substringBefore('?')
         val query = parseQuery(rawPath.substringAfter('?', ""))
         if (path != PREFIX && !path.startsWith("$PREFIX/")) controlError(ControlErrorCode.NotFound, "Unknown path")
         val segments = path.removePrefix(PREFIX).trim('/').split('/').filter { it.isNotEmpty() }.map(::decode)
-        val matched = routes.filter { match(it.pattern, segments) != null }
+        val matched = (routes + deskRoutes).filter { match(it.pattern, segments) != null }
         if (matched.isEmpty()) controlError(ControlErrorCode.NotFound, "Unknown path")
         val route = matched.firstOrNull { it.method.name == method }
             ?: controlError(ControlErrorCode.MethodNotAllowed, "Method not allowed here")
         val p = match(route.pattern, segments)!!
+        if (route.name.startsWith("desk_")) checkDesk(headers)
         fun obj(): JsonObject = parseObject(body)
         fun limit(default: Int) = (query["limit"]?.toIntOrNull() ?: default).coerceIn(1, MAX_LIMIT)
         return when (route.name) {
@@ -238,6 +261,16 @@ class ControlApi(
                 }
                 host.approveCreature(p.getValue("id"), p.getValue("cid"))
             }
+            "desk_state" -> host.deskBridge.state()
+            "desk_attach" -> host.deskBridge.attach()
+            "desk_detach" -> host.deskBridge.detach()
+            "desk_answer" -> {
+                val o = obj()
+                val yes = (o["yes"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: invalid("yes is required (true or false)")
+                host.deskBridge.answer(p.getValue("id"), yes)
+            }
+            "desk_remove_session" -> host.deskBridge.removeSession(p.getValue("id"))
+            "desk_approve" -> host.deskBridge.approve(p.getValue("id"), p.getValue("cid"))
             "list_providers" -> host.listProviders()
             "get_settings" -> host.settings()
             "list_sources" -> host.listSources()
@@ -259,10 +292,19 @@ class ControlApi(
             "session_status" -> host.hostBridge.sessionStatus(p.getValue("id"), obj())
             "session_next_task" -> host.hostBridge.sessionNextTask(p.getValue("id"), obj())
             "session_submit_result" -> host.hostBridge.sessionSubmitResult(p.getValue("id"), obj())
+            "session_submit_change" -> host.hostBridge.sessionSubmitChange(p.getValue("id"), obj())
             "session_leave" -> host.hostBridge.sessionLeave(p.getValue("id"), obj())
             "session_kit_attach" -> host.hostBridge.sessionKitAttach(p.getValue("id"), obj())
             else -> controlError(ControlErrorCode.NotFound, "Unknown path")
         }
+    }
+
+    /** The desk credential, compared in constant time; absent where no desk is switched on. */
+    private fun checkDesk(headers: Map<String, String>) {
+        val secret = deskToken()
+        if (secret.isNullOrBlank()) controlError(ControlErrorCode.Unavailable, "No keeper desk is switched on for this engine")
+        val presented = headers.entries.firstOrNull { it.key.equals(DESK_HEADER, ignoreCase = true) }?.value?.trim()
+        if (presented == null || !constantTimeEquals(secret, presented)) controlError(ControlErrorCode.Unauthorized, "A valid desk credential is required")
     }
 
     private fun invalid(message: String): Nothing = controlError(ControlErrorCode.InvalidArgument, message)

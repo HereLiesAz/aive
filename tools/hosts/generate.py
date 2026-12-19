@@ -193,7 +193,11 @@ def host_index(cat, out):
       "| Antigravity | `plugins/antigravity` | `mcp_config.json`, skills |\n"
       "| Gemini CLI | `plugins/gemini/aive` | extension (manifest, GEMINI.md, MCP, skills) |\n"
       "| ChatGPT | `plugins/openai` | explanation and an experimental OpenAPI schema; no connector |\n\n"
-      "Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows.\n")
+      "Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows.\n\n"
+      "## A host on another computer\n\n"
+      "Every folder above assumes the host runs on the same computer as The Aive. For a session on another computer, the person switches on *Let a program on another computer join* in The Aive (Settings, Local agents; off by default, TLS only, a one-time pairing code, an address list), and the bridge on that computer is given these environment variables instead of a control token. They are placeholders here; **nothing secret goes in a file**:\n\n"
+      "```\nAIVE_REMOTE_HOST=<address of the computer running The Aive>\nAIVE_REMOTE_PORT=<port shown in The Aive>\nAIVE_REMOTE_PIN_SHA256=<certificate fingerprint shown in The Aive>\nAIVE_REMOTE_PAIRING_CODE=<one-time code shown in The Aive, set just before joining>\n```\n\n"
+      "Only the session tools work this way (`aive-work-from-another-computer`). See `docs/MCP.md` and `docs/THREAT_MODEL.md`, \"Joining from another computer\".\n")
 
 
 def render(out):
