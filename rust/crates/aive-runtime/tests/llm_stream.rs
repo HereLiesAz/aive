@@ -450,3 +450,18 @@ async fn an_anthropic_stream_with_named_events_over_the_wire() {
     assert_eq!(rx.recv().await, Some(LlmChunk::Text("wire".into())));
     assert_eq!(r.usage.completion_tokens, Some(2));
 }
+
+#[tokio::test]
+async fn an_error_body_that_echoes_a_credential_never_reaches_the_message() {
+    let echo = "Authorization: Bearer abc123def456ghi789 and api_key=sekrit-value-99 rejected";
+    let fake = serve(vec![response("401 Unauthorized", "", echo)]).await;
+    let (tx, _rx) = mpsc::channel(4);
+    let e = stream_chat(&client(), &request(&fake.url), &fast(), &tx)
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::KeyRejected);
+    for secret in ["abc123def456ghi789", "sekrit-value-99"] {
+        assert!(!e.message.contains(secret), "{}", e.message);
+    }
+    assert!(e.message.contains("Bearer [redacted]"), "{}", e.message);
+}

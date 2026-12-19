@@ -199,11 +199,8 @@ pub async fn stream_with(
             .get("retry-after")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
-        let body: String = bounded_body(resp, limits.error_body_bytes)
-            .await
-            .chars()
-            .take(800)
-            .collect();
+        let raw = bounded_body(resp, limits.error_body_bytes).await;
+        let body: String = super::redact::scrub(&raw).chars().take(800).collect();
         if attempt < limits.gateway_retries && body.contains("Provider returned error") {
             attempt += 1;
             tokio::time::sleep(Duration::from_millis(
