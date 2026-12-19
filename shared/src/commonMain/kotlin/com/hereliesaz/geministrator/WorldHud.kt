@@ -397,7 +397,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).then(if (docked) Modifier else Modifier.scrollWithArrows()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (viewOpen) PresentDialog(DialogId.View, { viewOpen = false }) { ViewPanel(model, c) }
         model.card?.let { card ->
-          PresentDialog(DialogId.Creature, { c.closeCard() }) {
+          PresentDialog(DialogId.Creature, { c.closeCard?.invoke() }) {
             // In the column the card is given a height and scrolls inside it; here the column scrolls, and a scroll inside it would be measured unbounded.
             Column(
                 Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(22.dp),

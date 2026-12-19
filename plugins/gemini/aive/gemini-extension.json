@@ -1,0 +1,12 @@
+{
+  "contextFileName": "GEMINI.md",
+  "description": "Read, author and run The Aive's hives (workflows) from your coding agent, over the local aive-mcp bridge. Approvals stay with the keeper in the app.",
+  "mcpServers": {
+    "aive": {
+      "args": [],
+      "command": "aive-mcp"
+    }
+  },
+  "name": "aive",
+  "version": "0.1.0"
+}

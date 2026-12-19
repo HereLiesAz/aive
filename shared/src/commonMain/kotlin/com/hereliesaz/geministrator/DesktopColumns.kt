@@ -41,8 +41,8 @@ internal val DESKTOP_COLUMN_TOP = 80.dp
  * Narrower still, the chat keeps [DESKTOP_CHAT_MIN] and the side columns are over its edges rather than the other way round.
  */
 internal fun desktopColumnWidths(window: Dp): DesktopColumnWidths {
-    val beside = 2 * (DESKTOP_EDGE + DESKTOP_GAP)
-    val roomForChat = window - beside - 2 * DESKTOP_SIDE_WIDTH
+    val beside = (DESKTOP_EDGE + DESKTOP_GAP) * 2
+    val roomForChat = window - beside - DESKTOP_SIDE_WIDTH * 2
     if (roomForChat >= DESKTOP_CHAT_MIN) return DesktopColumnWidths(DESKTOP_SIDE_WIDTH, minOf(roomForChat, DESKTOP_CHAT_MAX))
     val side = ((window - beside - DESKTOP_CHAT_MIN) / 2).coerceIn(DESKTOP_SIDE_MIN, DESKTOP_SIDE_WIDTH)
     return DesktopColumnWidths(side, DESKTOP_CHAT_MIN)

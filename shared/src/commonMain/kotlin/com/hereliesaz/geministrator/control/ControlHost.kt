@@ -42,6 +42,12 @@ interface ControlHost {
     /** The vendor command-line agents on this computer (installed, switched on, version). Read-only: installing or enabling one is never offered here. */
     suspend fun listAgents(): JsonObject = JsonObject(emptyMap())
 
+    /**
+     * The two-way tie-in for provider hosts: memory, schedules, Store packages, repositories and sessions working as roles
+     * ([HostBridge]). Every member only reads or files a request the person answers in the app. Nothing is wired by default.
+     */
+    val hostBridge: HostBridge get() = HostBridge.None
+
     // Author hives.
     suspend fun createHive(spec: JsonObject): JsonObject
     suspend fun updateHive(id: String, patch: JsonObject): JsonObject

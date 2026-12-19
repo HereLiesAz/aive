@@ -168,7 +168,8 @@ internal fun AzphaltPackageSummary.isModelAssetPackage(): Boolean =
 internal fun AzphaltPackageSummary.isTextAssetPackage(): Boolean =
     kind == "asset" && !isModelAssetPackage() && types.any { type -> type.lowercase() in AZPHALT_TEXT_ASSET_TYPES }
 
-internal val AZPHALT_TEXT_ASSET_TYPES: Set<String> = setOf("seed", "text", "tsv", "data")
+/** `skill-kit`: markdown role kits (docs/Local-CLI-Agents.md, "Role kits"), turned into each vendor CLI's own files by the app, never written as shipped. */
+internal val AZPHALT_TEXT_ASSET_TYPES: Set<String> = setOf("seed", "text", "tsv", "data", "skill-kit")
 
 /** Package kinds the Shop never shows in Aive (decision D30): companion apps, scripts, composables, fonts and editors. */
 private val AZPHALT_SHOP_HIDDEN_KINDS: Set<String> = setOf("app", "script", "composable", "font", "editor")

@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Render the host plugins from tools/hosts/capabilities.json.
+
+Usage: python3 -I tools/hosts/generate.py [--out DIR]
+DIR defaults to the repository root. Output is deterministic (sorted keys,
+fixed text, no timestamps). Only capabilities with status "available" are
+rendered; "planned" ones are listed in the READMEs and nothing else.
+
+Writes (relative to DIR):
+  .claude-plugin/marketplace.json
+  plugins/**            (see plugins/README.md)
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+MANAGED = [".claude-plugin", "plugins"]
+
+
+def load():
+    with open(os.path.join(HERE, "capabilities.json"), encoding="utf8") as f:
+        return json.load(f)
+
+
+def jdump(o):
+    return json.dumps(o, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def bullets(items, code=False):
+    return "".join("- %s\n" % (("`%s`" % i) if code else i) for i in items)
+
+
+def skill_md(cat, c):
+    desc = "%s %s Use when: %s" % (c["title"] + ".", c["description"], c["when"])
+    out = ["---", "name: %s" % c["id"], "description: %s" % json.dumps(desc, ensure_ascii=False), "---", "",
+           "# %s" % c["title"], "", c["description"], "", "## When to use", "", c["when"], ""]
+    if c["tools"]:
+        out += ["## MCP tools (server `aive`)", "", bullets(c["tools"], True)]
+    if c["endpoints"]:
+        out += ["## HTTP endpoints (loopback only, bearer token from the local token file)", "", bullets(c["endpoints"], True)]
+    if c["cli"]:
+        out += ["## Command line", "", bullets(c["cli"], True)]
+    if c["preconditions"]:
+        out += ["## Before you start", "", bullets(c["preconditions"])]
+    out += ["## Steps", ""]
+    out += ["%d. %s" % (i + 1, s) for i, s in enumerate(c["steps"])] + [""]
+    out += ["## Safety", "", bullets(c["safety"]), "### Always", "", bullets(cat["common_safety"]),
+            "## Example", "", "> " + c["example"], ""]
+    return "\n".join(out).replace("\n\n\n", "\n\n")
+
+
+def avail(cat):
+    return [c for c in cat["capabilities"] if c["status"] == "available"]
+
+
+def planned(cat):
+    return [c for c in cat["capabilities"] if c["status"] != "available"]
+
+
+def planned_md(cat):
+    return "".join("- **%s**: %s\n" % (c["title"], c["planned_reason"]) for c in planned(cat))
+
+
+def context_md(cat, title):
+    p = cat["plugin"]
+    out = ["# %s" % title, "", "The Aive is a governed workflow app: a **hive** is a workflow, a **creature** is one step, a **role** is the kind of agent a creature is. These notes come with the `%s` MCP server (the local `aive-mcp` bridge). They are generated from tools/hosts/capabilities.json." % p["name"], "",
+           "## What you can do", ""]
+    for c in avail(cat):
+        t = ", ".join("`%s`" % x for x in c["tools"]) or "no MCP tool; see the skill"
+        out.append("- **%s** (`%s`): %s Tools: %s." % (c["title"], c["id"], c["description"], t))
+    out += ["", "## Rules that always hold", "", bullets(cat["common_safety"])]
+    return "\n".join(out)
+
+
+def mcp_servers(cat):
+    return {"aive": {"command": cat["bridge"]["command"], "args": []}}
+
+
+def w(base, rel, text):
+    p = os.path.join(base, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf8", newline="\n") as f:
+        f.write(text)
+
+
+def skills_into(base, rel, cat):
+    for c in avail(cat):
+        w(base, "%s/%s/SKILL.md" % (rel, c["id"]), skill_md(cat, c))
+
+
+BRIDGE = ("## The bridge\n\n"
+          "These files expect the `aive-mcp` launcher on your PATH. Build it with `./gradlew :mcpBridge:installDist`; it is at `mcpBridge/build/install/aive-mcp/bin/aive-mcp`. "
+          "Or edit the `command` to its full path. The Aive must be running with `AIVE_CONTROL_API=on` (or `aive serve`). On the same computer nothing else is needed: the bridge finds the app from `~/.aive/control/control.json`. "
+          "Optional: `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Never paste a token into any file here.\n\n")
+
+
+def host_claude(cat, out):
+    p = cat["plugin"]
+    mp = {"name": p["marketplace"], "description": "Plugins that connect coding agents to The Aive.", "owner": {"name": p["author"]},
+          "plugins": [{"name": p["name"], "source": "./plugins/claude/aive", "description": p["description"], "version": p["version"]}]}
+    w(out, ".claude-plugin/marketplace.json", jdump(mp))
+    base = "plugins/claude/aive"
+    pj = {"name": p["name"], "version": p["version"], "description": p["description"], "author": {"name": p["author"]},
+          "homepage": p["homepage"], "repository": p["repository"], "license": p["license"], "keywords": ["aive", "mcp", "workflow", "orchestration"]}
+    w(out, base + "/.claude-plugin/plugin.json", jdump(pj))
+    w(out, base + "/.mcp.json", jdump({"mcpServers": mcp_servers(cat)}))
+    skills_into(out, base + "/skills", cat)
+    w(out, base + "/README.md", "# The Aive for Claude Code\n\nA Claude Code plugin: an MCP server (`aive`, the local bridge) and %d skills. Generated; do not edit by hand.\n\n" % len(avail(cat)) + BRIDGE +
+      "## Install\n\nFrom a clone of this repository:\n\n~~~bash\nclaude plugin marketplace add ./\nclaude plugin install aive@%s\n~~~\n\nOr try it without installing: `claude --plugin-dir plugins/claude/aive`. Check with `claude plugin validate plugins/claude/aive`.\n\n" % p["marketplace"] +
+      "## Skills\n\n" + "".join("- `%s`: %s\n" % (c["id"], c["title"]) for c in avail(cat)) + "\n## Not included (planned)\n\n" + planned_md(cat) +
+      "\nPublishing this to a marketplace is the owner's decision and has not been done. Not run: no Claude Code session loaded it.\n")
+
+
+def host_codex(cat, out):
+    base = "plugins/codex"
+    toml = ("# Add to ~/.codex/config.toml (or a trusted project's .codex/config.toml).\n"
+            "# Same effect as: codex mcp add aive -- %s\n[mcp_servers.aive]\ncommand = \"%s\"\nargs = []\n" % (cat["bridge"]["command"], cat["bridge"]["command"]))
+    w(out, base + "/config.toml.snippet", toml)
+    w(out, base + "/AGENTS.md", context_md(cat, "The Aive (for Codex)") + "\n")
+    skills_into(out, base + "/skills", cat)
+    w(out, base + "/README.md", "# The Aive for Codex (CLI, and the ChatGPT desktop app's Codex)\n\nGenerated; do not edit by hand.\n\n" + BRIDGE +
+      "## Install\n\n1. Register the MCP server: `codex mcp add aive -- aive-mcp` (or paste `config.toml.snippet` into `~/.codex/config.toml`).\n"
+      "2. Skills: copy the folders in `skills/` into `~/.agents/skills/` (all projects) or `<repo>/.agents/skills/` (one repository).\n"
+      "3. Optional: append `AGENTS.md` to your repository's own `AGENTS.md`.\n\n"
+      "Verified against OpenAI's Codex docs (MCP `config.toml` tables, `.agents/skills`). One older OpenAI page names `~/.codex/skills`; the current docs say `.agents/skills`. Not run: no Codex session loaded these.\n\n## Not included (planned)\n\n" + planned_md(cat))
+
+
+def host_antigravity(cat, out):
+    base = "plugins/antigravity"
+    w(out, base + "/mcp_config.json", jdump({"mcpServers": mcp_servers(cat)}))
+    skills_into(out, base + "/skills", cat)
+    w(out, base + "/README.md", "# The Aive for Antigravity (agy CLI, app, IDE)\n\nGenerated; do not edit by hand.\n\n" + BRIDGE +
+      "## Install\n\n1. MCP: merge `mcp_config.json` into `~/.gemini/config/mcp_config.json` (all projects) or `<workspace>/.agents/mcp_config.json` (one workspace). Or run `agy mcp add`. Open `/mcp` to check.\n"
+      "2. Skills: copy the folders in `skills/` into `~/.gemini/config/skills/` (global) or `<workspace>/.agents/skills/`. Check with `/skills list`.\n\n"
+      "Antigravity does not document variable substitution in `mcp_config.json`, so none is used; the file holds no token. Antigravity's plugin manifest format was not documented where it could be read, so **no plugin package is generated**; skills and MCP are. Workflows: format not found, nothing generated. Not run: no Antigravity session loaded these.\n\n## Not included (planned)\n\n" + planned_md(cat))
+
+
+def host_gemini(cat, out):
+    p = cat["plugin"]
+    base = "plugins/gemini/aive"
+    ext = {"name": p["name"], "version": p["version"], "description": p["description"], "contextFileName": "GEMINI.md", "mcpServers": mcp_servers(cat)}
+    w(out, base + "/gemini-extension.json", jdump(ext))
+    w(out, base + "/GEMINI.md", context_md(cat, "The Aive") + "\n")
+    skills_into(out, base + "/skills", cat)
+    w(out, "plugins/gemini/README.md", "# The Aive for Gemini CLI (extension)\n\nGenerated; do not edit by hand.\n\n" + BRIDGE +
+      "## Install\n\n~~~bash\ngemini extensions link plugins/gemini/aive     # development, follows edits\ngemini extensions install ./plugins/gemini/aive   # a copy\n~~~\n\nRestart the CLI session afterwards.\n\n"
+      "Format verified against geminicli.com's extensions reference (`gemini-extension.json` with `name`, `version`, `mcpServers`, `contextFileName`; `skills/` folders). That page says Gemini CLI was replaced by Antigravity CLI on 2026-06-18, so prefer `plugins/antigravity` if you have moved. Qwen Code: no extension format was verified, so nothing is generated for it. Not run: no Gemini CLI session loaded this.\n\n## Not included (planned)\n\n" + planned_md(cat))
+
+
+def host_openai(cat, out):
+    base = "plugins/openai"
+    coll = [c for c in avail(cat) if c["id"] == "aive-ask-collective"][0]
+    spec = {
+        "openapi": "3.1.0",
+        "info": {"title": "The Aive: the collective as one model", "version": cat["plugin"]["version"],
+                 "description": "OpenAI-style routes of The Aive's control API. Advisory only. EXPERIMENTAL and not reachable as shipped: the app answers on 127.0.0.1 only and refuses other Host headers. Replace the server URL only if you accept the risks in README.md."},
+        "servers": [{"url": "https://REPLACE-WITH-YOUR-OWN-HTTPS-HOST"}],
+        "security": [{"bearer": []}],
+        "paths": {
+            "/v1/models": {"get": {"operationId": "listModels", "summary": "One model: aive-collective", "responses": {"200": {"description": "Model list"}}}},
+            "/v1/chat/completions": {"post": {
+                "operationId": "askCollective", "summary": coll["title"],
+                "description": "Only the last user message is the question (up to 1,500 characters). Requests that name tools or functions are refused with 400. `usage` is omitted.",
+                "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                    "type": "object", "required": ["model", "messages"], "additionalProperties": False,
+                    "properties": {
+                        "model": {"type": "string", "enum": ["aive-collective"]},
+                        "messages": {"type": "array", "items": {"type": "object", "required": ["role", "content"], "properties": {"role": {"type": "string", "enum": ["user", "assistant", "system"]}, "content": {"type": "string"}}}},
+                        "user": {"type": "string", "description": "A conversation id or your own thread label."},
+                        "stream": {"type": "boolean", "default": False}}}}}},
+                "responses": {"200": {"description": "A chat completion", "content": {"application/json": {"schema": {"type": "object"}}}},
+                              "400": {"description": "Refused (for example tools were named)"}, "401": {"description": "Missing or wrong bearer token"}}}}},
+        "components": {"securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}}}}
+    w(out, base + "/aive-collective.openapi.json", jdump(spec))
+    w(out, base + "/README.md", "# The Aive for ChatGPT and OpenAI\n\nGenerated; do not edit by hand.\n\n"
+      "## What works today\n\n- **Codex** (CLI, and the ChatGPT desktop app's Codex): fully local. Use `plugins/codex`.\n\n"
+      "## What does not work, and why\n\n"
+      "- **ChatGPT (web or app) cannot reach the `aive-mcp` bridge.** ChatGPT connects only to remote MCP servers over public HTTPS (Streamable HTTP or SSE). It cannot launch a local stdio server. The bridge is stdio only (`docs/MCP.md`, \"Not done yet\"), and The Aive has **no public hosting**: its control API listens on `127.0.0.1` only. So no ChatGPT MCP connector file is generated. This was checked against OpenAI's developer-mode and connector pages, whose menu names change between plans and dates.\n"
+      "- **A custom GPT's Actions** need an OpenAPI schema and a public HTTPS URL. `aive-collective.openapi.json` describes the two OpenAI-style routes (`/v1/models`, `/v1/chat/completions`) and nothing else. **It cannot be used as shipped**: the control API refuses any `Host` header that is not `127.0.0.1`, `localhost` or `[::1]`, and any request with an `Origin` header, so a plain tunnel is refused. Not run against ChatGPT.\n\n"
+      "## If the keeper chooses to try anyway\n\nThis is the keeper's own decision and risk. Putting the control API on a public URL exposes a bearer-token API that can read your hives and runs and start runs (not approve). Before doing so: use a tunnel that rewrites `Host` to `127.0.0.1`, restrict who can reach it, treat the token as a password, rotate it after testing (delete `~/.aive/control/control-token` and restart), and only route the two `/v1` paths, never `/control/v1`. Prefer to do nothing until a hosted, authenticated MCP transport exists.\n\n"
+      "## Not included (planned)\n\n" + planned_md(cat))
+
+
+def host_index(cat, out):
+    w(out, "plugins/README.md", "# Host plugins for The Aive\n\nGenerated by `python3 -I tools/hosts/generate.py` from `tools/hosts/capabilities.json`; checked by `python3 -I tools/hosts/check.py`. Do not edit by hand. See `docs/Host-Plugins.md`.\n\n"
+      "| Host | Folder | What it holds |\n|---|---|---|\n"
+      "| Claude Code | `plugins/claude/aive` (marketplace at `.claude-plugin/marketplace.json`) | plugin, MCP server, skills |\n"
+      "| Codex / OpenAI | `plugins/codex` | `config.toml` snippet, AGENTS.md, skills |\n"
+      "| Antigravity | `plugins/antigravity` | `mcp_config.json`, skills |\n"
+      "| Gemini CLI | `plugins/gemini/aive` | extension (manifest, GEMINI.md, MCP, skills) |\n"
+      "| ChatGPT | `plugins/openai` | explanation and an experimental OpenAPI schema; no connector |\n\n"
+      "Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows.\n")
+
+
+def render(out):
+    cat = load()
+    for fn in (host_claude, host_codex, host_antigravity, host_gemini, host_openai, host_index):
+        fn(cat, out)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=ROOT)
+    a = ap.parse_args()
+    for m in MANAGED:
+        shutil.rmtree(os.path.join(a.out, m), ignore_errors=True)
+    render(a.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
