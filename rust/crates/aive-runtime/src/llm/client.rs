@@ -5,6 +5,7 @@
 //! closes with it.
 
 use super::chat::{ChatAccumulator, ChatResult, LlmChunk};
+use super::decode::StreamDecoder;
 use super::errors::{classify_error, parse_retry_after_millis, ErrorKind};
 use super::sse::SseParser;
 use futures_util::StreamExt;
@@ -91,9 +92,22 @@ impl std::error::Error for LlmError {}
 /// Mozilla roots, a 15 s connect timeout, and a 15-minute read timeout (a
 /// reasoning model can be silent that long; `STREAM_SOCKET_TIMEOUT_MILLIS`).
 pub fn build_client() -> Result<reqwest::Client, reqwest::Error> {
-    let roots = rustls::RootCertStore {
+    build_client_with_roots(&[])
+}
+
+/// [`build_client`] that also trusts the given DER certificates as roots, for
+/// an endpoint behind a private CA (a keeper's own server). The provider is
+/// chosen here and nowhere else (docs/RUST-RUNTIME-DESIGN.md, section 3a).
+pub fn build_client_with_roots(
+    extra_roots_der: &[Vec<u8>],
+) -> Result<reqwest::Client, reqwest::Error> {
+    let mut roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
+    for der in extra_roots_der {
+        // A certificate that does not parse is skipped; the handshake then fails closed.
+        let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
+    }
     let provider = Arc::new(rustls_graviola::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
@@ -141,6 +155,24 @@ pub async fn stream_chat(
     limits: &StreamLimits,
     sink: &mpsc::Sender<LlmChunk>,
 ) -> Result<ChatResult, LlmError> {
+    stream_with(
+        client,
+        req,
+        limits,
+        sink,
+        Box::new(ChatAccumulator::new(limits.max_output_chars)),
+    )
+    .await
+}
+
+/// [`stream_chat`] for any provider format: the decoder folds the events.
+pub async fn stream_with(
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    limits: &StreamLimits,
+    sink: &mpsc::Sender<LlmChunk>,
+    mut acc: Box<dyn StreamDecoder>,
+) -> Result<ChatResult, LlmError> {
     let mut attempt = 0u32;
     let response = loop {
         let mut builder = client
@@ -167,11 +199,8 @@ pub async fn stream_chat(
             .get("retry-after")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
-        let body: String = bounded_body(resp, limits.error_body_bytes)
-            .await
-            .chars()
-            .take(800)
-            .collect();
+        let raw = bounded_body(resp, limits.error_body_bytes).await;
+        let body: String = super::redact::scrub(&raw).chars().take(800).collect();
         if attempt < limits.gateway_retries && body.contains("Provider returned error") {
             attempt += 1;
             tokio::time::sleep(Duration::from_millis(
@@ -203,7 +232,6 @@ pub async fn stream_chat(
 
     let fail = |m: String| LlmError::from_text(m, None, None);
     let mut parser = SseParser::new(limits.max_line_bytes, limits.max_wire_bytes);
-    let mut acc = ChatAccumulator::new(limits.max_output_chars);
     let mut events = Vec::new();
     let mut chunks = Vec::new();
     let mut body = response.bytes_stream();
@@ -215,7 +243,8 @@ pub async fn stream_chat(
             .map_err(|e| fail(format!("Compatible chat stream: {e}")))?;
         for ev in &events {
             chunks.clear();
-            acc.on_data(&ev.data, &mut chunks).map_err(|e| fail(e.0))?;
+            acc.on_event(ev.event.as_deref(), &ev.data, &mut chunks)
+                .map_err(|e| fail(e.0))?;
             for c in chunks.drain(..) {
                 if sink.send(c).await.is_err() {
                     return Err(fail(
@@ -229,7 +258,8 @@ pub async fn stream_chat(
     parser.finish(&mut events);
     for ev in &events {
         chunks.clear();
-        acc.on_data(&ev.data, &mut chunks).map_err(|e| fail(e.0))?;
+        acc.on_event(ev.event.as_deref(), &ev.data, &mut chunks)
+            .map_err(|e| fail(e.0))?;
         for c in chunks.drain(..) {
             let _ = sink.send(c).await;
         }

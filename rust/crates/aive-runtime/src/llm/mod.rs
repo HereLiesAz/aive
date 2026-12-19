@@ -4,16 +4,28 @@
 //! `net/RetryAfter.kt`, `UserFacingError.kt` and `ProviderFailover.kt`; see
 //! `docs/RUST-RUNTIME-DESIGN.md` section 1a.
 
+pub mod anthropic;
 pub mod chat;
 pub mod client;
+pub mod decode;
 pub mod errors;
+pub mod gemini;
+pub mod redact;
+pub mod responses;
 pub mod sse;
 
+pub use anthropic::{anthropic_request, AnthropicDecoder};
 pub use chat::{ChatAccumulator, ChatResult, LlmChunk, ThinkTagSplitter, Usage};
-pub use client::{build_client, stream_chat, ChatRequest, LlmError, StreamLimits};
+pub use client::{
+    build_client, build_client_with_roots, stream_chat, stream_with, ChatRequest, LlmError,
+    StreamLimits,
+};
+pub use decode::StreamDecoder;
 pub use errors::{
     backoff_millis, classify_error, cooldown_millis, is_conclusive, parse_retry_after_millis,
     retry_after_millis_in, should_fail_over, ErrorKind, MAX_COOLDOWN_MILLIS,
     MAX_RETRY_AFTER_MILLIS,
 };
+pub use gemini::{gemini_request, GeminiDecoder};
+pub use responses::{responses_request, ResponsesDecoder};
 pub use sse::{SseError, SseEvent, SseParser};

@@ -99,11 +99,21 @@ A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map
 
 `aive-runtime::llm`: `reqwest` with `rustls-no-provider` plus the pure-Rust `rustls-graviola` crypto provider and bundled Mozilla roots (`webpki-roots`), so there is no OpenSSL and, unlike `ring` or `aws-lc`, no C compiler is needed: `cargo check --target aarch64-linux-android` passes without an NDK (with `ring` it failed in its build script). `sse` is a bounded SSE parser with Kotlin's rules and caps; `chat` folds OpenAI-compatible chunks (thinking, `<think>` splitting, usage, `[DONE]`, finish reason `length`, cut-off detection, output cap); `errors` ports `classifyError`, `Retry-After`, `backoffMillis`, failover and cooldown rules; `client::stream_chat` sends typed chunks over an `mpsc` channel and is cancelled by dropping the future or the receiver. Only the routing-gateway hiccup is retried inside the client, exactly as Kotlin does; everything else is returned classified, for the caller (failover, cooldown) to decide. `stream_failure_input` maps a failover-worthy failure to a trust drift on the asking node.
 
-Not ported: the Anthropic, OpenAI Responses and Gemini stream formats, secret redaction of error bodies (`ErrorBodyRedaction.kt`), the memory-interrupt restart of a generation, `stream_options` fallback, and per-source pacing (`keylessRateLimit`). `graviola` is young and its own documentation says it has not been audited; swapping the provider is one function in `client.rs`.
+Formats: OpenAI-compatible chat, Anthropic Messages, OpenAI/xAI Responses and Gemini each have a `StreamDecoder`; error bodies are scrubbed by `llm::redact` (a port of `ControlRedaction`) before they become messages. Not ported: the retries that switch a rejected reasoning option off, carrying billed tokens on a failure, the memory-interrupt restart of a generation, and per-source pacing (`keylessRateLimit`). `graviola` is young and its own documentation says it has not been audited; swapping the provider is one function in `client.rs`.
 
 ### 3.6 Relays (later, probably not)
 
 `computeRelay` could become a Rust service reusing the same bounded-body and signature code; `relay/` stays on Cloudflare. Neither blocks the app.
+
+## 3a. Decision: TLS provider is `rustls-graviola` (2026-12-19)
+
+The owner decided to keep `rustls-graviola` as the rustls crypto provider for `aive-runtime`.
+
+- **Why:** pure Rust, so no C compiler and no NDK is needed to build it; `cargo check --target aarch64-linux-android` passes (and the `x86_64-pc-windows-gnu` check passes) with it. No OpenSSL anywhere.
+- **Caveat:** it is young, and its own documentation says it has not been audited. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
+- **Pinned:** `rustls-graviola = "=0.4.6"` in `rust/crates/aive-runtime/Cargo.toml` and `0.4.6` in `rust/Cargo.lock`. A version bump is a deliberate change, not a `cargo update`.
+- **Containment:** the provider is chosen in exactly one place, `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`. Swapping it touches that function and the dependency line only.
+- **Revisit:** when graviola publishes an audit, or a stable release changes the picture (for example `ring` or another provider no longer needing a C toolchain for `check`). Tracked in `docs/roadmap.md`, Security open items.
 
 ## 4. Constraints
 
