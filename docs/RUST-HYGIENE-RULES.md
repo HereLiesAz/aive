@@ -34,7 +34,9 @@ The Kotlin tests these were checked against are `EchoEffectsTest`, `TrophicTest`
 - **Roles are numbers.** Kotlin tie-breaks `starvedRoles` by the id's string; Rust sorts numeric ids.
 - **Ambiguity kept as is.** A reflex (programmatic) source scores kinship 0 and so lowers Echo by 360 per read; a self read still needs known kinship; a single-parent child copies only when it is the sole contributor.
 
-## New rules (not Kotlin ports)
+## New rules (not Kotlin ports) — provisional
+
+**Provisional.** The owner has kept these rules and the two parameter values below as tuned, and expects them to be revised with use.
 
 **These are new rules. Kotlin has no flag or cull lifecycle** (septic quarantine is documented there as not built), so nothing below ports Kotlin behavior. They give the ported numbers something to do, are wired into `sim::step`, and need the keeper's confirmation as design:
 
