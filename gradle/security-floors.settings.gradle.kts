@@ -31,7 +31,7 @@ val securityFloorRule = Action<DependencyResolveDetails> {
         "org.bouncycastle:bcpkix-jdk18on" to "1.86",
         "org.jdom:jdom2" to "2.0.6.1",
         "org.bitbucket.b_c:jose4j" to "0.9.7",
-        "org.jetbrains.kotlin:kotlin-gradle-plugin" to "2.4.21",
+        "org.jetbrains.kotlin:kotlin-gradle-plugin" to "2.5.0",
         "org.apache.commons:commons-lang3" to "3.21.0",
         "org.apache.httpcomponents:httpclient" to "4.5.14",
     )
