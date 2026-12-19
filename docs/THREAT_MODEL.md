@@ -536,6 +536,23 @@ External agents (Claude Desktop, Claude Code, any MCP client) can read and steer
 - An agent can add creatures with a role that has broad authorities, and start a run that spends the user's provider credit. Each run still waits at its gates, and spend caps still stop it.
 - The pause, resume, spend-stop and Hall Monitor controls are not offered over this interface.
 
+### Two-way tie-in for provider hosts (desktop, opt-in with the control API)
+
+Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can search memory, schedules, Store listings and repository state, file requests, and join as a session working in a role (docs/MCP.md, "Two-way tie-in"). It adds no listener and no network exposure: every call is a control API call, so the loopback, `Host`, `Origin` and bearer-token checks of the section above apply unchanged.
+
+**Assets.** Memory text; schedules (which start swarms unattended); the Store's install path; linked repositories; the role's instructions and the swarm's step context sent to a session; your attention (the Host desk).
+
+**Threats and what answers them**
+- A host writes to memory or changes a schedule, a package or a repository on its own: it cannot. Every such action is a *request* that waits for your yes on the app's own screen, and no control route, bridge tool or `ControlHost` member answers one (`ControlApprovalBoundaryTest`, `HostBridgeRoutesTest`, `BridgeAgainstControlApiTest`). A package request installs nothing; a plan approves nothing but text; a new schedule is made switched off.
+- A host floods the desk or the log: 20 waiting at once, 10 per host and 30 in all per 10 minutes, identical pending requests are one, requests expire after 24 hours, text and results are clipped.
+- A session claims more than its role has, or another session's work: it gets only the role's own steps, a role that can write a repository or run commands cannot be joined, each call needs the session id and the key shown once at join (constant-time compare), one join per id, a removed or declined id cannot return.
+- A session's output is a prompt injection or claims trust: it is filed as `ExternalContent`, goes through the context-taint rule, verification and review, and cannot approve a gate. The text sent to a session marks outside context `untrusted` and says it is material, not orders.
+- A key travels out in a task or back in a result or a note: `ControlRedaction` runs on every string in both directions.
+- A stale or hostile session keeps working: it is dropped after 90 seconds of silence, can be removed at any time, and its taken step goes back once.
+- A role kit written into your checkout is committed, overwrites something, or stays behind: only new files are created, they are excluded from commits (or nothing is written), they are recorded with a SHA-256 and removed on leave, on removal and at the next start; a file you edited is left as it is.
+
+**Not covered.** The session is another program's output on your computer: whatever it does outside The Aive (its own tools, its own file access) is outside every approval here. It is not scanned for, sandboxed or timed. The audit trail is the app's log, not a tamper-proof record. The join protocol assumes the host runs on this computer and is not offered over a non-loopback transport.
+
 ### Remote access and relay (Android)
 
 Status: remote access over the relay is in the Android GitHub build (off by default; its manifest declares the foreground service and notification permission). The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`; its manifest declares neither). IDEaz (a companion app, not part of this repository and not yet released) on the same device can use the bound service in both builds.

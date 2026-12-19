@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.providers.cli.CliEvent
 import com.hereliesaz.geministrator.providers.cli.CliOutputReader
 import com.hereliesaz.geministrator.providers.cli.CliPromptChannel
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
+import com.hereliesaz.geministrator.providers.cli.RoleKit
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 import java.io.File
 import java.nio.file.Files
@@ -62,6 +63,8 @@ internal class CliAgentProvider(
     private val environment: () -> Map<String, String> = { System.getenv() },
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     private val tempRoot: File = File(System.getProperty("java.io.tmpdir").orEmpty()),
+    /** Finds the role a task runs as, to write its kit into the worktree ([RoleKit]); null for none. */
+    private val roleLookup: suspend (com.hereliesaz.geministrator.domain.RoleDefinitionId) -> com.hereliesaz.geministrator.domain.RoleDefinition? = { RoleKitSource.lookup(it) },
 ) : AgentProvider {
     override val id: AgentProviderId = AgentProviderId(spec.id)
     override val workKind: com.hereliesaz.geministrator.workflow.WorkKind get() = com.hereliesaz.geministrator.workflow.WorkKind.CliAgent
@@ -176,6 +179,15 @@ internal class CliAgentProvider(
                 return@channelFlow fail("This repository tracks a symbolic link that points outside the worktree ($it), so ${spec.displayName} was not started.")
             }
 
+            // The role kit (skills or instructions in the vendor's own format) goes into the worktree now and comes out again before anything is committed.
+            val kit = request.orchestrationContext.roleId?.let { roleLookup(it) }?.let { role ->
+                RoleKit.filesFor(spec.id, role, mode == CliRunMode.EditFiles).takeIf { it.isNotEmpty() }
+                    ?.let { RoleKitWorktree.install(worktree, RoleKit.slugOf(role), it) }
+            }
+            kit?.let {
+                if (it.written.isNotEmpty()) send(AgentEvent.Progress(runId, "Added the role kit for ${spec.displayName} to the worktree: ${it.written.joinToString(", ")}"))
+                if (it.skipped.isNotEmpty()) send(AgentEvent.Progress(runId, "Role kit skipped: ${it.skipped.joinToString("; ")}"))
+            }
             val prompt = buildCliPrompt(request, plan).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
             val reader = CliOutputReader(spec.outputFormat)
             val arguments = spec.arguments(mode, worktree.absolutePath, prompt)
@@ -187,7 +199,7 @@ internal class CliAgentProvider(
             }
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} (${if (mode == CliRunMode.EditFiles) "may edit files" else "read only"})"))
             val started = System.currentTimeMillis()
-            val result = runner.run(
+            val result = try { runner.run(
                 command = command, directory = worktree, environment = cliEnvironment(),
                 stdin = if (spec.promptChannel == CliPromptChannel.Stdin) prompt else null, timeoutMillis = timeoutMillis,
             ) { line ->
@@ -199,7 +211,7 @@ internal class CliAgentProvider(
                         is CliEvent.Final -> Unit
                     }
                 }
-            }
+            } } finally { kit?.remove() } // the kit is out of the worktree before anything is looked at or committed
             when {
                 result.startFailure != null -> return@channelFlow fail("Could not start ${spec.displayName}: ${result.startFailure}")
                 result.timedOut -> return@channelFlow fail("${spec.displayName} timed out and was stopped after ${timeoutMillis / 60_000} minutes.")
