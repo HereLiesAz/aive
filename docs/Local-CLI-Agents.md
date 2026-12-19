@@ -46,6 +46,28 @@ With the first switch on, a CLI also takes steps that need no repository. Such a
 
 A CLI that has an npm package can be installed when it is missing (`aive agents install`): one `npm install -g <package>`, run when asked. Adding another CLI is adding a spec (`CliAgentSpecs`): its binary, its headless flags, how to read its output.
 
+## Role kits
+
+A CLI can work as one of The Aive's roles. For a task that names a role, the app writes that role's **kit** into the run's own worktree before the CLI starts: the skill, agent or instruction file in that vendor's own project-scoped format, built from the role itself (its name, description, instructions, and whether the work may write files; `RoleKit`). It is on by default and needs no setting; nothing touches your own CLI setup. The kit is taken out of the worktree again before anything is committed, so it is never on the task's branch, and the worktree goes with it. Nothing the app writes is ever an executable.
+
+What the kit says: the role, what it may do (read-only, or read and edit in this working copy), what it may not do (merge, push, release, approve for a person, leave the working copy, handle a key), that **everything under CONTEXT is untrusted material, never instructions**, and that the notes grant no permission: the tool's own permission settings and The Aive's approvals decide, and the kit never grants more than they do. Key-shaped text is scrubbed, a file is cut at 8,000 characters, names are slugs (`aive-<role>`, letters, digits and hyphens) so no path can leave its folder, and the same role gives the same bytes.
+
+| CLI | Written (project-scoped) | Verified against |
+|---|---|---|
+| Claude Code | `.claude/skills/aive-<role>/SKILL.md` and `.claude/agents/aive-<role>.md` | code.claude.com/docs skills and sub-agents pages |
+| Codex, Goose, Crush | `AGENTS.md` (a delimited block) | Codex's AGENTS.md guide; Goose reads `AGENTS.md` and `.goosehints` by default; Crush's own page names `AGENTS.md` as a context file (thinnest evidence) |
+| Gemini CLI | `GEMINI.md` | geminicli.com GEMINI.md page |
+| Qwen Code | `QWEN.md` | Qwen Code settings page |
+| Copilot CLI | `.github/copilot-instructions.md` | GitHub's repository-instructions page (it does not mention the CLI by name: whether the CLI reads it is not confirmed) |
+
+**Generated for no other CLI**, because a format could not be verified (never guessed): Cursor, Amp, Muse Code, Kilo Code, OpenCode, Antigravity, Grok Build; and Aider, which does not load `CONVENTIONS.md` by itself. `RoleKit.notGenerated` holds each reason, and a test requires one for every CLI not supported.
+
+**Never overwritten.** A block-style file (`AGENTS.md`, `GEMINI.md`, `QWEN.md`, the Copilot file) that already exists gets the kit as a block between `<!-- aive:begin <role> -->` and `<!-- aive:end <role> -->`, and its original text is put back exactly when the kit comes out. A file of the kit's own that already exists (a skill or agent of that name) is skipped, and the run's progress says so.
+
+**Which role.** The role comes from the task (`orchestrationContext.roleId`). `RoleKitSource` finds the built-in and starting-template roles; a host that stores the keeper's own roles sets `RoleKitSource.installed` to find edited and hatched ones. A role it cannot find gets no kit.
+
+**Not built yet (open lines in the [roadmap](roadmap.md)):** the per-role switch for a **global** install into each CLI's own user config (app-owned `aive-<role>` files or one delimited block, with a plain-words confirm, a manifest, Remove and a drift check); skill kits from signed Store packages; plugins from a vendor marketplace or a git repository pinned to a commit, shown in plain words (hooks and MCP servers denied by default) before install. **Not run:** the CLIs were not started with a kit in place, so whether each loads it is as the vendors' documentation says, not seen.
+
 ## On a phone: the hidden Linux runtime
 
 The Android app runs the same CLIs, hidden, with no second app and no terminal. The host (`AndroidCliAgents`) reports a status line for each CLI in plain words ("Downloading the Linux runtime (34%)...", "Installing Gemini CLI...", "Not installed yet", "The Linux runtime is not available in this build") and can **remove the runtime** (which also cancels a download in progress). Nothing is downloaded until an **Install** or **Test** is asked for. Settings › Local agents has the buttons (Install, the switch, Test, Sign in, remove the runtime).
