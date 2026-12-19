@@ -10,6 +10,7 @@ pub mod client;
 pub mod decode;
 pub mod errors;
 pub mod gemini;
+pub mod redact;
 pub mod responses;
 pub mod sse;
 
