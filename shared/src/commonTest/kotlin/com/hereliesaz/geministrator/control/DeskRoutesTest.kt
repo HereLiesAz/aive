@@ -47,7 +47,7 @@ class DeskRoutesTest {
         override val hostBridge: HostBridge get() = engine
         override val deskBridge: DeskBridge get() = gate
     }
-    private val api = ControlApi(host, { token }, { deskToken })
+    private val api = ControlApi(host, deskToken = { deskToken }) { token }
     private val bearer = mapOf("Host" to "127.0.0.1", "Authorization" to "Bearer $token")
     private val desk = bearer + (ControlApi.DESK_HEADER to deskToken)
 
@@ -92,7 +92,7 @@ class DeskRoutesTest {
 
     @Test
     fun anEngineWithNoDeskWiredSaysSo() = runTest {
-        val plain = ControlApi(FakeControlHost(), { token }, { deskToken })
+        val plain = ControlApi(FakeControlHost(), deskToken = { deskToken }) { token }
         assertEquals(503, call("GET", "/desk", api = plain).status)
     }
 

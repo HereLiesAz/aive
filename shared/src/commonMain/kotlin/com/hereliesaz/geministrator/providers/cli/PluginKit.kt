@@ -41,7 +41,7 @@ data class PluginInspection(
 
 /**
  * Reads a plugin repository's text files (a Claude Code plugin in its standard layout, verified against code.claude.com/docs plugins reference:
- * `.claude-plugin/plugin.json`, `skills/<name>/SKILL.md`, `agents/*.md`, `commands/*.md`, `hooks/hooks.json`, `.mcp.json`) and says what it holds.
+ * `.claude-plugin/plugin.json`, `skills/<name>/SKILL.md`, `agents/<name>.md`, `commands/<name>.md`, `hooks/hooks.json`, `.mcp.json`) and says what it holds.
  * Pure: nothing is fetched, written or run here. Only skills and agents are ever copied, and only when they carry nothing that runs: a file whose
  * front matter sets hooks, MCP servers, pre-approved tools, a permission mode or a shell, or whose body uses command injection, is left out and
  * said so. The plugin's own path overrides are not followed: only the standard layout is read, and anything else is listed as not copied.
