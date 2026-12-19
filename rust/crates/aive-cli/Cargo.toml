@@ -13,8 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 aive-core = { workspace = true }
-aive-ascii = { workspace = true }
+aive-ascii = { workspace = true, features = ["parallel"] }
 aive-runtime = { workspace = true }
+crossterm = "0.29.0"
 
 [lints]
 workspace = true
