@@ -1,10 +1,11 @@
 //! Node lifecycle. Every state change goes through [`transition`]; a `Pruned`
 //! node can never return to `Active` from a late callback.
 
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Why a node was flagged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HygieneFlag {
     /// Nodes reinforcing each other in a closed loop.
     CircularReasoning,
@@ -29,7 +30,7 @@ impl HygieneFlag {
 }
 
 /// Lifecycle state of a node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeLifecycle {
     /// Just created, not yet doing work.
     Spawning,
@@ -74,7 +75,7 @@ impl NodeLifecycle {
 }
 
 /// An event that asks the lifecycle to move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LifecycleTrigger {
     /// Spawning -> Active.
     Activate,
