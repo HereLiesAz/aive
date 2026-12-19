@@ -196,6 +196,8 @@ pub struct FakeBackend {
     pub quit_after_polls: usize,
     /// Polls seen.
     pub polls: usize,
+    /// Number of `write` calls.
+    pub writes: usize,
 }
 
 #[cfg(test)]
@@ -219,6 +221,7 @@ impl Backend for FakeBackend {
         Ok(self.queue.pop_front())
     }
     fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.writes += 1;
         self.written.extend_from_slice(bytes);
         Ok(())
     }

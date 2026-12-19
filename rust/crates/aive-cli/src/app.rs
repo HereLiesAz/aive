@@ -221,6 +221,7 @@ impl App {
                 return;
             }
         }
+        let was_dirty = self.dirty;
         self.dirty = true;
         match k {
             Key::CtrlC | Key::Esc | Key::Char('q') => self.quit = true,
@@ -244,7 +245,7 @@ impl App {
                 };
                 self.view.isolated = self.isolated;
             }
-            Key::Char(_) => self.dirty = false,
+            Key::Char(_) => self.dirty = was_dirty,
         }
     }
 
@@ -533,6 +534,18 @@ mod tests {
         a.advance(1000);
         assert_eq!(a.tick(), 240);
         assert!(a.status_line(0, 1).contains("END"));
+    }
+
+    #[test]
+    fn unbound_key_keeps_a_pending_redraw() {
+        let mut a = app();
+        let s = snap(0);
+        a.take_dirty();
+        a.handle(ch('l'), 0, &s);
+        a.handle(ch('x'), 0, &s);
+        assert!(a.take_dirty(), "x must not cancel l's redraw");
+        a.handle(ch('x'), 0, &s);
+        assert!(!a.take_dirty(), "x alone changes nothing");
     }
 
     #[test]

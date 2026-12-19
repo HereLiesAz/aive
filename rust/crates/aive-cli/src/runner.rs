@@ -69,19 +69,23 @@ pub fn run_verify(path: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 /// Non-interactive run: structured progress lines plus a final plain-text
 /// frame dump. No escapes, no raw mode, no sleeping.
 pub fn run_plain(o: &Options, start_tick: u64, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let mut go = || -> Result<(), String> {
+    let mut go = || -> Result<(), (i32, String)> {
         let mut s = match &o.replay {
             Some(p) => {
-                let replay = read_file(p).map_err(|e| read_failure(p, &e).1)?;
-                Session::from_replay(&replay, o.from_tick).map_err(|e| verify_failure(p, &e).1)?
+                let replay = read_file(p).map_err(|e| read_failure(p, &e))?;
+                Session::from_replay(&replay, o.from_tick).map_err(|e| verify_failure(p, &e))?
             }
-            None => Session::live(o.seed, &o.scenario, make_writer(o)?)?,
+            None => {
+                let w = make_writer(o).map_err(|m| (exit::FAILURE, m))?;
+                Session::live(o.seed, &o.scenario, w).map_err(|m| (exit::USAGE, m))?
+            }
         };
         let last = s.last_tick();
         let step = 20;
         let mut t = 0;
         while t <= last {
-            s.advance_to(t).map_err(|e| e.to_string())?;
+            s.advance_to(t)
+                .map_err(|e| (exit::FAILURE, e.to_string()))?;
             if t >= start_tick {
                 writeln!(
                     out,
@@ -92,11 +96,12 @@ pub fn run_plain(o: &Options, start_tick: u64, out: &mut dyn Write, err: &mut dy
                     s.snap.edge_count(),
                     s.snap.pulse_count()
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| (exit::FAILURE, e.to_string()))?;
             }
             t += step;
         }
-        s.advance_to(last).map_err(|e| e.to_string())?;
+        s.advance_to(last)
+            .map_err(|e| (exit::FAILURE, e.to_string()))?;
         let mut frame = Frame::default();
         frame.resize(80, 24);
         let view = crate::render::View::default();
@@ -110,14 +115,14 @@ pub fn run_plain(o: &Options, start_tick: u64, out: &mut dyn Write, err: &mut dy
             },
             &mut frame,
         );
-        write!(out, "{}", frame.to_text()).map_err(|e| e.to_string())?;
-        s.finish().map_err(|e| e.to_string())
+        write!(out, "{}", frame.to_text()).map_err(|e| (exit::FAILURE, e.to_string()))?;
+        s.finish().map_err(|e| (exit::FAILURE, e.to_string()))
     };
     match go() {
         Ok(()) => exit::OK,
-        Err(m) => {
+        Err((code, m)) => {
             let _ = writeln!(err, "aive-cli: {m}");
-            exit::FAILURE
+            code
         }
     }
 }
@@ -192,7 +197,9 @@ pub fn run_loop<B: Backend>(
             continue;
         }
         let (w, h) = app.size();
-        if size_changed {
+        // `cur` is the buffer swapped out last frame: size it to the app
+        // every render, not only on resize.
+        if cur.width() != w || cur.height() != h {
             cur.resize(w, h);
         } else {
             cur.clear();
@@ -351,6 +358,114 @@ mod tests {
         .unwrap();
         assert!(app.tick() >= 10, "tick {}", app.tick());
         assert_eq!(s.tick(), app.tick());
+    }
+
+    #[test]
+    fn frames_after_the_first_are_not_blank() {
+        let mut fake = FakeBackend {
+            size: (60, 20),
+            quit_after_polls: 40,
+            ..FakeBackend::default()
+        };
+        // The running sim dirties most frames, so one buffer pair is reused.
+        let mut s = session();
+        s.advance_to(100).unwrap();
+        let mut app = App::new(AppConfig::default(), (60, 20), 100);
+        let mut clock = 0u64;
+        let mut now = || {
+            clock += 30;
+            clock
+        };
+        run_loop(
+            &mut fake,
+            &mut s,
+            &mut app,
+            &mut StandInRenderer,
+            &cfg(),
+            &mut now,
+        )
+        .unwrap();
+        // Replay the byte stream into a screen model: the last frame must
+        // still show nodes (a blank-frame bug would erase them).
+        let out = String::from_utf8_lossy(&fake.written).into_owned();
+        let last_clear = out.rfind("\x1b[2J").unwrap_or(0);
+        assert!(out[last_clear..].contains('O') || out[last_clear..].contains('!'));
+        assert_eq!(
+            out.matches("\x1b[2J").count(),
+            1,
+            "only the first frame repaints"
+        );
+        assert!(
+            fake.writes >= 3,
+            "several frames drawn, got {}",
+            fake.writes
+        );
+    }
+
+    #[test]
+    fn truncated_recording_plays_only_what_was_recorded() {
+        let mut r = record_hygiene_cascade(2, Rules::default(), CHECKPOINT_EVERY);
+        r.records.retain(|rec| match rec {
+            aive_core::replay::Record::Tick(t) => t.tick < 70,
+            aive_core::replay::Record::Checkpoint(c) => c.tick <= 70,
+        });
+        let path = tmp(
+            "trunc.jsonl",
+            &String::from_utf8(write_replay(Vec::new(), &r).unwrap()).unwrap(),
+        );
+        let o = Options {
+            replay: Some(path.clone()),
+            ..Options::default()
+        };
+        let (s, _, cfg) = prepare(&o).unwrap();
+        assert_eq!(cfg.last_tick, 70);
+        assert_eq!(s.last_tick(), 70);
+        let live = prepare(&Options::default()).unwrap();
+        assert_eq!(live.2.last_tick, 240);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn headless_from_tick_reports_divergence_as_exit_3() {
+        let text = journal(4);
+        let bad: String = text
+            .lines()
+            .map(|l| {
+                if l.contains("\"kind\":\"tick\"") && l.contains("\"tick\":90,") {
+                    let i = l.find("\"hash\":\"").unwrap() + 8;
+                    let c = if &l[i..=i] == "0" { "1" } else { "0" };
+                    format!("{}{}{}\n", &l[..i], c, &l[i + 1..])
+                } else {
+                    format!("{l}\n")
+                }
+            })
+            .collect();
+        let path = tmp("fromdiv.jsonl", &bad);
+        let o = Options {
+            replay: Some(path.clone()),
+            from_tick: Some(100),
+            headless: true,
+            ..Options::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run_plain(&o, 100, &mut out, &mut err), exit::DIVERGED);
+        assert_eq!(prepare(&o).unwrap_err().0, exit::DIVERGED);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn journal_with_spaces_in_json_loads() {
+        let spaced = journal(6).replace("\":", "\": ").replace(",\"", ", \"");
+        let path = tmp("spaced.jsonl", &spaced);
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        assert_eq!(run_verify(&path, &mut o, &mut e), exit::OK);
+        let opts = Options {
+            replay: Some(path.clone()),
+            from_tick: Some(50),
+            ..Options::default()
+        };
+        assert_eq!(prepare(&opts).unwrap().1, 50);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
