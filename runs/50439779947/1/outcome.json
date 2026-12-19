@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50439779947",
+  "attempt": "1",
+  "created_at": "2026-12-19T03:49:34Z",
+  "conclusion": "success",
+  "target_sha": "668cecb47fc534d607e83316ed905d8ad61c2f85",
+  "target_ref": "claude/role-kits-store-1797652085",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24535,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24535,
+        "sha": "697e689382053f3c3921cafa976218fb7cacbf0a"
+      }
+    ]
+  }
+}
