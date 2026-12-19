@@ -53,6 +53,38 @@ object RoleKit {
         return raw.ifEmpty { "role" }
     }
 
+    /**
+     * CLIs whose user-level (global) location was verified against the vendor's documentation: Claude Code `~/.claude/skills|agents`,
+     * Codex `~/.codex/AGENTS.md` (or `CODEX_HOME`), Gemini CLI `~/.gemini/GEMINI.md`, Qwen Code `~/.qwen/QWEN.md`, Goose
+     * `~/.config/goose/.goosehints`. Not verified, so never written globally: Copilot CLI and Crush.
+     */
+    val globalSupported: Set<String> = setOf("cli-claude", "cli-codex", "cli-gemini", "cli-qwen", "cli-goose")
+
+    /** Like [filesFor], with each path relative to the user's home folder, for the CLIs in [globalSupported] only. Goose's own file takes the same block. */
+    fun globalFilesFor(providerId: String, role: RoleDefinition, mayEdit: Boolean): List<KitFile> {
+        if (providerId !in globalSupported) return emptyList()
+        val prefix = when (providerId) {
+            "cli-codex" -> ".codex/"
+            "cli-gemini" -> ".gemini/"
+            "cli-qwen" -> ".qwen/"
+            "cli-goose" -> ".config/goose/"
+            else -> ""
+        }
+        return filesFor(providerId, role, mayEdit).map {
+            val name = if (providerId == "cli-goose") ".goosehints" else it.relativePath
+            it.copy(relativePath = prefix + name)
+        }
+    }
+
+    /** The delimited block for [slug] as it stands in [text], or null when there is none. */
+    fun extractBlock(text: String, slug: String): String? {
+        val start = text.indexOf(begin(slug))
+        if (start < 0) return null
+        val endAt = text.indexOf(end(slug), start)
+        if (endAt < 0) return null
+        return text.substring(start, endAt + end(slug).length)
+    }
+
     /** The slug a kit names [role] by (`aive-<slug>`). */
     fun slugOf(role: RoleDefinition): String = slug(role.id.value.ifBlank { role.name })
 

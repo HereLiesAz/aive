@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rolekit_title">Role kits in your agents</string>
+    <string name="rolekit_detail">Off for every role. Turn one on to write that role\'s skill or instructions into the agents you switched on, in their own user folders, so they can work as the role when you open them yourself. Work The Aive starts itself already gets the kit, in its own copy of the project, with no setting needed.</string>
+    <string name="rolekit_confirm">This will write the following. Nothing else is touched, and Remove deletes exactly these:</string>
+    <string name="rolekit_nothing">Nothing to write: none of the agents you switched on has a place for it.</string>
+    <string name="rolekit_write">Write these files</string>
+    <string name="rolekit_cancel">Cancel</string>
+    <string name="rolekit_remove">Remove what was written</string>
+    <string name="rolekit_check">Check that it is still as written</string>
+</resources>
