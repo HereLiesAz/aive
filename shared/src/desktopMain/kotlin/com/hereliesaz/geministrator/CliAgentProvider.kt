@@ -64,7 +64,7 @@ internal class CliAgentProvider(
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     private val tempRoot: File = File(System.getProperty("java.io.tmpdir").orEmpty()),
     /** Finds the role a task runs as, to write its kit into the worktree ([RoleKit]); null for none. */
-    private val roleLookup: (com.hereliesaz.geministrator.domain.RoleDefinitionId) -> com.hereliesaz.geministrator.domain.RoleDefinition? = RoleKitSource::lookup,
+    private val roleLookup: suspend (com.hereliesaz.geministrator.domain.RoleDefinitionId) -> com.hereliesaz.geministrator.domain.RoleDefinition? = { RoleKitSource.lookup(it) },
 ) : AgentProvider {
     override val id: AgentProviderId = AgentProviderId(spec.id)
     override val workKind: com.hereliesaz.geministrator.workflow.WorkKind get() = com.hereliesaz.geministrator.workflow.WorkKind.CliAgent
@@ -180,7 +180,7 @@ internal class CliAgentProvider(
             }
 
             // The role kit (skills or instructions in the vendor's own format) goes into the worktree now and comes out again before anything is committed.
-            val kit = request.orchestrationContext.roleId?.let(roleLookup)?.let { role ->
+            val kit = request.orchestrationContext.roleId?.let { roleLookup(it) }?.let { role ->
                 RoleKit.filesFor(spec.id, role, mode == CliRunMode.EditFiles).takeIf { it.isNotEmpty() }
                     ?.let { RoleKitWorktree.install(worktree, RoleKit.slugOf(role), it) }
             }

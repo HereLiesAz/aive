@@ -106,6 +106,8 @@ class HeadlessEngine private constructor(
                 val chatPoster = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?>(null)
                 val integrations = headlessExecutors(repositoryCredentials, httpClient, chatPoster)
                 val persistence = desktopSqlWorkflowPersistence(File(directory, "workflows.db"))
+                // Role kits for CLI runs are built from this engine's own stored roles, not the desktop app's.
+                com.hereliesaz.geministrator.RoleKitSource.installed = { persistence.roles.all() }
                 val runtime = ApplicationRuntime.create(
                     providers = providers,
                     scope = scope,
