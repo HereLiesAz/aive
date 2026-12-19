@@ -40,6 +40,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 - [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md) (**design**): the Rust-first architecture (`rust/` workspace, `aive-core` arena, `RenderSnapshot`, replay format); built in part, see [`../rust/README.md`](../rust/README.md).
 - [`FULL-UI-CLI.md`](FULL-UI-CLI.md) (**design**): `aive-ascii` edge detection and terminal notes.
+- [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (**design**): what the Kotlin side does for process supervision, MCP and streaming today, and the tokio task-tree design for `aive-runtime`.
 - [`RUST-HYGIENE-RULES.md`](RUST-HYGIENE-RULES.md) (**current**): which Kotlin Echo, trophic and retirement rules `aive-core` ports, with file and line, and what differs.
 - [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md) (**current**): product boundaries, modules, runtime, executors, the world, providers, delivery.
 - [`architecture/PERSISTENCE.md`](architecture/PERSISTENCE.md), [`architecture/STORAGE_SCALE.md`](architecture/STORAGE_SCALE.md) (**current**): what survives restarts, where, and when to migrate.
