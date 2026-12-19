@@ -63,13 +63,13 @@ These are minimum versions forced onto transitive requests, not pins to the newe
 | Item | Was | Latest stable | Decision | Reason |
 |---|---|---|---|---|
 | `kotlin-gradle-plugin` | 2.4.21 | 2.5.0 | **raised** with Kotlin (cluster 2, done) | The floor must not sit below the project's own Kotlin. |
-| `jackson-core` / `jackson-databind` | 2.22.4 | 2.23.1 | raise (cluster 5) | Arrives only transitively. |
-| `bcprov-jdk18on` / `bcpkix-jdk18on` | 1.86 | 1.87 | raise (cluster 5) | Library already uses 1.87. |
-| `commons-lang3` | 3.21.0 | 3.22.0 | raise (cluster 5) | Transitive only. |
+| `jackson-core` / `jackson-databind` | 2.22.4 | 2.23.1 | **raised** (cluster 5, done) | Arrives only transitively. |
+| `bcprov-jdk18on` / `bcpkix-jdk18on` | 1.86 | 1.87 | **raised** (cluster 5, done) | Library already uses 1.87. |
+| `commons-lang3` | 3.21.0 | 3.22.0 | **raised** (cluster 5, done) | Transitive only. |
 | `jdom2` | 2.0.6.1 | 2.0.6.1 | stay | Newest stable. |
 | `jose4j` | 0.9.7 | 0.9.7 | stay | Newest stable. |
 | `httpclient` (4.x) | 4.5.14 | 4.5.14 | stay | Newest 4.x. |
-| `guava` | 33.7.2 | 33.8.0 | raise (cluster 5) | Both `-jre` and `-android` flavours exist at 33.8.0. |
+| `guava` | 33.7.2 | 33.8.0 | **raised** (cluster 5, done) | Both `-jre` and `-android` flavours exist at 33.8.0. |
 
 ## `buildSrc`
 
