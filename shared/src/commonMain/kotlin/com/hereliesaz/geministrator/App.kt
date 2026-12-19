@@ -855,6 +855,11 @@ fun App(
 
     // Schedules (docs/Scheduled-Workflows.md): the keeper's saved schedules, and the ticker that starts what is due while the app is open.
     val scheduleStore = remember { SettingsWorkflowScheduleStore() }
+    // Two-way tie-in (docs/MCP.md): hosts may search the Store's listings (read-only) while the app holds the service.
+    DisposableEffect(azphaltStoreService) {
+        com.hereliesaz.geministrator.hostbridge.HostBridgeLinks.linkStore(azphaltStoreService)
+        onDispose { com.hereliesaz.geministrator.hostbridge.HostBridgeLinks.linkStore(null) }
+    }
     suspend fun vetScheduledHive(activeRuntime: ApplicationRuntime, hiveId: String): com.hereliesaz.geministrator.workflow.schedule.HiveVetting? {
         val hives = startableHives(activeRuntime)
         val hive = hives.firstOrNull { it.id.value == hiveId } ?: return null

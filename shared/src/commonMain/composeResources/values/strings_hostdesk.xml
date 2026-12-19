@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hostdesk_title">Other programs working with The Aive</string>
+    <string name="hostdesk_detail">Programs on this computer, such as Claude Code, Codex or Gemini, can ask The Aive for things, or ask to work as one of your roles. Nothing happens until you say yes here. What they send back is treated as untrusted text and is checked like any other result. You can remove one at any time.</string>
+    <string name="hostdesk_nothing">Nothing is waiting for you.</string>
+    <string name="hostdesk_allow">Allow</string>
+    <string name="hostdesk_decline">Decline</string>
+    <string name="hostdesk_working">Working with you now</string>
+    <string name="hostdesk_session">%1$s, working as %2$s (%3$s). It took %4$d steps and sent %5$d results.</string>
+    <string name="hostdesk_remove">Remove it</string>
+    <string name="hostdesk_recent">What happened lately</string>
+</resources>

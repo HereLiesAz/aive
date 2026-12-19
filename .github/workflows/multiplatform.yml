@@ -171,6 +171,10 @@ jobs:
           python3 -m unittest discover -s tools/navigation -p 'test_*.py'
           python3 tools/navigation/check_navigation.py
 
+      - name: Verify host plugins are in sync
+        shell: bash
+        run: python3 -I tools/hosts/check.py
+
       - name: Verify orchestration and memory training tooling
         shell: bash
         run: |
