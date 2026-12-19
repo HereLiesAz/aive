@@ -28,7 +28,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same three commands (`.github/workflows/rust.yml`).
+CI runs the same three commands (`.github/workflows/rust.yml`). `rust-version` is 1.85: `cargo build --workspace` is checked on 1.85, but the tests need 1.88 (dev-only `proptest`).
 
 ## Termux / Android
 

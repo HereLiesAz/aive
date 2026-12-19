@@ -180,17 +180,58 @@ fn verify_passes_on_untouched_replay_and_through_jsonl() {
 #[test]
 fn verify_names_the_first_divergent_tick_when_a_rule_changes() {
     let replay = record_hygiene_cascade(SEED, Rules::default(), 40);
-    let baseline = run(SEED, Rules::default());
-    let first_flag = first_tick_where(&baseline, |e| matches!(e, DomainEffect::NodeFlagged { .. }))
-        .unwrap() as u64;
+    // Echo accrual starts the tick the loop forms (tick 62), so a slower rate
+    // diverges there, long before any flag.
     let altered = Rules {
-        trust_floor: 0.3,
+        cycle_echo_per_tick: 200,
         ..Rules::default()
     };
     match verify(&replay, &altered) {
-        Err(VerifyError::Divergence { tick, .. }) => assert_eq!(tick, first_flag),
+        Err(VerifyError::Divergence { tick, .. }) => assert_eq!(tick, 62),
         other => panic!("expected divergence, got {other:?}"),
     }
+}
+
+#[test]
+fn a_flagged_node_with_no_cull_input_starves_into_culling() {
+    let mut state = State::new(Rules::default());
+    let root = [Input::Command(Command::SpawnBud {
+        parent: None,
+        offset: [0.0; 3],
+    })];
+    state.advance(&root, FixedDt::HZ20);
+    let target = id(0, 1);
+    let drift = [Input::Event(aive_core::Event::InjectTrustDrift {
+        target,
+        delta: -0.9,
+    })];
+    state.advance(&[], FixedDt::HZ20);
+    state.advance(&drift, FixedDt::HZ20);
+    assert!(matches!(
+        state.nodes.get(target).unwrap().lifecycle,
+        NodeLifecycle::Flagged {
+            reason: HygieneFlag::TrustDrift
+        }
+    ));
+    let mut began = None;
+    for _ in 0..200 {
+        let fx = state.advance(&[], FixedDt::HZ20);
+        if fx
+            .iter()
+            .any(|e| matches!(e, DomainEffect::NodeCullingStarted { .. }))
+        {
+            began = Some(state.tick);
+            break;
+        }
+    }
+    assert!(
+        began.is_some(),
+        "reserve should reach zero and begin a cull"
+    );
+    assert!(matches!(
+        state.nodes.get(target).unwrap().lifecycle,
+        NodeLifecycle::Culling { progress: 0 }
+    ));
 }
 
 #[test]
