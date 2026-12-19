@@ -9,6 +9,6 @@
     "test": "node tools/azp/verify.mjs"
   },
   "dependencies": {
-    "@azphalt/azp": "^0.1.0"
+    "@azphalt/azp": "^0.5.0"
   }
 }

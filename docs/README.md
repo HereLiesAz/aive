@@ -92,6 +92,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 ## Open work
 
+- [`DEPENDENCY-AUDIT-OTHER.md`](DEPENDENCY-AUDIT-OTHER.md) (**current**): the 2026-12-19 dependency audit outside Gradle and `rust/`: actions, npm, the native crates and Python tooling, with what moved, what stayed and why.
 - [`roadmap.md`](roadmap.md) (**current**): the one list of open work: the product roadmap, the working list, the 1.0 readiness plan and the security open items.
 
 ## Examples and packages

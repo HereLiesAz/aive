@@ -100,3 +100,20 @@ impl<L: WorkerLauncher> EffectExecutor for WorkerExecutor<L> {
         }
     }
 }
+
+/// Maps a failed hosted-LLM stream to a core input: a failure another provider
+/// could cover (`should_fail_over`) is reported as a trust drift on the node
+/// that asked, carrying its generation, so a report for a recycled slot is
+/// dropped as stale. A failure that would fail everywhere (bad request, other)
+/// is the caller's own and reports nothing. Cooldowns and retries are decided by
+/// the caller from [`crate::llm::cooldown_millis`] and [`crate::llm::backoff_millis`].
+pub fn stream_failure_input(
+    node: NodeId,
+    error: &crate::llm::LlmError,
+    delta: f32,
+) -> Option<Input> {
+    crate::llm::should_fail_over(error.kind).then_some(Input::Event(Event::InjectTrustDrift {
+        target: node,
+        delta,
+    }))
+}
