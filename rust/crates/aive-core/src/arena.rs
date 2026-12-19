@@ -1,11 +1,12 @@
 //! Generational arena. Slots are iterated in dense slot order (never hash
 //! order); removing a slot bumps its generation so old [`NodeId`]s fail lookup.
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// Handle into an [`Arena`]. Generation `0` is never issued, so a zeroed id is
 /// always invalid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct NodeId {
     /// Slot index.
     pub index: u32,
@@ -28,14 +29,14 @@ impl NodeId {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Slot<T> {
     generation: u32,
     value: Option<T>,
 }
 
 /// Flat generational arena with deterministic slot reuse (lowest free index).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Arena<T> {
     slots: Vec<Slot<T>>,
     free: BTreeSet<u32>,

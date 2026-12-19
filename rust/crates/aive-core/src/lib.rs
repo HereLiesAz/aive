@@ -8,13 +8,17 @@
 pub mod arena;
 pub mod hash;
 pub mod lifecycle;
+pub mod replay;
 pub mod ring;
 pub mod rng;
+pub mod sim;
 pub mod snapshot;
+pub mod synth;
 
 pub use arena::{Arena, NodeId};
 pub use hash::{hash_f32_slice, hash_u32_slice, hash_u64_slice, hash_u8_slice, FNV_OFFSET};
 pub use lifecycle::{transition, HygieneFlag, InvalidTransition, LifecycleTrigger, NodeLifecycle};
 pub use ring::EventRing;
 pub use rng::DetRng;
+pub use sim::{step, Command, DomainEffect, Event, FixedDt, Input, Rules, State};
 pub use snapshot::{RenderSnapshot, SnapshotError};
