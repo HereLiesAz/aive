@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator.memory
 
-import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.queen.specialistInstanceId
@@ -55,7 +54,7 @@ internal class DirectChatMemory(
     @OptIn(ExperimentalTime::class)
     private suspend fun captureReply(roleId: String, reply: String, attribution: String) {
         val workflow = captureWorkflowId ?: return
-        val text = ControlRedaction.scrub(reply).trim().take(12_000)
+        val text = reply.trim()
         if (text.isBlank()) return
         withContext(NonCancellable) {
             captureMutex.withLock {
@@ -64,7 +63,7 @@ internal class DirectChatMemory(
                 val request = MemoryBankRequest(
                     sourceSessionId = id,
                     text = text,
-                    label = ControlRedaction.scrub("$attribution; role=$roleId").take(512),
+                    label = "$attribution; role=$roleId".take(512),
                     sourceKind = MemorySourceKind.AgentNote,
                     scope = MemoryBankScope(workflowRunId = workflow, roleId = roleId),
                     bankedAtEpochMillis = now,
@@ -94,10 +93,9 @@ internal class DirectChatMemory(
     }
     private suspend fun tags(session: DirectChatCueSession, text: String): List<String> =
         runCatchingCancellable {
-            session.tags(ControlRedaction.scrub(text).take(12_000))
+            session.tags(text.take(12_000))
                 .filter { it.startsWith("#") && it.length in 2..81 &&
-                    it.drop(1).all { ch -> ch.isLetterOrDigit() || ch in "-_." } &&
-                    ControlRedaction.scrub(it) == it }
+                    it.drop(1).all { ch -> ch.isLetterOrDigit() || ch in "-_." } }
                 .distinct().take(6)
         }.getOrDefault(emptyList())
 

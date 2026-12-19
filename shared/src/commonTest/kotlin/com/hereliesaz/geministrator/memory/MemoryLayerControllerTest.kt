@@ -234,4 +234,52 @@ class MemoryLayerControllerTest {
         assertEquals(0, controller.recoverCapturedSessions(), "nothing is sent twice")
         assertEquals(1, store.read().episodes.size)
     }
+
+    @Test
+    fun aJournalHoldingShardsRecoversTheWholeChatOnceWithoutLossOrDuplicate() = runBlocking {
+        val settings = MapSettings()
+        val store = InMemoryMemoryStore()
+        val handle = com.hereliesaz.geministrator.workflow.ManagedSessionHandle(
+            com.hereliesaz.geministrator.domain.TaskRunId("task"),
+            com.hereliesaz.geministrator.domain.AgentProviderId("p"),
+            com.hereliesaz.geministrator.domain.ProviderRunId("run-shard"),
+        )
+        val request = com.hereliesaz.geministrator.providers.AgentTaskRequest(
+            com.hereliesaz.geministrator.domain.TaskRunId("task"), "Long job", "", emptyList(),
+            orchestrationContext = com.hereliesaz.geministrator.providers.AgentOrchestrationContext(
+                workflowRunId = com.hereliesaz.geministrator.domain.WorkflowRunId(WORKFLOW),
+            ),
+        )
+        val observer = QueuedMemorySessionObserver(MemoryConsolidationQueue(store), nowEpochMillis = { 5L }, journalIntervalMillis = 0L)
+        val journal = SettingsMemoryCaptureJournal(settings)
+        observer.journal = journal
+        observer.onSessionStarted(handle, request)
+        val half = "q".repeat(SESSION_SHARD_THRESHOLD_CHARS / 2)
+        val pieces = (1..5).map { "SHARDPIECE$it $half END$it" }
+        pieces.forEach { observer.onSessionEvent(handle, com.hereliesaz.geministrator.providers.AgentEvent.Message(handle.providerRunId, it)) }
+        assertTrue(store.read().episodes.isEmpty(), "nothing is consolidated before the session ends")
+        assertEquals(2, journal.pending().keys.count { shardSession(it) != null })
+        val held = journal.pending().getValue("run-shard")
+        val snapshot = journal.pending()
+        // Process death here: a fresh controller sends what the journal holds.
+        val controller = MemoryLayerController(
+            banks = MemoryBanks.inMemory(mapOf(WORKFLOW to store)),
+            settingsStore = MemoryLayerSettingsStore(settings),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1_000L },
+        )
+        assertEquals(1, controller.recoverCapturedSessions(), "one session, one envelope")
+        assertEquals(1, store.read().episodes.size)
+        assertEquals(pieces, store.read().episodes.single().chunks.map { it.text }.filter { it.startsWith("SHARDPIECE") }, "assembled in order")
+        assertTrue(journal.pending().isEmpty())
+        fun counts() = runBlocking { store.read().episodes.flatMap { e -> e.chunks.map { it.text } } }
+        pieces.forEach { piece -> assertEquals(1, counts().count { it == piece }, "banked exactly once: ${piece.take(16)}") }
+        // A crash after the queue took it but before the journal let go: the exact retry adds nothing.
+        val episodesBefore = store.read().episodes.size
+        journal.recordAll(snapshot)
+        controller.recoverCapturedSessions()
+        assertEquals(episodesBefore, store.read().episodes.size)
+        pieces.forEach { piece -> assertEquals(1, counts().count { it == piece }) }
+    }
 }

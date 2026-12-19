@@ -75,12 +75,12 @@ internal data class CollectiveConversation(
     fun historicalMemoryRequests(importedAt: Long): List<MemoryBankRequest> = buildList {
         turns.takeLast(MAX_COLLECTIVE_HISTORY_TURNS).forEachIndexed { index, turn ->
             fun addUtterance(slot: String, text: String, role: String?, label: String, kind: MemorySourceKind) {
-                val clean = ControlRedaction.scrub(text).trim()
+                val clean = text.trim()
                 if (clean.isBlank()) return
                 add(MemoryBankRequest(
                     sourceSessionId = "$id:turn:legacy:$index:$slot",
-                    text = clean.take(if (kind == MemorySourceKind.UserPrompt) 1500 else 1200),
-                    label = ControlRedaction.scrub(label).take(512),
+                    text = clean,
+                    label = label.take(512),
                     sourceKind = kind,
                     scope = MemoryBankScope(workflowRunId = id, roleId = role),
                     bankedAtEpochMillis = importedAt,
