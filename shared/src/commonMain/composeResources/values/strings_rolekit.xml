@@ -8,4 +8,12 @@
     <string name="rolekit_cancel">Cancel</string>
     <string name="rolekit_remove">Remove what was written</string>
     <string name="rolekit_check">Check that it is still as written</string>
+    <string name="plugin_title">Plugins from a git repository</string>
+    <string name="plugin_detail">Look inside a plugin before anything is installed. It is fetched read-only at one commit and nothing in it is run. Only its skills and agents that carry nothing that runs can be copied; hooks and servers are shown and never installed.</string>
+    <string name="plugin_address">Repository address (https)</string>
+    <string name="plugin_commit">Full commit id (40 characters)</string>
+    <string name="plugin_folder">Folder inside it (blank for the top)</string>
+    <string name="plugin_look">Look inside</string>
+    <string name="plugin_write">Copy these files</string>
+    <string name="plugin_cancel">Do not copy</string>
 </resources>
