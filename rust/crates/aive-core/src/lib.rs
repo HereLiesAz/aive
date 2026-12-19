@@ -7,6 +7,7 @@
 
 pub mod arena;
 pub mod hash;
+pub mod hygiene;
 pub mod lifecycle;
 pub mod replay;
 pub mod ring;
