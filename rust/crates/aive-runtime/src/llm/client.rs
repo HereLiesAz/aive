@@ -5,6 +5,7 @@
 //! closes with it.
 
 use super::chat::{ChatAccumulator, ChatResult, LlmChunk};
+use super::decode::StreamDecoder;
 use super::errors::{classify_error, parse_retry_after_millis, ErrorKind};
 use super::sse::SseParser;
 use futures_util::StreamExt;
@@ -154,6 +155,24 @@ pub async fn stream_chat(
     limits: &StreamLimits,
     sink: &mpsc::Sender<LlmChunk>,
 ) -> Result<ChatResult, LlmError> {
+    stream_with(
+        client,
+        req,
+        limits,
+        sink,
+        Box::new(ChatAccumulator::new(limits.max_output_chars)),
+    )
+    .await
+}
+
+/// [`stream_chat`] for any provider format: the decoder folds the events.
+pub async fn stream_with(
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    limits: &StreamLimits,
+    sink: &mpsc::Sender<LlmChunk>,
+    mut acc: Box<dyn StreamDecoder>,
+) -> Result<ChatResult, LlmError> {
     let mut attempt = 0u32;
     let response = loop {
         let mut builder = client
@@ -216,7 +235,6 @@ pub async fn stream_chat(
 
     let fail = |m: String| LlmError::from_text(m, None, None);
     let mut parser = SseParser::new(limits.max_line_bytes, limits.max_wire_bytes);
-    let mut acc = ChatAccumulator::new(limits.max_output_chars);
     let mut events = Vec::new();
     let mut chunks = Vec::new();
     let mut body = response.bytes_stream();
@@ -228,7 +246,8 @@ pub async fn stream_chat(
             .map_err(|e| fail(format!("Compatible chat stream: {e}")))?;
         for ev in &events {
             chunks.clear();
-            acc.on_data(&ev.data, &mut chunks).map_err(|e| fail(e.0))?;
+            acc.on_event(ev.event.as_deref(), &ev.data, &mut chunks)
+                .map_err(|e| fail(e.0))?;
             for c in chunks.drain(..) {
                 if sink.send(c).await.is_err() {
                     return Err(fail(
@@ -242,7 +261,8 @@ pub async fn stream_chat(
     parser.finish(&mut events);
     for ev in &events {
         chunks.clear();
-        acc.on_data(&ev.data, &mut chunks).map_err(|e| fail(e.0))?;
+        acc.on_event(ev.event.as_deref(), &ev.data, &mut chunks)
+            .map_err(|e| fail(e.0))?;
         for c in chunks.drain(..) {
             let _ = sink.send(c).await;
         }

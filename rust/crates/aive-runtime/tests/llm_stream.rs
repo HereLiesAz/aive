@@ -408,3 +408,45 @@ async fn failures_become_generation_carrying_trust_drift_only_when_another_provi
         .unwrap_err();
     assert_eq!(stream_failure_input(node, &e, -0.2), None);
 }
+
+#[tokio::test]
+async fn an_anthropic_stream_with_named_events_over_the_wire() {
+    use aive_runtime::llm::{anthropic_request, stream_with, AnthropicDecoder};
+    let ev = |name: &str, data: &str| format!("event: {name}\ndata: {data}\n\n");
+    let pieces = [
+        ev(
+            "message_start",
+            r#"{"type":"message_start","message":{"usage":{"input_tokens":4}}}"#,
+        ),
+        ev(
+            "content_block_delta",
+            r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"wire"}}"#,
+        ),
+        ev(
+            "message_delta",
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}"#,
+        ),
+        ev("message_stop", r#"{"type":"message_stop"}"#),
+    ];
+    let refs: Vec<&str> = pieces.iter().map(String::as_str).collect();
+    let fake = serve(vec![sse(&refs)]).await;
+    let mut req = anthropic_request(
+        &fake.url.replace("/chat/completions", ""),
+        "key",
+        serde_json::json!({"stream":true}),
+    );
+    req.url = fake.url.clone();
+    let (tx, mut rx) = mpsc::channel(8);
+    let r = stream_with(
+        &client(),
+        &req,
+        &fast(),
+        &tx,
+        Box::new(AnthropicDecoder::new(1000)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.text, "wire");
+    assert_eq!(rx.recv().await, Some(LlmChunk::Text("wire".into())));
+    assert_eq!(r.usage.completion_tokens, Some(2));
+}
