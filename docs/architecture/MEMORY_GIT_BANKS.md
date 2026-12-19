@@ -42,13 +42,15 @@ All from the full read of the current docs (2026-12-19).
 ## The owner's answers (2026-12-19)
 
 1. **What is archived.** "You do not get to choose what goes in." The whole chat is archived **encrypted**, and the plugin does that on the device. Nothing is scrubbed first.
-2. **Forget and retention.** The owner answered "Absolutely not" to whether they go, and asked what retention is. Not yet settled: see below.
+2. **Retention.** The owner disagrees with it entirely; see below. Forget is not yet settled.
 3. **Key custody.** Yes: a copy in the platform keystore and a copy in the repository secret, both derived from one seed.
 4. **Fetching.** Yes: a searcher may fetch from the external branch when the user has chosen external saving, with local clones as the cache. This includes **any other external repositories added to the environment context**, called a neighborhood (the app's word for a project; a neighborhood can be widened to include another, `MemoryBankLogic.kt`).
 
-## Still open
+## Retention (the owner, 2026-12-19)
 
-**Retention** is the Settings > Memory choice of how long raw session text is kept (`Memory-layer.md` "raw-history retention", `PRIVACY.md`). By default it is kept for good; the keeper may opt in to removing it after an age, and that purge is the one audited exception to add-only. **Forget** removes a memory, its dependent habits and procedures, and its descendants' copies. Both delete, and a committed bank is permanent history, so either would need a history rewrite on the memory branch. The owner's "Absolutely not" needs one more word: do forget and retention **stay** (the memory branch must then allow a rewrite for them), or do they **go** like the wipe?
+The owner disagrees with the idea of retention altogether. With how consolidation works, the question to put to the user is **how many generations forward and backward the memory should be considered pertinent to**: a reach for recall along the lineage, not a deletion. As the owner planned the memory layer, storage space is never a problem; **RAM is a different matter**. The owner also concludes, from how many concerns this review raised, that the app does not implement the memory layer completely or correctly. An audit of the code against the owner's design follows from that.
+
+Retention is the Settings > Memory choice of how long raw session text is kept (`Memory-layer.md` "raw-history retention", `PRIVACY.md`); by default it is kept for good. It goes, and the generations reach replaces it. Forget (removing a memory and what depends on it) is not yet settled: the owner has said only that there is no memory wipe.
 
 ## What this changes in the existing docs
 
