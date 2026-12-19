@@ -1,3 +1,14 @@
-//! Effect executor (skeleton): will run `DomainEffect`s and feed typed events
-//! back into `aive-core`. No background task mutates graph state directly.
+//! Effect executor, process supervisor and event feedback loop for The Aive.
+//!
+//! `aive-core` stays pure; this crate performs the side effects its
+//! `DomainEffect`s describe and feeds typed events back. See
+//! `docs/RUST-RUNTIME-DESIGN.md`. TLS, when HTTP arrives, is rustls only.
 #![forbid(unsafe_code)]
+
+pub mod executor;
+pub mod runtime_loop;
+pub mod supervisor;
+
+pub use executor::{EffectExecutor, EventSink, WorkerExecutor, WorkerLauncher};
+pub use runtime_loop::{RuntimeLoop, TickReport};
+pub use supervisor::{run_process, BoundedTail, ProcessOutcome, ProcessSpec, ProcessStatus};
