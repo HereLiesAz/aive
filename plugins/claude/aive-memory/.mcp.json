@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "aive-memory": {
+      "args": [
+        "serve"
+      ],
+      "command": "aive-memory"
+    }
+  }
+}

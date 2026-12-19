@@ -221,7 +221,7 @@ jobs:
         run: ./gradlew :computeRelay:test
 
       - name: Test the command-line app and the MCP bridge
-        run: ./gradlew :cliApp:test :mcpBridge:test
+        run: ./gradlew :cliApp:test :mcpBridge:test :memoryServer:test
 
       - name: Test LLM providers
         run: ./gradlew :providers:llm:desktopTest

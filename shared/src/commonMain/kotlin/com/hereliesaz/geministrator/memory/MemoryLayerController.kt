@@ -2904,7 +2904,7 @@ private val RESTATING_KINDS = setOf(
  * The graph without [episodeId] and anything derived from it: memories only from it, and memories whose
  * text merges it with other episodes (they may restate it, so they cannot be kept merely re-attributed).
  */
-internal fun MemorySnapshot.without(episodeId: MemoryEpisodeId): MemorySnapshot {
+fun MemorySnapshot.without(episodeId: MemoryEpisodeId): MemorySnapshot {
     val sections = sections.filter { it.episodeId != episodeId }
     val sectionIds = sections.mapTo(hashSetOf()) { it.id }
     val nodes = nodes.mapNotNull { node ->
