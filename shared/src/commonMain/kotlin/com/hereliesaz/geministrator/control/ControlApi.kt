@@ -58,6 +58,26 @@ class ControlApi(
             ControlRoute(ControlMethod.GET, "/settings", "get_settings"),
             ControlRoute(ControlMethod.GET, "/sources", "list_sources"),
             ControlRoute(ControlMethod.GET, "/agents", "list_agents"),
+            // Two-way tie-in for provider hosts (docs/MCP.md): every member of [HostBridge]; none of them decides anything.
+            ControlRoute(ControlMethod.GET, "/memory/search", "memory_search"),
+            ControlRoute(ControlMethod.GET, "/memory/notes/{id}", "memory_read"),
+            ControlRoute(ControlMethod.POST, "/memory/proposals", "memory_propose", mutating = true),
+            ControlRoute(ControlMethod.GET, "/schedules", "schedules_list"),
+            ControlRoute(ControlMethod.POST, "/schedules/proposals", "schedule_propose", mutating = true),
+            ControlRoute(ControlMethod.GET, "/packages", "packages_list"),
+            ControlRoute(ControlMethod.GET, "/packages/{id}", "package_inspect"),
+            ControlRoute(ControlMethod.POST, "/package-requests", "package_request", mutating = true),
+            ControlRoute(ControlMethod.GET, "/repositories", "repositories_list"),
+            ControlRoute(ControlMethod.GET, "/repositories/{id}", "repository_status"),
+            ControlRoute(ControlMethod.POST, "/repositories/{id}/plans", "repository_plan", mutating = true),
+            ControlRoute(ControlMethod.GET, "/proposals", "proposals_list"),
+            ControlRoute(ControlMethod.GET, "/proposals/{id}", "proposal_get"),
+            ControlRoute(ControlMethod.POST, "/sessions/join", "session_join", mutating = true),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/status", "session_status"),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/next-task", "session_next_task", mutating = true),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/results", "session_submit_result", mutating = true),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/leave", "session_leave", mutating = true),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/kit-attach", "session_kit_attach", mutating = true),
         )
 
         private val json = Json { ignoreUnknownKeys = true }
@@ -222,6 +242,25 @@ class ControlApi(
             "get_settings" -> host.settings()
             "list_sources" -> host.listSources()
             "list_agents" -> host.listAgents()
+            "memory_search" -> host.hostBridge.memorySearch(query["query"]?.trim().orEmpty().ifEmpty { invalid("query is required") }, limit(10).coerceAtMost(25))
+            "memory_read" -> host.hostBridge.memoryRead(p.getValue("id"))
+            "memory_propose" -> host.hostBridge.memoryPropose(obj())
+            "schedules_list" -> host.hostBridge.schedulesList()
+            "schedule_propose" -> host.hostBridge.scheduleProposal(obj())
+            "packages_list" -> host.hostBridge.packagesList(query["query"].orEmpty())
+            "package_inspect" -> host.hostBridge.packageInspect(p.getValue("id"))
+            "package_request" -> host.hostBridge.packageRequest(obj())
+            "repositories_list" -> host.hostBridge.repositoriesList()
+            "repository_status" -> host.hostBridge.repositoryStatus(p.getValue("id"))
+            "repository_plan" -> host.hostBridge.repositoryPlan(p.getValue("id"), obj())
+            "proposals_list" -> host.hostBridge.proposalsList()
+            "proposal_get" -> host.hostBridge.proposalGet(p.getValue("id"))
+            "session_join" -> host.hostBridge.sessionJoin(obj())
+            "session_status" -> host.hostBridge.sessionStatus(p.getValue("id"), obj())
+            "session_next_task" -> host.hostBridge.sessionNextTask(p.getValue("id"), obj())
+            "session_submit_result" -> host.hostBridge.sessionSubmitResult(p.getValue("id"), obj())
+            "session_leave" -> host.hostBridge.sessionLeave(p.getValue("id"), obj())
+            "session_kit_attach" -> host.hostBridge.sessionKitAttach(p.getValue("id"), obj())
             else -> controlError(ControlErrorCode.NotFound, "Unknown path")
         }
     }

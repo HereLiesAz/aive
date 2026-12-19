@@ -115,18 +115,18 @@ jobs:
       - name: Install cargo-ndk
         id: retry2
         continue-on-error: true
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: cargo-ndk
 
       - name: Install cargo-ndk (retry after a failed download)
         if: steps.retry2.outcome == 'failure'
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: cargo-ndk
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Reconstruct and verify Android signing keystore
         id: signing
@@ -170,6 +170,10 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s tools/navigation -p 'test_*.py'
           python3 tools/navigation/check_navigation.py
+
+      - name: Verify host plugins are in sync
+        shell: bash
+        run: python3 -I tools/hosts/check.py
 
       - name: Verify orchestration and memory training tooling
         shell: bash
@@ -504,7 +508,7 @@ jobs:
           toolchain: stable
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Generate and verify desktop icons
         shell: bash

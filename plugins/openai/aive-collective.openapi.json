@@ -1,0 +1,118 @@
+{
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "OpenAI-style routes of The Aive's control API. Advisory only. EXPERIMENTAL and not reachable as shipped: the app answers on 127.0.0.1 only and refuses other Host headers. Replace the server URL only if you accept the risks in README.md.",
+    "title": "The Aive: the collective as one model",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/chat/completions": {
+      "post": {
+        "description": "Only the last user message is the question (up to 1,500 characters). Requests that name tools or functions are refused with 400. `usage` is omitted.",
+        "operationId": "askCollective",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "messages": {
+                    "items": {
+                      "properties": {
+                        "content": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "user",
+                            "assistant",
+                            "system"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "content"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "model": {
+                    "enum": [
+                      "aive-collective"
+                    ],
+                    "type": "string"
+                  },
+                  "stream": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "user": {
+                    "description": "A conversation id or your own thread label.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model",
+                  "messages"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A chat completion"
+          },
+          "400": {
+            "description": "Refused (for example tools were named)"
+          },
+          "401": {
+            "description": "Missing or wrong bearer token"
+          }
+        },
+        "summary": "Ask the collective (one model)"
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "listModels",
+        "responses": {
+          "200": {
+            "description": "Model list"
+          }
+        },
+        "summary": "One model: aive-collective"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://REPLACE-WITH-YOUR-OWN-HTTPS-HOST"
+    }
+  ]
+}

@@ -236,4 +236,7 @@ internal abstract class ControlHostDelegate : ControlHost {
     override suspend fun startRun(spec: kotlinx.serialization.json.JsonObject) = target().startRun(spec)
     override suspend fun stopRun(runId: String) = target().stopRun(runId)
     override suspend fun collectiveChat(conversationId: String?, question: String) = target().collectiveChat(conversationId, question)
+    override suspend fun listSources() = target().listSources()
+    override suspend fun listAgents() = target().listAgents()
+    override val hostBridge: com.hereliesaz.geministrator.control.HostBridge get() = target().hostBridge
 }
