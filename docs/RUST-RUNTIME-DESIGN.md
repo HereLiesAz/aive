@@ -105,6 +105,16 @@ Not ported: the Anthropic, OpenAI Responses and Gemini stream formats, secret re
 
 `computeRelay` could become a Rust service reusing the same bounded-body and signature code; `relay/` stays on Cloudflare. Neither blocks the app.
 
+## 3a. Decision: TLS provider is `rustls-graviola` (2026-12-19)
+
+The owner decided to keep `rustls-graviola` as the rustls crypto provider for `aive-runtime`.
+
+- **Why:** pure Rust, so no C compiler and no NDK is needed to build it; `cargo check --target aarch64-linux-android` passes (and the `x86_64-pc-windows-gnu` check passes) with it. No OpenSSL anywhere.
+- **Caveat:** it is young, and its own documentation says it has not been audited. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
+- **Pinned:** `rustls-graviola = "=0.4.6"` in `rust/crates/aive-runtime/Cargo.toml` and `0.4.6` in `rust/Cargo.lock`. A version bump is a deliberate change, not a `cargo update`.
+- **Containment:** the provider is chosen in exactly one place, `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`. Swapping it touches that function and the dependency line only.
+- **Revisit:** when graviola publishes an audit, or a stable release changes the picture (for example `ring` or another provider no longer needing a C toolchain for `check`). Tracked in `docs/roadmap.md`, Security open items.
+
 ## 4. Constraints
 
 - **TLS: rustls only.** No `openssl`, no `native-tls`. CI should fail if `cargo tree` mentions either (checked by the runtime crate's tests when HTTP lands).
