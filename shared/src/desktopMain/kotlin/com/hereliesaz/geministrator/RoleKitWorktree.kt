@@ -20,6 +20,12 @@ internal class RoleKitWorktree private constructor(
     /** The relative paths written (created or merged into). */
     val written: List<String>,
 ) {
+    /** The absolute paths of the files this install created, for a record that outlives the process. */
+    val createdPaths: List<String> get() = created.map { it.path }
+
+    /** The absolute paths of the folders this install created. */
+    val createdDirectoryPaths: List<String> get() = createdDirectories.map { it.path }
+
     /** Puts the worktree back as it was before [install]. Safe to call twice. */
     fun remove() {
         merged.forEach { (file, original) -> runCatching { file.writeText(original) } }
@@ -28,7 +34,26 @@ internal class RoleKitWorktree private constructor(
     }
 
     companion object {
-        fun install(worktree: File, slug: String, files: List<KitFile>): RoleKitWorktree {
+        /**
+         * What [install] with [createOnly] would do, in plain words, writing nothing: "Will create <path>" for each new file, and
+         * "Will skip <path>: <why>" for the rest. With [createOnly] a file that exists is never merged into, so a tracked file is never touched.
+         */
+        fun preview(worktree: File, files: List<KitFile>, createOnly: Boolean): List<String> {
+            val base = worktree.canonicalFile
+            return files.map { file ->
+                val target = File(base, file.relativePath)
+                val inside = runCatching { target.canonicalFile.toPath().startsWith(base.toPath()) }.getOrDefault(false)
+                when {
+                    file.relativePath.contains("..") || !inside -> "Will skip ${file.relativePath}: it is outside the folder"
+                    java.nio.file.Files.isSymbolicLink(target.toPath()) -> "Will skip ${file.relativePath}: it is a symbolic link"
+                    target.exists() && (createOnly || file.kind != KitFileKind.Block) -> "Will skip ${file.relativePath}: a file of that name is already there"
+                    target.exists() -> "Will add a block to ${file.relativePath}"
+                    else -> "Will create ${file.relativePath}"
+                }
+            }
+        }
+
+        fun install(worktree: File, slug: String, files: List<KitFile>, createOnly: Boolean = false): RoleKitWorktree {
             val base = worktree.canonicalFile
             val created = mutableListOf<File>()
             val merged = mutableListOf<Pair<File, String>>()
@@ -43,7 +68,7 @@ internal class RoleKitWorktree private constructor(
                 var ancestor = target.parentFile
                 if (ancestor != null && ancestor.canonicalFile.toPath().let { !it.startsWith(base.toPath()) }) { skipped += "${file.relativePath}: outside the working copy"; continue }
                 if (target.exists()) {
-                    if (file.kind == KitFileKind.Block && target.isFile) {
+                    if (!createOnly && file.kind == KitFileKind.Block && target.isFile) {
                         val original = target.readText()
                         target.writeText(RoleKit.mergeBlock(original, slug, file.content))
                         merged += target to original

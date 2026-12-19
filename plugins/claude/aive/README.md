@@ -1,6 +1,6 @@
 # The Aive for Claude Code
 
-A Claude Code plugin: an MCP server (`aive`, the local bridge) and 6 skills. Generated; do not edit by hand.
+A Claude Code plugin: an MCP server (`aive`, the local bridge) and 11 skills. Generated; do not edit by hand.
 
 ## The bridge
 
@@ -25,11 +25,14 @@ Or try it without installing: `claude --plugin-dir plugins/claude/aive`. Check w
 - `aive-approvals`: See what waits for the keeper
 - `aive-ask-collective`: Ask the collective (one model)
 - `aive-headless-engine`: Run The Aive without the desktop app
+- `aive-work-as-a-role`: Work as a role for The Aive
+- `aive-memory`: Search The Aive's memory; propose a note
+- `aive-schedules`: Look at schedules; propose one
+- `aive-store-packages`: Look at Store packages; ask the person to look
+- `aive-repositories`: Look at linked repositories; propose a plan
 
 ## Not included (planned)
 
-- **Role kits for vendor CLIs**: Written by the app itself (RoleKit, docs/Local-CLI-Agents.md); there is no MCP tool or CLI command to drive it from a host.
-- **Query and edit memory**: The MCP bridge has no memory tool (docs/MCP.md lists none).
-- **Schedule workflows; Store packages; repository work**: No MCP tool or control API route exists for these; hives made over MCP cannot hold repository operations.
+- **The two-way tie-in on the headless engine**: The requests need a person to answer them on a screen, and `aive serve` has none. The tools answer `unavailable` there until the keeper terminal can answer them (an owner decision).
 
 Publishing this to a marketplace is the owner's decision and has not been done. Not run: no Claude Code session loaded it.
