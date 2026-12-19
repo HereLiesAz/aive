@@ -34,11 +34,13 @@ The Kotlin tests these were checked against are `EchoEffectsTest`, `TrophicTest`
 - **Roles are numbers.** Kotlin tie-breaks `starvedRoles` by the id's string; Rust sorts numeric ids.
 - **Ambiguity kept as is.** A reflex (programmatic) source scores kinship 0 and so lowers Echo by 360 per read; a self read still needs known kinship; a single-parent child copies only when it is the sole contributor.
 
-## The bridge (not Kotlin behavior)
+## New rules (not Kotlin ports)
 
-Kotlin never acts on a septic or starved creature automatically (septic quarantine is documented as not built). The port adds a mapping onto the lifecycle so the simulation has something to do with the numbers:
+**These are new rules. Kotlin has no flag or cull lifecycle** (septic quarantine is documented there as not built), so nothing below ports Kotlin behavior. They give the ported numbers something to do, are wired into `sim::step`, and need the keeper's confirmation as design:
 
-- `flag_for_echo`: Echo of 85 points or more (septic) maps to `HygieneFlag::CircularReasoning`.
-- `cull_trigger_for_trophic`: a reserve of exactly 0 maps to `LifecycleTrigger::BeginCull`.
+- `flag_for_echo`: Echo of 85 points or more (septic) flags a node `CircularReasoning`.
+- `cull_trigger_for_trophic`: a trophic reserve of exactly 0 begins a cull (`BeginCull`) on a flagged node.
+- Two simulation parameters feed them, also new: `Rules::cycle_echo_per_tick` (400 hundredths gained per tick by an Active node on a closed loop of strong filaments, flux at least `cycle_flux_min`) and `Rules::trophic_drain_per_tick` (50 hundredths lost per tick by a flagged node). Kotlin derives Echo from delivered reads in settled runs, not from per-tick loops.
+- `Rules::trust_floor` stays only as a `TrustDrift` flag for a node whose trust falls below it. It no longer inspects cycles; the earlier stand-in that labeled looped nodes `CircularReasoning` from trust is replaced by Echo.
 
-These are proposals for the owner to confirm. They are tested but not yet called by `sim::step`, whose own trust-floor rule (`Rules::trust_floor`, cycle detection) is a stand-in.
+`hygiene_cascade` still reaches its documented states (loop forms at tick 62, all three nodes flagged `CircularReasoning` at tick 83, culling from the scripted advances at 166). Its replay hashes changed in this step: `Node` gained `echo` and `trophic`, both are in the state hash, and the flagging tick moved from 90 to 83. No hashes are stored in the repository; replays are regenerated.
