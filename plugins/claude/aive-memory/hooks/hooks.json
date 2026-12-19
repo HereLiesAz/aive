@@ -1,6 +1,17 @@
 {
   "description": "Recall relevant memory at session start and on each prompt; keep what mattered at the end. Switch off per host or bank with `aive-memory switch`. Fails open.",
   "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "aive-memory hook SessionEnd --host claude",
+            "timeout": 2,
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

@@ -30,18 +30,19 @@ class ConfigAndScrubTest {
         val rig = Rig()
         try {
             val c = rig.config.set("host.codex", "off").set("auto.save", "off")
-            assertEquals("off", MemoryConfig.parse(File(rig.home, "config.properties").readText())["host.codex"])
+            assertEquals("off", MemoryConfig.parse(File(rig.home, "aive-memory.properties").readText())["host.codex"])
             assertFalse(c.hostOn("codex")); assertFalse(c.autoSave)
             assertFailsWith<IllegalArgumentException> { c.set("api.key", "x") }
             assertFailsWith<IllegalArgumentException> { c.set("enabled", "has space") }
         } finally { rig.close() }
     }
 
-    @Test fun projectBankIdIsStableAndValid() {
-        val a = MemoryConfig.projectBankId("/some/where")
-        assertEquals(a, MemoryConfig.projectBankId("/some/where"))
-        assertTrue(MemoryConfig.validBankId(a)); assertTrue(a != MemoryConfig.projectBankId("/other"))
-        assertFalse(MemoryConfig.validBankId("../x"))
+    @Test fun idsAreValidatedBeforeAnyPathIsBuilt() {
+        for (bad in listOf("../x", "..", "/etc/passwd", "", "a/b", "x".repeat(200), "A.db", "a b")) {
+            assertFalse(MemoryConfig.validBankId(bad), bad); assertFalse(MemoryConfig.validSessionId(bad), bad)
+        }
+        assertTrue(MemoryConfig.validSessionId("3f2b1c9e-aaaa-4bbb-8ccc-0123456789ab"))
+        assertTrue(MemoryConfig.validBankId("w-1a2b3c-session-abc"))
     }
 
     @Test fun scrubRemovesKeyShapesAndSecretsFilesAreRefused() {

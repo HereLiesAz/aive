@@ -25,6 +25,18 @@
         ]
       }
     ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "aive-memory hook SessionEnd --host gemini",
+            "name": "aive-memory-sessionend",
+            "timeout": 2000,
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

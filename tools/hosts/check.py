@@ -25,8 +25,8 @@ MEM_TOOLS_KT = os.path.join(ROOT, "memoryServer/src/main/kotlin/com/hereliesaz/g
 MEM_HOOKS_KT = os.path.join(ROOT, "memoryServer/src/main/kotlin/com/hereliesaz/geministrator/memoryserver/Hooks.kt")
 MEM_BUILD = os.path.join(ROOT, "memoryServer/build.gradle.kts")
 # what each host's hooks file may name, and the unit its timeout is counted in (read from the vendors' docs, docs/Memory-Plugin.md)
-HOOK_EVENTS = {"claude": {"SessionStart", "UserPromptSubmit", "Stop"}, "codex": {"SessionStart", "UserPromptSubmit", "Stop"},
-               "gemini": {"SessionStart", "BeforeAgent", "AfterAgent"}}
+HOOK_EVENTS = {"claude": {"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}, "codex": {"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"},
+               "gemini": {"SessionStart", "BeforeAgent", "AfterAgent", "SessionEnd"}}
 HOOK_FILES = {"claude": "plugins/claude/aive-memory/hooks/hooks.json", "codex": "plugins/codex/memory/hooks.json", "gemini": "plugins/gemini/aive-memory/hooks/hooks.json"}
 errors = []
 
@@ -129,7 +129,7 @@ def validate(files):
         elif not c.get("planned_reason"):
             err("planned capability %s needs planned_reason" % c["id"])
     mem_tools = real_mem_tools()
-    if len(mem_tools) < 6:
+    if len(mem_tools) < 4:
         err("could not read the memory tool list from MemoryMcpServer.kt (found %d)" % len(mem_tools))
     for c in cat["memory_plugin"]["capabilities"]:
         for t in c["tools"]:

@@ -7,6 +7,8 @@ import com.hereliesaz.geministrator.memory.ClosableMemoryStore
 import com.hereliesaz.geministrator.memory.MemoryConsolidationResult
 import com.hereliesaz.geministrator.memory.MemoryQueueStatus
 import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
+import com.hereliesaz.geministrator.memory.memoryBankFileStem
+import com.hereliesaz.geministrator.memory.memoryWorkflowOf
 import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.sync.Mutex
@@ -22,11 +24,13 @@ import java.io.File
 import java.net.URLEncoder
 
 /**
- * The keeper's own memory banks: one SQLite file per bank under `<home>/banks`, each run by the shared memory engine (graph, BM25 and
- * built-in vector recall, tags, consolidation) with the deterministic clerks only: no model is called and nothing is downloaded.
+ * The memory banks, laid out as docs/Memory-layer.md says: one bank per workflow run, a session outside any workflow its own root
+ * (`session:<id>`, `memoryWorkflowOf`), one SQLite file per bank named by `memoryBankFileStem` under `<home>/banks` (the app's own
+ * `~/.aive/memory/banks` by default). The shared engine runs each: graph, BM25 and built-in vector recall, tags, consolidation with the
+ * deterministic clerks only (no model call, nothing downloaded).
  *
- * A bank is opened for one operation and closed again, never held. The server and the hooks are separate processes that share the files,
- * and the store's cached snapshot assumes no other writer, so nothing is cached across calls.
+ * A bank is opened for one operation and closed again, never held, under an exclusive file lock: the server and the hooks are separate
+ * processes, and the store's cache assumes one writer.
  */
 class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -> Long = System::currentTimeMillis) {
     constructor(config: MemoryConfig, now: () -> Long = System::currentTimeMillis) : this({ config }, now)
@@ -36,28 +40,44 @@ class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -
 
     companion object { const val LOCK_WAIT_MS = 6_000L }
 
-    fun file(id: String): File = File(config.banksDir, "$id.db")
+    /** The bank of a session outside any workflow: its own root workflow (`session:<id>`). The id must be a plain token. */
+    fun stemOfSession(sessionId: String): String {
+        require(MemoryConfig.validSessionId(sessionId)) { "Not a session id" }
+        return memoryBankFileStem(workflowOfSession(sessionId))
+    }
 
-    /** Every bank that has a file. */
-    fun known(): List<String> = config.banksDir.listFiles { f -> f.isFile && f.name.endsWith(".db") }.orEmpty().map { it.name.removeSuffix(".db") }.filter(MemoryConfig::validBankId).sorted()
+    fun workflowOfSession(sessionId: String): String {
+        require(MemoryConfig.validSessionId(sessionId)) { "Not a session id" }
+        return memoryWorkflowOf(null, null, sessionId)
+    }
+
+    fun file(stem: String): File {
+        require(MemoryConfig.validBankId(stem)) { "Not a bank id: $stem" }
+        return File(config.banksDir, "$stem.db")
+    }
+
+    /** Every bank that has a file, the most recently written first. */
+    fun known(): List<String> = config.banksDir.listFiles { f -> f.isFile && f.name.endsWith(".db") }.orEmpty()
+        .sortedByDescending { it.lastModified() }.map { it.name.removeSuffix(".db") }.filter(MemoryConfig::validBankId)
 
     class Open(val store: ClosableMemoryStore, val layer: AgentMemoryLayer)
 
     /**
-     * Holds an exclusive lock on the bank's own lock file for the whole of [block], so two processes (a hook and the server, or two
-     * hosts) never use one bank at once: the store's cache and compare-and-set assume a single writer. Waits up to [LOCK_WAIT_MS], politely
-     * (cancellable), then gives up with [BankBusy], which a hook turns into `{}`.
+     * Holds an exclusive lock on the bank's own lock file for the whole of [block], so two processes never use one bank at once. Waits up to
+     * [LOCK_WAIT_MS], politely (cancellable), then gives up with [BankBusy], which a hook turns into `{}`.
      */
-    private suspend fun <T> exclusive(id: String, block: suspend () -> T): T {
-        config.banksDir.mkdirs()
-        val channel = java.nio.channels.FileChannel.open(File(config.banksDir, "$id.lock").toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE)
+    private suspend fun <T> exclusive(stem: String, block: suspend () -> T): T {
+        require(MemoryConfig.validBankId(stem)) { "Not a bank id: $stem" }
+        MemoryConfig.privateDir(config.home)
+        MemoryConfig.privateDir(config.banksDir)
+        val channel = java.nio.channels.FileChannel.open(File(config.banksDir, "$stem.lock").toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE)
         try {
             val deadline = now() + LOCK_WAIT_MS
             var held: java.nio.channels.FileLock? = null
             while (held == null) {
                 held = try { channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null }
                 if (held == null) {
-                    if (now() >= deadline) throw BankBusy("Bank $id is in use by another process.")
+                    if (now() >= deadline) throw BankBusy("Bank $stem is in use by another process.")
                     kotlinx.coroutines.delay(25)
                 }
             }
@@ -67,12 +87,12 @@ class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -
         }
     }
 
-    /** Opens [id] (creating it when [create]), runs [block], closes it. Null when the bank has no file and [create] is false. */
-    suspend fun <T> use(id: String, create: Boolean = true, block: suspend (Open) -> T): T? {
-        require(MemoryConfig.validBankId(id)) { "Not a bank id: $id" }
-        return lock.withLock { exclusive(id) {
-            if (!create && !file(id).exists()) return@exclusive null
-            val store = desktopSqlMemoryStore(file(id))
+    /** Opens [stem] (creating it when [create]), runs [block], closes it. Null when the bank has no file and [create] is false. */
+    suspend fun <T> use(stem: String, create: Boolean = true, block: suspend (Open) -> T): T? {
+        require(MemoryConfig.validBankId(stem)) { "Not a bank id: $stem" }
+        return lock.withLock { exclusive(stem) {
+            if (!create && !file(stem).exists()) return@exclusive null
+            val store = desktopSqlMemoryStore(file(stem), allowExternalReferences = true)
             try {
                 val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all(now), subgraphRecall = true)
                 block(Open(store, layer))
@@ -93,20 +113,6 @@ class LocalBanks(private val configOf: () -> MemoryConfig, private val now: () -
         }
         val waiting = open.store.queueEntries(MemoryQueueStatus.Pending).size
         return done to waiting
-    }
-
-    /** The idle pass: the associators and pair summaries, bounded by [budgetMs]; it stops early when the time is up. */
-    suspend fun maintain(open: Open, budgetMs: Long = 2_000) {
-        val deadline = now() + budgetMs
-        open.layer.maintain(now()) { now() >= deadline }
-    }
-
-    /** Removes the bank's files. The bank is closed (it is never held). */
-    suspend fun wipe(id: String): Boolean = lock.withLock {
-        exclusive(id) {
-            val f = file(id)
-            listOf(f, File(f.path + "-wal"), File(f.path + "-shm"), File(f.path + "-journal")).fold(false) { any, x -> (x.exists() && x.delete()) || any }
-        }
     }
 }
 

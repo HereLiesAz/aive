@@ -4,10 +4,10 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Settings of `aive-memory`: a plain `key=value` file at `<home>/config.properties` (no secrets, nothing but switches and
- * limits) and environment variables, which win. [home] defaults to `~/.aive-memory` (or `AIVE_MEMORY_HOME`).
+ * Settings of `aive-memory`: a plain `key=value` file at `<home>/aive-memory.properties` (no secrets, nothing but switches and
+ * limits) and environment variables, which win. [home] defaults to `~/.aive/memory` (or `AIVE_MEMORY_HOME`).
  *
- * Switches (docs/Memory-Plugin.md): `enabled`, `auto.recall`, `auto.save`, `app.bank`, `host.<name>`, `bank.<id>`.
+ * Switches (docs/Memory-Plugin.md): `enabled`, `auto.recall`, `auto.save`, `app.bank`, `host.<name>`, `bank.<file stem>`.
  * Unknown keys are ignored when read and refused when written.
  */
 class MemoryConfig(
@@ -19,15 +19,15 @@ class MemoryConfig(
         const val ON = "on"
         const val OFF = "off"
         val HOSTS = setOf("claude", "codex", "gemini", "antigravity", "other")
-        private val knownKeys = setOf("enabled", "auto.recall", "auto.save", "app.bank", "selected.bank", "hook.timeout.ms", "hook.max.context.chars", "hook.max.memories", "hook.save.max.chars")
+        private val knownKeys = setOf("enabled", "auto.recall", "auto.save", "app.bank", "hook.timeout.ms", "hook.max.context.chars", "hook.max.memories", "hook.save.max.chars")
 
         fun defaultHome(env: Map<String, String> = System.getenv()): File =
             env["AIVE_MEMORY_HOME"]?.takeIf(String::isNotBlank)?.let(::File) ?: File(System.getProperty("user.home"), ".aive-memory")
 
         fun load(env: Map<String, String> = System.getenv(), home: File = defaultHome(env)): MemoryConfig =
-            MemoryConfig(home, parse(runCatching { File(home, "config.properties").readText() }.getOrDefault("")), env)
+            MemoryConfig(home, parse(runCatching { File(home, "aive-memory.properties").readText() }.getOrDefault("")), env)
 
-        private fun fileStamp(home: File): Pair<Long, Long> = File(home, "config.properties").let { it.lastModified() to it.length() }
+        private fun fileStamp(home: File): Pair<Long, Long> = File(home, "aive-memory.properties").let { it.lastModified() to it.length() }
 
         fun parse(text: String): Map<String, String> = text.lineSequence().map(String::trim)
             .filter { it.isNotEmpty() && !it.startsWith("#") && '=' in it }
@@ -36,25 +36,47 @@ class MemoryConfig(
         /** True for a key this file may hold. */
         fun writable(key: String): Boolean = key in knownKeys || key.startsWith("host.") || key.startsWith("bank.")
 
-        /** The bank of a working directory: the first 12 hex digits of the SHA-256 of its canonical path. */
-        fun projectBankId(cwd: String): String {
-            val canon = runCatching { File(cwd).canonicalPath }.getOrDefault(cwd)
-            val digest = MessageDigest.getInstance("SHA-256").digest(canon.toByteArray(Charsets.UTF_8))
-            return "p-" + digest.take(6).joinToString("") { "%02x".format(it) }
+        /** Creates [dir] readable by its owner only (0700) and tightens it when it already exists. Where there is no POSIX permission set (Windows) the user-profile ACL applies. */
+        fun privateDir(dir: File) {
+            runCatching { java.nio.file.Files.createDirectories(dir.toPath(), java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))) }
+                .onFailure { dir.mkdirs() }
+            tighten(dir)
         }
 
-        const val GLOBAL_BANK = "global"
-        fun validBankId(id: String) = Regex("[a-z0-9][a-z0-9-]{0,40}").matches(id)
+        /** Writes [text] to [file], which is created 0600 before any content goes in; an existing file is tightened first. */
+        fun privateWrite(file: File, text: String) {
+            if (!file.exists()) runCatching { java.nio.file.Files.createFile(file.toPath(), java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))) }
+            tighten(file)
+            file.writeText(text)
+        }
+
+        /** Appends [text] to [file], created 0600 first; an existing file is tightened. */
+        fun privateAppend(file: File, text: String) {
+            if (!file.exists()) runCatching { java.nio.file.Files.createFile(file.toPath(), java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))) }
+            tighten(file)
+            java.nio.file.Files.write(file.toPath(), text.toByteArray(Charsets.UTF_8), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+        }
+
+        /** Owner-only access for [f] (0700 for a directory, 0600 for a file); a no-op where POSIX permissions do not exist. */
+        fun tighten(f: File) {
+            runCatching { java.nio.file.Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString(if (f.isDirectory) "rwx------" else "rw-------")) }
+        }
+
+        /** A bank file stem (`w-<hash>-<readable>`, from `memoryBankFileStem`): letters, digits and hyphens only, so it can never name another path. */
+        fun validBankId(id: String) = Regex("[a-z0-9][a-z0-9-]{0,80}").matches(id)
+        /** A host session id: what a host gives as `session_id` (a UUID or a short token). Anything else is refused, not repaired. */
+        fun validSessionId(id: String) = Regex("[A-Za-z0-9_-]{1,64}").matches(id)
     }
 
     private val stamp: Pair<Long, Long> = fileStamp(home)
 
     /** This config, or a fresh read of the file when another process (`aive-memory switch`) has changed it since. */
     fun refreshed(): MemoryConfig =
-        if (fileStamp(home) == stamp) this else MemoryConfig(home, parse(runCatching { File(home, "config.properties").readText() }.getOrDefault("")), env)
+        if (fileStamp(home) == stamp) this else MemoryConfig(home, parse(runCatching { File(home, "aive-memory.properties").readText() }.getOrDefault("")), env)
 
     val banksDir: File get() = File(home, "banks")
-    val stateDir: File get() = File(home, "hook-state")
+    /** Sessions in progress, kept until the session ends and is banked as one (like the app's capture journal). */
+    val journalDir: File get() = File(home, "hook-journal")
 
     private fun envKey(prefix: String, name: String) = prefix + name.uppercase().replace('-', '_').replace('.', '_')
 
@@ -87,22 +109,18 @@ class MemoryConfig(
     val hookMaxMemories: Int get() = int("hook.max.memories", "AIVE_MEMORY_HOOK_MAX_MEMORIES", 6, 1..12)
     val hookSaveMaxChars: Int get() = int("hook.save.max.chars", "AIVE_MEMORY_HOOK_SAVE_MAX_CHARS", 1_200, 200..4_000)
 
-    /** The bank writes go to when the caller names none: the keeper's selection, else the working directory's own bank. */
-    fun selectedBank(): String? = file["selected.bank"]?.takeIf { it != "project" && validBankId(it) }
-
     /** Writes [key]=[value] into the file, keeping the other lines. Throws for a key or value this file may not hold. */
     fun set(key: String, value: String): MemoryConfig {
         require(writable(key)) { "Not a setting: $key" }
         require(value.length <= 60 && value.all { it.isLetterOrDigit() || it in "-_." }) { "A setting holds a short plain value" }
         val updated = file + (key to value)
-        home.mkdirs()
-        val target = File(home, "config.properties")
+        privateDir(home)
+        val target = File(home, "aive-memory.properties")
         val body = buildString {
             append("# aive-memory settings. Switches and limits only; nothing secret goes here.\n")
             updated.toSortedMap().forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
         }
-        target.writeText(body)
-        runCatching { target.setReadable(false, false); target.setReadable(true, true); target.setWritable(false, false); target.setWritable(true, true) }
+        privateWrite(target, body)
         return MemoryConfig(home, updated, env)
     }
 

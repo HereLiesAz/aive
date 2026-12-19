@@ -14,14 +14,12 @@ aive-memory: the memory layers as a local MCP server and hook command (docs/Memo
   aive-memory hook <event> --host <claude|codex|gemini>
                                            hook handler: the host's JSON on stdin, its reply on stdout; always exits 0
   aive-memory status                       banks, counts, switches
-  aive-memory switch <on|off> <all|auto-recall|auto-save|app-bank|host NAME|bank ID>
-  aive-memory export [--bank ID]           memories as JSON lines, newest first (a page at a time)
-  aive-memory forget --id ID | --tag WORD [--bank ID] [--yes]
-  aive-memory wipe (--bank ID | --all) --yes   delete bank files
+  aive-memory switch <on|off> <all|auto-recall|auto-save|app-bank|host NAME|bank STEM>
   aive-memory doctor                       checks the folder, the banks and the switches
 
-Home: ${'$'}AIVE_MEMORY_HOME or ~/.aive-memory. Environment overrides: AIVE_MEMORY=off, AIVE_MEMORY_HOST_<NAME>=off, AIVE_MEMORY_BANK_<ID>=off,
-AIVE_MEMORY_AUTO_RECALL=off, AIVE_MEMORY_AUTO_SAVE=off, AIVE_MEMORY_APP_BANK=on.
+Home: ${'$'}AIVE_MEMORY_HOME or ~/.aive/memory (the banks are in banks/, as in the app). Environment overrides: AIVE_MEMORY=off,
+AIVE_MEMORY_HOST_<NAME>=off, AIVE_MEMORY_BANK_<STEM>=off, AIVE_MEMORY_AUTO_RECALL=off, AIVE_MEMORY_AUTO_SAVE=off, AIVE_MEMORY_APP_BANK=on.
+Forgetting, clearing and exporting memory are the app's Settings > Memory controls; there is no command for them here.
 """.trimIndent()
 
 internal fun newService(config: MemoryConfig): MemoryService {
@@ -70,7 +68,7 @@ internal fun run(args: List<String>, env: Map<String, String>, stdin: java.io.In
         "status" -> runBlocking {
             config.describe().forEach(out::println)
             out.println("home=${config.home}")
-            svc.status().forEach { out.println("bank ${it.id}: ${if (it.on) "on" else "off"}, ${it.memories} memories, ${it.waiting} waiting, ${it.bytes} bytes") }
+            svc.status().forEach { out.println("bank ${it.id}: ${if (it.on) "on" else "off"}, ${it.memories} memories, ${it.waiting} waiting") }
             svc.appReach()?.let { out.println("app bank: $it") }
             0
         }
@@ -97,43 +95,13 @@ internal fun run(args: List<String>, env: Map<String, String>, stdin: java.io.In
             updated.describe().forEach(out::println)
             0
         }
-        "export" -> runBlocking {
-            val ids = opt("--bank")?.let(::listOf) ?: svc.banks.known()
-            for (id in ids) {
-                var offset = 0
-                while (true) {
-                    val page = svc.exportPage(id, 50, offset)
-                    page.forEach {
-                        out.println(buildJsonObject { put("bank", it.bank); put("id", it.id); put("text", it.text); put("origin", it.origin); put("recordedAt", it.at); put("truncated", false) }.toString())
-                    }
-                    if (page.size < 50) break
-                    offset += 50
-                }
-            }
-            0
-        }
-        "forget" -> runBlocking {
-            val id = opt("--id"); val tag = opt("--tag")
-            val bank = opt("--bank") ?: svc.writeBank(System.getProperty("user.dir"))
-            val r = svc.forget(id, tag, bank, "--yes" in args)
-            out.println(r.message)
-            r.matched.forEach { out.println("  ${it.id}: ${MemoryScrub.clip(it.text, 120)}") }
-            if (r.applied || r.matched.isEmpty()) 0 else 3
-        }
-        "wipe" -> runBlocking {
-            if ("--yes" !in args) { err.println("wipe deletes bank files. Run again with --yes."); return@runBlocking 3 }
-            val ids = if ("--all" in args) svc.banks.known() else listOfNotNull(opt("--bank"))
-            if (ids.isEmpty()) { err.println("give --bank ID or --all"); return@runBlocking 2 }
-            ids.forEach { out.println("bank $it: " + if (svc.banks.wipe(it)) "deleted" else "nothing to delete") }
-            0
-        }
         "doctor" -> runBlocking {
             var bad = 0
             fun check(ok: Boolean, text: String) { out.println((if (ok) "ok   " else "FAIL ") + text); if (!ok) bad++ }
             check(runCatching { config.home.mkdirs(); config.home.canWrite() }.getOrDefault(false), "home ${config.home} is writable")
             check(config.enabled, "memory is switched on (enabled)")
             svc.status().forEach { check(it.memories >= 0, "bank ${it.id} opens (${it.memories} memories, ${it.waiting} waiting)") }
-            check(File(config.home, "config.properties").let { !it.exists() || MemoryConfig.parse(it.readText()).keys.all(MemoryConfig::writable) }, "config.properties holds only known settings")
+            check(File(config.home, "aive-memory.properties").let { !it.exists() || MemoryConfig.parse(it.readText()).keys.all(MemoryConfig::writable) }, "aive-memory.properties holds only known settings")
             out.println("info embeddings: built-in (no model; nothing is downloaded)")
             out.println("info hook timeout ${config.hookTimeoutMs} ms, context cap ${config.hookMaxContextChars} chars")
             if (config.appBank) out.println("info app bank: " + svc.appReach())
