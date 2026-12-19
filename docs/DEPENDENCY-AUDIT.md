@@ -23,10 +23,10 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 
 | Item | Was | Latest stable | Decision | Reason |
 |---|---|---|---|---|
-| `androidx.activity:activity-compose` | 1.13.0 | 1.13.1 | **upgrade** (cluster 3) | Stable patch. 1.14.0-alpha03 not taken. |
-| `androidx.fragment:fragment` | 1.9.1 | 1.9.2 | **upgrade** (cluster 3) | Stable patch. |
-| `androidx.work:work-runtime-ktx` | 2.10.1 | 2.12.0 | **upgrade** (cluster 3) | Stable; needs compileSdk 36+ (we use 37). |
-| `androidx.core:core` (hard-coded in `androidApp`) | 1.19.1 | 1.20.0 | **upgrade** (cluster 3) | Stable. |
+| `androidx.activity:activity-compose` | 1.13.0 | 1.13.1 | **upgraded** (cluster 3, done) | Stable patch. 1.14.0-alpha03 not taken. |
+| `androidx.fragment:fragment` | 1.9.1 | 1.9.2 | **upgraded** (cluster 3, done) | Stable patch. |
+| `androidx.work:work-runtime-ktx` | 2.10.1 | 2.12.0 | **upgraded** (cluster 3, done) | Stable; needs compileSdk 36+ (we use 37). |
+| `androidx.core:core` (hard-coded in `androidApp`) | 1.19.1 | 1.20.0 | **upgraded** (cluster 3, done) | Stable. |
 | `androidx.javascriptengine` | 1.1.1 | 1.1.1 | stay | 1.2.0-alpha01 is the only newer build. |
 | `androidx.test:runner` | 1.7.0 | 1.7.0 | stay | 1.8.0-alpha04 is the only newer build. |
 | `kotlinx-coroutines` (core, guava, test) | 1.11.0 | 1.11.0 | stay | Newest stable; 1.12.0-rc01 is a release candidate. |
@@ -37,7 +37,7 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 | `onnxruntime` (JVM, GPU, Android) | 1.32.0 | 1.32.0 | stay | Newest stable on Maven. |
 | `onnxruntime-web` (npm, web build only) | 1.30.0 | 1.31.1 | stay | The web build is out of scope for this work and cannot be compiled or run here; the version comment in `libs.versions.toml` says to move it only with a web build to check it. |
 | `litertlm` (LiteRT-LM) | 0.20.0 | 0.21.0 | **upgrade** (cluster 4) | Stable on Google Maven; Android minSdk 24, ours is 26. |
-| `play-billing` | 9.1.0 | 9.2.1 | **upgrade** (cluster 3) | Stable on Google Maven. |
+| `play-billing` | 9.1.0 | 9.2.1 | **upgraded** (cluster 3, done) | Stable on Google Maven. |
 | `commons-compress` | 1.28.0 | 1.28.0 | stay | Newest stable. |
 | `djl` (tokenizers) | 0.40.0 | 0.41.0 | **upgrade** (cluster 4) | Stable; the Rust JNI library it ships is unchanged in role. |
 | `kmp-zip` | 2.1.0 | 3.0.0 | evaluated in cluster 4 | Major version: taken only if the code compiles unchanged or with a small fix. |
