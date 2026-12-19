@@ -48,4 +48,26 @@ class ControlApprovalBoundaryTest {
         assertTrue(names.none { verbs.containsMatchIn(it) && it !in allowed }, "ControlHost members: $names")
         assertTrue("approveCreature" in names, "the one owner-gated approve is gone: $names")
     }
+
+    /**
+     * The two-way tie-in (docs/MCP.md): hosts file requests, the person answers them on the Host desk. Nothing under `control/` may refer to the
+     * answering side (`HostDesk`, the inbox's `answer`, the board's `activate`, `revoke` or `turnAway`), and the host-facing interface may have no member
+     * that answers, activates, removes or declines.
+     */
+    @Test
+    fun theTieInHasNoWayToAnswerARequestFromTheControlApi() {
+        val answering = listOf("HostDesk", "\\.answer\\(", "\\.activate\\(", "\\.revoke\\(", "\\.turnAway\\(", "HostRequestInbox", "ExternalSessionBoard").map { Regex(it) }
+        val dir = File("src/commonMain/kotlin/com/hereliesaz/geministrator/control")
+        for (file in dir.walkTopDown().filter { it.extension == "kt" }) {
+            val code = file.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
+            for (pattern in answering) {
+                val hit = code.firstOrNull { pattern.containsMatchIn(it) }
+                assertTrue(hit == null, "${file.name} refers to the answering side (${pattern.pattern}): $hit")
+            }
+        }
+        val verbs = Regex("approve|reject|resolve|decide|release|lift|grant|allow|answer|activate|revoke|remove|decline|turnAway", RegexOption.IGNORE_CASE)
+        val names = com.hereliesaz.geministrator.control.HostBridge::class.java.methods.map { it.name.removePrefix("access$").substringBefore('$') }.toSet()
+        assertTrue(names.any { it == "sessionJoin" }, "the host interface was not found: $names")
+        assertTrue(names.none { verbs.containsMatchIn(it) }, "HostBridge members: $names")
+    }
 }

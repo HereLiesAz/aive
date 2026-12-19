@@ -1,0 +1,67 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost
+import com.hereliesaz.geministrator.providers.cli.RoleKitGlobalRole
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.rolekit_cancel
+import com.hereliesaz.geministrator.resources.rolekit_check
+import com.hereliesaz.geministrator.resources.rolekit_confirm
+import com.hereliesaz.geministrator.resources.rolekit_detail
+import com.hereliesaz.geministrator.resources.rolekit_nothing
+import com.hereliesaz.geministrator.resources.rolekit_remove
+import com.hereliesaz.geministrator.resources.rolekit_title
+import com.hereliesaz.geministrator.resources.rolekit_write
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * Settings › Local agents › Role kits: one switch per role, off by default. Turning one on first shows exactly what would be written and
+ * where, and writes nothing until it is answered yes; turning it off, or Remove, deletes exactly what was recorded.
+ */
+@Composable
+internal fun RoleKitGlobalSection() {
+    val host = LocalRoleKitGlobalHost.current ?: return
+    var reload by remember { mutableStateOf(0) }
+    val roles by produceState<List<RoleKitGlobalRole>>(emptyList(), reload) { value = runCatching { host.roles() }.getOrDefault(emptyList()) }
+    var asking by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var said by remember { mutableStateOf<List<String>>(emptyList()) }
+    val scope = rememberLoggedScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(Res.string.rolekit_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(stringResource(Res.string.rolekit_detail), style = deviceDim)
+        roles.forEach { role ->
+            DeviceSwitch(role.name, role.installed, "rolekit-${role.roleId}") { on ->
+                if (on) scope.launch { asking = role.roleId to host.preview(role.roleId) }
+                else scope.launch { said = host.remove(role.roleId); reload++ }
+            }
+            if (role.installed) {
+                HudAction(stringResource(Res.string.rolekit_check), { scope.launch { said = host.check(role.roleId) } }, tag = "rolekit-check-${role.roleId}")
+                HudAction(stringResource(Res.string.rolekit_remove), { scope.launch { said = host.remove(role.roleId); reload++ } }, tag = "rolekit-remove-${role.roleId}")
+            }
+        }
+        asking?.let { (roleId, lines) ->
+            if (lines.isEmpty()) Text(stringResource(Res.string.rolekit_nothing), style = deviceDim)
+            else {
+                Text(stringResource(Res.string.rolekit_confirm), style = deviceDim)
+                lines.forEach { Text(it, style = deviceDim) }
+                HudAction(stringResource(Res.string.rolekit_write), { asking = null; scope.launch { said = host.install(roleId); reload++ } }, tag = "rolekit-write-$roleId")
+            }
+            HudAction(stringResource(Res.string.rolekit_cancel), { asking = null }, tag = "rolekit-cancel-$roleId")
+        }
+        said.forEach { Text(it, style = deviceDim) }
+    }
+}

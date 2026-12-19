@@ -39,7 +39,7 @@ class AzphaltTextAssetInstallerTest {
         store,
     )
 
-    @Test fun anUnsignedPackageIsRefusedUnlessAllowedThenTheSeedPackLoads() = runBlocking {
+    @Test fun anUnsignedPackageIsRefusedUnlessAllowedThenTheSeedPackLoads() = runBlocking<Unit> {
         val store = SettingsAzphaltTextAssetStore(MapSettings())
         assertFailsWith<IllegalArgumentException> { installer(entries(), store).install(byteArrayOf(1)) }
         assertNull(store.version("seed.pack"))
@@ -47,19 +47,19 @@ class AzphaltTextAssetInstallerTest {
         assertNotNull(BisociationSeedPack.fromInstalled(store.files("seed.pack")))
     }
 
-    @Test fun aDigestMismatchStoresNothing() = runBlocking {
+    @Test fun aDigestMismatchStoresNothing() = runBlocking<Unit> {
         val store = SettingsAzphaltTextAssetStore(MapSettings())
         assertFailsWith<IllegalArgumentException> { installer(entries(tamper = true), store).install(byteArrayOf(1), allowUntrusted = true) }
         assertNull(store.version("seed.pack"))
     }
 
-    @Test fun nonTextAssetsAndOtherKindsAreRefused() = runBlocking {
+    @Test fun nonTextAssetsAndOtherKindsAreRefused() = runBlocking<Unit> {
         val store = SettingsAzphaltTextAssetStore(MapSettings())
         assertFailsWith<IllegalArgumentException> { installer(entries(kind = "workflow"), store).install(byteArrayOf(1), allowUntrusted = true) }
         assertFailsWith<IllegalArgumentException> { installer(entries(path = "seed/model.gguf"), store).install(byteArrayOf(1), allowUntrusted = true) }
     }
 
-    @Test fun anOlderVersionNeverReplacesANewerOne() = runBlocking {
+    @Test fun anOlderVersionNeverReplacesANewerOne() = runBlocking<Unit> {
         val store = SettingsAzphaltTextAssetStore(MapSettings())
         installer(entries(version = "0.2.0"), store).install(byteArrayOf(1), allowUntrusted = true)
         assertFailsWith<IllegalArgumentException> { installer(entries(version = "0.1.0"), store).install(byteArrayOf(1), allowUntrusted = true) }
