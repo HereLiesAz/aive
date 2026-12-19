@@ -15,4 +15,4 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 workspace = true
 
 [dev-dependencies]
-proptest = "1.11.0"
+proptest = "1.12.0"

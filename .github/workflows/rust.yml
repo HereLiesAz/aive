@@ -38,18 +38,20 @@ jobs:
       - run: cargo test --workspace
       - name: No OpenSSL or native-tls (rustls only)
         run: '! cargo tree --workspace -e normal | grep -Ei "openssl|native-tls"'
-      # TODO: add `rustup target add aarch64-linux-android` and
-      # `cargo check --target aarch64-linux-android -p aive-core` once the
-      # NDK linker is configured (not needed yet).
 
-  msrv:
-    # rust-version 1.85 applies to the library and binary build; the dev-only
-    # proptest dependency needs 1.88, so tests are not run on 1.85.
+  android-check:
+    # Pure-Rust crates need no NDK for `check` (no linking). Linking a binary or
+    # cdylib for Android would need the NDK linker; that is not exercised here.
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: rust
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85
-      - run: cargo build --workspace
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo check --target aarch64-linux-android -p aive-core -p aive-ascii -p aive-cli -p aive-runtime
