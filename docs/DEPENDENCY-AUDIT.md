@@ -31,19 +31,19 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 | `androidx.test:runner` | 1.7.0 | 1.7.0 | stay | 1.8.0-alpha04 is the only newer build. |
 | `kotlinx-coroutines` (core, guava, test) | 1.11.0 | 1.11.0 | stay | Newest stable; 1.12.0-rc01 is a release candidate. |
 | `kotlinx-serialization-json` | 1.13.0 | 1.13.0 | stay | Newest stable. |
-| `ktor` (client, server, serialization) | 3.6.2 | 3.6.3 | **upgrade** (cluster 4) | Stable patch. |
+| `ktor` (client, server, serialization) | 3.6.2 | 3.6.3 | **upgraded** (cluster 4, done) | Stable patch. |
 | `multiplatform-settings` | 1.3.0 | 1.3.0 | stay | Newest stable. |
 | `sqldelight` (runtime, drivers, plugin) | 2.4.1 | 2.4.1 | stay | Newest stable. |
 | `onnxruntime` (JVM, GPU, Android) | 1.32.0 | 1.32.0 | stay | Newest stable on Maven. |
 | `onnxruntime-web` (npm, web build only) | 1.30.0 | 1.31.1 | stay | The web build is out of scope for this work and cannot be compiled or run here; the version comment in `libs.versions.toml` says to move it only with a web build to check it. |
-| `litertlm` (LiteRT-LM) | 0.20.0 | 0.21.0 | **upgrade** (cluster 4) | Stable on Google Maven; Android minSdk 24, ours is 26. |
+| `litertlm` (LiteRT-LM) | 0.20.0 | 0.21.0 | **upgraded** (cluster 4, done) | Stable on Google Maven; Android minSdk 24, ours is 26. |
 | `play-billing` | 9.1.0 | 9.2.1 | **upgraded** (cluster 3, done) | Stable on Google Maven. |
 | `commons-compress` | 1.28.0 | 1.28.0 | stay | Newest stable. |
-| `djl` (tokenizers) | 0.40.0 | 0.41.0 | **upgrade** (cluster 4) | Stable; the Rust JNI library it ships is unchanged in role. |
-| `kmp-zip` | 2.1.0 | 3.0.0 | evaluated in cluster 4 | Major version: taken only if the code compiles unchanged or with a small fix. |
+| `djl` (tokenizers) | 0.40.0 | 0.41.0 | **upgraded** (cluster 4, done) | Stable; the Rust JNI library it ships is unchanged in role. |
+| `kmp-zip` | 2.1.0 | 3.0.0 | **upgraded** (cluster 4, done) | Major version; compiled unchanged and the Azphalt package tests passed. |
 | `cryptography` (whyoleg) | 0.6.0 | 0.6.0 | stay | Newest stable. |
 | `bouncycastle` | 1.87 | 1.87 | stay | Newest stable. |
-| `quickjs4j` | 0.1.1 | 0.2.0 | evaluated in cluster 4 | Pre-1.0 minor; taken only if the MCP code-execution tests still pass. |
+| `quickjs4j` | 0.1.1 | 0.2.0 | **upgraded** (cluster 4, done) | Pre-1.0 minor; `QuickJsScriptSandboxTest` and the HostBridge tests pass. |
 | `jogamp` (JOGL, GlueGen) | 2.6.0 | 2.6.0 | stay | Newest stable. |
 | `conveyance`, `conveyance-h2g2` | 0.5.2 / 0.7.6 | JitPack (own account) | stay | Own libraries resolved from JitPack, not versioned against a public index; bump with their releases. |
 | `AzNavRail` updates-compat (hard-coded commit hash) | `7052fed…` | n/a | stay | A commit-pinned artifact published to the `update-maven` branch, not a release; there is no stable version number to compare. |
