@@ -36,6 +36,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: No OpenSSL or native-tls (rustls only)
+        run: '! cargo tree --workspace -e normal | grep -Ei "openssl|native-tls"'
       # TODO: add `rustup target add aarch64-linux-android` and
       # `cargo check --target aarch64-linux-android -p aive-core` once the
       # NDK linker is configured (not needed yet).
