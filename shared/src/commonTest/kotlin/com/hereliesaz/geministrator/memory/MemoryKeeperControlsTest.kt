@@ -10,13 +10,16 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * The controller's whole-memory controls behind Settings > Memory: listing, forgetting one episode, clearing everything, the plain export
+ * The controller's whole-memory controls behind Settings > Memory: listing, forgetting one episode, the plain export
  * and its restore, and how much raw history a retention choice would remove. Numbers are worked out by hand in each test.
  */
 class MemoryKeeperControlsTest {
     private val day = 86_400_000L
 
-    private class Fixture(val controller: MemoryLayerController, val a: InMemoryMemoryStore, val b: InMemoryMemoryStore)
+    private class Fixture(val controller: MemoryLayerController, val a: InMemoryMemoryStore, val b: InMemoryMemoryStore) {
+        /** Empties both banks directly, so a restore has something to refill; the app itself has no way to empty a bank. */
+        suspend fun empty() { a.replace(MemorySnapshot()); b.replace(MemorySnapshot()) }
+    }
 
     private fun fixture(now: Long = 1_000L): Fixture {
         val a = InMemoryMemoryStore(allowExternalReferences = true)
@@ -80,24 +83,12 @@ class MemoryKeeperControlsTest {
     }
 
     @Test
-    fun clearingEverythingEmptiesEverySwarmAndKeepsTheSelection() = runBlocking {
-        val f = fixture()
-        f.seed()
-        f.controller.selectBank("wf-b")
-        f.controller.clearEverything()
-        assertEquals(emptyList<MemoryEpisodeListing>(), f.controller.episodeListing())
-        assertEquals(0, f.a.read().episodes.size)
-        assertEquals(0, f.b.read().episodes.size)
-        assertEquals("wf-b", f.controller.selectedBank.value)
-    }
-
-    @Test
-    fun theWholeExportRestoresWhatWasClearedAndCountsTheSwarms() = runBlocking {
+    fun theWholeExportRestoresWhatWasRemovedAndCountsTheSwarms() = runBlocking {
         val f = fixture()
         f.controller.updateSettings { it.copy(consolidationPaused = true) }
         f.seed()
         val exported = f.controller.exportEverythingJson()
-        f.controller.clearEverything()
+        f.empty()
         assertEquals(0, f.controller.episodeListing().size)
 
         assertEquals(2, f.controller.restoreEverythingJson(exported))
@@ -111,7 +102,7 @@ class MemoryKeeperControlsTest {
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
         val whole = MemoryBackupPayloadJson.decodePayload(f.controller.exportEverythingJson())
         val onlyB = MemoryBackupPayloadJson.encodePayload(whole.copy(banks = whole.banks.filterKeys { it == "wf-b" }))
-        f.controller.clearEverything()
+        f.empty()
         f.a.session("wf-a", "a1", "Kept in A", 5_000L)
 
         assertEquals(1, f.controller.restoreEverythingJson(onlyB))

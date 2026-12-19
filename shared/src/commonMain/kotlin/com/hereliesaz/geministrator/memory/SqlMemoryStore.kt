@@ -297,14 +297,12 @@ class SqlMemoryStore(
         true
     }
 
-    suspend fun clear() = replace(MemorySnapshot())
-
     /** A keyed read that cannot decode a row is a corrupt bank, like a failed whole-bank read, not a raw serialization error. */
     private fun <T> decodeRow(serializer: kotlinx.serialization.KSerializer<T>, text: String): T =
         try { json.decodeFromString(serializer, text) } catch (failure: kotlinx.serialization.SerializationException) {
-            throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired or cleared.", failure)
+            throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired.", failure)
         } catch (failure: IllegalArgumentException) {
-            throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired or cleared.", failure)
+            throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired.", failure)
         }
 
     private suspend fun loadUnlocked(): MemorySnapshot {
@@ -324,7 +322,7 @@ class SqlMemoryStore(
             // A cancelled read says nothing about the database; it must not read as corruption.
             throw cancelled
         } catch (failure: Exception) {
-            throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired or cleared.", failure)
+            throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired.", failure)
         }
         cached = snapshot
         ids = MemoryIdIndex(snapshot, allowExternalReferences)

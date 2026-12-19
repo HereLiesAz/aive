@@ -73,7 +73,9 @@ class MemoryBackupFlowTest {
         assertFalse("zebra-17" in file, "the file must not hold the notes in the clear")
         assertFalse("vault" in file, "the file must not hold the notes in the clear")
 
-        memory.clearEverything()
+        // The restore is tested against empty banks, made directly on the stores (the app has no way to empty them).
+        a.replace(MemorySnapshot())
+        b.replace(MemorySnapshot())
         assertEquals(0, memory.episodeListing().size)
 
         // A wrong passphrase changes nothing.

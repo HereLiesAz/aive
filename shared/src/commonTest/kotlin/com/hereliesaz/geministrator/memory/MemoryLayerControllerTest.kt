@@ -189,17 +189,17 @@ class MemoryLayerControllerTest {
     }
 
     @Test
-    fun exportImportRoundTripsAndClearEmpties() = runBlocking {
+    fun exportImportRoundTrips() = runBlocking {
         val store = InMemoryMemoryStore()
         store.bank("a", "Memory export must round-trip exactly.")
         val controller = controller(store)
         controller.drain()
         val exported = controller.exportJson()
-        controller.clearAll()
+        store.replace(MemorySnapshot())
         assertEquals(0, store.read().episodes.size)
         controller.importJson(exported)
         assertEquals(1, store.read().episodes.size)
-        // Clear and import each commit by compare-and-set, so the store's revision advances; the records are what must round-trip.
+        // The import commits by compare-and-set, so the store's revision advances; the records are what must round-trip.
         fun records(json: String) =
             SettingsMemoryStore.defaultJson.decodeFromString(MemorySnapshot.serializer(), json).copy(revision = 0L)
         assertEquals(records(exported), records(controller.exportJson()))

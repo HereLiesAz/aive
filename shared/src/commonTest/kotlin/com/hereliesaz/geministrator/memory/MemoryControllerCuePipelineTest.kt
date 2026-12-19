@@ -193,7 +193,7 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun directReplyCaptureRespectsDisabledMemoryAndClearBeforeRelease() = runBlocking {
+    fun directReplyCaptureRespectsDisabledMemory() = runBlocking {
         val run = "direct-run"
         val store = InMemoryMemoryStore()
         val settings = MapSettings()
@@ -213,11 +213,6 @@ class MemoryControllerCuePipelineTest {
         assertTrue(store.read().episodes.isEmpty())
         voice.answer("Second question")
         assertEquals(1, SettingsMemoryCaptureJournal(settings).pending().size)
-        controller.selectBank(run)
-        controller.clearAll()
-        capture.flushReplies()
-        assertTrue(SettingsMemoryCaptureJournal(settings).pending().isEmpty())
-        assertTrue(store.read().episodes.isEmpty())
     }
 
     @Test
@@ -374,31 +369,7 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun clearingConversationMemoryCannotBeUndoneByItsLiveCapture() = runBlocking {
-        val settings = MapSettings()
-        val conversation = "collective:clear"
-        val bank = InMemoryMemoryStore()
-        val controller = MemoryLayerController(
-            banks = MemoryBanks.inMemory(mapOf(conversation to bank)),
-            settingsStore = MemoryLayerSettingsStore(settings),
-            engineProvider = object : MemoryEngineProvider {},
-            scope = CoroutineScope(Dispatchers.Unconfined),
-            nowEpochMillis = { 1000L },
-        )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
-        val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
-            conversation, "Question", { 1000L }, controller.promptContextProvider)
-        capture.record(com.hereliesaz.geministrator.queen.CollectiveVoice("reviewer", QueenModel { "" }),
-            "Unverified objection")
-        controller.selectBank(conversation)
-        controller.clearAll()
-        capture.flush()
-        assertTrue(SettingsMemoryCaptureJournal(settings).pending().isEmpty())
-        assertTrue(bank.read().episodes.isEmpty())
-    }
-
-    @Test
-    fun historicalImportIsExplicitAttributedAndCannotResurrectClearedMemory() = runBlocking {
+    fun historicalImportIsExplicitAttributedAndNeverRepeats() = runBlocking {
         val settings = MapSettings()
         val banks = MemoryBanks.inMemory()
         val controller = MemoryLayerController(
@@ -437,10 +408,6 @@ class MemoryControllerCuePipelineTest {
         assertTrue(episodes.single { it.chunks.single().text == "Choose X" }.chunks.single().label.contains("model unknown"))
         assertEquals(null, provider.importCollectiveHistory(id, requests))
         assertEquals(episodes, banks.store(id).read().episodes)
-        controller.selectBank(id)
-        controller.clearAll()
-        assertEquals(null, provider.importCollectiveHistory(id, requests))
-        assertTrue(banks.store(id).read().episodes.isEmpty())
     }
 
     @Test

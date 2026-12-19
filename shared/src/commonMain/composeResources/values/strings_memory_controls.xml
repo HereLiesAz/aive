@@ -17,11 +17,6 @@
     <string name="memctl_forget_yes">Yes, forget it</string>
     <string name="memctl_forget_done">Forgotten.</string>
 
-    <string name="memctl_clear_open">Clear all memory</string>
-    <string name="memctl_clear_confirm">This erases everything remembered, in every swarm, and cannot be undone. Back it up first if you may want it back.</string>
-    <string name="memctl_clear_yes">Yes, clear all</string>
-    <string name="memctl_clear_done">All memory cleared.</string>
-
     <string name="memctl_cancel">Cancel</string>
     <string name="memctl_failed">That did not work. Nothing was changed that you can see here.</string>
 
