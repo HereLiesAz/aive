@@ -26,7 +26,9 @@ AIVE_MEMORY_AUTO_RECALL=off, AIVE_MEMORY_AUTO_SAVE=off, AIVE_MEMORY_APP_BANK=on.
 
 internal fun newService(config: MemoryConfig): MemoryService {
     val app = lazy { runCatching { AppBank(BridgeConfig.load()) }.getOrNull() }
-    return MemoryService(config, appBank = { if (config.appBank) app.value else null })
+    lateinit var service: MemoryService
+    service = MemoryService(config, appBank = { if (service.config.appBank) app.value else null })
+    return service
 }
 
 fun main(args: Array<String>) {
@@ -100,9 +102,9 @@ internal fun run(args: List<String>, env: Map<String, String>, stdin: java.io.In
             for (id in ids) {
                 var offset = 0
                 while (true) {
-                    val page = svc.browse(id, 50, offset)
+                    val page = svc.exportPage(id, 50, offset)
                     page.forEach {
-                        out.println(buildJsonObject { put("bank", it.bank); put("id", it.id); put("text", it.text); put("origin", it.origin); put("recordedAt", it.at) }.toString())
+                        out.println(buildJsonObject { put("bank", it.bank); put("id", it.id); put("text", it.text); put("origin", it.origin); put("recordedAt", it.at); put("truncated", false) }.toString())
                     }
                     if (page.size < 50) break
                     offset += 50

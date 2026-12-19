@@ -31,11 +31,23 @@ data class ForgetResult(val matched: List<Recalled>, val episodesRemoved: Int, v
 
 /** The operations behind the MCP tools, the CLI and the hooks. Pure of any transport. */
 open class MemoryService(
-    val config: MemoryConfig,
-    val banks: LocalBanks = LocalBanks(config),
+    initial: MemoryConfig,
+    banks: LocalBanks? = null,
     private val appBank: (() -> AppBank?) = { null },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    @Volatile private var current: MemoryConfig = initial
+
+    /** The settings now: re-read when `aive-memory switch` (another process) changed the file, so a running server obeys it at once. */
+    val config: MemoryConfig get() = current.refreshed().also { current = it }
+
+    /** Changes one setting and keeps it (the file is written and this service sees it). */
+    fun update(key: String, value: String) { current = current.set(key, value) }
+
+    val banks: LocalBanks = banks ?: LocalBanks({ config }, now)
+
+    private fun allowed(bank: String): Boolean = config.enabled && config.bankOn(bank)
+
     /** The banks a working directory reads: its own project bank and the global one, minus any that are off. */
     fun banksFor(cwd: String?, explicit: String? = null): List<String> {
         explicit?.let { return listOf(it).filter { id -> config.bankOn(id) } }
@@ -51,17 +63,26 @@ open class MemoryService(
     fun writeBank(cwd: String?, explicit: String? = null): String =
         explicit ?: config.selectedBank() ?: cwd?.let(MemoryConfig::projectBankId) ?: MemoryConfig.GLOBAL_BANK
 
-    private fun parseSource(source: String?): Pair<String, String> {
+    /** (origin, host) of one source id; null when it is not one this program wrote (so it is treated as external). */
+    private fun parseSource(source: String?): Pair<String, String>? {
         val parts = source.orEmpty().split(':', limit = 4)
-        val origin = parts.getOrNull(0)?.takeIf { it in Origins.savable } ?: Origins.NOTE
+        val origin = parts.getOrNull(0)?.takeIf { it in Origins.savable } ?: return null
         return origin to (parts.getOrNull(1)?.takeIf(String::isNotBlank) ?: "unknown")
     }
 
-    private suspend fun present(open: LocalBanks.Open, bank: String, nodes: List<Pair<MemoryNode, Float>>, maxChars: Int): List<Recalled> {
-        val episodes = open.store.episodesByIds(nodes.mapNotNull { it.first.sourceEpisodeIds.firstOrNull() }.distinct()).associateBy { it.id }
+    /**
+     * A memory may merge several notes. It is trusted only if every note it came from is known and trusted: one external or unknown source,
+     * or none at all, makes the whole memory external. [maxChars] null shows the whole (scrubbed) text.
+     */
+    private suspend fun present(open: LocalBanks.Open, bank: String, nodes: List<Pair<MemoryNode, Float>>, maxChars: Int?): List<Recalled> {
+        val episodes = open.store.episodesByIds(nodes.flatMap { it.first.sourceEpisodeIds }.distinct()).associateBy { it.id }
         return nodes.map { (n, score) ->
-            val (origin, host) = parseSource(n.sourceEpisodeIds.firstOrNull()?.let { episodes[it]?.sourceSessionId })
-            Recalled(n.id.value, bank, MemoryScrub.clip(MemoryScrub.clean(n.text), maxChars), score, n.kind.name, n.createdAtEpochMillis, origin, host)
+            val parsed = n.sourceEpisodeIds.map { parseSource(episodes[it]?.sourceSessionId) }
+            val unsafe = parsed.isEmpty() || parsed.any { it == null || it.first == Origins.EXTERNAL }
+            val first = parsed.firstOrNull { it != null }
+            val origin = if (unsafe) Origins.EXTERNAL else first!!.first
+            val text = MemoryScrub.clean(n.text).let { if (maxChars == null) it else MemoryScrub.clip(it, maxChars) }
+            Recalled(n.id.value, bank, text, score, n.kind.name, n.createdAtEpochMillis, origin, first?.second ?: "unknown")
         }
     }
 
@@ -70,16 +91,19 @@ open class MemoryService(
         val q = MemoryScrub.clean(query).take(300).trim()
         val notes = mutableListOf<String>()
         if (q.length < 2) return RecallResult(emptyList(), emptyList(), listOf("The query was empty."))
+        if (!config.enabled) return RecallResult(emptyList(), emptyList(), listOf("Memory is switched off."))
         val n = limit.coerceIn(1, 12)
         val found = mutableListOf<Recalled>()
         val searched = mutableListOf<String>()
-        for (id in bankIds) {
+        for (id in bankIds.filter { config.bankOn(it) }) {
             try {
                 val rows = banks.use(id, create = false) { open ->
                     val hits = open.layer.tool.grip(MemoryQuery(text = q, resolution = MemoryResolution.Context, maxResults = n)).hits
                     present(open, id, hits.map { it.node to it.score }, maxChars)
                 }
                 if (rows != null) { searched += id; found += rows }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 notes += "Bank $id could not be read (${e::class.simpleName}); skipped."
             }
@@ -130,10 +154,11 @@ open class MemoryService(
     }
 
     /** Whether the app's bank answers now, in a few words. */
-    fun appReach(): String? = appBank()?.let { when (val r = it.reach()) { AppBank.Reach.Up -> "reachable"; is AppBank.Reach.Down -> "not reachable: ${r.why}" } }
+    suspend fun appReach(): String? = appBank()?.let { when (val r = it.reach()) { AppBank.Reach.Up -> "reachable"; is AppBank.Reach.Down -> "not reachable: ${r.why}" } }
 
     /** A proposal for the Aive app's own memory: never stored until the keeper allows it in the app. */
-    fun proposeToApp(text: String, host: String, title: String?): RememberResult {
+    suspend fun proposeToApp(text: String, host: String, title: String?): RememberResult {
+        if (!config.enabled) return RememberResult(false, null, "Memory is switched off (enabled=off).")
         if (!config.appBank) return RememberResult(false, null, "The Aive app bank is switched off (app.bank=off).")
         val app = appBank() ?: return RememberResult(false, null, "The Aive app bank is not set up.")
         if (MemoryScrub.looksLikeSecretsFile(text)) return RememberResult(false, null, "Not sent: the text looks like the contents of a secrets file.")
@@ -144,6 +169,7 @@ open class MemoryService(
     }
 
     suspend fun searchTags(tags: List<String>, bank: String, limit: Int): List<Recalled> {
+        if (!allowed(bank)) return emptyList()
         val clean = tags.map { MemoryScrub.clean(it).trim().take(60) }.filter(String::isNotEmpty).take(8)
         if (clean.isEmpty()) return emptyList()
         return banks.use(bank, create = false) { open ->
@@ -154,8 +180,14 @@ open class MemoryService(
 
     /** Newest memories first, a page at a time (the store reads only that page). */
     suspend fun browse(bank: String, limit: Int, offset: Int): List<Recalled> =
-        banks.use(bank, create = false) { open ->
+        if (!allowed(bank)) emptyList() else banks.use(bank, create = false) { open ->
             present(open, bank, open.store.recentClerkNodes(limit.coerceIn(1, 50), offset.coerceAtLeast(0)).map { it to 0f }, 400)
+        }.orEmpty()
+
+    /** Newest first, a page at a time, the whole scrubbed text (for export): nothing is clipped, so nothing is ever cut. */
+    suspend fun exportPage(bank: String, limit: Int, offset: Int): List<Recalled> =
+        if (!allowed(bank)) emptyList() else banks.use(bank, create = false) { open ->
+            present(open, bank, open.store.recentClerkNodes(limit.coerceIn(1, 50), offset.coerceAtLeast(0)).map { it to 0f }, null)
         }.orEmpty()
 
     /**
@@ -163,6 +195,7 @@ open class MemoryService(
      * memories merged from several notes go with it. Without [confirm] nothing changes and the answer lists what would go.
      */
     suspend fun forget(id: String?, tag: String?, bank: String, confirm: Boolean): ForgetResult {
+        if (!allowed(bank)) return ForgetResult(emptyList(), 0, false, "Memory or bank $bank is switched off.")
         if ((id == null) == (tag == null)) return ForgetResult(emptyList(), 0, false, "Give exactly one of id or tag.")
         val result = banks.use(bank, create = false) { open ->
             val nodes: List<MemoryNode> = if (id != null) open.store.nodesByIds(listOf(MemoryNodeId(id)))

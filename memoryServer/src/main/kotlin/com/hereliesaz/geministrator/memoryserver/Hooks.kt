@@ -22,9 +22,10 @@ import java.time.ZoneOffset
  */
 class HookHandler(
     private val service: MemoryService,
-    private val config: MemoryConfig = service.config,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    private val config: MemoryConfig get() = service.config
+
     companion object {
         const val NOOP = "{}"
         val supportedHosts = setOf("claude", "codex", "gemini")
@@ -69,6 +70,8 @@ class HookHandler(
     }
 
     private suspend fun onPrompt(host: String, event: String, cwd: String, session: String, promptRaw: String): String {
+        // A secrets-file-shaped prompt is checked as typed (before newlines are flattened) and then forgotten: no recall, no state.
+        if (MemoryScrub.looksLikeSecretsFile(promptRaw)) { forgetPrompt(session); return NOOP }
         val prompt = MemoryScrub.clean(promptRaw).trim()
         if (prompt.length < 8 || prompt.startsWith("/")) return NOOP
         rememberPrompt(session, prompt)
@@ -88,6 +91,7 @@ class HookHandler(
             if (asked.isNotBlank()) append("Asked: ").append(MemoryScrub.clip(asked, 300)).append('\n')
             append("Concluded: ").append(MemoryScrub.clip(MemoryScrub.clean(message), config.hookSaveMaxChars))
         }
+        if (MemoryScrub.looksLikeSecretsFile(note)) return NOOP
         val digest = sha(note)
         if (alreadySaved(session, digest)) return NOOP
         val saved = service.remember(note, host, session, Origins.ASSISTANT, bank, title = "Turn summary")
@@ -136,6 +140,7 @@ class HookHandler(
     }
 
     private fun rememberPrompt(session: String, prompt: String) = writeState(session, MemoryScrub.clip(prompt, 400), readState(session).getOrNull(1).orEmpty())
+    private fun forgetPrompt(session: String) = writeState(session, "", readState(session).getOrNull(1).orEmpty())
     private fun lastPrompt(session: String) = readState(session).getOrNull(0).orEmpty()
     private fun alreadySaved(session: String, digest: String) = readState(session).getOrNull(1) == digest
     private fun markSaved(session: String, digest: String) = writeState(session, lastPrompt(session), digest)

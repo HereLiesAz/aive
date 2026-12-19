@@ -184,7 +184,7 @@ class MemoryMcpServer(private val service: MemoryService, private val cwd: () ->
             "aive_mem_bank_select" -> {
                 val want = a.s("bank").orEmpty()
                 val id = when (want) { "project" -> null; "global" -> MemoryConfig.GLOBAL_BANK; else -> want.also { require(MemoryConfig.validBankId(it)) { "Not a bank id: $it" } } }
-                service.config.set("selected.bank", id ?: "project")
+                service.update("selected.bank", id ?: "project")
                 buildJsonObject { put("writesGoTo", if (id == null) MemoryConfig.projectBankId(dir) else id); put("message", "Writes now go to " + (id ?: "this project's bank") + ".") }
             }
             else -> throw IllegalArgumentException("Unknown tool")

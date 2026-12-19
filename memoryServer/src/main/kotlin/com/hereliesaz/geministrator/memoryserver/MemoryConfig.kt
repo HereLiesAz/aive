@@ -27,6 +27,8 @@ class MemoryConfig(
         fun load(env: Map<String, String> = System.getenv(), home: File = defaultHome(env)): MemoryConfig =
             MemoryConfig(home, parse(runCatching { File(home, "config.properties").readText() }.getOrDefault("")), env)
 
+        private fun fileStamp(home: File): Pair<Long, Long> = File(home, "config.properties").let { it.lastModified() to it.length() }
+
         fun parse(text: String): Map<String, String> = text.lineSequence().map(String::trim)
             .filter { it.isNotEmpty() && !it.startsWith("#") && '=' in it }
             .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
@@ -44,6 +46,12 @@ class MemoryConfig(
         const val GLOBAL_BANK = "global"
         fun validBankId(id: String) = Regex("[a-z0-9][a-z0-9-]{0,40}").matches(id)
     }
+
+    private val stamp: Pair<Long, Long> = fileStamp(home)
+
+    /** This config, or a fresh read of the file when another process (`aive-memory switch`) has changed it since. */
+    fun refreshed(): MemoryConfig =
+        if (fileStamp(home) == stamp) this else MemoryConfig(home, parse(runCatching { File(home, "config.properties").readText() }.getOrDefault("")), env)
 
     val banksDir: File get() = File(home, "banks")
     val stateDir: File get() = File(home, "hook-state")
