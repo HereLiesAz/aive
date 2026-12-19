@@ -1,6 +1,7 @@
 //! Cancellable subprocess supervision: argument list (no shell), own process
 //! group, bounded output, timeout. Mirrors Kotlin's `runBoundedProcess`.
 
+use crate::tree::Tree;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -112,20 +113,6 @@ async fn drain<R: AsyncRead + Unpin>(mut reader: R, max: usize) -> BoundedTail {
     }
 }
 
-#[cfg(unix)]
-fn kill_group(pid: Option<u32>) {
-    use nix::sys::signal::{killpg, Signal};
-    use nix::unistd::Pid;
-    if let Some(p) = pid.and_then(|p| i32::try_from(p).ok()) {
-        // The child leads its own group (process_group(0)), so its pid is the
-        // group id. ESRCH (already gone) is fine.
-        let _ = killpg(Pid::from_raw(p), Signal::SIGKILL);
-    }
-}
-
-#[cfg(not(unix))]
-fn kill_group(_pid: Option<u32>) {}
-
 /// Runs the process until it exits, `spec.timeout` passes, or `cancel` fires.
 /// On every path the whole process group is killed, so no grandchild outlives
 /// the call, and the pipes are drained to their end first so no output is lost.
@@ -151,23 +138,20 @@ pub async fn run_process(spec: ProcessSpec, cancel: CancellationToken) -> Proces
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    #[cfg(unix)]
-    cmd.process_group(0);
     if let Some(dir) = &spec.cwd {
         cmd.current_dir(dir);
     }
     if let Some(env) = &spec.env {
         cmd.env_clear().envs(env);
     }
-    let mut child = match cmd.spawn() {
+    let mut child = match Tree::spawn(cmd) {
         Ok(c) => c,
         Err(e) => return failed(e.to_string()),
     };
-    let pid = child.id();
     let max = spec.max_output_bytes;
-    let stdout = child.stdout.take().map(|r| tokio::spawn(drain(r, max)));
-    let stderr = child.stderr.take().map(|r| tokio::spawn(drain(r, max)));
-    if let Some(mut stdin) = child.stdin.take() {
+    let stdout = child.stdout().map(|r| tokio::spawn(drain(r, max)));
+    let stderr = child.stderr().map(|r| tokio::spawn(drain(r, max)));
+    if let Some(mut stdin) = child.stdin() {
         let data = spec.stdin.clone().unwrap_or_default();
         tokio::spawn(async move {
             let _ = stdin.write_all(&data).await;
@@ -185,8 +169,7 @@ pub async fn run_process(spec: ProcessSpec, cancel: CancellationToken) -> Proces
     };
     // Kill the group on every path: a timeout or cancel needs it, and a clean
     // exit may have left background grandchildren holding the pipes open.
-    kill_group(pid);
-    let _ = child.kill().await;
+    child.kill_tree().await;
     let take = |h: Option<tokio::task::JoinHandle<BoundedTail>>| async move {
         match h {
             Some(h) => h.await.unwrap_or_default(),
