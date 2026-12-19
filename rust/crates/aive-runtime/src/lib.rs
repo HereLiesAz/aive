@@ -6,9 +6,13 @@
 #![forbid(unsafe_code)]
 
 pub mod executor;
+pub mod llm;
 pub mod runtime_loop;
 pub mod supervisor;
+mod tree;
 
-pub use executor::{EffectExecutor, EventSink, WorkerExecutor, WorkerLauncher};
+pub use executor::{
+    stream_failure_input, EffectExecutor, EventSink, WorkerExecutor, WorkerLauncher,
+};
 pub use runtime_loop::{RuntimeLoop, TickReport};
 pub use supervisor::{run_process, BoundedTail, ProcessOutcome, ProcessSpec, ProcessStatus};

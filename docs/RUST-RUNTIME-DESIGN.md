@@ -2,7 +2,7 @@
 
 **Status: design.** Migration step 3 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md). The first compiling slice (effect executor, process supervisor, event feedback loop) lives in `rust/crates/aive-runtime`; everything marked *later* below is not built. Kotlin is unchanged and remains the behavior of record.
 
-What was read to write this: `shared/src/desktopMain/.../BoundedProcess.kt`, `CliProcess.kt`, `CliAgentProvider.kt`, `mcp/McpStdioTransport.kt`; `shared/src/commonMain/.../mcp/McpTransport.kt`, `duplex/DuplexMcpPeer.kt`, `control/ControlApi.kt`, `net/BoundedBody.kt`; `mcpBridge/.../McpServer.kt`; `relay/src/worker.js`; `computeRelay/.../ComputeRelayServer.kt`. The provider adapters that call hosted LLM APIs were **not** inventoried (see Open questions).
+What was read to write this: `shared/src/desktopMain/.../BoundedProcess.kt`, `CliProcess.kt`, `CliAgentProvider.kt`, `mcp/McpStdioTransport.kt`; `shared/src/commonMain/.../mcp/McpTransport.kt`, `duplex/DuplexMcpPeer.kt`, `control/ControlApi.kt`, `net/BoundedBody.kt`; `mcpBridge/.../McpServer.kt`; `relay/src/worker.js`; `computeRelay/.../ComputeRelayServer.kt`. The hosted-LLM adapters are inventoried in section 1a.
 
 ## 1. What Kotlin does today
 
@@ -19,6 +19,27 @@ What was read to write this: `shared/src/desktopMain/.../BoundedProcess.kt`, `Cl
 | App control API | `control/ControlApi.kt:150-160` | OpenAI-compatible chat, with `text/event-stream` when the call asks to stream. |
 | Remote relay (edge) | `relay/src/worker.js` | Cloudflare Durable Object rooms; forwards frames unread; stores only token hashes; frame size and client count limits. Stays JavaScript; it is not a Rust target. |
 | Compute relay | `computeRelay/.../ComputeRelayServer.kt`, `RelayPool.kt` | Ktor server with bounded request bodies, node enrolment and signatures, a pool that places work on nodes. |
+
+## 1a. Hosted-LLM adapters today
+
+The adapters live in `providers/llm` (`OpenAiCompatibleChatApi.kt`, `LlmRestApis.kt`, `StreamingTextGeneration.kt`), with failover in `shared/.../workflow/ProviderFailover.kt` and error classification in `shared/.../UserFacingError.kt`. They use one Ktor client per provider.
+
+| Concern | Kotlin | Behavior to keep |
+|---|---|---|
+| SSE transport | `StreamingTextGeneration.kt` `postServerSentEvents` | POST; non-2xx throws `StreamRejected(status, body, retryAfterMillis)` *before* any event, so it can be retried. Lines are read with a byte cap (`STREAM_MAX_WIRE_BYTES` 64 MiB total); error bodies capped at 16 KiB (`ERROR_BODY_MAX_BYTES`) and redacted, then cut to 800 characters. Parsing: blank line dispatches the event; lines starting `:` are comments; `event:` names the event; `data:` lines are joined with `\n` after dropping one leading space; a final pending event is dispatched at EOF. |
+| Timeouts | `StreamingTextGeneration.kt:112`, `LlmRestApis.kt:167-172` | Non-streaming: request 300 s, connect 15 s, socket 300 s (reasoning models are silent for minutes). Streaming: request and socket 15 minutes. |
+| Termination | `requireStreamTerminated` | A stream that hits EOF without its terminal event (`[DONE]` or a finish reason) was cut off; partial text is an error, never an answer. `finish_reason: length` is `OutputTooLong`. |
+| Output cap | `STREAM_MAX_OUTPUT_CHARS` 2,000,000 (`cappedOutput`) | The consumer callback is capped; going past it abandons the stream. |
+| OpenAI-compatible chunks | `OpenAiCompatibleChatApi.kt:178-245` | `data: [DONE]` ends; a chunk with `error` fails; `choices[].delta.content` is text, `reasoning_content` / `reasoning` is thinking, inline `<think>` spans are split out (`ThinkTagSplitter`, tags split across chunks are held back); `finish_reason` and a final `usage` chunk are recorded; a stream with no assistant text is a failure that still carries billed tokens. `stream_options.include_usage` is requested and switched off once an endpoint refuses it with 400/422 naming reasoning options (`rejectsReasoning`). |
+| Other APIs | `LlmRestApis.kt` | OpenAI Responses (`"error"` event), Anthropic messages (named events), Gemini; each maps to the same text/thinking chunks and a terminal check. Not ported in the first slice. |
+| Retry in the adapter | `OpenAiCompatibleChatApi.kt:122-135` | Only the routing-gateway hiccup ("Provider returned error", often HTTP 400) is retried, at most twice, after `800 ms * attempt`. Every other failure is final. |
+| `Retry-After` | `net/RetryAfter.kt` | Header parsed only as delta-seconds (an HTTP date is ignored and the caller's own backoff is used); negative is ignored; capped at 5 minutes. Also written into the error text as `(retry-after Ns)` so the failover layer, which sees only text, can read it. |
+| Backoff | `net/RetryAfter.kt` `backoffMillis` | `min(base << (n-1 clamped 0..20), cap)` with base 1 s and cap 60 s, never shorter than the server's `Retry-After` (itself capped at 5 minutes). Provider observers add up to 25% jitter (`ProviderBackedManagedSessionGateway.kt:751-753`, base doubling capped at 5 steps). |
+| Error classification | `UserFacingError.kt` `classifyError` | Text to `ErrorKind` (KeyRejected, OutOfCredit, RateLimited, Offline, TimedOut, ServerError, NoAgent, OutputTooLong, InputTooLong, BadRequest, Blocked, Other), status codes before words, a free allowance that "retry in N seconds" is a rate limit not a spent balance. |
+| Failover | `ProviderFailover.kt` | Fail over for every kind except NoAgent, BadRequest, Other. Conclusive (switched off until the keeper acts): KeyRejected, OutOfCredit. Cooldown: credit/key 30 min, ServerError 2 min, Blocked 5 min, RateLimited/TimedOut/Offline 1 min, none for the length and bad-request kinds; stretched to the provider's own ask for RateLimited and ServerError; capped at 1 hour; plus up to 25% jitter. A 401/403 from a keyless source is `Blocked`, not a rejected key. |
+| Pacing | `ProviderCatalog.keylessRateLimit` | Fixed per-source limits (Kilo 200/hour, OVHcloud 2/minute, LLM7 1/second); a source with a tight limit is not used for parallel drafts (`FailoverOrchestrationAgentRuntime.kt`). Others are paced only by the 429s they return. |
+
+Ktor-specific details not ported: the shared client plugin setup and the Android engine's default read timeout workaround (reqwest has no such default).
 
 ## 2. Target shape
 
@@ -57,7 +78,7 @@ Rules (from the blueprint, restated as runtime obligations):
 Ports `runBoundedProcess` / `CliProcess`:
 
 - `tokio::process::Command` with an argument list, no shell, `kill_on_drop(true)`.
-- Unix: the child leads its own process group (`process_group(0)`), and timeout, cancellation or normal exit end with `killpg(SIGKILL)` on the group, so grandchildren die with it. This replaces `descendants().forEach(destroyForcibly)` and also covers children re-parented after the parent exits. Windows: kills the child only; a job object is *later*.
+- Unix: the child leads its own process group (`process_group(0)`), and timeout, cancellation or normal exit end with `killpg(SIGKILL)` on the group, so grandchildren die with it. This replaces `descendants().forEach(destroyForcibly)` and also covers children re-parented after the parent exits. Windows: the child runs in a job object through the maintained `process-wrap` crate (`tree.rs`), so killing the job ends the whole tree and our crate still has no `unsafe`. Checked to compile for `x86_64-pc-windows-gnu`; not run on Windows.
 - stdout and stderr drained concurrently into bounded tail buffers that count what was dropped.
 - Outcome is one value: exited with a code, killed by signal, timed out, cancelled, or failed to start.
 - Environment: replaced when given (allowlist), otherwise inherited.
@@ -74,13 +95,25 @@ A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map
 
 `mcpBridge` in Rust: the same JSON-RPC surface, but in-process against `aive-core` instead of through the loopback control API. The loopback transport stays as a compatibility mode because Kotlin remains the host for a while.
 
-### 3.5 LLM streaming (later)
+### 3.5 LLM streaming (built: OpenAI-compatible chat)
 
-`reqwest` with `rustls-tls` (default features off) or `hyper` with `hyper-rustls`; SSE parsed by a bounded line reader (1 MiB line cap like `DuplexMcpPeer`, byte cap like `readAllBounded`). One task per stream under the node's token; chunks become events batched per tick so the core is not called per token. Time to first token is network-bound; the gain is memory per stream.
+`aive-runtime::llm`: `reqwest` with `rustls-no-provider` plus the pure-Rust `rustls-graviola` crypto provider and bundled Mozilla roots (`webpki-roots`), so there is no OpenSSL and, unlike `ring` or `aws-lc`, no C compiler is needed: `cargo check --target aarch64-linux-android` passes without an NDK (with `ring` it failed in its build script). `sse` is a bounded SSE parser with Kotlin's rules and caps; `chat` folds OpenAI-compatible chunks (thinking, `<think>` splitting, usage, `[DONE]`, finish reason `length`, cut-off detection, output cap); `errors` ports `classifyError`, `Retry-After`, `backoffMillis`, failover and cooldown rules; `client::stream_chat` sends typed chunks over an `mpsc` channel and is cancelled by dropping the future or the receiver. Only the routing-gateway hiccup is retried inside the client, exactly as Kotlin does; everything else is returned classified, for the caller (failover, cooldown) to decide. `stream_failure_input` maps a failover-worthy failure to a trust drift on the asking node.
+
+Not ported: the Anthropic, OpenAI Responses and Gemini stream formats, secret redaction of error bodies (`ErrorBodyRedaction.kt`), the memory-interrupt restart of a generation, `stream_options` fallback, and per-source pacing (`keylessRateLimit`). `graviola` is young and its own documentation says it has not been audited; swapping the provider is one function in `client.rs`.
 
 ### 3.6 Relays (later, probably not)
 
 `computeRelay` could become a Rust service reusing the same bounded-body and signature code; `relay/` stays on Cloudflare. Neither blocks the app.
+
+## 3a. Decision: TLS provider is `rustls-graviola` (2026-12-19)
+
+The owner decided to keep `rustls-graviola` as the rustls crypto provider for `aive-runtime`.
+
+- **Why:** pure Rust, so no C compiler and no NDK is needed to build it; `cargo check --target aarch64-linux-android` passes (and the `x86_64-pc-windows-gnu` check passes) with it. No OpenSSL anywhere.
+- **Caveat:** it is young, and its own documentation says it has not been audited. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
+- **Pinned:** `rustls-graviola = "=0.4.6"` in `rust/crates/aive-runtime/Cargo.toml` and `0.4.6` in `rust/Cargo.lock`. A version bump is a deliberate change, not a `cargo update`.
+- **Containment:** the provider is chosen in exactly one place, `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`. Swapping it touches that function and the dependency line only.
+- **Revisit:** when graviola publishes an audit, or a stable release changes the picture (for example `ring` or another provider no longer needing a C toolchain for `check`). Tracked in `docs/roadmap.md`, Security open items.
 
 ## 4. Constraints
 
@@ -91,6 +124,6 @@ A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map
 
 ## 5. Open questions
 
-1. The hosted-LLM provider adapters (Ktor clients in `providers/`) were not inventoried; their retry, cancellation and token-accounting behavior needs the same table before 3.5.
+1. Token accounting and billed-token carriage on failed generations (`SpentGenerationFailure`) are noted in 1a but not designed here.
 2. Should worker exit codes map to a trust drift only, or also to a `StalledExecution` flag? The first slice uses a fixed drift; the amount is a tunable.
-3. Windows process-tree kill (job objects need `unsafe` or a crate) is deferred.
+3. The Windows job-object path has been compiled but never run; a Windows test run is needed before relying on it.

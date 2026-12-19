@@ -231,6 +231,7 @@ Moved from the threat model's Open Items. The accepted risks stay in [THREAT_MOD
 - Verification that a dispatched `workflow_run_id` matches the expected workflow file name.
 - Per-session provider response content hashing to detect replay.
 - Distributed compute: end-to-end envelope encryption, enforced `wss://`, signed approvals so workers can verify gates rather than trust the submitted run, and an enrolment step that the shared token alone cannot pass (for example, approval of new nodes by an enrolled one).
+- Rust runtime TLS provider: `rustls-graviola` 0.4.6 is pinned and self-described as unaudited (decision 2026-12-19, docs/RUST-RUNTIME-DESIGN.md section 3a). Revisit when it publishes an audit or a stable release changes the picture; the swap is confined to `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`.
 - Block CI configuration files (for example `.gitlab-ci.yml`, `.github/workflows/`) in workspace-agent change sets.
 - Deciding plan approvals and failure escalations inside nested child runs from the parent node.
 - Web credential protection against same-origin script (for example, a passphrase-derived key).
