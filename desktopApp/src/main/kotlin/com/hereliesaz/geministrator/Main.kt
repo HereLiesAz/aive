@@ -639,6 +639,7 @@ fun main() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKitGlobalHost() },
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
                     App(

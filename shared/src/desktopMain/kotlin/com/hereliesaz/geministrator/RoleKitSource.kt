@@ -19,4 +19,10 @@ object RoleKitSource {
     suspend fun lookup(id: RoleDefinitionId): RoleDefinition? =
         runCatching { installed() }.getOrDefault(emptyList()).firstOrNull { it.id == id }
             ?: (RoleStartingTemplates.roles + BuiltInRoles.all).firstOrNull { it.id == id }
+
+    /** The roles to offer for a global install: the stored ones, else the built-in and template roles. Enabled ones, by name. */
+    suspend fun all(): List<RoleDefinition> {
+        val stored = runCatching { installed() }.getOrDefault(emptyList())
+        return (stored.ifEmpty { RoleStartingTemplates.roles + BuiltInRoles.all }).filter { it.enabled }.distinctBy { it.id }.sortedBy { it.name }
+    }
 }

@@ -486,6 +486,7 @@ internal fun LocalAgentsSection() {
             }
         }
         host.removeRuntimeLabel?.let { label -> HudAction(label, { scope.launch { host.removeRuntime(); reload++ } }, tag = "cli-remove-runtime") }
+        RoleKitGlobalSection()
     }
 }
 
