@@ -95,9 +95,11 @@ A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map
 
 `mcpBridge` in Rust: the same JSON-RPC surface, but in-process against `aive-core` instead of through the loopback control API. The loopback transport stays as a compatibility mode because Kotlin remains the host for a while.
 
-### 3.5 LLM streaming (later)
+### 3.5 LLM streaming (built: OpenAI-compatible chat)
 
-`reqwest` with `rustls-tls` (default features off) or `hyper` with `hyper-rustls`; SSE parsed by a bounded line reader (1 MiB line cap like `DuplexMcpPeer`, byte cap like `readAllBounded`). One task per stream under the node's token; chunks become events batched per tick so the core is not called per token. Time to first token is network-bound; the gain is memory per stream.
+`aive-runtime::llm`: `reqwest` with `rustls-no-provider` plus the pure-Rust `rustls-graviola` crypto provider and bundled Mozilla roots (`webpki-roots`), so there is no OpenSSL and, unlike `ring` or `aws-lc`, no C compiler is needed: `cargo check --target aarch64-linux-android` passes without an NDK (with `ring` it failed in its build script). `sse` is a bounded SSE parser with Kotlin's rules and caps; `chat` folds OpenAI-compatible chunks (thinking, `<think>` splitting, usage, `[DONE]`, finish reason `length`, cut-off detection, output cap); `errors` ports `classifyError`, `Retry-After`, `backoffMillis`, failover and cooldown rules; `client::stream_chat` sends typed chunks over an `mpsc` channel and is cancelled by dropping the future or the receiver. Only the routing-gateway hiccup is retried inside the client, exactly as Kotlin does; everything else is returned classified, for the caller (failover, cooldown) to decide. `stream_failure_input` maps a failover-worthy failure to a trust drift on the asking node.
+
+Not ported: the Anthropic, OpenAI Responses and Gemini stream formats, secret redaction of error bodies (`ErrorBodyRedaction.kt`), the memory-interrupt restart of a generation, `stream_options` fallback, and per-source pacing (`keylessRateLimit`). `graviola` is young and its own documentation says it has not been audited; swapping the provider is one function in `client.rs`.
 
 ### 3.6 Relays (later, probably not)
 

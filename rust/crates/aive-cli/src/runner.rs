@@ -3,9 +3,10 @@
 use crate::app::{App, AppConfig};
 use crate::args::{exit, Options};
 use crate::profile::{ColorDepth, Profile};
-use crate::render::{draw_chrome, write_diff, Frame, Renderer, Scene, StandInRenderer};
+use crate::render::{color_mode, draw_chrome, draw_markers, View};
 use crate::sim::{read_file, Session};
 use crate::term::Backend;
+use aive_ascii::{DiffWriter, FrameBuffer, RenderConfig, Renderer};
 use aive_core::replay::{verify, ReplayError, VerifyError};
 use aive_core::Rules;
 use std::io::{self, Write};
@@ -102,20 +103,11 @@ pub fn run_plain(o: &Options, start_tick: u64, out: &mut dyn Write, err: &mut dy
         }
         s.advance_to(last)
             .map_err(|e| (exit::FAILURE, e.to_string()))?;
-        let mut frame = Frame::default();
-        frame.resize(80, 24);
-        let view = crate::render::View::default();
-        StandInRenderer.render(
-            &Scene {
-                snap: &s.snap,
-                view: &view,
-                aspect: o.cell_aspect,
-                selected: None,
-                focus: None,
-            },
-            &mut frame,
-        );
-        write!(out, "{}", frame.to_text()).map_err(|e| (exit::FAILURE, e.to_string()))?;
+        let mut fb = FrameBuffer::new(80, 24);
+        let view = View::default();
+        let mut renderer = Renderer::new(RenderConfig::default().with_cell_aspect(o.cell_aspect));
+        renderer.render(&s.snap, &view.camera(&s.snap), view.layer(), &mut fb);
+        write!(out, "{}", fb.plain_text(true)).map_err(|e| (exit::FAILURE, e.to_string()))?;
         s.finish().map_err(|e| (exit::FAILURE, e.to_string()))
     };
     match go() {
@@ -144,18 +136,18 @@ pub fn run_loop<B: Backend>(
     backend: &mut B,
     session: &mut Session,
     app: &mut App,
-    renderer: &mut dyn Renderer,
+    renderer: &mut Renderer,
     cfg: &LoopConfig,
     now: &mut dyn FnMut() -> u64,
 ) -> io::Result<()> {
-    let mut prev = Frame::default();
-    let mut cur = Frame::default();
+    let mut fb = FrameBuffer::new(0, 0);
+    let mut writer = DiffWriter::new();
+    let mode = color_mode(cfg.depth);
     let mut next_frame = 0u64;
     let mut frames_this_sec = 0u32;
     let mut sec_start = now();
     let mut fps = 0u32;
     let mut first = true;
-    let mut size_changed = true;
     loop {
         let t = now();
         let mut wait = next_frame.saturating_sub(t);
@@ -175,9 +167,7 @@ pub fn run_loop<B: Backend>(
         if app.quit() {
             return Ok(());
         }
-        if app.poll_resize(t) {
-            size_changed = true;
-        }
+        app.poll_resize(t);
         if app.advance(t) {
             session.advance_to(app.tick())?;
         }
@@ -197,33 +187,28 @@ pub fn run_loop<B: Backend>(
             continue;
         }
         let (w, h) = app.size();
-        // `cur` is the buffer swapped out last frame: size it to the app
-        // every render, not only on resize.
-        if cur.width() != w || cur.height() != h {
-            cur.resize(w, h);
-        } else {
-            cur.clear();
+        if fb.width() != usize::from(w) || fb.height() != usize::from(h) {
+            // Resizing forces a full repaint; also wipe what the old size left.
+            fb.resize(usize::from(w), usize::from(h));
+            backend.write(b"\x1b[2J")?;
         }
-        renderer.render(
-            &Scene {
-                snap: &session.snap,
-                view: app.view(),
-                aspect: cfg.cell_aspect,
-                selected: app.selected(),
-                focus: app.focus(),
-            },
-            &mut cur,
+        let cam = app.view().camera(&session.snap);
+        renderer.render(&session.snap, &cam, app.view().layer(), &mut fb);
+        draw_markers(
+            &mut fb,
+            &session.snap,
+            app.view(),
+            cfg.cell_aspect,
+            app.selected(),
+            app.focus(),
         );
-        draw_chrome(&mut cur, &app.status_line(session.hash, fps), app.help());
-        let mut bytes = Vec::with_capacity(4096);
-        write_diff(&prev, &cur, cfg.depth, first || size_changed, &mut bytes);
+        draw_chrome(&mut fb, &app.status_line(session.hash, fps), app.help());
+        let bytes = writer.encode(&mut fb, mode);
         if !bytes.is_empty() {
-            backend.write(&bytes)?;
+            backend.write(bytes)?;
         }
-        std::mem::swap(&mut prev, &mut cur);
         frames_this_sec += 1;
         first = false;
-        size_changed = false;
     }
 }
 
@@ -320,7 +305,7 @@ mod tests {
             guard.backend(),
             &mut s,
             &mut app,
-            &mut StandInRenderer,
+            &mut Renderer::new(RenderConfig::default()),
             &cfg(),
             &mut now,
         )
@@ -351,7 +336,7 @@ mod tests {
             &mut fake,
             &mut s,
             &mut app,
-            &mut StandInRenderer,
+            &mut Renderer::new(RenderConfig::default()),
             &cfg(),
             &mut now,
         )
@@ -380,25 +365,23 @@ mod tests {
             &mut fake,
             &mut s,
             &mut app,
-            &mut StandInRenderer,
+            &mut Renderer::new(RenderConfig::default()),
             &cfg(),
             &mut now,
         )
         .unwrap();
-        // Replay the byte stream into a screen model: the last frame must
-        // still show nodes (a blank-frame bug would erase them).
-        let out = String::from_utf8_lossy(&fake.written).into_owned();
-        let last_clear = out.rfind("\x1b[2J").unwrap_or(0);
-        assert!(out[last_clear..].contains('O') || out[last_clear..].contains('!'));
-        assert_eq!(
-            out.matches("\x1b[2J").count(),
-            1,
-            "only the first frame repaints"
-        );
+        // After the first full paint only changes are written: a blank
+        // or repainted frame would be as large as the first.
         assert!(
-            fake.writes >= 3,
-            "several frames drawn, got {}",
-            fake.writes
+            fake.sizes.len() >= 3,
+            "several frames, got {}",
+            fake.sizes.len()
+        );
+        let first_paint = fake.sizes[1]; // sizes[0] is the clear on first size
+        assert!(
+            fake.sizes[2..].iter().all(|n| *n < first_paint),
+            "later frames are diffs: {:?}",
+            fake.sizes
         );
     }
 

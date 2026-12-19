@@ -96,13 +96,16 @@ fn interactive(o: &args::Options, profile: &Profile) -> i32 {
         depth: runner::output_depth(o, profile, true),
         cell_aspect: o.cell_aspect,
     };
+    let mut renderer = aive_ascii::Renderer::new(
+        aive_ascii::RenderConfig::default().with_cell_aspect(o.cell_aspect),
+    );
     let t0 = Instant::now();
     let mut now = move || t0.elapsed().as_millis() as u64;
     let result = runner::run_loop(
         guard.backend(),
         &mut session,
         &mut app,
-        &mut render::StandInRenderer,
+        &mut renderer,
         &lc,
         &mut now,
     );

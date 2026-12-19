@@ -45,15 +45,17 @@ Keys: `h j k l`/arrows orbit, `+ -`/scroll zoom, `Tab` focus (flagged and
 culling first), `1`-`4` isolate a layer, `Space` pause the sim (orbit keeps
 working), `?` help, `q`/`Esc`/`Ctrl-C` quit.
 
-## Seams still to fill
+## Built on
 
-- `src/render.rs` has a `Renderer` trait and a small stand-in; replace the
-  stand-in with `aive-ascii` when its renderer lands.
+- Rendering and the ANSI diff writer are `aive-ascii`'s (`Renderer`,
+  `FrameBuffer`, `DiffWriter`, `ColorMode`), with its `parallel` feature on
+  (`AIVE_THREADS` caps workers). `src/render.rs` is only glue: orbit view,
+  picking projection, selection/focus markers, status line and help overlay.
 - The simulation is `aive-core`'s: `src/sim.rs` steps `State` from the seeded
   `hygiene_cascade` generator (or a recorded replay) and writes the same
   `.aive-replay.jsonl` that `aive_core::replay` reads, with checkpoints every
   40 ticks. `--verify` and `--from-tick` call `aive_core::replay::{verify, rewind}`.
-  `aive-runtime` is not linked yet.
+- `aive-runtime` is not linked yet.
 
 ## Termux build notes
 
