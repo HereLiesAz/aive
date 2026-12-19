@@ -8,6 +8,7 @@
 pub mod executor;
 pub mod runtime_loop;
 pub mod supervisor;
+mod tree;
 
 pub use executor::{EffectExecutor, EventSink, WorkerExecutor, WorkerLauncher};
 pub use runtime_loop::{RuntimeLoop, TickReport};
