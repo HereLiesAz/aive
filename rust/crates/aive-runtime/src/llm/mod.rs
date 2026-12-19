@@ -9,6 +9,7 @@ pub mod chat;
 pub mod client;
 pub mod decode;
 pub mod errors;
+pub mod responses;
 pub mod sse;
 
 pub use anthropic::{anthropic_request, AnthropicDecoder};
@@ -23,4 +24,5 @@ pub use errors::{
     retry_after_millis_in, should_fail_over, ErrorKind, MAX_COOLDOWN_MILLIS,
     MAX_RETRY_AFTER_MILLIS,
 };
+pub use responses::{responses_request, ResponsesDecoder};
 pub use sse::{SseError, SseEvent, SseParser};
