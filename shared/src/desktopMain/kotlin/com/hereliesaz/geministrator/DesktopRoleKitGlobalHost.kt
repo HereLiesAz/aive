@@ -32,7 +32,7 @@ class DesktopRoleKitGlobalHost(
         val roles = allRoles()
         val known = roles.map { RoleKit.slugOf(it) }.toSet()
         // Something written for a role that is gone (a Store package removed) is still listed, so it can still be removed.
-        return roles.map { RoleKitGlobalRole(it.id.value, it.name, RoleKit.slugOf(it) in on) } + (on - known).sorted().map { RoleKitGlobalRole(it, it, true) }
+        return roles.map { RoleKitGlobalRole(it.id.value, it.name, RoleKit.slugOf(it) in on) } + (on - known).filterNot { it.startsWith("plug-") }.sorted().map { RoleKitGlobalRole(it, it, true) }
     }
 
     override suspend fun preview(roleId: String): List<String> {

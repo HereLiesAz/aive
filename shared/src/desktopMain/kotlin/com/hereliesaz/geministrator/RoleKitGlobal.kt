@@ -48,14 +48,17 @@ class RoleKitGlobal(
     /** What a global install of [role] would write for the CLIs in [providerIds] that have a verified global location. */
     fun targets(role: RoleDefinition, providerIds: Collection<String>): List<RoleKitGlobalTarget> {
         val mayEdit = AgentCapability.RepositoryWrite in role.capabilitiesRequired || RoleAuthority.Implement in role.authorities
+        return providerIds.sorted().flatMap { provider -> targetsFor(provider, RoleKit.globalFilesFor(provider, role, mayEdit)) }
+    }
+
+    /** [kits] (paths relative to the home folder) as targets for [provider]; one that would leave its root is dropped. */
+    fun targetsFor(provider: String, kits: List<KitFile>): List<RoleKitGlobalTarget> {
         val base = home.canonicalFile
-        return providerIds.sorted().flatMap { provider ->
-            RoleKit.globalFilesFor(provider, role, mayEdit).mapNotNull { kit ->
-                val file = if (provider == "cli-codex" && codexHome != null) File(codexHome, kit.relativePath.removePrefix(".codex/")) else File(base, kit.relativePath)
-                val allowedRoot = if (provider == "cli-codex" && codexHome != null) codexHome.canonicalFile else base
-                if (kit.relativePath.contains("..") || !file.canonicalFile.toPath().startsWith(allowedRoot.toPath())) null
-                else RoleKitGlobalTarget(provider, file, kit)
-            }
+        return kits.mapNotNull { kit ->
+            val file = if (provider == "cli-codex" && codexHome != null) File(codexHome, kit.relativePath.removePrefix(".codex/")) else File(base, kit.relativePath)
+            val allowedRoot = if (provider == "cli-codex" && codexHome != null) codexHome.canonicalFile else base
+            if (kit.relativePath.contains("..") || !file.canonicalFile.toPath().startsWith(allowedRoot.toPath())) null
+            else RoleKitGlobalTarget(provider, file, kit)
         }
     }
 
