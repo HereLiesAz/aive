@@ -5,6 +5,7 @@
 
 use crate::arena::{Arena, NodeId};
 use crate::hash::{hash_f32_slice, hash_u32_slice, hash_u64_slice, FNV_OFFSET};
+use crate::hygiene::{cull_trigger_for_trophic, flag_for_echo, ECHO_MAX, TROPHIC_START};
 use crate::lifecycle::{transition, HygieneFlag, LifecycleTrigger, NodeLifecycle};
 use crate::ring::EventRing;
 use crate::snapshot::{EdgeColumns, NodeColumns, PulseColumns, RenderSnapshot};
@@ -47,6 +48,10 @@ pub struct Rules {
     pub wave_start_radius: f32,
     /// Node sphere radius.
     pub node_radius: f32,
+    /// Echo (hundredths) a node on a strong closed loop gains per tick. NEW rule.
+    pub cycle_echo_per_tick: i32,
+    /// Trophic reserve (hundredths) a flagged node loses per tick. NEW rule.
+    pub trophic_drain_per_tick: i32,
     /// Capacity of the in-state event log.
     pub log_capacity: usize,
 }
@@ -61,6 +66,8 @@ impl Default for Rules {
             wave_speed: 1.0,
             wave_start_radius: 0.1,
             node_radius: 0.3,
+            cycle_echo_per_tick: 400,
+            trophic_drain_per_tick: 50,
             log_capacity: 256,
         }
     }
@@ -77,6 +84,10 @@ pub struct Node {
     pub lifecycle: NodeLifecycle,
     /// Ticks since spawn.
     pub age_ticks: u32,
+    /// Echo in hundredths (`0..=10000`).
+    pub echo: i32,
+    /// Trophic reserve in hundredths (`0..=10000`).
+    pub trophic: i32,
 }
 
 /// A directed filament.
@@ -312,6 +323,8 @@ impl State {
                     trust: 1.0,
                     lifecycle: NodeLifecycle::Spawning,
                     age_ticks: 0,
+                    echo: 0,
+                    trophic: TROPHIC_START,
                 });
                 fx.push(DomainEffect::NodeSpawned { id });
                 if let Some(p) = parent {
@@ -437,19 +450,17 @@ impl State {
         }
     }
 
-    /// Flags Active nodes whose trust is below the floor: `CircularReasoning`
-    /// when the node sits on a closed loop of strong filaments, else `TrustDrift`.
+    /// Hygiene pass (NEW rules, not Kotlin ports; see `docs/RUST-HYGIENE-RULES.md`):
+    /// 1. Active nodes on a closed loop of strong filaments accrue Echo
+    ///    (`cycle_echo_per_tick`); at septic Echo they are flagged via
+    ///    [`flag_for_echo`] (`CircularReasoning`).
+    /// 2. Remaining Active nodes whose trust is below the floor get `TrustDrift`.
+    /// 3. Flagged nodes lose trophic reserve each tick; at zero
+    ///    [`cull_trigger_for_trophic`] begins a cull.
     fn hygiene(&mut self, fx: &mut Vec<DomainEffect>) {
         let floor = self.rules.trust_floor;
-        let candidates: Vec<NodeId> = self
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.lifecycle == NodeLifecycle::Active && n.trust < floor)
-            .map(|(id, _)| id)
-            .collect();
-        if candidates.is_empty() {
-            return;
-        }
+        let rate = self.rules.cycle_echo_per_tick;
+        let drain = self.rules.trophic_drain_per_tick;
         let slots = self.nodes.slot_count();
         let mut adj: Vec<Vec<u32>> = vec![Vec::new(); slots];
         for e in &self.edges {
@@ -460,17 +471,39 @@ impl State {
                 adj[e.from.index as usize].push(e.to.index);
             }
         }
-        for id in candidates {
-            let reason = if on_cycle(&adj, id.index) {
-                HygieneFlag::CircularReasoning
-            } else {
-                HygieneFlag::TrustDrift
+        let ids: Vec<NodeId> = self.nodes.iter().map(|(id, _)| id).collect();
+        for id in ids {
+            let looped = self
+                .nodes
+                .get(id)
+                .is_some_and(|n| n.lifecycle == NodeLifecycle::Active && on_cycle(&adj, id.index));
+            let Some(n) = self.nodes.get_mut(id) else {
+                continue;
             };
-            if let Some(n) = self.nodes.get_mut(id) {
-                if let Ok(next) = transition(n.lifecycle, LifecycleTrigger::Flag(reason)) {
-                    n.lifecycle = next;
-                    fx.push(DomainEffect::NodeFlagged { id, reason });
+            match n.lifecycle {
+                NodeLifecycle::Active => {
+                    if looped {
+                        n.echo = (n.echo + rate).clamp(0, ECHO_MAX);
+                    }
+                    let flag = flag_for_echo(n.echo)
+                        .or((n.trust < floor).then_some(HygieneFlag::TrustDrift));
+                    if let Some(reason) = flag {
+                        if let Ok(next) = transition(n.lifecycle, LifecycleTrigger::Flag(reason)) {
+                            n.lifecycle = next;
+                            fx.push(DomainEffect::NodeFlagged { id, reason });
+                        }
+                    }
                 }
+                NodeLifecycle::Flagged { .. } => {
+                    n.trophic = (n.trophic - drain).max(0);
+                    if let Some(t) = cull_trigger_for_trophic(n.trophic) {
+                        if let Ok(next) = transition(n.lifecycle, t) {
+                            n.lifecycle = next;
+                            fx.push(DomainEffect::NodeCullingStarted { id });
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -546,6 +579,12 @@ impl State {
         h = hash_u32_slice(h, &gens);
         let ages: Vec<u32> = self.nodes.iter().map(|(_, n)| n.age_ticks).collect();
         h = hash_u32_slice(h, &ages);
+        let ledgers: Vec<u32> = self
+            .nodes
+            .iter()
+            .flat_map(|(_, n)| [n.echo as u32, n.trophic as u32])
+            .collect();
+        h = hash_u32_slice(h, &ledgers);
         let targets: Vec<f32> = self.edges.iter().map(|e| e.target_flux).collect();
         h = hash_f32_slice(h, &targets);
         let maxes: Vec<f32> = self.pulses.iter().map(|p| p.max_radius).collect();
