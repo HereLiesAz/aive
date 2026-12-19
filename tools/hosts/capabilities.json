@@ -330,20 +330,17 @@
       "claude": {
         "SessionStart": "startup|resume",
         "UserPromptSubmit": null,
-        "Stop": null,
-        "SessionEnd": null
+                "SessionEnd": null
       },
       "codex": {
         "SessionStart": "startup|resume",
         "UserPromptSubmit": null,
-        "Stop": null,
-        "SessionEnd": null
+                "SessionEnd": null
       },
       "gemini": {
         "SessionStart": null,
         "BeforeAgent": null,
-        "AfterAgent": null,
-        "SessionEnd": null
+                "SessionEnd": null
       }
     },
     "common_safety": [

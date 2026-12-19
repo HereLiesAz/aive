@@ -24,17 +24,6 @@
         "matcher": "startup|resume"
       }
     ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "command": "aive-memory hook Stop --host codex",
-            "timeout": 5,
-            "type": "command"
-          }
-        ]
-      }
-    ],
     "UserPromptSubmit": [
       {
         "hooks": [

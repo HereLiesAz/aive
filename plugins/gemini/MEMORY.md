@@ -14,7 +14,7 @@ gemini extensions link plugins/gemini/aive-memory
 
 Restart the CLI session afterwards.
 
-Verified against geminicli.com: hooks live in `hooks/hooks.json` inside the extension; events `SessionStart`, `BeforeAgent` (recall), `AfterAgent` (collect) and `SessionEnd` (bank); `hookSpecificOutput.additionalContext` and `systemMessage` on stdout; `timeout` in milliseconds. The page does not show the extension file's inner layout, so it is written like the `settings.json` hooks block (not run). Google's page says Antigravity CLI replaced Gemini CLI on 2026-06-18.
+Verified against geminicli.com: hooks live in `hooks/hooks.json` inside the extension; events `SessionStart`, `BeforeAgent` (cues) and `SessionEnd` (the whole chat from `transcript_path`); `hookSpecificOutput.additionalContext` and `systemMessage` on stdout; `timeout` in milliseconds. The page does not show the extension file's inner layout, so it is written like the `settings.json` hooks block (not run). Google's page says Antigravity CLI replaced Gemini CLI on 2026-06-18.
 
 ## Switches
 

@@ -12,7 +12,7 @@ These files expect the `aive-memory` launcher on your PATH. Build it with `./gra
 2. Hooks: copy `hooks.json` to `~/.codex/hooks.json` (or merge its `hooks` into yours). Codex asks you to review and trust a hook before it runs (`/hooks`).
 3. Skills: copy the folders in `skills/` into `~/.agents/skills/`. Optional: append `AGENTS.md` to your repository's own.
 
-Hooks format read from OpenAI's Codex hooks page: `hooks.json`, events `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`, `additionalContext` under `hookSpecificOutput`, timeouts in seconds. Codex's page does not say that `systemMessage` is shown, so the recall line is the first line of the injected context instead, and no notice is printed. Not run: no Codex session loaded these.
+Hooks format read from OpenAI's Codex hooks page: `hooks.json`, events `SessionStart`, `UserPromptSubmit`, `SessionEnd`, `transcript_path`, `additionalContext` under `hookSpecificOutput`, timeouts in seconds. Codex's page does not say that `systemMessage` is shown, so the recall line is the first line of the injected context instead, and no notice is printed. Not run: no Codex session loaded these.
 
 ## Switches
 

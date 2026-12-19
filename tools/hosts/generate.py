@@ -274,9 +274,9 @@ def host_memory(cat, out):
     w(out, base + "/.mcp.json", jdump({"mcpServers": mem_servers(m)}))
     w(out, base + "/hooks/hooks.json", jdump(mem_hooks(m, "claude")))
     mem_skills(m, base + "/skills", out)
-    w(out, base + "/README.md", "# The Aive memory for Claude Code\n\nA Claude Code plugin: the `aive-memory` MCP server, %d skills and hooks that recall at session start (`SessionStart`) and on each prompt (`UserPromptSubmit`), collect what the session said (`Stop`) and bank it as one session when it ends (`SessionEnd`), as the app's own session capture does. Generated; do not edit by hand.\n\n" % n + MEM_BRIDGE +
+    w(out, base + "/README.md", "# The Aive memory for Claude Code\n\nA Claude Code plugin: the `aive-memory` MCP server, %d skills and hooks that inject triggered memory cues on each prompt (`UserPromptSubmit`) and, when the session ends (`SessionEnd`), hand the host's whole chat to the memory layer once, as the app's own session capture does. Generated; do not edit by hand.\n\n" % n + MEM_BRIDGE +
       "## Install\n\n~~~bash\nclaude plugin marketplace add ./\nclaude plugin install aive-memory@%s\n~~~\n\nOr try it without installing: `claude --plugin-dir plugins/claude/aive-memory`. Check with `claude plugin validate plugins/claude/aive-memory`.\n\n" % p["marketplace"] +
-      "## Hooks\n\nFormat read from Claude Code's hooks reference: `hooks/hooks.json` in the plugin, `hookSpecificOutput.additionalContext` for context, `systemMessage` for the line shown to you, `timeout` in seconds. Every hook is one command, `aive-memory hook <event> --host claude`, which answers `{}` and exits 0 on any problem, switch or timeout. `Stop` only collects and never returns context, because that would make the host carry on; `SessionEnd` banks the session.\n\n" + MEM_SWITCHES +
+      "## Hooks\n\nFormat read from Claude Code's hooks reference: `hooks/hooks.json` in the plugin, `hookSpecificOutput.additionalContext` for context, `systemMessage` for the line shown to you, `timeout` in seconds. Every hook is one command, `aive-memory hook <event> --host claude`, which answers `{}` and exits 0 on any problem, switch or timeout. `SessionEnd` reads the `transcript_path` the host gives and banks the complete chat once; a host that dies without an end event deposits nothing.\n\n" + MEM_SWITCHES +
       "Publishing this to a marketplace is the owner's decision and has not been done. Not run: no Claude Code session loaded it.\n")
     # Codex
     base = "plugins/codex/memory"
@@ -288,7 +288,7 @@ def host_memory(cat, out):
       "## Install\n\n1. MCP: `codex mcp add aive-memory -- aive-memory serve` (or paste `config.toml.snippet` into `~/.codex/config.toml`).\n"
       "2. Hooks: copy `hooks.json` to `~/.codex/hooks.json` (or merge its `hooks` into yours). Codex asks you to review and trust a hook before it runs (`/hooks`).\n"
       "3. Skills: copy the folders in `skills/` into `~/.agents/skills/`. Optional: append `AGENTS.md` to your repository's own.\n\n"
-      "Hooks format read from OpenAI's Codex hooks page: `hooks.json`, events `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`, `additionalContext` under `hookSpecificOutput`, timeouts in seconds. Codex's page does not say that `systemMessage` is shown, so the recall line is the first line of the injected context instead, and no notice is printed. Not run: no Codex session loaded these.\n\n" + MEM_SWITCHES)
+      "Hooks format read from OpenAI's Codex hooks page: `hooks.json`, events `SessionStart`, `UserPromptSubmit`, `SessionEnd`, `transcript_path`, `additionalContext` under `hookSpecificOutput`, timeouts in seconds. Codex's page does not say that `systemMessage` is shown, so the recall line is the first line of the injected context instead, and no notice is printed. Not run: no Codex session loaded these.\n\n" + MEM_SWITCHES)
     # Gemini CLI
     base = "plugins/gemini/aive-memory"
     ext = {"name": p["name"], "version": p["version"], "description": p["description"], "contextFileName": "GEMINI.md", "mcpServers": mem_servers(m)}
@@ -298,7 +298,7 @@ def host_memory(cat, out):
     mem_skills(m, base + "/skills", out)
     w(out, "plugins/gemini/MEMORY.md", "# The Aive memory for Gemini CLI (extension)\n\nGenerated; do not edit by hand.\n\n" + MEM_BRIDGE +
       "## Install\n\n~~~bash\ngemini extensions link plugins/gemini/aive-memory\n~~~\n\nRestart the CLI session afterwards.\n\n"
-      "Verified against geminicli.com: hooks live in `hooks/hooks.json` inside the extension; events `SessionStart`, `BeforeAgent` (recall), `AfterAgent` (collect) and `SessionEnd` (bank); `hookSpecificOutput.additionalContext` and `systemMessage` on stdout; `timeout` in milliseconds. The page does not show the extension file's inner layout, so it is written like the `settings.json` hooks block (not run). Google's page says Antigravity CLI replaced Gemini CLI on 2026-06-18.\n\n" + MEM_SWITCHES)
+      "Verified against geminicli.com: hooks live in `hooks/hooks.json` inside the extension; events `SessionStart`, `BeforeAgent` (cues) and `SessionEnd` (the whole chat from `transcript_path`); `hookSpecificOutput.additionalContext` and `systemMessage` on stdout; `timeout` in milliseconds. The page does not show the extension file's inner layout, so it is written like the `settings.json` hooks block (not run). Google's page says Antigravity CLI replaced Gemini CLI on 2026-06-18.\n\n" + MEM_SWITCHES)
     # Antigravity: MCP and skills only
     base = "plugins/antigravity/memory"
     w(out, base + "/mcp_config.json", jdump({"mcpServers": mem_servers(m)}))

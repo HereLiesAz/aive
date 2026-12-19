@@ -75,8 +75,6 @@ class MemoryConfig(
         if (fileStamp(home) == stamp) this else MemoryConfig(home, parse(runCatching { File(home, "aive-memory.properties").readText() }.getOrDefault("")), env)
 
     val banksDir: File get() = File(home, "banks")
-    /** Sessions in progress, kept until the session ends and is banked as one (like the app's capture journal). */
-    val journalDir: File get() = File(home, "hook-journal")
 
     private fun envKey(prefix: String, name: String) = prefix + name.uppercase().replace('-', '_').replace('.', '_')
 

@@ -1,6 +1,6 @@
 # The Aive memory for Claude Code
 
-A Claude Code plugin: the `aive-memory` MCP server, 3 skills and hooks that recall at session start (`SessionStart`) and on each prompt (`UserPromptSubmit`), collect what the session said (`Stop`) and bank it as one session when it ends (`SessionEnd`), as the app's own session capture does. Generated; do not edit by hand.
+A Claude Code plugin: the `aive-memory` MCP server, 3 skills and hooks that inject triggered memory cues on each prompt (`UserPromptSubmit`) and, when the session ends (`SessionEnd`), hand the host's whole chat to the memory layer once, as the app's own session capture does. Generated; do not edit by hand.
 
 ## The server
 
@@ -17,7 +17,7 @@ Or try it without installing: `claude --plugin-dir plugins/claude/aive-memory`. 
 
 ## Hooks
 
-Format read from Claude Code's hooks reference: `hooks/hooks.json` in the plugin, `hookSpecificOutput.additionalContext` for context, `systemMessage` for the line shown to you, `timeout` in seconds. Every hook is one command, `aive-memory hook <event> --host claude`, which answers `{}` and exits 0 on any problem, switch or timeout. `Stop` only collects and never returns context, because that would make the host carry on; `SessionEnd` banks the session.
+Format read from Claude Code's hooks reference: `hooks/hooks.json` in the plugin, `hookSpecificOutput.additionalContext` for context, `systemMessage` for the line shown to you, `timeout` in seconds. Every hook is one command, `aive-memory hook <event> --host claude`, which answers `{}` and exits 0 on any problem, switch or timeout. `SessionEnd` reads the `transcript_path` the host gives and banks the complete chat once; a host that dies without an end event deposits nothing.
 
 ## Switches
 

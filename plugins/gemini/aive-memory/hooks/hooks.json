@@ -1,18 +1,6 @@
 {
   "description": "Recall relevant memory at session start and on each prompt; keep what mattered at the end. Switch off per host or bank with `aive-memory switch`. Fails open.",
   "hooks": {
-    "AfterAgent": [
-      {
-        "hooks": [
-          {
-            "command": "aive-memory hook AfterAgent --host gemini",
-            "name": "aive-memory-afteragent",
-            "timeout": 5000,
-            "type": "command"
-          }
-        ]
-      }
-    ],
     "BeforeAgent": [
       {
         "hooks": [

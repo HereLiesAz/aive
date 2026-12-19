@@ -62,7 +62,7 @@ open class MemoryService(
      * engine's lineage store. No other bank is read and none is added: a run with no project or repository is an unparented root and reads only
      * its own. The app's bank, when the keeper switched it on, is asked too.
      */
-    open suspend fun recall(query: String, limit: Int, chain: Chain, maxChars: Int = 600): RecallResult {
+    open suspend fun recall(query: String, limit: Int, chain: Chain, maxChars: Int = 600, resolution: MemoryResolution = MemoryResolution.Context): RecallResult {
         val q = MemoryScrub.clean(query).take(300).trim()
         if (!config.enabled) return RecallResult(emptyList(), emptyList(), listOf("Memory is switched off."))
         if (q.length < 2) return RecallResult(emptyList(), emptyList(), listOf("The query was empty."))
@@ -72,7 +72,7 @@ open class MemoryService(
         val searched = mutableListOf<String>()
         try {
             banks.useLine(chain.workflows) { open ->
-                val hits = open.layer.tool.grip(MemoryQuery(text = q, resolution = MemoryResolution.Context, maxResults = n)).hits
+                val hits = open.layer.tool.grip(MemoryQuery(text = q, resolution = resolution, maxResults = n)).hits
                 found += present(open, hits.map { it.node to it.score }, chain.run, maxChars).mapIndexed { i, r -> r.copy(bank = hits[i].provenance?.producedByWorkflow ?: chain.run) }
                 searched += chain.workflows.filter { banks.file(banks.stemOf(it)).exists() && config.bankOn(banks.stemOf(it)) }
             }

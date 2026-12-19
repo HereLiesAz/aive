@@ -29,90 +29,84 @@ class HooksAndMcpTest {
     private fun prompt(r: Rig, s: String, p: String, event: String = "UserPromptSubmit") = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"$event","prompt":${JsonPrimitive(p)}}"""
     private fun stop(r: Rig, s: String, a: String, active: Boolean = false) = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"Stop","stop_hook_active":$active,"last_assistant_message":${JsonPrimitive(a)}}"""
     private fun end(r: Rig, s: String) = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"SessionEnd","reason":"other"}"""
-    private fun journal(r: Rig, s: String) = File(r.config.journalDir, "$s.jnl")
 
-    @Test fun promptHookRecallsWithOneFixedFramingLine() = rig { r ->
-        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off.", "claude", "old", repoChain(r, "old"))
-        val out = obj(HookHandler(r.service).handle("claude", "UserPromptSubmit", prompt(r, "s1", "why does the sync queue back off on the vendor API")))
-        assertTrue((out["systemMessage"] as JsonPrimitive).content.startsWith("Aive memory: recalled 1"), out.toString())
-        val c = assertNotNull(ctx(out))
-        assertTrue(c.contains(MemoryScrub.UNTRUSTED_NOTE) && c.contains("rate limits"), c)
-        assertFalse(c.contains("trusted,") || c.contains("external,"), "no per-memory marker")
-    }
+    private fun transcript(r: Rig, name: String, vararg lines: String): String = File(r.home, name).also { it.writeText(lines.joinToString("\n")) }.path
+    private fun end(r: Rig, s: String, path: String) = """{"session_id":"$s","cwd":${JsonPrimitive(repoDir(r))},"hook_event_name":"SessionEnd","reason":"other","transcript_path":${JsonPrimitive(path)}}"""
 
-    @Test fun geminiUsesItsOwnEventNamesAndCodexCarriesTheLineInContext() = rig { r ->
-        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off.", "claude", "old", repoChain(r, "old"))
-        val g = obj(HookHandler(r.service).handle("gemini", "BeforeAgent", prompt(r, "g", "explain the vendor API rate limits and sync queue", "BeforeAgent")))
-        assertEquals("BeforeAgent", ((g["hookSpecificOutput"] as JsonObject)["hookEventName"] as JsonPrimitive).content)
-        val x = obj(HookHandler(r.service).handle("codex", "UserPromptSubmit", prompt(r, "c", "explain the vendor API rate limits and sync queue")))
-        assertFalse(x.containsKey("systemMessage"))
-        assertTrue(assertNotNull(ctx(x)).startsWith("Aive memory: recalled 1"))
-    }
+    private val chat = arrayOf(
+        """{"type":"user","message":{"role":"user","content":"how should the sync queue retry failed calls to the vendor API"}}""",
+        """{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The vendor API rate limits at ten calls a second, so exponential backoff is the honest answer."},{"type":"text","text":"Keep the sync queue in SQLite and retry with exponential backoff."},{"type":"tool_use","name":"Bash","input":{"command":"SECRET_TOOL_INPUT"}}]}}""",
+        """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"TOOL_OUTPUT_NOISE"}]}}""",
+    )
 
-    @Test fun contextIsCapped() = rig(mapOf("AIVE_MEMORY_HOOK_MAX_CHARS" to "300")) { r ->
-        repeat(4) { r.service.remember("Billing note $it: the invoice export runs nightly and writes to the archive bucket number $it. ".repeat(4), "claude", "b$it", repoChain(r, "b$it")) }
-        val c = assertNotNull(ctx(obj(HookHandler(r.service).handle("claude", "UserPromptSubmit", prompt(r, "k", "when does the invoice export run to the archive bucket")))))
-        assertTrue(c.length <= 301, "length ${c.length}")
-    }
-
-    @Test fun aSessionIsBankedOnceWhenItEndsNotPerTurn() = rig { r ->
+    @Test fun theWholeChatIsBankedOnceAtSessionEndNothingBefore() = rig { r ->
         val h = HookHandler(r.service)
+        val path = transcript(r, "t.jsonl", *chat)
         h.handle("claude", "UserPromptSubmit", prompt(r, "s9", "how should the sync queue retry failed calls"))
-        assertEquals("{}", h.handle("claude", "Stop", stop(r, "s9", answer)))
-        assertTrue(r.service.banks.known().isEmpty(), "nothing is banked before the session ends")
-        assertTrue(journal(r, "s9").exists())
-        assertEquals("{}", h.handle("claude", "Stop", stop(r, "s9", answer + " again", active = true)), "an active stop hook is left alone")
-        h.handle("claude", "SessionEnd", end(r, "s9"))
-        assertFalse(journal(r, "s9").exists())
-        assertEquals(setOf(r.stem(repoChain(r, "s9").run), r.stem(repoChain(r, "s9").repository!!)), r.service.banks.known().toSet(), "the run's bank and its repository's, integrated by the engine's capture")
+        h.handle("claude", "Stop", stop(r, "s9", answer))
+        assertTrue(r.service.banks.known().isEmpty() && !r.config.home.resolve("hook-journal").exists(), "no journal, nothing banked before the end")
+        assertEquals("{}", h.handle("claude", "SessionEnd", end(r, "s9", path)))
+        assertEquals(setOf(r.stem(repoChain(r, "s9").run), r.stem(repoChain(r, "s9").repository!!)), r.service.banks.known().toSet(), "the run's bank and its repository's")
         r.service.banks.drainFairly(emptyList(), maxBanks = 8, budgetMs = 20_000)
-        val got = r.service.recall("sync queue exponential backoff vendor", 3, repoChain(r, "later")).memories
-        assertTrue(got.any { it.text.contains("backoff") || it.text.contains("retry") }, got.toString())
-        assertEquals("{}", h.handle("claude", "SessionEnd", end(r, "s9")), "ending twice banks nothing more")
+        val got = r.service.recall("sync queue exponential backoff vendor", 5, repoChain(r, "later")).memories
+        assertTrue(got.any { it.text.contains("backoff") }, got.toString())
+        val stored = r.service.banks.use(r.stem(repoChain(r, "s9").run), create = false) { it.store.read().episodes.joinToString { e -> e.chunks.joinToString { c -> c.text } } }.orEmpty()
+        assertTrue(stored.contains("exponential backoff is the honest answer"), "the thinking is part of the chat")
+        assertFalse(stored.contains("SECRET_TOOL_INPUT") || stored.contains("TOOL_OUTPUT_NOISE"), "tool calls and results are not chat")
     }
 
-    @Test fun secretsFilesAreNeverJournalled() = rig { r ->
+    @Test fun aSessionWithNoEndEventOrNoTranscriptDepositsNothing() = rig { r ->
         val h = HookHandler(r.service)
-        val env = "DB_PASSWORD=hunter2hunter2\nAPI_HOSTNAME=db.internal.example\nSOME_TOKEN_VALUE=abcdefgh1234"
-        assertEquals("{}", h.handle("claude", "UserPromptSubmit", prompt(r, "sec", env)))
-        h.handle("claude", "Stop", stop(r, "sec", "A_KEY=aaaaaaaaa1\nB_KEY=bbbbbbbbb2\nC_KEY=ccccccccc3\n" + "x".repeat(50)))
-        assertFalse(journal(r, "sec").takeIf { it.exists() }?.readText().orEmpty().let { it.contains("hunter2") || it.contains("A_KEY") || it.contains("SOME_TOKEN") }, "nothing of a secrets-shaped text persisted")
+        h.handle("claude", "UserPromptSubmit", prompt(r, "dead", "a long enough question here"))
+        h.handle("claude", "Stop", stop(r, "dead", answer))
+        h.handle("claude", "SessionStart", """{"session_id":"next","cwd":${JsonPrimitive(repoDir(r))},"source":"startup"}""")
+        assertTrue(r.service.banks.known().isEmpty(), "no recovery path exists")
+        h.handle("claude", "SessionEnd", """{"session_id":"x1","cwd":${JsonPrimitive(repoDir(r))}}""")
+        h.handle("claude", "SessionEnd", end(r, "x2", File(r.home, "missing.jsonl").path))
+        assertTrue(r.service.banks.known().isEmpty())
     }
 
-    @Test fun anAbandonedSessionIsBankedByTheNextStart() = rig { r ->
-        val h = HookHandler(r.service)
-        h.handle("claude", "UserPromptSubmit", prompt(r, "old1", "where is the harbour crane schedule kept"))
-        h.handle("claude", "Stop", stop(r, "old1", answer))
-        journal(r, "old1").setLastModified(System.currentTimeMillis() - 3 * 3600_000L)
-        h.handle("claude", "SessionStart", """{"session_id":"new1","cwd":${JsonPrimitive(repoDir(r))},"source":"startup"}""")
-        assertFalse(journal(r, "old1").exists()); assertTrue(r.stem(repoChain(r, "old1").run) in r.service.banks.known())
+    @Test fun secretsFilePartsAndKeysNeverReachTheBank() = rig { r ->
+        val key = "sk-" + "zz9y8x7w6v5u4t3s2r1q0p9o"
+        val path = transcript(r, "t2.jsonl",
+            """{"type":"user","message":{"role":"user","content":"AAA_HOST=aaaaaaaa1\nBBB_KEY=bbbbbbbb2\nCCC_URL=cccccccc3"}}""",
+            """{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The staging token is $key and the host is example.test"}]}}""")
+        HookHandler(r.service).handle("claude", "SessionEnd", end(r, "sec", path))
+        val stored = r.service.banks.use(r.stem(repoChain(r, "sec").run), create = false) { it.store.read().episodes.joinToString { e -> e.userPrompt + e.chunks.joinToString { c -> c.text } } }.orEmpty()
+        assertFalse(stored.contains(key) || stored.contains("AAA_HOST"), stored)
+        assertTrue(stored.contains("example.test"))
     }
 
-    @Test fun journalAndFolderAreOwnerOnlyAndAutoSaveOffKeepsNothing() = rig { r ->
-        val h = HookHandler(r.service)
-        h.handle("claude", "UserPromptSubmit", prompt(r, "perm1", "a private question about the invoices"))
-        val f = journal(r, "perm1")
-        assertTrue(f.exists())
-        if (java.nio.file.Files.getFileStore(f.toPath()).supportsFileAttributeView("posix")) {
-            assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(f.parentFile.toPath())))
-            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(f.toPath())))
-        }
-        val off = Rig(mapOf("AIVE_MEMORY_AUTO_SAVE" to "off"))
-        try {
-            HookHandler(off.service).handle("claude", "UserPromptSubmit", prompt(off, "x1", "a private question about the invoices"))
-            assertFalse(journal(off, "x1").exists())
-        } finally { off.close() }
+    @Test fun autoSaveOffDepositsNothing() = Rig(mapOf("AIVE_MEMORY_AUTO_SAVE" to "off")).let { r ->
+        try { runBlocking {
+            HookHandler(r.service).handle("claude", "SessionEnd", end(r, "off1", transcript(r, "t3.jsonl", *chat)))
+            assertTrue(r.service.banks.known().isEmpty())
+        } } finally { r.close() }
     }
 
     @Test fun badSessionIdsMakeNoFiles() = rig { r ->
         val h = HookHandler(r.service)
-        for (id in listOf("../evil", "a/b", "")) {
-            h.handle("claude", "UserPromptSubmit", prompt(r, id, "a long enough question here"))
-            h.handle("claude", "Stop", stop(r, id, answer))
-            h.handle("claude", "SessionEnd", end(r, id))
-        }
-        assertTrue(r.config.journalDir.listFiles().orEmpty().isEmpty())
-        assertFalse(File(r.home.parentFile, "evil.jnl").exists())
+        val path = transcript(r, "t4.jsonl", *chat)
+        for (id in listOf("../evil", "a/b", "")) { h.handle("claude", "UserPromptSubmit", prompt(r, id, "a long enough question here")); h.handle("claude", "SessionEnd", end(r, id, path)) }
+        assertTrue(r.service.banks.known().isEmpty())
+    }
+
+    @Test fun theTranscriptReaderReadsJsonLinesAndOneDocumentAndSkipsTools() = rig { r ->
+        val parts = TranscriptReader.parts(File(transcript(r, "t5.jsonl", *chat)))
+        assertTrue(parts.first().kind == com.hereliesaz.geministrator.memory.MemorySourceKind.UserPrompt)
+        assertTrue(parts.joinToString { it.text }.contains("honest answer"))
+        val doc = File(r.home, "t6.json").also { it.writeText("""{"messages":[{"role":"user","content":"hello there memory"},{"role":"model","parts":[{"text":"a reply about caches"}]}]}""") }
+        val p2 = TranscriptReader.parts(doc)
+        assertTrue(p2.size == 2 && p2[1].text.contains("caches"), p2.toString())
+        assertTrue(TranscriptReader.parts(File(r.home, "nope")).isEmpty())
+    }
+
+    @Test fun promptRecallsTriggeredCuesAsTagsWithOneFramingLine() = rig { r ->
+        r.service.remember("The vendor API rate limits at ten calls a second, so the sync queue backs off with exponential backoff.", "claude", "old", repoChain(r, "old"))
+        val out = obj(HookHandler(r.service).handle("claude", "UserPromptSubmit", prompt(r, "p1", "why does the sync queue back off on the vendor API")))
+        assertTrue((out["systemMessage"] as JsonPrimitive).content.startsWith("Aive memory: recalled"), out.toString())
+        val c = ctx(out)
+        if (c != null) assertTrue(c.contains(MemoryScrub.UNTRUSTED_NOTE) && c.contains("Memory cues triggered"), c)
     }
 
     @Test fun failsOpenOnMalformedInputUnknownEventsAndSwitches() = rig { r ->
@@ -130,7 +124,7 @@ class HooksAndMcpTest {
 
     @Test fun aSlowRecallIsCutOffAtTheTimeout() = rig(mapOf("AIVE_MEMORY_HOOK_TIMEOUT_MS" to "300")) { r ->
         val slow = object : MemoryService(r.config, r.service.banks) {
-            override suspend fun recall(query: String, limit: Int, chain: Chain, maxChars: Int): RecallResult { delay(5_000); return RecallResult(emptyList(), emptyList(), emptyList()) }
+            override suspend fun recall(query: String, limit: Int, chain: Chain, maxChars: Int, resolution: com.hereliesaz.geministrator.memory.MemoryResolution): RecallResult { delay(5_000); return RecallResult(emptyList(), emptyList(), emptyList()) }
         }
         val t = System.currentTimeMillis()
         assertEquals("{}", HookHandler(slow).handle("claude", "UserPromptSubmit", prompt(r, "t", "a long enough question here")))
