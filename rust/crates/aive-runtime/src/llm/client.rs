@@ -91,9 +91,22 @@ impl std::error::Error for LlmError {}
 /// Mozilla roots, a 15 s connect timeout, and a 15-minute read timeout (a
 /// reasoning model can be silent that long; `STREAM_SOCKET_TIMEOUT_MILLIS`).
 pub fn build_client() -> Result<reqwest::Client, reqwest::Error> {
-    let roots = rustls::RootCertStore {
+    build_client_with_roots(&[])
+}
+
+/// [`build_client`] that also trusts the given DER certificates as roots, for
+/// an endpoint behind a private CA (a keeper's own server). The provider is
+/// chosen here and nowhere else (docs/RUST-RUNTIME-DESIGN.md, section 3a).
+pub fn build_client_with_roots(
+    extra_roots_der: &[Vec<u8>],
+) -> Result<reqwest::Client, reqwest::Error> {
+    let mut roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
+    for der in extra_roots_der {
+        // A certificate that does not parse is skipped; the handshake then fails closed.
+        let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
+    }
     let provider = Arc::new(rustls_graviola::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

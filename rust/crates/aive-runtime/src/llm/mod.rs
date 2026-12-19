@@ -10,7 +10,9 @@ pub mod errors;
 pub mod sse;
 
 pub use chat::{ChatAccumulator, ChatResult, LlmChunk, ThinkTagSplitter, Usage};
-pub use client::{build_client, stream_chat, ChatRequest, LlmError, StreamLimits};
+pub use client::{
+    build_client, build_client_with_roots, stream_chat, ChatRequest, LlmError, StreamLimits,
+};
 pub use errors::{
     backoff_millis, classify_error, cooldown_millis, is_conclusive, parse_retry_after_millis,
     retry_after_millis_in, should_fail_over, ErrorKind, MAX_COOLDOWN_MILLIS,
