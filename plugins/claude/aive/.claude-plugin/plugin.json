@@ -1,0 +1,17 @@
+{
+  "author": {
+    "name": "HereLiesAz"
+  },
+  "description": "Read, author and run The Aive's hives (workflows) from your coding agent, over the local aive-mcp bridge. Approvals stay with the keeper in the app.",
+  "homepage": "https://github.com/HereLiesAz/aive",
+  "keywords": [
+    "aive",
+    "mcp",
+    "workflow",
+    "orchestration"
+  ],
+  "license": "Apache-2.0",
+  "name": "aive",
+  "repository": "https://github.com/HereLiesAz/aive",
+  "version": "0.1.0"
+}
