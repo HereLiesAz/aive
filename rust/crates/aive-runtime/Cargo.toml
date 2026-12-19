@@ -15,6 +15,9 @@ tokio-util = { version = "0.7.20", default-features = false }
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.32.0", default-features = false, features = ["signal", "process"] }
 
+[target."cfg(windows)".dependencies]
+process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "job-object"] }
+
 [lints]
 workspace = true
 

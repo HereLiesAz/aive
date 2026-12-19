@@ -78,7 +78,7 @@ Rules (from the blueprint, restated as runtime obligations):
 Ports `runBoundedProcess` / `CliProcess`:
 
 - `tokio::process::Command` with an argument list, no shell, `kill_on_drop(true)`.
-- Unix: the child leads its own process group (`process_group(0)`), and timeout, cancellation or normal exit end with `killpg(SIGKILL)` on the group, so grandchildren die with it. This replaces `descendants().forEach(destroyForcibly)` and also covers children re-parented after the parent exits. Windows: kills the child only; a job object is *later*.
+- Unix: the child leads its own process group (`process_group(0)`), and timeout, cancellation or normal exit end with `killpg(SIGKILL)` on the group, so grandchildren die with it. This replaces `descendants().forEach(destroyForcibly)` and also covers children re-parented after the parent exits. Windows: the child runs in a job object through the maintained `process-wrap` crate (`tree.rs`), so killing the job ends the whole tree and our crate still has no `unsafe`. Checked to compile for `x86_64-pc-windows-gnu`; not run on Windows.
 - stdout and stderr drained concurrently into bounded tail buffers that count what was dropped.
 - Outcome is one value: exited with a code, killed by signal, timed out, cancelled, or failed to start.
 - Environment: replaced when given (allowlist), otherwise inherited.
@@ -114,4 +114,4 @@ A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map
 
 1. Token accounting and billed-token carriage on failed generations (`SpentGenerationFailure`) are noted in 1a but not designed here.
 2. Should worker exit codes map to a trust drift only, or also to a `StalledExecution` flag? The first slice uses a fixed drift; the amount is a tunable.
-3. Windows process-tree kill (job objects need `unsafe` or a crate) is deferred.
+3. The Windows job-object path has been compiled but never run; a Windows test run is needed before relying on it.
