@@ -58,6 +58,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 ## Memory
 
+- [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) (**design**): the owner's own words on what the memory layer is. It governs: where any other memory document or code disagrees with it, that is what is wrong.
 - [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
 - [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.
 - [`Bisociation.md`](Bisociation.md) (**current**): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.
