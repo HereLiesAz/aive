@@ -1,0 +1,20 @@
+[package]
+name = "aive-cli"
+description = "The Aive Rust workspace: native CLI binary (skeleton)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "aive-cli"
+path = "src/main.rs"
+
+[dependencies]
+aive-core = { workspace = true }
+aive-ascii = { workspace = true }
+aive-runtime = { workspace = true }
+
+[lints]
+workspace = true
