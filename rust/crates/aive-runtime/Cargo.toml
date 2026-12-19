@@ -28,4 +28,6 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["toki
 workspace = true
 
 [dev-dependencies]
+rcgen = "0.14.12"
 tokio = { version = "1.54.2", features = ["test-util", "rt-multi-thread", "net"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
