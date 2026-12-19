@@ -131,7 +131,7 @@ impl Session {
         while self.state.tick < target.min(self.last_tick) {
             let t = self.state.tick;
             if let Some(w) = self.writer.as_mut() {
-                if t > 0 && t % CHECKPOINT_EVERY == 0 {
+                if t > 0 && t.is_multiple_of(CHECKPOINT_EVERY) {
                     w.write(&Record::Checkpoint(checkpoint(&self.state)))
                         .map_err(io_err)?;
                 }
