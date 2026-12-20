@@ -6,13 +6,14 @@
 //! the frame), and an `Attests` edge from each memory to the variant it states, carrying age and context. Nothing here ranks a filler
 //! as correct, removes, edits or hides a memory; writing the register twice is a no-op, since every id derives from content.
 //!
-//! Repeated actions of one frame fold into slots (the action fold); between actions the only contrast is the same call with the same
-//! values that ran and failed. The action fold itself is a later slice: [`ActionSteps`] is its seam, and [`NoActions`] is a bank with none.
+//! Repeated actions of one frame fold into slots (the action fold, [`super::action`]); between actions the only contrast is the same
+//! call with the same values that ran and failed. [`ActionIndex`] is the contrast step's view of the bank's actions.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::action::ActionIndex;
 use super::condense::Batch;
-use super::contrast::{self, Contrast};
+use super::contrast;
 use super::kt::{cmp_utf16, is_not_blank, stable_hash};
 use super::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
 
@@ -24,27 +25,6 @@ pub const EPISODE_AT: &str = "episodeAt";
 pub const EVENT_AT: &str = "eventAt";
 pub const EMPTY_FILLER: &str = "(nothing in this slot)";
 const MAX_CANDIDATES_PER_NODE: usize = 48;
-
-/// What the contrast step asks of the action fold (`ActionFold.actionSections`, `stepsOf`, `contrast`, `derivedFromAction`).
-pub trait ActionSteps {
-    /// The sections whose source kind is `Action`.
-    fn sections(&self) -> &HashSet<String>;
-    /// `None` when `left` or `right` does not state an action as a memory; else `ActionFold.contrast` of their steps.
-    fn contrast(&self, left: &str, right: &str) -> Option<Option<Contrast>>;
-}
-
-/// A bank with no action sections, so no steps: every pair is compared by its text.
-#[derive(Debug, Default)]
-pub struct NoActions(HashSet<String>);
-
-impl ActionSteps for NoActions {
-    fn sections(&self) -> &HashSet<String> {
-        &self.0
-    }
-    fn contrast(&self, _left: &str, _right: &str) -> Option<Option<Contrast>> {
-        None
-    }
-}
 
 /// `ActionFold.derivedFromAction`: every section the memory comes from is an action's.
 pub fn derived_from_action(node: &Node, sections: &HashSet<String>) -> bool {
@@ -175,7 +155,7 @@ fn claims_of(bank: &Bank) -> Vec<&Node> {
 }
 
 /// `MemoryVariantRegister.mutationFor`: the contrast step for the memories of one finished episode.
-pub fn mutation_for(bank: &Bank, episode_id: &str, now: i64, actions: &dyn ActionSteps) -> Batch {
+pub fn mutation_for(bank: &Bank, episode_id: &str, now: i64, actions: &ActionIndex) -> Batch {
     let claims = claims_of(bank);
     let own: Vec<&Node> = claims
         .iter()
@@ -191,7 +171,7 @@ pub fn merge_mutation_for(
     bank: &Bank,
     sides: &[HashSet<String>],
     now: i64,
-    actions: &dyn ActionSteps,
+    actions: &ActionIndex,
 ) -> Batch {
     if sides.len() < 2 {
         return Batch::default();
@@ -217,7 +197,7 @@ fn contrast_mutation(
     claims: &[&Node],
     own: &[&Node],
     now: i64,
-    actions: &dyn ActionSteps,
+    actions: &ActionIndex,
     comparable: &dyn Fn(&Node, &Node) -> bool,
 ) -> Batch {
     if own.is_empty() {

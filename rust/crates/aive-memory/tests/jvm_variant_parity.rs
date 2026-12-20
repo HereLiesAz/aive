@@ -1,13 +1,14 @@
 //! The engine's contrast step and variant register against the Kotlin ones, transcribed into Java
 //! (`scripts/gen-jvm-memory-variant-fixture.java`): `mutationFor`, `mergeMutationFor` and the attestation metadata, order included. The
-//! banks carry no action steps (the action fold is a later slice); some carry action sections, so the "both come from an action: no
+//! banks carry no action steps (`tests/jvm_action_parity.rs` covers the action fold); some carry action sections, so the "both come from an action: no
 //! contrast" path runs.
 
 use std::collections::{BTreeMap, HashSet};
 
+use aive_memory::consolidate::action::ActionIndex;
 use aive_memory::consolidate::condense::Batch;
 use aive_memory::consolidate::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
-use aive_memory::consolidate::variant::{merge_mutation_for, mutation_for, ActionSteps, NoActions};
+use aive_memory::consolidate::variant::{merge_mutation_for, mutation_for};
 
 fn dec(h: &str) -> String {
     let hex = h.strip_prefix('h').expect("a hex string starts with h");
@@ -60,22 +61,6 @@ fn meta(words: &[&str], at: usize) -> BTreeMap<String, String> {
     (0..n)
         .map(|k| (dec(words[at + 1 + 2 * k]), dec(words[at + 2 + 2 * k])))
         .collect()
-}
-
-/// Banks that carry action sections but no step: `ActionFold.stepsOf` finds none of these texts canonical.
-struct SectionsOnly(HashSet<String>);
-
-impl ActionSteps for SectionsOnly {
-    fn sections(&self) -> &HashSet<String> {
-        &self.0
-    }
-    fn contrast(
-        &self,
-        _left: &str,
-        _right: &str,
-    ) -> Option<Option<aive_memory::consolidate::contrast::Contrast>> {
-        None
-    }
 }
 
 fn check(got: &Batch, head: &[&str], lines: &mut std::str::Lines, what: &str) {
@@ -166,17 +151,14 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
                 p[6].parse().unwrap(),
             ));
         }
-        let actions: Box<dyn ActionSteps> = if sections.is_empty() {
-            Box::new(NoActions::default())
-        } else {
-            Box::new(SectionsOnly(sections.clone()))
-        };
+        // The banks state no action as a memory (no text is canonical, none is an `action:` memory): the sections alone are read.
+        let actions = ActionIndex::of(&bank, sections.clone());
         let episode_ids: Vec<String> = bank.episodes.iter().map(|e| e.id.clone()).collect();
         for episode in &episode_ids {
             let head: Vec<&str> = lines.next().unwrap().split(' ').collect();
             assert_eq!((head[0], dec(head[1])), ("MUT", episode.clone()));
             let now: i64 = head[2].parse().unwrap();
-            let got = mutation_for(&bank, episode, now, actions.as_ref());
+            let got = mutation_for(&bank, episode, now, &actions);
             check(
                 &got,
                 &head[3..],
@@ -189,7 +171,7 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
             let mut again = bank.clone();
             again.nodes.extend(got.nodes.clone());
             again.edges.extend(got.edges.clone());
-            let second = mutation_for(&again, episode, now, actions.as_ref());
+            let second = mutation_for(&again, episode, now, &actions);
             assert_eq!(
                 (second.nodes.len(), second.edges.len()),
                 (twice[1].parse().unwrap(), twice[2].parse().unwrap()),
@@ -203,7 +185,7 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
             let sides: Vec<HashSet<String>> = (0..k)
                 .map(|i| list(head[3 + i]).into_iter().collect())
                 .collect();
-            let got = merge_mutation_for(&bank, &sides, now, actions.as_ref());
+            let got = merge_mutation_for(&bank, &sides, now, &actions);
             check(
                 &got,
                 &head[3 + k..],

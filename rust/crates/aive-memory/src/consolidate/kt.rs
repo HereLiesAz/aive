@@ -44,6 +44,16 @@ pub fn trim(s: &str) -> String {
     String::from_utf16_lossy(&u[start..end])
 }
 
+/// Kotlin `String.trimEnd()`: strips the units `isWhitespace` accepts from the end.
+pub fn trim_end(s: &str) -> String {
+    let u = units(s);
+    let end = u
+        .iter()
+        .rposition(|&c| !is_whitespace(c))
+        .map_or(0, |e| e + 1);
+    String::from_utf16_lossy(&u[..end])
+}
+
 /// Kotlin `String.take(n)` (n UTF-16 units; a cut through a surrogate pair becomes U+FFFD here, where Kotlin keeps a lone surrogate).
 pub fn take(s: &str, n: usize) -> String {
     let u = units(s);
