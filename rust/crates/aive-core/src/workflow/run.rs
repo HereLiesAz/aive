@@ -26,6 +26,64 @@ pub enum Executor {
     Other,
 }
 
+/// A creature's time allowance as the keeper set it (`TimeLimit`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimeLimit {
+    /// The queen sets it when the attempt starts.
+    Auto,
+    /// No limit.
+    Off,
+    /// The keeper's own figure for active time, in minutes.
+    Minutes(u32),
+}
+
+/// `TaskClock`: where a creature's active time stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    /// A clock for another attempt is stale and restarts.
+    pub attempt: u32,
+    /// When the attempt started.
+    pub started_at: i64,
+    /// The queen's own allowance, 0 for none.
+    pub auto_millis: i64,
+    /// The queen's own hard stop.
+    pub auto_hard_millis: i64,
+    /// Closed intervals that do not count.
+    pub waited_millis: i64,
+    /// An open interval that does not count yet.
+    pub waiting_since: Option<i64>,
+    /// Heartbeat.
+    pub last_seen: i64,
+    /// The last sign of life.
+    pub progress_at: i64,
+    /// Set once, when the soft point passed.
+    pub soft_at: Option<i64>,
+    /// Active milliseconds when the attempt ended.
+    pub active_at_end: Option<i64>,
+}
+
+/// The keeper's spend caps in micro-dollars (`SpendCaps`); a missing cap is none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Caps {
+    /// `runCostCapUsd`.
+    pub run_cost_micros: Option<i64>,
+    /// `hourlySpendCapUsd`.
+    pub hourly_micros: Option<i64>,
+}
+
+/// What the run and the last hour have cost, as Kotlin sums them (`knownCostUsd`, `hourlySpend`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Spend {
+    /// The run's known cost.
+    pub run_known_micros: i64,
+    /// Some of the run's usage was billed but could not be priced, and the keeper has not accepted that.
+    pub run_unpriced: bool,
+    /// The last hour's known cost across runs.
+    pub hourly_known_micros: i64,
+    /// Some of the last hour's usage was unpriced.
+    pub hourly_unpriced: bool,
+}
+
 /// The run's dispatch limits (`WorkflowDefinition.concurrencyPolicy`) and the keeper's pause.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -70,6 +128,8 @@ pub struct Spec {
     pub effectful: bool,
     /// The role whose token budget it counts against (`budgetRoleId`), empty for none.
     pub budget_role: String,
+    /// The keeper's time limit for the creature.
+    pub time_limit: TimeLimit,
     /// The step's declared token allowance, when it has one that is enforced (`stepTokenAllowance`).
     pub allowance: Option<u64>,
 }
@@ -123,6 +183,16 @@ pub struct Task {
     pub external_run: String,
     /// Its executor integration is not available in this runtime.
     pub unavailable: bool,
+    /// The creature's clock, when it has one.
+    pub clock: Option<Clock>,
+    /// The last sign of life Kotlin saw from the session, when it shows one.
+    pub progress_at: Option<i64>,
+    /// The queen's own allowance for a creature with no clock for this attempt.
+    pub auto_millis: i64,
+    /// The queen's own hard stop for it.
+    pub auto_hard_millis: i64,
+    /// The creature waits on the keeper for a reason the machine cannot see (a nested approval, a question).
+    pub awaits: bool,
 }
 
 /// One task's run and definition together, in run order.
@@ -141,6 +211,26 @@ pub enum Input {
     Tick {
         /// Epoch milliseconds.
         now: i64,
+    },
+    /// What Kotlin knows about a working creature's clock this cycle.
+    Clock {
+        /// The task.
+        task: String,
+        /// The last sign of life from its session, when it shows one.
+        progress_at: Option<i64>,
+        /// The queen's own allowance if it needs a new clock.
+        auto_millis: i64,
+        /// The queen's own hard stop.
+        auto_hard_millis: i64,
+        /// It waits on the keeper for a reason the machine cannot see.
+        awaits: bool,
+    },
+    /// The spend caps and what has been spent (`SpendCaps`, `knownCostUsd`, `hourlySpend`).
+    Spending {
+        /// The caps.
+        caps: Caps,
+        /// The spend.
+        spend: Spend,
     },
     /// A system executor's integration became available or unavailable in this runtime.
     Availability {
@@ -396,6 +486,8 @@ pub struct Delta {
     pub provider_run: Option<String>,
     /// New external run.
     pub external_run: Option<String>,
+    /// The creature's clock, when it changed.
+    pub clock: Option<Option<Clock>>,
     /// New timed-out attempts.
     pub timed_out_attempts: Option<u32>,
     /// The artifact ids now, in order, when they changed.
@@ -445,6 +537,12 @@ pub struct RunMachine {
     now: i64,
     /// The run's limits and pause.
     config: Config,
+    /// The spend caps.
+    caps: Caps,
+    /// The latest spend facts.
+    spend: Spend,
+    /// A spend cap has already been reported.
+    tripped: bool,
     /// System tasks a `DispatchExecutor` was asked for.
     dispatching: BTreeSet<String>,
     /// System tasks a `PollExecutor` was asked for.
@@ -475,6 +573,9 @@ impl RunMachine {
             entries,
             now: 0,
             config: Config::default(),
+            caps: Caps::default(),
+            spend: Spend::default(),
+            tripped: false,
             dispatching: BTreeSet::new(),
             polling: BTreeSet::new(),
             asking: BTreeSet::new(),
@@ -527,6 +628,10 @@ impl RunMachine {
         }
         next.stop_over_budget(&mut effects);
         next.stop_over_allowance(&mut effects);
+        if live {
+            next.deadlines(&mut effects);
+            next.spend_breaker(&mut effects);
+        }
         for id in std::mem::take(&mut next.fresh_failed) {
             if let Ok(at) = next.index(&id) {
                 if next.entries[at].task.status == RunStatus::Failed {
@@ -567,6 +672,24 @@ impl RunMachine {
     fn apply(&mut self, input: &Input, live: bool) -> Result<(), RunError> {
         match input {
             Input::Keeper(command) => self.keeper(command)?,
+            Input::Clock {
+                task,
+                progress_at,
+                auto_millis,
+                auto_hard_millis,
+                awaits,
+            } => {
+                let at = self.index(task)?;
+                let t = &mut self.entries[at].task;
+                t.progress_at = *progress_at;
+                t.auto_millis = *auto_millis;
+                t.auto_hard_millis = *auto_hard_millis;
+                t.awaits = *awaits;
+            }
+            Input::Spending { caps, spend } => {
+                self.caps = *caps;
+                self.spend = *spend;
+            }
             Input::Availability { task, available } => {
                 let at = self.index(task)?;
                 self.entries[at].task.unavailable = !*available;
@@ -582,6 +705,9 @@ impl RunMachine {
             } => {
                 self.config.paused = *paused;
                 self.config.spend_stopped = *spend_stopped;
+                if !*spend_stopped {
+                    self.tripped = false;
+                }
             }
             Input::Prepared {
                 task,
@@ -767,6 +893,74 @@ impl RunMachine {
                 self.polling.insert(id.clone());
                 effects.push(effect("PollExecutor", &id, attempt));
             }
+        }
+    }
+
+    /// `SpendCircuitBreakers.runCostTrip` and the hourly cap: reported once, then Kotlin pauses the run and sends `Flags`.
+    fn spend_breaker(&mut self, effects: &mut Vec<Effect>) {
+        if self.tripped || self.config.spend_stopped {
+            return;
+        }
+        let kind = if let Some(cap) = self
+            .caps
+            .run_cost_micros
+            .filter(|&c| self.spend.run_known_micros >= c)
+        {
+            let _ = cap;
+            Some("SpendStopRunCost")
+        } else if self.caps.run_cost_micros.is_some() && self.spend.run_unpriced {
+            Some("SpendStopRunCostUnknown")
+        } else if self
+            .caps
+            .hourly_micros
+            .is_some_and(|c| self.spend.hourly_unpriced || self.spend.hourly_known_micros >= c)
+        {
+            Some("SpendStopHourly")
+        } else {
+            None
+        };
+        if let Some(kind) = kind {
+            self.tripped = true;
+            effects.push(effect(kind, "", 0));
+        }
+    }
+
+    /// `DeadlineReducer.reduce`: every working creature's clock is stepped, a soft point is marked once, a hard stop fails it.
+    fn deadlines(&mut self, effects: &mut Vec<Effect>) {
+        let now = self.now;
+        for at in 0..self.entries.len() {
+            if !STOPPABLE.contains(&self.entries[at].task.status) {
+                continue;
+            }
+            let limit = self.entries[at].spec.time_limit;
+            let t = &self.entries[at].task;
+            let old = t
+                .clock
+                .filter(|c| c.attempt == t.attempt)
+                .unwrap_or_else(|| begin(t.attempt, now, t.auto_millis, t.auto_hard_millis));
+            let counting = !t.awaits && !self.config.paused && !self.config.spend_stopped;
+            let progress = t.progress_at;
+            let mut clock = step_clock(old, now, counting, progress);
+            let (allowed, hard) = allowance(limit, &clock);
+            let verdict = verdict(&clock, allowed, hard, now, counting, progress);
+            let id = self.entries[at].task.id.clone();
+            let attempt = self.entries[at].task.attempt;
+            match verdict {
+                Verdict2::Ok => {}
+                Verdict2::Soft => {
+                    clock.soft_at = Some(now);
+                    effects.push(effect("NoteSoftDeadline", &id, attempt));
+                }
+                Verdict2::Hard => {
+                    clock.active_at_end = Some(active(&clock, now));
+                    let t = &mut self.entries[at].task;
+                    t.status = RunStatus::Failed;
+                    t.timed_out_attempts += 1;
+                    self.fresh_failed.insert(id.clone());
+                    effects.push(effect("CancelSession", &id, attempt));
+                }
+            }
+            self.entries[at].task.clock = Some(clock);
         }
     }
 
@@ -1321,6 +1515,9 @@ impl RunMachine {
             if now.task.timed_out_attempts != was.task.timed_out_attempts {
                 delta.timed_out_attempts = Some(now.task.timed_out_attempts);
             }
+            if now.task.clock != was.task.clock {
+                delta.clock = Some(now.task.clock);
+            }
             if now.task.external_run != was.task.external_run {
                 delta.external_run = Some(now.task.external_run.clone());
             }
@@ -1362,7 +1559,7 @@ impl RunMachine {
         for entry in tasks {
             let t = &entry.task;
             text.push_str(&format!(
-                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
                 t.id,
                 status_name(t.status),
                 t.attempt,
@@ -1377,6 +1574,7 @@ impl RunMachine {
                 t.retry_not_before.map_or("-".to_owned(), |n| n.to_string()),
                 t.estimate,
                 dash(&t.external_run),
+                clock_text(t.clock),
                 dash(
                     &t.artifacts
                         .iter()
@@ -1387,6 +1585,123 @@ impl RunMachine {
             ));
         }
         text
+    }
+}
+
+/// A gap longer than this between two looks means the app was closed or the machine slept.
+const AWAY_AFTER_MILLIS: i64 = 2 * 60_000;
+/// The heartbeat is rewritten at most this often.
+const HEARTBEAT_MILLIS: i64 = 60_000;
+
+enum Verdict2 {
+    Ok,
+    Soft,
+    Hard,
+}
+
+/// `ActiveClock.begin`.
+fn begin(attempt: u32, now: i64, auto_millis: i64, auto_hard_millis: i64) -> Clock {
+    Clock {
+        attempt,
+        started_at: now,
+        auto_millis,
+        auto_hard_millis,
+        waited_millis: 0,
+        waiting_since: None,
+        last_seen: now,
+        progress_at: now,
+        soft_at: None,
+        active_at_end: None,
+    }
+}
+
+/// `ActiveClock.active`.
+fn active(clock: &Clock, now: i64) -> i64 {
+    let open = clock.waiting_since.map_or(0, |w| (now - w).max(0));
+    (now - clock.started_at - clock.waited_millis - open).max(0)
+}
+
+/// `ActiveClock.step`.
+fn step_clock(clock: Clock, now: i64, counting: bool, progress_at: Option<i64>) -> Clock {
+    let at = now.max(clock.last_seen);
+    let mut next = clock;
+    let gap = at - clock.last_seen;
+    if gap > AWAY_AFTER_MILLIS && clock.waiting_since.is_none() {
+        next.waited_millis += gap;
+        next.last_seen = at;
+    }
+    if !counting && next.waiting_since.is_none() {
+        next.waiting_since = Some(at);
+        next.last_seen = at;
+    } else if counting {
+        if let Some(w) = next.waiting_since {
+            next.waited_millis += (at - w).max(0);
+            next.waiting_since = None;
+            next.last_seen = at;
+        }
+    }
+    if let Some(p) = progress_at {
+        if p > next.progress_at && at - next.last_seen >= HEARTBEAT_MILLIS {
+            next.progress_at = p.min(at);
+            next.last_seen = at;
+        }
+    }
+    if at - next.last_seen >= HEARTBEAT_MILLIS {
+        next.last_seen = at;
+    }
+    next
+}
+
+/// `DeadlinePolicy.hardFor`.
+fn hard_for(allowance: i64) -> i64 {
+    if allowance <= 0 {
+        0
+    } else {
+        (allowance * 2).max(allowance + 5 * 60_000)
+    }
+}
+
+/// `DeadlinePolicy.effective`: the allowance and the hard stop, `(0, 0)` for none.
+fn allowance(limit: TimeLimit, clock: &Clock) -> (i64, i64) {
+    match limit {
+        TimeLimit::Auto => (clock.auto_millis, clock.auto_hard_millis),
+        TimeLimit::Off => (0, 0),
+        TimeLimit::Minutes(m) => {
+            let millis = i64::from(m) * 60_000;
+            (millis, hard_for(millis))
+        }
+    }
+}
+
+/// `DeadlineReducer.verdict`.
+fn verdict(
+    clock: &Clock,
+    allowed: i64,
+    hard: i64,
+    now: i64,
+    counting: bool,
+    progress_at: Option<i64>,
+) -> Verdict2 {
+    if allowed <= 0 || !counting {
+        return Verdict2::Ok;
+    }
+    let active = active(clock, now);
+    if active >= hard {
+        return Verdict2::Hard;
+    }
+    if active < allowed {
+        return Verdict2::Ok;
+    }
+    let window = (allowed / 10).clamp(2 * 60_000, 10 * 60_000);
+    if let Some(p) = progress_at {
+        if now - p.max(clock.progress_at) >= window {
+            return Verdict2::Hard;
+        }
+    }
+    if clock.soft_at.is_none() {
+        Verdict2::Soft
+    } else {
+        Verdict2::Ok
     }
 }
 
@@ -1475,6 +1790,26 @@ fn why(code: &str) -> Why {
     }
 }
 
+/// A clock as the snapshot writes it: its numbers joined by `/`, `-` for none.
+pub fn clock_text(clock: Option<Clock>) -> String {
+    let opt = |v: Option<i64>| v.map_or("-".to_owned(), |n| n.to_string());
+    clock.map_or("-".to_owned(), |c| {
+        format!(
+            "{}/{}/{}/{}/{}/{}/{}/{}/{}/{}",
+            c.attempt,
+            c.started_at,
+            c.auto_millis,
+            c.auto_hard_millis,
+            c.waited_millis,
+            opt(c.waiting_since),
+            c.last_seen,
+            c.progress_at,
+            opt(c.soft_at),
+            opt(c.active_at_end)
+        )
+    })
+}
+
 fn dash(text: &str) -> &str {
     if text.is_empty() {
         "-"
@@ -1537,6 +1872,11 @@ mod tests {
                 estimate: 0,
                 external_run: String::new(),
                 unavailable: false,
+                clock: None,
+                progress_at: None,
+                auto_millis: 0,
+                auto_hard_millis: 0,
+                awaits: false,
             },
             spec: Spec {
                 id: id.into(),
@@ -1546,6 +1886,7 @@ mod tests {
                 release_check: false,
                 executor: Executor::Other,
                 effectful: false,
+                time_limit: TimeLimit::Off,
                 budget_role: String::new(),
                 allowance: None,
             },
@@ -1560,7 +1901,7 @@ mod tests {
         );
         assert_eq!(
             machine.snapshot(),
-            "run=Running a:Blocked:1:-:-:0:0:0:0:-:-:-:0:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-"
+            "run=Running a:Blocked:1:-:-:0:0:0:0:-:-:-:0:-:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-:-"
         );
     }
 

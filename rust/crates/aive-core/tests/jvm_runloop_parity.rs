@@ -6,8 +6,9 @@
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
 use aive_core::workflow::run::{
-    status_name, workflow_name, Artifact, Command, Config, Entry, Executor, Input, Observation,
-    RunError, RunMachine, SessionStatus, Spec, StepOutput, Task, Verdict,
+    clock_text, status_name, workflow_name, Artifact, Caps, Clock, Command, Config, Entry,
+    Executor, Input, Observation, RunError, RunMachine, SessionStatus, Spec, Spend, StepOutput,
+    Task, TimeLimit, Verdict,
 };
 use aive_core::workflow::status::WorkflowStatus;
 
@@ -96,6 +97,26 @@ fn entry(text: &str) -> Entry {
                 f[20].to_owned()
             },
             unavailable: f[7].contains('N'),
+            clock: (f[22] != "-").then(|| {
+                let c: Vec<i64> = f[22].split('/').map(|n| n.parse().unwrap()).collect();
+                let opt = |n: i64| (n >= 0).then_some(n);
+                Clock {
+                    attempt: c[0] as u32,
+                    started_at: c[1],
+                    auto_millis: c[2],
+                    auto_hard_millis: c[3],
+                    waited_millis: c[4],
+                    waiting_since: opt(c[5]),
+                    last_seen: c[6],
+                    progress_at: c[7],
+                    soft_at: opt(c[8]),
+                    active_at_end: opt(c[9]),
+                }
+            }),
+            progress_at: (f[23] != "-").then(|| f[23].parse().unwrap()),
+            auto_millis: f[24].parse().unwrap(),
+            auto_hard_millis: f[25].parse().unwrap(),
+            awaits: f[26] == "1",
             artifacts: if f[12] == "-" {
                 Vec::new()
             } else {
@@ -123,6 +144,11 @@ fn entry(text: &str) -> Entry {
             human_approval: f[7].contains('H'),
             release_check: f[7].contains('C'),
             effectful: f[7].contains('E'),
+            time_limit: match f[21] {
+                "A" => TimeLimit::Auto,
+                "O" => TimeLimit::Off,
+                m => TimeLimit::Minutes(m[1..].parse().unwrap()),
+            },
             executor: match f[14] {
                 "R" => Executor::RoleAgent,
                 "H" => Executor::HumanApproval,
@@ -176,6 +202,25 @@ fn input(text: &str) -> Input {
             "human" => Command::CompleteHumanApproval { task: f[1].into() },
             other => panic!("bad command {other}"),
         }),
+        'C' => Input::Clock {
+            task: f[1].into(),
+            progress_at: (f[2] != "-").then(|| f[2].parse().unwrap()),
+            auto_millis: f[3].parse().unwrap(),
+            auto_hard_millis: f[4].parse().unwrap(),
+            awaits: f[5] == "1",
+        },
+        'G' => Input::Spending {
+            caps: Caps {
+                run_cost_micros: (f[1] != "-").then(|| f[1].parse().unwrap()),
+                hourly_micros: (f[2] != "-").then(|| f[2].parse().unwrap()),
+            },
+            spend: Spend {
+                run_known_micros: f[3].parse().unwrap(),
+                run_unpriced: f[4] == "1",
+                hourly_known_micros: f[5].parse().unwrap(),
+                hourly_unpriced: f[6] == "1",
+            },
+        },
         'A' => Input::Availability {
             task: f[1].into(),
             available: f[2] == "1",
@@ -312,6 +357,9 @@ fn render(result: Result<StepOutput, RunError>) -> String {
             }
             if let Some(h) = d.held_attempts {
                 parts.push(format!("h={h}"));
+            }
+            if let Some(c) = &d.clock {
+                parts.push(format!("w={}", clock_text(*c)));
             }
             if let Some(k) = d.tokens {
                 parts.push(format!("k={k}"));
@@ -582,6 +630,37 @@ fn system_executors_are_dispatched_polled_blocked_and_recovered_as_kotlin_does()
         assert!(
             covered(needle) >= 20,
             "the system cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+}
+
+#[test]
+fn clocks_deadlines_and_spend_caps_stop_work_as_kotlin_does() {
+    check("clock", 3000);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let rows: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("clock "))
+        .collect();
+    let covered = |needle: &str| {
+        rows.iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "NoteSoftDeadline@",
+        "CancelSession@",
+        "t=",
+        "w=",
+        "SpendStopRunCost@",
+        "SpendStopHourly@",
+        "SpendStopRunCostUnknown@",
+        "s=Failed",
+    ] {
+        assert!(
+            covered(needle) >= 20,
+            "the clock cases must cover {needle}: {}",
             covered(needle)
         );
     }
