@@ -46,7 +46,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Bench (prints; the mycelium mesh at the world's budget)
+      - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist)
         run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
       - name: Kotlin bindings of aive-ffi are current
         # The generated Kotlin lives in shared/src/jvmNativeMain; a changed Rust signature must come with its regenerated bindings.

@@ -737,6 +737,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_advance_echo_balances(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_antagonist_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_mycelium_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_mycelium_mesh_between(
@@ -784,6 +786,8 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_antagonist_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
@@ -913,6 +917,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_advance_echo_balances() and 0xFFFF) != 9984) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_antagonist_mesh() and 0xFFFF) != 22624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_mesh() and 0xFFFF) != 16322) {
@@ -2443,6 +2450,29 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         
         FfiConverterSequenceTypeRoleBalance.lower(`balances`),
         FfiConverterSequenceTypeEchoStepRecord.lower(`steps`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the Antagonist (`aive_core::mesh::antagonist`, Kotlin `SpatialMeshBuilder.antagonist`) in one call: its position,
+         * radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory
+         * and are read a chunk at a time, like the mycelium's.
+         */
+    @Throws(FfiException::class) fun `buildAntagonistMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `seed`: kotlin.Int, `blurScale`: kotlin.Float, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_antagonist_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterInt.lower(`seed`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
 }
     )
     }
