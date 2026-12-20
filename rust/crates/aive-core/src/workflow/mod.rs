@@ -13,5 +13,6 @@ pub mod downstream;
 pub mod failure;
 pub mod graph;
 pub mod readiness;
+pub mod run;
 pub mod status;
 pub mod transitions;

@@ -25,6 +25,7 @@ pub mod habits_formation;
 pub mod habits_macros;
 pub mod habits_replay;
 pub mod memory;
+pub mod run_machine;
 pub mod runtime;
 pub mod workflow;
 
@@ -36,7 +37,7 @@ pub mod lights;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 30;
+pub const ABI_VERSION: u32 = 31;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -120,6 +121,13 @@ pub enum FfiError {
         /// What could not be read.
         reason: String,
     },
+    /// A run machine that refused an input (an illegal task transition, a task the run does not have) or whose lock was
+    /// poisoned. Nothing changed. Kotlin raises `IllegalArgumentException` for an illegal transition, as
+    /// `TaskRunTransitions.requireAllowed` does, and `NativeCoreUnavailable` otherwise.
+    Run {
+        /// What was refused.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for FfiError {
@@ -134,6 +142,7 @@ impl std::fmt::Display for FfiError {
             Self::ProcedureInvalid { reason } => f.write_str(reason),
             Self::MemoryInvalid { reason } => f.write_str(reason),
             Self::MemoryCorrupt { reason } => write!(f, "memory bank: {reason}"),
+            Self::Run { reason } => f.write_str(reason),
         }
     }
 }
