@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **`docs/architecture/SLEEP.md` is cleaned of merge residue.** The second-embedding-stage paragraph (five versions), the mycelial-layout paragraph (four) and two incompatible definitions of the sleep states are each reduced to one statement that matches the code today; the owner's 2026-12-15 definitions are quoted verbatim and four code-against-definition questions are left open for the owner. Documentation only: nothing compiled or run.
+
 - **Vocabulary gains the owner's memory words (`docs/Vocabulary.md`).** Context, Memories, Rememories and Neighborhood (owner, 2026-12-20) are mapped to the code, with a note that the code's node kinds do not map one to one onto them. Documentation only: no string, identifier or test changed; nothing compiled or run.
 
 - **The Rust workspace workflow declares itself to the central CI policy (`.github/workflows/rust.yml`).** Each of its three jobs (`rust`, `android-check`, `windows-check`) now ends with the central `HereLiesAz/workflows/.github/actions/ci-report@main` step (`if: always()`, as in `android-ci.yml`, `bitcos-engine.yml` and `multiplatform.yml`) and has `contents: read` and `id-token: write` permissions, so the sync registers it `local`, `ci: true`. Nothing else in the workflow changed. Workflow only: nothing compiled or run (the workflow cannot be run from here).
