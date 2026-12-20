@@ -41,4 +41,28 @@ class SpatialNativeFailureTest {
 
         assertEquals(listOf("memory-one"), result.getOrThrow().spores.map { it.id })
     }
+
+    @Test
+    fun theFramesLightReportsTheNamedFailureInsteadOfThrowing() {
+        val frame = SpatialRenderFrame(listOf(SpatialRenderBody("queen", SpatialPoint.Origin, 1, "Nucleus", "Running", 0f, .42f)), emptyList(), emptyList())
+        val missingLights: (Long, SpatialHiveScene, SpatialRenderFrame, List<SporeUse>, List<TransferPulse>, Map<String, Float>, Map<String, Float>,
+            List<CompletionBurst>, Map<String, Float>) -> List<SpatialLight> =
+            { _, _, _, _, _, _, _, _, _ -> throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)") }
+
+        val result = spatialLightsOrNativeFailure(0L, world, frame, emptyList(), emptyList(), emptyMap(), emptyMap(), lights = missingLights)
+
+        val failure = result.exceptionOrNull()
+        assertTrue(failure is NativeCoreUnavailable)
+        assertEquals(ErrorKind.NativeCore, classifyError(failure.message.orEmpty()))
+    }
+
+    @Test
+    fun otherFailuresOfTheLightStillThrow() {
+        val frame = SpatialRenderFrame(emptyList(), emptyList(), emptyList())
+        val broken: (Long, SpatialHiveScene, SpatialRenderFrame, List<SporeUse>, List<TransferPulse>, Map<String, Float>, Map<String, Float>,
+            List<CompletionBurst>, Map<String, Float>) -> List<SpatialLight> = { _, _, _, _, _, _, _, _, _ -> error("bug") }
+        assertFailsWith<IllegalStateException> {
+            spatialLightsOrNativeFailure(0L, world, frame, emptyList(), emptyList(), emptyMap(), emptyMap(), lights = broken)
+        }
+    }
 }

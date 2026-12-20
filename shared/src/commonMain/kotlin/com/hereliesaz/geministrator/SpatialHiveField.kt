@@ -289,8 +289,16 @@ internal fun SpatialHiveField(
                 }
             }
         }
+        // The frame's light, worked out natively every frame; a native core that stops answering is reported like a world that could not be built.
+        val lightsOrFailure = spatialLightsOrNativeFailure(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
+        val lights = lightsOrFailure.getOrNull()
+        if (lights == null) {
+            val lightReason = lightsOrFailure.exceptionOrNull()?.message ?: "Aive native core unavailable"
+            val reportLight by rememberUpdatedState(onNativeCoreUnavailable)
+            LaunchedEffect(lightReason) { reportLight(lightReason) }
+            return
+        }
         Column(modifier.fillMaxSize()) {
-            val lights = spatialLights(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
