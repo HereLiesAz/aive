@@ -216,7 +216,7 @@ class HabitReplayLedger(
     fun isOperationApproved(operation: String, version: Int): Boolean =
         "$operation@$version" in mutable.value.approvedOperations && operation !in mutable.value.quarantinedOperations
 
-    /** Forgetting, clearing memory or switching learning off: every source, template, approval and counter goes. */
+    /** Switching learning off: every replay source, template, approval and counter goes (this is the replay ledger, not memory; no memory record is touched). */
     fun invalidateAll() = change { ReplayLedgerState() }
 
     companion object {

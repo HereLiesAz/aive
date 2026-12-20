@@ -10,15 +10,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * The controller's whole-memory controls behind Settings > Memory: listing, forgetting one episode, the plain export
- * and its restore, and how much raw history a retention choice would remove. Numbers are worked out by hand in each test.
+ * The controller's whole-memory controls behind Settings > Memory: the plain export and its restore, which only ever ADD. There is
+ * no forgetting, clearing or trimming of memory, so none is tested but its absence (MemoryNeverDeletesTest).
  */
 class MemoryKeeperControlsTest {
-    private val day = 86_400_000L
-
     private class Fixture(val controller: MemoryLayerController, val a: InMemoryMemoryStore, val b: InMemoryMemoryStore) {
-        /** Empties both banks directly, so a restore has something to refill; the app itself has no way to empty a bank. */
-        suspend fun empty() { a.replace(MemorySnapshot()); b.replace(MemorySnapshot()) }
+        /** The first line of every held episode, newest first, across both swarms: what the keeper's memory holds. */
+        suspend fun held(): List<String> =
+            (a.read().episodes + b.read().episodes).sortedWith(compareByDescending<MemoryEpisode> { it.createdAtEpochMillis }.thenBy { it.id.value })
+                .map { it.userPrompt.lineSequence().first().trim() }
     }
 
     private fun fixture(now: Long = 1_000L): Fixture {
@@ -40,12 +40,6 @@ class MemoryKeeperControlsTest {
         )
     }
 
-    private suspend fun MemoryStore.addEpisode(id: String, prompt: String, createdAt: Long) {
-        val snapshot = read()
-        val episode = MemoryEpisode(id = MemoryEpisodeId(id), sourceSessionId = id, userPrompt = prompt, chunks = emptyList(), createdAtEpochMillis = createdAt)
-        check(commit(snapshot.revision, MemoryStoreMutation(episodesToAdd = listOf(episode))))
-    }
-
     /** One session in swarm A (closed at 3,000), two in swarm B (1,000 and 2,000). */
     private suspend fun Fixture.seed() {
         a.session("wf-a", "a1", "Newest session.\nIts second line.", 3_000L)
@@ -54,60 +48,94 @@ class MemoryKeeperControlsTest {
     }
 
     @Test
-    fun theListingIsNewestFirstAcrossSwarmsWithTheFirstLineAsPreview() = runBlocking {
-        val f = fixture()
-        f.seed()
-        val rows = f.controller.episodeListing()
-        assertEquals(listOf(3_000L, 2_000L, 1_000L), rows.map { it.createdAtEpochMillis })
-        assertEquals(listOf("wf-a", "wf-b", "wf-b"), rows.map { it.bank })
-        assertEquals(listOf("Newest session.", "Middle session", "Oldest session"), rows.map { it.preview })
-        assertEquals(listOf(false, false, false), rows.map { it.purged })
-    }
-
-    @Test
-    fun aPreviewIsCutAtEightyCharactersAndSkipsBlankLines() {
-        assertEquals("x".repeat(80), episodePreview("x".repeat(100)))
-        assertEquals("second", episodePreview("\n  \n second \nthird"))
-        assertEquals("", episodePreview("  \n "))
-    }
-
-    @Test
-    fun forgettingOneEpisodeTouchesOnlyThatEpisodeInThatSwarm() = runBlocking {
-        val f = fixture()
-        f.seed()
-        val middle = f.controller.episodeListing().first { it.preview == "Middle session" }
-        f.controller.forgetEpisodeFrom(middle.bank, middle.id)
-        assertEquals(listOf("Newest session.", "Oldest session"), f.controller.episodeListing().map { it.preview })
-        assertEquals(1, f.a.read().episodes.size)
-        assertEquals(1, f.b.read().episodes.size)
-    }
-
-    @Test
-    fun theWholeExportRestoresWhatWasRemovedAndCountsTheSwarms() = runBlocking {
+    fun theWholeExportComesBackAsNewRecordsBesideWhatIsHeld() = runBlocking {
         val f = fixture()
         f.controller.updateSettings { it.copy(consolidationPaused = true) }
         f.seed()
+        val before = listOf(f.a.read(), f.b.read())
         val exported = f.controller.exportEverythingJson()
-        f.empty()
-        assertEquals(0, f.controller.episodeListing().size)
 
         assertEquals(2, f.controller.restoreEverythingJson(exported))
-        assertEquals(listOf("Newest session.", "Middle session", "Oldest session"), f.controller.episodeListing().map { it.preview })
+        // Every session is now held twice: what was there stays, and the file's copy is added.
+        assertEquals(
+            listOf("Newest session.", "Newest session.", "Middle session", "Middle session", "Oldest session", "Oldest session"),
+            f.held(),
+        )
+        // Nothing that was held changed: each old episode is still there, exactly as it was.
+        assertTrue(f.a.read().episodes.containsAll(before[0].episodes))
+        assertTrue(f.b.read().episodes.containsAll(before[1].episodes))
     }
 
     @Test
-    fun aRestoreOnlyReplacesTheSwarmsItNames() = runBlocking {
+    fun theSameDocumentRestoredTwiceIsHeldThreeTimesAndNothingIsDeduplicated() = runBlocking {
+        val f = fixture()
+        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.b.session("wf-b", "b1", "Only in B", 1_000L)
+        val exported = f.controller.exportEverythingJson()
+        f.controller.restoreEverythingJson(exported)
+        f.controller.restoreEverythingJson(exported)
+        assertEquals(listOf("Only in B", "Only in B", "Only in B"), f.held())
+        assertEquals(3, f.b.read().episodes.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun aRestoreOnlyAddsToTheSwarmsItNames() = runBlocking {
         val f = fixture()
         f.controller.updateSettings { it.copy(consolidationPaused = true) }
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
         val whole = MemoryBackupPayloadJson.decodePayload(f.controller.exportEverythingJson())
         val onlyB = MemoryBackupPayloadJson.encodePayload(whole.copy(banks = whole.banks.filterKeys { it == "wf-b" }))
-        f.empty()
         f.a.session("wf-a", "a1", "Kept in A", 5_000L)
 
         assertEquals(1, f.controller.restoreEverythingJson(onlyB))
-        // Swarm A was not named, so it keeps what it had; swarm B has its session back. Newest first.
-        assertEquals(listOf("Kept in A", "Only in B"), f.controller.episodeListing().map { it.preview })
+        // Swarm A was not named, so it is untouched; swarm B holds its own session and the file's. Newest first.
+        assertEquals(listOf("Kept in A", "Only in B", "Only in B"), f.held())
+        assertEquals(1, f.a.read().episodes.size)
+    }
+
+    @Test
+    fun anImportedGraphKeepsItsLinksBetweenItsOwnNewRecords() = runBlocking {
+        val f = fixture()
+        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        val episode = MemoryEpisode(MemoryEpisodeId("e1"), "s1", workflowRunId = "wf-a", userPrompt = "Cache moved", chunks = emptyList(), createdAtEpochMillis = 7L)
+        val section = MemorySection(MemorySectionId("sec1"), episode.id, emptySet(), 0, "Cache moved")
+        val n1 = MemoryNode(MemoryNodeId("n1"), MemoryNodeKind.Context, "The cache moved.", sourceEpisodeIds = setOf(episode.id), sourceSectionIds = setOf(section.id), createdAtEpochMillis = 7L)
+        val n2 = MemoryNode(MemoryNodeId("n2"), MemoryNodeKind.NounTag, "cache", sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 7L)
+        val edge = MemoryEdge(MemoryEdgeId("e-n2-n1"), n2.id, n1.id, MemoryRelationKind.Indexes, createdAtEpochMillis = 7L)
+        val payload = MemoryBackupPayloadJson.encodePayload(
+            MemoryBackupPayload(banks = mapOf("wf-a" to MemorySnapshot(episodes = listOf(episode), sections = listOf(section), nodes = listOf(n1, n2), edges = listOf(edge)))),
+        )
+        f.controller.restoreEverythingJson(payload)
+        f.controller.restoreEverythingJson(payload)
+        val held = f.a.read()
+        assertEquals(2, held.episodes.size)
+        assertEquals(4, held.nodes.size)
+        assertEquals(2, held.edges.size)
+        // Each copy points at its own new records, not at the other copy's.
+        held.edges.forEach { link ->
+            val from = held.nodes.first { it.id == link.from }
+            val to = held.nodes.first { it.id == link.to }
+            assertEquals(from.sourceEpisodeIds, to.sourceEpisodeIds)
+        }
+        assertEquals(2, held.nodes.map { it.sourceEpisodeIds.single() }.distinct().size)
+    }
+
+    @Test
+    fun importingASwarmExportTwiceAddsTwiceAndLeavesTheHeldRecordsAlone() = runBlocking {
+        val f = fixture()
+        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.selectBank("wf-a")
+        f.a.session("wf-a", "a1", "Held already", 1_000L)
+        val held = f.a.read()
+        val exported = f.controller.exportJson()
+
+        f.controller.importJson(exported)
+        assertEquals(listOf("Held already", "Held already"), f.a.read().episodes.map { it.userPrompt })
+        f.controller.importJson(exported)
+        assertEquals(3, f.a.read().episodes.size)
+        // The record that was held is exactly as it was.
+        assertTrue(f.a.read().episodes.contains(held.episodes.single()))
+        assertEquals(0, f.b.read().episodes.size)
     }
 
     @Test
@@ -121,7 +149,7 @@ class MemoryKeeperControlsTest {
         )
         val broken = MemoryBackupPayloadJson.encodePayload(MemoryBackupPayload(banks = mapOf("wf-a" to MemorySnapshot(nodes = listOf(ghost)))))
         assertFailsWith<IllegalArgumentException> { f.controller.restoreEverythingJson(broken) }
-        assertEquals(listOf("Kept"), f.controller.episodeListing().map { it.preview })
+        assertEquals(listOf("Kept"), f.held())
     }
 
     @Test
@@ -142,46 +170,6 @@ class MemoryKeeperControlsTest {
         val f = fixture()
         assertFailsWith<IllegalArgumentException> { f.controller.restoreEverythingJson("not json") }
         assertFailsWith<IllegalArgumentException> { f.controller.restoreEverythingJson("{\"formatVersion\":2}") }
-    }
-
-    /**
-     * Now is day 100. Episodes were banked on day 5 (95 days old), day 20 (80 days old) and day 80 (20 days old). Each age cap removes the raw text
-     * of the episodes older than it: 90 days takes one, 30 days takes two, keeping everything takes none.
-     */
-    @Test
-    fun aRetentionChoiceSaysHowManyEpisodesItWouldTakeBeforeItIsApplied() = runBlocking {
-        val f = fixture(now = 100 * day)
-        // Added straight to the banks, with nothing waiting in any queue: raw text still waiting for consolidation is never removed.
-        f.a.addEpisode("a1", "Day five", 5 * day)
-        f.a.addEpisode("a2", "Day twenty", 20 * day)
-        f.b.addEpisode("b1", "Day eighty", 80 * day)
-        assertEquals(1, f.controller.rawHistoryThatWouldGo(RawRetentionChoice.Days90.toRetention()))
-        assertEquals(2, f.controller.rawHistoryThatWouldGo(RawRetentionChoice.Days30.toRetention()))
-        assertEquals(0, f.controller.rawHistoryThatWouldGo(RawRetentionChoice.KeepAll.toRetention()))
-        // Asking changed nothing.
-        assertEquals(listOf(false, false, false), f.controller.episodeListing().map { it.purged })
-    }
-
-    @Test
-    fun theDefaultKeepsEverythingAndRemovesNothing() {
-        assertEquals(MemoryRawRetention.KeepAll, MemoryLayerSettings().rawRetention)
-        assertEquals(RawRetentionChoice.KeepAll, RawRetentionChoice.of(MemoryLayerSettings().rawRetention))
-    }
-
-    @Test
-    fun retentionChoicesAreWholeDaysInMilliseconds() {
-        // 30 x 86,400,000 = 2,592,000,000; 90 x = 7,776,000,000; 365 x = 31,536,000,000.
-        assertEquals(2_592_000_000L, RawRetentionChoice.Days30.toRetention().maxAgeMillis)
-        assertEquals(7_776_000_000L, RawRetentionChoice.Days90.toRetention().maxAgeMillis)
-        assertEquals(31_536_000_000L, RawRetentionChoice.Days365.toRetention().maxAgeMillis)
-        assertEquals(MemoryRawRetention.Mode.KeepAll, RawRetentionChoice.KeepAll.toRetention().mode)
-        RawRetentionChoice.entries.forEach { assertEquals(it, RawRetentionChoice.of(it.toRetention())) }
-    }
-
-    @Test
-    fun aRetentionTheScreenDoesNotOfferIsNotMistakenForAChoice() {
-        assertEquals(null, RawRetentionChoice.of(MemoryRawRetention(MemoryRawRetention.Mode.CapBySize, maxCharacters = 1_000L)))
-        assertEquals(null, RawRetentionChoice.of(MemoryRawRetention(MemoryRawRetention.Mode.CapByAge, maxAgeMillis = 45 * day)))
     }
 
     @Test

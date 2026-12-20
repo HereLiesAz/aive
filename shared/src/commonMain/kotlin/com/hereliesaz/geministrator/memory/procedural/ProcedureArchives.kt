@@ -53,3 +53,24 @@ object ProcedureArchives {
         return imported
     }
 }
+
+/**
+ * What this imported snapshot would add to [held]: every procedure version, evidence record, receipt and source the bank does not hold yet.
+ * A record the bank already holds is the same record (a procedure version is immutable) and stays exactly as it is.
+ */
+internal fun ProcedureSnapshot.newTo(held: ProcedureSnapshot): ProcedureMutation {
+    val heldRefs = held.definitions.mapTo(hashSetOf()) { it.ref }
+    val definitions = definitions.filter { it.ref !in heldRefs }
+    val refs = heldRefs + definitions.map { it.ref }
+    val heldEvidence = held.evidence.mapTo(hashSetOf()) { it.id }
+    val heldReceipts = held.evidence.mapTo(hashSetOf()) { it.procedure to it.receiptId }
+    val evidence = evidence.filter { it.id !in heldEvidence && (it.procedure to it.receiptId) !in heldReceipts && it.procedure in refs }
+    val heldTraces = held.traces.mapTo(hashSetOf()) { it.receiptKey }
+    val heldDigests = held.artifacts.mapTo(hashSetOf()) { it.digest }
+    return ProcedureMutation(
+        definitionsToAdd = definitions,
+        evidenceToAdd = evidence,
+        tracesToAdd = traces.filter { it.receiptKey !in heldTraces },
+        artifactsToAdd = artifacts.filter { it.digest !in heldDigests },
+    )
+}

@@ -115,7 +115,7 @@ class MemoryConsolidationQueue(
     /**
      * One atomic, bounded deposit of historical transcript utterances into a fresh bank. The
      * caller separately checks the durable bank registry; an existing bank must not be backfilled.
-     * Never retries a changed bank or replaces anything that was explicitly forgotten.
+     * Never retries a changed bank or replaces anything.
      */
     internal suspend fun enqueueBankBatch(requests: List<MemoryBankRequest>): Boolean {
         require(requests.isNotEmpty())

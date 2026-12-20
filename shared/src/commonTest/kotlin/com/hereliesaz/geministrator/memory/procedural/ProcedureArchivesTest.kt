@@ -4,7 +4,6 @@ import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -72,50 +71,17 @@ class ProcedureArchivesTest {
     }
 
     @Test
-    fun forgetEpisodePhysicallyRemovesDerivedProceduresEvidenceTracesAndUnusedSources() = runBlocking {
-        val store = InMemoryProcedureStore("workflow")
+    fun anImportAddsOnlyWhatTheBankDoesNotHoldAndNeverRemovesAnything() = runBlocking<Unit> {
         val (firstSource, first) = sample()
-        val (secondSource, second) = sample(
-            episode = MemoryEpisodeId("other-source"),
-        )
-        val independent = second.copy(
-            ref = ProcedureReference("workflow", "other-build", 1),
-            contentDigest = ProcedureArtifact.fromSource("workflow", "different script").digest,
-        )
-        val artifact = ProcedureArtifact.fromSource("workflow", "different script")
-        val trace = ProcedureTrace(
-            workflowId = "workflow",
-            projectId = "project",
-            taskRunId = "task",
-            taskDefinitionId = "task",
-            attempt = 1,
-            phase = ProcedureTracePhase.Reconcile,
-            executorKind = "TestRunner",
-            outcome = ProcedureTraceOutcome.Completed,
-            recordedAtEpochMillis = 42,
-        )
-        val evidence = ProcedureEvidence(
-            id = "first-evidence",
-            procedure = first.ref,
-            sourceEpisodeId = MemoryEpisodeId("episode"),
-            taskRunId = "task",
-            receiptId = "first-receipt",
-            outcome = ProcedureEvidenceOutcome.Completed,
-            recordedAtEpochMillis = 42,
-        )
-        assertTrue(store.commit(0, ProcedureMutation(
-            definitionsToAdd = listOf(first, independent),
-            evidenceToAdd = listOf(evidence),
-            tracesToAdd = listOf(trace),
-            artifactsToAdd = listOf(firstSource, artifact),
-        )))
-        assertTrue(store.forgetEpisode(1, MemoryEpisodeId("episode"), setOf(trace.receiptKey)))
-        val after = store.read()
-        assertEquals(listOf(independent.ref), after.definitions.map { it.ref })
-        assertTrue(after.evidence.isEmpty())
-        assertTrue(after.traces.isEmpty())
-        assertEquals(listOf(artifact.digest), after.artifacts.map { it.digest })
-        assertFalse(store.forgetEpisode(1, MemoryEpisodeId("episode")))
-        assertEquals(2L, after.revision)
+        val independent = first.copy(ref = ProcedureReference("workflow", "other-build", 1))
+        val held = ProcedureSnapshot(definitions = listOf(first), artifacts = listOf(firstSource))
+        val incoming = ProcedureSnapshot(definitions = listOf(first, independent), artifacts = listOf(firstSource))
+        val additions = incoming.newTo(held)
+        assertEquals(listOf(independent), additions.definitionsToAdd)
+        assertTrue(additions.artifactsToAdd.isEmpty())
+        // What is held is the same record: importing it again adds nothing, and there is nothing in a mutation that could remove.
+        assertEquals(ProcedureMutation(), held.newTo(held))
+        // An empty file adds nothing and takes nothing away.
+        assertEquals(ProcedureMutation(), ProcedureSnapshot().newTo(held))
     }
 }

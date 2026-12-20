@@ -41,7 +41,7 @@ object ProcedureCandidateExtractor {
         require(workflowId.isNotBlank())
         val episodeByReceipt = episodes
             .asSequence()
-            .filter { it.workflowRunId == workflowId && it.purged == null }
+            .filter { it.workflowRunId == workflowId }
             .groupBy { it.sourceSessionId }
         val relevant = traces.filter { it.workflowId == workflowId }
         // One attempt is one observation. Dispatch + reconciliation must never count twice.

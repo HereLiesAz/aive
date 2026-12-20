@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -24,9 +23,7 @@ import com.hereliesaz.geministrator.memory.MemoryLayerSettings
 import com.hereliesaz.geministrator.memory.MemoryModelRow
 import com.hereliesaz.geministrator.memory.MemoryModelState
 import com.hereliesaz.geministrator.memory.MemoryPolicyField
-import com.hereliesaz.geministrator.memory.MemoryRawRetention
 import com.hereliesaz.geministrator.memory.MemoryStageEngine
-import com.hereliesaz.geministrator.memory.RawRetentionChoice
 import com.hereliesaz.geministrator.memory.StageNote
 import com.hereliesaz.geministrator.memory.afterModelChange
 import com.hereliesaz.geministrator.memory.configurableStages
@@ -52,18 +49,6 @@ import com.hereliesaz.geministrator.resources.memmodel_engines_lead
 import com.hereliesaz.geministrator.resources.memmodel_engines_title
 import com.hereliesaz.geministrator.resources.memmodel_failed
 import com.hereliesaz.geministrator.resources.memmodel_fell_back
-import com.hereliesaz.geministrator.resources.memmodel_hood_confirm
-import com.hereliesaz.geministrator.resources.memmodel_hood_days
-import com.hereliesaz.geministrator.resources.memmodel_hood_follow
-import com.hereliesaz.geministrator.resources.memmodel_hood_follows
-import com.hereliesaz.geministrator.resources.memmodel_hood_keep_all
-import com.hereliesaz.geministrator.resources.memmodel_hood_lead
-import com.hereliesaz.geministrator.resources.memmodel_hood_no
-import com.hereliesaz.geministrator.resources.memmodel_hood_none
-import com.hereliesaz.geministrator.resources.memmodel_hood_own
-import com.hereliesaz.geministrator.resources.memmodel_hood_title
-import com.hereliesaz.geministrator.resources.memmodel_hood_year
-import com.hereliesaz.geministrator.resources.memmodel_hood_yes
 import com.hereliesaz.geministrator.resources.memmodel_install
 import com.hereliesaz.geministrator.resources.memmodel_less
 import com.hereliesaz.geministrator.resources.memmodel_models_lead
@@ -199,8 +184,6 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
                 attention = choice
             }, tag = "memory-attention-${choice.name.lowercase()}")
         }
-
-        NeighborhoodRetention(controller, settings)
     }
 }
 
@@ -235,57 +218,3 @@ private fun attentionLabel(choice: MemoryAttentionChoice): String = when (choice
     MemoryAttentionChoice.Even -> stringResource(Res.string.memmodel_attention_even)
     MemoryAttentionChoice.High -> stringResource(Res.string.memmodel_attention_high)
 }
-
-/** Raw history kept for a different time in one neighborhood than in the rest (setProjectRawRetention). */
-@Composable
-private fun NeighborhoodRetention(controller: MemoryLayerController, settings: MemoryLayerSettings) {
-    val scope = rememberLoggedScope()
-    val banks by controller.knownBanks.collectAsState()
-    val hoods by produceState(emptyList<String>(), banks, settings.rawRetentionByProject) {
-        value = (banks.mapNotNull { runCatching { controller.lineage.projectOf(it) }.getOrNull() } + settings.rawRetentionByProject.keys).distinct().sorted()
-    }
-    var asking by remember { mutableStateOf<Pair<String, RawRetentionChoice>?>(null) }
-
-    Text(stringResource(Res.string.memmodel_hood_title), style = modelsTitle)
-    Text(stringResource(Res.string.memmodel_hood_lead), style = deviceDim)
-    if (hoods.isEmpty()) Text(stringResource(Res.string.memmodel_hood_none), style = deviceDim)
-    hoods.forEach { hood ->
-        val own = settings.rawRetentionByProject[hood]
-        val chosen = own?.let { RawRetentionChoice.of(it) }
-        Text(
-            if (own == null) stringResource(Res.string.memmodel_hood_follows, hood)
-            else stringResource(Res.string.memmodel_hood_own, hood, retentionLabel(own, chosen)),
-            style = deviceDim,
-        )
-        if (own != null) {
-            HudAction(stringResource(Res.string.memmodel_hood_follow), {
-                scope.launch { controller.setProjectRawRetention(hood, null) }
-            }, tag = "memory-hood-follow-$hood")
-        }
-        RawRetentionChoice.entries.filter { it != chosen }.forEach { choice ->
-            HudAction(retentionChoiceLabel(choice), {
-                if (choice == RawRetentionChoice.KeepAll) scope.launch { controller.setProjectRawRetention(hood, MemoryRawRetention.KeepAll) }
-                else asking = hood to choice
-            }, tag = "memory-hood-${choice.name.lowercase()}-$hood")
-        }
-    }
-    asking?.let { (hood, choice) ->
-        Text(stringResource(Res.string.memmodel_hood_confirm, hood, choice.days ?: 0), style = deviceDim)
-        HudAction(stringResource(Res.string.memmodel_hood_yes), {
-            asking = null
-            scope.launch { controller.setProjectRawRetention(hood, choice.toRetention()) }
-        }, tag = "memory-hood-yes")
-        HudAction(stringResource(Res.string.memmodel_hood_no), { asking = null }, tag = "memory-hood-no")
-    }
-}
-
-@Composable
-private fun retentionChoiceLabel(choice: RawRetentionChoice): String = when (choice) {
-    RawRetentionChoice.KeepAll -> stringResource(Res.string.memmodel_hood_keep_all)
-    RawRetentionChoice.Days365 -> stringResource(Res.string.memmodel_hood_year)
-    else -> stringResource(Res.string.memmodel_hood_days, choice.days ?: 0)
-}
-
-@Composable
-private fun retentionLabel(retention: MemoryRawRetention, choice: RawRetentionChoice?): String =
-    if (choice != null) retentionChoiceLabel(choice) else retention.describe()

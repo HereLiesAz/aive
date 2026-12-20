@@ -11,9 +11,6 @@ class MemoryBanksEvictionTest {
         override fun close() { closed = true }
         override suspend fun read(): MemorySnapshot = inner.read()
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = inner.commit(expectedRevision, mutation)
-        override suspend fun replace(snapshot: MemorySnapshot) = inner.replace(snapshot)
-        override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-            inner.replaceIfRevision(expectedRevision, snapshot)
     }
 
     @Test

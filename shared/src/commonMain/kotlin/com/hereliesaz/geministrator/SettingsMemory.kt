@@ -19,11 +19,7 @@ import com.hereliesaz.geministrator.memory.LocalFileMemoryBackupDestination
 import com.hereliesaz.geministrator.memory.MemoryBackup
 import com.hereliesaz.geministrator.memory.MemoryBackupFailure
 import com.hereliesaz.geministrator.memory.MemoryBackupOutcome
-import com.hereliesaz.geministrator.memory.MemoryEpisodeListing
 import com.hereliesaz.geministrator.memory.MemoryLayerController
-import com.hereliesaz.geministrator.memory.MemoryLayerSettings
-import com.hereliesaz.geministrator.memory.MemoryRawRetention
-import com.hereliesaz.geministrator.memory.RawRetentionChoice
 import com.hereliesaz.geministrator.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -31,8 +27,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory, below its two switches: what is held, forgetting one thing, clearing all, exporting, how long raw history is kept, and sealed
- * backups (docs/Keepers-Room.md, docs/PRIVACY.md). Every action that erases asks once, in words that say what goes and that it cannot be undone.
+ * Settings > Memory, below its two switches: what is held, exporting, and sealed backups (docs/Keepers-Room.md, docs/PRIVACY.md). Nothing here
+ * removes or overwrites memory: memory is never forgotten, cleared, trimmed or wiped, and a restore only adds to what is held.
  * The sealing itself is MemoryBackupCrypto; this file only asks for the passphrase and shows what happened.
  */
 
@@ -50,23 +46,17 @@ private class Said(val res: StringResource, val args: List<Any> = emptyList())
 /** What waits for the keeper's yes. */
 private sealed interface Pending {
     data object Restore : Pending
-    class Forget(val row: MemoryEpisodeListing) : Pending
-    class Retain(val choice: RawRetentionChoice, val goesNow: Int) : Pending
 }
-
-/** How many episodes the Forget list shows at once, newest first. */
-private const val FORGET_ROWS = 30
 
 private val sectionTitle: TextStyle
     @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
 
 @Composable
-internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLayerSettings, update: ((MemoryLayerSettings) -> MemoryLayerSettings) -> Unit) {
+internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
     val usage by keeper.controller.rawUsage.collectAsState()
     var said by remember { mutableStateOf<Said?>(null) }
     var pending by remember { mutableStateOf<Pending?>(null) }
-    var listing by remember { mutableStateOf<List<MemoryEpisodeListing>?>(null) }
     var passphrase by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
@@ -87,58 +77,16 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLaye
         }
     }
 
-    fun reloadListing() {
-        scope.launch { listing = runCatching { keeper.controller.episodeListing() }.getOrNull() }
-    }
-
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             if (usage.episodes == 0) stringResource(Res.string.memctl_held_none)
-            else stringResource(Res.string.memctl_held, usage.episodes, usage.purgedEpisodes),
+            else stringResource(Res.string.memctl_held, usage.episodes),
             style = deviceDim,
         )
 
-        // Forget one thing.
-        Text(stringResource(Res.string.memctl_forget_title), style = sectionTitle)
-        Text(stringResource(Res.string.memctl_forget_lead), style = deviceDim)
-        val rows = listing
-        if (rows == null) {
-            HudAction(stringResource(Res.string.memctl_forget_open), { reloadListing() }, tag = "memory-forget-open")
-        } else {
-            if (rows.isEmpty()) Text(stringResource(Res.string.memctl_forget_none), style = deviceDim)
-            rows.take(FORGET_ROWS).forEach { row ->
-                val preview = row.preview.ifEmpty { stringResource(Res.string.memctl_forget_row_removed) }
-                Text(stringResource(Res.string.memctl_forget_row, MemoryWebExport.stampOf(row.createdAtEpochMillis).take(10), preview), style = deviceDim)
-                HudAction(stringResource(Res.string.memctl_forget_one), { pending = Pending.Forget(row) }, tag = "memory-forget-row-${row.id.value}")
-            }
-            if (rows.size > FORGET_ROWS) Text(stringResource(Res.string.memctl_forget_more, FORGET_ROWS, rows.size), style = deviceDim)
-            HudAction(stringResource(Res.string.memctl_forget_close), { listing = null; if (pending is Pending.Forget) pending = null }, tag = "memory-forget-close")
-        }
-
-        // The one question that waits for a yes, wherever it was asked from.
+        // The one question that waits for a yes: restoring (which only adds).
         when (val ask = pending) {
             null -> Unit
-            is Pending.Forget -> Confirm(
-                stringResource(Res.string.memctl_forget_confirm), stringResource(Res.string.memctl_forget_yes), "memory-forget-yes",
-                onNo = { pending = null },
-                onYes = {
-                    pending = null
-                    launchWork {
-                        keeper.controller.forgetEpisodeFrom(ask.row.bank, ask.row.id)
-                        listing = keeper.controller.episodeListing()
-                        Said(Res.string.memctl_forget_done)
-                    }
-                },
-            )
-            is Pending.Retain -> Confirm(
-                stringResource(Res.string.memctl_retention_confirm, ask.choice.days ?: 0, ask.goesNow), stringResource(Res.string.memctl_retention_yes), "memory-retention-yes",
-                onNo = { pending = null },
-                onYes = {
-                    pending = null
-                    update { it.copy(rawRetention = ask.choice.toRetention()) }
-                    said = Said(Res.string.memctl_retention_saved_days, listOf(ask.choice.days ?: 0))
-                },
-            )
             Pending.Restore -> Confirm(
                 stringResource(Res.string.memctl_restore_confirm), stringResource(Res.string.memctl_restore_yes), "memory-restore-yes",
                 onNo = { pending = null },
@@ -147,7 +95,6 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLaye
                     launchWork {
                         val files = keeper.files ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
                         val outcome = MemoryBackup.restore(keeper.controller, LocalFileMemoryBackupDestination(files), passphrase)
-                        listing = null
                         outcome.said()
                     }
                 },
@@ -184,39 +131,6 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLaye
             }
         }, enabled = !busy, tag = "memory-export-json")
 
-        // How long raw history is kept.
-        Text(stringResource(Res.string.memctl_retention_title), style = sectionTitle)
-        Text(stringResource(Res.string.memctl_retention_lead), style = deviceDim)
-        val chosen = RawRetentionChoice.of(settings.rawRetention)
-        Text(
-            when {
-                chosen == RawRetentionChoice.KeepAll -> stringResource(Res.string.memctl_retention_now_all)
-                chosen != null -> stringResource(Res.string.memctl_retention_now_days, chosen.days ?: 0)
-                else -> stringResource(Res.string.memctl_retention_now_other)
-            },
-            style = deviceDim,
-        )
-        RawRetentionChoice.entries.forEach { choice ->
-            if (choice == chosen) return@forEach
-            val label = when (choice) {
-                RawRetentionChoice.KeepAll -> stringResource(Res.string.memctl_retention_keep_all)
-                RawRetentionChoice.Days365 -> stringResource(Res.string.memctl_retention_year)
-                else -> stringResource(Res.string.memctl_retention_days, choice.days ?: 0)
-            }
-            HudAction(label, {
-                if (choice == RawRetentionChoice.KeepAll) {
-                    // Keeping everything deletes nothing, so it needs no yes.
-                    update { it.copy(rawRetention = MemoryRawRetention.KeepAll) }
-                    said = Said(Res.string.memctl_retention_saved_all)
-                } else {
-                    scope.launch {
-                        val goes = runCatching { keeper.controller.rawHistoryThatWouldGo(choice.toRetention()) }.getOrDefault(0)
-                        pending = Pending.Retain(choice, goes)
-                    }
-                }
-            }, enabled = !busy, tag = "memory-retention-${choice.name.lowercase()}")
-        }
-
         // Sealed backup and restore, to a file the keeper saves anywhere.
         Text(stringResource(Res.string.memctl_backup_title), style = sectionTitle)
         if (keeper.files == null) {
@@ -243,7 +157,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions, settings: MemoryLaye
     }
 }
 
-/** A question that erases something, with the words for yes and a way out. */
+/** A question with the words for yes and a way out. */
 @Composable
 private fun Confirm(question: String, yes: String, yesTag: String, onNo: () -> Unit, onYes: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

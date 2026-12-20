@@ -162,9 +162,9 @@ class ProcedureCandidateExtractorTest {
         assertFailsWith<IllegalArgumentException> {
             service.propose("wf", pattern.copy(reportedCompletions = 999), "fraud", mapOf("compile" to operation), 100L)
         }
-        assertTrue(procedures.own("wf").replace(snapshot.revision, ProcedureSnapshot()))
+        // A pattern whose evidence the bank does not hold (stale or missing) is refused too.
         assertFailsWith<IllegalArgumentException> {
-            service.propose("wf", pattern, "build-check", mapOf("compile" to operation), 100L)
+            service.propose("wf", pattern.copy(steps = pattern.steps.map { it.copy(sourceEpisodeIds = emptySet()) }), "build-check", mapOf("compile" to operation), 100L)
         }
     }
 

@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The vectors a bank saves for recall: a round trip, pages, spaces, clearing with the bank, and a bank made before the table existed. */
+/** The vectors a bank saves for recall: a round trip, pages, spaces, and a bank made before the table existed. */
 class SqlMemoryStoreVectorsTest {
     private fun file() = File.createTempFile("aive-vectors", ".db").apply { deleteOnExit() }
 
@@ -54,11 +54,12 @@ class SqlMemoryStoreVectorsTest {
     }
 
     @Test
-    fun clearingTheBankClearsItsVectors() = runBlocking {
+    fun committingToTheBankNeverDropsItsVectors() = runBlocking {
         val store = desktopSqlMemoryStore(file())
         store.vectors.save("a", listOf(StoredVector("n1", 1, vector(1))))
-        store.replace(MemorySnapshot())
-        assertTrue(store.loaded("a").isEmpty())
+        val node = MemoryNode(MemoryNodeId("n2"), MemoryNodeKind.Phrase, "another", createdAtEpochMillis = 1L)
+        assertTrue(store.commit(store.revision(), MemoryStoreMutation(nodesToAdd = listOf(node))))
+        assertEquals(listOf("n1"), store.loaded("a").keys.toList())
     }
 
     @Test
