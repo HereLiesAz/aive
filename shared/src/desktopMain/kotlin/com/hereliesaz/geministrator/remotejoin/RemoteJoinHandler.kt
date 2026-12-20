@@ -111,6 +111,7 @@ class RemoteJoinHandler(
             "next-task" -> bridge.sessionNextTask(id, body)
             "results" -> bridge.sessionSubmitResult(id, body)
             "changes" -> bridge.sessionSubmitChange(id, body)
+            "read-file" -> bridge.sessionReadFile(id, body)
             "leave" -> bridge.sessionLeave(id, body).also { origins.remove(id) }
             else -> fail(ControlErrorCode.NotFound, "Unknown path", 404)
         }

@@ -66,6 +66,29 @@ class SessionRepoWorkspacesTest {
     }
 
     @Test
+    fun aSessionReadsTheStepsWorkingCopyIncludingItsOwnEarlierChangesAndNeverTheCheckout() = runTest {
+        val dir = repo()
+        val w = workspaces()
+        w.open("offer-r", refOf(dir), "read")
+        val top = w.read("offer-r", "", 60_000, 200)
+        assertTrue(top.isFolder && "src/" in top.entries && "README.md" in top.entries && ".git" !in top.entries, top.entries.toString())
+        assertEquals(listOf("A.kt"), w.read("offer-r", "src", 60_000, 200).entries)
+        assertEquals("one\ntwo\nthree\n", w.read("offer-r", "src/A.kt", 60_000, 200).text)
+        // An edit the session already sent is what the next read shows; the person's own file is unchanged.
+        w.apply("offer-r", patch(editA))
+        assertTrue("TWO" in w.read("offer-r", "src/A.kt", 60_000, 200).text)
+        assertEquals("one\ntwo\nthree\n", File(dir, "src/A.kt").readText())
+        // Long text is cut and says so; a missing path and a step with no working copy are refused.
+        val cut = w.read("offer-r", "src/A.kt", 5, 200)
+        assertEquals(5, cut.text.length)
+        assertTrue(cut.truncated)
+        assertFailsWith<ChangeRefusal> { w.read("offer-r", "nope.txt", 60_000, 200) }
+        assertFailsWith<ChangeRefusal> { w.read("offer-missing", "README.md", 60_000, 200) }
+        w.discard("offer-r")
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun aPatchIsAppliedAndASecondChangeBuildsOnTheFirst() = runTest {
         val dir = repo()
         val w = workspaces()

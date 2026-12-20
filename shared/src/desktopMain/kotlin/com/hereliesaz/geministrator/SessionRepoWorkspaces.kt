@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.hostbridge.ChangeRefusal
 import com.hereliesaz.geministrator.hostbridge.FinishedWorkspace
 import com.hereliesaz.geministrator.hostbridge.SessionWorkspaces
 import com.hereliesaz.geministrator.hostbridge.ValidatedChange
+import com.hereliesaz.geministrator.hostbridge.WorkspaceRead
 import com.hereliesaz.geministrator.hostbridge.WorkspaceOpened
 import java.io.File
 import java.nio.file.Files
@@ -84,6 +85,38 @@ internal class SessionRepoWorkspaces(
                 // Whatever went wrong, the worktree goes back to the last commit: nothing half-applied is left to be committed with the next change.
                 runCatching { git(tree, "reset", "--hard", "HEAD"); git(tree, "clean", "-fdq") }
                 throw failure
+            }
+        }
+    }
+
+    override suspend fun read(offerId: String, path: String, maxChars: Int, maxEntries: Int): WorkspaceRead {
+        val space = mutex.withLock { spaces[offerId] } ?: throw ChangeRefusal("This step has no working copy any more")
+        val root = space.worktree.toPath().toAbsolutePath().normalize()
+        val target = root.resolve(path).normalize()
+        if (!target.startsWith(root)) throw ChangeRefusal("The path leaves the working copy")
+        // No part of the path may be a link: a tracked link could point at the person's own files.
+        var cursor = target
+        while (cursor != root) {
+            if (Files.isSymbolicLink(cursor)) throw ChangeRefusal("The path goes through a symbolic link, which is not read")
+            cursor = cursor.parent ?: throw ChangeRefusal("The path leaves the working copy")
+        }
+        return withContext(kotlinx.coroutines.Dispatchers.IO) {
+            when {
+                Files.isDirectory(target) -> {
+                    val names = Files.list(target).use { stream ->
+                        stream.map { it.fileName.toString() to Files.isDirectory(it, java.nio.file.LinkOption.NOFOLLOW_LINKS) }.collect(java.util.stream.Collectors.toList())
+                    }.filter { it.first != ".git" && !Files.isSymbolicLink(target.resolve(it.first)) }
+                        .sortedBy { it.first }.map { if (it.second) it.first + "/" else it.first }
+                    WorkspaceRead(isFolder = true, text = "", entries = names.take(maxEntries), truncated = names.size > maxEntries)
+                }
+                Files.isRegularFile(target) -> {
+                    val bytes = Files.newInputStream(target).use { it.readNBytes(maxChars * 4 + 4) }
+                    if (bytes.any { it == 0.toByte() }) throw ChangeRefusal("That file is binary; only text is read")
+                    val text = bytes.toString(Charsets.UTF_8)
+                    val tooLong = text.length > maxChars || Files.size(target) > bytes.size
+                    WorkspaceRead(isFolder = false, text = text.take(maxChars), entries = emptyList(), truncated = tooLong)
+                }
+                else -> throw ChangeRefusal("There is no such file or folder in the working copy")
             }
         }
     }

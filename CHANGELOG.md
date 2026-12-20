@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### 2026-12-20 — a joined session with no working copy can read the step's files
+- **`aive_session_read_file`**: a joined session reads one file or lists one folder of the step's worktree (the base commit plus every change it already sent; never the person's own checkout). New `SessionWorkspaces.read` (implemented in `SessionRepoWorkspaces`: no link on the path, no binary file, `.git` hidden, text cut at 60,000 characters, 200 names), `ChangeValidator.checkReadPath` (the change path rules without the pipeline rule), `HostBridge.sessionReadFile`, the control route `/sessions/{id}/read-file`, the remote listener's `read-file` action and the bridge tool; the generated host plugins were regenerated (`tools/hosts/check.py` passes locally). Tests added: `SessionChangesTest` (allowed-and-holding-a-step rules, refused paths, wrong key), `SessionRepoWorkspacesTest` (real git repository: sees its own earlier change, checkout untouched, truncation), `RemoteTransportTest` route list. Compiled/run: only the Python plugin check; no Gradle (CI builds and tests the default branch after merge).
+
 ### 2026-12-20 — roadmap sweep: acknowledgement test, Bisociate copy, roadmap duplicates
 - Added `PeerConsultationGatewayTest.receiversFirstOutputAfterAnAcceptedNoteAcknowledgesItOnceAndNoOneElsesDoes` (gateway-level acknowledgement path). Added a Copy the prompt button under each shown Bisociate prompt (`SettingsBisociate.kt`, `bisociate_copy_prompt`). Removed two duplicated roadmap lines (universal passive memory tags, connector CORS) and updated the two items above. Nothing compiled or ran locally (no Gradle by rule); CI on this PR runs no Gradle.
 
