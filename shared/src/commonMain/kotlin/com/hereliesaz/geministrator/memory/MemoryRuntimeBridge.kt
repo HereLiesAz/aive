@@ -193,6 +193,18 @@ object MemoryRuntimeBridge {
     var eventCueSink: (suspend (com.hereliesaz.geministrator.events.WorkflowEvent) -> List<String>)? = null
 
     /**
+     * The same read for text that is no event: a message the keeper sent to an agent of [workflowId]. Answers the action habits its words recall.
+     * Null does nothing.
+     */
+    var textCueSink: (suspend (workflowId: String, text: String) -> List<String>)? = null
+
+    /**
+     * Told of every workflow event as it is appended, so the live agents of its run can be cued by it as they are by what they and the
+     * keeper say ([EventCues]). Hands the event on and returns at once: it never delays the append. Null does nothing.
+     */
+    var workflowEventCue: ((com.hereliesaz.geministrator.events.WorkflowEvent) -> Unit)? = null
+
+    /**
      * `memory-node:<id>` to the roles that wrote it, for the memory bank of one workflow run (Echo reads who wrote
      * what a creature read). Empty when no memory layer is attached or the run has no bank: unknown, not "self".
      */
@@ -219,6 +231,8 @@ object MemoryRuntimeBridge {
         actionBodyReader = null
         actionHabitNeedsApproval = null
         eventCueSink = null
+        textCueSink = null
+        workflowEventCue = null
         habitLearningOn = { false }
         habitFormationSettings = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings() }
         updateHabitFormation = {}
