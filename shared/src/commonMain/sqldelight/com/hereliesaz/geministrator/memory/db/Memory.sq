@@ -111,6 +111,12 @@ SELECT id FROM memory_node ORDER BY rowid LIMIT 1;
 allEpisodeIds:
 SELECT id FROM memory_episode ORDER BY rowid;
 
+episodeIdAtPosition:
+SELECT id FROM memory_episode ORDER BY rowid LIMIT 1 OFFSET ?;
+
+episodeIdsFromPosition:
+SELECT id FROM memory_episode ORDER BY rowid LIMIT -1 OFFSET ?;
+
 existingEpisodeIds:
 SELECT id FROM memory_episode WHERE id IN ?;
 
