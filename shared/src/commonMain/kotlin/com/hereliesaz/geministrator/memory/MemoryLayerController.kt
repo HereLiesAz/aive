@@ -174,7 +174,14 @@ class MemoryLayerController(
     val unreadableBanks: StateFlow<Set<String>> = mutableUnreadableBanks.asStateFlow()
 
     /** What one bank held when [MemoryBanks.stamp] last read [stamp]: its raw usage, and whether any queue entry is unfinished. */
-    private class BankSummary(val stamp: Pair<Long, Long>, val usage: MemoryRawUsage, val hasWork: Boolean)
+    private class BankSummary(val stamp: Pair<Long, Long>, val usage: MemoryRawUsage, val hasWork: Boolean, val hasNodes: Boolean)
+
+    /**
+     * Whether [bank] has nothing for idle upkeep (a mycelial layout, recollection links) to work on: it holds no memories and has no ancestors to
+     * read through. Answered from the cached summary, so an idle empty bank is not reopened for it (a bank that cannot be read is not called empty).
+     */
+    private suspend fun isEmptyBank(bank: String): Boolean =
+        lineage.ancestorsOf(bank).isEmpty() && summaryOf(bank)?.hasNodes == false
 
     private val bankSummaries = HashMap<String, BankSummary>()
     private val summaryMutex = Mutex()
@@ -206,6 +213,7 @@ class MemoryLayerController(
                 stamp.first to snapshot.revision,
                 listOf(snapshot).rawUsage(),
                 snapshot.queue.any { it.status != MemoryQueueStatus.Complete },
+                snapshot.nodes.isNotEmpty(),
             )
             summaryMutex.withLock { bankSummaries[bank] = summary }
             markBank(bank, readable = true)
@@ -473,7 +481,7 @@ class MemoryLayerController(
     /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
     private suspend fun buildMycelium(meshed: MutableSet<String>): Boolean {
         for (workflow in banks.known()) {
-            if (workflow in meshed) continue
+            if (workflow in meshed || isEmptyBank(workflow)) continue
             val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
             val prepared = spatialMemoryGraph(MemoryWeb.graph(source))
             if (prepared.nodes.isEmpty()) continue
@@ -717,7 +725,8 @@ class MemoryLayerController(
     }
 
     private suspend fun markMergeContrasts(workflowId: String) {
-        val store = layerFor(workflowId).store
+        // The lineage view: the merge compares the married ancestries, which the layer's own-bank (short-term) store does not show.
+        val store = lineageStore(workflowId)
         val parents = lineage.parentsOf(workflowId)
         while (true) {
             val view = store.read()
@@ -1006,6 +1015,7 @@ class MemoryLayerController(
                     for (workflow in banks.known()) {
                         // A waiting packet goes first: stop between banks, and carry on next pass.
                         if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
+                        if (isEmptyBank(workflow)) continue
                         // One bank failing is reported and the rest carry on; the linker is kept so its cursor is incremental.
                         runCatchingCancellable {
                             val linker = recollectionLinkers.getOrPut(workflow) { MemoryRecollectionLinker(layerFor(workflow).store) }
