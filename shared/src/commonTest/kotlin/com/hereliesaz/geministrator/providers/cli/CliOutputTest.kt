@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.providers.cli
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -60,5 +63,44 @@ class CliOutputTest {
         r.read("All done.")
         assertEquals(CliEvent.Final("Editing a.kt\nAll done.", isError = false), r.finish(0))
         assertTrue(r.finish(1).isError)
+    }
+
+    @Test
+    fun aClaudeToolCallThatWasAnsweredIsAnActionWithItsExactInputAndResult() {
+        val r = CliOutputReader(CliOutputFormat.ClaudeStreamJson)
+        val events = listOf(
+            """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Grep","input":{"pattern":"flaky","path":"src"}}]}}""",
+            """{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"src/a.kt:3: flaky"},{"type":"text","text":"src/b.kt:9: flaky"}],"is_error":false}]}}""",
+        ).flatMap(r::read)
+        assertEquals(CliEvent.Progress("Using Grep: src"), events[0])
+        val action = events[1] as CliEvent.Action
+        assertEquals("Grep", action.tool)
+        assertEquals(buildJsonObject { put("pattern", "flaky"); put("path", "src") }, action.input)
+        assertEquals("src/a.kt:3: flaky\nsrc/b.kt:9: flaky", action.result)
+        assertEquals(false, action.isError)
+    }
+
+    @Test
+    fun aToolResultWithAStringAnErrorOrNoCallBeforeItIsReadExactlyOrNotAtAll() {
+        val r = CliOutputReader(CliOutputFormat.ClaudeStreamJson)
+        val events = listOf(
+            """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"x.kt"}},{"type":"tool_use","id":"t2","name":"Edit","input":{"file_path":"y.kt"}}]}}""",
+            """{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"no such file","is_error":true},{"type":"tool_result","tool_use_id":"never-called","content":"orphan"}]}}""",
+        ).flatMap(r::read)
+        val actions = events.filterIsInstance<CliEvent.Action>()
+        assertEquals(listOf(CliEvent.Action("Read", buildJsonObject { put("file_path", JsonPrimitive("x.kt")) }, "no such file", true)), actions)
+        // A call that was never answered (t2) is not known to have happened, so it is not reported.
+        assertTrue(actions.none { it.tool == "Edit" })
+    }
+
+    @Test
+    fun anActionsResultIsCutAtTheBound() {
+        val r = CliOutputReader(CliOutputFormat.ClaudeStreamJson)
+        val big = "x".repeat(CliOutputReader.MAX_ACTION_RESULT + 500)
+        val events = listOf(
+            """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"x.kt"}}]}}""",
+            """{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"$big"}]}}""",
+        ).flatMap(r::read)
+        assertEquals(CliOutputReader.MAX_ACTION_RESULT, events.filterIsInstance<CliEvent.Action>().single().result.length)
     }
 }

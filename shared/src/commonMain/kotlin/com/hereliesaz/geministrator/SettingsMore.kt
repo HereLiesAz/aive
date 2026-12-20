@@ -122,6 +122,9 @@ import com.hereliesaz.geministrator.resources.bisoc_roles_label
 import com.hereliesaz.geministrator.resources.memsort_detail_off
 import com.hereliesaz.geministrator.resources.memsort_detail_on
 import com.hereliesaz.geministrator.resources.memsort_label
+import com.hereliesaz.geministrator.resources.memreach_detail_off
+import com.hereliesaz.geministrator.resources.memreach_detail_on
+import com.hereliesaz.geministrator.resources.memreach_label
 import com.hereliesaz.geministrator.resources.memsub_detail_off
 import com.hereliesaz.geministrator.resources.memsub_detail_on
 import com.hereliesaz.geministrator.resources.memsub_label
@@ -203,6 +206,11 @@ internal fun MemorySection(memory: MemoryActions) {
             stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
             detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
         ) { on -> memory.update { it.copy(subgraphRecall = on) } }
+        // Generations reach: keep only the nearest banks' recall indexes in RAM; recall results do not change (docs/architecture/BOUNDED_MEMORY.md).
+        DeviceSwitch(
+            stringResource(Res.string.memreach_label), now.generationsReach > 0, "memory-generations-reach",
+            detail = stringResource(if (now.generationsReach > 0) Res.string.memreach_detail_on else Res.string.memreach_detail_off),
+        ) { on -> memory.update { it.copy(generationsReach = if (on) MemoryLayerSettings.LIMITED_GENERATIONS_REACH else 0) } }
         // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
         DeviceSwitch(
             stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",

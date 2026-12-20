@@ -158,6 +158,9 @@ class MemoryBanks(
 
             override suspend fun fetch(space: String, nodeIds: Collection<String>): Map<String, FloatArray> =
                 withBank(key) { it.vectors?.fetch(space, nodeIds) } ?: emptyMap()
+
+            override suspend fun fetchHashed(space: String, nodeIds: Collection<String>): Map<String, StoredVector> =
+                withBank(key) { it.vectors?.fetchHashed(space, nodeIds) } ?: emptyMap()
         }
 
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
