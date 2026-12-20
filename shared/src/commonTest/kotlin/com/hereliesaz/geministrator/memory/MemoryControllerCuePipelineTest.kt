@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import com.hereliesaz.geministrator.orchestration.MemoryResolution as QueryResolution
 
@@ -111,6 +112,26 @@ class MemoryControllerCuePipelineTest {
         pending.forEach { (key, envelope) -> journal.record(key, envelope) }
         assertEquals(2, controller().recoverCapturedSessions())
         assertEquals(episodes, store.read().episodes)
+    }
+
+    @Test
+    fun aVeryLongDirectReplyIsBankedWhole() = runBlocking {
+        val run = "long-direct-run"
+        val store = InMemoryMemoryStore()
+        val controller = MemoryLayerController(
+            banks = MemoryBanks.inMemory(mapOf(run to store)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1000L },
+        )
+        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.registerWorkflow(run, "project")
+        val capture = DirectChatMemory(listOf(run), controller.promptContextProvider, captureWorkflowId = run)
+        val long = "BEGIN " + "reply ".repeat(20_000) + "FINISH" // 120,000+ characters
+        assertEquals(long, capture.voice(QueenModel { long }, "queen").answer("prompt"))
+        capture.flushReplies()
+        assertEquals(long.filterNot(Char::isWhitespace), store.read().episodes.sortedBy { it.createdAtEpochMillis }.flatMap { it.chunks }.joinToString("") { it.text }.filterNot(Char::isWhitespace), "stored whole (long text is only split into chunks)")
     }
 
     @Test
@@ -644,6 +665,16 @@ class MemoryControllerCuePipelineTest {
         voice().answer("capacitor")
         assertEquals("capacitor", seen.last())
     }
+    /**
+     * A match carries the time of its newest episode (the transactive directory's recency tie-break), so every match must be dated;
+     * the date is the episode's own clock, not what these tests assert, so it is cleared before the identity and count are compared.
+     */
+    private fun List<CollectiveExpertiseMatch>.withEpisodeDatesRemoved(): List<CollectiveExpertiseMatch> =
+        map { match ->
+            assertNotNull(match.lastEpisodeAtEpochMillis, "a match is dated by its newest episode")
+            match.copy(lastEpisodeAtEpochMillis = null)
+        }
+
     @Test
     fun managedDirectoryRequiresMatchingAttributedAgentMessageInExactProjectAndRun() = runBlocking {
         val store = InMemoryMemoryStore()
@@ -670,7 +701,7 @@ class MemoryControllerCuePipelineTest {
         controller.drain()
         val provider = controller.promptContextProvider
         assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
-            provider.managedExpertise("project", "run", "Check keystore"))
+            provider.managedExpertise("project", "run", "Check keystore").withEpisodeDatesRemoved())
         assertTrue(provider.managedExpertise("other", "run", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "other", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "run", "turnip orchard").isEmpty())
@@ -680,9 +711,9 @@ class MemoryControllerCuePipelineTest {
         controller.updateSettings { it.copy(enabled = false) }
         assertTrue(provider.managedExpertise("project", "run", "Check keystore").isEmpty())
         controller.updateSettings { it.copy(enabled = true) }
-        controller.selectBank("run")
-        controller.forgetEpisode(episode.id)
-        assertTrue(provider.managedExpertise("project", "run", "Check keystore").isEmpty())
+        // Switching memory back on brings the expertise back: nothing was forgotten while it was off.
+        assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
+            provider.managedExpertise("project", "run", "Check keystore"))
     }
 
     @Test
@@ -715,16 +746,16 @@ class MemoryControllerCuePipelineTest {
         capture(privateBank, privateId)
         controller.drain()
         val provider = controller.promptContextProvider
-        suspend fun lookup() = provider.collectiveExpertise(listOf(destination), "Check keystore")
+        suspend fun lookup() = provider.collectiveExpertise(listOf(destination), "Check keystore").withEpisodeDatesRemoved()
         assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
             CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
         controller.updateSettings { it.copy(enabled = false) }
         assertTrue(lookup().isEmpty())
         controller.updateSettings { it.copy(enabled = true) }
-        controller.selectBank(source)
-        val reply = bank.read().episodes.single { it.roleId == "reviewer" }
-        controller.forgetEpisode(reply.id)
-        assertEquals(listOf(CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup())
+        // Switching memory back on brings every attributed episode back: nothing was forgotten while it was off.
+        assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
+            CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
+        assertTrue(bank.read().episodes.any { it.roleId == "reviewer" })
         assertTrue(other.read().episodes.any { it.roleId == "reviewer" })
     }
 

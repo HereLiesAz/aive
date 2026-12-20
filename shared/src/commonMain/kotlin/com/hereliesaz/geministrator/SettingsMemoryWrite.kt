@@ -25,7 +25,6 @@ import com.hereliesaz.geministrator.resources.memadd_import_empty
 import com.hereliesaz.geministrator.resources.memadd_import_failed
 import com.hereliesaz.geministrator.resources.memadd_import_lead
 import com.hereliesaz.geministrator.resources.memadd_import_memory_off
-import com.hereliesaz.geministrator.resources.memadd_import_nothing_new
 import com.hereliesaz.geministrator.resources.memadd_import_title
 import com.hereliesaz.geministrator.resources.memadd_import_too_big
 import com.hereliesaz.geministrator.resources.memadd_import_unsupported
@@ -54,7 +53,7 @@ import org.jetbrains.compose.resources.stringResource
 /** How one chat-history import ended, before it is worded. */
 internal sealed interface ChatImportOutcome {
     data object Cancelled : ChatImportOutcome
-    data class Imported(val added: Int, val alreadyRetained: Int) : ChatImportOutcome
+    data class Imported(val added: Int) : ChatImportOutcome
     data object TooLarge : ChatImportOutcome
     data object Unsupported : ChatImportOutcome
     data object Empty : ChatImportOutcome
@@ -85,7 +84,7 @@ internal suspend fun importChatHistory(
     if (chosen.isNullOrEmpty()) return ChatImportOutcome.Cancelled
     return try {
         val result: ChatArchiveImportResult = controller.importChatArchives(chosen)
-        ChatImportOutcome.Imported(result.added, result.alreadyRetained)
+        ChatImportOutcome.Imported(result.added)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
@@ -110,8 +109,7 @@ private class MemoryLine(val res: StringResource, val args: List<Any> = emptyLis
 private fun ChatImportOutcome.line(): MemoryLine = when (this) {
     ChatImportOutcome.Cancelled -> MemoryLine(Res.string.memadd_import_cancelled)
     is ChatImportOutcome.Imported ->
-        if (added == 0) MemoryLine(Res.string.memadd_import_nothing_new, listOf(alreadyRetained))
-        else MemoryLine(Res.string.memadd_import_done, listOf(added, alreadyRetained))
+        MemoryLine(Res.string.memadd_import_done, listOf(added))
     ChatImportOutcome.TooLarge -> MemoryLine(Res.string.memadd_import_too_big)
     ChatImportOutcome.Unsupported -> MemoryLine(Res.string.memadd_import_unsupported)
     ChatImportOutcome.Empty -> MemoryLine(Res.string.memadd_import_empty)

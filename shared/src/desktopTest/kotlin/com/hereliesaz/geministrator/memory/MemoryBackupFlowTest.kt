@@ -73,21 +73,19 @@ class MemoryBackupFlowTest {
         assertFalse("zebra-17" in file, "the file must not hold the notes in the clear")
         assertFalse("vault" in file, "the file must not hold the notes in the clear")
 
-        // The restore is tested against empty banks, made directly on the stores (the app has no way to empty them).
-        a.replace(MemorySnapshot())
-        b.replace(MemorySnapshot())
-        assertEquals(0, memory.episodeListing().size)
-
-        // A wrong passphrase changes nothing.
+        // A restore adds to what is held; it never replaces it. A wrong passphrase changes nothing.
+        val held = listOf(a.read().episodes, b.read().episodes)
+        assertEquals(1, held[0].size)
+        assertEquals(2, held[1].size)
         assertEquals(MemoryBackupOutcome.Failed(MemoryBackupFailure.WrongPassphrase), MemoryBackup.restore(memory, destination, "not it"))
-        assertEquals(0, memory.episodeListing().size)
+        assertEquals(held, listOf(a.read().episodes, b.read().episodes))
 
-        // The right one brings back three episodes in two swarms.
+        // The right one adds the three episodes of two swarms beside the three already held, which stay exactly as they were.
         assertEquals(MemoryBackupOutcome.Restored(2), MemoryBackup.restore(memory, destination, passphrase))
-        val rows = memory.episodeListing()
-        assertEquals(3, rows.size)
-        assertEquals(1, rows.count { it.bank == "wf-a" })
-        assertEquals(2, rows.count { it.bank == "wf-b" })
+        assertEquals(2, a.read().episodes.size)
+        assertEquals(4, b.read().episodes.size)
+        assertTrue(a.read().episodes.containsAll(held[0]))
+        assertTrue(b.read().episodes.containsAll(held[1]))
     }
 
     @Test

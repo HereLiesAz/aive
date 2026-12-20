@@ -9,5 +9,5 @@
     <string name="hostdesk_session">%1$s, working as %2$s (%3$s). It took %4$d steps and sent %5$d results.</string>
     <string name="hostdesk_remove">Remove it</string>
     <string name="hostdesk_recent">What happened lately</string>
-    <string name="catalog_external_session_description">Hands this role\'s steps to a program on your computer, or another one you allowed, that joined The Aive as this role. You approve the plan first, and what it sends back is untrusted text that is checked like any other result. It never touches your files or runs commands for The Aive. Used only by roles that prefer it.</string>
+    <string name="catalog_external_session_description">Hands this role\'s steps to a program on your computer, or another one you allowed, that joined The Aive as this role. You approve the plan first, and what it sends back is untrusted text that is checked like any other result. It never touches your files or carries out commands for The Aive. Used only by roles that prefer it.</string>
 </resources>

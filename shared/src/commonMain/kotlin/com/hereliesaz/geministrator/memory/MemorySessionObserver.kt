@@ -2,7 +2,6 @@ package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.runCatchingCancellable
-import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
@@ -81,12 +80,11 @@ data object NoOpMemorySessionObserver : MemorySessionObserver {
 
 /**
  * Collects the useful episodic trace while a spawn is alive, then hands one immutable envelope to
- * the serialized consolidation queue. Progress heartbeats, token telemetry, approval acks, and
- * recalled Memory context are intentionally excluded before memory processing.
+ * the serialized consolidation queue. Everything the session says is banked, whole (progress, approvals, completion and usage as
+ * labelled parts); only memory's own injected cues (see [noteIssued]) are not banked twice. A long session is sent in shards.
  */
 class QueuedMemorySessionObserver(
     private val queue: MemoryConsolidationQueue,
-    private val maxCapturedEventChars: Int = 24_000,
     private val nowEpochMillis: () -> Long = ::systemNowEpochMillis,
     /** At most one crash-journal write per capture in this many milliseconds (0 journals every part). */
     private val journalIntervalMillis: Long = DEFAULT_JOURNAL_INTERVAL_MILLIS,
@@ -111,6 +109,8 @@ class QueuedMemorySessionObserver(
         val specialistId: String?,
         /** How many of [parts] have already been sent to the queue (the cursor). */
         var sentParts: Int = 0,
+        /** How many closed shards of the current send cycle are stored in the journal (`<session>#shard#<n>`), in order. */
+        var shards: Int = 0,
         /** How many envelopes this capture has sent; keeps episode ids unique per envelope. */
         var sends: Int = 0,
         /** When the journal was last written for this capture; null until the first write. */
@@ -122,12 +122,10 @@ class QueuedMemorySessionObserver(
         /** Held for a whole send (snapshot, enqueue, cursor move) so envelopes of one capture reach the queue in order. */
         val sendLock: Mutex = Mutex(),
     ) {
-        /** Adds [part]; streamed thinking joins the unsent thinking before it so a scrub sees text a token boundary split. */
-        fun add(part: MemorySessionPart, mergeLimit: Int) {
+        /** Adds [part]; streamed thinking joins the unsent thinking before it so a streamed thought stays one part. */
+        fun add(part: MemorySessionPart) {
             val last = parts.lastOrNull()
-            if (part.label == THINKING_LABEL && parts.size > sentParts && last != null && last.label == part.label &&
-                last.text.length + part.text.length <= mergeLimit
-            ) {
+            if (part.label == THINKING_LABEL && parts.size > sentParts && last != null && last.label == part.label) {
                 parts[parts.size - 1] = last.copy(text = last.text + part.text)
             } else {
                 parts.add(part)
@@ -149,15 +147,12 @@ class QueuedMemorySessionObserver(
     override suspend fun noteRecollection(handle: ManagedSessionHandle, message: String, recalled: List<String>) {
         if (message.isBlank() || recalled.isEmpty()) return
         val part = MemorySessionPart(
-            MemorySourceKind.Message, RECOLLECTION_LABEL, message.take(maxCapturedEventChars),
+            MemorySourceKind.Message, RECOLLECTION_LABEL, message,
             recalled = recalled.distinct().take(MAX_RECALLED_PER_PART),
         )
-        val capture = mutex.withLock { captures[handle]?.also { it.add(part, maxCapturedEventChars) } } ?: return
+        val capture = mutex.withLock { captures[handle]?.also { it.add(part) } } ?: return
+        shardIfLarge(handle, capture)
         journalUnsent(handle, capture)
-    }
-
-    init {
-        require(maxCapturedEventChars > 0)
     }
 
     override suspend fun onSessionStarted(handle: ManagedSessionHandle, request: AgentTaskRequest) {
@@ -190,7 +185,7 @@ class QueuedMemorySessionObserver(
             val recollection = block.label.equals(MEMORY_RECALL_PROMPT_LABEL, ignoreCase = true) ||
                 block.label.equals(MEMORY_TIMELINE_PROMPT_LABEL, ignoreCase = true)
             initialParts += if (recollection) {
-                MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content.take(maxCapturedEventChars), recalled = promptRecalled)
+                MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content, recalled = promptRecalled)
             } else {
                 MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
             }
@@ -204,7 +199,7 @@ class QueuedMemorySessionObserver(
                     append("\nMetadata: ")
                     append(artifact.metadata.entries.joinToString { "${it.key}=${it.value}" })
                 }
-            }.take(maxCapturedEventChars)
+            }
             initialParts += MemorySessionPart(MemorySourceKind.Artifact, "Input artifact", evidence)
         }
 
@@ -222,7 +217,7 @@ class QueuedMemorySessionObserver(
             is AgentEvent.PlanGenerated -> MemorySessionPart(
                 MemorySourceKind.Plan,
                 "Agent plan",
-                event.summary.take(maxCapturedEventChars),
+                event.summary,
             )
             // Memory's own injected cues and recalls (the exact text it sent, noted by noteIssued) are not
             // experience to bank again. A marker at the start of an agent's own message proves nothing:
@@ -230,7 +225,7 @@ class QueuedMemorySessionObserver(
             is AgentEvent.Message -> if (MemoryRemindMeCommand.isOnly(event.content) || mutex.withLock { event.content.trim() in issued }) null else MemorySessionPart(
                 MemorySourceKind.Message,
                 "Agent message",
-                event.content.take(maxCapturedEventChars),
+                event.content,
             )
             is AgentEvent.ArtifactProduced -> {
                 val artifact = event.artifact
@@ -242,36 +237,42 @@ class QueuedMemorySessionObserver(
                         append("\nMetadata: ")
                         append(artifact.metadata.entries.joinToString { "${it.key}=${it.value}" })
                     }
-                }.take(maxCapturedEventChars)
+                }
                 MemorySessionPart(MemorySourceKind.Artifact, "Produced artifact", content)
             }
             is AgentEvent.Failed -> MemorySessionPart(
                 MemorySourceKind.Failure,
                 "Agent failure",
-                event.reason.take(maxCapturedEventChars),
+                event.reason,
             )
             // The whole session is context: reasoning is banked as well as watched for recall triggers.
             is AgentEvent.Thinking -> MemorySessionPart(
                 MemorySourceKind.AgentNote,
                 THINKING_LABEL,
-                event.content.take(maxCapturedEventChars),
+                event.content,
             )
-            is AgentEvent.PlanApproved,
-            is AgentEvent.Progress,
-            is AgentEvent.Completed,
-            is AgentEvent.UsageReported,
-            -> null
+            // Nothing the session says is judged away: heartbeats, approvals, completion and telemetry are banked too, labelled by what they are.
+            is AgentEvent.PlanApproved -> MemorySessionPart(MemorySourceKind.Plan, "Plan approved", "The plan was approved.")
+            is AgentEvent.Progress -> MemorySessionPart(
+                MemorySourceKind.Other,
+                "Agent progress",
+                event.message + (event.fraction?.let { " (fraction=$it)" } ?: ""),
+            )
+            is AgentEvent.Completed -> MemorySessionPart(MemorySourceKind.Other, "Agent completed", "The agent reported completion.")
+            is AgentEvent.UsageReported -> MemorySessionPart(MemorySourceKind.Other, "Usage reported", usageText(event))
         } ?: return
 
         if (part.text.isBlank()) return
-        val capture = mutex.withLock { captures[handle]?.also { it.add(part, maxCapturedEventChars) } } ?: return
+        val capture = mutex.withLock { captures[handle]?.also { it.add(part) } } ?: return
+        shardIfLarge(handle, capture)
         journalUnsent(handle, capture)
     }
 
     override suspend fun onKeeperMessage(handle: ManagedSessionHandle, text: String) {
         if (text.isBlank()) return
-        val part = MemorySessionPart(MemorySourceKind.Message, "Keeper message", text.take(maxCapturedEventChars))
-        val capture = mutex.withLock { captures[handle]?.also { it.add(part, maxCapturedEventChars) } } ?: return
+        val part = MemorySessionPart(MemorySourceKind.Message, "Keeper message", text)
+        val capture = mutex.withLock { captures[handle]?.also { it.add(part) } } ?: return
+        shardIfLarge(handle, capture)
         journalUnsent(handle, capture)
     }
 
@@ -312,6 +313,39 @@ class QueuedMemorySessionObserver(
     }
 
     /**
+     * Closes a shard once the unsent text passes [SESSION_SHARD_THRESHOLD_CHARS]: the unsent parts so far (a contiguous
+     * slice that starts where the previous shard ended) are stored in the journal as `<session>#shard#<n>` and leave
+     * memory. Nothing is enqueued and nothing is consolidated: the whole chat is processed once, at the end of the
+     * session, from all shards in order plus the tail ([sendLocked]). Without a journal, or if its write fails, the
+     * slice simply stays in memory; nothing is ever cut.
+     */
+    private suspend fun shardIfLarge(handle: ManagedSessionHandle, capture: Capture) {
+        val target = journal ?: return
+        capture.sendLock.withLock {
+            val snapshot = mutex.withLock {
+                val slice = capture.parts.subList(capture.sentParts, capture.parts.size).toList()
+                if (slice.sumOf { it.text.length.toLong() } < SESSION_SHARD_THRESHOLD_CHARS) return
+                Triple(slice, capture.shards, capture.closedAt ?: nowEpochMillis().also { capture.closedAt = it })
+            }
+            val (slice, index, closedAt) = snapshot
+            val run = handle.providerRunId.value
+            val shard = envelopeOf(handle, capture, slice, capture.sends, closedAt)
+            // One atomic journal write: the shard exists and the live record no longer holds the same parts.
+            val ok = runCatchingCancellable { target.recordAll(mapOf(shardKey(run, index) to shard, run to null)) }
+                .onFailure { AppLog.record("memory", "A memory shard could not be stored and stays in memory: ${it.message ?: it::class.simpleName}") }
+                .isSuccess
+            if (!ok) return
+            mutex.withLock {
+                // The slice is the front of the unsent parts (later parts only append), so drop exactly that many.
+                capture.parts.subList(capture.sentParts, capture.sentParts + slice.size).clear()
+                capture.shards++
+                capture.journaledAt = null
+            }
+            journalUnsent(handle, capture, force = true)
+        }
+    }
+
+    /**
      * Sends the parts after the capture's cursor (plus [terminal], if any) as one envelope and moves
      * the cursor past them only once the queue has them, so each part reaches memory exactly once and a
      * failed send is retried with the same parts. Nothing new and no terminal part: nothing is sent.
@@ -323,13 +357,21 @@ class QueuedMemorySessionObserver(
 
     /** [send] for a caller that already holds the capture's send lock. */
     private suspend fun sendLocked(handle: ManagedSessionHandle, capture: Capture, terminal: MemorySessionPart?) {
+        val run = handle.providerRunId.value
+        // Shards already closed hold the earlier, contiguous slices of this chat: they go first, in order, in the one envelope.
+        val storedShards = if (capture.shards > 0) {
+            journal?.pending().orEmpty().filterKeys { it.startsWith("$run$SHARD_SEPARATOR") }.toSortedMap().values.toList()
+        } else emptyList()
         val (fresh, sequence, closedAt) = mutex.withLock {
             val fresh = capture.parts.subList(capture.sentParts, capture.parts.size).toList()
-            if (fresh.isEmpty() && terminal == null) return
+            if (fresh.isEmpty() && terminal == null && storedShards.isEmpty()) return
             Triple(fresh, capture.sends, capture.closedAt ?: nowEpochMillis().also { capture.closedAt = it })
         }
-        queue.enqueueSession(envelopeOf(handle, capture, fresh + listOfNotNull(terminal), sequence, closedAt))
+        val tail = envelopeOf(handle, capture, fresh + listOfNotNull(terminal), sequence, closedAt)
+        queue.enqueueSession(tail.copy(parts = storedShards.flatMap { it.parts } + tail.parts))
+        val shardKeys = storedShards.indices.map { shardKey(run, it) }
         val more = mutex.withLock {
+            capture.shards = 0
             capture.sentParts += fresh.size
             // The sent parts are in the queue: drop them so a long session holds only what is still unsent.
             if (capture.sentParts > 0) {
@@ -344,9 +386,10 @@ class QueuedMemorySessionObserver(
         // Only once it is in the queue does the journal let go of it: a failure above keeps it for the restart.
         // Parts that arrived while it was being sent stay journaled.
         if (more) {
+            runCatchingCancellable { journal?.recordAll(shardKeys.associateWith { null }) }
             journalUnsent(handle, capture, force = true)
         } else {
-            runCatchingCancellable { journal?.record(handle.providerRunId.value, null) }
+            runCatchingCancellable { journal?.recordAll(shardKeys.associateWith { null } + (run to null)) }
         }
     }
 
@@ -372,15 +415,14 @@ class QueuedMemorySessionObserver(
             taskRunId = request.taskRunId.value,
             taskDefinitionId = context.taskDefinitionId?.value,
             roleId = context.roleId?.value ?: fallbackRoleId,
-            // Nothing is banked unscrubbed: role instructions, prompt blocks, artifacts and messages
-            // can all carry a key a run saw, and a bank outlives the run (and is recalled into others).
-            userPrompt = ControlRedaction.scrub(capture.userPrompt),
+            // Banked as supplied: the memory layer makes no judgment about what goes in, so nothing is scrubbed or cut here.
+            userPrompt = capture.userPrompt,
             parts = parts.map { part ->
                 // Only actual provider Message events receive the host identity. Prompt context,
                 // Keeper messages, thoughts and artifacts cannot manufacture this attribution.
                 val label = if (part.kind == MemorySourceKind.Message && part.label == "Agent message" &&
                     capture.specialistId != null) "Agent message; managed specialist=${capture.specialistId}" else part.label
-                part.copy(label = label, text = ControlRedaction.scrub(part.text))
+                part.copy(label = label)
             },
             closedAtEpochMillis = closedAt,
             sequence = sequence,
@@ -411,7 +453,7 @@ class QueuedMemorySessionObserver(
         if (fresh.isEmpty()) return
         // A journal write that fails (a full disk, a store limit) must not be silent: the crash copy is then stale.
         runCatchingCancellable {
-            target.record(handle.providerRunId.value, envelopeOf(handle, capture, newestWithinBudget(fresh), sequence, closedAt))
+            target.record(handle.providerRunId.value, envelopeOf(handle, capture, fresh, sequence, closedAt))
         }.onFailure { AppLog.record("memory", "The memory crash journal could not be written: ${it.message ?: it::class.simpleName}") }
     }
 
@@ -427,22 +469,21 @@ class QueuedMemorySessionObserver(
 }
 
 /**
- * [parts] cut from the front until what is left fits the journal's room for one session, so a capture that outgrew
- * it keeps its newest parts on disk rather than none (a write over the limit is skipped, leaving the older snapshot).
+ * How much unsent captured text (in characters) a session holds in memory before that slice is closed and stored in the
+ * journal as a shard. This decides only WHEN a slice is closed and stored (to keep memory and the live journal record
+ * bounded); it never discards, truncates or skips text, and nothing is consolidated until the session ends.
  */
-internal fun newestWithinBudget(parts: List<MemorySessionPart>, budgetChars: Int = JOURNAL_SESSION_BUDGET_CHARS): List<MemorySessionPart> {
-    var total = 0
-    var start = parts.size
-    while (start > 0) {
-        val next = total + parts[start - 1].text.length
-        if (next > budgetChars && start < parts.size) break
-        total = next
-        start--
-    }
-    return parts.subList(start, parts.size)
-}
+const val SESSION_SHARD_THRESHOLD_CHARS: Int = 200_000
 
-private const val JOURNAL_SESSION_BUDGET_CHARS = SettingsMemoryCaptureJournal.MAX_CHARS / 4
+private fun usageText(event: AgentEvent.UsageReported): String = buildList {
+    event.inputTokens?.let { add("inputTokens=$it") }
+    event.outputTokens?.let { add("outputTokens=$it") }
+    event.costUsd?.let { add("costUsd=$it") }
+    event.cacheHitFraction?.let { add("cacheHitFraction=$it") }
+    event.latencyMillis?.let { add("latencyMillis=$it") }
+    if (event.costUnknown) add("costUnknown=true")
+    if (event.tokensAvoided != 0L) add("tokensAvoided=${event.tokensAvoided}")
+}.joinToString(", ").ifBlank { "Usage reported with no figures." }
 
 private const val THINKING_LABEL = "Agent thinking"
 

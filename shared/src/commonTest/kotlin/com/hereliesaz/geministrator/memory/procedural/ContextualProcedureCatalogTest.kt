@@ -48,9 +48,8 @@ class ContextualProcedureCatalogTest {
         assertTrue(found.single().inherited)
         assertTrue(found.none { it.executable })
 
-        // Contextual forgetting immediately removes the proposal from verified-source lookup.
-        rootBank.replace(MemorySnapshot())
-        assertTrue(contextual.sourceBackedCandidates("child").isEmpty())
+        // Nothing removes the source episode, so the proposal stays in verified-source lookup.
+        assertEquals(listOf(procedure.ref), contextual.sourceBackedCandidates("child").map { it.definition.ref })
     }
 
     @Test

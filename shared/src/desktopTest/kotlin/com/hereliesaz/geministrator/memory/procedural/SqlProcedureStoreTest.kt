@@ -103,25 +103,6 @@ class SqlProcedureStoreTest {
     }
 
     @Test
-    fun replacingABankWithAnEmptyOneAdvancesItsRevisionAndRejectsTheOldRevision() = runBlocking {
-        val dir = directory()
-        val store = desktopSqlProcedureStore("root", dir)
-        assertTrue(store.commit(0L, ProcedureMutation(
-            definitionsToAdd = listOf(definition()),
-            tracesToAdd = listOf(trace()),
-        )))
-        assertFalse(store.replace(0L, ProcedureSnapshot()))
-        assertTrue(store.replace(1L, ProcedureSnapshot()))
-        val reopened = desktopSqlProcedureStore("root", dir)
-        assertEquals(2L, reopened.read().revision)
-        assertTrue(reopened.read().definitions.isEmpty())
-        assertTrue(reopened.read().traces.isEmpty())
-        assertFalse(reopened.commit(1L, ProcedureMutation(tracesToAdd = listOf(trace()))))
-        assertTrue(reopened.commit(2L, ProcedureMutation(tracesToAdd = listOf(trace()))))
-        assertEquals(1, desktopSqlProcedureStore("root", dir).read().traces.size)
-    }
-
-    @Test
     fun malformedPersistedCandidateFailsClosedOnReopen() = runBlocking<Unit> {
         val dir = directory()
         val store = desktopSqlProcedureStore("root", dir)
@@ -138,7 +119,7 @@ class SqlProcedureStoreTest {
     }
 
     @Test
-    fun sourceArtifactPersistsAndIsRemovedWithDependentEpisode() = runBlocking {
+    fun sourceArtifactPersistsAcrossReopenAndIsNeverRemoved() = runBlocking {
         val dir = directory()
         val store = desktopSqlProcedureStore("root", dir)
         val source = ProcedureArtifact.fromSource("root", "console.log('tested')")
@@ -148,17 +129,15 @@ class SqlProcedureStoreTest {
             artifactsToAdd = listOf(source),
             tracesToAdd = listOf(trace()),
         )))
-        assertEquals(listOf(source), desktopSqlProcedureStore("root", dir).read().artifacts)
-        assertTrue(store.forgetEpisode(1, MemoryEpisodeId("source"), setOf(trace().receiptKey)))
         val reopened = desktopSqlProcedureStore("root", dir)
-        assertEquals(2L, reopened.read().revision)
-        assertTrue(reopened.read().definitions.isEmpty())
-        assertTrue(reopened.read().artifacts.isEmpty())
-        assertTrue(reopened.read().traces.isEmpty())
+        assertEquals(listOf(source), reopened.read().artifacts)
+        assertEquals(listOf(def), reopened.read().definitions)
+        assertEquals(1, reopened.read().traces.size)
+        assertEquals(1L, reopened.read().revision)
     }
 
     @Test
-    fun importedArchiveReplacesStoredVersionsWithoutRewindingRevision() = runBlocking<Unit> {
+    fun anImportedArchiveIsAddedBesideStoredVersionsWithoutRewindingRevision() = runBlocking<Unit> {
         val dir = directory()
         val store = desktopSqlProcedureStore("root", dir)
         val artifact = ProcedureArtifact.fromSource("root", "verified baseline")
@@ -169,12 +148,15 @@ class SqlProcedureStoreTest {
             artifacts = listOf(artifact),
         ))
         val decoded = ProcedureArchives.decode(archive, "root", setOf(MemoryEpisodeId("source")))
-        assertTrue(store.replace(0, decoded))
+        // It is a plain commit of what is new: the imported revision is never copied, and nothing held is removed.
+        assertTrue(store.commit(0, decoded.newTo(store.read())))
         assertEquals(1L, desktopSqlProcedureStore("root", dir).read().revision)
         assertEquals(artifact, desktopSqlProcedureStore("root", dir).read().artifacts.single())
-        assertFalse(store.replace(0, decoded))
-        val malicious = decoded.copy(artifacts = listOf(artifact.copy(source = "tampered")))
-        assertFailsWith<IllegalArgumentException> { store.replace(1, malicious) }
+        assertEquals(ProcedureMutation(), decoded.newTo(store.read()))
+        // A tampered archive is refused by the same checks that guard every write.
+        assertFailsWith<IllegalArgumentException> {
+            store.commit(1, ProcedureMutation(artifactsToAdd = listOf(artifact.copy(source = "tampered"))))
+        }
         assertEquals(1L, store.read().revision)
     }
 

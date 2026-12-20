@@ -79,12 +79,12 @@ internal class CollectiveMemoryCapture(
 
     /** One successful returned reply, durably staged with its host-selected participant. */
     suspend fun record(voice: CollectiveVoice, reply: String) {
-        val text = ControlRedaction.scrub(reply).trim().take(12_000)
+        val text = reply.trim()
         if (text.isBlank()) return
         val source = voice.model.uses.singleOrNull()
         val instance = voice.specialistId ?: "unknown"
         val time = now()
-        val provenance = ControlRedaction.scrub(
+        val provenance = (
             "Agent advisory reply (unverified); role=${voice.role}; instance=$instance; " +
                 "configured Source=${source?.sourceId ?: "unknown or multiple"}; model=${source?.modelId ?: "unknown"}"
         ).take(512)
@@ -108,7 +108,7 @@ internal class CollectiveMemoryCapture(
 
     private fun keeperQuestion(time: Long): MemoryBankRequest = MemoryBankRequest(
             sourceSessionId = "$conversationId:turn:$turn:keeper",
-            text = ControlRedaction.scrub(question).trim().take(1500),
+            text = question.trim(),
             label = "Keeper question",
             sourceKind = MemorySourceKind.UserPrompt,
             scope = MemoryBankScope(workflowRunId = conversationId),

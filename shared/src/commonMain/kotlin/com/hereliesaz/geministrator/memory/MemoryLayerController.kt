@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceReader
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.ProcedureBankCatalog
 import com.hereliesaz.geministrator.memory.procedural.ProcedureMutation
+import com.hereliesaz.geministrator.memory.procedural.newTo
 import com.hereliesaz.geministrator.memory.procedural.ProcedureArchives
 import com.hereliesaz.geministrator.memory.procedural.ProcedurePattern
 import com.hereliesaz.geministrator.memory.procedural.ProcedureOperationDescriptor
@@ -54,24 +55,6 @@ data class MemoryActivity(
     /** Sessions banked since the app started. */
     val banked: Int = 0,
 )
-
-/** One episode the keeper can forget: where it is held, when it was banked, and the start of what was said. */
-data class MemoryEpisodeListing(
-    /** The swarm whose own bank holds it. */
-    val bank: String,
-    val id: MemoryEpisodeId,
-    val createdAtEpochMillis: Long,
-    /** The first line of the prompt, at most [EPISODE_PREVIEW_CHARS] characters; empty once the raw text was purged. */
-    val preview: String,
-    /** The raw text was removed by the retention setting; the memories made from it stay. */
-    val purged: Boolean,
-)
-
-const val EPISODE_PREVIEW_CHARS: Int = 80
-
-/** The first non-blank line of [prompt], trimmed and cut to [EPISODE_PREVIEW_CHARS] characters. */
-internal fun episodePreview(prompt: String): String =
-    prompt.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().take(EPISODE_PREVIEW_CHARS)
 
 /** One downloadable on-device model: a memory clerk, or the LiteRT-LM small-task model. */
 data class MemoryLocalModelStatus(
@@ -168,13 +151,20 @@ class MemoryLayerController(
 
     private val mutableUnreadableBanks = MutableStateFlow<Set<String>>(emptySet())
     /**
-     * Banks whose store could not be read the last time they were looked at. Consolidation, retention and the raw-usage
+     * Banks whose store could not be read the last time they were looked at. Consolidation and the raw-usage
      * total skip them and go on with the rest; each is tried again on the next drain and leaves this set once it reads.
      */
     val unreadableBanks: StateFlow<Set<String>> = mutableUnreadableBanks.asStateFlow()
 
     /** What one bank held when [MemoryBanks.stamp] last read [stamp]: its raw usage, and whether any queue entry is unfinished. */
-    private class BankSummary(val stamp: Pair<Long, Long>, val usage: MemoryRawUsage, val hasWork: Boolean)
+    private class BankSummary(val stamp: Pair<Long, Long>, val usage: MemoryRawUsage, val hasWork: Boolean, val hasNodes: Boolean)
+
+    /**
+     * Whether [bank] has nothing for idle upkeep (a mycelial layout, recollection links) to work on: it holds no memories and has no ancestors to
+     * read through. Answered from the cached summary, so an idle empty bank is not reopened for it (a bank that cannot be read is not called empty).
+     */
+    private suspend fun isEmptyBank(bank: String): Boolean =
+        lineage.ancestorsOf(bank).isEmpty() && summaryOf(bank)?.hasNodes == false
 
     private val bankSummaries = HashMap<String, BankSummary>()
     private val summaryMutex = Mutex()
@@ -206,6 +196,7 @@ class MemoryLayerController(
                 stamp.first to snapshot.revision,
                 listOf(snapshot).rawUsage(),
                 snapshot.queue.any { it.status != MemoryQueueStatus.Complete },
+                snapshot.nodes.isNotEmpty(),
             )
             summaryMutex.withLock { bankSummaries[bank] = summary }
             markBank(bank, readable = true)
@@ -410,15 +401,26 @@ class MemoryLayerController(
         if (!active) return@withLock 0
         val held = settingsStore.captureJournal
         var sent = 0
-        for ((key, envelope) in held.pending()) {
+        val all = held.pending()
+        // A session that outgrew its live record left shards (`<session>#shard#<n>`): contiguous slices of one chat, in order.
+        val shardsBySession = all.entries.mapNotNull { (k, v) -> shardSession(k)?.let { Triple(it, k, v) } }
+            .groupBy({ it.first }, { it.second to it.third })
+            .mapValues { (_, list) -> list.sortedBy { it.first } }
+        val sessions = (all.keys.filter { shardSession(it) == null } + shardsBySession.keys).distinct()
+        for (key in sessions) {
             if (key in liveCollectiveCaptures) continue
+            val shards = shardsBySession[key].orEmpty()
+            val tail = all[key]
+            val template = tail ?: shards.first().second
+            // One envelope for the whole chat: every shard in order, then what came after; one episode id, so a retry adds nothing.
+            val envelope = template.copy(parts = shards.flatMap { it.second.parts } + (tail?.parts ?: emptyList()))
             val workflow = envelope.workflowRunId ?: memoryWorkflowOf(null, envelope.taskRunId, envelope.sourceSessionId)
             val recovered = runCatchingCancellable {
                 registerWorkflow(workflow, envelope.projectId)
                 layerFor(workflow).queue.enqueueSession(envelope)
             }.isSuccess
             if (recovered) {
-                held.record(key, null)
+                held.recordAll((shards.map { it.first } + key).associateWith { null })
                 sent++
             }
         }
@@ -473,7 +475,7 @@ class MemoryLayerController(
     /** Builds and keeps a fresh layout of one bank's memory web whose saved layout is missing or too far out of date; true when it built one. Long heavy work (sleep). */
     private suspend fun buildMycelium(meshed: MutableSet<String>): Boolean {
         for (workflow in banks.known()) {
-            if (workflow in meshed) continue
+            if (workflow in meshed || isEmptyBank(workflow)) continue
             val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
             val prepared = spatialMemoryGraph(MemoryWeb.graph(source))
             if (prepared.nodes.isEmpty()) continue
@@ -499,13 +501,14 @@ class MemoryLayerController(
     /**
      * Explicit Keeper import of external chat history. Parse all documents before mutating.
      * Imported utterances are ordinary collective experience, with their original source attribution.
-     * Exact source-document retries resume by stable utterance identity; no existing memory is replaced.
+     * Nothing held is replaced or skipped: importing the same document again adds it again.
      */
     suspend fun importChatArchives(documents: List<ChatArchiveDocument>): ChatArchiveImportResult {
         val episodes = ChatArchiveParser.parse(documents)
         require(episodes.isNotEmpty()) { "No supported chat messages found." }
         var added = 0
-        var existing = 0
+        // Every import run is its own: a message brought in again is held again, and weighted that way.
+        val run = nowEpochMillis().toString(36) + "-" + kotlin.random.Random.nextLong().toULong().toString(36)
         try {
             drainMutex.withLock {
                 collectiveCaptureMutex.withLock {
@@ -521,7 +524,7 @@ class MemoryLayerController(
                             val now = nowEpochMillis()
                             val count = queue.enqueueSessionBatch(batch.map { message ->
                                 MemorySessionEnvelope(
-                                    sourceSessionId = message.id,
+                                    sourceSessionId = "${message.id}#import:$run",
                                     workflowRunId = source,
                                     userPrompt = message.text,
                                     parts = listOf(MemorySessionPart(message.kind, message.label, message.text)),
@@ -531,7 +534,6 @@ class MemoryLayerController(
                                 )
                             })
                             added += count
-                            existing += batch.size - count
                         }
                     }
                 }
@@ -540,7 +542,7 @@ class MemoryLayerController(
             if (active) drainSoon()
         }
         publish()
-        return ChatArchiveImportResult(added, existing)
+        return ChatArchiveImportResult(added)
     }
 
     /**
@@ -672,11 +674,6 @@ class MemoryLayerController(
         override val vectors: MemoryVectorStore? get() = null
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
             error("Recall cannot modify a shared bank")
-        override suspend fun replace(snapshot: MemorySnapshot) {
-            error("Recall cannot replace a shared bank")
-        }
-        override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-            error("Recall cannot replace a shared bank")
     }
 
     private val readOnlyToolsLock = kotlinx.coroutines.sync.Mutex()
@@ -708,16 +705,9 @@ class MemoryLayerController(
     suspend fun expandProject(projectId: String, incorporatesProjectId: String, by: String, reason: String): MemoryProjectExpansion =
         lineage.expandProject(projectId, incorporatesProjectId, by, reason, nowEpochMillis()).also { publish() }
 
-    /** Sets [projectId]'s own raw-history retention, or (null) returns it to the global setting. */
-    suspend fun setProjectRawRetention(projectId: String, retention: MemoryRawRetention?) = updateSettings { current ->
-        current.copy(
-            rawRetentionByProject = if (retention == null) current.rawRetentionByProject - projectId
-            else current.rawRetentionByProject + (projectId to retention),
-        )
-    }
-
     private suspend fun markMergeContrasts(workflowId: String) {
-        val store = layerFor(workflowId).store
+        // The lineage view: the merge compares the married ancestries, which the layer's own-bank (short-term) store does not show.
+        val store = lineageStore(workflowId)
         val parents = lineage.parentsOf(workflowId)
         while (true) {
             val view = store.read()
@@ -759,11 +749,7 @@ class MemoryLayerController(
 
     fun drainSoon() {
         packetHint = true
-        scope.launch {
-            drain()
-            // The user's raw-retention setting, if any (the default keeps everything).
-            runCatchingCancellable { applyRawRetention() }
-        }
+        scope.launch { drain() }
     }
 
     /**
@@ -1006,6 +992,7 @@ class MemoryLayerController(
                     for (workflow in banks.known()) {
                         // A waiting packet goes first: stop between banks, and carry on next pass.
                         if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
+                        if (isEmptyBank(workflow)) continue
                         // One bank failing is reported and the rest carry on; the linker is kept so its cursor is incremental.
                         runCatchingCancellable {
                             val linker = recollectionLinkers.getOrPut(workflow) { MemoryRecollectionLinker(layerFor(workflow).store) }
@@ -1145,54 +1132,6 @@ class MemoryLayerController(
         drainSoon()
     }
 
-    // ---- raw retention ----------------------------------------------------------------------------
-
-    /**
-     * Applies the user's raw-retention settings: per project ([MemoryLayerSettings.rawRetentionByProject])
-     * or global. With the default (keep all) nothing happens. Otherwise the selected episodes' raw text
-     * is purged with a tombstone — the one audited exception to add-only. Returns the purged episodes.
-     */
-    suspend fun applyRawRetention(): List<MemoryEpisodeId> = drainMutex.withLock {
-        val current = settings.value
-        // An unreadable bank is skipped (and shown in [unreadableBanks]); the rest are still purged.
-        val byScope = banks.known().filter { summaryOf(it) != null }.groupBy { workflow ->
-            val project = lineage.projectOf(workflow)
-            if (project != null && project in current.rawRetentionByProject) "project:$project" else "global"
-        }
-        val purged = mutableListOf<MemoryEpisodeId>()
-        byScope.forEach { (scope, workflows) ->
-            val retention = if (scope == "global") current.rawRetention else current.rawRetentionByProject.getValue(scope.removePrefix("project:"))
-            // Keeping everything purges nothing: skip reading the scope's banks at all.
-            if (retention.mode == MemoryRawRetention.Mode.KeepAll) return@forEach
-            val stores = workflows.associateWith { banks.store(it) }
-            // Raw history still waiting for consolidation is never purged.
-            val episodes = stores.values.flatMap { store ->
-                val snapshot = store.read()
-                val pending = snapshot.queue.filter { it.status != MemoryQueueStatus.Complete }.mapTo(hashSetOf()) { it.episodeId }
-                snapshot.episodes.filter { it.id !in pending }
-            }
-            val selected = rawPurgeSelection(episodes, retention, nowEpochMillis())
-            if (selected.isEmpty()) return@forEach
-            stores.forEach { (workflow, store) ->
-                // Compare-and-set: a session banked between the read and the write forces a re-read.
-                while (true) {
-                    val snapshot = store.read()
-                    val mine = snapshot.episodes.map { it.id }.filter { it in selected }.toSet()
-                    if (mine.isEmpty()) break
-                    snapshot.episodes.filter { it.id in mine }.forEach { source ->
-                        eraseDerivedProcedures(workflow, source.id, source)
-                    }
-                    if (store.replaceIfRevision(snapshot.revision, snapshot.purgeRaw(mine, retention, scope, nowEpochMillis()))) {
-                        purged += mine
-                        break
-                    }
-                }
-            }
-        }
-        if (purged.isNotEmpty()) resetLayers()
-        purged
-    }.also { publish() }
-
     // ---- data -----------------------------------------------------------------------------------
 
     /** The selected workflow's own records (not its ancestors', which stay in their own banks). */
@@ -1201,60 +1140,8 @@ class MemoryLayerController(
 
     // ---- the keeper's controls over everything held (Settings > Memory) ---------------------------------
 
-    /**
-     * Every episode (one banked session or note) held in any swarm's own bank, newest first, for the keeper's Forget list. A bank that
-     * cannot be read is left out (and shown in [unreadableBanks]). The preview is the first line of what the keeper or agent said, cut
-     * short; it is empty once the raw text was purged by the retention setting.
-     */
-    suspend fun episodeListing(): List<MemoryEpisodeListing> {
-        val rows = mutableListOf<MemoryEpisodeListing>()
-        for (bank in banks.known()) {
-            val snapshot = try {
-                banks.store(bank).read()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                markBank(bank, readable = false)
-                continue
-            }
-            snapshot.episodes.mapTo(rows) { episode ->
-                MemoryEpisodeListing(bank, episode.id, episode.createdAtEpochMillis, episodePreview(episode.userPrompt), episode.purged != null)
-            }
-        }
-        return rows.sortedWith(compareByDescending<MemoryEpisodeListing> { it.createdAtEpochMillis }.thenBy { it.id.value })
-    }
-
-    /**
-     * How many episodes would lose their raw text if [retention] were the keeper's setting now (everything older than its age, bar what still
-     * waits for consolidation), in swarms that follow the general setting. Nothing is changed.
-     */
-    suspend fun rawHistoryThatWouldGo(retention: MemoryRawRetention): Int {
-        val current = settings.value
-        var count = 0
-        for (bank in banks.known()) {
-            val project = lineage.projectOf(bank)
-            if (project != null && project in current.rawRetentionByProject) continue
-            val snapshot = try {
-                banks.store(bank).read()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                continue
-            }
-            val pending = snapshot.queue.filter { it.status != MemoryQueueStatus.Complete }.mapTo(hashSetOf()) { it.episodeId }
-            count += rawPurgeSelection(snapshot.episodes.filter { it.id !in pending }, retention, nowEpochMillis()).size
-        }
-        return count
-    }
-
     /** Every swarm with a memory bank, read now (unlike [knownBanks], which is as last published). */
     suspend fun heldBanks(): List<String> = banks.known()
-
-    /** Forgets one episode of [bank]'s own records and everything derived only from it ([forgetEpisode]). */
-    suspend fun forgetEpisodeFrom(bank: String, episodeId: MemoryEpisodeId) {
-        selectBank(bank)
-        forgetEpisode(episodeId)
-    }
 
     /**
      * Every swarm's own records as one JSON document ([MemoryBackupPayload]), unsealed: the keeper's plain export, and what a sealed
@@ -1277,9 +1164,10 @@ class MemoryLayerController(
     }
 
     /**
-     * Puts back the swarms' memory of an [exportEverythingJson] document, replacing what is held for each swarm named in it; other swarms'
-     * memory stays. The whole document is checked first (every note must come from an episode held in the document, and carry no other swarm's
-     * mark) and nothing is written if it does not hold together. Returns how many swarms' memory was put back.
+     * Adds the swarms' memory of an [exportEverythingJson] document to what each swarm named in it already holds; nothing held is replaced,
+     * overwritten or removed, and bringing the same document in again holds it twice. The whole document is checked first (every note must
+     * come from an episode held in the document, and carry no other swarm's mark) and nothing is written if it does not hold together.
+     * Returns how many swarms' memory was added to.
      */
     suspend fun restoreEverythingJson(json: String): Int {
         val payload = MemoryBackupPayloadJson.decodePayload(json)
@@ -1303,7 +1191,9 @@ class MemoryLayerController(
             }
         }
         drainMutex.withLock {
-            for ((bank, snapshot) in payload.banks) replaceWhole(banks.store(bank), snapshot)
+            val names = payload.banks.keys.toList()
+            val added = addedRecordsOf(names.map { payload.banks.getValue(it) }, importPrefix())
+            names.forEachIndexed { index, bank -> depositAll(banks.store(bank), added[index]) }
             resetLayers()
         }
         publish()
@@ -1312,15 +1202,15 @@ class MemoryLayerController(
     }
 
     /**
-     * Replaces the selected workflow's own records with an exported graph. Refused
-     * ([MemoryCrossBankException]) when the export holds another workflow's episode.
+     * Adds an exported graph to the selected workflow's own records, as new records beside what it holds (nothing is replaced or removed, and
+     * the same export brought in twice is held twice). Refused ([MemoryCrossBankException]) when the export holds another workflow's episode.
      */
     suspend fun importJson(json: String) {
         val snapshot = SettingsMemoryStore.defaultJson.decodeFromString(MemorySnapshot.serializer(), json)
         drainMutex.withLock {
             val workflowId = selectedWorkflow() ?: throw IllegalStateException("No workflow's memory bank is selected")
             // An export is untrusted input: it must form a whole graph (citing at most this
-            // workflow's ancestors) before it replaces anything, as every commit must.
+            // workflow's ancestors) before anything of it is deposited, as every commit must.
             val ancestorParts = lineage.ancestorsOf(workflowId).map { banks.store(it).read() }
             snapshot.requireConsistentGraph(
                 MemoryIdIndex(
@@ -1338,13 +1228,28 @@ class MemoryLayerController(
                     "Memory ${node.id.value} is tagged with workflow $tagged but is imported into $workflowId"
                 }
             }
-            // Compare-and-set, as forgetting does: a session banked since the read is never silently dropped
-            // by a stale write; the revision is re-read and the (already validated) import installed again.
-            replaceWhole(requireSelectedOwnStore(), snapshot)
+            depositAll(requireSelectedOwnStore(), addedRecordsOf(listOf(snapshot), importPrefix()).single())
             resetLayers()
         }
         publish()
         drainSoon()
+    }
+
+    /** Makes ids of one import new: no two imports, of the same document or not, share one. */
+    private fun importPrefix(): String = "imp-${nowEpochMillis()}-${kotlin.random.Random.nextLong().toULong().toString(36)}:"
+
+    /**
+     * Deposits [records] into [own] as a commit against the revision just read: a session banked since is never dropped, the commit is read
+     * and tried again. The queue entries of the records are numbered after the ones the bank already has, as every queue entry's sequence is unique.
+     */
+    private suspend fun depositAll(own: MemoryStore, records: MemoryStoreMutation) {
+        if (records == MemoryStoreMutation()) return
+        while (true) {
+            val current = own.read()
+            val after = current.queue.maxOfOrNull { it.sequence } ?: 0L
+            val numbered = records.copy(queueUpserts = records.queueUpserts.map { it.copy(sequence = it.sequence + after) })
+            if (own.commit(current.revision, numbered)) return
+        }
     }
 
     /** Inspection-only patterns extracted from recorded, provenance-linked executor observations. */
@@ -1377,7 +1282,10 @@ class MemoryLayerController(
         return ProcedureArchives.export(workflow, catalog.own(workflow).read())
     }
 
-    /** A deliberate, validated, non-executable procedure import. No cross-project re-homing. */
+    /**
+     * A deliberate, validated, non-executable procedure import. It only adds: a procedure version, evidence, receipt or source the bank
+     * already holds is the same record and is kept as it is; nothing held is replaced or removed. No cross-project re-homing.
+     */
     suspend fun importProceduresJson(serialized: String) {
         drainMutex.withLock {
             val workflow = selectedWorkflow() ?: error("No memory bank selected")
@@ -1389,80 +1297,12 @@ class MemoryLayerController(
             val own = catalog.own(workflow)
             while (true) {
                 val current = own.read()
-                if (own.replace(current.revision, imported)) break
+                val additions = imported.newTo(current)
+                if (additions == ProcedureMutation()) break
+                if (own.commit(current.revision, additions)) break
             }
         }
         publish()
-    }
-
-    /**
-     * Installs [snapshot] over all of [own], as a compare-and-set against the revision just read. A bank whose records cannot
-     * be decoded has no revision to compare with, and it is exactly what a restore or an import is for: it is replaced outright.
-     */
-    private suspend fun replaceWhole(own: MemoryStore, snapshot: MemorySnapshot) {
-        while (true) {
-            // The revision is a one-row read; a bank that cannot be decoded shows itself when the compare-and-set loads it.
-            try {
-                if (own.replaceIfRevision(own.revision(), snapshot)) return
-            } catch (_: MemoryStoreCorruptionException) {
-                own.replace(snapshot)
-                return
-            }
-        }
-    }
-
-    /**
-     * Removes one episode and everything derived only from it. Memories that also came from other
-     * episodes stay, without this episode in their provenance.
-     */
-    suspend fun forgetEpisode(episodeId: MemoryEpisodeId) {
-        drainMutex.withLock {
-            val store = selectedOwnStore() ?: return@withLock
-            val workflow = selectedWorkflow() ?: return@withLock
-            collectiveCaptureMutex.withLock {
-                // Read, erase (suspending I/O), then commit only if nothing was deposited meanwhile.
-                while (true) {
-                    val contextual = store.read()
-                    val sourceEpisode = contextual.episodes.firstOrNull { it.id == episodeId }
-                    if (sourceEpisode != null && (workflow.startsWith("collective:") ||
-                        sourceEpisode.sourceSessionId.startsWith("direct-reply:"))) {
-                        settingsStore.captureJournal.record(sourceEpisode.sourceSessionId, null)
-                    }
-                    // Remove procedure dependencies first; a crash cannot leave a runnable orphan.
-                    eraseDerivedProcedures(workflow, episodeId, sourceEpisode)
-                    if (store.replaceIfRevision(contextual.revision, contextual.without(episodeId))) break
-                }
-            }
-            resetLayers()
-            // A forgotten episode may be a source of a replay template; none outlives forgetting.
-            MemoryRuntimeBridge.replayLedger?.invalidateAll()
-        }
-        publish()
-    }
-
-    /** Both explicit forgetting and raw-retention purging erase executable-source candidates. */
-    private suspend fun eraseDerivedProcedures(
-        workflow: String,
-        episodeId: MemoryEpisodeId,
-        sourceEpisode: MemoryEpisode?,
-    ) {
-        val catalog = procedureCatalog ?: return
-        // A descendant may store a version derived from an ancestor episode. Delete it physically.
-        val descendants = (lineage.log().workflows.map { it.workflowId } + workflow).distinct()
-            .filter { it == workflow || workflow in lineage.ancestorsOf(it) }
-        for (owner in descendants) {
-            val bank = catalog.own(owner)
-            while (true) {
-                val current = bank.read()
-                val receiptKeys = current.traces.mapNotNull { trace ->
-                    trace.receiptKey.takeIf { key ->
-                        owner == workflow &&
-                            sourceEpisode?.userPrompt?.startsWith("Execution receipt $key: ") == true
-                    }
-                }.toSet()
-                if (bank.forgetEpisode(current.revision, episodeId, receiptKeys)) break
-            }
-        }
     }
 
     // ---- banking and recall -----------------------------------------------------------------------
@@ -1935,8 +1775,7 @@ class MemoryLayerController(
                     val hits = sources.flatMap { tagCandidates(it, bounded, null, physicalOnly = true) }
                         .filter { hit ->
                             val tag = MemoryCueWatcher.hashtag(hit.node.text)
-                            tag.length in 2..81 && tag.drop(1).all { it.isLetterOrDigit() || it in "-_." } &&
-                                com.hereliesaz.geministrator.control.ControlRedaction.scrub(tag) == tag
+                            tag.length in 2..81 && tag.drop(1).all { it.isLetterOrDigit() || it in "-_." }
                         }
                         .groupBy { it.node.id }.values.mapNotNull { group -> group.maxByOrNull { it.score } }
                         .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
@@ -2032,7 +1871,7 @@ class MemoryLayerController(
                 require(request.sourceSessionId.startsWith("direct-reply:") &&
                     request.sourceKind == MemorySourceKind.AgentNote && !request.scope.roleId.isNullOrBlank() &&
                     request.scope == MemoryBankScope(workflowRunId = workflowId, roleId = request.scope.roleId))
-                val text = com.hereliesaz.geministrator.control.ControlRedaction.scrub(request.text).trim().take(12_000)
+                val text = request.text.trim()
                 if (text.isBlank()) return@withLock
                 if (standalone && workflowId !in banks.known()) registerWorkflow(workflowId, null)
                 val envelope = MemorySessionEnvelope(
@@ -2042,7 +1881,7 @@ class MemoryLayerController(
                     roleId = request.scope.roleId,
                     userPrompt = text,
                     parts = listOf(MemorySessionPart(MemorySourceKind.AgentNote,
-                        com.hereliesaz.geministrator.control.ControlRedaction.scrub(request.label).take(512), text)),
+                        request.label.take(512), text)),
                     closedAtEpochMillis = request.bankedAtEpochMillis,
                     occurredAtEpochMillis = request.occurredAtEpochMillis,
                     sequence = 1,
@@ -2098,8 +1937,7 @@ class MemoryLayerController(
                     }
             })
             val count = collectiveCaptureMutex.withLock {
-                // The registry is add-only, including banks that were explicitly cleared.
-                // Refuse mixed-era/previously banked histories rather than guess which text was forgotten.
+                // The registry is add-only. Refuse mixed-era/previously banked histories rather than guess which text came first.
                 if (!active || conversationId in banks.known() ||
                     settingsStore.captureJournal.pending().values.any { it.workflowRunId == conversationId }) return@withLock null
                 registerWorkflow(conversationId, null)
@@ -2119,7 +1957,7 @@ class MemoryLayerController(
                 if (!active) return emptyList()
                 val hits = tagCandidates(bank, query, null, physicalOnly = true)
                 // Re-read the physical bank, not a lineage view: only retained local provenance
-                // can contribute. A cleared/forgotten episode or purged attribution is not a pointer.
+                // can contribute.
                 // Keyed reads: only the matching memories and the episodes they cite, not the bank.
                 val store = banks.store(bank)
                 val matchingNodes = hits.map { it.node.id }.toSet()
@@ -2129,7 +1967,7 @@ class MemoryLayerController(
                 for (episode in store.episodesByIds(matchingEpisodes)) {
                     val role = episode.roleId ?: continue
                     if (episode.workflowRunId != bank ||
-                        episode.purged != null || !episode.sourceSessionId.startsWith("$bank:turn:") ||
+                        !episode.sourceSessionId.startsWith("$bank:turn:") ||
                         !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
                     val identities = episode.chunks.asSequence().filter { it.kind == MemorySourceKind.AgentNote }
                         .mapNotNull { chunk ->
@@ -2169,7 +2007,7 @@ class MemoryLayerController(
             val latest = mutableMapOf<Pair<String, String>, Long>()
             for (episode in store.episodesByIds(matchingByEpisode.keys)) {
                 val role = episode.roleId ?: continue
-                if (episode.workflowRunId != runId || episode.projectId != projectId || episode.purged != null ||
+                if (episode.workflowRunId != runId || episode.projectId != projectId ||
                     !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
                 val chunks = episode.chunks.associateBy { it.id }
                 val identities = matchingByEpisode[episode.id].orEmpty().mapNotNull { section ->
@@ -2753,7 +2591,7 @@ class MemoryLayerController(
         mutableKnownBanks.value = banks.known()
         // Totals come from per-bank summaries: only a bank that changed since the last publish is read again.
         mutableRawUsage.value = banks.known().mapNotNull { summaryOf(it)?.usage }.fold(MemoryRawUsage()) { total, usage ->
-            MemoryRawUsage(total.characters + usage.characters, total.episodes + usage.episodes, total.purgedEpisodes + usage.purgedEpisodes)
+            MemoryRawUsage(total.characters + usage.characters, total.episodes + usage.episodes)
         }
         val selected = selectedWorkflow()
         var selectedSnapshot = MemorySnapshot()
@@ -2847,61 +2685,6 @@ internal fun MemorySnapshot.workable(policy: MemoryConsolidationPolicy): List<Me
 /** Parked entries: failed [MemoryConsolidationPolicy.maxAttempts] times and skipped until retried. */
 fun MemorySnapshot.parked(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> =
     queue.filter { it.status == MemoryQueueStatus.Failed && it.attempt >= policy.maxAttempts }
-
-private val RESTATING_KINDS = setOf(
-    MemoryNodeKind.Context,
-    MemoryNodeKind.Summary,
-    MemoryNodeKind.Category,
-    MemoryNodeKind.PairSummary,
-)
-
-/**
- * The graph without [episodeId] and anything derived from it: memories only from it, and memories whose
- * text merges it with other episodes (they may restate it, so they cannot be kept merely re-attributed).
- */
-internal fun MemorySnapshot.without(episodeId: MemoryEpisodeId): MemorySnapshot {
-    val sections = sections.filter { it.episodeId != episodeId }
-    val sectionIds = sections.mapTo(hashSetOf()) { it.id }
-    val nodes = nodes.mapNotNull { node ->
-        if (episodeId !in node.sourceEpisodeIds) return@mapNotNull node
-        val remaining = node.sourceEpisodeIds - episodeId
-        // A text drawn from several episodes (a condensed memory, a summary) may restate the forgotten
-        // one in its own words, so dropping the id from its provenance would leave the content behind.
-        // It goes; its other sources (kept through CondensedFrom) stay and, with their Supersedes edges
-        // gone, are current again. Tags and register entries are single words/frames, not restatements.
-        if (remaining.isEmpty() || node.kind in RESTATING_KINDS) null else node.copy(
-            sourceEpisodeIds = remaining,
-            sourceSectionIds = node.sourceSectionIds.filterTo(linkedSetOf()) { it in sectionIds },
-        )
-    }
-    val survivingIds = nodes.mapTo(hashSetOf()) { it.id }
-    val survivingEdges = edges.filter { it.from in survivingIds && it.to in survivingIds }
-    // A register entry no remaining memory attests is forgotten with it: a filler is not kept once
-    // every memory that stated it is gone. A frame with no variants left goes too.
-    val attested = survivingEdges.filter { it.relation == MemoryRelationKind.Attests }.mapTo(hashSetOf()) { it.to }
-    val withVariants = survivingEdges
-        .filter { it.relation == MemoryRelationKind.VariantOf && it.from in attested }
-        .mapTo(hashSetOf()) { it.to }
-    val survivingEdgeIds = survivingEdges.mapTo(hashSetOf()) { it.id.value }
-    val pruned = nodes.filter { node ->
-        when (node.kind) {
-            // A pair summary goes with its link.
-            MemoryNodeKind.PairSummary -> node.metadata[PAIR_OF] in survivingEdgeIds
-            MemoryNodeKind.Variant -> node.id in attested
-            MemoryNodeKind.Frame -> node.id in withVariants
-            else -> true
-        }
-    }
-    val nodeIds = pruned.mapTo(hashSetOf()) { it.id }
-    return copy(
-        revision = revision + 1,
-        episodes = episodes.filter { it.id != episodeId },
-        sections = sections,
-        nodes = pruned,
-        edges = survivingEdges.filter { it.from in nodeIds && it.to in nodeIds },
-        queue = queue.filter { it.episodeId != episodeId },
-    )
-}
 
 /** The positions [joinWholeUnits] keeps for the same arguments, so a caller can say which units reached the text. */
 internal fun List<String>.wholeUnitIndices(maxChars: Int, separator: String = "\n\n"): List<Int> {

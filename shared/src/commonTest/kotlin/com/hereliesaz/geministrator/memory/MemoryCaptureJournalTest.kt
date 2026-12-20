@@ -58,13 +58,14 @@ class MemoryCaptureJournalTest {
     }
 
     @Test
-    fun anOverLimitWriteRemovesThatSessionsStaleEnvelopeButKeepsOthers() = runBlocking<Unit> {
-        val journal = SettingsMemoryCaptureJournal(MapSettings(), maxChars = 2_000)
+    fun aLargeEnvelopeIsKeptWholeAndNothingIsDropped() = runBlocking<Unit> {
+        val journal = SettingsMemoryCaptureJournal(MapSettings())
         journal.record("a", envelope("a", "small"))
         journal.record("b", envelope("b", "other"))
-        journal.record("a", envelope("a", "y".repeat(5_000)))
+        val big = "y".repeat(900_000)
+        journal.record("a", envelope("a", big))
         val pending = journal.pending()
-        assertEquals(setOf("b"), pending.keys)
-        assertNotNull(pending["b"])
+        assertEquals(setOf("a", "b"), pending.keys)
+        assertEquals(big, pending.getValue("a").parts.single().text)
     }
 }

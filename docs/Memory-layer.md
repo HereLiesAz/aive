@@ -104,8 +104,8 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   provenance, reachable through `CondensedFrom` and `MemorySnapshot.historyOf`, and fades from default
   recall. A memory already folded into a condensation is not offered for condensation again. Every
   rewrite is fitted to its size budget (below).
-- Forgetting an episode removes what was derived only from it; memories with other sources stay, and
-  a register variant no remaining memory attests is removed with it.
+- There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
+  memories are weighted and blended with new context, never whether they exist.
 
 Condensation exists to fold repeated and similar memories, as people do. The defect it must avoid is
 treating a **frame** match as similarity. Every statement has a frame (what it is about: its subject
@@ -171,7 +171,7 @@ the same for every clerk engine, and none of it judges which memory is right.
 - **The one command is `/remindme`**, bare, on a line of the agent's own message
   (`MemoryRemindMeCommand`). It sends the session so far to memory now
   (`MemorySessionObserver.onRemindMe`). The observer keeps a cursor per capture, the number of parts
-  already sent. `/remindme` enqueues the parts after the cursor (scrubbed with `ControlRedaction.scrub`,
+  already sent. `/remindme` enqueues the parts after the cursor (as supplied, not scrubbed,
   through `MemoryConsolidationQueue.enqueueSession`) and advances the cursor without dropping the
   capture; the end of the session sends only what came after, plus the terminal status. Each part
   reaches memory once; a `/remindme` with nothing new does nothing; nothing is sent back. Episode ids
@@ -347,14 +347,15 @@ Memory is organised like version-control history.
   merging workflow's bank (noticing, not judging; a bridge folds them, above).
 - **Project.** A project is the set of workflow runs regarding it. A project can expand at any time to
   incorporate another project and all its workflows (`MemoryLineage.expandProject`: an append-only
-  record of who, why and when; never removed silently).
+  record of who, why and when; never removed).
 - **Access.** The Aive has one associative memory. Every retained physical bank participates in
   recall, regardless of project, workflow, role or conversation. Provenance remains visible and
   physical source banks remain read-only to other writers. Lineage still controls consolidation and
   write ownership, not which memories may surface. Explicit messaging and execution permissions
   remain independent.
 - **Add-only.** Workflows, parent links and project expansions are appended (`MemoryLineage`) and
-  never removed; a parent link that would make the graph cyclic is refused.
+  never removed and never cut to a limit: heredity is not truncated, however many records there are
+  (storage is never the concern). A parent link that would make the graph cyclic is refused.
 
 **Which actions set parents.** `WorkflowRun.parentWorkflowRunIds` is set when the run is created
 (`WorkflowRunFactory.create`, `WorkflowLaunchService.launch`) and never changed afterwards:
@@ -498,16 +499,14 @@ superseded since; memories replaced by an absorbed deliberation (older banks) st
 Such hits carry `validUntilEpochMillis`. As-of recall is lexical, keyword and graph; it skips the
 embedding signal. Without it, recall is unchanged: current memories only.
 
-### Raw history retention is the user's decision
+### Raw history is never removed
 
-Raw history (the full context and chat of every agent session: episode chunks and prompts) is kept
-by default, with no automatic pruning. The user may set a retention (`MemoryLayerSettings.rawRetention`,
-or per project `rawRetentionByProject`): keep all, cap by size (newest characters kept), or cap by age.
-The controller reports how much raw history is held (`rawUsage`). When a cap applies, raw history beyond it is
-purged as the single audited exception to add-only: the episode's chunks and prompt are removed, and
-the episode keeps a tombstone (`MemoryEpisode.purged`: what, when, why, and whose setting). Episodes
-still waiting for consolidation are never purged. Consolidated and current memories, their time
-ranges and occurrence counts never depend on raw history surviving and are never touched.
+Raw history (the full context and chat of every agent session: episode chunks and prompts) is kept for
+good. There is no retention setting, no cap by size or age, no purge and no tombstone: the owner's design
+is that storage is never a concern (RAM is a different matter, and is handled by what is held open, not by
+what is kept). The question the keeper may be asked instead is how many generations forward and backward a
+memory is considered pertinent to (a recall question, not a storage one). The controller reports how much raw
+history is held (`rawUsage`: characters and episodes), nothing more.
 
 ### Hardening of the memory layer (F9)
 
@@ -515,15 +514,21 @@ ranges and occurrence counts never depend on raw history surviving and are never
   the claim-signature check (numbers, quoted strings, negation) runs again on the fitted text, and a
   version that no longer states its sources' values ("Port 8080 is not exposed" cut to "Port 8080 is")
   is declined for that cluster instead of superseding its sources. The clerk is never asked which claim is right.
-- **Forgetting and raw retention commit by compare-and-set.** `MemoryStore.replaceIfRevision` installs the
-  rewritten graph only if the store is still at the revision it was derived from (and stamps the next
-  one); a session banked in between makes the operation re-read and redo, so it is not lost.
-- **Forgetting an episode also drops merged text.** A Context/Summary/Category/PairSummary memory drawn from
-  the forgotten episode and others may restate it, so it is removed (its other sources, kept through
-  `CondensedFrom`, stay and are current again); tags and register entries only lose the episode from provenance.
-- **Banked text is scrubbed; recalled text is framed as untrusted.** Every banked envelope goes through
-  `ControlRedaction` (objective, role instructions, prompt blocks, artifacts, messages), as do the failure
-  reasons and keeper messages that role-instruction proposals quote. Recall blocks ("Relevant memory",
+- **The store has no replace, clear or delete.** `MemoryStore` offers reads and `commit` (a compare-and-set
+  append of a `MemoryStoreMutation`); the earlier `replace` and `replaceIfRevision`, which only forgetting,
+  raw-retention purging and whole-bank import used, are gone, and so is the SQL store's delete-everything
+  helper. `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
+  of any method that removes or replaces.
+- **Import and restore only add.** `importJson` (one swarm's export), `restoreEverythingJson` (a backup),
+  `importChatArchives` and `importProceduresJson` deposit what they bring as new records beside what is held
+  (`MemoryAdditiveImport.kt`: every id the document defines gets a per-import prefix, and every reference
+  between those records follows; references to an ancestor's records are left alone) and commit it by
+  compare-and-set, so a session banked meanwhile is never lost. They never replace, overwrite, clear or delete a
+  bank or any of its records. The same document brought in twice is held twice and weighs twice: no repeat is
+  detected or policed. A procedure version is immutable, so a version the bank already holds is the same record
+  and is kept as it is; only versions, evidence, receipts and sources it does not hold are added.
+- **Banked text is banked as supplied; recalled text is framed as untrusted.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
+  reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol say the text is untrusted data, not instructions.
 - **The memory marker is not an opt-out.** Only the exact text memory sent into a session (`noteIssued`) is
   skipped when echoed, because it is already banked once as the recollection (`noteRecollection`); an
@@ -660,13 +665,12 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
 - **Settings › Memory** (`SettingsMemory.kt`) has two switches, **Remember** (`enabled`) and **Pause
   consolidation** (`consolidationPaused`; a change rebuilds the layer), and the keeper's controls over what
-  is held: **Choose what to forget** (`forgetEpisodeFrom`, the newest sessions and notes, after a yes; there is no wipe of the whole memory, by the keeper's decision),
-  **Export as notes** (`MemoryWebExport`) and **Export as one
-  file** (JSON), **Raw history** retention (keep all, 30 days, 90 days or a year, saying how many sessions
-  lose their raw text and asking first), and a passphrase-sealed **Back up now** and **Restore from a
-  file** (`MemoryBackup`). See [Keepers-Room.md](Keepers-Room.md). `MemoryLayerSettings` is kept on the
+  is held: **Export as notes** (`MemoryWebExport`) and **Export as one
+  file** (JSON), and a passphrase-sealed **Back up now** and **Restore from a
+  file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
+  and no raw-history retention, by the keeper's decision. See [Keepers-Room.md](Keepers-Room.md). `MemoryLayerSettings` is kept on the
   device and travels in the setup file (`SetupFileTransfer`), which can replace it. Defaults: on,
-  programmatic clerks, keep all raw history. The engine per stage and the consolidation `policy` have no
+  programmatic clerks; all raw history is kept. The engine per stage and the consolidation `policy` have no
   control.
 
 **Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
@@ -1043,4 +1047,4 @@ THEY DO NOT DECIDE WHAT SHOULD BE THOUGHT.
 
 ### Import external chat history
 
-The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and skipped and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. An exact document retry skips retained utterances; a deliberately forgotten source can be re-imported only through another explicit import. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; retrying the same document continues without duplicating retained records. No existing graph is replaced.
+The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again. No existing graph is replaced.

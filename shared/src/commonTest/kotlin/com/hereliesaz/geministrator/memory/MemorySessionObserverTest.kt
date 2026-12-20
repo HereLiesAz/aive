@@ -35,15 +35,15 @@ class MemorySessionObserverTest {
         store.read().episodes.flatMap { e -> e.chunks.map { it.text } + e.userPrompt }.joinToString("\n")
 
     @Test
-    fun keysInRoleInstructionsAndMessagesAreScrubbedBeforeBanking() = runBlocking {
+    fun roleInstructionsAndMessagesAreBankedAsSuppliedWithoutScrubbing() = runBlocking {
         val (store, observer, handle) = fixture()
         observer.onSessionStarted(handle, request("Use token=$key when calling the API."))
         observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "I used Authorization: Bearer $key"))
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
 
         val text = bankedText(store)
-        assertTrue(text.isNotBlank())
-        assertFalse(key in text, text)
+        assertTrue("token=$key when calling" in text, text)
+        assertTrue("Bearer $key" in text, text)
     }
 
     @Test
@@ -123,7 +123,7 @@ class MemorySessionObserverTest {
         val early = store.read().episodes
         assertEquals(1, early.size)
         assertTrue("alpha finding" in partTexts(early.single()).joinToString("\n"))
-        assertFalse(key in bankedText(store), "the early send is scrubbed like the final one")
+        assertTrue("Bearer $key" in bankedText(store), "the early send is banked as supplied, like the final one")
         assertFalse("Completed" in partTexts(early.single()), "no terminal status yet")
 
         // The capture survived: later parts still collect, and the end sends only those plus the status.
@@ -193,7 +193,7 @@ class MemorySessionObserverTest {
         val held = fakeJournal.entries.getValue(runId)
         assertEquals(3, held.parts.size)
         assertTrue("alpha finding" in held.parts.last().text)
-        assertFalse(key in held.parts.joinToString { it.text }, "the journal is scrubbed like the queue")
+        assertTrue("Bearer $key" in held.parts.last().text, "the journal holds the text as supplied")
         assertEquals(0, held.sequence)
 
         journaling.onRemindMe(handle)
@@ -221,21 +221,74 @@ class MemorySessionObserverTest {
     }
 
     @Test
-    fun aKeyRepeatedAcrossStreamedThinkingPiecesIsStillScrubbed() = runBlocking {
+    fun streamedThinkingPiecesAreBankedWholeAndUnscrubbed() = runBlocking {
         val (store, observer, handle) = fixture()
         observer.onSessionStarted(handle, request())
         observer.onSessionEvent(handle, AgentEvent.Thinking(handle.providerRunId, "I will use Authorization: Bearer "))
         observer.onSessionEvent(handle, AgentEvent.Thinking(handle.providerRunId, key))
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
-        assertFalse(key in bankedText(store), bankedText(store))
+        assertTrue("Authorization: Bearer $key" in bankedText(store), bankedText(store))
+    }
+
+    /** The text banked under [label], in order, with whitespace removed: storage chunks long parts and trims the whitespace at each cut, nothing else. */
+    private fun bankedUnder(store: InMemoryMemoryStore, label: String): String = kotlinx.coroutines.runBlocking {
+        store.read().episodes.flatMap { e -> e.chunks }.filter { it.label == label }.joinToString("") { it.text }.filterNot(Char::isWhitespace)
     }
 
     @Test
-    fun aCaptureOverTheJournalRoomKeepsItsNewestParts() {
-        val parts = (1..5).map { MemorySessionPart(MemorySourceKind.Message, "m$it", "x".repeat(40)) }
-        assertEquals(listOf("m4", "m5"), newestWithinBudget(parts, budgetChars = 90).map { it.label })
-        assertEquals(listOf("m5"), newestWithinBudget(parts, budgetChars = 10).map { it.label })
-        assertEquals(parts, newestWithinBudget(parts, budgetChars = 1_000))
+    fun aVeryLongAgentMessageIsBankedWholeNeverCut() = runBlocking {
+        val (store, observer, handle) = fixture()
+        observer.onSessionStarted(handle, request())
+        val long = "HEAD " + "word ".repeat(30_000) + "TAIL" // 150,000+ characters
+        observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, long))
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        assertEquals(long.filterNot(Char::isWhitespace), bankedUnder(store, "Agent message"), "the whole message, every character")
+    }
+
+    @Test
+    fun everyEventTypeIsBankedLabelledByWhatItIs() = runBlocking {
+        val (store, observer, handle) = fixture()
+        val id = handle.providerRunId
+        observer.onSessionStarted(handle, request())
+        observer.onSessionEvent(handle, AgentEvent.Progress(id, "halfway through the migration", 0.5f))
+        observer.onSessionEvent(handle, AgentEvent.PlanApproved(id))
+        observer.onSessionEvent(handle, AgentEvent.UsageReported(id, inputTokens = 111L, outputTokens = 222L))
+        observer.onSessionEvent(handle, AgentEvent.Completed(id))
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        val labelled = store.read().episodes.flatMap { e -> e.chunks.map { it.label to it.text } }
+        assertTrue(labelled.any { it.first == "Agent progress" && "halfway through the migration" in it.second }, labelled.toString())
+        assertTrue(labelled.any { it.first == "Plan approved" }, labelled.toString())
+        assertTrue(labelled.any { it.first == "Usage reported" && "inputTokens=111" in it.second && "outputTokens=222" in it.second }, labelled.toString())
+        assertTrue(labelled.any { it.first == "Agent completed" }, labelled.toString())
+    }
+
+    @Test
+    fun aLongSessionIsShardedInOrderNothingIsConsolidatedUntilTheEndAndTheChatIsAssembledExactly() = runBlocking {
+        val store = InMemoryMemoryStore()
+        val handle = ManagedSessionHandle(TaskRunId("task"), AgentProviderId("p"), ProviderRunId("run"))
+        val fakeJournal = FakeJournal()
+        val observer = QueuedMemorySessionObserver(MemoryConsolidationQueue(store), nowEpochMillis = { 5L }, journalIntervalMillis = 0L)
+        observer.journal = fakeJournal
+        observer.onSessionStarted(handle, request())
+        val pieces = (1..5).map { n -> "PIECE$n " + "z".repeat(SESSION_SHARD_THRESHOLD_CHARS / 2) + " END$n" }
+        pieces.forEach { observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, it)) }
+
+        assertTrue(store.read().episodes.isEmpty(), "shards are stored, never consolidated before the session ends")
+        val shardKeys = fakeJournal.entries.keys.filter { shardSession(it) != null }.sorted()
+        assertEquals(2, shardKeys.size, fakeJournal.entries.keys.toString())
+        val shardTexts = shardKeys.map { k -> fakeJournal.entries.getValue(k).parts.map { it.text } }
+        val tailTexts = fakeJournal.entries.getValue("run").parts.map { it.text }
+        // Contiguous and non-overlapping: shard n+1 starts exactly where shard n ended; the tail starts where the last shard ended.
+        assertEquals(pieces[2], shardTexts[1].first())
+        assertEquals(pieces[1], shardTexts[0].last())
+        assertEquals(listOf(pieces[4]), tailTexts)
+        assertEquals(listOf("Fix the build", "Implement the change.") + pieces, shardTexts.flatten() + tailTexts)
+
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        val episodes = store.read().episodes
+        assertEquals(1, episodes.size, "processed once, over the entire chat")
+        assertEquals(pieces.joinToString("").filterNot(Char::isWhitespace), bankedUnder(store, "Agent message"), "the assembled chat equals the original, in order")
+        assertTrue(fakeJournal.entries.isEmpty(), "shards and live record released once it is queued")
     }
 
     @Test

@@ -206,18 +206,6 @@ class MemoryContrastRegisterTest {
         assertFalse(MemoryRelationKind.Supersedes in MODEL_WRITABLE_RELATIONS)
     }
 
-    @Test
-    fun forgettingTheOnlyAttestingEpisodeRemovesItsVariant() = runBlocking<Unit> {
-        val store = store("c-1" to "I chose Postgres for the database.", "c-2" to "I chose MySQL for the database.")
-        val snapshot = store.read()
-        assertTrue(store.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c-1"), 10L)))
-
-        val forgotten = store.read().without(MemoryEpisodeId("e-c-2"))
-
-        assertTrue(forgotten.nodes.none { it.kind == MemoryNodeKind.Variant && it.text == "MySQL" })
-        assertEquals(listOf("Postgres"), forgotten.nodes.filter { it.kind == MemoryNodeKind.Variant }.map { it.text })
-    }
-
     // ---- helpers -------------------------------------------------------------------------------
 
     private val policy = MemoryConsolidationPolicy(

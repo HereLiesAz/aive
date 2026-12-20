@@ -404,7 +404,7 @@ class MemoryLineageBanksTest {
         assertEquals(100L, MemoryTimeRange.exactTime(snapshot, snapshot.nodes.first()))
     }
 
-    // ---- raw retention ----------------------------------------------------------------------------
+    // ---- raw history is never removed -------------------------------------------------------------
 
     private suspend fun rawWorld(): World {
         val w = World()
@@ -428,29 +428,17 @@ class MemoryLineageBanksTest {
     }
 
     @Test
-    fun rawHistoryIsKeptByDefault() = runBlocking<Unit> {
+    fun oldRawHistoryIsNeverRemoved() = runBlocking<Unit> {
         val w = rawWorld()
-        assertTrue(w.memory.applyRawRetention().isEmpty())
-        assertTrue(w.banks.store("wf").read().episodes.all { it.purged == null && it.chunks.isNotEmpty() })
-    }
-
-    @Test
-    fun aRetentionCapPurgesRawHistoryWithATombstoneAndLeavesMemoryIntact() = runBlocking<Unit> {
-        val w = rawWorld()
-        val before = w.banks.store("wf").read().nodes
-        w.memory.updateSettings { it.copy(rawRetention = MemoryRawRetention(MemoryRawRetention.Mode.CapByAge, maxAgeMillis = 500L)) }
-        w.memory.applyRawRetention()
-        val episodes = w.banks.store("wf").read().episodes.associateBy { it.id.value }
-        val old = episodes.getValue("e-old")
-        assertTrue(old.chunks.isEmpty() && old.userPrompt.isEmpty())
-        val tombstone = assertNotNull(old.purged)
-        assertEquals("global", tombstone.setting)
-        assertEquals(1, tombstone.chunks)
-        assertTrue("days" in tombstone.reason)
-        assertNull(episodes.getValue("e-new").purged)
+        val before = w.banks.store("wf").read()
+        w.memory.drain()
+        val after = w.banks.store("wf").read()
+        // Every episode, with its full raw text, is still held; nothing ages out and nothing is trimmed.
+        assertTrue(after.episodes.containsAll(before.episodes))
+        assertTrue(after.episodes.all { it.chunks.isNotEmpty() && it.userPrompt.isNotEmpty() })
         // Consolidated memory, its range and count are untouched.
-        assertEquals(before, w.banks.store("wf").read().nodes)
-        assertEquals("~3 times, 1970-01-01", MemoryTimeRange.label(before.single()))
+        assertTrue(after.nodes.containsAll(before.nodes))
+        assertEquals("~3 times, 1970-01-01", MemoryTimeRange.label(before.nodes.single()))
     }
 
     private fun condenser() = object : MemoryManagerAgent {

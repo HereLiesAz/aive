@@ -22,41 +22,45 @@ interface MemoryCaptureJournal {
 
     /** Everything kept and not cleared, by session key. */
     suspend fun pending(): Map<String, MemorySessionEnvelope>
+
+    /** Applies [changes] (a null value clears that key); an implementation that can makes it one atomic write. */
+    suspend fun recordAll(changes: Map<String, MemorySessionEnvelope?>) {
+        changes.forEach { (key, value) -> record(key, value) }
+    }
 }
 
+/** Joins a session key and a shard number in a journal key: `<session>#shard#<n>`; the number is zero-padded so keys sort in order. */
+internal const val SHARD_SEPARATOR: String = "#shard#"
+
+internal fun shardKey(session: String, index: Int): String = session + SHARD_SEPARATOR + index.toString().padStart(9, '0')
+
+/** The session a shard key belongs to, or null if [key] is not a shard key. */
+internal fun shardSession(key: String): String? = key.substringBefore(SHARD_SEPARATOR, "").takeIf { it.isNotEmpty() && key.length > it.length + SHARD_SEPARATOR.length }
+
 /**
- * The journal in a platform [Settings], as one JSON map under [key]. A write that would take the whole
- * journal past [maxChars] drops that session's older entry rather than leaving it to be replayed stale, so the
- * journal cannot grow without bound. The value is chunked (desktop's Preferences reject a value over 8,192
+ * The journal in a platform [Settings], as one JSON map under [key]. Nothing is dropped for size: the observer
+ * sends a session's unsent text on as a shard past [SESSION_SHARD_THRESHOLD_CHARS], so what a session keeps here stays bounded
+ * without discarding anything. The value is chunked (desktop's Preferences reject a value over 8,192
  * characters) and a plain value under [key] is still read and then replaced.
  */
 class SettingsMemoryCaptureJournal(
     settings: Settings,
     private val key: String = DEFAULT_KEY,
-    private val maxChars: Int = MAX_CHARS,
 ) : MemoryCaptureJournal {
     private val settings: Settings = ChunkedStringSettings(settings, setOf(key, corruptKey(key)), onlyWhenLarge = true)
     private val mutex = Mutex()
     private val codec = MapSerializer(String.serializer(), MemorySessionEnvelope.serializer())
 
-    override suspend fun record(key: String, unsent: MemorySessionEnvelope?) = mutex.withLock {
+    override suspend fun record(key: String, unsent: MemorySessionEnvelope?) = recordAll(mapOf(key to unsent))
+
+    override suspend fun recordAll(changes: Map<String, MemorySessionEnvelope?>) = mutex.withLock {
         val entries = read().toMutableMap()
-        if (unsent == null) entries.remove(key) else entries[key] = unsent
+        changes.forEach { (key, unsent) -> if (unsent == null) entries.remove(key) else entries[key] = unsent }
         if (entries.isEmpty()) {
             settings.remove(this.key)
             return@withLock
         }
-        var encoded = json.encodeToString(codec, entries)
-        if (unsent != null && encoded.length > maxChars) {
-            // Too big to keep: the older envelope for this session would replay as if it were current, so it goes too.
-            entries.remove(key)
-            AppLog.record("memory", "A session's memory capture was too large for the crash journal and was dropped from it.")
-            if (entries.isEmpty()) {
-                settings.remove(this.key)
-                return@withLock
-            }
-            encoded = json.encodeToString(codec, entries)
-        }
+        val encoded = json.encodeToString(codec, entries)
         settings.putString(this.key, encoded)
     }
 
@@ -97,7 +101,6 @@ class SettingsMemoryCaptureJournal(
 
     companion object {
         const val DEFAULT_KEY: String = "aive.memory.capture-journal.v1"
-        const val MAX_CHARS: Int = 400_000
         internal fun corruptKey(key: String): String = "$key.corrupt"
         private val json = Json {
             encodeDefaults = true

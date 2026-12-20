@@ -149,13 +149,6 @@ class MemoryBanks(
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
             withBank(key) { it.commit(expectedRevision, mutation) }.also { noteWrite(key) }
 
-        override suspend fun replace(snapshot: MemorySnapshot) {
-            withBank(key) { it.replace(snapshot) }
-            noteWrite(key)
-        }
-
-        override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-            withBank(key) { it.replaceIfRevision(expectedRevision, snapshot) }.also { noteWrite(key) }
     }
 
     /** Every workflow with a bank, by id. */
@@ -238,16 +231,6 @@ class WorkflowBankStore(
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         requireOwn(mutation.episodesToAdd)
         return delegate.commit(expectedRevision, mutation)
-    }
-
-    override suspend fun replace(snapshot: MemorySnapshot) {
-        requireOwn(snapshot.episodes)
-        delegate.replace(snapshot)
-    }
-
-    override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean {
-        requireOwn(snapshot.episodes)
-        return delegate.replaceIfRevision(expectedRevision, snapshot)
     }
 
     private fun requireOwn(episodes: List<MemoryEpisode>) {

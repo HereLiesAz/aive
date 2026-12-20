@@ -242,61 +242,6 @@ class SqlMemoryStore(
         return MemorySnapshot(revision = revision, nodes = nodes, edges = edges, queue = queue)
     }
 
-    override suspend fun replace(snapshot: MemorySnapshot) {
-        mutex.withLock {
-            database.transaction {
-                deleteAll()
-                writeMutation(
-                    MemoryStoreMutation(
-                        episodesToAdd = snapshot.episodes,
-                        sectionsToAdd = snapshot.sections,
-                        nodesToAdd = snapshot.nodes,
-                        edgesToAdd = snapshot.edges,
-                        queueUpserts = snapshot.queue,
-                        condensationDeclinesToAdd = snapshot.declinedCondensations,
-                    ),
-                )
-                queries.setRevision(snapshot.revision.toString())
-                // Every memory was just written with its words: nothing is left to fill.
-                queries.setMeta(TERMS_COMPLETE, "1")
-            }
-            termsReady = true
-            cached = snapshot
-            ids = MemoryIdIndex(snapshot, allowExternalReferences)
-        }
-    }
-
-    override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean = mutex.withLock {
-        if (loadUnlocked().revision != expectedRevision) return@withLock false
-        val next = snapshot.copy(revision = expectedRevision + 1)
-        try {
-            database.transaction {
-                deleteAll()
-                writeMutation(
-                    MemoryStoreMutation(
-                        episodesToAdd = next.episodes,
-                        sectionsToAdd = next.sections,
-                        nodesToAdd = next.nodes,
-                        edgesToAdd = next.edges,
-                        queueUpserts = next.queue,
-                        condensationDeclinesToAdd = next.declinedCondensations,
-                    ),
-                )
-                queries.setRevision(next.revision.toString())
-                // Every memory was just written with its words: nothing is left to fill.
-                queries.setMeta(TERMS_COMPLETE, "1")
-            }
-            termsReady = true
-        } catch (failure: Throwable) {
-            cached = null
-            ids = null
-            throw failure
-        }
-        cached = next
-        ids = MemoryIdIndex(next, allowExternalReferences)
-        true
-    }
-
     /** A keyed read that cannot decode a row is a corrupt bank, like a failed whole-bank read, not a raw serialization error. */
     private fun <T> decodeRow(serializer: kotlinx.serialization.KSerializer<T>, text: String): T =
         try { json.decodeFromString(serializer, text) } catch (failure: kotlinx.serialization.SerializationException) {
@@ -360,20 +305,6 @@ class SqlMemoryStore(
             )
         }
         mutation.condensationDeclinesToAdd.forEach { queries.insertDeclined(it) }
-    }
-
-    private suspend fun deleteAll() {
-        queries.deleteTerms()
-        termsReady = false
-        queries.deleteMeta()
-        queries.deleteEpisodes()
-        queries.deleteSections()
-        queries.deleteNodes()
-        queries.deleteEdges()
-        queries.deleteQueue()
-        queries.deleteDeclined()
-        // The cached vectors belong to the records just cleared.
-        queries.deleteVectors()
     }
 
 }

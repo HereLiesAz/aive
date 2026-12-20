@@ -87,7 +87,12 @@ class MemoryHabitsPanelLogicTest {
         assertNotNull(life.promoteRefusal)
         assertTrue(life.canDemote)
         ledger.approve(habit.id)
-        assertTrue(MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single()).canPromote)
+        // Approving a procedure is the Keeper's habit gate: it lifts the habit to the habit rung itself (HabitReplayLedger.approve).
+        // The step above that, reflex, is still refused because this habit is not bounded to read-only.
+        val approved = MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single())
+        assertEquals("habit", approved.rung)
+        assertFalse(approved.canPromote)
+        assertEquals("a reflex must be bounded to read-only", approved.promoteRefusal)
         ledger.demote(habit.id, "a check failed", 5L)
         val back = MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single())
         assertEquals("deliberation", back.rung)
