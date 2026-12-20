@@ -79,6 +79,10 @@ internal object MemoryVariantRegister {
         fun addNode(node: MemoryNode) { if (node.id !in existingNodes && newNodeIds.add(node.id)) nodes += node }
         fun addEdge(edge: MemoryEdge) { if (edge.id !in existingEdges && newEdgeIds.add(edge.id)) edges += edge }
         val compared = hashSetOf<String>()
+        // Repeated actions of one frame with varying arguments fold into slots (ActionFold), so between actions the only contrast is
+        // the same call with the same values that ran and failed; the text diff never reads one action's argument as another's filler.
+        val actionSections = ActionFold.actionSections(snapshot)
+        val actionSteps = if (actionSections.isEmpty()) emptyMap() else ActionFold.stepsOf(snapshot, actionSections)
 
         own.forEach { node ->
             val overlap = HashMap<MemoryNodeId, Int>()
@@ -97,7 +101,13 @@ internal object MemoryVariantRegister {
                     val other = byId.getValue(otherId)
                     val (left, right) = if (node.id.value <= other.id.value) node to other else other to node
                     if (!compared.add("${left.id.value}\u0000${right.id.value}")) return@forEach
-                    val contrast = MemoryContrast.between(left.text, right.text) ?: return@forEach
+                    val leftStep = actionSteps[left.id]
+                    val rightStep = actionSteps[right.id]
+                    val contrast = when {
+                        leftStep != null && rightStep != null -> ActionFold.contrast(leftStep, rightStep)
+                        ActionFold.derivedFromAction(left, actionSections) && ActionFold.derivedFromAction(right, actionSections) -> null
+                        else -> MemoryContrast.between(left.text, right.text)
+                    } ?: return@forEach
                     val frameId = MemoryNodeId("frame:${stableHash(contrast.frameKey)}")
                     addNode(
                         MemoryNode(
@@ -162,7 +172,7 @@ internal object MemoryVariantRegister {
         return MemoryStoreMutation(nodesToAdd = nodes, edgesToAdd = edges)
     }
 
-    private fun attestation(
+    internal fun attestation(
         memory: MemoryNode,
         subject: String,
         episodesById: Map<MemoryEpisodeId, MemoryEpisode>,
