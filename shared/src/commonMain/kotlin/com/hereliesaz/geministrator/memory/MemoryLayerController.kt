@@ -1492,7 +1492,7 @@ class MemoryLayerController(
                 is AgentEvent.PlanGenerated -> event.summary
                 is AgentEvent.Thinking -> event.content
                 // Any other event cues by what it says (EventCues): a failure, a progress line, an action.
-                else -> EventCues.cueTextOf(event).takeIf(String::isNotBlank)
+                else -> EventCues.nativeCueTextOf(event).takeIf(String::isNotBlank)
             }
             val tokenCount = AttentionGatedRecall.approximateTokens(text, APPROXIMATE_CHARS_PER_TOKEN)
             if (tokenCount == 0) return
@@ -1515,7 +1515,7 @@ class MemoryLayerController(
                 is AgentEvent.Message -> event.content
                 is AgentEvent.PlanGenerated -> event.summary
                 is AgentEvent.Thinking -> event.content
-                else -> EventCues.cueTextOf(event).takeIf(String::isNotBlank)
+                else -> EventCues.nativeCueTextOf(event).takeIf(String::isNotBlank)
             } ?: return
             if (text.isBlank() || text.startsWith(MEMORY_MESSAGE_MARKER)) return
             val session = managedCueSession(handle) ?: return
@@ -1875,7 +1875,9 @@ class MemoryLayerController(
     private suspend fun recordAction(workflow: String, handle: ManagedSessionHandle, action: com.hereliesaz.geministrator.providers.ActionRecord) {
         val project = lineage.projectOf(workflow) ?: return
         val bank = procedureCatalog?.own(workflow) ?: return
-        val body = com.hereliesaz.geministrator.memory.procedural.ActionBody.of(action) ?: return
+        // The native core decides whether the call may become a body and writes its canonical source; Kotlin reads that source back as the body it stores.
+        val native = com.hereliesaz.geministrator.memory.procedural.actionBodyOfNatively(action) ?: return
+        val body = com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(native.source) ?: return
         val artifact = body.artifact(workflow) ?: return
         val trace = com.hereliesaz.geministrator.memory.procedural.ActionHabits.receipt(
             workflowId = workflow,
@@ -1904,7 +1906,7 @@ class MemoryLayerController(
      * surface is kept for the session's next event, where it can be sent. Never blocks the append that told it; never fails.
      */
     internal suspend fun cueAgentsOfRun(event: com.hereliesaz.geministrator.events.WorkflowEvent) {
-        val text = EventCues.cueTextOf(event).takeIf(String::isNotBlank) ?: return
+        val text = EventCues.nativeCueTextOf(event).takeIf(String::isNotBlank) ?: return
         val workflow = event.workflowRunId.value
         val targets = cueMutex.withLock {
             cueSessions.entries.filter { (_, session) -> session.binding?.workflow == workflow }.map { it.key to it.value }
@@ -1966,7 +1968,7 @@ class MemoryLayerController(
      * proposed now is answered; what is added, and whether it asks for approval, is decided where it is added.
      */
     suspend fun eventHabitRefs(event: com.hereliesaz.geministrator.events.WorkflowEvent): List<String> =
-        habitRefsFor(event.workflowRunId.value, EventCues.cueTextOf(event), EventCues.fillTextOf(event))
+        habitRefsFor(event.workflowRunId.value, EventCues.nativeCueTextOf(event), EventCues.fillTextOf(event))
 
     /**
      * The action habits of [workflow] whose cue words [text] says all of (an event's cue text, or a keeper's message); see [eventHabitRefs].
@@ -1983,7 +1985,7 @@ class MemoryLayerController(
             .filter { habit ->
                 val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(habit.operation) ?: return@filter false
                 val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
-                body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
+                body != null && EventCues.nativeMatches(text, body)
             }
             .map { it.operation to "proc:${it.operation}@${it.version}" }
         // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
@@ -2011,7 +2013,7 @@ class MemoryLayerController(
             .filter { sequence ->
                 val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(sequence.operations.first()) ?: return@filter false
                 val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
-                body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
+                body != null && EventCues.nativeMatches(text, body)
             }
             .map { it.operations to com.hereliesaz.geministrator.memory.procedural.HabitSequences.refOf(it.operations) }
     }
@@ -2070,8 +2072,8 @@ class MemoryLayerController(
         val known = habits.map { it.operation }.toSet()
         val groups = bodiesOf(workflow, habits).groupBy { (_, body) -> com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(body) }
         for (group in groups.values) {
-            val fold = com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.derive(group.map { it.second }) ?: continue
-            val filled = fold.fill(text) ?: continue
+            // Whether the calls of this frame fold, and the call the event fills, are the native core's answer.
+            val filled = com.hereliesaz.geministrator.memory.procedural.foldActionsNatively(group.map { it.second }, text).filled ?: continue
             val artifact = filled.artifact(workflow) ?: continue
             val operation = com.hereliesaz.geministrator.memory.procedural.ActionHabits.operationOf(artifact.digest)
             if (operation in known) continue
