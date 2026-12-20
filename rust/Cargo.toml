@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/aive-core",
     "crates/aive-ascii",
+    "crates/aive-rules",
     "crates/aive-runtime",
     "crates/aive-cli",
     "crates/aive-ffi",
@@ -26,6 +27,7 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 aive-core = { path = "crates/aive-core" }
 aive-ascii = { path = "crates/aive-ascii" }
+aive-rules = { path = "crates/aive-rules" }
 aive-runtime = { path = "crates/aive-runtime" }
 
 [profile.release]
