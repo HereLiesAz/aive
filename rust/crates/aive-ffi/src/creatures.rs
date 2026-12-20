@@ -3,7 +3,7 @@
 
 use super::{bad_batch, FfiError, MeshChunks};
 use aive_core::mesh::agent::{self, Genome, Signal};
-use aive_core::mesh::{self, beads, queen, tardigrade, Detail};
+use aive_core::mesh::{self, beads, queen, substrate, tardigrade, Detail};
 use std::sync::Arc;
 
 fn finish(sink: mesh::VertexSink) -> Arc<MeshChunks> {
@@ -219,6 +219,21 @@ pub fn build_spore_bead_mesh(
     }
 }
 
+/// The near biosphere's layout (`aive_core::mesh::substrate`, Kotlin `substrateLayout`): the points to keep clear (`exclusions`, x, y, z
+/// each) and the launch seed in, [`substrate::CELL_FLOATS`] floats a cell out (id, x, y, z, size, hue; the id and hue as exact floats).
+/// A few dozen cells, so one list, not native memory read in chunks like a mesh.
+#[uniffi::export]
+pub fn build_substrate_layout(
+    exclusions: Vec<f32>,
+    launch_seed: i32,
+) -> Result<Vec<f32>, FfiError> {
+    let (points, rest) = exclusions.as_chunks::<3>();
+    if !rest.is_empty() {
+        return Err(bad_batch("exclusions are x, y, z each"));
+    }
+    Ok(substrate::flatten(&substrate::layout(points, launch_seed)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,5 +282,12 @@ mod tests {
         assert!(build_marker_mesh(0.0, 0.0, 0.0, 0.4, 1.0, 0).is_err());
         let spore = build_spore_bead_mesh(0.0, 0.0, 0.0, 0.1, 1.0, 1.1, 0.8, 0.3);
         assert!(spore.opaque.float_count() > 0 && spore.glass.float_count() > 0);
+    }
+
+    #[test]
+    fn a_layout_is_whole_cells_and_a_ragged_exclusion_list_is_refused() {
+        let cells = build_substrate_layout(vec![0.0, 0.0, 0.0], 7).unwrap();
+        assert!(!cells.is_empty() && cells.len().is_multiple_of(substrate::CELL_FLOATS));
+        assert!(build_substrate_layout(vec![0.0, 0.0], 7).is_err());
     }
 }

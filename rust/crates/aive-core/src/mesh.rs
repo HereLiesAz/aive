@@ -19,6 +19,7 @@ pub mod parts;
 pub mod plumed;
 pub mod queen;
 pub mod sphere;
+pub mod substrate;
 pub mod tardigrade;
 pub mod tube;
 

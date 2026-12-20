@@ -67,6 +67,23 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun theNativeBiosphereLayoutMatchesTheKotlinOne() {
+        // aive_core::mesh::substrate against substrateLayoutInKotlin: the same cells in the same order, within RUST-FLOAT-PARITY.md's tolerance.
+        val bodies = listOf(SpatialPoint(0f, 0f, 0f), SpatialPoint(3f, 1f, -2f), SpatialPoint(-4f, .5f, 4f))
+        fun near(a: Float, b: Float) = kotlin.math.abs(a - b) <= 2e-5f * maxOf(kotlin.math.abs(b), 1f)
+        for (seed in listOf(0, 1, 7, 65_536, -1, 123_456_789)) for (exclusions in listOf(emptyList(), bodies)) {
+            val kotlin = substrateLayoutInKotlin(exclusions, seed)
+            val rust = substrateLayout(exclusions, seed)
+            assertEquals(kotlin.size, rust.size, "cell count, seed $seed")
+            for ((k, r) in kotlin.zip(rust)) {
+                assertEquals(k.id, r.id)
+                assertEquals(k.hue, r.hue)
+                assertTrue(near(r.position.x, k.position.x) && near(r.position.y, k.position.y) && near(r.position.z, k.position.z) && near(r.size, k.size), "seed $seed cell ${k.id}: $r vs $k")
+            }
+        }
+    }
+
+    @Test
     fun noStepsLeavesBalancesAlone() {
         assertEquals(mapOf(id("a") to 7, id("b") to 0), same(mapOf(id("a") to 7, id("b") to 0), emptyList()))
         assertEquals(emptyMap(), same(emptyMap(), emptyList()))
