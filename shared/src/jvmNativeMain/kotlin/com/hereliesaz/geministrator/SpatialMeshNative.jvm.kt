@@ -5,8 +5,12 @@ import java.nio.ByteOrder
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.MeshChunks
 import uniffi.aive_ffi.buildAntagonistMesh
+import uniffi.aive_ffi.buildMarkerMesh
 import uniffi.aive_ffi.buildMyceliumMesh
 import uniffi.aive_ffi.buildMyceliumMeshBetween
+import uniffi.aive_ffi.buildQueenMesh
+import uniffi.aive_ffi.buildSporeBeadMesh
+import uniffi.aive_ffi.buildTardigradeMesh
 
 /** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
 private const val NATIVE_MESH_CHUNK_FLOATS = 1_048_576
@@ -82,6 +86,48 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the Antagonist (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(mesh, sink) {}
+    return true
+}
+
+internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val mesh = try {
+        buildTardigradeMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, collecting, keepEvery.toUInt())
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the memory clerk (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(mesh, sink) {}
+    return true
+}
+
+internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val layers = try {
+        buildQueenMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the queen (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(layers.opaque, opaque) {}
+    drain(layers.glass, glass) {}
+    return true
+}
+
+internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val mesh = try {
+        buildMarkerMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, keepEvery.toUInt())
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the selection marker (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(mesh, sink) {}
+    return true
+}
+
+internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val layers = buildSporeBeadMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, color.x, color.y, color.z)
+    drain(layers.opaque, opaque) {}
+    drain(layers.glass, glass) {}
     return true
 }
 
