@@ -20,6 +20,8 @@ On Android and the desktop JVM the Rust function is the only implementation. If 
 
 **The web build has no native library** (a browser cannot load one, and `aive-ffi` has no wasm32 binding; the blueprint lists that as optional and later). There `applyEchoSteps` is the Kotlin rule. That is a platform split, not a fallback, but it means two implementations exist until a wasm32 binding does; `NativeCoreParityTest` keeps them equal.
 
+The world is built in composition, so its call is caught where the frame is built (`renderFrameOrNativeFailure`): the world is not drawn, the named reason goes to the same notice as the Echo failure, and an empty memory never crosses.
+
 ## Targets and loading
 
 - **Android**: `cargo ndk` builds `libaive_ffi.so` for **arm64-v8a and x86_64 only** (no 32-bit ABIs) into `androidApp/build/generated/aive-ffi/jniLibs`, which the APK packages (`buildAndroidAiveFfiNative` in `androidApp/build.gradle.kts`, 16 KB aligned). The bindings use JNA; the app takes JNA's AAR, which carries `libjnidispatch.so`. R8 keeps `com.sun.jna.**` and `uniffi.**`.

@@ -65,6 +65,8 @@ internal fun SpatialHiveScene.renderFrame(
     quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null,
     /** Where the keeper is looking (the selected creature, or a note): the memory network draws what lies near it first. Null draws the strongest. */
     focus: SpatialPoint? = null,
+    /** Chooses which memory is drawn; the native core in the app, replaceable so a test can stand in for a native core that will not load. */
+    selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemory(spores, links, at) },
 ): SpatialRenderFrame {
     require(journal.runId == runId)
     val bodies = (listOf(nucleus) + creatures).map { body ->
@@ -81,7 +83,7 @@ internal fun SpatialHiveScene.renderFrame(
     }
     // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws a budget of
     // them (the memory itself is untouched): those nearest where the keeper is looking, and the strongest overall (see drawnMemory).
-    val (drawn, drawnAssociations) = drawnMemory(memory.spores, memory.associations, focus)
+    val (drawn, drawnAssociations) = selectMemory(memory.spores, memory.associations, focus)
     val spores = drawn.map { spore ->
         SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
@@ -111,6 +113,20 @@ internal fun SpatialHiveScene.renderFrame(
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
     return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality, focus)
+}
+
+/**
+ * [renderFrame] where the native core may be missing: the frame, or the [NativeCoreUnavailable] that stopped it. The world is built
+ * once per change, so the caller catches here, once, instead of every element; there is no frame built some other way.
+ */
+internal fun SpatialHiveScene.renderFrameOrNativeFailure(
+    journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
+    quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null, focus: SpatialPoint? = null,
+    selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemory(spores, links, at) },
+): Result<SpatialRenderFrame> = try {
+    Result.success(renderFrame(journal, movers, quality, previewStrand, focus, selectMemory))
+} catch (unavailable: NativeCoreUnavailable) {
+    Result.failure(unavailable)
 }
 
 /** Select only IDs in the currently mounted world; a stale DOM event cannot select another run. */

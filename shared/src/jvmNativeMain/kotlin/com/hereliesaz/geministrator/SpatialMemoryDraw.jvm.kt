@@ -12,6 +12,8 @@ internal actual fun drawnMemory(
     maxSpores: Int,
     maxAssociations: Int,
 ): DrawnMemory {
+    // Nothing to choose from: the answer is empty by definition, so the boundary is not crossed.
+    if (spores.isEmpty()) return DrawnMemory(emptyList(), emptyList())
     NativeCore.require()
     val chosen = drawnMemoryIndices(
         spores.map { SporeRecord(it.id, it.weight, it.position.x, it.position.y, it.position.z) },
