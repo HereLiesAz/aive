@@ -277,6 +277,11 @@ pub fn load_word_net(gz: Vec<u8>) -> Result<(), FfiError> {
     Ok(())
 }
 
+/// The WordNet Kotlin loaded, if it did: the consolidation passes use it as Kotlin's do (`MemoryLanguageResources.loadedOrNull()`).
+pub(crate) fn loaded_word_net() -> Option<Arc<PackedWordNet>> {
+    WORD_NET.get().cloned()
+}
+
 fn word_net() -> Result<Arc<PackedWordNet>, FfiError> {
     WORD_NET
         .get()

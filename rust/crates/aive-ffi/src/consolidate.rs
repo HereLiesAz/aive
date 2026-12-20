@@ -14,6 +14,7 @@
 //! Oracles: the Kotlin clerks (`ProgrammaticMemoryClerks`), `MemoryVariantRegister`, `MemoryPairSummaries`, the condensation
 //! cluster search and `MemoryRewrite`; `NativeCoreParityTest` keeps them equal.
 
+use crate::memory::loaded_word_net;
 use crate::FfiError;
 use aive_memory::bank::model::{MemoryError, MemorySnapshot};
 use aive_memory::bank::store::SqlMemoryStore;
@@ -30,6 +31,7 @@ use aive_memory::consolidate::clerks::{
 use aive_memory::consolidate::condense::{
     bridge_batch, bridge_folds, cluster_key, condensation_clusters, Batch, CondensationInputs,
 };
+use aive_memory::consolidate::contrast::ContrastLexicon;
 use aive_memory::consolidate::model::Policy;
 use aive_memory::consolidate::pair_summary;
 use aive_memory::consolidate::rewrite::{condensation_engine_edges, fit_condensation, weigher};
@@ -38,6 +40,7 @@ use aive_memory::consolidate::text_clerks::{
     salience_filter, sectioner, synthesize_phrases, tag_packet,
 };
 use aive_memory::consolidate::variant;
+use aive_memory::consolidate::wordnet::WordNetContrast;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -228,7 +231,15 @@ pub fn consolidate_clerk(
         ClerkRole::SummarySynthesizer => clerk(summarize_packet(&packet, now))?,
         ClerkRole::CategoryClassifier => clerk(classify_packet(&packet, now))?,
         ClerkRole::AssociationLinker => clerk(link_packet(&packet, now))?,
-        ClerkRole::CondensationRewriter => clerk(condense_packet(&packet, now))?,
+        ClerkRole::CondensationRewriter => {
+            let word_net = loaded_word_net();
+            let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
+            clerk(condense_packet(
+                &packet,
+                now,
+                lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+            ))?
+        }
     };
     batch_of_mutation(&batch)
 }
@@ -245,7 +256,15 @@ pub fn consolidate_contrast(
     let snapshot = snapshot_of(&path)?;
     let bank = bank_of(&snapshot);
     let actions = ActionIndex::of(&bank, action_section_ids(&snapshot));
-    batch_of_fold(&variant::mutation_for(&bank, &episode_id, now, &actions))
+    let word_net = loaded_word_net();
+    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
+    batch_of_fold(&variant::mutation_for(
+        &bank,
+        &episode_id,
+        now,
+        &actions,
+        lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+    ))
 }
 
 /// **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
@@ -259,12 +278,21 @@ pub fn consolidate_pair_summaries(
     let snapshot = snapshot_of(&path)?;
     let bank = bank_of(&snapshot);
     let chain = SummarizerChain::new();
+    let word_net = loaded_word_net();
+    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
     let mut nodes = Vec::new();
     for edge in pair_summary::pending(&bank)
         .into_iter()
         .take(limit as usize)
     {
-        let node = pair_summary::summary_for(&bank, &edge, now, &chain).map_err(refused)?;
+        let node = pair_summary::summary_for(
+            &bank,
+            &edge,
+            now,
+            &chain,
+            lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+        )
+        .map_err(refused)?;
         nodes.push(json(&bank_node(&node).map_err(refused)?)?);
     }
     Ok(ConsolidationBatch {
@@ -298,6 +326,37 @@ pub struct FoldPlan {
     pub text: String,
     /// What a bridge or action fold adds before it is fitted: the version and its `CondensedFrom` links; empty for a cluster.
     pub batch: ConsolidationBatch,
+}
+
+/// **Condensation cluster search**: the ordinary clusters (`condensationClusters`, the default policy) as lists of memory ids, in the order Kotlin
+/// offers them, largest first. With `newest_settles` only the clusters whose newest member settles its older members' differences are
+/// offered, newest first (the pass before the ordinary one). The contrast lexicon is WordNet's when Kotlin loaded it (`load_word_net`),
+/// as `MemoryContrast` reads it in Kotlin, and none otherwise. Kotlin keeps the packet: it fits the slice, drops the declined keys and builds
+/// the instruction.
+#[uniffi::export]
+pub fn consolidate_condensation_clusters(
+    path: String,
+    protected_episode_ids: Vec<String>,
+    project_id: Option<String>,
+    newest_settles: bool,
+) -> Result<Vec<Vec<String>>, FfiError> {
+    let snapshot = snapshot_of(&path)?;
+    let bank = bank_of(&snapshot);
+    let policy = Policy::default();
+    let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
+    let inputs = CondensationInputs::from_bank(&bank, &policy);
+    let word_net = loaded_word_net();
+    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
+    Ok(condensation_clusters(
+        &inputs,
+        &policy,
+        &protected,
+        project_id.as_deref(),
+        newest_settles,
+        lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+    )
+    .map(|members| members.iter().map(|n| n.id.clone()).collect())
+    .collect())
 }
 
 /// **Condensation**: the folds available when condensing `episode_id`: bridge folds, action folds, then the ordinary
@@ -350,13 +409,15 @@ pub fn consolidate_condensation_plans(
         });
     }
     let inputs = CondensationInputs::from_bank(&bank, &policy);
+    let word_net = loaded_word_net();
+    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
     for members in condensation_clusters(
         &inputs,
         &policy,
         &protected,
         project_id.as_deref(),
         false,
-        None,
+        lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
     ) {
         plans.push(FoldPlan {
             kind: FoldKind::Cluster,
@@ -571,7 +632,7 @@ mod tests {
                 ClerkRole::SummarySynthesizer => summarize_packet(&packet, 9).unwrap(),
                 ClerkRole::CategoryClassifier => classify_packet(&packet, 9).unwrap(),
                 ClerkRole::AssociationLinker => link_packet(&packet, 9).unwrap(),
-                ClerkRole::CondensationRewriter => condense_packet(&packet, 9).unwrap(),
+                ClerkRole::CondensationRewriter => condense_packet(&packet, 9, None).unwrap(),
             };
             batch_of_mutation(&r).unwrap()
         };
@@ -655,7 +716,7 @@ mod tests {
         // The same batch the pass gives over the same snapshot.
         let snapshot = snapshot_of(&path).unwrap();
         let bank = bank_of(&snapshot);
-        let want = variant::mutation_for(&bank, "e2", 500, &ActionIndex::none());
+        let want = variant::mutation_for(&bank, "e2", 500, &ActionIndex::none(), None);
         assert_eq!(got, batch_of_fold(&want).unwrap());
     }
 
@@ -682,6 +743,46 @@ mod tests {
         assert_eq!(
             nodes_of(&consolidate_pair_summaries(path, 600, 99).unwrap()).len(),
             9
+        );
+    }
+
+    #[test]
+    fn the_cluster_search_gives_the_ids_the_pass_gives_with_the_lexicon_kotlin_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = bank(&dir);
+        let bank = bank_of(&snapshot_of(&path).unwrap());
+        let policy = Policy::default();
+        let inputs = CondensationInputs::from_bank(&bank, &policy);
+        let word_net = loaded_word_net();
+        let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
+        for settles in [false, true] {
+            let direct: Vec<Vec<String>> = condensation_clusters(
+                &inputs,
+                &policy,
+                &HashSet::new(),
+                Some("p"),
+                settles,
+                lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+            )
+            .map(|m| m.iter().map(|n| n.id.clone()).collect())
+            .collect();
+            let got =
+                consolidate_condensation_clusters(path.clone(), vec![], Some("p".into()), settles)
+                    .unwrap();
+            assert_eq!(got, direct, "newest_settles = {settles}");
+        }
+        assert_eq!(
+            consolidate_condensation_clusters(path.clone(), vec![], Some("p".into()), false)
+                .unwrap()
+                .len(),
+            1
+        );
+        // Every episode protected: nothing to offer.
+        let protected = bank.episodes.iter().map(|e| e.id.clone()).collect();
+        assert!(
+            consolidate_condensation_clusters(path, protected, Some("p".into()), false)
+                .unwrap()
+                .is_empty()
         );
     }
 

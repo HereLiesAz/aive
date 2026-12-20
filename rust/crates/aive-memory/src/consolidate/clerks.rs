@@ -595,11 +595,15 @@ fn node_kind_named(name: &str) -> Option<NodeKind> {
 
 /// `ProgrammaticCondensationRewriter.process`: the most representative member plus the sentences only other members contain, declined
 /// when the members differ in values or contrast. `CondensedFrom` edges only: whether a source is covered is the engine's call.
-pub fn condense_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
+pub fn condense_packet(
+    packet: &WorkPacket,
+    now: i64,
+    lexicon: Option<&dyn super::contrast::ContrastLexicon>,
+) -> Result<MutationBatch, ClerkError> {
     let role = Role::CondensationRewriter;
     let items = &packet.items;
     let texts: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
-    if items.len() < 2 || condensation_would_adjudicate(&texts) {
+    if items.len() < 2 || condensation_would_adjudicate(&texts, lexicon) {
         return Ok(MutationBatch::default());
     }
     let Some(kind) = node_kind_named(
@@ -814,6 +818,6 @@ mod tests {
             neighborhood: Vec::new(),
             instruction: String::new(),
         };
-        assert_eq!(condense_packet(&packet, 1).unwrap().size(), 0);
+        assert_eq!(condense_packet(&packet, 1, None).unwrap().size(), 0);
     }
 }

@@ -196,7 +196,7 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
     let mutation = mutation_of(&linked).unwrap();
     assert!(store.commit(1, &mutation).unwrap());
 
-    let condensed = condense_packet(&packet(Stage::Condensation, items), 11).unwrap();
+    let condensed = condense_packet(&packet(Stage::Condensation, items), 11, None).unwrap();
     assert_eq!(condensed.nodes_to_add.len(), 1);
     assert!(store.commit(2, &mutation_of(&condensed).unwrap()).unwrap());
 

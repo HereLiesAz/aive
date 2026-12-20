@@ -17,9 +17,11 @@ use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
 use crate::bank::terms::memory_terms;
 use crate::consolidate::adapter;
+use crate::consolidate::contrast::ContrastLexicon;
 use crate::consolidate::language::WordNetLexicon;
 use crate::consolidate::pair_summary;
 use crate::consolidate::summary_chain::SummarizerChain;
+use crate::consolidate::wordnet::WordNetContrast;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -405,7 +407,17 @@ impl GraphRecall {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         let ids: HashSet<String> = missing.iter().map(|e| e.id.value.clone()).collect();
-        if let Ok(written) = pair_summary::ensure(&self.banks[0].store, &ids, now, chain) {
+        let contrast = self
+            .word_net
+            .as_deref()
+            .map(|w| WordNetContrast::new(w as &dyn WordNetLexicon));
+        if let Ok(written) = pair_summary::ensure(
+            &self.banks[0].store,
+            &ids,
+            now,
+            chain,
+            contrast.as_ref().map(|c| c as &dyn ContrastLexicon),
+        ) {
             for (id, node) in written {
                 if let Ok(n) = adapter::bank_node(&node) {
                     generated.insert(MemoryEdgeId::new(id), Arc::new(n));
@@ -420,7 +432,13 @@ impl GraphRecall {
             let bank = adapter::bank_of(&index.merged_snapshot());
             for edge in rest {
                 let edge = adapter::edge_of(edge);
-                if let Ok(node) = pair_summary::summary_for(&bank, &edge, now, chain) {
+                if let Ok(node) = pair_summary::summary_for(
+                    &bank,
+                    &edge,
+                    now,
+                    chain,
+                    contrast.as_ref().map(|c| c as &dyn ContrastLexicon),
+                ) {
                     if let Ok(n) = adapter::bank_node(&node) {
                         generated.insert(MemoryEdgeId::new(edge.id), Arc::new(n));
                     }

@@ -37,6 +37,14 @@ pub trait WordNetLexicon: WordNet {
     fn derivations(&self, synset: i32) -> Vec<i32>;
     /// `lexname(synset)`, e.g. `noun.artifact`.
     fn lexname(&self, synset: i32) -> String;
+    /// `posOf(synset)`: noun or verb. Defaults to the part of speech the lexicographer file names.
+    fn pos_of(&self, synset: i32) -> Pos {
+        if self.lexname(synset).starts_with("verb.") {
+            Pos::Verb
+        } else {
+            Pos::Noun
+        }
+    }
     /// `isComputing(synset)`: the synset or a near hypernym carries a computing topic domain.
     fn is_computing(&self, synset: i32) -> bool;
 }

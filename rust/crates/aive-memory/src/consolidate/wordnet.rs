@@ -202,6 +202,109 @@ impl PackedWordNet {
     }
 }
 
+/// `MemoryContrastLexicon`: WordNet as contrast detection uses it, synonymy and sibling concepts over the most frequent senses only, so a
+/// rare sense neither folds nor splits a pair. Words are looked up by their base forms as nouns and verbs.
+pub struct WordNetContrast<'a> {
+    word_net: &'a dyn WordNetLexicon,
+}
+
+const SYNONYM_SENSES: usize = 3;
+const SIBLING_DEPTH: usize = 2;
+
+impl<'a> WordNetContrast<'a> {
+    pub fn new(word_net: &'a dyn WordNetLexicon) -> Self {
+        Self { word_net }
+    }
+
+    /// `senses(word, limit)`: the first `limit` senses of each base form of `word` as a noun, then as a verb, without repeats.
+    fn senses(&self, word: &str, limit: usize) -> Vec<i32> {
+        let mut out: Vec<i32> = Vec::new();
+        for pos in [Pos::Noun, Pos::Verb] {
+            for base in self.word_net.base_forms(word, pos) {
+                for sense in self.word_net.senses(&base, pos).into_iter().take(limit) {
+                    if !out.contains(&sense) {
+                        out.push(sense);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// `synonyms(a, b)`: `a == b`, or a synset shared among each word's three most frequent senses.
+    pub fn synonyms(&self, a: &str, b: &str) -> bool {
+        if a == b {
+            return true;
+        }
+        let left: HashSet<i32> = self.senses(a, SYNONYM_SENSES).into_iter().collect();
+        !left.is_empty()
+            && self
+                .senses(b, SYNONYM_SENSES)
+                .iter()
+                .any(|s| left.contains(s))
+    }
+
+    fn ancestors(&self, synset: i32) -> HashSet<i32> {
+        let mut found: HashSet<i32> = HashSet::new();
+        let mut frontier = self.word_net.hypernyms(synset);
+        for _ in 0..SIBLING_DEPTH {
+            found.extend(frontier.iter().copied());
+            frontier = frontier
+                .iter()
+                .flat_map(|s| self.word_net.hypernyms(*s))
+                .filter(|s| !found.contains(s))
+                .collect();
+        }
+        found
+    }
+
+    fn sibling_senses(&self, a: &str, b: &str) -> bool {
+        let first = self.senses(a, 1);
+        let second = self.senses(b, 1);
+        first.iter().any(|&x| {
+            second.iter().any(|&y| {
+                if x == y
+                    || self.word_net.pos_of(x) != self.word_net.pos_of(y)
+                    || self.word_net.lexname(x) != self.word_net.lexname(y)
+                {
+                    return false;
+                }
+                let above = self.ancestors(x);
+                let other = self.ancestors(y);
+                !above.contains(&y)
+                    && !other.contains(&x)
+                    && above.iter().any(|s| other.contains(s))
+            })
+        })
+    }
+}
+
+impl super::contrast::ContrastLexicon for WordNetContrast<'_> {
+    fn same_words(&self, left: &[String], right: &[String]) -> bool {
+        if left.len() != right.len() {
+            return false;
+        }
+        let mut remaining: Vec<&String> = right.iter().collect();
+        left.iter().all(
+            |word| match remaining.iter().position(|r| self.synonyms(word, r)) {
+                Some(i) => {
+                    remaining.remove(i);
+                    true
+                }
+                None => false,
+            },
+        )
+    }
+
+    fn siblings(&self, left: &[String], right: &[String]) -> bool {
+        left.iter().any(|a| {
+            right
+                .iter()
+                .any(|b| a != b && !self.synonyms(a, b) && self.sibling_senses(a, b))
+        })
+    }
+}
+
 impl WordNet for PackedWordNet {
     fn parts_of_speech(&self, word: &str) -> String {
         let lower = word.to_lowercase();
@@ -227,6 +330,10 @@ impl WordNet for PackedWordNet {
 }
 
 impl WordNetLexicon for PackedWordNet {
+    fn pos_of(&self, synset: i32) -> Pos {
+        PackedWordNet::pos_of(self, synset)
+    }
+
     fn senses(&self, lemma: &str, pos: Pos) -> Vec<i32> {
         self.senses_of(lemma, pos)
     }

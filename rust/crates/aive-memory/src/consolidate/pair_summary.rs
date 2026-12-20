@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use fancy_regex::Regex;
 
-use super::contrast;
+use super::contrast::{self, ContrastLexicon};
 use super::kt::{cmp_utf16, len16, memory_join, trim};
 use super::model::{Bank, Edge, Node, NodeKind, Relation};
 use super::rewrite::{
@@ -155,6 +155,7 @@ pub fn summary_for(
     edge: &Edge,
     now: i64,
     chain: &SummarizerChain,
+    lexicon: Option<&dyn ContrastLexicon>,
 ) -> Result<Node, String> {
     let find = |id: &str| {
         bank.nodes
@@ -179,7 +180,7 @@ pub fn summary_for(
     let mut engines: Vec<String> = Vec::new();
     let mut millis = 0u64;
     let contrast = if divergence {
-        contrast::between(&a.text, &b.text, None)
+        contrast::between(&a.text, &b.text, lexicon)
     } else {
         None
     };
@@ -294,6 +295,7 @@ fn write(
     store: &crate::bank::store::SqlMemoryStore,
     now: i64,
     chain: &SummarizerChain,
+    lexicon: Option<&dyn ContrastLexicon>,
     written: &mut HashMap<String, Node>,
     select: &dyn Fn(&Bank) -> Vec<Edge>,
 ) -> crate::bank::model::Result<usize> {
@@ -307,7 +309,7 @@ fn write(
         let mut nodes = Vec::with_capacity(edges.len());
         for edge in &edges {
             nodes.push(
-                summary_for(&bank, edge, now, chain)
+                summary_for(&bank, edge, now, chain, lexicon)
                     .map_err(crate::bank::model::MemoryError::Invalid)?,
             );
         }
@@ -333,9 +335,10 @@ pub fn step(
     store: &crate::bank::store::SqlMemoryStore,
     now: i64,
     chain: &SummarizerChain,
+    lexicon: Option<&dyn ContrastLexicon>,
     limit: usize,
 ) -> crate::bank::model::Result<usize> {
-    write(store, now, chain, &mut HashMap::new(), &|bank| {
+    write(store, now, chain, lexicon, &mut HashMap::new(), &|bank| {
         pending(bank).into_iter().take(limit).collect()
     })
 }
@@ -346,9 +349,10 @@ pub fn ensure(
     edge_ids: &HashSet<String>,
     now: i64,
     chain: &SummarizerChain,
+    lexicon: Option<&dyn ContrastLexicon>,
 ) -> crate::bank::model::Result<HashMap<String, Node>> {
     let mut written = HashMap::new();
-    write(store, now, chain, &mut written, &|bank| {
+    write(store, now, chain, lexicon, &mut written, &|bank| {
         pending(bank)
             .into_iter()
             .filter(|e| edge_ids.contains(&e.id))

@@ -480,6 +480,22 @@ class MemoryConsolidator(
         return checkNotNull(consolidateFitCondensationNatively(path, plan.packet.items.map { MemoryNodeId(it.id) }, batch)) { "The native core fits a condensation" }
     }
 
+    /**
+     * The condensation cluster search: the native core's for a bank with a file (it reads the contrast lexicon WordNet gives it, as the Kotlin search
+     * does; [snapshot] is what the ids resolve against), the Kotlin search for a store with no file, which only tests build and which is the oracle.
+     */
+    private suspend fun condensationClusters(
+        snapshot: MemorySnapshot,
+        protectedEpisodeIds: Set<MemoryEpisodeId>,
+        projectId: String?,
+        newestSettles: Boolean,
+    ): Sequence<List<MemoryNode>> {
+        val path = nativePath() ?: return store.condensationClusters(policy, protectedEpisodeIds, projectId, newestSettles)
+        val ids = checkNotNull(consolidateCondensationClustersNatively(path, protectedEpisodeIds, projectId, newestSettles)) { "The native core has the cluster search" }
+        val nodes = snapshot.nodes.associateBy { it.id }
+        return ids.asSequence().map { cluster -> cluster.mapNotNull(nodes::get) }
+    }
+
     private fun MemoryQueueEntry.isParked(): Boolean =
         status == MemoryQueueStatus.Failed && attempt >= policy.maxAttempts
 
@@ -589,7 +605,7 @@ class MemoryConsolidator(
                 )
             }?.let { return it }
             // A newest member that states what its older members differ on carries the result in its own words.
-            store.condensationClusters(policy, protectedEpisodeIds, episode.projectId, newestSettles = true).mapNotNull { cluster ->
+            condensationClusters(snapshot, protectedEpisodeIds, episode.projectId, newestSettles = true).mapNotNull { cluster ->
                 val items = cluster.map(MemoryNode::asWorkItem)
                 if (cluster.size < 2 || items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@mapNotNull null
                 val clusterKey = items.clusterKey()
@@ -602,11 +618,7 @@ class MemoryConsolidator(
                     bridge = BridgeFold(null, cluster.first().text),
                 )
             }.firstOrNull()?.let { return it }
-            val (cluster, items) = store.condensationClusters(
-                policy = policy,
-                protectedEpisodeIds = protectedEpisodeIds,
-                projectId = episode.projectId,
-            )
+            val (cluster, items) = condensationClusters(snapshot, protectedEpisodeIds, episode.projectId, newestSettles = false)
                 .map { cluster ->
                     cluster to fitPrefix(
                         entry,

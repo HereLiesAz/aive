@@ -48,6 +48,18 @@ internal expect fun consolidateCondensationPlansNatively(
 ): List<NativeFoldPlan>?
 
 /**
+ * The ordinary condensation clusters as member ids, largest first (`condensationClusters`); with [newestSettles] only those whose newest member
+ * settles its older members' differences. Contrast is read through WordNet's lexicon when [MemoryLanguageResources] loaded it (the native core has
+ * it too: `loadWordNet`), as [MemoryContrast] reads it here.
+ */
+internal expect fun consolidateCondensationClustersNatively(
+    bankPath: String,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    projectId: String?,
+    newestSettles: Boolean,
+): List<List<MemoryNodeId>>?
+
+/**
  * [batch] (one version written for [sourceIds]) fitted to its sources' size budget, with the detail it drops as a linked memory and the edges
  * only the engine writes (`fitCondensation` and `condensationEngineEdges`).
  */
