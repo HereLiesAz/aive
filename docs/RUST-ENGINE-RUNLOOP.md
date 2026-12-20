@@ -208,8 +208,8 @@ Rules, the same as the memory switchover: records cross flat, by copy, one cross
 - **Output checks**: contract, named, kind and compiled validators; context taint labelling. They read artifact bodies and return verdicts.
 - **Persistence and sinks**: `WorkflowPersistence`, the SQL and settings stores, `RepositoryWorkflowEventSink` and its habit and memory cues, the approval gate store, artifact store.
 - **Everything that watches or commands a run**: the world and every screen, the queen, the Antagonist, the Hall Monitor, governance, habits and the memory layer. They read the `WorkflowRun` Kotlin assembles from deltas and send keeper commands.
-- **The web build** (no native library, [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md)): it keeps `WorkflowEngine` and `WorkflowRuntimeCoordinator` as they are. Two engines therefore exist **permanently**, not until an oracle retires, unless a wasm32 binding is built (then item 7's deletion rule applies). The parity harness below is a standing part of the repository.
-- **The oracle**: the Kotlin engine and coordinator. The `…InKotlin` kernel functions stay beside them. Nothing is deleted until Rust has replaced it on every target that has a native library, and the web is the reason most of it stays.
+- **No web build.** The browser build was removed (2026-12-20), so every target that runs the engine has the native library. The Kotlin engine and coordinator stay only as the oracle below.
+- **The oracle**: the Kotlin engine and coordinator. The `…InKotlin` kernel functions stay beside them. Nothing is deleted until Rust has replaced it and the owner says the oracle may go.
 
 ## 7. Order of slices
 
@@ -232,7 +232,7 @@ After every step both produce a **run snapshot**: run status; per task, sorted b
 | 5 | **Dispatch.** The whole of `dispatchReadyTasks`: slots, per-provider limits, role-budget reservations, human-approval tasks, plan-gate tasks; `ResolveProvider`, `StartSession`, `DraftPlan` effects; the refused-start path and `failOver`. Kotlin builds requests and creates sessions. Rollback on a throw stays Kotlin (it cancels what it created and sends `SessionRefused`). | an ask and its answer: two or three steps in the dispatch cycle | scripts with limits, budgets near the line, refusals, failovers, draft failures, a concurrency cap smaller than the ready set | yes |
 | 6 | **System executors and remote compute.** `DispatchExecutor` and `PollExecutor` effects for scripts, tests, deployments, repository operations, nested workflows, the pool. The effect-outcome-uncertain rule on `open`. | `ExecutorObserved` | each executor kind's dispatch, poll, failure, and a restart in the middle | yes |
 | 7 | **Deadlines and spend breakers.** `DeadlineReducer` and `SpendCircuitBreakers` as machine logic fed `Tick` and usage totals. | none new | clock scripts: soft and hard points, active-time pauses, a cap reached in the dispatch pass | yes |
-| 8 | **Switch the loop.** `cycleLocked` becomes: gather, `step` (bounded repeat), apply, run effects. The per-call exports the machine has absorbed (`settle_task_readiness`, `derive_workflow_status`, `tasks_downstream_of`, `cancelled_task_flags`, `retry_backoff_millis`) are removed from the app's call path; the Rust modules stay as the machine's parts, and the Kotlin `…InKotlin` rules stay for the web. `validate_workflow_graph` and `fold_event_chain` stay as they are (authoring and journal check, not the run loop). | the section 9 numbers | the full corpus, plus a replay of a recorded input stream | yes |
+| 8 | **Switch the loop.** `cycleLocked` becomes: gather, `step` (bounded repeat), apply, run effects. The per-call exports the machine has absorbed (`settle_task_readiness`, `derive_workflow_status`, `tasks_downstream_of`, `cancelled_task_flags`, `retry_backoff_millis`) are removed from the app's call path; the Rust modules stay as the machine's parts, and the Kotlin `…InKotlin` rules stay as the oracle. `validate_workflow_graph` and `fold_event_chain` stay as they are (authoring and journal check, not the run loop). | the section 9 numbers | the full corpus, plus a replay of a recorded input stream | yes |
 
 Slice 2 is the first that moves ownership, so it is the first that can break a running app; its fallback is the same as the rest of `aive-ffi` (no fallback on native targets: a library that does not load throws `NativeCoreUnavailable`).
 
@@ -271,7 +271,7 @@ Each of these is the author's choice, made so the document is complete, and none
 5. **The 1 Hz tick stays**; `next_wake` lets Kotlin skip ticks later (criterion a, stretch).
 6. **At most three steps per cycle** when an effect's result is needed the same cycle.
 7. **No new persisted format**: the `WorkflowRun` JSON stays the durable truth and the machine is rebuilt from it. (The no-backwards-compatibility ruling would allow a native layout; it is not taken here because nothing is gained that the section 9 numbers ask for.)
-8. **The Kotlin engine stays permanently for the web**, so the parity harness is permanent. A wasm32 binding would change this.
+8. **The Kotlin engine stays as the parity oracle** until the owner says otherwise, so the parity harness stays.
 9. **Goldens are generated by the Kotlin oracle in CI and committed**, since Gradle cannot run in the sandbox.
 10. **Ownership moves at slice 2**, not slice 1: slice 1 is stateless on purpose, so the first rules move before the first risk does.
 11. **The Antagonist, queen, Hall Monitor and governance stay Kotlin observers** of the assembled run, not machine inputs, in this work.

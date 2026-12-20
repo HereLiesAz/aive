@@ -67,10 +67,8 @@ import kotlin.time.TimeSource
  * AIVE_LIVE_HOSTED_CREDENTIAL; keyless providers (`llm7`, `kilo`, `ovhcloud`) need none.
  *
  * The test lives in the common test tree and runs on every target. Settings are read through
- * [liveEnv]: the process environment on desktop, instrumentation arguments on an Android device,
- * and the Karma client configuration (`karma.config.d/live-runtime-verification.js`) in JS and
- * Wasm browsers. Browsers enforce CORS, so there only providers that allow cross-origin calls work
- * (`llm7`, `ovhcloud`; Kilo sends no CORS headers). All waiting uses real time on
+ * [liveEnv]: the process environment on desktop, instrumentation arguments on an Android device.
+ * All waiting uses real time on
  * [Dispatchers.Default], never the virtual time of the test scheduler.
  */
 class ProviderNeutralLiveRuntimeVerificationTest {

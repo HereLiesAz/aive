@@ -60,16 +60,6 @@ object BrandAssets {
         writeIcns(image, outputDir.resolve("aive-icon.icns"))
     }
 
-    fun generateWeb(source: File, outputDir: File) {
-        val image = readSource(source)
-        outputDir.mkdirs()
-        // The tab's icon is a rounded plate; the installed app's icons are full-bleed squares the launcher masks (manifest purpose "maskable").
-        writePng(plate(image, 64), outputDir.resolve("aive-icon-64.png"))
-        listOf(192, 512).forEach { size ->
-            writePng(plate(image, size, rounded = false), outputDir.resolve("aive-icon-$size.png"))
-        }
-    }
-
     /** The static logo shown while the app starts, fitted within [maxDimension] square. */
     fun generateSplashLogo(
         logoSource: File,

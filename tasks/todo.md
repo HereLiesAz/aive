@@ -24,7 +24,7 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 - [ ] Creature builders: primitives done (#1720), memory clerk in flight (#1718), agent builder next
 - [ ] Instance the mycelium's tubes and tufts (OPEN)
 - [x] The world's render frame (`SpatialHiveScene.renderFrame`) built in Rust, one crossing per build (`aive_core::frame`)
-- [ ] Live-swarm `RenderSnapshot` per tick, thin snapshot consumers, delete duplicated state in `shared`, wasm32 binding (OPEN)
+- [ ] Live-swarm `RenderSnapshot` per tick, thin snapshot consumers, delete duplicated state in `shared` (OPEN)
 - [ ] Kotlin calls `aive-runtime` (nothing does yet) (OPEN)
 - [ ] Measure Kotlin against Rust (`:shared:benchAiveFfi`) (BLOCKED on a green Gradle run)
 - [ ] Memory layer to Rust: stays Kotlin for the app; plugin question is OWNER-ONLY
@@ -46,14 +46,14 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 ## Security and the threat model
 - [ ] Prompt-injection scan of artifacts; signed run bundles; response hashing against replay
 - [ ] Distributed compute: run the sealing on two devices (OWNER-ONLY), signed approvals, enrolment beyond the shared token
-- [ ] Approvals inside nested child runs; web credential protection
+- [ ] Approvals inside nested child runs
 - [ ] Unaudited areas (shell execution, mcpBridge auth, logs, relay token compare, Play build steps, accessibility service, desktop crash path)
 - [ ] `rustls-graviola` unaudited (watch)
 
 ## Verification debt
 - [ ] First completed Gradle run covering #1699 and #1701 to #1721 (BLOCKED on `main` CI)
-- [ ] Android compile since #1611, web build, a device for everything above
-- [ ] Never run: on-device acceptance, live GitHub dispatch, Local GGUF, web-session Sources, AI Mode, host plugins and the tie-in, `aive desk`, Lean creatures on a phone, HUD at 200% font, web in a browser
+- [ ] Android compile since #1611, a device for everything above
+- [ ] Never run: on-device acceptance, live GitHub dispatch, Local GGUF, web-session Sources, AI Mode, host plugins and the tie-in, `aive desk`, Lean creatures on a phone, HUD at 200% font
 - [ ] Live-provider checks behind ticked collective-cognition boxes
 
 ## Rulings the owner can overrule

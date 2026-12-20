@@ -6,7 +6,7 @@ Code: `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/distributed/` (
 
 ## Availability
 
-The Android Play build does not offer distributed compute for 1.0: no relay session starts (`DISTRIBUTED_COMPUTE_AVAILABLE` in `androidApp/src/play`) and Settings > Other devices shows a one-line platform limit instead of the pool form. This is a 1.0 release decision by the owner, not a rule of the platform and not a security gap: per-node identity (below) did not change it. The Android GitHub release build and desktop have it. The web app cannot join a pool: a browser tab cannot stay connected once it sleeps and has no executors that use the keeper's stored tokens, so Settings > Other devices says that as a platform limit. (The browser could in principle publish work to a pool as an origin; that needs an asynchronous signer for Web Crypto and is not built.) The command-line daemon does not join a pool yet. See [Platform parity](../Platform-Parity.md).
+The Android Play build does not offer distributed compute for 1.0: no relay session starts (`DISTRIBUTED_COMPUTE_AVAILABLE` in `androidApp/src/play`) and Settings > Other devices shows a one-line platform limit instead of the pool form. This is a 1.0 release decision by the owner, not a rule of the platform and not a security gap: per-node identity (below) did not change it. The Android GitHub release build and desktop have it. The command-line daemon does not join a pool yet. See [Platform parity](../Platform-Parity.md).
 
 ## Gating
 
@@ -15,7 +15,7 @@ One pure rule, `computeWorkDecision` (`distributed/ComputeWorkGate.kt`), decides
 ## Topology
 
 - **Relay** — `computeRelay/` is a standalone Ktor (CIO) WebSocket server. Nodes connect to `/v1/compute/{poolId}`. Pools are created on demand and removed once they have no nodes and no leases.
-- **Nodes** — Android and Desktop builds connect as nodes. A node can publish leases (origin) and, when sharing is enabled, claim leases published by other nodes (worker). Web builds do not host a node.
+- **Nodes** — Android and Desktop builds connect as nodes. A node can publish leases (origin) and, when sharing is enabled, claim leases published by other nodes (worker).
 - **Protocol** — JSON messages versioned by `DISTRIBUTED_COMPUTE_PROTOCOL_VERSION` (currently `2`; version 2 added per-node identity, so version 1 clients cannot connect). The first frame must be `register`; a version mismatch is rejected and the connection closed.
 
 ## Tokens, node identity and configuration
@@ -120,4 +120,4 @@ Android accepts new work only when sharing is enabled and its current heat, mete
 
 ## Encrypted compute mesh primitives
 
-`shared/.../mesh/` holds a separate compute-mesh layer used by `MeshRemoteComputeCoordinator` (`workflow/RemoteComputeCoordinator.kt`). No app builds that coordinator or a mesh transport yet (`ApplicationRuntime` passes none), so it is exercised by tests only. `MeshCrypto.kt` defines pairing invitations (relay URL, room ID, random 256-bit room key, random relay auth token) and an AES-GCM `MeshCipher` with associated data; Android/Desktop use JCA, and JS/Wasm use `webApp/src/webMain/resources/mesh-crypto.js`, which exposes a `AiveMeshCrypto` Web Crypto wrapper.
+`shared/.../mesh/` holds a separate compute-mesh layer used by `MeshRemoteComputeCoordinator` (`workflow/RemoteComputeCoordinator.kt`). No app builds that coordinator or a mesh transport yet (`ApplicationRuntime` passes none), so it is exercised by tests only. `MeshCrypto.kt` defines pairing invitations (relay URL, room ID, random 256-bit room key, random relay auth token) and an AES-GCM `MeshCipher` with associated data; Android/Desktop use JCA.

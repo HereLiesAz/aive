@@ -2,7 +2,7 @@
 
 ## Goal
 
-A workflow should survive Android process death, a desktop restart, a browser reload, or a provider session that outlives the UI process.
+A workflow should survive Android process death, a desktop restart, or a provider session that outlives the UI process.
 
 The engine therefore treats durable workflow state as a first-class product requirement rather than as UI state.
 
@@ -10,13 +10,12 @@ The engine therefore treats durable workflow state as a first-class product requ
 
 `SqlWorkflowPersistence` is the workflow store on Android (`aive-workflows.db`) and desktop (`~/.aive/workflows.db`): one SQLite row per project, definition, run, event, role, artifact and approval gate (`shared/src/commonMain/sqldelight-workflow`), so a write touches only the rows it changes. Rows hold the same JSON as the Settings snapshot below, so whole-store export/import and `.ive` project files are identical across backends (`PersistenceSnapshots.kt`). `WorkflowPersistenceFactory.durable` is the one instance per process; on Android, `AndroidWorkflowPersistence.install(context)` must run first (MainActivity does). A row that cannot be decoded is quarantined rather than reported as store-wide corruption: reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `SqlWorkflowPersistence.quarantinedRecords` lists it, so one bad row never leads to `recoverFromCorruption()` clearing every record.
 
-`SettingsWorkflowPersistence` remains the web (JS/Wasm) store, which is a preview for 1.0. It stores a versioned serialized workflow snapshot through Multiplatform Settings. Snapshot values are generation-chunked so JVM Java Preferences never receives an oversized value. Workflow events appended during normal operation use a per-run settings journal so event growth does not force the entire snapshot to be deserialized and rewritten for every event. Journal run namespaces use bounded deterministic tokens, and individual event payloads use the same generation-chunked storage.
+`SettingsWorkflowPersistence` stores a versioned serialized workflow snapshot through Multiplatform Settings. Snapshot values are generation-chunked so JVM Java Preferences never receives an oversized value. Workflow events appended during normal operation use a per-run settings journal so event growth does not force the entire snapshot to be deserialized and rewritten for every event. Journal run namespaces use bounded deterministic tokens, and individual event payloads use the same generation-chunked storage.
 
 Current platform backing stores are:
 
 - Android: SharedPreferences (before the SQL store)
 - Desktop/JVM: Java Preferences (before the SQL store)
-- Web (Wasm): browser localStorage
 
 The persisted model includes:
 
@@ -121,7 +120,7 @@ flavor never requests that permission; it only informs the user and links to Goo
 
 A workflow may carry the **name** of a secret required by an environment, but not the secret itself.
 
-Credentials belong in platform-secure storage or, where a browser cannot safely hold a credential, behind an appropriate service boundary.
+Credentials belong in platform-secure storage.
 
 ## Resume invariant
 
@@ -184,18 +183,18 @@ The current storage key is `geministrator.workflow.persistence.v2`.
 
 The Settings-backed, generation-chunked snapshot plus per-run event journal is a restart-safe baseline, not the final high-volume event database; Android and desktop use the SQL store instead.
 
-The repository contracts are intentionally replaceable. Likely future storage includes transactional SQL on Android/Desktop and IndexedDB on Web when event volume or indexed queries justify it.
+The repository contracts are intentionally replaceable. Likely future storage includes transactional SQL on Android/Desktop when event volume or indexed queries justify it.
 
 A storage migration must preserve domain IDs and resume behavior.
 
 ## User control
 
-Local workflow data remains on the device/browser until the application removes it or the user clears application/browser storage. Data created at external providers is governed separately by those services.
+Local workflow data remains on the device until the application removes it or the user clears application storage. Data created at external providers is governed separately by those services.
 
 See [`../PRIVACY.md`](../PRIVACY.md).
 
 ## Memory banks
 
-Memory is persisted outside the workflow schema, one store per workflow run: every run's memory bank is its own SQLite database (desktop `~/.aive/memory/banks/`, Android `aive-memory-w-*.db`, web one OPFS database per bank, each on its own worker), with browser storage keys per bank where OPFS is unavailable. Embedding vectors are not in these databases: the index is held in memory and rebuilt by embedding the text again ([Vector stores](VECTOR_STORES.md)). A workflow's lineage bank reads its ancestors' banks by reference; nothing is copied. The lineage DAG (`WorkflowRun.parentWorkflowRunIds` as recorded by memory), project membership and expansions, and the list of banks are add-only records in Settings (`MemoryLineage`, `SettingsMemoryBankRegistry`). Storage is add-only; the single exception is the user's raw-history retention setting (default: keep everything), whose purges leave a tombstone on each episode.
+Memory is persisted outside the workflow schema, one store per workflow run: every run's memory bank is its own SQLite database (desktop `~/.aive/memory/banks/`, Android `aive-memory-w-*.db`). Embedding vectors are not in these databases: the index is held in memory and rebuilt by embedding the text again ([Vector stores](VECTOR_STORES.md)). A workflow's lineage bank reads its ancestors' banks by reference; nothing is copied. The lineage DAG (`WorkflowRun.parentWorkflowRunIds` as recorded by memory), project membership and expansions, and the list of banks are add-only records in Settings (`MemoryLineage`, `SettingsMemoryBankRegistry`). Storage is add-only; the single exception is the user's raw-history retention setting (default: keep everything), whose purges leave a tombstone on each episode.
 
 See [`docs/Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage).

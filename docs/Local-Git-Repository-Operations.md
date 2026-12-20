@@ -52,15 +52,15 @@ Aive-Task-Run: <task run id>
 - The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. No surface in the world shows the sha and branch today: the creature card's Steps tab lists only the attempt, the tokens and how many artifacts the step made.
 - With Entire recording on, each task's commit is attached as its own Entire checkpoint (`Entire.md`).
 
-Nothing is pushed. This is Desktop only: Android and the web have no Local Git and make no checkpoints, and other providers are unchanged.
+Nothing is pushed. This is Desktop only: Android has no Local Git and make no checkpoints, and other providers are unchanged.
 
 The desktop folder picker verifies a selected directory with `git rev-parse --show-toplevel` before storing it as a Local Git project repository.
 
-Local Git execution is intentionally desktop-only because browser and Android runtimes do not have arbitrary filesystem access to a desktop working tree.
+Local Git execution is intentionally desktop-only because the Android runtime does not have arbitrary filesystem access to a desktop working tree.
 
 ## Running tests (`TaskExecutor.TestRunner`)
 
-On Desktop, a `TestRunner` task in a Local Git project runs its test command on this computer (`LocalTestRunnerClient`). Android and the web build register no test runner; there, tests run through GitHub Actions or a script executor.
+On Desktop, a `TestRunner` task in a Local Git project runs its test command on this computer (`LocalTestRunnerClient`). The Android build registers no test runner; there, tests run through GitHub Actions or a script executor.
 
 Because it runs repository code, the test task must come after a human-approval task, and that approval must have been granted in the run. Otherwise the task fails without running anything. Put the approval between the work that produces the change and the test:
 

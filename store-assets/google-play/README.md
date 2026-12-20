@@ -23,7 +23,7 @@ Current Google Play requirements verified by the generator:
 
 The output directory also includes `validation-report.json`, which records the validated adaptive-icon contract, themed preview dimensions, Play icon/feature graphic dimensions, and the exact dimensions and color mode of all four production screenshots.
 
-Screenshot captures use the real app (the Android build, or the Compose Web app under `/app/`), showing the 3D world with its HUD, not mock marketing UI.
+Screenshot captures use the real app (the Android build), showing the 3D world with its HUD, not mock marketing UI.
 
 Suggested alt text:
 - World: "The Aive's 3D world: a colony of agent creatures around the queen's nucleus, with a rail of places along the bottom edge."

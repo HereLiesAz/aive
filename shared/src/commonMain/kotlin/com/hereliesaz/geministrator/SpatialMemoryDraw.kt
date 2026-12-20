@@ -23,7 +23,7 @@ internal expect fun drawnMemory(
 ): DrawnMemory
 
 /**
- * The Kotlin rule, kept for the web build and as the oracle the Rust port is tested against. Which of a memory's spores and links are drawn when there are more than the budget ([maxSpores], [maxAssociations]).
+ * The Kotlin rule, kept as the oracle the Rust port is tested against. Which of a memory's spores and links are drawn when there are more than the budget ([maxSpores], [maxAssociations]).
  *
  * Without a [focus] (nothing selected) the strongest are drawn, as before. With one (the selected creature, or the note a
  * keeper is looking at) most of the budget goes to what lies nearest it, so the part of the network being looked at is whole and
