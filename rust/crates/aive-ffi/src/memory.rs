@@ -82,6 +82,9 @@ pub struct RecallHit {
     pub valid_until_epoch_millis: Option<i64>,
 }
 
+/// The most hits one call returns.
+pub const MAX_RESULTS: u32 = 10_000;
+
 fn refused(e: MemoryError) -> FfiError {
     FfiError::Memory {
         reason: e.to_string(),
@@ -128,7 +131,8 @@ fn hit(h: &MemoryRecallHit) -> RecallHit {
 pub fn recall_bank(path: String, query: RecallQuery) -> Result<Vec<RecallHit>, FfiError> {
     let mut q = MemoryQuery::new(&query.text).map_err(refused)?;
     q.resolution = query.resolution.into();
-    q.max_results = query.max_results as usize;
+    // Capped: recall multiplies it, which overflows a 32-bit usize (armv7 Android) for a huge request.
+    q.max_results = query.max_results.min(MAX_RESULTS) as usize;
     q.include_conflicts = query.include_conflicts;
     q.scope.project_id = query.project_id;
     q.scope.workflow_run_id = query.workflow_run_id;
