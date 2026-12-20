@@ -96,6 +96,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`BUILDING.md`](BUILDING.md) (**current**): the repository map, building and testing, release signing, updating H2G2.
 - [`RELEASE-CHECKLIST.md`](RELEASE-CHECKLIST.md) (**current**): the owner-only steps to ship Android 1.0 on Google Play, in order, and the open store-policy risks. The store text, Data safety, content rating and permission audit are in [`../store-assets/google-play/`](../store-assets/google-play).
 - [`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md) (**current**): every Gradle-resolved version against the latest stable release, what moved, what stayed and why (including the JGit / Android API 26 evidence).
+- [`CI.md`](CI.md) (**current**): run concurrency on the default branch, the informational Kotlin parity-oracle test step, installer legs.
 - [`VERSIONING.md`](VERSIONING.md) (**current**): build identity, tags, grouped releases, Google Play version codes.
 
 ## Open work
