@@ -29,6 +29,8 @@ class SqlMemoryStore(
     private val json: Json = SettingsMemoryStore.defaultJson,
     /** A workflow's own records in a lineage bank: may reference its ancestors' records (see [LineageMemoryStore]). */
     private val allowExternalReferences: Boolean = false,
+    /** The database file, when there is one ([MemoryStore.bankFilePath]). */
+    override val bankFilePath: String? = null,
 ) : ClosableMemoryStore {
     private val database = MemoryDatabase(driver)
     private val queries = database.memoryQueries

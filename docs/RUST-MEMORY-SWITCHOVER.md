@@ -1,6 +1,6 @@
 # Switching the memory layer over to Rust
 
-**Status: design.** Slice 1 (read-only recall over a bank file) is built beside this document; everything after it is a plan. Every default below is stated so the owner can overrule it; none needs an answer to proceed.
+**Status: design.** Slice 1 (read-only recall over a bank file) and slice 2 (recall in the app: lineages, tags, expand, term frequency, the hashing embedder, WordNet, a model's query vector; the layer is handed the native tool on Android and the desktop) are built; everything after them is a plan. Every default below is stated so the owner can overrule it; none needs an answer to proceed.
 
 ## The ruling this follows
 
@@ -47,9 +47,8 @@ Each row is one export family. Names are the plan; the first row is slice 1.
 
 | Export | What it is | Slice |
 |---|---|---|
-| `recall_bank(path, query)` | Read-only `GraphRecall::grip` over one bank file: a query record in, a list of hit records out. | 1 |
-| `recall_bank_tags`, `expand_bank_node`, `bank_term_frequency` | The other `MemoryTool` methods over the same open. | 2 |
-| `recall_lineage(paths, query, options)` | Recall over a lineage of banks (own first), with the embedder choice (none, hashing) and WordNet on. Adds the semantic signals. | 2 |
+| `recall_bank(path, query)` | Read-only `GraphRecall::grip` over one bank file: a query record in, a list of hit records out. Superseded by `recall_lineage` (one path is a lineage of one) and replaced in slice 2. | 1 |
+| `recall_lineage(paths, query, options)`, `recall_lineage_tags`, `expand_lineage_node`, `lineage_term_frequency`, `load_word_net` | The `MemoryTool` methods over a lineage of bank files, own bank first (the names say lineage, not bank, where the plan said bank: one path is a lineage of one). `options` carries the embedder (none, the hashing embedder made in Rust with or without WordNet concepts, or a query vector Kotlin made with a model in the space whose memory vectors Kotlin has saved), the second stage's query vector, whether WordNet matching is on, and Kotlin's vectors epoch. A recall index is kept per lineage and options in a process-wide cache (sixteen at most, least recently used dropped) under one `BankBudget`; a commit by Kotlin is seen by the next call by the banks' revisions, a file replaced by another by its identity. | 2 |
 | `bank_read(path)` / `bank_read_since(path, revision)` | A bank snapshot as flat records, for the screens and exports that read whole. | 3 |
 | `bank_open(path)`, `bank_commit(handle, expected_revision, mutation)`, `bank_revision`, keyed reads, `bank_vectors_load/save`, `bank_close` | The Rust-owned store. `commit` takes the mutation records and answers whether the revision matched. | 4 |
 | `memory_banks_*` (`register_workflow`, `parents_of`, `project_workflows`, the registry) | Lineage and the bank registry. | 4 |
@@ -62,8 +61,8 @@ The ABI version is bumped in every slice that changes an export; bindings are re
 
 Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` case that runs Rust and the Kotlin oracle over the same data, and the CHANGELOG entry saying what ran.
 
-1. **Read-only recall over an existing bank** (built with this document): `recall_bank`, `NativeMemoryRecall`, parity over a bank file. Lexical and tag recall, no embedder, no WordNet. Nothing writes, nothing in the app switches yet: the native recall is reachable and tested, and the app's `GraphMemoryTool` is still what `MemoryLayerController` calls.
-2. **Recall in the app**: the other `MemoryTool` methods, lineages, the hashing embedder and WordNet; `MemoryLayerController` is handed the native tool on Android and desktop. Default: the hashing embedder is the only embedder Rust knows; when the keeper has the MiniLM catalog model, Kotlin embeds the query and the cross call carries the query vector.
+1. **Read-only recall over an existing bank** (built): `recall_bank` (now `recall_lineage`), `NativeMemoryRecall`, parity over a bank file. Lexical and tag recall, no embedder, no WordNet. Nothing writes, nothing in the app switches yet: the native recall is reachable and tested, and the app's `GraphMemoryTool` is still what `MemoryLayerController` calls.
+2. **Recall in the app** (built): the other `MemoryTool` methods, lineages, the hashing embedder and WordNet; the layer (`AgentMemoryLayer.create`) and the controller's read-only tools are handed `NativeBackedMemoryTool` on Android and desktop, which falls back to `GraphMemoryTool` only for a store with no file behind it (in memory, settings) and for the browser. Default: the hashing embedder is the only embedder Rust knows; when the keeper has the MiniLM catalog model, Kotlin embeds the query, makes and saves the memories' vectors (Rust makes none), and the cross call carries the query vector and a vectors epoch.
 3. **Whole-bank reads** for the Memory Web, inspection and export.
 4. **The Rust-owned store and lineage**: Kotlin stops opening the bank on native targets. This is the slice that needs a migration-free cut (no backwards compatibility: the file format is unchanged, so there is nothing to migrate).
 5. **Consolidation** in the order the Rust passes were built.
@@ -76,4 +75,6 @@ Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` ca
 - No ONNX Runtime in Rust; embeddings that need a model are computed in Kotlin.
 - Recall results return ids, kind, text and scores, not the whole node graph.
 - The web keeps the Kotlin layer; no wasm32 binding is planned for this work.
-- Keyed subgraph recall (`subgraphRecall`, off in Kotlin, never tried on a device) is not ported; the Rust recall reads the bank through the budgeted snapshot. The pair summary Kotlin writes at recall when consolidation has not yet is not written by Rust recall (a recall does not write); the consolidation caller fills it.
+- Keyed subgraph recall (`subgraphRecall`, off in Kotlin, never tried on a device) is not ported; the Rust recall reads the bank through the budgeted snapshot. The pair summary Kotlin writes at recall when consolidation has not yet is not written by Rust recall (a recall does not write); `NativeBackedMemoryTool` fills it on the Kotlin side exactly as `GraphMemoryTool` did (a counted violation, written to the own bank, or computed for the call where the bank cannot take it).
+- On Android and the desktop the `subgraphRecall` setting does not change which recall runs: the native tool recalls through the budgeted snapshot whatever it says. The generations reach and the Kotlin `RecallIndexBudget` bound the Kotlin tool only; Rust holds one process-wide budget (250 000 memories) and at most sixteen lineages' indexes.
+- Rust never saves vectors (its connection is read-only). The hashing embedder makes a memory's vector again in Rust when the index is built; a model's vectors are made and saved by Kotlin before the recall.
