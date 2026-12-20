@@ -6,4 +6,5 @@ internal actual fun buildMyceliumNative(
     keepEvery: Int,
     cinematic: Boolean,
     sink: (FloatArray, Int) -> Unit,
+    beads: (FloatArray) -> Unit,
 ): Boolean = false

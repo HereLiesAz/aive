@@ -13,6 +13,7 @@ internal actual fun buildMyceliumNative(
     keepEvery: Int,
     cinematic: Boolean,
     sink: (FloatArray, Int) -> Unit,
+    beads: (FloatArray) -> Unit,
 ): Boolean {
     // Nothing to build: the boundary is not crossed.
     if (cords.isEmpty()) return true
@@ -36,6 +37,11 @@ internal actual fun buildMyceliumNative(
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's mesh batch (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     try {
+        // The beads: four floats each, a few tens of thousands, not vertices.
+        val placeBytes = mesh.beadBytes()
+        val places = FloatArray(placeBytes.size / 4)
+        ByteBuffer.wrap(placeBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(places)
+        beads(places)
         // One array for every chunk: the world is held once in the builder, not again here.
         val floats = FloatArray(NATIVE_MESH_CHUNK_FLOATS)
         for (index in 0 until mesh.chunkCount().toInt()) {

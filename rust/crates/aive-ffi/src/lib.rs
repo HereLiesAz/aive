@@ -22,7 +22,7 @@ uniffi::setup_scaffolding!();
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -283,6 +283,7 @@ pub fn drawn_memory_indices(
 pub struct MeshChunks {
     chunks: Vec<Vec<f32>>,
     floats: u64,
+    beads: Vec<f32>,
 }
 
 #[uniffi::export]
@@ -303,6 +304,12 @@ impl MeshChunks {
             .get(index as usize)
             .map(|c| c.iter().flat_map(|v| v.to_le_bytes()).collect())
             .unwrap_or_default()
+    }
+
+    /// The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
+    /// (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only.
+    pub fn bead_bytes(&self) -> Vec<u8> {
+        self.beads.iter().flat_map(|v| v.to_le_bytes()).collect()
     }
 }
 
@@ -347,6 +354,7 @@ pub fn build_mycelium_mesh(
         at = end;
     }
     let mut sink = mesh::VertexSink::new();
+    let mut beads = Vec::new();
     mycelium::build(
         &strands,
         mycelium::Build {
@@ -354,11 +362,13 @@ pub fn build_mycelium_mesh(
             keep_every: keep_every as usize,
         },
         &mut sink,
+        &mut beads,
     );
     let floats = sink.float_count() as u64;
     Ok(Arc::new(MeshChunks {
         chunks: sink.into_chunks(),
         floats,
+        beads,
     }))
 }
 
@@ -431,6 +441,9 @@ mod tests {
             .sum();
         assert_eq!(bytes as u64, mesh.float_count() * 4);
         assert!(mesh.chunk_bytes(mesh.chunk_count()).is_empty());
+        // Eleven bends, each a bead of four floats, and some specks along it.
+        assert!(mesh.bead_bytes().len() >= 11 * 16);
+        assert_eq!(mesh.bead_bytes().len() % 16, 0);
     }
 
     #[test]

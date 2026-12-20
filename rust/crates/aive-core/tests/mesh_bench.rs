@@ -52,7 +52,7 @@ fn mycelium_at_the_world_budget() {
         "mycelium of {} strands x 13 points, best of 5:",
         strands.len()
     );
-    println!("world        | vertices   | MB    | ms");
+    println!("world        | vertices   | MB    | ms     | beads (instances)");
     for (name, b) in [
         (
             "Lean crowd",
@@ -85,17 +85,25 @@ fn mycelium_at_the_world_budget() {
     ] {
         let mut best = f64::MAX;
         let mut vertices = 0;
+        let mut bead_count = 0;
         for _ in 0..5 {
             let mut sink = VertexSink::new();
+            let mut beads = Vec::new();
             let t0 = Instant::now();
-            build(&strands, b, &mut sink);
+            build(&strands, b, &mut sink, &mut beads);
+            bead_count = beads.len() / 4;
             best = best.min(t0.elapsed().as_secs_f64() * 1e3);
             vertices = sink.vertex_count();
             assert_eq!(sink.float_count() % VERTEX_FLOATS, 0);
         }
+        // Before, each bead was an octahedron of 24 vertices; now it is four floats, and one octahedron is held once.
+        let before = (vertices + bead_count * 24) * VERTEX_FLOATS * 4;
+        let after = (vertices + 24) * VERTEX_FLOATS * 4 + bead_count * 16;
         println!(
-            "{name:<12} | {vertices:>10} | {:>5.1} | {best:>6.1}",
-            (vertices * VERTEX_FLOATS * 4) as f64 / 1e6
+            "{name:<12} | {vertices:>10} | {:>5.1} | {best:>6.1} | beads {bead_count:>7} | before {:>6.1} MB, after {:>6.1} MB",
+            (vertices * VERTEX_FLOATS * 4) as f64 / 1e6,
+            before as f64 / 1e6,
+            after as f64 / 1e6
         );
     }
 }
