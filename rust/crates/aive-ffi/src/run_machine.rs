@@ -85,7 +85,9 @@ pub enum ExecutorKind {
     RoleAgent,
     /// A person decides.
     HumanApproval,
-    /// A system executor or anything else.
+    /// A system executor: dispatched and polled through an integration.
+    System,
+    /// Anything else.
     Other,
 }
 
@@ -200,11 +202,33 @@ pub struct RunMachineTask {
     pub retry_not_before: Option<i64>,
     /// What the task is expected to spend before it reports usage.
     pub estimate: u64,
+    /// `isEffectfulStep()`.
+    pub effectful: bool,
+    /// `externalRunId`, empty for none.
+    pub external_run: String,
+    /// Its executor integration is not available in this runtime.
+    pub unavailable: bool,
 }
 
 /// An input to one step.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RunStepInput {
+    /// A system executor's integration became available or unavailable.
+    Availability {
+        /// The task.
+        task: String,
+        /// Available.
+        available: bool,
+    },
+    /// An integration's answer to a `DispatchExecutor` or `PollExecutor` effect.
+    ExecutorObserved {
+        /// The task.
+        task: String,
+        /// The status it reports.
+        status: TaskRunStatusKind,
+        /// The remote run id, when it has one.
+        external_run: Option<String>,
+    },
     /// The keeper paused or resumed, or a spend cap stopped or released the run.
     Flags {
         /// Paused.
@@ -340,6 +364,8 @@ pub struct RunTaskDelta {
     pub provider: Option<String>,
     /// The new provider run id, when it changed (empty clears it).
     pub provider_run: Option<String>,
+    /// The new external run id, when it changed.
+    pub external_run: Option<String>,
     /// The artifact ids now (in order), when the artifacts changed.
     pub artifact_ids: Option<Vec<String>>,
 }
@@ -408,9 +434,11 @@ impl NativeRunMachine {
                     executor: match t.executor {
                         ExecutorKind::RoleAgent => Executor::RoleAgent,
                         ExecutorKind::HumanApproval => Executor::HumanApproval,
+                        ExecutorKind::System => Executor::System,
                         ExecutorKind::Other => Executor::Other,
                     },
                     budget_role: t.budget_role,
+                    effectful: t.effectful,
                 },
                 task: Task {
                     id: t.id,
@@ -428,6 +456,8 @@ impl NativeRunMachine {
                     provider_run: t.provider_run,
                     retry_not_before: t.retry_not_before,
                     estimate: t.estimate,
+                    external_run: t.external_run,
+                    unavailable: t.unavailable,
                 },
             })
             .collect();
@@ -464,6 +494,18 @@ impl NativeRunMachine {
             .into_iter()
             .map(|i| match i {
                 RunStepInput::Tick { now } => Input::Tick { now },
+                RunStepInput::Availability { task, available } => {
+                    Input::Availability { task, available }
+                }
+                RunStepInput::ExecutorObserved {
+                    task,
+                    status,
+                    external_run,
+                } => Input::ExecutorObserved {
+                    task,
+                    status: status.into(),
+                    external_run,
+                },
                 RunStepInput::Flags {
                     paused,
                     spend_stopped,
@@ -627,6 +669,7 @@ fn output(out: StepOutput) -> RunStepOutput {
                 tokens: d.tokens,
                 provider: d.provider,
                 provider_run: d.provider_run,
+                external_run: d.external_run,
                 artifact_ids: d.artifact_ids,
             })
             .collect(),
@@ -681,6 +724,9 @@ mod tests {
             provider_run: String::new(),
             retry_not_before: None,
             estimate: 0,
+            effectful: false,
+            external_run: String::new(),
+            unavailable: false,
         }
     }
 
@@ -777,6 +823,34 @@ mod tests {
     }
 
     #[test]
+    fn a_system_task_is_dispatched_once_and_polled_once_running() {
+        let mut a = task("a", TaskRunStatusKind::Ready);
+        a.executor = ExecutorKind::System;
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![a],
+            Vec::new(),
+            config(),
+        );
+        let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
+        assert_eq!(out.effects[0].kind, "DispatchExecutor");
+        assert!(machine
+            .step(vec![RunStepInput::Tick { now: 2 }])
+            .unwrap()
+            .effects
+            .is_empty());
+        let out = machine
+            .step(vec![RunStepInput::ExecutorObserved {
+                task: "a".into(),
+                status: TaskRunStatusKind::Running,
+                external_run: Some("x1".into()),
+            }])
+            .unwrap();
+        assert_eq!(out.deltas[0].external_run.as_deref(), Some("x1"));
+        assert_eq!(out.effects[0].kind, "PollExecutor");
+    }
+
+    #[test]
     fn an_opened_machine_snapshots_and_an_idle_step_changes_nothing() {
         let machine = NativeRunMachine::open(
             WorkflowRunStatusKind::Running,
@@ -790,7 +864,7 @@ mod tests {
         let before = machine.snapshot().unwrap();
         assert_eq!(
             before,
-            "run=Running a:Running:1:-:-:0:0:0:0:-:-:-:0:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-"
+            "run=Running a:Running:1:-:-:0:0:0:0:-:-:-:0:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-"
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 7 }]).unwrap();
         assert!(

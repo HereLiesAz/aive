@@ -43,6 +43,7 @@ internal actual fun openRunMachine(
     roleBudgets: Map<String, Long>,
     paused: Boolean,
     spendStopped: Boolean,
+    unavailableExecutors: Set<TaskDefinitionId>,
 ): RunMachineHandle {
     NativeCore.require()
     val definitions = definition.tasks.associateBy { it.id }
@@ -76,13 +77,16 @@ internal actual fun openRunMachine(
             executor = when (taskRun.executor ?: task?.effectiveExecutor()) {
                 is TaskExecutor.RoleAgent -> ExecutorKind.ROLE_AGENT
                 is TaskExecutor.HumanApproval -> ExecutorKind.HUMAN_APPROVAL
-                else -> ExecutorKind.OTHER
+                else -> if ((taskRun.executor ?: task?.effectiveExecutor())?.isSystemExecutor() == true) ExecutorKind.SYSTEM else ExecutorKind.OTHER
             },
             budgetRole = (taskRun.assignedRoleId ?: task?.roleId)?.value.orEmpty(),
             provider = taskRun.assignedProviderId?.value.orEmpty(),
             providerRun = taskRun.providerRunId?.value.orEmpty(),
             retryNotBefore = taskRun.retryNotBefore,
             estimate = 0uL,
+            effectful = task?.isEffectfulStep() == true,
+            externalRun = taskRun.externalRunId.orEmpty(),
+            unavailable = id in unavailableExecutors,
             allowance = allowanceOf(task)?.toULong(),
             artifacts = taskRun.artifacts.map { RunArtifact(it.id.value, artifactKey(it), it.metadata[ARTIFACT_NOT_PASSED_METADATA] != null) },
         )
@@ -128,6 +132,8 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                         )
                         is RunInput.RoleBudget -> RunStepInput.RoleBudget(it.roleId, it.budget?.toULong())
                         is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong())
+                        is RunInput.Availability -> RunStepInput.Availability(it.taskId.value, it.available)
+                        is RunInput.ExecutorObserved -> RunStepInput.ExecutorObserved(it.taskId.value, nativeStatus(it.status), it.externalRunId)
                         is RunInput.Flags -> RunStepInput.Flags(it.paused, it.spendStopped)
                         is RunInput.Prepared -> RunStepInput.Prepared(it.taskId.value, it.providerId, it.estimateTokens.toULong(), it.planGate)
                         is RunInput.Drafted -> RunStepInput.Drafted(it.taskId.value, it.spentTokens?.toULong(), it.plan)
@@ -164,7 +170,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                 RunTaskChange(
                     taskId = TaskDefinitionId(it.task), status = it.status?.let(::runStatusOf), code = it.code, message = it.message,
                     attempt = it.attempt?.toInt(), heldAttempts = it.heldAttempts?.toInt(), timedOutAttempts = it.timedOutAttempts?.toInt(),
-                    tokens = it.tokens?.toLong(), providerId = it.provider, providerRunId = it.providerRun, artifactIds = it.artifactIds,
+                    tokens = it.tokens?.toLong(), providerId = it.provider, providerRunId = it.providerRun, externalRunId = it.externalRun, artifactIds = it.artifactIds,
                 )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),
