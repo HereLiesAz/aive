@@ -279,7 +279,7 @@ What CI can run for the acceptance gate now: the centralized Live Runtime Verifi
 
 ### Blockers
 Release
-- [ ] Web app offline and install: no service worker; check the manifest's icons exist (`webApp/src/webMain/resources`).
+- [ ] Web app offline and install: `aive-sw.js` (network first, kept copy offline; 2026-12-20) is built and unit-tested for which requests it keeps (`tools/web_pwa`); not run in a real browser, and the install prompt was not checked. The manifest's icons are generated into the build (`aive-icon-192.png`, `aive-icon-512.png`), not checked in.
 - [ ] macOS signing, notarization, hardened runtime and entitlements (secrets above); Windows signing step after `packageMsi`.
 - [x] MSI version guard (`desktopApp/build.gradle.kts`): checked 2026-12-15. MAJOR 0 and 1 encode inside the installer's 255 limit (0.99 → 99, 1.99 → 199); MAJOR 2 did not (2.56 → 256), so the guard now also requires `MAJOR * 100 + MINOR <= 255`; superseded 2026-12-20: the line is 0.101, so the encoding is now `MAJOR * 200 + MINOR` at most 255. BUILD stays at or below 65535 by its own guard; the GitHub run number is far below it.
 

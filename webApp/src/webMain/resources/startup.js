@@ -58,6 +58,14 @@
         document.body.appendChild(script);
     });
 
+    // Offline and install: a worker (aive-sw.js) keeps the build the keeper last opened. It needs a
+    // secure context; a page served over plain http (other than localhost) simply has none.
+    if ("serviceWorker" in navigator && globalThis.isSecureContext) {
+        navigator.serviceWorker.register("aive-sw.js").catch((error) => {
+            console.warn("The Aive could not keep itself for offline use.", error);
+        });
+    }
+
     normalizeBrowserLocale();
     loadAive()
         .then(() => {
