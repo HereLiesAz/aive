@@ -35,6 +35,9 @@ data class ActionBody(
     /** True when the original call was not free to run: a consent was asked, or the tool declares an effect. */
     val needsApproval: Boolean get() = gate != ActionGate.None || effectHint
 
+    /** What the call is, in the words an approval shows: the tool and the exact arguments (bounded). */
+    fun describe(): String = "Call $operation with ${args.toString().take(MAX_DESCRIBED_CHARS)}"
+
     /** The body's one canonical text: keys sorted at every level, so the same call is always the same address. */
     fun source(): String = json.encodeToString(serializer(), copy(args = canonical(args) as JsonObject))
 
@@ -49,6 +52,7 @@ data class ActionBody(
 
     companion object {
         private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        private const val MAX_DESCRIBED_CHARS = 600
         private val sensitiveName = Regex("(?i)(token|secret|password|passwd|credential|auth|bearer|key|private|cert)")
 
         /** The body of [action], or null when it must not become one (secret-shaped, or larger than one artifact). */
@@ -145,6 +149,36 @@ object ActionHabits {
     fun needsApproval(habit: FormedHabit): Boolean {
         val gated = habit.slots.firstOrNull { it.name == GATED_SLOT } ?: return true
         return gated.values.isEmpty() || gated.values.any { it.value == "true" }
+    }
+
+    /**
+     * The habit that stands for a slotted fold: the habits [members] (each an exact call of one frame) added up, under [operation].
+     * Uses, failures and contrasts are summed and an override on any member stands, so the fold is eligible only when the calls
+     * together would be (three completed uses since each decline, no recent failure, no open contrast, no override), and never
+     * on less than every member's record.
+     */
+    fun aggregate(members: List<FormedHabit>, operation: String): FormedHabit {
+        val usesSinceDecline = members.sumOf { it.usesSinceDecline }
+        return FormedHabit(
+            executorKind = EXECUTOR_KIND,
+            operation = operation,
+            uses = members.sumOf { it.uses },
+            completedUses = members.sumOf { it.completedUses },
+            failedUses = members.sumOf { it.failedUses },
+            verifiedUses = members.sumOf { it.verifiedUses },
+            rejectedUses = members.sumOf { it.rejectedUses },
+            slots = emptyList(),
+            firstUsedAtEpochMillis = members.minOf { it.firstUsedAtEpochMillis },
+            lastUsedAtEpochMillis = members.maxOf { it.lastUsedAtEpochMillis },
+            strength = if (usesSinceDecline >= MIN_USES) HabitStrength.Low else HabitStrength.Forming,
+            recentUses = members.sumOf { it.recentUses },
+            recentFailedUses = members.sumOf { it.recentFailedUses },
+            openContrasts = members.flatMap { it.openContrasts },
+            habitOverride = members.firstNotNullOfOrNull { it.activeOverride },
+            lastDeclineAtEpochMillis = members.mapNotNull { it.lastDeclineAtEpochMillis }.maxOrNull(),
+            keeperDeclines = members.sumOf { it.keeperDeclines },
+            usesSinceDecline = usesSinceDecline,
+        )
     }
 
     /** The first replay is offered like any habit: at three completed uses since the last decline (see [HabitStepReplay.eligible]). */
