@@ -109,6 +109,18 @@ class SqlMemoryStore(
             .take(limit).map { MemoryNodeId(it.key) }
     }
 
+    override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = mutex.withLock {
+        // Each row comes with its place in the bank (its rowid: rows are never deleted, so it is the order they were written), so the answer is in bank order.
+        val byPlace = HashMap<Long, MemoryNode>()
+        terms.distinct().chunked(ID_CHUNK).forEach { chunk ->
+            queries.nodesHoldingTerms(chunk).awaitAsList().forEach { row -> byPlace[row.place] = decodeRow(MemoryNode.serializer(), row.body) }
+        }
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).forEach { chunk ->
+            queries.nodesWithPlace(chunk).awaitAsList().forEach { row -> byPlace[row.place] = decodeRow(MemoryNode.serializer(), row.body) }
+        }
+        byPlace.entries.sortedBy { it.key }.map { it.value }.filter { it.kind.isClerkMemory }
+    }
+
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = mutex.withLock {
         if (kinds.isEmpty()) emptyList()
         else queries.nodesInEpisode(episodeId.value, kinds.map { it.name }).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }

@@ -130,6 +130,7 @@ class MemoryBanks(
         override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = withBank(key) { it.queueEntries(status) }
         override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = withBank(key) { it.episodesBySource(sourceSessionId) }
         override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = withBank(key) { it.nodesInEpisode(episodeId, kinds) }
+        override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = withBank(key) { it.relatedCandidates(terms, ids) }
         override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = withBank(key) { it.supersededAmong(ids) }
         override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = withBank(key) { it.edgesOfRelation(relation, minWeight) }
         override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = withBank(key) { it.edgesOfRelationTouching(relation, ids) }
@@ -254,6 +255,7 @@ class WorkflowBankStore(
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = delegate.queueEntries(status)
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = delegate.episodesBySource(sourceSessionId)
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = delegate.nodesInEpisode(episodeId, kinds)
+    override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = delegate.relatedCandidates(terms, ids)
     override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = delegate.supersededAmong(ids)
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = delegate.edgesOfRelation(relation, minWeight)
     override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = delegate.edgesOfRelationTouching(relation, ids)
