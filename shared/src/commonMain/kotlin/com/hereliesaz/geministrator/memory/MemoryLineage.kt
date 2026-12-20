@@ -70,9 +70,9 @@ class MemoryLineage(
     private val settings: Settings? = settings?.let { ChunkedStringSettings.unbounded(it) }
 
     private val mutex = Mutex()
-    private var memoryOnly = MemoryLineageLog()
+    private var memoryOnly = State(MemoryLineageLog())
 
-    suspend fun log(): MemoryLineageLog = mutex.withLock { load() }
+    suspend fun log(): MemoryLineageLog = mutex.withLock { load().toLog() }
 
     /**
      * Records [workflowId] (in [projectId], if any) and any of [parents] not yet recorded. Parents
@@ -85,30 +85,24 @@ class MemoryLineage(
         atEpochMillis: Long,
     ): MemoryLineageChange = mutex.withLock {
         require(workflowId.isNotBlank()) { "A workflow needs an id" }
-        var log = load()
+        val state = load()
         val project = memoryBankKey(projectId)
-        val known = log.workflows.associateBy { it.workflowId }
-        val newWorkflow = workflowId !in known
-        if (newWorkflow) {
-            log = log.copy(workflows = log.workflows + MemoryWorkflowRecord(workflowId, project, atEpochMillis))
-        } else if (known.getValue(workflowId).projectId == null && project != null) {
+        val newWorkflow = !state.hasWorkflow(workflowId)
+        if (newWorkflow || (state.lastRecordProject(workflowId) == null && project != null)) {
             // A workflow first seen without a project joins its project once (still add-only: a new record).
-            log = log.copy(workflows = log.workflows + MemoryWorkflowRecord(workflowId, project, atEpochMillis))
+            state.addWorkflow(MemoryWorkflowRecord(workflowId, project, atEpochMillis))
         }
         val added = mutableListOf<String>()
         parents.distinct().filter(String::isNotBlank).forEach { parent ->
-            val existing = log.parents.any { it.workflowId == workflowId && it.parentWorkflowId == parent }
-            if (existing) return@forEach
-            require(parent != workflowId && workflowId !in ancestorsIn(log, parent) ) {
+            if (state.hasParentLink(workflowId, parent)) return@forEach
+            require(parent != workflowId && !state.isAncestor(workflowId, parent)) {
                 "Workflow $workflowId cannot continue $parent: that would make the lineage cyclic"
             }
-            if (log.workflows.none { it.workflowId == parent }) {
-                log = log.copy(workflows = log.workflows + MemoryWorkflowRecord(parent, null, atEpochMillis))
-            }
-            log = log.copy(parents = log.parents + MemoryParentRecord(workflowId, parent, atEpochMillis))
+            if (!state.hasWorkflow(parent)) state.addWorkflow(MemoryWorkflowRecord(parent, null, atEpochMillis))
+            state.addParent(MemoryParentRecord(workflowId, parent, atEpochMillis))
             added += parent
         }
-        save(log)
+        save(state)
         MemoryLineageChange(newWorkflow, added)
     }
 
@@ -119,31 +113,31 @@ class MemoryLineage(
         }
         require(by.isNotBlank() && reason.isNotBlank()) { "A project expansion records who and why" }
         return mutex.withLock {
-            val log = load()
+            val state = load()
             val expansion = MemoryProjectExpansion(projectId, incorporatesProjectId, by, reason, atEpochMillis)
-            save(log.copy(expansions = log.expansions + expansion))
+            state.addExpansion(expansion)
+            save(state)
             expansion
         }
     }
 
-    suspend fun parentsOf(workflowId: String): List<String> = mutex.withLock { parentsIn(load(), workflowId) }
+    suspend fun parentsOf(workflowId: String): List<String> = mutex.withLock { load().parentsOf(workflowId) }
 
     /** Every ancestor of [workflowId] (not itself), nearest first. */
-    suspend fun ancestorsOf(workflowId: String): List<String> = mutex.withLock { ancestorsIn(load(), workflowId) }
+    suspend fun ancestorsOf(workflowId: String): List<String> = mutex.withLock { load().ancestorsOf(workflowId) }
 
     /** The project a workflow belongs to (its latest membership record), or null. */
-    suspend fun projectOf(workflowId: String): String? = mutex.withLock { projectIn(load(), workflowId) }
+    suspend fun projectOf(workflowId: String): String? = mutex.withLock { load().projectOf(workflowId) }
 
     /** Every workflow of [projectId], including those of the projects it has incorporated (transitively). */
     suspend fun projectWorkflows(projectId: String): List<String> = mutex.withLock {
-        val log = load()
+        val state = load()
         val projects = linkedSetOf(projectId)
         var frontier = listOf(projectId)
         while (frontier.isNotEmpty()) {
-            frontier = frontier.flatMap { p -> log.expansions.filter { it.projectId == p }.map { it.incorporatesProjectId } }
-                .filter { projects.add(it) }
+            frontier = frontier.flatMap { p -> state.incorporatedBy(p) }.filter { projects.add(it) }
         }
-        log.workflows.map { it.workflowId }.distinct().filter { projectIn(log, it) in projects }
+        state.workflowIds().filter { state.projectOf(it) in projects }
     }
 
     /**
@@ -164,14 +158,14 @@ class MemoryLineage(
      * its ancestors.
      */
     suspend fun lineagePath(producer: String, reader: String): List<String>? = mutex.withLock {
-        val log = load()
+        val state = load()
         if (producer == reader) return@withLock listOf(reader)
         val cameFrom = HashMap<String, String>()
         val queue = ArrayDeque(listOf(reader))
         val seen = hashSetOf(reader)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            parentsIn(log, current).forEach { parent ->
+            state.parentsOf(current).forEach { parent ->
                 if (seen.add(parent)) {
                     cameFrom[parent] = current
                     if (parent == producer) {
@@ -200,41 +194,100 @@ class MemoryLineage(
         fun createDefault(): MemoryLineage = MemoryLineage(Settings())
     }
 
-    private fun parentsIn(log: MemoryLineageLog, workflowId: String) =
-        log.parents.filter { it.workflowId == workflowId }.map { it.parentWorkflowId }
+    /**
+     * The log with the indexes that keep every append and walk proportional to what it touches, not to the
+     * whole log: the lists stay the append-only record (and the stored format); the maps are derived from them.
+     */
+    private class State(log: MemoryLineageLog) {
+        private val workflows = ArrayList<MemoryWorkflowRecord>(log.workflows.size)
+        private val parents = ArrayList<MemoryParentRecord>(log.parents.size)
+        private val expansions = ArrayList<MemoryProjectExpansion>(log.expansions.size)
+        private val lastProject = HashMap<String, String?>()
+        private val latestProject = HashMap<String, String>()
+        private val parentsByChild = HashMap<String, ArrayList<String>>()
+        private val childCount = HashMap<String, Int>()
+        private val links = HashSet<Pair<String, String>>()
+        private val expansionsByProject = HashMap<String, ArrayList<String>>()
 
-    private fun ancestorsIn(log: MemoryLineageLog, workflowId: String): List<String> {
-        val seen = linkedSetOf<String>()
-        var frontier = listOf(workflowId)
-        while (frontier.isNotEmpty()) {
-            frontier = frontier.flatMap { parentsIn(log, it) }.filter { it != workflowId && seen.add(it) }
+        init {
+            log.workflows.forEach(::addWorkflow)
+            log.parents.forEach(::addParent)
+            log.expansions.forEach(::addExpansion)
         }
-        return seen.toList()
+
+        fun toLog() = MemoryLineageLog(workflows.toList(), parents.toList(), expansions.toList())
+
+        fun hasWorkflow(id: String) = id in lastProject
+        fun lastRecordProject(id: String): String? = lastProject[id]
+        fun hasParentLink(child: String, parent: String) = (child to parent) in links
+        fun workflowIds(): List<String> = workflows.map { it.workflowId }.distinct()
+        fun projectOf(id: String): String? = latestProject[id]
+        fun parentsOf(id: String): List<String> = parentsByChild[id] ?: emptyList()
+        fun incorporatedBy(project: String): List<String> = expansionsByProject[project] ?: emptyList()
+
+        fun addWorkflow(record: MemoryWorkflowRecord) {
+            workflows += record
+            lastProject[record.workflowId] = record.projectId
+            record.projectId?.let { latestProject[record.workflowId] = it }
+        }
+
+        fun addParent(record: MemoryParentRecord) {
+            parents += record
+            parentsByChild.getOrPut(record.workflowId) { ArrayList() } += record.parentWorkflowId
+            childCount.merge(record.parentWorkflowId, 1, Int::plus)
+            links += record.workflowId to record.parentWorkflowId
+        }
+
+        fun addExpansion(expansion: MemoryProjectExpansion) {
+            expansions += expansion
+            expansionsByProject.getOrPut(expansion.projectId) { ArrayList() } += expansion.incorporatesProjectId
+        }
+
+        /** Whether [candidate] is an ancestor of [workflowId]. A workflow nobody continues is nobody's ancestor. */
+        fun isAncestor(candidate: String, workflowId: String): Boolean {
+            if (candidate !in childCount) return false
+            val seen = hashSetOf(workflowId)
+            val stack = ArrayDeque(listOf(workflowId))
+            while (stack.isNotEmpty()) {
+                for (parent in parentsOf(stack.removeLast())) {
+                    if (parent == candidate) return true
+                    if (seen.add(parent)) stack.addLast(parent)
+                }
+            }
+            return false
+        }
+
+        /** Every ancestor of [workflowId] (not itself), nearest first. */
+        fun ancestorsOf(workflowId: String): List<String> {
+            val seen = linkedSetOf<String>()
+            var frontier = listOf(workflowId)
+            while (frontier.isNotEmpty()) {
+                frontier = frontier.flatMap { parentsOf(it) }.filter { it != workflowId && seen.add(it) }
+            }
+            return seen.toList()
+        }
     }
 
-    private fun projectIn(log: MemoryLineageLog, workflowId: String): String? =
-        log.workflows.lastOrNull { it.workflowId == workflowId && it.projectId != null }?.projectId
-
-    /** The log as last decoded, with the stored text it came from: every task start reads the log, and it only grows. */
+    /** The state as last decoded, with the stored text it came from: every task start reads the log, and it only grows. */
     private var decodedFrom: String? = null
-    private var decoded: MemoryLineageLog = MemoryLineageLog()
+    private var decoded: State? = null
 
-    private fun load(): MemoryLineageLog {
+    private fun load(): State {
         val settings = settings ?: return memoryOnly
-        val raw = settings.getStringOrNull(key) ?: return MemoryLineageLog()
-        if (raw == decodedFrom) return decoded
-        return SettingsMemoryStore.defaultJson.decodeFromString(MemoryLineageLog.serializer(), raw).also {
+        val raw = settings.getStringOrNull(key) ?: return State(MemoryLineageLog())
+        decoded?.let { if (raw == decodedFrom) return it }
+        return State(SettingsMemoryStore.defaultJson.decodeFromString(MemoryLineageLog.serializer(), raw)).also {
             decodedFrom = raw
             decoded = it
         }
     }
 
-    private fun save(log: MemoryLineageLog) {
-        val settings = settings ?: run { memoryOnly = log; return }
-        val raw = SettingsMemoryStore.defaultJson.encodeToString(MemoryLineageLog.serializer(), log)
+    private fun save(state: State) {
+        val settings = settings ?: run { memoryOnly = state; return }
+        val raw = SettingsMemoryStore.defaultJson.encodeToString(MemoryLineageLog.serializer(), state.toLog())
         settings.putString(key, raw)
         decodedFrom = raw
-        decoded = log
+        decoded = state
     }
 }
 
