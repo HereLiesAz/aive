@@ -50,6 +50,8 @@ jobs:
       - run: cargo test --workspace
       - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist, one memory clerk, one queen)
         run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
+      - name: Bench (prints; the workflow graph validator at 100, 1,000 and 5,000 tasks)
+        run: cargo test --release -p aive-core --test graph_bench -- --ignored --nocapture
       - name: Kotlin bindings of aive-ffi are current
         # The generated Kotlin lives in shared/src/jvmNativeMain; a changed Rust signature must come with its regenerated bindings.
         run: ../scripts/generate-ffi-bindings.sh --check
