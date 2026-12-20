@@ -28,7 +28,7 @@ class MemoryLexicalAssociator(
      * no association edges, so one pass reaches the fixed point.
      */
     suspend fun refresh(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): Int {
-        if (store.read().revision == settledRevision) return 0
+        if (store.revision() == settledRevision) return 0
         if (analyses.size > MAX_CACHED_ANALYSES) analyses.clear()
         val added = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
             snapshot.lexicalAssociationCandidates(
@@ -38,7 +38,7 @@ class MemoryLexicalAssociator(
                 analysisCache = analyses,
             )
         }
-        if (!shouldYield()) settledRevision = store.read().revision
+        if (!shouldYield()) settledRevision = store.revision()
         return added
     }
 

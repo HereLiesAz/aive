@@ -36,6 +36,13 @@ class MemoryBanks(
     private val open = LinkedHashMap<String, Slot>()
     private val handles = HashMap<String, MemoryStore>()
 
+    /**
+     * Where the decoded copy of each bank is held, once, under the app's one memory budget (set by the layer controller; null keeps no copy, and every
+     * read decodes the bank, as a bare store does). A bank's [WorkflowBankStore.read] returns the held copy advanced by the rows written since.
+     */
+    @kotlin.concurrent.Volatile
+    internal var snapshotBudget: RecallIndexBudget? = null
+
     /** How many writes each bank has taken through [store] since this start; see [stamp]. */
     private val writes = HashMap<String, Long>()
 
@@ -47,11 +54,11 @@ class MemoryBanks(
      * A token that changes whenever [workflowId]'s bank does: the writes it has taken through [store], and, while its
      * store is held open, that store's own revision (which also catches a write made on the store directly). Equal
      * tokens mean the bank holds what it held when the first was taken, so a caller may keep a per-bank total and
-     * re-read only the banks whose token moved. Throws what the bank's read throws when its open store is unreadable.
+     * re-read only the banks whose token moved. Throws what the bank's revision read throws when its open store is unreadable.
      */
     suspend fun stamp(workflowId: String): Pair<Long, Long> {
         val key = requireNotNull(memoryBankKey(workflowId)) { "A memory bank belongs to a workflow" }
-        return mutex.withLock { (writes[key] ?: 0L) to (open[key]?.store?.read()?.revision ?: -1L) }
+        return mutex.withLock { (writes[key] ?: 0L) to (open[key]?.store?.revision() ?: -1L) }
     }
 
     /** [workflowId]'s own bank, opened on first use and reopened if it was closed while idle. */
@@ -60,7 +67,7 @@ class MemoryBanks(
         return mutex.withLock {
             handles.getOrPut(key) {
                 registry.add(key)
-                WorkflowBankStore(key, LeasedBankStore(key))
+                WorkflowBankStore(key, LeasedBankStore(key)) { snapshotBudget }
             }
         }
     }
@@ -104,6 +111,8 @@ class MemoryBanks(
 
     private inner class LeasedBankStore(private val key: String) : MemoryStore {
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
+
+        override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = withBank(key) { it.readSince(previous) }
 
         override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = withBank(key) { it.nodesByIds(ids) }
 
@@ -201,8 +210,25 @@ fun memoryBankFileStem(workflowId: String): String {
 class WorkflowBankStore(
     val workflowId: String,
     private val delegate: MemoryStore,
+    /** The budget that holds this bank's decoded copy, or null for none (every read then decodes the bank). */
+    private val snapshotBudget: () -> RecallIndexBudget? = { null },
 ) : MemoryStore {
-    override suspend fun read(): MemorySnapshot = delegate.read()
+    /**
+     * The one decoded copy of this bank: the one held under the budget advanced by the rows written since, else read whole. The same object is
+     * what recall's index of the bank holds, so a bank is in memory once.
+     */
+    override suspend fun read(): MemorySnapshot {
+        val budget = snapshotBudget() ?: return delegate.read()
+        return budget.bankSnapshot(this) { previous ->
+            when {
+                previous == null -> delegate.read()
+                delegate.revision() == previous.revision -> previous
+                else -> delegate.readSince(previous)
+            }
+        }
+    }
+
+    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = delegate.readSince(previous)
 
     override val vectors: MemoryVectorStore? get() = delegate.vectors
 

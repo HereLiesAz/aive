@@ -8,6 +8,7 @@
 pub mod arena;
 pub mod hash;
 pub mod hygiene;
+pub mod kotlin_random;
 pub mod lifecycle;
 pub mod memory_draw;
 pub mod mesh;

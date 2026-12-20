@@ -64,3 +64,34 @@ fn substrate_noise_agrees_with_the_jvm_to_the_last_float_digit_or_so() {
     );
     assert!(worst < 1e-6, "noise differs by {worst}");
 }
+
+#[test]
+fn hypha_points_agree_with_the_java_transcription_of_spatial_hypha_points() {
+    use aive_core::mesh::hypha::hypha_points;
+    let fixture = include_str!("data/jvm_hypha_fixture.txt");
+    let mut cases = 0;
+    for line in fixture.lines().filter(|l| l.starts_with("H ")) {
+        let f: Vec<i64> = line[2..]
+            .split(' ')
+            .map(|v| v.parse::<i64>().unwrap())
+            .collect();
+        let float = |i: usize| f32::from_bits(f[i] as i32 as u32);
+        let seed = f[0] as i32;
+        let from = [float(1), float(2), float(3)];
+        let to = [float(4), float(5), float(6)];
+        let count = f[7] as usize;
+        let got = hypha_points(seed, from, to);
+        assert_eq!(got.len(), count, "seed {seed}");
+        for (i, p) in got.iter().enumerate() {
+            for (k, &v) in p.iter().enumerate() {
+                let want = float(8 + i * 3 + k);
+                assert!(
+                    v == want || (v - want).abs() <= 2e-5 * want.abs().max(1.0),
+                    "seed {seed} point {i}: {v} against {want}"
+                );
+            }
+        }
+        cases += 1;
+    }
+    assert_eq!(cases, 400);
+}

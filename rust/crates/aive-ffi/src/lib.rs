@@ -14,7 +14,7 @@
 
 use aive_core::hygiene::{self, EchoStep, EchoStepKind};
 use aive_core::memory_draw;
-use aive_core::mesh::{self, mycelium};
+use aive_core::mesh::{self, hypha, mycelium};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ uniffi::setup_scaffolding!();
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -306,10 +306,41 @@ impl MeshChunks {
     }
 }
 
-/// Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for every
-/// strand in one call: `points` is x, y, z for every point of every strand one after another, `point_counts` how many
-/// points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the builder's detail
-/// (1, 2 or 3); `cinematic` the quality's spacing.
+fn bad_batch(reason: &str) -> FfiError {
+    FfiError::BadMeshBatch {
+        reason: reason.to_owned(),
+    }
+}
+
+/// Builds `strands` into chunks held in native memory.
+fn mycelium_chunks(
+    strands: &[mycelium::Strand<'_>],
+    cinematic: bool,
+    keep_every: u32,
+) -> Result<Arc<MeshChunks>, FfiError> {
+    if keep_every == 0 {
+        return Err(bad_batch("keep_every is at least 1"));
+    }
+    let mut sink = mesh::VertexSink::new();
+    mycelium::build(
+        strands,
+        mycelium::Build {
+            cinematic,
+            keep_every: keep_every as usize,
+        },
+        &mut sink,
+    );
+    let floats = sink.float_count() as u64;
+    Ok(Arc::new(MeshChunks {
+        chunks: sink.into_chunks(),
+        floats,
+    }))
+}
+
+/// Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for strands whose
+/// points the caller already has, in one call: `points` is x, y, z for every point of every strand one after another,
+/// `point_counts` how many points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the
+/// builder's detail (1, 2 or 3); `cinematic` the quality's spacing.
 #[uniffi::export]
 pub fn build_mycelium_mesh(
     points: Vec<f32>,
@@ -319,20 +350,18 @@ pub fn build_mycelium_mesh(
     cinematic: bool,
     keep_every: u32,
 ) -> Result<Arc<MeshChunks>, FfiError> {
-    let bad = |reason: &str| FfiError::BadMeshBatch {
-        reason: reason.to_owned(),
-    };
     if widths.len() != point_counts.len() || blur_scales.len() != point_counts.len() {
-        return Err(bad("widths and blur scales need one entry for each strand"));
-    }
-    if keep_every == 0 {
-        return Err(bad("keep_every is at least 1"));
+        return Err(bad_batch(
+            "widths and blur scales need one entry for each strand",
+        ));
     }
     let total: u64 = point_counts.iter().map(|&c| u64::from(c)).sum();
     if total * 3 != points.len() as u64 {
-        return Err(bad("the point counts do not add up to the points sent"));
+        return Err(bad_batch(
+            "the point counts do not add up to the points sent",
+        ));
     }
-    // The length is checked to be a multiple of three above, so no float is left over.
+    // The length is a multiple of three (checked above), so no float is left over.
     let (triples, _) = points.as_chunks::<3>();
     let flat: Vec<mesh::P3> = triples.to_vec();
     let mut strands = Vec::with_capacity(point_counts.len());
@@ -346,20 +375,42 @@ pub fn build_mycelium_mesh(
         });
         at = end;
     }
-    let mut sink = mesh::VertexSink::new();
-    mycelium::build(
-        &strands,
-        mycelium::Build {
-            cinematic,
-            keep_every: keep_every as usize,
-        },
-        &mut sink,
-    );
-    let floats = sink.float_count() as u64;
-    Ok(Arc::new(MeshChunks {
-        chunks: sink.into_chunks(),
-        floats,
-    }))
+    mycelium_chunks(&strands, cinematic, keep_every)
+}
+
+/// The same mesh for strands that run between two spores, which is every strand of the memory network: `ends` is
+/// `from` then `to` (x, y, z each) for every strand, `seeds` Kotlin's `spatialSeed("hypha\u0000" + id)`. The strands' points
+/// are made here (`aive_core::mesh::hypha`, Kotlin `spatialHyphaPoints`) instead of being made in Kotlin and sent.
+#[uniffi::export]
+pub fn build_mycelium_mesh_between(
+    ends: Vec<f32>,
+    seeds: Vec<i32>,
+    widths: Vec<f32>,
+    blur_scales: Vec<f32>,
+    cinematic: bool,
+    keep_every: u32,
+) -> Result<Arc<MeshChunks>, FfiError> {
+    let n = seeds.len();
+    if widths.len() != n || blur_scales.len() != n || ends.len() != n * 6 {
+        return Err(bad_batch(
+            "each strand needs two ends of three floats, a seed, a width and a blur scale",
+        ));
+    }
+    let points: Vec<Vec<mesh::P3>> = ends
+        .chunks(6)
+        .zip(&seeds)
+        .map(|(e, &seed)| hypha::hypha_points(seed, [e[0], e[1], e[2]], [e[3], e[4], e[5]]))
+        .collect();
+    let strands: Vec<mycelium::Strand<'_>> = points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| mycelium::Strand {
+            points: p,
+            width: widths[i],
+            blur_scale: blur_scales[i],
+        })
+        .collect();
+    mycelium_chunks(&strands, cinematic, keep_every)
 }
 
 #[cfg(test)]
@@ -431,6 +482,42 @@ mod tests {
             .sum();
         assert_eq!(bytes as u64, mesh.float_count() * 4);
         assert!(mesh.chunk_bytes(mesh.chunk_count()).is_empty());
+    }
+
+    #[test]
+    fn strands_between_two_spores_build_the_same_mesh_as_their_points_sent() {
+        let (from, to, seed) = ([0.0_f32, 0.5, 1.0], [6.0_f32, -1.0, 2.0], 77);
+        let between = build_mycelium_mesh_between(
+            vec![from[0], from[1], from[2], to[0], to[1], to[2]],
+            vec![seed],
+            vec![0.03],
+            vec![1.0],
+            false,
+            1,
+        )
+        .unwrap();
+        let pts: Vec<f32> = hypha::hypha_points(seed, from, to)
+            .into_iter()
+            .flatten()
+            .collect();
+        let sent = build_mycelium_mesh(pts, vec![13], vec![0.03], vec![1.0], false, 1).unwrap();
+        assert!(between.float_count() > 0);
+        let bytes = |m: &MeshChunks| -> Vec<u8> {
+            (0..m.chunk_count())
+                .flat_map(|i| m.chunk_bytes(i))
+                .collect()
+        };
+        assert_eq!(bytes(&between), bytes(&sent));
+    }
+
+    #[test]
+    fn a_between_batch_that_does_not_add_up_is_refused() {
+        let refused =
+            build_mycelium_mesh_between(vec![0.0; 5], vec![1], vec![0.1], vec![1.0], false, 1);
+        assert!(matches!(refused, Err(FfiError::BadMeshBatch { .. })));
+        let refused =
+            build_mycelium_mesh_between(vec![0.0; 6], vec![1], vec![0.1], vec![1.0], false, 0);
+        assert!(matches!(refused, Err(FfiError::BadMeshBatch { .. })));
     }
 
     #[test]

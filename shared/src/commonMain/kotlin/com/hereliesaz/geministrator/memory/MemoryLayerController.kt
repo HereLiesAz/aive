@@ -125,6 +125,11 @@ class MemoryLayerController(
     @Volatile
     var keeperMessageListener: ((ManagedSessionHandle, String, Long) -> Unit)? = null
 
+    init {
+        // The one decoded copy of each bank lives under the one memory budget, shared by recall's indexes and every other reader of the bank.
+        banks.snapshotBudget = recallIndexBudget
+    }
+
     private val drainMutex = Mutex()
     /** Serialize conversation staging, recovery, release and explicit erasure. */
     private val collectiveCaptureMutex = Mutex()
@@ -178,7 +183,11 @@ class MemoryLayerController(
     private suspend fun isEmptyBank(bank: String): Boolean =
         lineage.ancestorsOf(bank).isEmpty() && summaryOf(bank)?.hasNodes == false
 
-    private val bankSummaries = RecentlyUsedMap<String, BankSummary>(MAX_CACHED_WORKFLOWS)
+    /**
+     * One summary per bank, kept for every bank: a summary is a few numbers, and publish asks for all of them each time, so a bound smaller than the
+     * number of banks would make every publish count the banks past it again from their first episode.
+     */
+    private val bankSummaries = HashMap<String, BankSummary>()
     private val summaryMutex = Mutex()
 
     private fun markBank(bank: String, readable: Boolean) {
@@ -271,6 +280,9 @@ class MemoryLayerController(
     internal suspend fun heldIndexMemories(): Long = recallIndexBudget.heldMemories()
     internal fun indexDrops(): Int = recallIndexBudget.evictions
 
+    /** How many memories the held bank snapshots cover, each bank once (tests and diagnostics). */
+    internal suspend fun heldSnapshotMemories(): Long = recallIndexBudget.heldSnapshotMemories()
+
     private suspend fun lineageStore(workflowId: String): LineageMemoryStore =
         LineageMemoryStore(workflowId, banks.store(workflowId)) { lineage.ancestorsOf(workflowId).map { banks.store(it) } }
 
@@ -288,14 +300,22 @@ class MemoryLayerController(
         }
     }
 
-    /** Each workflow layer's lineage view (its own bank plus its ancestors', read through), kept so its merge is reused between reads. */
+    /** Each workflow layer's lineage view (its own bank plus its ancestors', read through), kept with its layer. It holds no copy of any bank. */
     private val lineageViews = RecentlyUsedMap<String, LineageMemoryStore>(MAX_CACHED_WORKFLOWS)
 
-    /** [workflowId]'s whole lineage as one snapshot: what recall and provenance read, not what consolidation works on. */
+    /**
+     * [workflowId]'s whole lineage as one snapshot, merged from its banks' own snapshots (each bank decoded once and shared, see
+     * [WorkflowBankStore.read]): what the Memory screen and the web show, not what recall or consolidation read. The selected workflow's is kept
+     * while none of its banks has a new revision (one cheap read each), so the screen does not merge it again; any other is made for the call and let go.
+     */
     private suspend fun lineageSnapshot(workflowId: String): MemorySnapshot {
         layerFor(workflowId)
         val view = layersMutex.withLock { lineageViews[workflowId] } ?: lineageStore(workflowId)
-        return view.read()
+        if (workflowId != mutableSelectedBank.value) return view.read()
+        val stamps = view.physicalBanks().map { it.identity to it.store.revision() }
+        val last = published
+        if (last != null && last.workflow == workflowId && last.stamps == stamps) return last.snapshot
+        return view.read().also { published = PublishedLineage(workflowId, stamps, it) }
     }
 
     /**
@@ -712,7 +732,11 @@ class MemoryLayerController(
     suspend fun roleLessons(roleId: String): List<String> {
         val bank = roleBankId(roleId)
         if (bank.isEmpty() || bank !in banks.known()) return emptyList()
-        return roleLessonsIn(lineageStore(bank).read())
+        // Only the episodes are read (a lesson is an episode's chunk), by key, in the lineage's order: no bank is read whole or merged.
+        val view = lineageStore(bank)
+        val ids = view.episodeIds()
+        val byId = ids.chunked(SUMMARY_EPISODES_PER_READ).flatMap { view.episodesByIds(it) }.associateBy { it.id }
+        return roleLessonsIn(MemorySnapshot(episodes = ids.mapNotNull { byId[it] }))
     }
 
     /**
@@ -2798,15 +2822,10 @@ class MemoryLayerController(
         var selectedMetrics = MemorySummaryMetricsView()
         if (selected != null) {
             try {
-                // The layer's own lineage view, so its merge is reused between publishes instead of made again from every ancestor each time;
-                // and, when none of its banks has a new revision since the last publish (one cheap read each), the snapshot published then is still
-                // the lineage, so no bank is read at all.
+                // When none of the lineage's banks has a new revision since the last publish (one cheap read each), the snapshot published then is
+                // still the lineage, so no bank is read at all; when one has, each bank is advanced by the rows added since, not decoded again.
                 selectedMetrics = MemorySummaryMetricsView.of(layerFor(selected).summaryMetrics)
-                val view = layersMutex.withLock { lineageViews[selected] } ?: lineageStore(selected)
-                val stamps = view.physicalBanks().map { it.identity to it.store.revision() }
-                val last = published
-                selectedSnapshot = if (last != null && last.workflow == selected && last.stamps == stamps) last.snapshot else lineageSnapshot(selected)
-                published = PublishedLineage(selected, stamps, selectedSnapshot)
+                selectedSnapshot = lineageSnapshot(selected)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -2821,7 +2840,7 @@ class MemoryLayerController(
     }
 
     private companion object {
-        /** Workflows whose layer, lineage view, trigger table, linker and summary are kept; the least recently used go (all are rebuilt on demand). */
+        /** Workflows whose layer, lineage view, trigger table and linker are kept; the least recently used go (all are rebuilt on demand). */
         const val MAX_CACHED_WORKFLOWS = 64
 
         /** Episodes read by key per query when a bank's raw usage is counted. */
