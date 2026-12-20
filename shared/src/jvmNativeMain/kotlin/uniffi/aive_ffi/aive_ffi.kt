@@ -767,6 +767,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_bank_read(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_bank_read_since(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_clerk(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_condensation_plans(
@@ -938,6 +942,10 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_mycelium_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_bank_read_since(`path`: RustBuffer.ByValue,`previous`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_clerk(`role`: RustBuffer.ByValue,`packet`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1130,6 +1138,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_bank_read_since() and 0xFFFF) != 47357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 17692) {
@@ -3390,6 +3404,213 @@ public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<Associat
             FfiConverterString.write(value.`from`, buf)
             FfiConverterString.write(value.`to`, buf)
             FfiConverterFloat.write(value.`weight`, buf)
+    }
+}
+
+
+
+/**
+ * Where an earlier read of a bank stopped (the counts and last ids of the add-only tables Kotlin's snapshot holds).
+ */
+data class BankPosition (
+    /**
+     * The revision that read had.
+     */
+    var `revision`: kotlin.Long
+    , 
+    /**
+     * How many episodes it held.
+     */
+    var `episodes`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastEpisode`: kotlin.String?
+    , 
+    /**
+     * How many sections it held.
+     */
+    var `sections`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastSection`: kotlin.String?
+    , 
+    /**
+     * How many memories it held.
+     */
+    var `nodes`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastNode`: kotlin.String?
+    , 
+    /**
+     * How many links it held.
+     */
+    var `edges`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastEdge`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankPosition: FfiConverterRustBuffer<BankPosition> {
+    override fun read(buf: ByteBuffer): BankPosition {
+        return BankPosition(
+            FfiConverterLong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankPosition) = (
+            FfiConverterLong.allocationSize(value.`revision`) +
+            FfiConverterULong.allocationSize(value.`episodes`) +
+            FfiConverterOptionalString.allocationSize(value.`lastEpisode`) +
+            FfiConverterULong.allocationSize(value.`sections`) +
+            FfiConverterOptionalString.allocationSize(value.`lastSection`) +
+            FfiConverterULong.allocationSize(value.`nodes`) +
+            FfiConverterOptionalString.allocationSize(value.`lastNode`) +
+            FfiConverterULong.allocationSize(value.`edges`) +
+            FfiConverterOptionalString.allocationSize(value.`lastEdge`)
+    )
+
+    override fun write(value: BankPosition, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`revision`, buf)
+            FfiConverterULong.write(value.`episodes`, buf)
+            FfiConverterOptionalString.write(value.`lastEpisode`, buf)
+            FfiConverterULong.write(value.`sections`, buf)
+            FfiConverterOptionalString.write(value.`lastSection`, buf)
+            FfiConverterULong.write(value.`nodes`, buf)
+            FfiConverterOptionalString.write(value.`lastNode`, buf)
+            FfiConverterULong.write(value.`edges`, buf)
+            FfiConverterOptionalString.write(value.`lastEdge`, buf)
+    }
+}
+
+
+
+/**
+ * A bank's rows as the stored JSON bodies, in insertion order.
+ */
+data class BankRows (
+    /**
+     * The bank's revision; every row below was read at it.
+     */
+    var `revision`: kotlin.Long
+    , 
+    /**
+     * The episodes, sections, memories and links are the whole bank (a fresh read, or the earlier read is no longer a prefix of the bank),
+     * not only the rows after the earlier read.
+     */
+    var `whole`: kotlin.Boolean
+    , 
+    /**
+     * The bank is at the earlier read's revision: nothing is returned and the earlier read stands.
+     */
+    var `unchanged`: kotlin.Boolean
+    , 
+    /**
+     * `MemoryEpisode` bodies.
+     */
+    var `episodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemorySection` bodies.
+     */
+    var `sections`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryNode` bodies.
+     */
+    var `nodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryEdge` bodies.
+     */
+    var `edges`: List<kotlin.String>
+    , 
+    /**
+     * Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
+     */
+    var `queue`: List<kotlin.String>
+    , 
+    /**
+     * Every declined condensation cluster key.
+     */
+    var `declinedCondensations`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
+    override fun read(buf: ByteBuffer): BankRows {
+        return BankRows(
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankRows) = (
+            FfiConverterLong.allocationSize(value.`revision`) +
+            FfiConverterBoolean.allocationSize(value.`whole`) +
+            FfiConverterBoolean.allocationSize(value.`unchanged`) +
+            FfiConverterSequenceString.allocationSize(value.`episodes`) +
+            FfiConverterSequenceString.allocationSize(value.`sections`) +
+            FfiConverterSequenceString.allocationSize(value.`nodes`) +
+            FfiConverterSequenceString.allocationSize(value.`edges`) +
+            FfiConverterSequenceString.allocationSize(value.`queue`) +
+            FfiConverterSequenceString.allocationSize(value.`declinedCondensations`)
+    )
+
+    override fun write(value: BankRows, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`revision`, buf)
+            FfiConverterBoolean.write(value.`whole`, buf)
+            FfiConverterBoolean.write(value.`unchanged`, buf)
+            FfiConverterSequenceString.write(value.`episodes`, buf)
+            FfiConverterSequenceString.write(value.`sections`, buf)
+            FfiConverterSequenceString.write(value.`nodes`, buf)
+            FfiConverterSequenceString.write(value.`edges`, buf)
+            FfiConverterSequenceString.write(value.`queue`, buf)
+            FfiConverterSequenceString.write(value.`declinedCondensations`, buf)
     }
 }
 
@@ -9456,6 +9677,38 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The whole bank at `path`, read-only (`MemoryStore.read`). One crossing in and out.
+         */
+    @Throws(FfiException::class) fun `bankRead`(`path`: kotlin.String): BankRows {
+            return FfiConverterTypeBankRows.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_bank_read(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The bank at `path` as it is now, given where an earlier read stopped (`MemoryStore.readSince`): the rows added since when the bank is the
+         * earlier read plus rows, nothing when it has not moved, the whole bank when the earlier read is no longer a prefix of it.
+         */
+    @Throws(FfiException::class) fun `bankReadSince`(`path`: kotlin.String, `previous`: BankPosition): BankRows {
+            return FfiConverterTypeBankRows.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_bank_read_since(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterTypeBankPosition.lower(`previous`),_status)
 }
     )
     }
