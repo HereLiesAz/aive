@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /*
- * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 5): one machine per live run, fed inputs, answering with
+ * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 6): one machine per live run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`);
  * the Kotlin engine and coordinator stay as the oracle it is tested against. Nothing in the app's loop calls it yet: it
  * switches in at slice 8, and until then `NativeCoreParityTest` is its only caller.
@@ -47,6 +47,12 @@ internal sealed interface RunInput {
 
     /** What a session spent between the last poll and the stop the machine asked for with `CancelSession`. */
     data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?) : RunInput
+
+    /** A system executor's integration became available or unavailable in this runtime. */
+    data class Availability(val taskId: TaskDefinitionId, val available: Boolean) : RunInput
+
+    /** An integration's answer to a `DispatchExecutor` or `PollExecutor` effect (`TaskExecutorExecution`): its status and remote run. */
+    data class ExecutorObserved(val taskId: TaskDefinitionId, val status: TaskRunStatus, val externalRunId: String?) : RunInput
 
     /** The keeper paused or resumed the hive, or a spend cap stopped or released the run: nothing new starts while either holds. */
     data class Flags(val paused: Boolean, val spendStopped: Boolean) : RunInput
@@ -127,6 +133,8 @@ internal data class RunTaskChange(
     val providerId: String? = null,
     /** The new provider run id; empty clears it. */
     val providerRunId: String? = null,
+    /** The new external run id. */
+    val externalRunId: String? = null,
     /** The artifact ids now, in order, when they changed; Kotlin keeps the bodies and merges by id. */
     val artifactIds: List<String>? = null,
 )
@@ -167,6 +175,8 @@ internal expect fun openRunMachine(
     roleBudgets: Map<String, Long> = emptyMap(),
     paused: Boolean = false,
     spendStopped: Boolean = false,
+    /** System tasks whose executor integration is not available in this runtime. */
+    unavailableExecutors: Set<TaskDefinitionId> = emptySet(),
 ): RunMachineHandle
 
 /** Whether Kotlin may veto this task's release (`WorkflowRunFactory.refreshReadiness`'s policy, input and check-work checks). */
@@ -183,7 +193,7 @@ private fun dash(text: String?): String = if (text.isNullOrEmpty()) "-" else tex
 
 /**
  * The snapshot of [run] as Kotlin renders it, the oracle for the machine's: `run=<status>` then one
- * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:artifactIds` per task, sorted by id, spaces of a message written `_`.
+ * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:externalRun:artifactIds` per task, sorted by id, spaces of a message written `_`.
  */
 internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDefinitionId> = emptySet()): String =
     buildString {
@@ -200,6 +210,7 @@ internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDe
                 .append(':').append(dash(taskRun.providerRunId?.value))
                 .append(':').append(taskRun.retryNotBefore?.toString() ?: "-")
                 .append(':').append(taskRun.estimateForMachine())
+                .append(':').append(dash(taskRun.externalRunId))
                 .append(':').append(dash(taskRun.artifacts.joinToString("+") { it.id.value }))
         }
     }

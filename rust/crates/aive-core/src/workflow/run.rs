@@ -19,7 +19,10 @@ pub enum Executor {
     RoleAgent,
     /// A person decides: the task waits AwaitingApproval at once.
     HumanApproval,
-    /// A system executor or anything else: slice 6.
+    /// A system executor (a script, a test run, a deployment, a repository operation, a nested workflow, a distributed
+    /// lease, a GitHub action, an external service): dispatched and polled through an integration.
+    System,
+    /// Anything else: nothing here starts it.
     Other,
 }
 
@@ -63,6 +66,8 @@ pub struct Spec {
     pub release_check: bool,
     /// What executes it.
     pub executor: Executor,
+    /// `isEffectfulStep()`: it declares an effect, so a second dispatch after a restart is never made on its own.
+    pub effectful: bool,
     /// The role whose token budget it counts against (`budgetRoleId`), empty for none.
     pub budget_role: String,
     /// The step's declared token allowance, when it has one that is enforced (`stepTokenAllowance`).
@@ -114,6 +119,10 @@ pub struct Task {
     pub retry_not_before: Option<i64>,
     /// What the task is expected to spend before it reports usage (the estimate of its input).
     pub estimate: u64,
+    /// `externalRunId`, empty for none: a system executor's remote run.
+    pub external_run: String,
+    /// Its executor integration is not available in this runtime.
+    pub unavailable: bool,
 }
 
 /// One task's run and definition together, in run order.
@@ -132,6 +141,23 @@ pub enum Input {
     Tick {
         /// Epoch milliseconds.
         now: i64,
+    },
+    /// A system executor's integration became available or unavailable in this runtime.
+    Availability {
+        /// The task.
+        task: String,
+        /// Whether its integration is available.
+        available: bool,
+    },
+    /// An integration's answer to a `DispatchExecutor` or `PollExecutor` effect (`TaskExecutorExecution`): the status it
+    /// reports and the remote run it started or is following.
+    ExecutorObserved {
+        /// The task.
+        task: String,
+        /// The reported status; an unchanged one reports nothing new.
+        status: RunStatus,
+        /// The remote run id, when it has one.
+        external_run: Option<String>,
     },
     /// The keeper paused or resumed the hive, or a spend cap stopped or released the run.
     Flags {
@@ -368,6 +394,8 @@ pub struct Delta {
     pub provider: Option<String>,
     /// New provider run.
     pub provider_run: Option<String>,
+    /// New external run.
+    pub external_run: Option<String>,
     /// New timed-out attempts.
     pub timed_out_attempts: Option<u32>,
     /// The artifact ids now, in order, when they changed.
@@ -417,6 +445,10 @@ pub struct RunMachine {
     now: i64,
     /// The run's limits and pause.
     config: Config,
+    /// System tasks a `DispatchExecutor` was asked for.
+    dispatching: BTreeSet<String>,
+    /// System tasks a `PollExecutor` was asked for.
+    polling: BTreeSet<String>,
     /// Tasks a `Prepare` was asked for.
     asking: BTreeSet<String>,
     /// Tasks a `StartSession` was asked for: the provider and whether the task is held at a plan gate.
@@ -443,6 +475,8 @@ impl RunMachine {
             entries,
             now: 0,
             config: Config::default(),
+            dispatching: BTreeSet::new(),
+            polling: BTreeSet::new(),
             asking: BTreeSet::new(),
             starting: BTreeMap::new(),
             drafting: BTreeMap::new(),
@@ -501,6 +535,9 @@ impl RunMachine {
             }
         }
         next.settle(&mut effects);
+        if live {
+            next.system_executors(&mut effects);
+        }
         if live && !next.config.paused && !next.config.spend_stopped {
             next.dispatch(&mut effects);
         }
@@ -530,6 +567,15 @@ impl RunMachine {
     fn apply(&mut self, input: &Input, live: bool) -> Result<(), RunError> {
         match input {
             Input::Keeper(command) => self.keeper(command)?,
+            Input::Availability { task, available } => {
+                let at = self.index(task)?;
+                self.entries[at].task.unavailable = !*available;
+            }
+            Input::ExecutorObserved {
+                task,
+                status,
+                external_run,
+            } => self.executor_observed(task, *status, external_run.as_deref())?,
             Input::Flags {
                 paused,
                 spend_stopped,
@@ -631,6 +677,97 @@ impl RunMachine {
             }
         }
         Ok(())
+    }
+
+    /// An integration's answer (`applyExecution`): the status moves if the table allows, a finished task journals its end, a
+    /// failure waits for the failure policy.
+    fn executor_observed(
+        &mut self,
+        task: &str,
+        status: RunStatus,
+        external_run: Option<&str>,
+    ) -> Result<(), RunError> {
+        let at = self.index(task)?;
+        if !self.dispatching.remove(task) && !self.polling.remove(task) {
+            return Err(RunError::NotPending(task.to_owned()));
+        }
+        let previous = self.entries[at].task.status;
+        if status != previous {
+            self.move_to(at, status)?;
+        }
+        let t = &mut self.entries[at].task;
+        if let Some(run) = external_run {
+            t.external_run = run.to_owned();
+        }
+        if status == RunStatus::Completed && previous != RunStatus::Completed {
+            self.events.push(event("TaskCompleted", task));
+        }
+        if status == RunStatus::Failed && previous != RunStatus::Failed {
+            self.fresh_failed.insert(task.to_owned());
+        }
+        Ok(())
+    }
+
+    /// `recoverAvailableSystemExecutors`, `blockUnavailableSystemExecutors`, `dispatchSystemExecutors` and
+    /// `reconcileSystemExecutors`, in that order.
+    fn system_executors(&mut self, effects: &mut Vec<Effect>) {
+        for at in 0..self.entries.len() {
+            if self.entries[at].spec.executor != Executor::System {
+                continue;
+            }
+            let id = self.entries[at].task.id.clone();
+            let t = &self.entries[at].task;
+            if t.status == RunStatus::Blocked && t.code == EXECUTOR_UNAVAILABLE && !t.unavailable {
+                let to = if t.external_run.is_empty() {
+                    RunStatus::Ready
+                } else {
+                    RunStatus::Running
+                };
+                if self.move_to(at, to).is_ok() {
+                    let t = &mut self.entries[at].task;
+                    t.code.clear();
+                    t.message.clear();
+                }
+            }
+            let t = &self.entries[at].task;
+            let blockable = matches!(
+                t.status,
+                RunStatus::Ready | RunStatus::Retrying | RunStatus::Running | RunStatus::Verifying
+            );
+            if blockable && t.unavailable {
+                let dispatched = matches!(t.status, RunStatus::Running | RunStatus::Verifying);
+                if dispatched && t.external_run.is_empty() && self.entries[at].spec.effectful {
+                    if self.move_to(at, RunStatus::Escalated).is_ok() {
+                        self.events.push(event("HumanDecisionRequired", &id));
+                        self.events.push(event("TaskEscalated", &id));
+                        let t = &mut self.entries[at].task;
+                        set_reason(t, "OUTCOME_UNCERTAIN", "");
+                        effects.push(effect("EnsureGate", &id, t.attempt));
+                        self.status = WorkflowStatus::AwaitingHuman;
+                    }
+                } else if self.move_to(at, RunStatus::Blocked).is_ok() {
+                    set_reason(&mut self.entries[at].task, EXECUTOR_UNAVAILABLE, "");
+                }
+                continue;
+            }
+            let t = &self.entries[at].task;
+            if t.unavailable {
+                continue;
+            }
+            let attempt = t.attempt;
+            if t.external_run.is_empty()
+                && matches!(t.status, RunStatus::Ready | RunStatus::Retrying)
+                && !self.dispatching.contains(&id)
+            {
+                self.dispatching.insert(id.clone());
+                effects.push(effect("DispatchExecutor", &id, attempt));
+            } else if matches!(t.status, RunStatus::Running | RunStatus::Verifying)
+                && !self.polling.contains(&id)
+            {
+                self.polling.insert(id.clone());
+                effects.push(effect("PollExecutor", &id, attempt));
+            }
+        }
     }
 
     fn active(status: RunStatus) -> bool {
@@ -810,7 +947,7 @@ impl RunMachine {
                 continue;
             }
             match self.entries[at].spec.executor {
-                Executor::Other => {}
+                Executor::System | Executor::Other => {}
                 Executor::HumanApproval => {
                     if self.move_to(at, RunStatus::AwaitingApproval).is_ok() {
                         self.entries[at].task.code.clear();
@@ -1184,6 +1321,9 @@ impl RunMachine {
             if now.task.timed_out_attempts != was.task.timed_out_attempts {
                 delta.timed_out_attempts = Some(now.task.timed_out_attempts);
             }
+            if now.task.external_run != was.task.external_run {
+                delta.external_run = Some(now.task.external_run.clone());
+            }
             if now.task.provider != was.task.provider {
                 delta.provider = Some(now.task.provider.clone());
             }
@@ -1222,7 +1362,7 @@ impl RunMachine {
         for entry in tasks {
             let t = &entry.task;
             text.push_str(&format!(
-                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
                 t.id,
                 status_name(t.status),
                 t.attempt,
@@ -1236,6 +1376,7 @@ impl RunMachine {
                 dash(&t.provider_run),
                 t.retry_not_before.map_or("-".to_owned(), |n| n.to_string()),
                 t.estimate,
+                dash(&t.external_run),
                 dash(
                     &t.artifacts
                         .iter()
@@ -1316,6 +1457,8 @@ pub fn merge_keeping_passed(
     merged
 }
 
+/// Blocking code: the task's executor integration is not available in this runtime.
+pub const EXECUTOR_UNAVAILABLE: &str = "EXECUTOR_INTEGRATION_UNAVAILABLE";
 /// Blocking code: a branch not taken.
 pub const CONDITION_NOT_MET: &str = "CONDITION_NOT_MET";
 /// Blocking code: an optional step set aside for good.
@@ -1392,6 +1535,8 @@ mod tests {
                 provider_run: String::new(),
                 retry_not_before: None,
                 estimate: 0,
+                external_run: String::new(),
+                unavailable: false,
             },
             spec: Spec {
                 id: id.into(),
@@ -1400,6 +1545,7 @@ mod tests {
                 human_approval: false,
                 release_check: false,
                 executor: Executor::Other,
+                effectful: false,
                 budget_role: String::new(),
                 allowance: None,
             },
@@ -1414,7 +1560,7 @@ mod tests {
         );
         assert_eq!(
             machine.snapshot(),
-            "run=Running a:Blocked:1:-:-:0:0:0:0:-:-:-:0:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-"
+            "run=Running a:Blocked:1:-:-:0:0:0:0:-:-:-:0:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-"
         );
     }
 

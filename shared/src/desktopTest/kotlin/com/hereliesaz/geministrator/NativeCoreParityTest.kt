@@ -1108,6 +1108,28 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineEscalatesAnEffectfulStepWhoseOutcomeIsUnknownInsteadOfDispatchingItAgain() {
+        val a = TaskDefinitionId("a")
+        val task = TaskDefinition(id = a, name = "deploy", objective = "deploy", executor = TaskExecutor.Deployment("prod"))
+        val run = WorkflowRun(
+            id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+            status = WorkflowRunStatus.Running, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            taskRuns = mapOf(a to TaskRun(id = TaskRunId("ra"), taskDefinitionId = a, status = TaskRunStatus.Running, assignedRoleId = null)),
+        )
+        val definition = definitionOf(listOf(task))
+        com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, unavailableExecutors = setOf(a)).use { machine ->
+            val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1L)))
+            if (task.isEffectfulStep()) {
+                assertEquals(TaskRunStatus.Escalated, answer.changes.single().status)
+                assertEquals(WorkflowRunFactory.OUTCOME_UNCERTAIN, answer.changes.single().code)
+            } else {
+                assertEquals(TaskRunStatus.Blocked, answer.changes.single().status)
+                assertEquals(WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, answer.changes.single().code)
+            }
+        }
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {

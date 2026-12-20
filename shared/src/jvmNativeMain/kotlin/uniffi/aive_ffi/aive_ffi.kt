@@ -10944,6 +10944,21 @@ data class RunMachineTask (
      * What the task is expected to spend before it reports usage.
      */
     var `estimate`: kotlin.ULong
+    , 
+    /**
+     * `isEffectfulStep()`.
+     */
+    var `effectful`: kotlin.Boolean
+    , 
+    /**
+     * `externalRunId`, empty for none.
+     */
+    var `externalRun`: kotlin.String
+    , 
+    /**
+     * Its executor integration is not available in this runtime.
+     */
+    var `unavailable`: kotlin.Boolean
     
 ){
     
@@ -10983,6 +10998,9 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterString.read(buf),
             FfiConverterOptionalLong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -11009,7 +11027,10 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterString.allocationSize(value.`provider`) +
             FfiConverterString.allocationSize(value.`providerRun`) +
             FfiConverterOptionalLong.allocationSize(value.`retryNotBefore`) +
-            FfiConverterULong.allocationSize(value.`estimate`)
+            FfiConverterULong.allocationSize(value.`estimate`) +
+            FfiConverterBoolean.allocationSize(value.`effectful`) +
+            FfiConverterString.allocationSize(value.`externalRun`) +
+            FfiConverterBoolean.allocationSize(value.`unavailable`)
     )
 
     override fun write(value: RunMachineTask, buf: ByteBuffer) {
@@ -11036,6 +11057,9 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterString.write(value.`providerRun`, buf)
             FfiConverterOptionalLong.write(value.`retryNotBefore`, buf)
             FfiConverterULong.write(value.`estimate`, buf)
+            FfiConverterBoolean.write(value.`effectful`, buf)
+            FfiConverterString.write(value.`externalRun`, buf)
+            FfiConverterBoolean.write(value.`unavailable`, buf)
     }
 }
 
@@ -11301,6 +11325,11 @@ data class RunTaskDelta (
     var `providerRun`: kotlin.String?
     , 
     /**
+     * The new external run id, when it changed.
+     */
+    var `externalRun`: kotlin.String?
+    , 
+    /**
      * The artifact ids now (in order), when the artifacts changed.
      */
     var `artifactIds`: List<kotlin.String>?
@@ -11330,6 +11359,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalULong.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalSequenceString.read(buf),
         )
     }
@@ -11345,6 +11375,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalULong.allocationSize(value.`tokens`) +
             FfiConverterOptionalString.allocationSize(value.`provider`) +
             FfiConverterOptionalString.allocationSize(value.`providerRun`) +
+            FfiConverterOptionalString.allocationSize(value.`externalRun`) +
             FfiConverterOptionalSequenceString.allocationSize(value.`artifactIds`)
     )
 
@@ -11359,6 +11390,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalULong.write(value.`tokens`, buf)
             FfiConverterOptionalString.write(value.`provider`, buf)
             FfiConverterOptionalString.write(value.`providerRun`, buf)
+            FfiConverterOptionalString.write(value.`externalRun`, buf)
             FfiConverterOptionalSequenceString.write(value.`artifactIds`, buf)
     }
 }
@@ -12587,7 +12619,11 @@ enum class ExecutorKind {
      */
     HUMAN_APPROVAL,
     /**
-     * A system executor or anything else.
+     * A system executor: dispatched and polled through an integration.
+     */
+    SYSTEM,
+    /**
+     * Anything else.
      */
     OTHER;
 
@@ -14256,6 +14292,48 @@ public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
 sealed class RunStepInput {
     
     /**
+     * A system executor's integration became available or unavailable.
+     */
+    data class Availability(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Available.
+         */
+        val `available`: kotlin.Boolean) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * An integration's answer to a `DispatchExecutor` or `PollExecutor` effect.
+     */
+    data class ExecutorObserved(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The status it reports.
+         */
+        val `status`: uniffi.aive_ffi.TaskRunStatusKind, 
+        /**
+         * The remote run id, when it has one.
+         */
+        val `externalRun`: kotlin.String?) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
      * The keeper paused or resumed, or a spend cap stopped or released the run.
      */
     data class Flags(
@@ -14571,64 +14649,73 @@ sealed class RunStepInput {
 public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput>{
     override fun read(buf: ByteBuffer): RunStepInput {
         return when(buf.getInt()) {
-            1 -> RunStepInput.Flags(
+            1 -> RunStepInput.Availability(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            2 -> RunStepInput.ExecutorObserved(
+                FfiConverterString.read(buf),
+                FfiConverterTypeTaskRunStatusKind.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            3 -> RunStepInput.Flags(
                 FfiConverterBoolean.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            2 -> RunStepInput.Prepared(
+            4 -> RunStepInput.Prepared(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterULong.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            3 -> RunStepInput.Drafted(
+            5 -> RunStepInput.Drafted(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            4 -> RunStepInput.DraftFailed(
+            6 -> RunStepInput.DraftFailed(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            5 -> RunStepInput.Started(
+            7 -> RunStepInput.Started(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            6 -> RunStepInput.Refused(
+            8 -> RunStepInput.Refused(
                 FfiConverterString.read(buf),
                 )
-            7 -> RunStepInput.Keeper(
+            9 -> RunStepInput.Keeper(
                 FfiConverterTypeRunCommand.read(buf),
                 )
-            8 -> RunStepInput.Reconcile(
+            10 -> RunStepInput.Reconcile(
                 FfiConverterTypeRunObservation.read(buf),
                 )
-            9 -> RunStepInput.RoleBudget(
+            11 -> RunStepInput.RoleBudget(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            10 -> RunStepInput.Stopped(
+            12 -> RunStepInput.Stopped(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            11 -> RunStepInput.Tick(
+            13 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
-            12 -> RunStepInput.Undecided(
+            14 -> RunStepInput.Undecided(
                 FfiConverterString.read(buf),
                 )
-            13 -> RunStepInput.Decided(
+            15 -> RunStepInput.Decided(
                 FfiConverterString.read(buf),
                 )
-            14 -> RunStepInput.Observed(
+            16 -> RunStepInput.Observed(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 )
-            15 -> RunStepInput.Release(
+            17 -> RunStepInput.Release(
                 FfiConverterString.read(buf),
                 )
-            16 -> RunStepInput.Veto(
+            18 -> RunStepInput.Veto(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -14639,6 +14726,23 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
     }
 
     override fun allocationSize(value: RunStepInput): ULong = when(value) {
+        is RunStepInput.Availability -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterBoolean.allocationSize(value.`available`)
+            )
+        }
+        is RunStepInput.ExecutorObserved -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`)
+                + FfiConverterOptionalString.allocationSize(value.`externalRun`)
+            )
+        }
         is RunStepInput.Flags -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -14770,14 +14874,27 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
 
     override fun write(value: RunStepInput, buf: ByteBuffer) {
         when(value) {
-            is RunStepInput.Flags -> {
+            is RunStepInput.Availability -> {
                 buf.putInt(1)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterBoolean.write(value.`available`, buf)
+                Unit
+            }
+            is RunStepInput.ExecutorObserved -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+                FfiConverterOptionalString.write(value.`externalRun`, buf)
+                Unit
+            }
+            is RunStepInput.Flags -> {
+                buf.putInt(3)
                 FfiConverterBoolean.write(value.`paused`, buf)
                 FfiConverterBoolean.write(value.`spendStopped`, buf)
                 Unit
             }
             is RunStepInput.Prepared -> {
-                buf.putInt(2)
+                buf.putInt(4)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`provider`, buf)
                 FfiConverterULong.write(value.`estimate`, buf)
@@ -14785,80 +14902,80 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 Unit
             }
             is RunStepInput.Drafted -> {
-                buf.putInt(3)
+                buf.putInt(5)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 FfiConverterBoolean.write(value.`plan`, buf)
                 Unit
             }
             is RunStepInput.DraftFailed -> {
-                buf.putInt(4)
+                buf.putInt(6)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 Unit
             }
             is RunStepInput.Started -> {
-                buf.putInt(5)
+                buf.putInt(7)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`provider`, buf)
                 FfiConverterString.write(value.`providerRun`, buf)
                 Unit
             }
             is RunStepInput.Refused -> {
-                buf.putInt(6)
+                buf.putInt(8)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Keeper -> {
-                buf.putInt(7)
+                buf.putInt(9)
                 FfiConverterTypeRunCommand.write(value.`command`, buf)
                 Unit
             }
             is RunStepInput.Reconcile -> {
-                buf.putInt(8)
+                buf.putInt(10)
                 FfiConverterTypeRunObservation.write(value.`observation`, buf)
                 Unit
             }
             is RunStepInput.RoleBudget -> {
-                buf.putInt(9)
+                buf.putInt(11)
                 FfiConverterString.write(value.`role`, buf)
                 FfiConverterOptionalULong.write(value.`budget`, buf)
                 Unit
             }
             is RunStepInput.Stopped -> {
-                buf.putInt(10)
+                buf.putInt(12)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 Unit
             }
             is RunStepInput.Tick -> {
-                buf.putInt(11)
+                buf.putInt(13)
                 FfiConverterLong.write(value.`now`, buf)
                 Unit
             }
             is RunStepInput.Undecided -> {
-                buf.putInt(12)
+                buf.putInt(14)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Decided -> {
-                buf.putInt(13)
+                buf.putInt(15)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Observed -> {
-                buf.putInt(14)
+                buf.putInt(16)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 Unit
             }
             is RunStepInput.Release -> {
-                buf.putInt(15)
+                buf.putInt(17)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Veto -> {
-                buf.putInt(16)
+                buf.putInt(18)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`message`, buf)

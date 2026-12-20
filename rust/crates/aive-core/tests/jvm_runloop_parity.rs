@@ -90,6 +90,12 @@ fn entry(text: &str) -> Entry {
             },
             retry_not_before: (f[18] != "-").then(|| f[18].parse().unwrap()),
             estimate: f[19].parse().unwrap(),
+            external_run: if f[20] == "-" {
+                String::new()
+            } else {
+                f[20].to_owned()
+            },
+            unavailable: f[7].contains('N'),
             artifacts: if f[12] == "-" {
                 Vec::new()
             } else {
@@ -116,9 +122,11 @@ fn entry(text: &str) -> Entry {
             condition,
             human_approval: f[7].contains('H'),
             release_check: f[7].contains('C'),
+            effectful: f[7].contains('E'),
             executor: match f[14] {
                 "R" => Executor::RoleAgent,
                 "H" => Executor::HumanApproval,
+                "S" => Executor::System,
                 _ => Executor::Other,
             },
             budget_role: if f[15] == "-" {
@@ -168,6 +176,15 @@ fn input(text: &str) -> Input {
             "human" => Command::CompleteHumanApproval { task: f[1].into() },
             other => panic!("bad command {other}"),
         }),
+        'A' => Input::Availability {
+            task: f[1].into(),
+            available: f[2] == "1",
+        },
+        'E' => Input::ExecutorObserved {
+            task: f[1].into(),
+            status: status(f[2]),
+            external_run: (f[3] != "-").then(|| f[3].to_owned()),
+        },
         'Z' => Input::Flags {
             paused: f[1] == "1",
             spend_stopped: f[2] == "1",
@@ -298,6 +315,9 @@ fn render(result: Result<StepOutput, RunError>) -> String {
             }
             if let Some(k) = d.tokens {
                 parts.push(format!("k={k}"));
+            }
+            if let Some(e) = &d.external_run {
+                parts.push(format!("e={}", if e.is_empty() { "-" } else { e }));
             }
             if let Some(p) = &d.provider {
                 parts.push(format!("p={}", if p.is_empty() { "-" } else { p }));
@@ -529,6 +549,39 @@ fn ready_tasks_are_dispatched_within_slots_limits_and_budgets_as_kotlin_does() {
         assert!(
             covered(needle) >= 20,
             "the dispatch cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+}
+
+#[test]
+fn system_executors_are_dispatched_polled_blocked_and_recovered_as_kotlin_does() {
+    check("system", 3000);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let rows: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("system "))
+        .collect();
+    let covered = |needle: &str| {
+        rows.iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "DispatchExecutor@",
+        "PollExecutor@",
+        "EnsureGate@",
+        "c=EXECUTOR_INTEGRATION_UNAVAILABLE",
+        "c=OUTCOME_UNCERTAIN",
+        "e=x",
+        "s=Completed",
+        "s=Failed",
+        "TaskCompleted@",
+        "ERR:notpending",
+    ] {
+        assert!(
+            covered(needle) >= 20,
+            "the system cases must cover {needle}: {}",
             covered(needle)
         );
     }
