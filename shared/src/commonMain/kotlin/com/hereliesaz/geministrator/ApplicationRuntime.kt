@@ -2026,6 +2026,11 @@ class ApplicationRuntime private constructor(
                         com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.requeue(choice)
                         return@withLock
                     }
+                    // An event's choice whose run has finished has nothing to be added to: the habit starts a run of its own instead.
+                    if (choice.roleId.startsWith("event:") && choice.runId == run.id && run.status.isTerminal()) {
+                        com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.launchInstead(choice, nowEpochMillis())
+                        return@withLock
+                    }
                     habitFiring.fire(choice, snapshot.definition, run, decisionTime(nowEpochMillis(), run)) { definition, followed ->
                         persistence.runs.put(followed)
                         replaceCurrent(snapshot.copy(definition = definition, state = snapshot.state.copy(run = followed)))
@@ -2038,6 +2043,84 @@ class ApplicationRuntime private constructor(
                 appLog("Habit", "A habit an agent chose could not be added: ${failure.message ?: "unknown error"}")
             }
         }
+    }
+
+    private val habitLaunching by lazy {
+        com.hereliesaz.geministrator.workflow.HabitLaunching(com.hereliesaz.geministrator.workflow.WorkflowCompositionService(persistence))
+    }
+
+    /**
+     * Acts on the action habits an event recalled that had no run to be added to (an event that names no task, or the event of a
+     * run that has finished): each starts a run of its own, one habit's step ([com.hereliesaz.geministrator.workflow.HabitLaunching]),
+     * which continues the run the event belonged to. Only when no run is unfinished, because a launch takes the screen's place; until
+     * then it waits, and it is dropped after [com.hereliesaz.geministrator.workflow.HabitLaunching.MAX_WAIT_MILLIS]. Called after a
+     * cycle, outside the cycle's lock. It never fails a cycle.
+     */
+    private suspend fun fireHabitLaunches() {
+        val launches = try {
+            com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.takeLaunches()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            emptyList()
+        }
+        for (launch in launches) {
+            try {
+                runtimeMutex.withLock { launchHabitLocked(launch) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                appLog("Habit", "A habit an event recalled could not be started: ${failure.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    private suspend fun launchHabitLocked(launch: com.hereliesaz.geministrator.workflow.HabitLaunch) {
+        val now = nowEpochMillis()
+        if (current?.state?.run?.status?.isTerminal() == false) {
+            if (now - launch.atEpochMillis <= com.hereliesaz.geministrator.workflow.HabitLaunching.MAX_WAIT_MILLIS) {
+                com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.requeueLaunch(launch)
+            } else {
+                appLog("Habit", "Habit ${launch.ref} was not started: a run was still unfinished an hour after the event.")
+            }
+            return
+        }
+        val source = persistence.runs.get(launch.runId)
+        val project = source?.let { persistence.projects.get(it.projectId) }
+        if (source == null || project == null) {
+            appLog("Habit", "Habit ${launch.ref} was not started: the run the event belonged to is not stored.")
+            return
+        }
+        val stamp = persistence.uniqueLaunchStamp(now, newProject = false)
+        val plan = habitLaunching.plan(launch, WorkflowDefinitionId("workflow-$stamp"))
+        if (plan !is com.hereliesaz.geministrator.workflow.HabitLaunching.Plan.Ready) {
+            appLog("Habit", "Habit ${launch.ref} was not started: ${(plan as com.hereliesaz.geministrator.workflow.HabitLaunching.Plan.Refused).reason}")
+            return
+        }
+        val launchRoles = activeRoles(roles)
+        val launchService = WorkflowLaunchService(
+            preparer = WorkflowDefinitionPreparer(providerRegistry, launchRoles),
+            persistence = persistence,
+            eventSink = RepositoryWorkflowEventSink(persistence.events),
+            roles = launchRoles,
+            // The habit's step is the whole run: no other approved habit is added to it.
+            habitSteps = { emptyList() },
+        )
+        val (prepared, runtimeState) = launchService.launch(
+            project = project,
+            definition = plan.definition,
+            workflowRunId = WorkflowRunId("run-$stamp"),
+            objective = plan.objective,
+            nowEpochMillis = now,
+            taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
+            parentWorkflowRunIds = listOf(source.id),
+            // The objective is the habit's own recalled text, not the keeper's typing and not outside content.
+            objectiveProvenance = ContextProvenance.MemoryRecall,
+        )
+        replaceCurrent(Current(project, prepared, runtimeState))
+        publishCurrent()
+        startCycling()
+        appLog("Habit", "Habit ${launch.ref} started a run of its own (${launch.source}); it continues ${source.id.value}.")
     }
 
     /**
@@ -2701,6 +2784,7 @@ class ApplicationRuntime private constructor(
                 } else {
                     consecutiveFailures = 0
                     fireHabitChoices()
+                    fireHabitLaunches()
                 }
             }
         }

@@ -77,7 +77,7 @@ class HabitLiveFiring(
                 "Habit ${choice.ref} was not added: the run had already finished, so there was nothing left to add a step to.",
             )
         }
-        val prefix = "habit-${safe(choice.taskId.value)}-${safe(choice.ref.removePrefix("proc:"))}"
+        val prefix = "${EventHabitCues.HABIT_TASK_PREFIX}${safe(choice.taskId.value)}-${safe(choice.ref.removePrefix("proc:"))}"
         if (definition.tasks.any { it.id.value == "$prefix-1" }) {
             return say(PolicyEffect.Deny, "habit-ignored", "Habit ${choice.ref} was ignored: it was already added for ${task.name}, and it is added once.")
         }

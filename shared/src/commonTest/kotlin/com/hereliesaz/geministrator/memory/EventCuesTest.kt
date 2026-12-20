@@ -84,7 +84,7 @@ class EventCuesTest {
     }
 
     @Test
-    fun anEventThatNamesNoTaskOrRecallsNothingQueuesNothing(): Unit = runBlocking {
+    fun anEventThatNamesNoTaskOrRecallsNothingQueuesNoChoice(): Unit = runBlocking {
         val none = EventHabitCues(read = { { _ -> emptyList() } })
         none.onEvent(failed)
         assertTrue(none.take().isEmpty())
@@ -93,7 +93,9 @@ class EventCuesTest {
         assertTrue(off.take().isEmpty())
         val taskless = EventHabitCues(read = { { _ -> listOf(ref) } })
         taskless.onEvent(com.hereliesaz.geministrator.events.WorkflowCreated(run, objective = "o", occurredAtEpochMillis = 1L))
+        // Nothing to follow, so no choice: it is a launch (HabitLaunchingTest).
         assertTrue(taskless.take().isEmpty())
+        assertEquals(1, taskless.takeLaunches().size)
         val boom = EventHabitCues(read = { { _ -> error("no") } })
         boom.onEvent(TaskCompleted(run, TaskDefinitionId("build"), 3L))
         assertTrue(boom.take().isEmpty())
