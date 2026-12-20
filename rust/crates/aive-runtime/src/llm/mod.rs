@@ -8,12 +8,13 @@ pub mod anthropic;
 pub mod chat;
 pub mod client;
 pub mod decode;
-pub mod errors;
 pub mod gemini;
 pub mod redact;
 pub mod responses;
 pub mod sse;
 
+/// The failure rules live in `aive-rules` (no dependencies) so `aive-ffi` can link them without this crate's HTTP stack.
+pub use aive_rules as errors;
 pub use anthropic::{anthropic_request, AnthropicDecoder};
 pub use chat::{ChatAccumulator, ChatResult, LlmChunk, ThinkTagSplitter, Usage};
 pub use client::{

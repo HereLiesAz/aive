@@ -767,6 +767,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_bank_read(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_bank_read_since(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_clerk(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_condensation_plans(
@@ -796,6 +800,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_spatial_lights(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
     ): Int
@@ -939,6 +945,10 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_bank_read_since(`path`: RustBuffer.ByValue,`previous`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_clerk(`role`: RustBuffer.ByValue,`packet`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_condensation_plans(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
@@ -968,6 +978,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_tissue_cords_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`kinds`: RustBuffer.ByValue,`startsAtTail`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_spatial_lights(`nowMillis`: Long,`bodies`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`uses`: RustBuffer.ByValue,`pulses`: RustBuffer.ByValue,`rates`: RustBuffer.ByValue,`phases`: RustBuffer.ByValue,`pulseRates`: RustBuffer.ByValue,`bursts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1132,6 +1144,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_bank_read_since() and 0xFFFF) != 47357) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 17692) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1175,6 +1193,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_spatial_lights() and 0xFFFF) != 22022) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
@@ -3396,6 +3417,213 @@ public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<Associat
 
 
 /**
+ * Where an earlier read of a bank stopped (the counts and last ids of the add-only tables Kotlin's snapshot holds).
+ */
+data class BankPosition (
+    /**
+     * The revision that read had.
+     */
+    var `revision`: kotlin.Long
+    , 
+    /**
+     * How many episodes it held.
+     */
+    var `episodes`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastEpisode`: kotlin.String?
+    , 
+    /**
+     * How many sections it held.
+     */
+    var `sections`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastSection`: kotlin.String?
+    , 
+    /**
+     * How many memories it held.
+     */
+    var `nodes`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastNode`: kotlin.String?
+    , 
+    /**
+     * How many links it held.
+     */
+    var `edges`: kotlin.ULong
+    , 
+    /**
+     * The id of the last of them.
+     */
+    var `lastEdge`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankPosition: FfiConverterRustBuffer<BankPosition> {
+    override fun read(buf: ByteBuffer): BankPosition {
+        return BankPosition(
+            FfiConverterLong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankPosition) = (
+            FfiConverterLong.allocationSize(value.`revision`) +
+            FfiConverterULong.allocationSize(value.`episodes`) +
+            FfiConverterOptionalString.allocationSize(value.`lastEpisode`) +
+            FfiConverterULong.allocationSize(value.`sections`) +
+            FfiConverterOptionalString.allocationSize(value.`lastSection`) +
+            FfiConverterULong.allocationSize(value.`nodes`) +
+            FfiConverterOptionalString.allocationSize(value.`lastNode`) +
+            FfiConverterULong.allocationSize(value.`edges`) +
+            FfiConverterOptionalString.allocationSize(value.`lastEdge`)
+    )
+
+    override fun write(value: BankPosition, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`revision`, buf)
+            FfiConverterULong.write(value.`episodes`, buf)
+            FfiConverterOptionalString.write(value.`lastEpisode`, buf)
+            FfiConverterULong.write(value.`sections`, buf)
+            FfiConverterOptionalString.write(value.`lastSection`, buf)
+            FfiConverterULong.write(value.`nodes`, buf)
+            FfiConverterOptionalString.write(value.`lastNode`, buf)
+            FfiConverterULong.write(value.`edges`, buf)
+            FfiConverterOptionalString.write(value.`lastEdge`, buf)
+    }
+}
+
+
+
+/**
+ * A bank's rows as the stored JSON bodies, in insertion order.
+ */
+data class BankRows (
+    /**
+     * The bank's revision; every row below was read at it.
+     */
+    var `revision`: kotlin.Long
+    , 
+    /**
+     * The episodes, sections, memories and links are the whole bank (a fresh read, or the earlier read is no longer a prefix of the bank),
+     * not only the rows after the earlier read.
+     */
+    var `whole`: kotlin.Boolean
+    , 
+    /**
+     * The bank is at the earlier read's revision: nothing is returned and the earlier read stands.
+     */
+    var `unchanged`: kotlin.Boolean
+    , 
+    /**
+     * `MemoryEpisode` bodies.
+     */
+    var `episodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemorySection` bodies.
+     */
+    var `sections`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryNode` bodies.
+     */
+    var `nodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryEdge` bodies.
+     */
+    var `edges`: List<kotlin.String>
+    , 
+    /**
+     * Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
+     */
+    var `queue`: List<kotlin.String>
+    , 
+    /**
+     * Every declined condensation cluster key.
+     */
+    var `declinedCondensations`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
+    override fun read(buf: ByteBuffer): BankRows {
+        return BankRows(
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankRows) = (
+            FfiConverterLong.allocationSize(value.`revision`) +
+            FfiConverterBoolean.allocationSize(value.`whole`) +
+            FfiConverterBoolean.allocationSize(value.`unchanged`) +
+            FfiConverterSequenceString.allocationSize(value.`episodes`) +
+            FfiConverterSequenceString.allocationSize(value.`sections`) +
+            FfiConverterSequenceString.allocationSize(value.`nodes`) +
+            FfiConverterSequenceString.allocationSize(value.`edges`) +
+            FfiConverterSequenceString.allocationSize(value.`queue`) +
+            FfiConverterSequenceString.allocationSize(value.`declinedCondensations`)
+    )
+
+    override fun write(value: BankRows, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`revision`, buf)
+            FfiConverterBoolean.write(value.`whole`, buf)
+            FfiConverterBoolean.write(value.`unchanged`, buf)
+            FfiConverterSequenceString.write(value.`episodes`, buf)
+            FfiConverterSequenceString.write(value.`sections`, buf)
+            FfiConverterSequenceString.write(value.`nodes`, buf)
+            FfiConverterSequenceString.write(value.`edges`, buf)
+            FfiConverterSequenceString.write(value.`queue`, buf)
+            FfiConverterSequenceString.write(value.`declinedCondensations`, buf)
+    }
+}
+
+
+
+/**
  * One section or memory a packet shows a clerk (Kotlin `MemoryWorkItem`).
  */
 data class ClerkItem (
@@ -4789,6 +5017,462 @@ public object FfiConverterTypeLayeredMesh: FfiConverterRustBuffer<LayeredMesh> {
     override fun write(value: LayeredMesh, buf: ByteBuffer) {
             FfiConverterTypeMeshChunks.write(value.`opaque`, buf)
             FfiConverterTypeMeshChunks.write(value.`glass`, buf)
+    }
+}
+
+
+
+/**
+ * One body of the frame (`SpatialRenderBody`). `queen` is `form == "Nucleus"`; `insane` and `surface` are the two marks that glow.
+ */
+data class LightBodyRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `position`.
+     */
+    var `position`: PointRecord
+    , 
+    /**
+     * `radius`.
+     */
+    var `radius`: kotlin.Float
+    , 
+    /**
+     * The nucleus.
+     */
+    var `queen`: kotlin.Boolean
+    , 
+    /**
+     * `SPATIAL_MARK_INSANE in marks`.
+     */
+    var `insane`: kotlin.Boolean
+    , 
+    /**
+     * `SPATIAL_MARK_SURFACE in marks`.
+     */
+    var `surface`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightBodyRecord: FfiConverterRustBuffer<LightBodyRecord> {
+    override fun read(buf: ByteBuffer): LightBodyRecord {
+        return LightBodyRecord(
+            FfiConverterString.read(buf),
+            FfiConverterTypePointRecord.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightBodyRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypePointRecord.allocationSize(value.`position`) +
+            FfiConverterFloat.allocationSize(value.`radius`) +
+            FfiConverterBoolean.allocationSize(value.`queen`) +
+            FfiConverterBoolean.allocationSize(value.`insane`) +
+            FfiConverterBoolean.allocationSize(value.`surface`)
+    )
+
+    override fun write(value: LightBodyRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypePointRecord.write(value.`position`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+            FfiConverterBoolean.write(value.`queen`, buf)
+            FfiConverterBoolean.write(value.`insane`, buf)
+            FfiConverterBoolean.write(value.`surface`, buf)
+    }
+}
+
+
+
+/**
+ * A finished task's burst (`CompletionBurst`).
+ */
+data class LightBurstRecord (
+    /**
+     * `task`.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * `atEpochMillis`.
+     */
+    var `atMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightBurstRecord: FfiConverterRustBuffer<LightBurstRecord> {
+    override fun read(buf: ByteBuffer): LightBurstRecord {
+        return LightBurstRecord(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightBurstRecord) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterLong.allocationSize(value.`atMillis`)
+    )
+
+    override fun write(value: LightBurstRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterLong.write(value.`atMillis`, buf)
+    }
+}
+
+
+
+/**
+ * A tether of the scene (`SpatialConnection`), by the two bodies' ids.
+ */
+data class LightLinkRecord (
+    /**
+     * `from`.
+     */
+    var `from`: kotlin.String
+    , 
+    /**
+     * `to`.
+     */
+    var `to`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightLinkRecord: FfiConverterRustBuffer<LightLinkRecord> {
+    override fun read(buf: ByteBuffer): LightLinkRecord {
+        return LightLinkRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightLinkRecord) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`)
+    )
+
+    override fun write(value: LightLinkRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+    }
+}
+
+
+
+/**
+ * A delivery from one task's output to another's request (`TransferPulse`).
+ */
+data class LightPulseRecord (
+    /**
+     * `from`.
+     */
+    var `from`: kotlin.String
+    , 
+    /**
+     * `to`.
+     */
+    var `to`: kotlin.String
+    , 
+    /**
+     * `atEpochMillis`.
+     */
+    var `atMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightPulseRecord: FfiConverterRustBuffer<LightPulseRecord> {
+    override fun read(buf: ByteBuffer): LightPulseRecord {
+        return LightPulseRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightPulseRecord) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterLong.allocationSize(value.`atMillis`)
+    )
+
+    override fun write(value: LightPulseRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterLong.write(value.`atMillis`, buf)
+    }
+}
+
+
+
+/**
+ * A soft light the shader adds near a point (`SpatialLight`).
+ */
+data class LightRecord (
+    /**
+     * Where.
+     */
+    var `at`: PointRecord
+    , 
+    /**
+     * How far it reaches.
+     */
+    var `radius`: kotlin.Float
+    , 
+    /**
+     * Red.
+     */
+    var `red`: kotlin.Float
+    , 
+    /**
+     * Green.
+     */
+    var `green`: kotlin.Float
+    , 
+    /**
+     * Blue.
+     */
+    var `blue`: kotlin.Float
+    , 
+    /**
+     * How bright.
+     */
+    var `strength`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightRecord: FfiConverterRustBuffer<LightRecord> {
+    override fun read(buf: ByteBuffer): LightRecord {
+        return LightRecord(
+            FfiConverterTypePointRecord.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightRecord) = (
+            FfiConverterTypePointRecord.allocationSize(value.`at`) +
+            FfiConverterFloat.allocationSize(value.`radius`) +
+            FfiConverterFloat.allocationSize(value.`red`) +
+            FfiConverterFloat.allocationSize(value.`green`) +
+            FfiConverterFloat.allocationSize(value.`blue`) +
+            FfiConverterFloat.allocationSize(value.`strength`)
+    )
+
+    override fun write(value: LightRecord, buf: ByteBuffer) {
+            FfiConverterTypePointRecord.write(value.`at`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+            FfiConverterFloat.write(value.`red`, buf)
+            FfiConverterFloat.write(value.`green`, buf)
+            FfiConverterFloat.write(value.`blue`, buf)
+            FfiConverterFloat.write(value.`strength`, buf)
+    }
+}
+
+
+
+/**
+ * One memory spore the frame draws.
+ */
+data class LightSporeRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `position`.
+     */
+    var `position`: PointRecord
+    , 
+    /**
+     * `radius`.
+     */
+    var `radius`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightSporeRecord: FfiConverterRustBuffer<LightSporeRecord> {
+    override fun read(buf: ByteBuffer): LightSporeRecord {
+        return LightSporeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterTypePointRecord.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightSporeRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypePointRecord.allocationSize(value.`position`) +
+            FfiConverterFloat.allocationSize(value.`radius`)
+    )
+
+    override fun write(value: LightSporeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypePointRecord.write(value.`position`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+    }
+}
+
+
+
+/**
+ * A stored memory a task's request carried (`SporeUse`).
+ */
+data class LightUseRecord (
+    /**
+     * `sporeId`.
+     */
+    var `spore`: kotlin.String
+    , 
+    /**
+     * `atEpochMillis`.
+     */
+    var `atMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightUseRecord: FfiConverterRustBuffer<LightUseRecord> {
+    override fun read(buf: ByteBuffer): LightUseRecord {
+        return LightUseRecord(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightUseRecord) = (
+            FfiConverterString.allocationSize(value.`spore`) +
+            FfiConverterLong.allocationSize(value.`atMillis`)
+    )
+
+    override fun write(value: LightUseRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`spore`, buf)
+            FfiConverterLong.write(value.`atMillis`, buf)
+    }
+}
+
+
+
+/**
+ * A number held for one creature by its id: a beat rate, a beat phase or the rate its pulses leave at.
+ */
+data class LightValueRecord (
+    /**
+     * The creature's id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * The value.
+     */
+    var `value`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightValueRecord: FfiConverterRustBuffer<LightValueRecord> {
+    override fun read(buf: ByteBuffer): LightValueRecord {
+        return LightValueRecord(
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightValueRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterFloat.allocationSize(value.`value`)
+    )
+
+    override fun write(value: LightValueRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterFloat.write(value.`value`, buf)
     }
 }
 
@@ -8889,6 +9573,230 @@ public object FfiConverterSequenceTypeInputBindingRecord: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLightBodyRecord: FfiConverterRustBuffer<List<LightBodyRecord>> {
+    override fun read(buf: ByteBuffer): List<LightBodyRecord> {
+        val len = buf.getInt()
+        return List<LightBodyRecord>(len) {
+            FfiConverterTypeLightBodyRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightBodyRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightBodyRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightBodyRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightBodyRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightBurstRecord: FfiConverterRustBuffer<List<LightBurstRecord>> {
+    override fun read(buf: ByteBuffer): List<LightBurstRecord> {
+        val len = buf.getInt()
+        return List<LightBurstRecord>(len) {
+            FfiConverterTypeLightBurstRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightBurstRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightBurstRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightBurstRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightBurstRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightLinkRecord: FfiConverterRustBuffer<List<LightLinkRecord>> {
+    override fun read(buf: ByteBuffer): List<LightLinkRecord> {
+        val len = buf.getInt()
+        return List<LightLinkRecord>(len) {
+            FfiConverterTypeLightLinkRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightLinkRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightLinkRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightLinkRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightLinkRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightPulseRecord: FfiConverterRustBuffer<List<LightPulseRecord>> {
+    override fun read(buf: ByteBuffer): List<LightPulseRecord> {
+        val len = buf.getInt()
+        return List<LightPulseRecord>(len) {
+            FfiConverterTypeLightPulseRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightPulseRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightPulseRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightPulseRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightPulseRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightRecord: FfiConverterRustBuffer<List<LightRecord>> {
+    override fun read(buf: ByteBuffer): List<LightRecord> {
+        val len = buf.getInt()
+        return List<LightRecord>(len) {
+            FfiConverterTypeLightRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightSporeRecord: FfiConverterRustBuffer<List<LightSporeRecord>> {
+    override fun read(buf: ByteBuffer): List<LightSporeRecord> {
+        val len = buf.getInt()
+        return List<LightSporeRecord>(len) {
+            FfiConverterTypeLightSporeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightSporeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightSporeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightSporeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightSporeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightUseRecord: FfiConverterRustBuffer<List<LightUseRecord>> {
+    override fun read(buf: ByteBuffer): List<LightUseRecord> {
+        val len = buf.getInt()
+        return List<LightUseRecord>(len) {
+            FfiConverterTypeLightUseRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightUseRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightUseRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightUseRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightUseRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLightValueRecord: FfiConverterRustBuffer<List<LightValueRecord>> {
+    override fun read(buf: ByteBuffer): List<LightValueRecord> {
+        val len = buf.getInt()
+        return List<LightValueRecord>(len) {
+            FfiConverterTypeLightValueRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LightValueRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLightValueRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LightValueRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLightValueRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeObservedArtifact: FfiConverterRustBuffer<List<ObservedArtifact>> {
     override fun read(buf: ByteBuffer): List<ObservedArtifact> {
         val len = buf.getInt()
@@ -9462,6 +10370,38 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * The whole bank at `path`, read-only (`MemoryStore.read`). One crossing in and out.
+         */
+    @Throws(FfiException::class) fun `bankRead`(`path`: kotlin.String): BankRows {
+            return FfiConverterTypeBankRows.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_bank_read(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The bank at `path` as it is now, given where an earlier read stopped (`MemoryStore.readSince`): the rows added since when the bank is the
+         * earlier read plus rows, nothing when it has not moved, the whole bank when the earlier read is no longer a prefix of it.
+         */
+    @Throws(FfiException::class) fun `bankReadSince`(`path`: kotlin.String, `previous`: BankPosition): BankRows {
+            return FfiConverterTypeBankRows.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_bank_read_since(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterTypeBankPosition.lower(`previous`),_status)
+}
+    )
+    }
+    
+
+        /**
          * **Clerks** (the sectioning, tag, phrase, summary, category, association and condensation stages): the deterministic clerk
          * `role` over `packet`, at `now`. No bank is read. A node or edge the clerk built that the bank would refuse
          * (Kotlin's `init` checks) comes back as an error, as the Kotlin constructor throws.
@@ -9782,6 +10722,31 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`workflowId`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Works out one frame's lights (`aive_core::lights::build_lights`, Kotlin `spatialLights`): strongest first, at most 48. `rates`,
+         * `phases` and `pulse_rates` are the maps the renderer holds, in their iteration order (the order the lights are added in, which decides
+         * ties). One crossing per frame.
+         */ fun `buildSpatialLights`(`nowMillis`: kotlin.Long, `bodies`: List<LightBodyRecord>, `spores`: List<LightSporeRecord>, `connections`: List<LightLinkRecord>, `uses`: List<LightUseRecord>, `pulses`: List<LightPulseRecord>, `rates`: List<LightValueRecord>, `phases`: List<LightValueRecord>, `pulseRates`: List<LightValueRecord>, `bursts`: List<LightBurstRecord>): List<LightRecord> {
+            return FfiConverterSequenceTypeLightRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_spatial_lights(
+    
+        
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterSequenceTypeLightBodyRecord.lower(`bodies`),
+        FfiConverterSequenceTypeLightSporeRecord.lower(`spores`),
+        FfiConverterSequenceTypeLightLinkRecord.lower(`connections`),
+        FfiConverterSequenceTypeLightUseRecord.lower(`uses`),
+        FfiConverterSequenceTypeLightPulseRecord.lower(`pulses`),
+        FfiConverterSequenceTypeLightValueRecord.lower(`rates`),
+        FfiConverterSequenceTypeLightValueRecord.lower(`phases`),
+        FfiConverterSequenceTypeLightValueRecord.lower(`pulseRates`),
+        FfiConverterSequenceTypeLightBurstRecord.lower(`bursts`),_status)
 }
     )
     }
