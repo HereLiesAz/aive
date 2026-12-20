@@ -15,5 +15,12 @@ class RepositoryWorkflowEventSink(
             throw cancelled
         } catch (_: Exception) {
         }
+        // The live agents of its run are cued by it too (the memory layer's own queue; this returns at once).
+        try {
+            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.workflowEventCue?.invoke(event)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
     }
 }

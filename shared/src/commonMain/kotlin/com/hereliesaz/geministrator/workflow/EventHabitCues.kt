@@ -19,7 +19,7 @@ import kotlinx.coroutines.sync.withLock
  *
  * Once per event and habit: the key is the event's own identity and the reference, so a repeated report of the same event, or
  * the story line the firing itself writes, does not fire a habit twice. An event that names no task has nothing to follow, and an
- * event of a run that has already finished has nothing to be added to: each becomes a [HabitLaunch] instead, which
+ * event of a run that has already finished has nothing to be added to (and neither has a keeper's message, which is a cue too): each becomes a [HabitLaunch] instead, which
  * `ApplicationRuntime` acts on once no run is unfinished, by starting a minimal run of that one habit's step ([HabitLaunching]):
  * behind its approval task unless every earlier use ran ungated or the keeper approved its continued use, exactly as an added
  * step is. A task a habit itself added (its id starts with [HABIT_TASK_PREFIX]) is never a source of cues: a macro's own events
@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class EventHabitCues(
     private val read: () -> (suspend (WorkflowEvent) -> List<String>)? = { MemoryRuntimeBridge.eventCueSink },
+    private val readText: () -> (suspend (workflowId: String, text: String) -> List<String>)? = { MemoryRuntimeBridge.textCueSink },
 ) {
     private val lock = Mutex()
     private val queued = mutableListOf<HabitChoice>()
@@ -56,6 +57,31 @@ class EventHabitCues(
                 } else if (queued.size < MAX_QUEUED) {
                     queued += HabitChoice(event.workflowRunId, TaskDefinitionId(taskId), "event:${event::class.simpleName}", ref)
                 }
+            }
+        }
+    }
+
+    /**
+     * A message the keeper sent to an agent of [runId], read as a cue the way an event is: it names no task, so a habit it recalls is
+     * a [HabitLaunch] (source `keeper`), not a step added after one. Once per message and habit. Never fails the send.
+     */
+    suspend fun onKeeperMessage(runId: WorkflowRunId, text: String, atEpochMillis: Long) {
+        val sink = readText() ?: return
+        if (text.isBlank()) return
+        val refs = try {
+            sink(runId.value, text.take(EventCues.MAX_CHARS))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (refs.isEmpty()) return
+        val identity = "keeper:${runId.value}:${text.hashCode()}:$atEpochMillis"
+        lock.withLock {
+            for (ref in refs.distinct().take(MAX_REFS)) {
+                if (!seen.add("$identity|$ref")) continue
+                while (seen.size > MAX_SEEN) seen.remove(seen.first())
+                if (launches.size < MAX_QUEUED) launches += HabitLaunch(runId, "keeper", ref, atEpochMillis)
             }
         }
     }
