@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **`SLEEP.md`: five questions were never open.** The sleep-state questions a documentation cleanup had left for the owner (a swarm paused for the keeper, short before long, the second stage from sleeping on, what the long-term passes are, the desktop background process) are answered by the owner's own definitions and messages; the section now says so, with the answers, and keeps one real gap: `SleepState.allowsLongTerm` is defined and nothing reads it. Documentation only: nothing compiled, run or built.
 - **`docs/architecture/SLEEP.md` is cleaned of merge residue.** The second-embedding-stage paragraph (five versions), the mycelial-layout paragraph (four) and two incompatible definitions of the sleep states are each reduced to one statement that matches the code today; the owner's 2026-12-15 definitions are quoted verbatim and four code-against-definition questions are left open for the owner. Documentation only: nothing compiled or run.
 
 - **Vocabulary gains the owner's memory words (`docs/Vocabulary.md`).** Context, Memories, Rememories and Neighborhood (owner, 2026-12-20) are mapped to the code, with a note that the code's node kinds do not map one to one onto them. Documentation only: no string, identifier or test changed; nothing compiled or run.
