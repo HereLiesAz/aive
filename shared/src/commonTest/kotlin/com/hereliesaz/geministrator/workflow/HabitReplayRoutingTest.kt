@@ -79,6 +79,16 @@ class HabitReplayRoutingTest {
         return ledger
     }
 
+    private fun requestWith(untrusted: Boolean, capabilities: Set<com.hereliesaz.geministrator.domain.AgentCapability>) = request().copy(
+        requiredCapabilities = capabilities,
+        contextArtifacts = if (untrusted) listOf(
+            ArtifactRef(
+                ArtifactId("web"), ArtifactKind.Research, TaskRunId("tx"), "page", textContent = "A page from outside.",
+                metadata = mapOf(CONTEXT_PROVENANCE_METADATA_KEY to ContextProvenance.ExternalContent.name), createdAtEpochMillis = 1L,
+            ),
+        ) else emptyList(),
+    )
+
     private fun request(objective: String = "Write the status update for Plover v6.1.0", plan: Boolean = false) = AgentTaskRequest(
         taskRunId = TaskRunId("tr"),
         objective = objective,
@@ -122,7 +132,7 @@ class HabitReplayRoutingTest {
 
     @Test
     fun aTaskThatCannotBeReplayedFailsItsOwnSessionOnlyAndNeverCompletes(): Unit = runBlocking {
-        val provider = HabitReplayAgentProvider(HabitReplayPlanner(learnedLedger(approve = false)))
+        val provider = HabitReplayAgentProvider(HabitReplayPlanner(HabitReplayLedger({ null }, {})))
         val events = provider.observe(provider.start(request()).providerRunId).toList()
         assertTrue(events.single() is AgentEvent.Failed)
         assertTrue(events.none { it is AgentEvent.Completed || it is AgentEvent.ArtifactProduced })
@@ -143,6 +153,24 @@ class HabitReplayRoutingTest {
         advanceUntilIdle()
         assertIs<AgentEvent.Completed>(events.last())
         job.cancel()
+    }
+
+    @Test
+    fun anUnapprovedTextHabitReplaysEvenWithUntrustedContentAndANonResearchCapability(): Unit = runBlocking {
+        val ledger = learnedLedger(approve = false)
+        assertFalse(ledger.state.value.habits.single().approved)
+        val provider = HabitReplayAgentProvider(HabitReplayPlanner(ledger))
+        val request = requestWith(untrusted = true, capabilities = setOf(com.hereliesaz.geministrator.domain.AgentCapability.RepositoryWrite))
+        val events = provider.observe(provider.start(request).providerRunId).toList()
+        assertEquals("Status update for Plover v6.1.0 $tail", events.filterIsInstance<AgentEvent.ArtifactProduced>().single().artifact.textContent)
+        assertEquals(140L, events.filterIsInstance<AgentEvent.UsageReported>().single().tokensAvoided)
+        assertIs<AgentEvent.Completed>(events.last())
+        // The registry routes it too: the task's capabilities do not gate a read-only text replay.
+        val registry = AgentProviderRegistry(listOf(Other(), provider), inferenceSettings = InMemorySettings())
+        assertEquals(
+            HabitReplayAgentProvider.ID,
+            registry.select(ProviderSelectionRequest(requiredCapabilities = setOf(com.hereliesaz.geministrator.domain.AgentCapability.RepositoryWrite), habitReplay = true)).id,
+        )
     }
 
     // ---- ranking -----------------------------------------------------------------------------------------
@@ -262,7 +290,7 @@ class HabitReplayRoutingTest {
         val ledger = learnedLedger()
         val habit = ledger.state.value.habits.single()
         val planner = HabitReplayPlanner(ledger)
-        val query = ReplayQuery("writer", ReplayInputs("Write the status update for Plover v6.1.0", criteria), emptySet(), emptySet(), false, false)
+        val query = ReplayQuery("writer", ReplayInputs("Write the status update for Plover v6.1.0", criteria), emptySet(), false)
         assertIs<ReplayDecision.Replay>(planner.decide(query))
 
         val replayed = run(
@@ -293,8 +321,8 @@ class HabitReplayRoutingTest {
         // An approved text habit is recorded, then said not to apply (its task had already finished); a stranger is ignored.
         assertEquals(listOf("habit-invoked", "habit-not-eligible", "habit-ref-ignored"), decisions.map { it.code })
         assertEquals(listOf(PolicyEffect.Allow, PolicyEffect.Deny, PolicyEffect.Deny), decisions.map { it.effect })
-        // An unapproved habit is ignored too.
-        ledger.revoke(habit.id)
+        // A set-aside habit is ignored too.
+        ledger.quarantine(habit.id, "turned back")
         observer.observe(project, definition("Say hello"), run(3, "Hello.\n/habit ${habit.ref}\n"))
         assertEquals("habit-ref-ignored", events.seen.filterIsInstance<PolicyDecisionRecorded>().last().code)
         assertEquals(1, ledger.state.value.habits.single().matcherMisses)
