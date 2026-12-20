@@ -107,7 +107,7 @@ pub struct GraphFinding {
 }
 
 /// A conditional task always names its target; without one there is nothing to wait for.
-fn condition_of(kind: ConditionKind, target: Option<String>) -> Condition {
+pub(crate) fn condition_of(kind: ConditionKind, target: Option<String>) -> Condition {
     match (kind, target) {
         (ConditionKind::OnAnyOutcome, Some(target)) => Condition::OnAnyOutcome(target),
         (ConditionKind::OnFailure, Some(target)) => Condition::OnFailure(target),

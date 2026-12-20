@@ -879,6 +879,40 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun anOpenedRunMachineSnapshotsAsKotlinDoesAndAnIdleTickAsksNothing() {
+        var withReasons = 0
+        for (seed in 1..400) {
+            val rng = Random(seed)
+            val n = 1 + rng.nextInt(7)
+            val tasks = (0 until n).map { i ->
+                TaskDefinition(id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"))
+            }
+            val undecided = tasks.map { it.id }.filter { rng.nextInt(8) == 0 }.toSet()
+            val taskRuns = tasks.associate { task ->
+                val reason = if (rng.nextInt(3) == 0) BlockingReason(code = ROLE_BUDGET_SPENT, message = "reason ${task.id.value} given") else null
+                if (reason != null) withReasons++
+                task.id to TaskRun(
+                    id = TaskRunId("r${task.id.value}-$seed"), taskDefinitionId = task.id, status = TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)],
+                    attempt = 1 + rng.nextInt(4), assignedRoleId = null, blockingReason = reason,
+                )
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.entries[rng.nextInt(WorkflowRunStatus.entries.size)], taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val before = com.hereliesaz.geministrator.workflow.RunMachineCrossings.count
+            val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), run, undecided)
+            machine.use {
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(run, undecided), it.snapshot(), "Rust and Kotlin snapshot seed $seed differently")
+                val answer = it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + seed)))
+                assertTrue(!answer.persist && answer.changes.isEmpty() && answer.entries.isEmpty() && answer.effects.isEmpty() && answer.runStatus == null, "an idle tick answered something for seed $seed")
+            }
+            assertEquals(3L, com.hereliesaz.geministrator.workflow.RunMachineCrossings.count - before, "open, snapshot and step are three crossings")
+        }
+        assertTrue(withReasons > 100, "only $withReasons tasks had a blocking reason")
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {
