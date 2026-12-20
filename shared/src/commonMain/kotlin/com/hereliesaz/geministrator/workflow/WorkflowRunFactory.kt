@@ -133,7 +133,7 @@ object WorkflowRunFactory {
     ): WorkflowRun {
         val definitionsById = definition.tasks.associateBy { it.id }
         // Which blocked tasks their dependencies release, skip or leave waiting: on Android and the desktop one call
-        // into Rust, in the browser the Kotlin rule (settleInKotlin), which the Rust port is tested against.
+        // into Rust; the Kotlin rule (settleInKotlin) is the oracle the Rust port is tested against.
         val settlements = settleDependencies(definition, run, undecidedFailures)
         val refreshed = run.taskRuns.mapValues { (taskId, taskRun) ->
             if (taskRun.status != TaskRunStatus.Blocked) return@mapValues taskRun
@@ -246,7 +246,7 @@ object WorkflowRunFactory {
     /**
      * The dependency half of [refreshReadiness], in Kotlin: for every blocked task that its dependencies can still move,
      * whether its condition is met, can never be met, or is still waiting. A task that is not blocked, is held by an
-     * unavailable executor or a spend breaker, or has no definition has no entry. This is the browser's rule and the
+     * unavailable executor or a spend breaker, or has no definition has no entry. This is the Kotlin rule and the
      * oracle `NativeCoreParityTest` tests the Rust port against (`aive_core::workflow::readiness`).
      */
     internal fun settleInKotlin(

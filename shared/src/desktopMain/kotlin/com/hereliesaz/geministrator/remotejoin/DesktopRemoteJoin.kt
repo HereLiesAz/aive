@@ -1,8 +1,10 @@
 package com.hereliesaz.geministrator.remotejoin
 
+import com.hereliesaz.geministrator.appLog
 import com.hereliesaz.geministrator.hostbridge.HostBridgeEngine
 import com.hereliesaz.geministrator.hostbridge.RemoteJoinControl
 import com.hereliesaz.geministrator.hostbridge.RemoteJoinState
+import com.hereliesaz.geministrator.isPlainReason
 import java.io.File
 import java.net.InetAddress
 import java.util.prefs.Preferences
@@ -70,13 +72,14 @@ class DesktopRemoteJoin(
             // The person's own certificate, when a file is named here or in AIVE_REMOTE_JOIN_KEYSTORE; otherwise the app makes its own.
             if (certificateFile.isNotBlank()) JoinCertificates.supplied(certificateFile, certificatePasswordFile) else JoinCertificates.selfSigned(dir)
         } catch (e: Exception) {
-            problem = e.message ?: "The certificate could not be made"
+            problem = e.message?.takeIf(::isPlainReason)?.trim() ?: "The certificate could not be made"
             return problem.orEmpty()
         }
         val h = RemoteJoinHandler(bridge, codes, now, ::note)
         val s = RemoteJoinServer(h, list, ::note, limits, now, socketFactory = socketFactory(cert, InetAddress.getByAddress(ByteArray(4))))
         val bound = try { s.start(port) } catch (e: Exception) {
-            problem = "It could not listen on port $port (${e.message?.take(80) ?: "is it in use?"})"
+            appLog("RemoteJoin", "Could not listen on port $port: ${e::class.simpleName}: ${e.message}".take(300))
+            problem = "It could not listen on port $port. Is it in use?"
             return problem.orEmpty()
         }
         synchronized(this) { server = s; handler = h; certificate = cert; problem = null }

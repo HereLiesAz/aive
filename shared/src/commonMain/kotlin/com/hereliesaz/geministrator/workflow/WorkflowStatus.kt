@@ -10,13 +10,12 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
  * cancelled, anyone waiting on a person, any failure, else running.
  *
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::status` through `rust/crates/aive-ffi`); if the
- * native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. The browser has no native library
- * (docs/NATIVE-LIBRARIES.md), so there it is [deriveWorkflowStatusInKotlin]. `NativeCoreParityTest` pins the two together, and
+ * native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together, and
  * `jvm_status_parity.rs` pins Rust to a Java transcription of the Kotlin rule.
  */
 internal expect fun deriveWorkflowStatus(run: WorkflowRun): WorkflowRunStatus
 
-/** The Kotlin rule, unchanged: the browser's derivation and the oracle the Rust port is tested against. */
+/** The Kotlin rule, unchanged: the oracle the Rust port is tested against. */
 internal fun deriveWorkflowStatusInKotlin(run: WorkflowRun): WorkflowRunStatus {
     if (run.status.isEnded()) return run.status
     // An optional creature set aside for good (handleFailure marked it) is neither a failure nor unfinished work;

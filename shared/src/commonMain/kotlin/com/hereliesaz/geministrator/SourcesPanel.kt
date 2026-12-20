@@ -220,7 +220,7 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     val cliIds = cliRows.map { it.spec.id }
     val entries = remember(actions.linked, actions.failed, endpointsNow, cliIds, cliOn) {
         // A vendor's web account and free link are ways in on its page, not rows of their own.
-        orderedSources(ProviderCatalog.listed().filter { vendorOf(it.id) == null } + cliIds.mapNotNull(ProviderCatalog::entry), linkedAll, actions.failed.keys.map { vendorOf(it) ?: it }.toSet())
+        orderedSources(ProviderCatalog.entries.filter { vendorOf(it.id) == null } + cliIds.mapNotNull(ProviderCatalog::entry), linkedAll, actions.failed.keys.map { vendorOf(it) ?: it }.toSet())
     }
     // Read in composition: switching a Source off moves it from Enabled to Disabled at once. A command-line agent is on or off in its own page.
     // A vendor is linked and on when any way in to it is: its key, its signed-in account, its free link or its agent.

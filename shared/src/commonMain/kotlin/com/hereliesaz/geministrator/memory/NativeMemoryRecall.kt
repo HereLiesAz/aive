@@ -66,8 +66,8 @@ internal object NativeVectorsEpoch {
  * Slice 2 of docs/RUST-MEMORY-SWITCHOVER.md: recall over a lineage of bank files, read-only, in one call into Rust (`aive_memory::recall`,
  * through rust/crates/aive-ffi). [bankPaths] are the banks' SQLite files, the workflow's own first. Kotlin keeps writing the files; Rust opens its
  * own read-only connection on each. On Android and the desktop a library that is missing or from another API version throws
- * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; a bank Rust cannot read does too. The browser has no native
- * library and no bank file, so there these return `null` ([nativeRecallSupported] is false) and the caller uses [GraphMemoryTool], which is also
+ * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; a bank Rust cannot read does too. A store with no
+ * bank file returns `null` and the caller uses [GraphMemoryTool], which is also
  * the oracle (`NativeCoreParityTest`).
  */
 internal expect val nativeRecallSupported: Boolean
@@ -91,7 +91,7 @@ internal expect fun expandNatively(
 /** `GraphMemoryTool.termFrequency` over [bankPaths]. */
 internal expect fun termFrequencyNatively(bankPaths: List<String>, term: String, options: NativeRecallOptions): MemoryTermFrequency?
 
-/** Hands Rust the gzip'd WordNet resource (`aive-wordnet-v1.txt.gz`), once per process; a second call changes nothing. No-op in the browser. */
+/** Hands Rust the gzip'd WordNet resource (`aive-wordnet-v1.txt.gz`), once per process; a second call changes nothing. */
 internal expect fun loadNativeWordNet(gz: ByteArray)
 
 /** Slice 1's entry point, kept as the lineage of one bank with no embedder and no WordNet: `NativeCoreParityTest` compares it with [GraphMemoryTool]. */

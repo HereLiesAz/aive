@@ -102,8 +102,7 @@ data class MemoryTemporalIndex(
                 val parentBuckets = byLevel.getValue(parent)
 
                 // Group once by parent window and process oldest parent groups first. Keep this in
-                // common-Kotlin collection APIs so the same implementation compiles on JVM, JS,
-                // and Wasm. The previous implementation repeatedly rescanned the entire active map
+                // common-Kotlin collection APIs so the same implementation compiles on every target. The previous implementation repeatedly rescanned the entire active map
                 // for every rollup, which became quadratic for sparse long-lived histories.
                 val childrenByParent = active.values
                     .groupBy { child -> align(child.startEpochMillis, parent.durationMillis) }

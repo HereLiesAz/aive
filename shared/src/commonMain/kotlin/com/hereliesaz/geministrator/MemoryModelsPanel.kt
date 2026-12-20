@@ -114,7 +114,7 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
                 }
                 Text(stringResource(Res.string.memmodel_row, row.eyebrow, row.name), style = deviceDim)
                 Text(state, style = deviceDim)
-                row.error?.let { Text(stringResource(Res.string.memmodel_failed, it), style = deviceDim) }
+                row.error?.let { Text(stringResource(Res.string.memmodel_failed, plainFailureLine(it)), style = deviceDim) }
                 if (row.canInstall) {
                     HudAction(stringResource(Res.string.memmodel_install), {
                         scope.launch { told = changeModel(controller, row, install = true) }
@@ -199,7 +199,7 @@ private suspend fun changeModel(controller: MemoryLayerController, row: MemoryMo
     }
     val status = manager.models.value.firstOrNull { it.id == row.id }
     if (install && (status == null || !status.installed)) {
-        return status?.error?.let { Told(Res.string.memmodel_failed, listOf(it)) }
+        return status?.error?.let { Told(Res.string.memmodel_failed, listOf(plainFailureLineOutsideComposition(it))) }
     }
     controller.updateSettings { it.afterModelChange(row.id, installed = install) }
     return if (row.isEmbedder) Told(if (install) Res.string.memmodel_embedder_on else Res.string.memmodel_embedder_off) else null

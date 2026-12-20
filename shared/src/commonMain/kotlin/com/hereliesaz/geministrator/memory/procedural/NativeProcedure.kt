@@ -7,8 +7,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 /*
  * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event
  * (rust/crates/aive-ffi/src/habits.rs). On Android and the desktop a library that is missing or from another API version throws
- * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The browser has no native library, so each returns `null`
- * there and the caller uses [SqlProcedureStore] and the Kotlin observers, which are also the oracle (`NativeCoreParityTest`).
+ * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. A store with no file returns `null`
+ * and the caller uses [SqlProcedureStore] and the Kotlin observers, which are also the oracle (`NativeCoreParityTest`).
  */
 
 /**
@@ -64,5 +64,5 @@ internal interface NativeHabitObserver {
     ): NativeHabitObservation
 }
 
-/** A fresh [NativeHabitObserver], or null in the browser. */
+/** A fresh [NativeHabitObserver], or null when there is no native core to ask. */
 internal expect fun nativeHabitObserver(): NativeHabitObserver?
