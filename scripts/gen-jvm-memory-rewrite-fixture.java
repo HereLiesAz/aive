@@ -1,8 +1,8 @@
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_rewrite_fixture.txt: the Kotlin size-budget passes MemoryRewrite.kt (the S-curve, compress,
 // fit, version metadata, detail spill), MemoryTimeRange.kt, MemoryValidTime.versionValidFrom, MemoryAssociationStrength.kt, memorySentences
 // (MemorySectioning.kt) and MemoryConsolidator.fitCondensation + condensationEngineEdges, transcribed into Java. The regexes are the Kotlin ones verbatim, on
-// java.util.regex. The retention weight of a sentence (the salience filter, not yet ported) is a stand-in both sides share: (fnv(sentence) mod 1000) / 1000, plus 0.1 when
-// the sentence carries detail. Run (any JDK 21):
+// java.util.regex. The retention weight of a sentence is the real one: MemoryRewrite.weigher over MemorySalienceFeatures.kt (score, terms, idf, looksStronglyTechnical),
+// regexes verbatim. Deliberation prompt terms are kept to two distinct words, so the Kotlin HashSet's iteration order cannot change a sum. Run (any JDK 21):
 //   java scripts/gen-jvm-memory-rewrite-fixture.java > rust/crates/aive-memory/tests/data/jvm_memory_rewrite_fixture.txt
 // Strings are "h" + hex of their UTF-8 bytes (no non-BMP text: a cut through a surrogate pair cannot be written down); lists are comma-joined, "-" is empty. SplitMix64, seed 11.
 import java.nio.charset.StandardCharsets;
@@ -27,6 +27,7 @@ public class gen_jvm_memory_rewrite_fixture {
 
     // ---- kotlin helpers
     static boolean kws(char c) { return Character.isWhitespace(c) || Character.isSpaceChar(c); }
+    static boolean blank(String s) { for (int i = 0; i < s.length(); i++) if (!kws(s.charAt(i))) return false; return true; }
     static String ktTrim(String s) { int a = 0, b = s.length(); while (a < b && kws(s.charAt(a))) a++; while (b > a && kws(s.charAt(b - 1))) b--; return s.substring(a, b); }
     static long fnv(String text) { long hash = -0x340d631b7bdddcdbL; for (int i = 0; i < text.length(); i++) { hash ^= (long) text.charAt(i); hash *= 0x100000001b3L; } return hash; }
 
@@ -123,7 +124,8 @@ public class gen_jvm_memory_rewrite_fixture {
     static final Pattern CLAUSE = Pattern.compile("[,;:]\\s+");
     static final Pattern FUNCTION_WORDS = Pattern.compile("\\b(the|a|an|of|that|which|very|just|really)\\s+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     static boolean hasDetail(String t) { return DETAIL.matcher(t).find(); }
-    static double weight(String s) { double w = (double) Long.remainderUnsigned(fnv(s), 1000) / 1000.0; return hasDetail(s) ? w + 0.1 : w; }
+    static java.util.function.ToDoubleFunction<String> W = x -> 0.0;
+    static double weight(String s) { return W.applyAsDouble(s); }
     static String normalize(String t) { String x = ktTrim(t.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ")); int e = x.length(); while (e > 0 && ".!?".indexOf(x.charAt(e - 1)) >= 0) e--; return x.substring(0, e); }
     static String cut(String text, int limit) {
         String terse = ktTrim(FUNCTION_WORDS.matcher(text).replaceAll("").replaceAll("\\s+", " "));
@@ -157,6 +159,35 @@ public class gen_jvm_memory_rewrite_fixture {
     }
     static String final_join(List<Integer> idx, List<String> parts) { return idx.stream().map(parts::get).collect(Collectors.joining("; ")); }
 
+
+    static final Pattern TIMESTAMP = Pattern.compile("\\d{4}-\\d\\d-\\d\\d[T ]\\d\\d:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?(?:Z|[+-]\\d\\d:?\\d\\d)?|\\b\\d\\d:\\d\\d:\\d\\d(?:[.,]\\d+)?");
+    static final Pattern QUOTED_V = Pattern.compile("\"[^\"]*\"|'[^']*'");
+    static final Pattern PATHISH = Pattern.compile("(?:[\\w.@-]+/)+[\\w.@-]+");
+    static final Pattern HEX = Pattern.compile("\\b(?:0x)?[0-9a-fA-F]{6,}\\b|\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b");
+    static final Pattern NUMBER_V = Pattern.compile("\\d+(?:\\.\\d+)?");
+    static final Pattern TOOL_NOISE = Pattern.compile("^\\s*> Task :\\S+ (?:UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE)\\s*$|^\\s*(?:Downloading|Download|Downloaded|Resolving|Fetching|Progress)\\b.*\\d+\\s*%|" + "^\\s*\\[[=#>\\-. ]{5,}\\]|^\\s*\\d+%\\s*[|\\[]", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    static String lineTemplate(String line) { String t = ktTrim(line); t = TIMESTAMP.matcher(t).replaceAll("<t>"); t = QUOTED_V.matcher(t).replaceAll("<q>"); t = PATHISH.matcher(t).replaceAll("<p>"); t = HEX.matcher(t).replaceAll("<h>"); return NUMBER_V.matcher(t).replaceAll("<n>"); }
+    static Object[] collapse(String text) {
+        String[] lines = text.split("\r\n|\n|\r", -1); if (lines.length < 4) return new Object[]{text, 0};
+        String[] templates = new String[lines.length]; Map<String, Integer> counts = new HashMap<>(), last = new HashMap<>();
+        for (int i = 0; i < lines.length; i++) { templates[i] = lineTemplate(lines[i]); counts.merge(templates[i], 1, Integer::sum); last.put(templates[i], i); }
+        Set<String> seen = new HashSet<>(); int dropped = 0; List<String> kept = new ArrayList<>();
+        for (int i = 0; i < lines.length; i++) { String t = templates[i]; boolean repeats = counts.getOrDefault(t, 0) >= 3 && !blank(t); boolean keep = !repeats || seen.add(t) || last.get(t) == i; if (!keep) dropped++; if (keep || blank(lines[i])) kept.add(lines[i]); }
+        return dropped == 0 ? new Object[]{text, 0} : new Object[]{String.join("\n", kept), dropped};
+    }
+    static boolean toolNoise(String text) { List<String> ls = Arrays.stream(text.split("\r\n|\n|\r", -1)).filter(l -> !blank(l)).toList(); return !ls.isEmpty() && ls.stream().allMatch(l -> TOOL_NOISE.matcher(l).find()); }
+    static TreeSet<String> shingles(String text) {
+        String normalized = ktTrim(text.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ")); TreeSet<String> out = new TreeSet<>();
+        long spaces = normalized.chars().filter(c -> c == ' ').count();
+        if (technical(text) || spaces < 6) { for (int i = 0; i <= normalized.length() - 5; i++) out.add(normalized.substring(i, i + 5)); }
+        else { String[] words = normalized.split(" ", -1); for (int i = 0; i <= words.length - 3; i++) out.add(String.join(" ", Arrays.asList(words).subList(i, i + 3))); }
+        return out;
+    }
+    static double jaccard(Set<String> l, Set<String> r) { if (l.isEmpty() || r.isEmpty()) return 0.0; Set<String> small = l.size() <= r.size() ? l : r, large = small == l ? r : l; long shared = small.stream().filter(large::contains).count(); return (double) shared / (l.size() + r.size() - shared); }
+    static final String[] LOGLINES = {"> Task :app:compileKotlin UP-TO-DATE", "> Task :app:test FROM-CACHE", "Downloading kotlin-stdlib.jar 45%", "Resolving dependencies 100 %", "[=====>    ]", " 45% [###   ]", "2026-03-02T10:11:12Z INFO started worker 3", "2026-03-02 10:11:13,456 WARN slow", "12:34:56.789 tick",
+        "src/main/kotlin/Foo.kt:12 error: bad thing", "id 123e4567-e89b-12d3-a456-426614174000 done", "hash deadbeef and 0xCAFEBABE12 here", "value 'quoted' and \"double\" 3.14 items", "plain words here", "  ", "", "Error: it failed\tbadly", "TODO next step is to call fooBar() with snake_case_id", "GET /api/v1/items 200", "Because we decided to use the cache, always."};
+    static String logText() { StringBuilder b = new StringBuilder(); int n = 1 + rnd(9); String sep = pick(new String[]{"\n", "\n", "\r\n", "\r"}); for (int i = 0; i < n; i++) { if (i > 0) b.append(sep); String l = pick(LOGLINES); int rep = rnd(4) == 0 ? 1 + rnd(4) : 1; for (int k = 0; k < rep; k++) { if (k > 0) b.append(sep); b.append(l.replace("3", String.valueOf(rnd(10)))); } } return b.toString(); }
+
     // ---- bank reads
     static List<S> states(Bank b, List<String> ids) {
         Map<String, N> byId = new HashMap<>(); for (N n : b.nodes) byId.put(n.id, n);
@@ -175,7 +206,55 @@ public class gen_jvm_memory_rewrite_fixture {
         return out;
     }
     static boolean exactRepeat(Bank b, String text, List<String> ids) { Set<String> s = new HashSet<>(ids); List<String> texts = b.nodes.stream().filter(n -> s.contains(n.id)).map(n -> normalize(n.text)).toList(); return !texts.isEmpty() && texts.stream().allMatch(t -> t.equals(normalize(text))); }
-    static Comp fit(Bank b, String text, List<String> preds) { if (exactRepeat(b, text, preds)) return new Comp(text, List.of()); return compress(text, limit(states(b, preds))); }
+
+    // ---- MemorySalienceFeatures + MemoryRewrite.weigher
+    static final Pattern SPECIFIC = Pattern.compile("https?://\\S+|(?:[\\w.-]+/)+[\\w.-]+|\\b[a-z]+[A-Z]\\w*\\b|\\b\\w+_\\w+\\b|`[^`]+`|\\b\\d+(?:\\.\\d+)*\\b");
+    static final Pattern DECISION = Pattern.compile("\\b(decid\\w*|chose|choose|prefer\\w*|must|never|always|should|instead|because|agreed|requirement|will use|going with)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    static final Pattern ERROR = Pattern.compile("\\b(error|exception|fail\\w*|crash\\w*|bug|FAIL)\\b|error:", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    static final Pattern ACTION_ITEM = Pattern.compile("\\b(TODO|FIXME|next step|follow[- ]up|need(?:s)? to|remaining|blocked on)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    static final Pattern TERM = Pattern.compile("[a-z][a-z0-9_]+");
+    static final Pattern TECH_PATH = Pattern.compile("(?:^|\\s)([A-Za-z0-9_.-]+/)+(?:[A-Za-z0-9_.-]+)");
+    static final Pattern TECH_ID = Pattern.compile("\\b(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\\b");
+    static final Pattern TECH_CMD = Pattern.compile("\\b(?:git|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|GET|POST|PUT|PATCH|DELETE)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    static final Set<String> STOP = Set.of("the", "and", "for", "with", "that", "this", "from", "was", "were", "are", "but", "not", "you", "have", "has", "had", "will", "would", "can", "could", "should", "its", "into", "than", "then", "there", "their", "they", "them", "which", "what", "when", "where", "who", "how", "all", "any", "also", "just", "only", "very", "about", "after", "before", "because", "been", "being", "our", "your", "please", "make", "let", "use");
+    static boolean technical(String t) { String l = t.toLowerCase(Locale.ROOT); return t.indexOf('`') >= 0 || t.indexOf('(') >= 0 || t.indexOf('{') >= 0 || t.contains("::") || l.contains("http://") || l.contains("https://") || TECH_PATH.matcher(t).find() || TECH_ID.matcher(t).find() || TECH_CMD.matcher(t).find(); }
+    static List<String> terms(String t) { List<String> out = new ArrayList<>(); Matcher m = TERM.matcher(t.toLowerCase(Locale.ROOT)); while (m.find()) { String v = m.group(); if (v.length() > 2 && !STOP.contains(v)) out.add(v); } return out; }
+    static Map<String, Double> idf(List<String> texts) {
+        Map<String, Integer> df = new HashMap<>(); for (String t : texts) for (String term : new HashSet<>(terms(t))) df.merge(term, 1, Integer::sum);
+        double n = texts.size(); Map<String, Double> out = new HashMap<>(); for (var e : df.entrySet()) out.put(e.getKey(), Math.max(0.0, Math.log((n - e.getValue() + 0.5) / (e.getValue() + 0.5) + 1.0))); return out;
+    }
+    static float relevance(String text, Set<String> prompt, Map<String, Double> idf) {
+        if (prompt.isEmpty()) return 0f; Set<String> mine = new HashSet<>(terms(text)); double total = 0; for (String p : prompt) total += idf.getOrDefault(p, 1.0); if (total == 0.0) return 0f;
+        double hit = 0; for (String p : prompt) if (mine.contains(p)) hit += idf.getOrDefault(p, 1.0); return (float) (hit / total);
+    }
+    static float specificity(String text) { if (text.isEmpty()) return 0f; int count = 0; Matcher m = SPECIFIC.matcher(text); while (m.find()) count++; return Math.min(1f, count * 100f / text.length() / 3f); }
+    static float salienceScore(String text, Set<String> prompt, Map<String, Double> idf, int duplicates, float position) { return salienceScore(text, null, prompt, idf, duplicates, position); }
+    static float salienceScore(String text, String kind, Set<String> prompt, Map<String, Double> idf, int duplicates, float position) {
+        List<Float> parts = new ArrayList<>(); parts.add(kind == null ? 0.5f : kind.equals("AgentNote") ? 0.8f : kind.equals("UserPrompt") || kind.equals("Objective") ? 0.75f : kind.equals("Failure") ? 0.7f : kind.equals("Plan") ? 0.6f : 0.5f);
+        if (technical(text)) parts.add(0.1f); if (DECISION.matcher(text).find()) parts.add(0.15f); if (ERROR.matcher(text).find()) parts.add(0.1f); if (ACTION_ITEM.matcher(text).find()) parts.add(0.08f);
+        float rel = relevance(text, prompt, idf); if (rel > 0f) parts.add(0.15f * rel);
+        float spec = specificity(text); if (spec > 0f) parts.add(0.05f * spec);
+        if (duplicates > 0) parts.add(0.05f * Math.min(1f, duplicates / 2f));
+        if (position > 0f) parts.add(0.05f * Math.min(1f, Math.max(0f, position)));
+        double sum = 0; for (float p : parts) sum += (double) p; float total = Math.min(1f, Math.max(0f, (float) sum));
+        return Math.round(total * 100) / 100f;
+    }
+    static java.util.function.ToDoubleFunction<String> weigher(Bank b, List<String> predecessors) {
+        Map<String, N> byId = new HashMap<>(); for (N n : b.nodes) byId.put(n.id, n);
+        List<N> preds = predecessors.stream().map(byId::get).filter(Objects::nonNull).toList();
+        Set<String> inPreds = new HashSet<>(predecessors);
+        LinkedHashSet<String> prompt = new LinkedHashSet<>(); for (E e : b.edges) if (e.rel.equals("Deliberates") && inPreds.contains(e.to)) { N from = byId.get(e.from); if (from != null) prompt.addAll(terms(from.text)); }
+        List<List<String>> predSentences = preds.stream().map(n -> sentences(n.text).stream().map(gen_jvm_memory_rewrite_fixture::normalize).toList()).toList();
+        Map<String, Double> idf = idf(predSentences.stream().flatMap(List::stream).toList());
+        return sentence -> {
+            String norm = normalize(sentence);
+            List<List<String>> holders = predSentences.stream().filter(l -> l.contains(norm)).toList();
+            float position = holders.isEmpty() ? 1f : (holders.get(0).size() > 1 ? (float) holders.get(0).indexOf(norm) / (holders.get(0).size() - 1) : 0f);
+            double sal = (double) salienceScore(sentence, prompt, idf, Math.max(0, holders.size() - 1), position);
+            return hasDetail(sentence) ? sal + 0.1 : sal;
+        };
+    }
+    static Comp fit(Bank b, String text, List<String> preds) { W = weigher(b, preds); if (exactRepeat(b, text, preds)) return new Comp(text, List.of()); return compress(text, limit(states(b, preds))); }
     static Long versionValidFrom(Bank b, List<String> srcs) { Set<String> s = new HashSet<>(srcs); OptionalLong m = b.nodes.stream().filter(n -> s.contains(n.id)).mapToLong(n -> n.validFrom).max(); return m.isPresent() ? m.getAsLong() : null; }
     static Map<String, String> versionMetadata(Bank b, List<String> preds) {
         List<S> st = states(b, preds); Map<String, String> out = new TreeMap<>(); if (st.isEmpty()) return out;
@@ -213,13 +292,21 @@ public class gen_jvm_memory_rewrite_fixture {
 
     public static void main(String[] args) {
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < 250; i++) { String t = text(1 + rnd(7)); List<String> s = sentences(t); out.append("SEN ").append(h(t)).append(' ').append(list(s)).append('\n'); }
+        for (int i = 0; i < 120; i++) { String t = text(1 + rnd(7)); List<String> s = sentences(t); out.append("SEN ").append(h(t)).append(' ').append(list(s)).append('\n'); }
         for (int i = 0; i < 300; i++) {
             double v = rnd(8) == 0 ? (rnd(2) == 0 ? 1e-4 * (1 + rnd(9)) : 1e7 * (1 + rnd(5)) + rnd(100)) : rnd(30) + (rnd(3) == 0 ? 0 : rnd(1000) / 997.0);
             out.append("DBL ").append(Double.doubleToRawLongBits(v)).append(' ').append(Double.toString(v)).append('\n');
         }
         for (int i = 0; i < 400; i++) { int original = rnd(3000); double pass = rnd(3) == 0 ? rnd(14) : rnd(14000) / 1000.0; out.append("CUR ").append(original).append(' ').append(Double.doubleToRawLongBits(pass)).append(' ').append(budget(original, pass)).append('\n'); }
-        for (int caseNo = 0; caseNo < 180; caseNo++) {
+        for (int i = 0; i < 160; i++) {
+            String t = rnd(2) == 0 ? logText() : text(1 + rnd(3)); String kind = pick(new String[]{null, "AgentNote", "UserPrompt", "Objective", "Failure", "Plan", "Message"});
+            LinkedHashSet<String> prompt = new LinkedHashSet<>(); if (rnd(3) == 0) prompt.addAll(terms(pick(new String[]{"cache redis", "port", "database", "retry timeout"}))); Map<String, Double> idf = idf(List.of(t));
+            int dup = rnd(4); float pos = pick(new Float[]{0f, 0.25f, 0.5f, 1f, 0.9f});
+            out.append("SAL ").append(h(t)).append(' ').append(kind == null ? "N" : kind).append(' ').append(list(prompt)).append(' ').append(dup).append(' ').append(fbits(pos)).append(' ').append(fbits(salienceScore(t, kind, prompt, idf, dup, pos))).append(' ').append(technical(t) ? 1 : 0).append('\n');
+            Object[] c = collapse(t); out.append("COL ").append(h(t)).append(' ').append(h((String) c[0])).append(' ').append(c[1]).append(' ').append(toolNoise(t) ? 1 : 0).append(' ').append(list(Arrays.stream(t.split("\r\n|\n|\r", -1)).map(gen_jvm_memory_rewrite_fixture::lineTemplate).toList())).append('\n');
+            String u = rnd(2) == 0 ? t : text(1 + rnd(3)); out.append("SHG ").append(h(t)).append(' ').append(h(u)).append(' ').append(list(shingles(t))).append(' ').append(Double.doubleToRawLongBits(jaccard(shingles(t), shingles(u)))).append(' ').append(list(terms(t))).append('\n');
+        }
+        for (int caseNo = 0; caseNo < 100; caseNo++) {
             Bank b = new Bank(); int nEps = 2 + rnd(4);
             for (int i = 0; i < nEps; i++) { Ep e = new Ep(); e.id = "ep" + i; e.project = "p1"; e.created = 1000L * (i + 1) + rnd(500); e.delib = rnd(8) == 0; b.episodes.add(e); }
             int nNodes = 2 + rnd(5);
@@ -231,6 +318,7 @@ public class gen_jvm_memory_rewrite_fixture {
                 if (rnd(15) == 0) n.meta.put("originalSize", "x");
                 b.nodes.add(n);
             }
+            if (rnd(4) == 0) { N d = new N(); d.id = "d0"; d.text = pick(new String[]{"database", "cache redis", "retry", "port", "deploy staging", "ok"}); d.created = 50; d.validFrom = 50; d.eps.add("ep0"); b.nodes.add(d); E de = new E(); de.id = "dl0"; de.from = "d0"; de.to = "n" + rnd(nNodes); de.rel = "Deliberates"; de.created = 1; b.edges.add(de); if (rnd(2) == 0) { E d2 = new E(); d2.id = "dl1"; d2.from = "d0"; d2.to = "n" + rnd(nNodes); d2.rel = "Deliberates"; d2.created = 2; b.edges.add(d2); } }
             int nEdges = rnd(nNodes * 3);
             for (int i = 0; i < nEdges; i++) {
                 N a = b.nodes.get(rnd(nNodes)), c = b.nodes.get(rnd(nNodes)); if (a == c) continue;
