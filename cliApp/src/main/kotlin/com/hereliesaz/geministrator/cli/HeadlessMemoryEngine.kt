@@ -121,7 +121,10 @@ class HeadlessMemoryEngine(
     }
 
     private suspend fun unfinishedAcrossBanks(): Int =
-        banks.known().sumOf { id -> banks.store(id).read().queue.count { it.status != MemoryQueueStatus.Complete } }
+        banks.known().sumOf { id ->
+            // By status, by key: the queue is not read from a bank decoded whole.
+            MemoryQueueStatus.entries.filter { it != MemoryQueueStatus.Complete }.sumOf { status -> banks.store(id).queueEntries(status).size }
+        }
 
     /**
      * What the app would add to a user's message in [run]'s lineage: the `⟦memory⟧` cue cloud (tags, then key phrases as `- ` lines), or null

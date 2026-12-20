@@ -117,11 +117,12 @@ class GraphMemoryTool(
     internal var indexDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
 
     private suspend fun index(validAtEpochMillis: Long? = null): MemoryRecallIndex {
-        // As of a time: memories valid then, superseded ones included. Built per call from the whole lineage and lexical only
-        // (the vector cache follows current memories).
+        // As of a time: memories valid then, superseded ones included, lexical only (the vector cache follows current memories). Composed from the
+        // same per-bank indexes as the current view, each bank read once and shared, and decided from the banks' own links: the lineage is never
+        // merged into one snapshot. A bank no held view reads is indexed for this call only and let go.
         if (validAtEpochMillis != null) {
-            val snapshot = store.read()
-            return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot, validAtEpochMillis) }
+            val parts = store.physicalBanks().map { bank -> bankIndexForOneCall(bank, bank.store.revision()) }
+            return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(parts, validAtEpochMillis) }
         }
         // Current memories: one index per PHYSICAL bank, shared by every lineage view and reader of it (docs/architecture/BOUNDED_MEMORY.md),
         // found fresh by the banks' revisions (one cheap read each), never by reading the banks whole.
@@ -149,6 +150,15 @@ class GraphMemoryTool(
         }
         val budget = indexBudget ?: return cachedIndex?.parts?.firstOrNull { it.identity == bank.identity && it.revision == revision } ?: build()
         return budget.sharedBank(bank.identity, revision) { build() }
+    }
+
+    /** [bank]'s index at [revision] for one call: one already held (by the budget, or by this tool's own view) when there is one, else built and not kept. */
+    private suspend fun bankIndexForOneCall(bank: PhysicalBank, revision: Long): BankRecall {
+        indexBudget?.heldBank(bank.identity, revision)?.let { return it }
+        indexLock.withLock { cachedIndex?.parts?.firstOrNull { it.identity == bank.identity && it.revision == revision } }?.let { return it }
+        val snapshot = bank.store.read()
+        return kotlinx.coroutines.withContext(indexDispatcher) { BankRecall.build(snapshot, bank.identity) }
+            .also { MemoryIndexProbe.onBuild?.invoke(snapshot, it) }
     }
 
     /** Drops this tool's recall index and similarity index (derived caches); the next recall builds them again. Deletes no memory. */
@@ -578,10 +588,8 @@ private class MemoryRecallIndex(
     val parts: List<BankRecall>,
     /** As of this time ([MemoryQuery.validAtEpochMillis]); null for current memories. */
     private val validAtEpochMillis: Long? = null,
-    /** The whole lineage as one snapshot: only an as-of recall needs it. */
-    private val asOfSnapshot: MemorySnapshot? = null,
 ) {
-    constructor(snapshot: MemorySnapshot, validAtEpochMillis: Long? = null) : this(listOf(BankRecall(snapshot)), validAtEpochMillis, snapshot)
+    constructor(snapshot: MemorySnapshot, validAtEpochMillis: Long? = null) : this(listOf(BankRecall(snapshot)), validAtEpochMillis)
 
     /** Similarity search over the active memories, when the tool has an embedder. */
     var semantic: VectorIndex? = null
@@ -631,8 +639,27 @@ private class MemoryRecallIndex(
     }
 
     /** The memories valid at the as-of time, superseded ones included while they still held. */
-    private val asOfNodes: List<MemoryNode>? =
-        validAtEpochMillis?.let { MemoryValidTime.validAt(requireNotNull(asOfSnapshot), it).filter { node -> node.kind.isClerkMemory } }
+    private val asOfNodes: List<MemoryNode>? = validAtEpochMillis?.let { at -> validAtIn(at).filter { node -> node.kind.isClerkMemory } }
+
+    /**
+     * [MemoryValidTime.validAt] over the lineage these banks make, without merging them: the end of each memory's validity from every bank's links
+     * (a link an earlier bank holds counts once), a memory from the first bank that holds it, in lineage order, as the merged lineage's lists were.
+     */
+    private fun validAtIn(at: Long): List<MemoryNode> {
+        val until = HashMap<MemoryNodeId, Long>()
+        val seenEdges = HashSet<MemoryEdgeId>()
+        for (part in parts) for (edge in part.snapshot.edges) {
+            if (!seenEdges.add(edge.id) || !MemoryValidTime.endsValidity(edge)) continue
+            val target = node(edge.to) ?: continue
+            val end = edge.metadata[MEMORY_VALID_UNTIL]?.toLongOrNull() ?: node(edge.from)?.validFromEpochMillis ?: edge.createdAtEpochMillis
+            val clamped = maxOf(end, target.validFromEpochMillis)
+            until[edge.to] = until[edge.to]?.let { minOf(it, clamped) } ?: clamped
+        }
+        val seen = HashSet<MemoryNodeId>()
+        val out = ArrayList<MemoryNode>()
+        for (part in parts) for (node in part.snapshot.nodes) if (seen.add(node.id) && MemoryValidTime.isValidAt(node, until[node.id], at)) out += node
+        return out
+    }
     private val asOfIds: Set<MemoryNodeId>? = asOfNodes?.mapTo(HashSet()) { it.id }
 
     /** Recallable: clerk-made and not superseded, or, as of a time, clerk-made and valid then ([MemoryValidTime.validAt]). Registers and deliberations surface only with a divergence unit. */

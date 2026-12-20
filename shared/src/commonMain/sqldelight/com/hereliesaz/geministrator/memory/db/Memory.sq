@@ -111,11 +111,34 @@ SELECT id FROM memory_node ORDER BY rowid LIMIT 1;
 allEpisodeIds:
 SELECT id FROM memory_episode ORDER BY rowid;
 
-episodeIdAtPosition:
-SELECT id FROM memory_episode ORDER BY rowid LIMIT 1 OFFSET ?;
+-- Episodes, sections, memories and links are only ever inserted, never deleted or replaced, so the rowid of the Nth row written is N: a
+-- "what was added since" read is a rowid range, whose cost is the new rows and not the table.
+episodeIdAtRowid:
+SELECT id FROM memory_episode WHERE rowid = ?;
 
-episodeIdsFromPosition:
-SELECT id FROM memory_episode ORDER BY rowid LIMIT -1 OFFSET ?;
+episodeIdsAfterRowid:
+SELECT id FROM memory_episode WHERE rowid > ? ORDER BY rowid;
+
+sectionIdAtRowid:
+SELECT id FROM memory_section WHERE rowid = ?;
+
+nodeIdAtRowid:
+SELECT id FROM memory_node WHERE rowid = ?;
+
+edgeIdAtRowid:
+SELECT id FROM memory_edge WHERE rowid = ?;
+
+episodesAfterRowid:
+SELECT body FROM memory_episode WHERE rowid > ? ORDER BY rowid;
+
+sectionsAfterRowid:
+SELECT body FROM memory_section WHERE rowid > ? ORDER BY rowid;
+
+nodesAfterRowid:
+SELECT body FROM memory_node WHERE rowid > ? ORDER BY rowid;
+
+edgesAfterRowid:
+SELECT body FROM memory_edge WHERE rowid > ? ORDER BY rowid;
 
 existingEpisodeIds:
 SELECT id FROM memory_episode WHERE id IN ?;
