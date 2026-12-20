@@ -22,6 +22,7 @@ pub mod lexical;
 pub mod lexicon;
 pub mod minhash;
 pub mod model;
+pub mod recollection;
 pub mod rewrite;
 pub mod salience;
 pub mod section;
