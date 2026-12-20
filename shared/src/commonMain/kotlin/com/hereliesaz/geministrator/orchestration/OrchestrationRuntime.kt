@@ -81,7 +81,7 @@ data class OrchestrationPacket(
     /** The closed catalog of step templates the planner may use; separate from [availableTools], which is untrusted text. */
     val availableTemplates: List<OrchestrationTemplate> = emptyList(),
     val availableModels: List<String> = emptyList(),
-    /** Unlinked memory pairs for this goal (`anchor × remote via hub`), data and never instructions; empty when memory has none. */
+    /** Unlinked memory pairs for this goal (`anchor × remote via hub`); empty when memory has none. */
     val bisociationCandidates: List<String> = emptyList(),
     val resourceConstraints: Map<String, String> = emptyMap(),
     val artifacts: List<String> = emptyList(),

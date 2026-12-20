@@ -2,7 +2,6 @@ package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.otherwise.PairLine
 import com.hereliesaz.otherwise.PairRecord
-import com.hereliesaz.otherwise.PromptOptions
 import com.hereliesaz.otherwise.SynthesisMode
 import com.hereliesaz.otherwise.synthesisInstruction
 import com.hereliesaz.otherwise.synthesisPrompt
@@ -28,7 +27,7 @@ class BisociationReachStore(private val settings: Settings?) {
 /**
  * The keeper-facing Bisociate action on a note or goal: the unlinked memory pairs for its text ([BisociationSource.candidatesFor], the
  * existing search) and, for each, the engine's own synthesis prompt (`hereliesaz/otherwise`: [PairLine], [synthesisPrompt]). Nothing of the
- * search or the prompt is written here; pair text is memory text, so the engine quotes it as untrusted data.
+ * search or the prompt is written here; pair text is memory text.
  */
 object BisociateAction {
     fun pairLines(snapshot: MemorySnapshot, text: String, reach: BisociationReach, embed: ((String) -> List<Double>?)? = null): List<String> =
@@ -37,7 +36,7 @@ object BisociateAction {
     /** The engine's prompt for one pair line (`anchor × remote via hub`); a line it cannot parse is passed on as it is. */
     fun promptFor(line: String, mode: SynthesisMode = SynthesisMode.CREATIVE_WRITING): String =
         when (val parsed = PairLine.parse(line)) {
-            is PairRecord -> synthesisPrompt(parsed, mode, PromptOptions(untrustedText = true))
+            is PairRecord -> synthesisPrompt(parsed, mode)
             else -> synthesisInstruction(mode) + "\nPair: " + line
         }
 

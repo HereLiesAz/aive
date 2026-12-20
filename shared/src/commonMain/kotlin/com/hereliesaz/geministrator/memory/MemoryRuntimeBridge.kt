@@ -71,6 +71,13 @@ fun interface MemoryPromptContextProvider {
         recallFor(request, queryPlan)
 
     /**
+     * Recall for a plan drafted before any session exists. What is supplied is banked once, as a recollection naming
+     * what it recalled, because there is no session to carry it.
+     */
+    suspend fun recallForPlanDraft(request: AgentTaskRequest, queryPlan: MemoryQueryPlan): MemoryPromptRecall =
+        recallFor(request, queryPlan)
+
+    /**
      * Cue-only recall across all retained collective memory. Workflow IDs and role identify
      * context/attention only, not read permission. Explicit message and execution gates are separate.
      */

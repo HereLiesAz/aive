@@ -1025,6 +1025,7 @@ private fun MemoryBankRequest.toEpisode(
             kind = sourceKind,
             label = label,
             text = piece,
+            recalled = recalled,
         )
     }
     return MemoryEpisode(
