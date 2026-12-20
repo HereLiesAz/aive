@@ -49,6 +49,9 @@ class MemoryIndexMeasurementTest {
         val checksum: Int,
         val peakHeldMemories: Long,
         val evictions: Int,
+        /** Memories in the bank snapshots the budget holds (one decoded copy per bank, shared by every reader), at the end and at the most. */
+        val heldSnapshotMemories: Long,
+        val peakHeldSnapshotMemories: Long,
     )
 
     private fun bankSnapshot(bank: String): MemorySnapshot {
@@ -96,6 +99,7 @@ class MemoryIndexMeasurementTest {
             var peakIndexes = 0
             var peakEquivalents = 0.0
             var peakHeld = 0L
+            var peakSnapshots = 0L
             var checksum = 17
             repeat(ROUNDS) {
                 chain.forEach { workflow ->
@@ -110,6 +114,7 @@ class MemoryIndexMeasurementTest {
                     peakEquivalents = maxOf(peakEquivalents, live.sumOf { it.banks.values.sum() } / PER_BANK.toDouble())
                     live.flatMap { it.banks.keys }.groupingBy { it }.eachCount().forEach { (bank, n) -> peakAlive[bank] = maxOf(peakAlive[bank] ?: 0, n) }
                     peakHeld = maxOf(peakHeld, controller.heldIndexMemories())
+                    peakSnapshots = maxOf(peakSnapshots, controller.heldSnapshotMemories())
                 }
             }
             val heapAfter = usedMb()
@@ -122,7 +127,7 @@ class MemoryIndexMeasurementTest {
             Result(
                 buildsByBank.mapValues { it.value.get() }, builds.size, nodesIndexed, peakAlive, peakIndexes, peakEquivalents,
                 readsPerRecall, counting.mapValues { it.value.reads.get() }, publishReads, hostReads, heapAfter - heapBefore, checksum,
-                peakHeld, controller.indexDrops(),
+                peakHeld, controller.indexDrops(), controller.heldSnapshotMemories(), peakSnapshots,
             )
         } finally {
             MemoryIndexProbe.onBuild = null
@@ -146,6 +151,7 @@ class MemoryIndexMeasurementTest {
         appendLine("(b) index instances alive at once (peak, sampled after each recall + GC): ${r.peakAliveIndexes}, covering ${"%.1f".format(r.peakAliveBankEquivalents)} bank-equivalents")
         appendLine("    alive instances covering one bank, peak: chain ${range(chain) { r.peakAliveByBank[it] ?: 0 }}, lone ${range(lone) { r.peakAliveByBank[it] ?: 0 }}")
         appendLine("(c) whole-bank snapshot reads per recall: total ${r.readsPerRecall.sum()} over ${r.readsPerRecall.size} recalls, min ${r.readsPerRecall.min()}, max ${r.readsPerRecall.max()}; publish x3: ${r.publishReads}; nodeForHost x3: ${r.nodeForHostReads}")
+        appendLine("(d) bank snapshots held under the budget: ${"%.1f".format(r.heldSnapshotMemories / PER_BANK.toDouble())} bank-equivalents at the end, peak ${"%.1f".format(r.peakHeldSnapshotMemories / PER_BANK.toDouble())} (one decoded copy per bank, shared by the indexes and every other reader)")
         appendLine("    held-index memories peak ${r.peakHeldMemories}, evictions ${r.evictions}; heap delta ${"%.0f".format(r.heapDeltaMb)} MB (information only); recall checksum ${r.checksum}")
     }
 
@@ -169,12 +175,16 @@ class MemoryIndexMeasurementTest {
         assertEquals((CHAIN + LONE).toLong() * PER_BANK, result.nodesIndexed, "a memory was indexed more than once")
         (chain + lone).forEach { assertTrue((result.peakAliveByBank[it] ?: 0) <= 1, "$it's recall index was alive ${result.peakAliveByBank[it]} times at once") }
         assertTrue(result.peakAliveBankEquivalents <= (CHAIN + LONE).toDouble(), "more than one bank's worth of index was alive per bank")
-        // A recall asks each bank for its revision, never for the bank whole: the only whole reads are the one a bank's index is built from.
-        assertEquals(CHAIN + LONE, result.readsPerRecall.sum(), "recalls read banks whole beyond the one read that builds each bank's index")
+        // A recall asks each bank for its revision, never for the bank whole, and a bank is decoded once in all: the one decoded copy is held under
+        // the budget and shared by the index and every other reader (the bank the screen selected was decoded at registration, before the recalls).
+        assertTrue(result.readsPerRecall.sum() <= CHAIN + LONE, "recalls read banks whole beyond the one read of each bank")
+        (chain + lone).forEach { assertEquals(1, result.readsByBank[it], "$it was decoded ${result.readsByBank[it]} times, not once") }
         // Publishing reads no bank for its summary; the UI's snapshot of the selected lineage is read once, and not again while no bank has changed.
         assertTrue(result.publishReads <= CHAIN, "publish read ${result.publishReads} whole banks")
         // Reaching a bank does not read it whole again just to label the hits (the index's freshness check is the one read each recall takes).
         assertTrue(result.nodeForHostReads == 0, "a memory by id read ${result.nodeForHostReads} whole banks")
+        // A bank is decoded and held once: the snapshots the budget holds are at most one copy per bank, and the indexes share them.
+        assertTrue(result.peakHeldSnapshotMemories <= (CHAIN + LONE).toLong() * PER_BANK, "a bank's snapshot was held more than once (${result.peakHeldSnapshotMemories} memories)")
         assertEquals(EXPECTED_CHECKSUM, result.checksum, "the recall results changed")
     }
 
@@ -188,6 +198,8 @@ class MemoryIndexMeasurementTest {
         // Past the budget only the index being used stays; at most one index (the largest here is the whole chain) beyond it.
         assertTrue(tight.peakHeldMemories <= TIGHT_BUDGET + CHAIN * PER_BANK, "held ${tight.peakHeldMemories} memories under a budget of $TIGHT_BUDGET")
         assertTrue(tight.peakHeldMemories < unbounded.peakHeldMemories, "the budget held no less than no budget")
+        // The decoded banks are under the same budget: the snapshots held stay within it too (one bank, the one being read, may sit past it).
+        assertTrue(tight.peakHeldSnapshotMemories <= TIGHT_BUDGET + (CHAIN + 1) * PER_BANK, "held ${tight.peakHeldSnapshotMemories} snapshot memories under a budget of $TIGHT_BUDGET")
     }
 
     private companion object {

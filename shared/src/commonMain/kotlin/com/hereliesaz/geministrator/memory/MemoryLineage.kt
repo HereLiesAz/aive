@@ -302,7 +302,7 @@ const val PRODUCED_BY_SESSION: String = "producedBySession"
  *
  * - [read] is the union of the workflow's own records and its ancestors' (own first; the queue is the
  *   workflow's own only), at the workflow's own revision.
- * - [commit] validates the mutation against that whole view (so own records may cite ancestors'),
+ * - [commit] reads only what the mutation names (so own records may cite ancestors', looked up by key),
  *   stamps every new memory with [PRODUCED_BY_WORKFLOW] (and [PRODUCED_BY_SESSION] when it came from
  *   one episode), and writes only into the workflow's own store. An episode of another workflow, a
  *   memory tagged with another workflow, or a queue entry for an ancestor's episode is refused.
@@ -312,34 +312,28 @@ class LineageMemoryStore(
     private val own: MemoryStore,
     private val ancestors: suspend () -> List<MemoryStore>,
 ) : MemoryStore {
-    private val mutex = Mutex()
-    private var cacheKey: List<MemorySnapshot>? = null
-    private var cached: MemorySnapshot? = null
-
     /** The vectors of a workflow's lineage view are saved in its own bank, whichever bank a memory came from: they are a cache. */
     override val vectors: MemoryVectorStore? get() = own.vectors
 
+    /**
+     * The lineage as one snapshot, merged now from the banks' own snapshots (each one decoded copy of its bank, shared with recall's index and
+     * every other reader, see [WorkflowBankStore.read]). Nothing is kept here: a merge held per view would pin every bank it merged past the
+     * budget, and once per workflow. A caller that needs the lineage whole more than once keeps the result for as long as it needs it.
+     */
     override suspend fun read(): MemorySnapshot {
         val parts = listOf(own.read()) + ancestors().map { it.read() }
         // A workflow with no ancestors reads just its own bank: the union is that bank, so hand it back as it is, not as a copy of every list.
         if (parts.size == 1) return parts.first()
-        return mutex.withLock {
-            val key = cacheKey
-            if (key != null && key.size == parts.size && key.indices.all { key[it] === parts[it] }) return@withLock cached!!
-            val ownPart = parts.first()
-            val merged = MemorySnapshot(
-                revision = ownPart.revision,
-                episodes = parts.flatMap { it.episodes }.distinctBy { it.id },
-                sections = parts.flatMap { it.sections }.distinctBy { it.id },
-                nodes = parts.flatMap { it.nodes }.distinctBy { it.id },
-                edges = parts.flatMap { it.edges }.distinctBy { it.id },
-                queue = ownPart.queue,
-                declinedCondensations = parts.flatMap { it.declinedCondensations }.distinct(),
-            )
-            cacheKey = parts
-            cached = merged
-            merged
-        }
+        val ownPart = parts.first()
+        return MemorySnapshot(
+            revision = ownPart.revision,
+            episodes = parts.flatMap { it.episodes }.distinctBy { it.id },
+            sections = parts.flatMap { it.sections }.distinctBy { it.id },
+            nodes = parts.flatMap { it.nodes }.distinctBy { it.id },
+            edges = parts.flatMap { it.edges }.distinctBy { it.id },
+            queue = ownPart.queue,
+            declinedCondensations = parts.flatMap { it.declinedCondensations }.distinct(),
+        )
     }
 
     // Keyed reads go to each bank in turn, own first, and never build the merged view.
@@ -409,40 +403,74 @@ class LineageMemoryStore(
     /** The workflow's own bank alone (its short-term memory); the ancestors are not read. See [ShortTermView]. */
     suspend fun ownSnapshot(): MemorySnapshot = own.read()
 
+    /** The lineage view's revision is its own bank's: the queue and the revision are the workflow's own, so no bank is read for it. */
+    override suspend fun revision(): Long = own.revision()
+
+    /** The queue is the workflow's own, as in [read]. */
+    override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = own.queueEntries(status)
+
+    /** The first memory the merged lineage holds: the own bank's, else the first ancestor's that has one. */
+    override suspend fun firstNodeId(): MemoryNodeId? {
+        for (bank in banks()) bank.firstNodeId()?.let { return it }
+        return null
+    }
+
+    override suspend fun episodeIds(): List<MemoryEpisodeId> = banks().flatMap { it.episodeIds() }.distinct()
+
+    override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> =
+        banks().flatMap { it.episodesBySource(sourceSessionId) }.distinctBy { it.id }
+
+    override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
+        val found = LinkedHashMap<MemorySectionId, MemorySection>()
+        for (bank in banks()) {
+            val missing = ids.filter { it !in found }
+            if (missing.isEmpty()) break
+            bank.sectionsByIds(missing).forEach { found.putIfAbsent(it.id, it) }
+        }
+        return found.values.toList()
+    }
+
     /**
-     * A commit needs only the workflow's own bank: ids are checked for duplicates against it, and a reference to a record it does not hold
-     * (an ancestor's memory, which an association or a marked contrast may cite) is looked up by key in the ancestors, not by merging them.
+     * A commit needs only the workflow's own bank, and only the records the mutation names: the revision, the own episodes it queues or cites
+     * (looked up by key), and, for a reference to a record the bank does not hold (an ancestor's memory, which an association or a marked contrast
+     * may cite), the ancestors by key. The own bank's store checks every other rule (no duplicate id, rewrites never grow, queue sequences
+     * immutable) when it commits, against the rows it holds; the bank is not read whole for a commit.
      */
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
-        val view = own.read()
-        if (view.revision != expectedRevision) return false
-        val stamped = stamp(mutation, view)
-        view.applyMutation(stamped, MemoryIdIndex(view, allowExternalReferences = true))
-        requireAncestorNodes(stamped, view)
+        if (own.revision() != expectedRevision) return false
+        val stamped = stamp(mutation)
+        requireAncestorNodes(stamped)
         return own.commit(expectedRevision, stamped)
     }
 
     /** Every memory an edge cites that is neither in the own bank nor new in [mutation] must exist in an ancestor. */
-    private suspend fun requireAncestorNodes(mutation: MemoryStoreMutation, view: MemorySnapshot) {
-        val known = HashSet<MemoryNodeId>(view.nodes.size * 2)
-        view.nodes.forEach { known += it.id }
-        mutation.nodesToAdd.forEach { known += it.id }
-        val missing = mutation.edgesToAdd.flatMapTo(hashSetOf()) { listOf(it.from, it.to) }.filter { it !in known }
-        if (missing.isEmpty()) return
+    private suspend fun requireAncestorNodes(mutation: MemoryStoreMutation) {
+        val added = mutation.nodesToAdd.mapTo(HashSet()) { it.id }
+        val cited = mutation.edgesToAdd.flatMapTo(LinkedHashSet()) { listOf(it.from, it.to) }.filter { it !in added }
+        if (cited.isEmpty()) return
         val found = HashSet<MemoryNodeId>()
-        ancestors().forEach { ancestor -> ancestor.nodesByIds(missing.filter { it !in found }).forEach { found += it.id } }
-        val absent = missing.filter { it !in found }
+        own.nodesByIds(cited).forEach { found += it.id }
+        ancestors().forEach { ancestor ->
+            val missing = cited.filter { it !in found }
+            if (missing.isNotEmpty()) ancestor.nodesByIds(missing).forEach { found += it.id }
+        }
+        val absent = cited.filter { it !in found }
         require(absent.isEmpty()) { "Memory edge references missing node ${absent.first().value}" }
     }
 
-    private fun stamp(mutation: MemoryStoreMutation, view: MemorySnapshot): MemoryStoreMutation {
+    private suspend fun stamp(mutation: MemoryStoreMutation): MemoryStoreMutation {
         val episodes = mutation.episodesToAdd.map { if (it.workflowRunId == null) it.copy(workflowRunId = workflowId) else it }
         requireOwnEpisodes(episodes)
-        val ownEpisodeIds = (view.episodes.filter { it.workflowRunId == workflowId }.map { it.id } + episodes.map { it.id }).toSet()
+        val added = episodes.mapTo(HashSet()) { it.id }
+        // Only the own episodes the mutation names are read: the ones it queues, and the single source of each memory it adds.
+        val named = (mutation.queueUpserts.map { it.episodeId } + mutation.nodesToAdd.mapNotNull { it.sourceEpisodeIds.singleOrNull() })
+            .filter { it !in added }.distinct()
+        val held = if (named.isEmpty()) emptyList() else own.episodesByIds(named)
+        val ownEpisodeIds = held.filter { it.workflowRunId == workflowId }.mapTo(HashSet()) { it.id } + added
         require(mutation.queueUpserts.all { it.episodeId in ownEpisodeIds }) {
             "Workflow $workflowId may queue only its own episodes"
         }
-        val sessions = (view.episodes + episodes).associate { it.id to it.sourceSessionId }
+        val sessions = (held + episodes).associate { it.id to it.sourceSessionId }
         val nodes = mutation.nodesToAdd.map { node ->
             val tagged = node.metadata[PRODUCED_BY_WORKFLOW]
             require(tagged == null || tagged == workflowId) {

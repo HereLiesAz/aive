@@ -30,7 +30,7 @@ class MemoryProgrammaticAssociator(
      * rule that reads association edges, so it is the only one the pass's own edges can feed.
      */
     suspend fun refresh(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): Int {
-        if (store.read().revision == settledRevision) return 0
+        if (store.revision() == settledRevision) return 0
         cache.trim()
         var total = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
             snapshot.programmaticAssociationCandidates(nowEpochMillis, Int.MAX_VALUE, cache)
@@ -46,7 +46,7 @@ class MemoryProgrammaticAssociator(
             }
         }
         // A pass that stopped for smaller work has not reached its end: it is not settled, and the next call picks it up.
-        if (!shouldYield()) settledRevision = store.read().revision
+        if (!shouldYield()) settledRevision = store.revision()
         return total
     }
 }

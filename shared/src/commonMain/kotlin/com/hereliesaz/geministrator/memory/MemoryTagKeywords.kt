@@ -380,6 +380,8 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
 
     override suspend fun termMemoryCount(term: String): Int? = inner.termMemoryCount(term)
 
+    override suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> = inner.recentClerkNodes(limit, offset)
+
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = inner.clerkNodesWithoutVectors(space, limit)
 
     override suspend fun physicalBanks(): List<PhysicalBank> = inner.physicalBanks()

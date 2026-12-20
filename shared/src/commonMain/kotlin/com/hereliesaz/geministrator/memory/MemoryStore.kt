@@ -14,6 +14,13 @@ import kotlinx.serialization.json.Json
 interface MemoryStore {
     suspend fun read(): MemorySnapshot
 
+    /**
+     * The bank as it is now, given [previous]: an earlier [read] (or [readSince]) of this same bank. The bank is add-only, so a store that can
+     * tell reads only the rows added since and shares every record [previous] already holds, instead of decoding the bank again; the result is
+     * [previous] itself when the bank has not changed. Equal to [read] in content, always. The default reads the bank.
+     */
+    suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = read()
+
     /** Returns false when [expectedRevision] is stale. */
     suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean
 

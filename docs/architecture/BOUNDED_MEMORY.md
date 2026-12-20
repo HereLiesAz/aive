@@ -1,10 +1,10 @@
 # Bounded memory: no pass reads the whole bank
 
-Status: **design, with the recall-index budget and some keyed lineage reads built** (see "Recall indexes" below). Records what already holds, what does not, and the order the rest is built in.
+Status: **design, with the recall-index budget, the one-copy bank snapshot and the keyed lineage reads built** (see "Recall indexes" and "Fourth slice" below). Records what already holds, what does not, and the order the rest is built in.
 
 ## The rule
 
-The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md`](../Memory-layer.md)). The store still breaks it: `SqlMemoryStore.loadUnlocked` reads every row of a bank into one `MemorySnapshot`, and every reader receives that snapshot. A bank that grows without bound therefore grows the heap without bound. The Android heap is capped at 512 MB.
+The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md`](../Memory-layer.md)). The store used to break it: `SqlMemoryStore.loadUnlocked` read every row of a bank into one `MemorySnapshot`, kept it for the life of the process, and every reader received that snapshot, so a bank that grows without bound grew the heap without bound, outside any budget. The store now keeps no copy (fourth slice below); consolidation and the screen still read a bank whole, but through the one copy the budget holds, advanced by the rows added since. The Android heap is capped at 512 MB.
 
 ## Already bounded
 
@@ -19,13 +19,13 @@ The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md
 
 | Reader | Whole-bank cost | Bounded form |
 | --- | --- | --- |
-| `SqlMemoryStore.loadUnlocked` | every node, edge, episode, section | read by id set and by neighbourhood; keep a small header (revision, counts) in memory |
-| Caches keyed on `snapshot ===` | rebuilt whenever a snapshot is re-read | key on a revision token; derive incrementally from the commit's own additions |
+| `SqlMemoryStore.loadUnlocked` | every node, edge, episode, section | **Built (fourth slice):** the store holds no copy; `read()` decodes, `readSince(previous)` decodes only the rows added since; the one decoded copy of a bank is held under `RecallIndexBudget`. The consolidators still read their own bank whole through that copy until their passes are windowed |
+| Caches keyed on `snapshot ===` | rebuilt whenever a snapshot is re-read | **Built (fourth slice):** the only identity-keyed merge cache (`LineageMemoryStore`) is gone; recall keys on bank identity and revision |
 | Lexical and programmatic associators (`limit = Int.MAX_VALUE`) | not pairwise: they group memories by shared feature through an inverted index and chain each group, so one pass is linear in memories × features. The cost is that every revision change re-groups the whole bank | derive only from memories added since the associator's settled revision, joined to the existing groups through a persisted feature index |
 | Associators with `Int.MAX_VALUE` limits | compare every memory to every other | candidate sets from the keyword table and the vector index, top-K per memory |
 | `condensationClusters`, `episodeNodes`, `relatedNeighborhood` | scan all nodes and edges | per-pass window over unprocessed episodes plus their neighbourhood |
 | Memory Web | laid out every node (drawing was already capped by camera focus) | **Built:** the largest 6,000 nodes are laid out (`SPATIAL_MEMORY_NODE_LIMIT`); next, rank by the focus before layout |
-| Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads. **Built for** `nodeForHost`, hit provenance and `condensedFrom` (keyed: `nodesByIds`, `edgesTouching`, `episodesByIds`); the selected-bank publish reuses the layer's cached merge. **Not built for** `triggersFor`, `history`, `roleLessons`, `webSource`, `bisociate`, the UI's `snapshot` and `markMergeContrasts`, which still merge or read the lineage whole |
+| Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads. **Built for** `nodeForHost`, hit provenance and `condensedFrom` (keyed: `nodesByIds`, `edgesTouching`, `episodesByIds`); the selected-bank publish reuses the layer's cached merge. **Fourth slice:** as-of recall composes the banks' own indexes and links (no merged lineage), `roleLessons` reads the lineage's episodes by key, the screen's snapshot is merged from the banks' shared copies and kept while no bank's revision moves, a lineage view's `revision`, queue, first memory and episode ids are keyed, and a commit through a lineage view reads only what the mutation names. **Still whole:** `markMergeContrasts` (a merge compares every claim of the married ancestries, once per merge), `bisociate` and the planner's pairs (an explicit action, one lineage at a time), the screen's own snapshot (it shows the lineage), export and restore |
 
 ## The store contract this needs
 
@@ -100,20 +100,34 @@ Expected counts (8-bank chain + 8 lone banks, 1,500 each, no budget): builds 23 
 
 **Decision: the vector index (the owner's design, stated as an overrulable default).** `Memory-Layer-Owner-Design.md` says "included by heredity" means searched, never copied or written into another bank, every retained bank takes part, and `VECTOR_STORES.md` fixes the index kinds by size with exact re-rank. A composition of per-bank approximate indexes would not rank as one index over the lineage does, and results must not change, so: **one similarity index per lineage view, built from the saved per-bank vectors; no vector is ever written into an ancestor's bank.** Today `LineageMemoryStore.vectors` saves into the reading workflow's own bank (a cache of work, `VectorStores.md`), never an ancestor's; storage is never the concern. The index is a derived cache held under `RecallIndexBudget`, so RAM stays bounded by the budget, not by the lineage's size.
 
+**Built in the fourth slice (2026-12-20)**
+
+- **The store holds no copy of a bank.** `SqlMemoryStore.read()` decodes the bank from the database every time; `commit` was already keyed and now is the only commit path (no held-snapshot branch). New `MemoryStore.readSince(previous)` returns `previous` when the revision is unchanged, else `previous` plus the rows added after it: the add-only tables are read by rowid range (`WHERE rowid > count`, valid because rows are never deleted, so the Nth row has rowid N; each table's last held row is checked to still be where it was, else the bank is read whole), the queue and declined clusters, which change in place, are read fresh. Records already held are shared, not decoded again.
+- **One decoded copy per bank, under the one budget.** `RecallIndexBudget.bankSnapshot` holds the latest snapshot read of each physical bank, advanced with `readSince`, counted once with the held indexes (a bank a held index reads is not counted twice) and dropped least recently used first when the budget needs the room, never the one just read. `WorkflowBankStore.read()` (every reader of a bank reaches it there: the consolidators' short-term view, the lineage view, recall's per-bank index, read-only recall, the screen) returns that copy. `MemoryLayerController` points `MemoryBanks.snapshotBudget` at its budget; without a controller each read decodes, as a bare store does.
+- **Revision, not identity.** `LineageMemoryStore` no longer keeps a merged snapshot keyed on its parts' identity (it pinned every merged bank past the budget, once per workflow); it merges on demand from the banks' shared copies. Everything recall caches already keyed on bank identity and revision.
+- **Keyed reads on a lineage view:** `revision` (the own bank's), `queueEntries` (the own queue), `firstNodeId`, `episodeIds`, `episodesBySource`, `sectionsByIds`; `commit` reads the revision, the own episodes the mutation names, and the ancestors for a cited memory, all by key, and the own bank's store checks every other rule when it writes. `MemoryBanks.stamp` and the three associators' settled-revision checks read the revision, not the bank. The short-term view forwards the same two.
+- **As-of recall** composes the same per-bank indexes as current recall and decides validity from each bank's own links (`MemoryRecallIndex.validAtIn`); a bank no held view reads is indexed for the call and let go. No merged copy of the lineage is made.
+- **Bank summaries are O(new).** `episodeIdsAfter` is a rowid range, so a changed bank costs its new episodes; the summaries of all banks are kept (a few numbers each: bounding them by 64 made every publish count the banks past 64 again from their first episode).
+- **Measured / proved:** `SqlMemoryStoreReadSinceTest` (random commit sequences: `readSince` equals `read`; no whole table read to add one memory; the store keeps nothing), `MemoryBankSnapshotHeldOnceTest` (the held copy, its budget, keyed lineage commit with the same refusals, keyed view reads equal the merged view's), `MemoryComposedRecallEqualityTest` (as-of at four times, composed vs one index over the merged lineage), `MemoryIndexMeasurementTest` (now also bank snapshots held: at most one copy per bank, and within the budget) and `MemorySqlBankReadMeasurementTest` (SQLite banks: each decoded whole once over eight recalls of a four-bank chain, advanced by its new rows after a write, recall results equal the same banks held in memory).
+
+Counts, whole-bank node reads of one SQLite bank over its lineage's recalls and one write: before, one per process (the held copy never left memory, whatever the budget said); after, one, then the rows added. What changed is who holds the copy: before, `SqlMemoryStore` held every bank it had read for the life of the process in addition to the index (which shared the object), so heap grew with the banks touched; after, the budget does, and it can drop it. The new tests assert the after counts; they were not run locally (Gradle runs in CI), so no figures from a run are recorded here.
+
+**Decision (an overrulable default): the consolidators still read their own bank whole.** Dropping the store's copy without a replacement would have made every consolidation step decode its bank from the database (each step reads it several times). The budget's copy, advanced by the new rows, keeps a step at the cost of its new records plus a copy of the reference arrays; the passes themselves (`condensationClusters`, the associators' candidate sets) still read the whole bank and are Order 2 to 4 below.
+
 **Still not built**
 
-1. `SqlMemoryStore.loadUnlocked` still caches a whole bank snapshot, and a bank index still holds its snapshot. Caches and merges key on snapshot identity (`===`), so dropping the cache without the revision-token step (Order, 1) would rebuild them on every read.
-2. As-of recall and the UI `snapshot` still read the lineage whole; `roleLessons` reads a role bank's lineage (only lesson episodes live there); `markMergeContrasts` compares married ancestries over the merged view.
-3. Per-bank edge tables are built per bank, but a bank whose revision moves is indexed again whole; no incremental update yet.
+1. The consolidators' own passes read their bank whole (through the shared copy): windowing them is Order 2 and 4.
+2. A bank whose revision moves is indexed again whole (`BankRecall`); no incremental index update yet.
+3. `markMergeContrasts` compares every claim of the married ancestries on the merged view; it runs once per merge, and needs them all.
 4. The "generations reach" setting (a limit on how many ancestor generations a cache covers; default unlimited, never a limit on what is stored or deleted) is not built: it would change which banks recall reads when set, needs a generation depth in `MemoryLineage`, and the budget and the recently-used bound already keep RAM bounded without changing results.
 5. Not tried on a device.
 
 ## Order
 
-1. Revision token and incremental derived indexes (replaces `snapshot ===`).
+1. Revision token and incremental derived indexes (replaces `snapshot ===`). **Token built (fourth slice); incremental index update not.**
 2. Bounded associator candidates.
 3. Memory Web top-K before layout.
-4. Indexed `SqlMemoryStore` reads behind the new methods; `loadUnlocked` kept for export and restore.
+4. Indexed `SqlMemoryStore` reads behind the new methods; `loadUnlocked` kept for export and restore. **The store's copy is gone and `readSince` is built; the passes that still want the whole bank are the rest of this step.**
 5. Lineage reads through the same methods.
 
 Each step ships with a test that runs the pass against a bank larger than the pass's window and checks the work done, not only the result (the `MemoryStepScanSavingsTest` pattern), and the desktop heap test (`desktopBoundedMemoryTest`) is the ratchet.
