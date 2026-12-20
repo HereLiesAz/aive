@@ -176,6 +176,8 @@ Terminal flicker and SSH/mux latency usually come from rewriting unchanged bytes
 3. Move MCP bridge and tool-runner supervision into aive-runtime. Replace long-lived subprocess and stream orchestration in Kotlin/JVM with structured tokio task trees wired into aive-core's command/event loop.
 4. Expose aive-ffi via uniffi and switch androidApp and desktopApp to thin snapshot consumers. Keep Compose UI, Android permissions, and desktop windowing in Kotlin while deleting duplicated state-management logic from shared.
 
+   **Built so far (step 4, first slice):** `aive-ffi` exports Echo advancement and an ABI version through UniFFI, with generated Kotlin bindings, cargo-ndk builds for arm64-v8a and x86_64 and a host library for the desktop JVM; `EchoHistory.advance` calls it. **Not built:** the `RenderSnapshot` crossing (one object per tick), the apps as snapshot consumers, deleting state logic from `shared`, a wasm32 binding for the web. See [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
+
 ---
 
 To test budding, immunity waves, and culling in aive-cli without calling live LLMs, drive aive-core with a seeded fixed-timestep generator (dt = 1/20 s) that emits the exact same Command / Event stream as aive-runtime, paired with an append-only JSON Lines (.aive-replay.jsonl) journal and periodic checkpoint hashes. Because aive-core is pure and deterministic, replaying the log (or rewinding to a checkpoint node to fork a branch, matching your checkpoint-graph design) reproduces identical RenderSnapshot buffers down to the last bit. [1] (https://drive.google.com/file/d/1x3S96RcK0idX71EolDxkhLY7VekkBXF-mwFj9EcvW6M/view?authuser=0)

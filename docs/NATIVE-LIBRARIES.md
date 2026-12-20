@@ -1,0 +1,59 @@
+# Native libraries: `aive-ffi` and how Kotlin calls Rust
+
+**Status: current.** Step 4 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md), first slice. One function crosses the boundary today; the rest of the step (snapshot streaming, switching the apps to snapshot consumers) is not built. [`../rust/README.md`](../rust/README.md) has the crate map.
+
+## What crosses
+
+`rust/crates/aive-ffi` exports, through UniFFI proc-macros (no UDL file):
+
+| Export | What it is |
+|---|---|
+| `advance_echo_balances(balances, steps)` | A whole run's Echo steps applied to the role balances in **one call**: `aive_core::hygiene::advance_echo`. Records and strings in, records out. |
+| `abi_version()` | Checked by Kotlin right after the library loads. |
+
+Kotlin's one call site is `EchoHistory.advance` (`shared/.../CreatureNeeds.kt`), through `applyEchoSteps` (`EchoBalances.kt`). It was chosen because it is pure, the blueprint (step 2) already moved its rules into `aive-core`, `docs/RUST-HYGIENE-RULES.md` names the Kotlin source line for line, and a run applies hundreds of steps in one go, so one crossing carries the whole batch. The Kotlin loop it replaced is kept as `applyEchoStepsInKotlin` (the web build uses it, see below, and `NativeCoreParityTest` uses it as the oracle). `aive-runtime`'s MCP client is not the first crossing: it is async and process-bound.
+
+## No fallback
+
+On Android and the desktop JVM the Rust function is the only implementation. If the library is missing, built for another CPU, or from another API version, `NativeCore.require()` throws `NativeCoreUnavailable("Aive native core unavailable: ...")` with the reason, and `classifyError` reads it as `ErrorKind.NativeCore`, whose plain message (`error_native_core`) says what the keeper can do. UniFFI also checks its contract version and each function's checksum while loading, and `abi_version()` guards the rest.
+
+**The web build has no native library** (a browser cannot load one, and `aive-ffi` has no wasm32 binding; the blueprint lists that as optional and later). There `applyEchoSteps` is the Kotlin rule. That is a platform split, not a fallback, but it means two implementations exist until a wasm32 binding does; `NativeCoreParityTest` keeps them equal.
+
+## Targets and loading
+
+- **Android**: `cargo ndk` builds `libaive_ffi.so` for **arm64-v8a and x86_64 only** (no 32-bit ABIs) into `androidApp/build/generated/aive-ffi/jniLibs`, which the APK packages (`buildAndroidAiveFfiNative` in `androidApp/build.gradle.kts`, 16 KB aligned). The bindings use JNA; the app takes JNA's AAR, which carries `libjnidispatch.so`. R8 keeps `com.sun.jna.**` and `uniffi.**`.
+- **Desktop JVM**: `cargo build --release` builds the host library, which `:shared:buildAiveFfiHost` stages as a classpath resource under JNA's own platform folder (`linux-x86-64/libaive_ffi.so`, `darwin-aarch64/libaive_ffi.dylib`, `win32-x86-64/aive_ffi.dll`). JNA extracts and loads it from the jar, so desktop tests and the packaged app find it the same way. Each desktop installer is built on its own OS and carries its own library.
+- **Why JNA**: it is what UniFFI 0.33 (current stable) generates for Kotlin, and it is the only generated Kotlin binding that runs on both Android and the desktop JVM.
+
+## The bindings are committed
+
+`shared/src/jvmNativeMain/kotlin/uniffi/aive_ffi/aive_ffi.kt` is generated and checked in, so Kotlin compiles without Rust. Change an exported Rust signature and run:
+
+```sh
+scripts/generate-ffi-bindings.sh          # regenerate
+scripts/generate-ffi-bindings.sh --check  # fail if the committed file is stale (CI runs this)
+```
+
+## Building locally
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk                   # Android only; ANDROID_NDK_HOME must name an NDK
+./gradlew :shared:desktopTest             # builds the host library first
+./gradlew :androidApp:buildAndroidAiveFfiNative
+./gradlew :shared:benchAiveFfi            # Rust against Kotlin on this JVM
+```
+
+`-Paive.native=` decides what a missing toolchain does:
+
+| Value | Desktop and tests (`buildAiveFfiHost`) | Android (`buildAndroidAiveFfiNative`) |
+|---|---|---|
+| `auto` | default: build when `cargo` is on PATH, else skip with a named warning | skip with a named warning |
+| `require` | fail the build when `cargo` is missing | default: fail when `cargo` or `cargo-ndk` is missing |
+| `skip` | never build | never build |
+
+A skipped build is not a silent one: the library is absent and the call sites fail with "Aive native core". Any CI job that runs `:shared:desktopTest` needs Rust installed (`android-ci.yml`, `multiplatform.yml`, `bitcos-engine.yml` do). The `cargo-ndk` and Rust installs in the workflows retry once after a failed download (`continue-on-error` on the first attempt), because that download is the flaky part.
+
+## Checks in CI
+
+`.github/workflows/rust.yml`: fmt, clippy `-D warnings`, tests and the bindings check (job `rust`); `cargo check --target aarch64-linux-android` including `aive-ffi` (`android-check`); a real `cargo ndk` link of `aive-ffi` for arm64-v8a and x86_64 with a 16 KB alignment check (`android-ffi`). `multiplatform.yml` re-checks the built libraries inside the APK build.

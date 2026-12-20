@@ -269,6 +269,20 @@ jobs:
               fi
             done
           done
+          # aive-ffi (rust/crates/aive-ffi): 64-bit ABIs only, 16 KB aligned.
+          for abi in arm64-v8a x86_64; do
+            lib="androidApp/build/generated/aive-ffi/jniLibs/${abi}/libaive_ffi.so"
+            if [ ! -f "$lib" ]; then
+              echo "::error::Expected native runtime library was not found: $lib"
+              exit 1
+            fi
+            for align in $(readelf -lW "$lib" | awk '/LOAD/ {print $NF}' | sort -u); do
+              if [ $((align)) -lt 16384 ]; then
+                echo "::error::$lib has a LOAD segment aligned to $align; 16 KB (0x4000) required"
+                bad=1
+              fi
+            done
+          done
           test "$bad" -eq 0
 
       - name: Verify 16 KB native library alignment

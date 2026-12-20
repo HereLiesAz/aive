@@ -325,17 +325,8 @@ internal data class EchoHistory(
         }
         steps += memoryEchoSteps(run, reports, roles, memoryAuthors)
         steps += criticismEchoSteps(run, reports, roles, models)
-        val next = seeded.balances.toMutableMap()
-        for (step in steps.sortedWith(compareBy({ it.time }, { it.a }, { it.b }, { it.kind.ordinal }))) {
-            // A fevered creature stops responding to criticism; only wiring to very different creatures still lowers it.
-            val delta = if (step.kind == EchoStepKind.Criticism && step.delta < 0 &&
-                (next[step.role] ?: 0) >= ECHO_FEVERED) 0 else step.delta
-            var value = (next[step.role] ?: 0) + delta
-            // A septic producer's output contaminates whoever reads it, however the read itself rates.
-            if (step.kind == EchoStepKind.Read && step.source != null && step.source != step.role &&
-                (next[step.source] ?: 0) >= ECHO_SEPTIC) value += ECHO_SEPTIC_CONTAGION
-            next[step.role] = value.coerceIn(0, 10_000)
-        }
+        // One crossing to Rust (aive-core `advance_echo`) on the JVM targets; the web has no native library (EchoBalances.kt).
+        val next = applyEchoSteps(seeded.balances, steps)
         val contributors = hatchContributors(run, run.roleSnapshot)
         val newBirths = if (run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed &&
             contributors.isNotEmpty()) {
