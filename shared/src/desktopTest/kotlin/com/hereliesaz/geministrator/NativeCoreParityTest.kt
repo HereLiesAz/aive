@@ -45,11 +45,15 @@ import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.MemoryNodeKind
 import com.hereliesaz.geministrator.memory.MemoryQuery
+import com.hereliesaz.geministrator.memory.MemoryQueueEntry
+import com.hereliesaz.geministrator.memory.MemoryQueueId
+import com.hereliesaz.geministrator.memory.MemoryQueueStatus
 import com.hereliesaz.geministrator.memory.MemoryRecallHit
 import com.hereliesaz.geministrator.memory.MemoryTagQuery
 import com.hereliesaz.geministrator.memory.MemoryVectorEmbedder
 import com.hereliesaz.geministrator.memory.NativeBackedMemoryTool
 import com.hereliesaz.geministrator.memory.NativeRecallOptions
+import com.hereliesaz.geministrator.memory.readBankNatively
 import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
@@ -119,6 +123,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -1251,5 +1256,69 @@ class NativeCoreParityTest {
         assertEquals(habits.map { HabitOffers.describe(it, now) }, assertNotNull(describeHabitsNatively(traces, now)))
         // A bad threshold is what Kotlin's HabitSettings refuses: an invalid argument, not an unavailable core.
         assertFailsWith<IllegalArgumentException> { HabitSettings(0, 1) }
+    }
+
+    /**
+     * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md. A bank file Kotlin wrote (the real [desktopSqlMemoryStore]) is read whole and incrementally by Rust
+     * through [SqlMemoryStore.read] and [SqlMemoryStore.readSince] and by the store's own driver ([SqlMemoryStore.readInKotlin]): the same snapshot, record
+     * for record, in every case: an empty bank, a bank that has not moved, one that has grown, and a snapshot of another bank (not a prefix, so read whole).
+     * Not yet run: Gradle is not run for this change.
+     */
+    @Test
+    fun wholeBankReadsAgreeWithTheKotlinRead() = runBlocking {
+        NativeCore.require()
+        fun bankFile() = java.io.File.createTempFile("aive-native-bank-read", ".db").apply { delete(); deleteOnExit() }
+        val file = bankFile()
+        val store = desktopSqlMemoryStore(file)
+        assertEquals(store.readInKotlin(), store.read(), "an empty bank")
+        val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), "s", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
+        fun node(prefix: String, i: Int) = MemoryNode(
+            id = MemoryNodeId("$prefix-$i"), kind = MemoryNodeKind.Context, text = "memory number $i about the daemon and the cache",
+            sourceEpisodeIds = setOf(episode.id), salience = 0.3f + 0.01f * i, confidence = 0.9f, createdAtEpochMillis = 2_000L + i,
+        )
+        fun chain(prefix: String, from: Int, until: Int) = (from until until).map { i ->
+            MemoryEdge(MemoryEdgeId("$prefix-e-$i"), MemoryNodeId("$prefix-$i"), MemoryNodeId("$prefix-${i - 1}"), MemoryRelationKind.AssociatedWith, 0.5f, 3_000L + i)
+        }
+        val queued = MemoryQueueEntry(MemoryQueueId("q-1"), 1, episode.id, createdAtEpochMillis = 1_500)
+        assertTrue(
+            store.commit(
+                0,
+                MemoryStoreMutation(
+                    episodesToAdd = listOf(episode),
+                    nodesToAdd = (0 until 30).map { node("n", it) },
+                    edgesToAdd = chain("n", 1, 30),
+                    queueUpserts = listOf(queued),
+                    condensationDeclinesToAdd = listOf("n-1|n-2"),
+                ),
+            ),
+        )
+        val first = store.read()
+        assertEquals(store.readInKotlin(), first, "a whole read")
+        assertEquals(30, first.nodes.size)
+        assertSame(first, store.readSince(first), "a bank that has not moved is the earlier read itself")
+        assertTrue(
+            store.commit(
+                first.revision,
+                MemoryStoreMutation(
+                    nodesToAdd = (30 until 35).map { node("n", it) },
+                    edgesToAdd = chain("n", 30, 35),
+                    queueUpserts = listOf(queued.copy(status = MemoryQueueStatus.Complete)),
+                ),
+            ),
+        )
+        val second = store.readSince(first)
+        assertEquals(store.readInKotlin(), second, "an incremental read")
+        assertEquals(store.readSinceInKotlin(first), second)
+        assertEquals(35, second.nodes.size)
+        assertSame(first.nodes[0], second.nodes[0], "the records the earlier read holds are shared, not decoded again")
+        assertEquals(MemoryQueueStatus.Complete, second.queue.single().status, "the queue changes in place and is read fresh")
+        // A snapshot of another bank is not a prefix of this one: it is read whole.
+        val other = desktopSqlMemoryStore(bankFile())
+        assertTrue(other.commit(0, MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = (0 until 10).map { node("o", it) })))
+        val foreign = other.read()
+        assertEquals(store.readInKotlin(), store.readSince(foreign), "an earlier read of another bank")
+        assertFailsWith<NativeCoreUnavailable> { readBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath) }
+        store.close()
+        other.close()
     }
 }
