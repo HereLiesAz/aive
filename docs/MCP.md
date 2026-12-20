@@ -57,6 +57,15 @@ AIVE_CONTROL_API=on ./the-aive        # or set the preference com/hereliesaz/aiv
 
    `AIVE_CONTROL_TOKEN` (the token itself) is also read if set, for setups where a file is awkward. The bridge refuses any address that is not on this computer, so it can never send the token elsewhere.
 
+### Streamable HTTP (for a client that connects to a URL)
+
+`aive-mcp --http` (or `AIVE_MCP_HTTP=1`) serves the same server over the MCP Streamable HTTP transport (revision 2025-06-18) instead of stdio: `POST http://127.0.0.1:41243/mcp` (`--port N` or `AIVE_MCP_HTTP_PORT` to change it). It is the same tools and the same one-to-one route mapping; nothing new is reachable and nothing approves.
+
+- **Loopback only**: it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
+- **Its own bearer token**, separate from the control API's: `AIVE_MCP_HTTP_TOKEN` (16 characters or more), else a token made once and kept in `AIVE_MCP_HTTP_TOKEN_FILE` (default `~/.aive/control/mcp-http-token`, mode 0600 where the platform allows). It is compared in constant time and never printed. Send `Authorization: Bearer <token>`.
+- **One JSON-RPC message per POST**, answered as `application/json` (a notification gets 202 and no body); batches are refused; body at most 1 MB; `MCP-Protocol-Version`, when sent, must be a revision this server speaks. `GET` and `DELETE` answer 405: no event stream, no session.
+- This is not a public host. ChatGPT and other remote-only clients still need a hosted, authenticated endpoint, which is the owner's decision (docs/Host-Plugins.md). Tested in `StreamableHttpServerTest`; not run against a real client.
+
 ## The Aive CLI
 
 The companion `aive` executable now runs an independent headless orchestration engine. `aive serve` hosts the same control API on a distinct local port/database, and `aive run` and `aive resume` operate without an HTTP server or desktop app. CLI control commands now target the headless service. The MCP bridge may target headless using its explicit `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE` overrides. Owner approvals are confined to the headless process's local terminal, and to `aive desk` (a terminal on the same computer that holds a second credential; see "A desk for the headless engine"). See [CLI.md](CLI.md).
@@ -229,7 +238,7 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 
 ## Not done yet
 
-- Streamable HTTP transport for the bridge (stdio only).
+- A public, authenticated host for the Streamable HTTP transport (it serves this computer only).
 - A switch in Settings (the control API is turned on by environment variable or preference) and a **New token** action there. Settings › This device has none today.
 - Starting a run from a free-form objective with no saved hive (use A2A, or create a hive and start it).
 - Creating or editing roles, scripts and repository operations; pause and resume.

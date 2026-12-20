@@ -76,8 +76,18 @@ object BridgeConfig {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
     val server = McpServer(BridgeConfig.load(), serverVersion = "1")
+    httpPortFrom(args, System.getenv())?.let { port ->
+        // Streamable HTTP, on this computer only (docs/MCP.md). The token is its own, kept in a file of the user's; it is never printed.
+        val tokenFile = System.getenv("AIVE_MCP_HTTP_TOKEN_FILE")?.takeIf(String::isNotBlank)?.let(::File)
+            ?: File(System.getProperty("user.home"), ".aive/control/mcp-http-token")
+        val http = StreamableHttpServer(server, System.getenv("AIVE_MCP_HTTP_TOKEN")?.takeIf { it.length >= 16 } ?: StreamableHttpServer.tokenFrom(tokenFile), port)
+        http.start()
+        System.err.println("aive-mcp: Streamable HTTP on http://127.0.0.1:${http.boundPort}/mcp (bearer token in ${tokenFile.path}, or AIVE_MCP_HTTP_TOKEN)")
+        Thread.currentThread().join()
+        return
+    }
     val out = System.out
     // Standard output carries only protocol messages; anything else would corrupt the stream.
     System.`in`.bufferedReader(Charsets.UTF_8).forEachLine { line ->

@@ -33,6 +33,9 @@ class McpServer(
     companion object {
         const val PROTOCOL_VERSION = "2025-06-18"
         private val supported = setOf("2025-06-18", "2025-03-26", "2024-11-05")
+
+        /** The protocol revisions this server answers to (the HTTP transport checks `MCP-Protocol-Version` against them). */
+        val supportedVersions: Set<String> get() = supported
         private val json = Json { prettyPrint = true }
 
         /** Fixed resources, each backed by one read-only route. */

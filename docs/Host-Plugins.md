@@ -19,7 +19,7 @@ All of them launch the `aive-mcp` bridge (`./gradlew :mcpBridge:installDist`, pu
 
 ## What cannot work, and why
 
-- **ChatGPT (web, app, custom GPTs).** It reaches only remote MCP servers or Actions over public HTTPS. The bridge is stdio only and the app has no public hosting: the control API is loopback only and refuses other `Host` and any `Origin` headers. No connector is generated. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API. Needs a Streamable HTTP transport and a hosted, authenticated endpoint first.
+- **ChatGPT (web, app, custom GPTs).** It reaches only remote MCP servers or Actions over public HTTPS. The bridge speaks stdio, and Streamable HTTP on this computer only (`aive-mcp --http`, docs/MCP.md), and the app has no public hosting: the control API is loopback only and refuses other `Host` and any `Origin` headers. No connector is generated. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API. Still needs a hosted, authenticated public endpoint in front of the Streamable HTTP transport first.
 - **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows. Nothing is generated for them rather than guessed.
 - **On the headless engine** the two-way tie-in is answered at a terminal with `aive desk` (docs/MCP.md, "A desk for the headless engine"); schedules answer `unavailable` there because no schedule ticker runs.
 
