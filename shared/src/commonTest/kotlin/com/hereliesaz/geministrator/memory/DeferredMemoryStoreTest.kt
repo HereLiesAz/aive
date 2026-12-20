@@ -21,7 +21,9 @@ class DeferredMemoryStoreTest {
         opening.complete(backing)
 
         assertEquals(7, read.await().revision)
-        store.replace(MemorySnapshot(revision = 3))
-        assertEquals(3, backing.read().revision)
+        val episode = MemoryEpisode(MemoryEpisodeId("e"), "s", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)
+        assertEquals(true, store.commit(7, MemoryStoreMutation(episodesToAdd = listOf(episode))))
+        assertEquals(8, backing.read().revision)
+        assertEquals(1, backing.read().episodes.size)
     }
 }

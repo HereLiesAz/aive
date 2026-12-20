@@ -31,7 +31,7 @@ When a memory is accessed, it is saved again along with the recollection.
 2. **The engine links, it does not judge.** In the association stage, the memories the session produced are linked to the memories that were recalled, and memories recalled together are linked to each other (the Hebbian links: `MemoryCoRecall`'s cadence and weight, with the counts read from stored edges so they survive a restart). Weights add as independent evidence, as every association does.
 3. **Consolidation folds it like anything else.** A recollection that restates a memory exactly folds without rewriting it (only the occurrence count and time range change). A recollection that is shorter, looser or reworded is folded under the memory's size budget, and the specificity it lacks is what the fold loses. Detail that does not fit becomes a separate linked memory (`detail:<id>`), so nothing is destroyed; the earlier version stays as history.
 4. **No fixed rate.** There is no per-recall amount of fading. How much is lost is whatever the fold of that particular recollection costs.
-5. **Raw episodes are separate.** Their retention is the keeper's setting (`rawRetention`), not the size curve.
+5. **Raw episodes are separate.** They are kept for good: there is no retention setting, and nothing is purged or forgotten.
 
 ## Invariants kept
 

@@ -165,27 +165,6 @@ INSERT OR REPLACE INTO memory_queue(id, sequence, episode_id, stage, status, bod
 insertDeclined:
 INSERT OR IGNORE INTO memory_declined_condensation(cluster_key) VALUES (?);
 
-deleteMeta:
-DELETE FROM memory_meta;
-
-deleteEpisodes:
-DELETE FROM memory_episode;
-
-deleteSections:
-DELETE FROM memory_section;
-
-deleteNodes:
-DELETE FROM memory_node;
-
-deleteEdges:
-DELETE FROM memory_edge;
-
-deleteQueue:
-DELETE FROM memory_queue;
-
-deleteDeclined:
-DELETE FROM memory_declined_condensation;
-
 vectorsByIds:
 SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ? AND node_id IN ?;
 
@@ -194,9 +173,6 @@ SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ? AND node_id 
 
 upsertVector:
 INSERT OR REPLACE INTO memory_vector(node_id, space, text_hash, bytes) VALUES (?, ?, ?, ?);
-
-deleteVectors:
-DELETE FROM memory_vector;
 
 metaValue:
 SELECT value FROM memory_meta WHERE key = ?;
@@ -215,9 +191,6 @@ SELECT id, body FROM memory_node WHERE id > ? ORDER BY id LIMIT ?;
 
 episodesByIds:
 SELECT body FROM memory_episode WHERE id IN ?;
-
-deleteTerms:
-DELETE FROM memory_term;
 
 clerkCount:
 SELECT COUNT(*) FROM memory_node WHERE kind IN ('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category');

@@ -113,24 +113,6 @@ class MemoryLayerControllerTest {
         assertTrue(queue.getValue(parked[1].id).lastError.orEmpty().startsWith("Discarded"))
     }
 
-    @Test
-    fun forgetRemovesOnlyWhatCameFromThatEpisode() = runBlocking {
-        val store = InMemoryMemoryStore()
-        store.bank("a", "The gradle build fails on Windows because of path length.")
-        store.bank("b", "SettingsMemoryStore commits re-encode the whole snapshot.")
-        val controller = controller(store)
-        controller.drain()
-        val before = store.read()
-        val forgotten = before.episodes.first().id
-        controller.forgetEpisode(forgotten)
-        val after = store.read()
-        assertTrue(after.episodes.none { it.id == forgotten })
-        assertTrue(after.nodes.none { it.sourceEpisodeIds == setOf(forgotten) })
-        assertTrue(after.nodes.isNotEmpty())
-        val nodeIds = after.nodes.map { it.id }.toSet()
-        assertTrue(after.edges.all { it.from in nodeIds && it.to in nodeIds })
-    }
-
     /** A store that banks one more episode right after the first read, as a deposit landing mid-operation would. */
     private class DepositingStore(val inner: InMemoryMemoryStore, val deposit: suspend () -> Unit) : MemoryStore {
         var fired = true
@@ -138,71 +120,46 @@ class MemoryLayerControllerTest {
             if (!fired) { fired = true; deposit() }
         }
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation) = inner.commit(expectedRevision, mutation)
-        override suspend fun replace(snapshot: MemorySnapshot) = inner.replace(snapshot)
-        override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot) =
-            inner.replaceIfRevision(expectedRevision, snapshot)
     }
 
     @Test
-    fun anEpisodeBankedWhileForgettingIsNotLost() = runBlocking {
+    fun anEpisodeBankedWhileImportingIsNotLost() = runBlocking {
         val inner = InMemoryMemoryStore()
         inner.bank("a", "The gradle build fails on Windows because of path length.")
-        inner.bank("b", "SettingsMemoryStore commits re-encode the whole snapshot.")
-        val depositing = DepositingStore(inner) { inner.bank("late", "A late deposit that must survive forgetting.") }
+        val exported = controller(inner).also { it.drain() }.exportJson()
+        val depositing = DepositingStore(inner) { inner.bank("late", "A late deposit that must survive importing.") }
         val controller = controller(depositing)
-        val forgotten = inner.read().episodes.first().id
+        controller.selectBank(WORKFLOW)
         depositing.fired = false
-        controller.forgetEpisode(forgotten)
+        controller.importJson(exported)
         val after = inner.read()
-        assertTrue(after.episodes.none { it.id == forgotten })
-        assertTrue(after.episodes.any { it.sourceSessionId == "late" }, "the deposit made during forgetting was lost")
+        assertTrue(after.episodes.any { it.sourceSessionId == "late" }, "the deposit made during importing was lost")
+        assertTrue(after.episodes.any { it.sourceSessionId == "a" })
+        assertEquals(3, after.episodes.size)
     }
 
     @Test
-    fun forgettingAnEpisodeAlsoDropsACondensedTextThatRestatesIt() {
-        val a = MemoryEpisodeId("a")
-        val b = MemoryEpisodeId("b")
-        fun node(id: String, text: String, vararg episodes: MemoryEpisodeId) =
-            MemoryNode(MemoryNodeId(id), MemoryNodeKind.Context, text, sourceEpisodeIds = episodes.toSet(), createdAtEpochMillis = 1L)
-        fun edge(from: String, to: String, relation: MemoryRelationKind) =
-            MemoryEdge(MemoryEdgeId("$from-$to-$relation"), MemoryNodeId(from), MemoryNodeId(to), relation, createdAtEpochMillis = 1L)
-        val snapshot = MemorySnapshot(
-            nodes = listOf(
-                node("a1", "The staging host is zebra-17.", a),
-                node("b1", "Deploys run from the main branch.", b),
-                node("m", "Deploys run from main and the staging host is zebra-17.", a, b),
-            ),
-            edges = listOf(
-                edge("m", "a1", MemoryRelationKind.CondensedFrom),
-                edge("m", "b1", MemoryRelationKind.CondensedFrom),
-                edge("m", "a1", MemoryRelationKind.Supersedes),
-                edge("m", "b1", MemoryRelationKind.Supersedes),
-            ),
-        )
-
-        val after = snapshot.without(a)
-
-        assertTrue(after.nodes.none { "zebra-17" in it.text }, after.nodes.joinToString { it.text })
-        // The surviving source is current again: nothing supersedes it any more.
-        assertEquals(listOf("b1"), after.nodes.map { it.id.value })
-        assertTrue(after.edges.isEmpty())
-    }
-
-    @Test
-    fun exportImportRoundTrips() = runBlocking {
+    fun exportImportAddsTheExportBesideWhatIsHeld() = runBlocking {
         val store = InMemoryMemoryStore()
-        store.bank("a", "Memory export must round-trip exactly.")
+        store.bank("a", "Memory export must come back as new records.")
         val controller = controller(store)
         controller.drain()
+        val held = store.read()
         val exported = controller.exportJson()
-        store.replace(MemorySnapshot())
-        assertEquals(0, store.read().episodes.size)
+
         controller.importJson(exported)
-        assertEquals(1, store.read().episodes.size)
-        // The import commits by compare-and-set, so the store's revision advances; the records are what must round-trip.
-        fun records(json: String) =
-            SettingsMemoryStore.defaultJson.decodeFromString(MemorySnapshot.serializer(), json).copy(revision = 0L)
-        assertEquals(records(exported), records(controller.exportJson()))
+        val once = store.read()
+        assertEquals(2, once.episodes.size)
+        // Everything held before is still held, exactly as it was.
+        assertTrue(once.episodes.containsAll(held.episodes))
+        assertTrue(once.nodes.containsAll(held.nodes))
+        assertTrue(once.edges.containsAll(held.edges))
+        assertEquals(held.nodes.size * 2, once.nodes.size)
+
+        // The same export brought in again is held again: no repeat is detected or dropped.
+        controller.importJson(exported)
+        assertEquals(3, store.read().episodes.size)
+        assertEquals(held.nodes.size * 3, store.read().nodes.size)
     }
 
     @Test

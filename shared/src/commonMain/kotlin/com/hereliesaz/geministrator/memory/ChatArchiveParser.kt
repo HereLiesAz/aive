@@ -8,8 +8,8 @@ import kotlin.time.Instant
 /** An explicitly selected textual member of a provider export; never a path to open automatically. */
 data class ChatArchiveDocument(val name: String, val text: String)
 
-/** Counts actual newly queued and already retained source utterances. */
-data class ChatArchiveImportResult(val added: Int, val alreadyRetained: Int)
+/** How many source utterances an import queued. Every import adds all of its messages, even ones an earlier import already added. */
+data class ChatArchiveImportResult(val added: Int)
 
 internal data class ArchivedChatMessage(
     val source: String, val id: String, val label: String, val text: String, val occurredAt: Long?,

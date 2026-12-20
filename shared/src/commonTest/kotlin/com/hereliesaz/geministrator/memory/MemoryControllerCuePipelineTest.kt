@@ -700,9 +700,9 @@ class MemoryControllerCuePipelineTest {
         controller.updateSettings { it.copy(enabled = false) }
         assertTrue(provider.managedExpertise("project", "run", "Check keystore").isEmpty())
         controller.updateSettings { it.copy(enabled = true) }
-        controller.selectBank("run")
-        controller.forgetEpisode(episode.id)
-        assertTrue(provider.managedExpertise("project", "run", "Check keystore").isEmpty())
+        // Switching memory back on brings the expertise back: nothing was forgotten while it was off.
+        assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
+            provider.managedExpertise("project", "run", "Check keystore"))
     }
 
     @Test
@@ -741,10 +741,10 @@ class MemoryControllerCuePipelineTest {
         controller.updateSettings { it.copy(enabled = false) }
         assertTrue(lookup().isEmpty())
         controller.updateSettings { it.copy(enabled = true) }
-        controller.selectBank(source)
-        val reply = bank.read().episodes.single { it.roleId == "reviewer" }
-        controller.forgetEpisode(reply.id)
-        assertEquals(listOf(CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup())
+        // Switching memory back on brings every attributed episode back: nothing was forgotten while it was off.
+        assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
+            CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
+        assertTrue(bank.read().episodes.any { it.roleId == "reviewer" })
         assertTrue(other.read().episodes.any { it.roleId == "reviewer" })
     }
 

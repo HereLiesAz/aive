@@ -127,14 +127,14 @@ The keeper can go back at any time, find a habit, and flag it themselves, in the
 - **Any habit, any time.** Any version, including a faded one or one a deliberation has superseded. The keeper is not bound to a use or a results window.
 - **Finding it from the result.** A result carries a pointer to the habit that produced it, through the same artifact ancestry the results window uses. From any task's result the keeper can follow "produced by habit H" to H and flag it there. A habit can also be found from the procedure library, where each habit shows its counts, facts and flags.
 - **Source is shown.** A keeper's flag is attributed to the keeper and counted apart from model flags. It is a flag like the others: it informs, never blocks, and the habit can still be chosen.
-- **Add-only.** A keeper can add a note that supersedes their earlier flag, and can always forget one under the existing erasure rules. Nothing else rewrites it.
+- **Add-only.** A keeper can add a note that supersedes their earlier flag. Nothing else rewrites it, and nothing is erased.
 - **Different from a deliberation.** To change what models do about a habit, the keeper writes a deliberation (or an override, §5). Both can exist on one habit.
 
 ## 6. Boundaries
 
 - **Clerks never judge.** Folding, marking, summarizing, cue extraction and stating a fact are clerk or engine work. Writing a flag is a model's. Choosing a version, writing an override, writing a flag, and deciding that a controlled pass succeeded are the conscious layer's.
 - **Sidecar for bodies.** Executable content is content-addressed in the procedure sidecar. A memory node holds the skeleton summary, the cue and the address. Nothing executable enters `MemorySnapshot`, and `MODEL_WRITABLE_RELATIONS` does not widen.
-- **Privacy and erasure are unchanged.** Capture stays opt-in and structural. Forgetting a source episode removes habits that depended on it, as procedures are removed now.
+- **Privacy and erasure are unchanged.** Capture stays opt-in and structural. There is no forgetting: a source episode is never removed, so the habits that depend on it stay.
 - **Popularity risk.** Condensation lets the most common behaviour become the strongest. The guards are the divergence marker, outcome-weighted strength, and the rule that repetition is evidence, not truth.
 - **Remote peers.** A procedure or override from a peer is an untrusted proposal until locally accepted. Duplex stays a transport.
 

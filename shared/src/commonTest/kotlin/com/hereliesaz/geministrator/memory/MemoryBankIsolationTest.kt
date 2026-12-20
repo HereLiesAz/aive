@@ -13,9 +13,6 @@ class MemoryBankIsolationTest {
     private object UnreadableStore : MemoryStore {
         override suspend fun read(): MemorySnapshot = throw MemoryStoreCorruptionException("unreadable")
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = throw MemoryStoreCorruptionException("unreadable")
-        override suspend fun replace(snapshot: MemorySnapshot) = throw MemoryStoreCorruptionException("unreadable")
-        override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-            throw MemoryStoreCorruptionException("unreadable")
     }
 
     private class OpenCountingStore(
@@ -27,9 +24,6 @@ class MemoryBankIsolationTest {
         override fun close() {}
         override suspend fun read(): MemorySnapshot = inner.read()
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = inner.commit(expectedRevision, mutation)
-        override suspend fun replace(snapshot: MemorySnapshot) = inner.replace(snapshot)
-        override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-            inner.replaceIfRevision(expectedRevision, snapshot)
     }
 
     private fun controller(banks: MemoryBanks) = MemoryLayerController(
@@ -57,18 +51,7 @@ class MemoryBankIsolationTest {
         assertTrue(good.read().queue.all { it.status == MemoryQueueStatus.Complete }, "the readable bank was consolidated")
         assertEquals(setOf("a-bad"), controller.unreadableBanks.value)
         // One episode whose 15-character prompt is also kept as one 15-character chunk: 15 + 15 = 30.
-        assertEquals(MemoryRawUsage(characters = 30, episodes = 1, purgedEpisodes = 0), controller.rawUsage.value)
-    }
-
-    @Test
-    fun rawRetentionStillRunsWhenABankIsUnreadable() = runBlocking {
-        val banks = MemoryBanks({ key -> if (key == "a-bad") UnreadableStore else InMemoryMemoryStore(allowExternalReferences = true) })
-        banks.store("a-bad")
-        banks.store("wf")
-        val controller = controller(banks)
-        // Nothing to purge; the point is that the pass completes instead of throwing at the first bank.
-        assertEquals(emptyList(), controller.applyRawRetention())
-        assertEquals(setOf("a-bad"), controller.unreadableBanks.value)
+        assertEquals(MemoryRawUsage(characters = 30, episodes = 1), controller.rawUsage.value)
     }
 
     @Test

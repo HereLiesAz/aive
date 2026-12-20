@@ -10,10 +10,6 @@ internal class ShortTermView(private val lineage: LineageMemoryStore) : MemorySt
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = lineage.commit(expectedRevision, mutation)
 
-    override suspend fun replace(snapshot: MemorySnapshot) = lineage.replace(snapshot)
-
-    override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean = lineage.replaceIfRevision(expectedRevision, snapshot)
-
     override val vectors: MemoryVectorStore? get() = lineage.vectors
 
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = lineage.nodesByIds(ids)

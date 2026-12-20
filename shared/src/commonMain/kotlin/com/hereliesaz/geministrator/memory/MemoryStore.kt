@@ -7,8 +7,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Memory is deliberately persisted outside WorkflowPersistence. The graph is append-only; the only
- * mutable records are queue cursors/status. Graph revision compare-and-set prevents concurrent
+ * Memory is deliberately persisted outside WorkflowPersistence. The graph is append-only: there is no operation that replaces,
+ * clears or removes records; the only mutable records are queue cursors/status. Graph revision compare-and-set prevents concurrent
  * consolidators from overwriting one another.
  */
 interface MemoryStore {
@@ -16,22 +16,6 @@ interface MemoryStore {
 
     /** Returns false when [expectedRevision] is stale. */
     suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean
-
-    /**
-     * Replaces the whole graph: import, forgetting an episode, clearing. The only operation that can
-     * remove records; ordinary consolidation is append-only.
-     */
-    suspend fun replace(snapshot: MemorySnapshot)
-
-    /**
-     * [replace] as a compare-and-set: installs [snapshot] only when the store is still at
-     * [expectedRevision], and stamps it with the next revision so a commit computed against the
-     * snapshot it was derived from fails instead of landing on the rewritten graph. Returns false
-     * (nothing written) when a deposit or another replace got there first; the caller re-reads and
-     * re-derives its snapshot. Forgetting and raw retention read, do suspend I/O, then write: a plain
-     * [replace] there silently dropped whatever was banked in between.
-     */
-    suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean
 
     /**
      * The memories with these ids, in no particular order; unknown ids are skipped. A pass that knows what it wants reads only that
@@ -157,21 +141,6 @@ class InMemoryMemoryStore(
             true
         }
 
-    override suspend fun replace(snapshot: MemorySnapshot) {
-        mutex.withLock {
-            this.snapshot = snapshot
-            ids = MemoryIdIndex(snapshot, allowExternalReferences)
-        }
-    }
-
-    override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-        mutex.withLock {
-            if (this.snapshot.revision != expectedRevision) return@withLock false
-            val next = snapshot.copy(revision = expectedRevision + 1)
-            this.snapshot = next
-            ids = MemoryIdIndex(next, allowExternalReferences)
-            true
-        }
 }
 
 class MemoryStoreCorruptionException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
@@ -228,37 +197,6 @@ class SettingsMemoryStore(
                 throw failure
             }
             cached = next
-            true
-        }
-
-    override suspend fun replace(snapshot: MemorySnapshot) {
-        mutex.withLock {
-            loadUnlocked()
-            try {
-                writeCompacted(snapshot)
-            } catch (failure: Throwable) {
-                cached = null
-                ids = null
-                throw failure
-            }
-            cached = snapshot
-            ids = MemoryIdIndex(snapshot, allowExternalReferences)
-        }
-    }
-
-    override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean =
-        mutex.withLock {
-            if (loadUnlocked().revision != expectedRevision) return@withLock false
-            val next = snapshot.copy(revision = expectedRevision + 1)
-            try {
-                writeCompacted(next)
-            } catch (failure: Throwable) {
-                cached = null
-                ids = null
-                throw failure
-            }
-            cached = next
-            ids = MemoryIdIndex(next, allowExternalReferences)
             true
         }
 

@@ -1,36 +1,9 @@
 package com.hereliesaz.geministrator.memory
 
 /*
- * The pure parts of Settings > Memory: what the retention choices mean, and what an imported setup file would change in where memory work
+ * The pure parts of Settings > Memory: what an imported setup file would change in where memory work
  * is done. The screen (SettingsMemory.kt) only draws these.
  */
-
-/**
- * How long raw history is kept, as the keeper chooses it. [KeepAll] is the default and deletes nothing. Each other choice removes the raw
- * text of episodes older than its days, from the moment it is confirmed and as time goes on; the memories made from it, their dates and counts stay.
- */
-enum class RawRetentionChoice(val days: Int?) {
-    KeepAll(null),
-    Days30(30),
-    Days90(90),
-    Days365(365),
-    ;
-
-    fun toRetention(): MemoryRawRetention =
-        if (days == null) MemoryRawRetention.KeepAll
-        else MemoryRawRetention(MemoryRawRetention.Mode.CapByAge, maxAgeMillis = days * MILLIS_PER_DAY)
-
-    companion object {
-        const val MILLIS_PER_DAY: Long = 86_400_000L
-
-        /** The choice [retention] is, or null when it is something this screen does not offer (a size cap, or a number of days it has no button for). */
-        fun of(retention: MemoryRawRetention): RawRetentionChoice? = when (retention.mode) {
-            MemoryRawRetention.Mode.KeepAll -> KeepAll
-            MemoryRawRetention.Mode.CapByAge -> entries.firstOrNull { it.days != null && it.days * MILLIS_PER_DAY == retention.maxAgeMillis }
-            MemoryRawRetention.Mode.CapBySize -> null
-        }
-    }
-}
 
 /** A memory stage's name as the keeper reads it: "SummarySynthesizer" is "summary synthesizer". */
 fun MemoryMicroAgentRole.stageWords(): String =

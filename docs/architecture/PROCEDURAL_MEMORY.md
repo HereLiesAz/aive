@@ -175,7 +175,7 @@ Token accounting uses *actual* provider token usage and run traces when availabl
 4. Every procedure invocation rechecks the *current* task/role/executor authority, approvals, environment and parameter schema.
 5. Structured evidence is required for promotion; summaries, duplicated claims and model confidence alone are insufficient.
 6. A macro's full source never needs to be in the model context just to discover or invoke a stable reference.
-7. Forgetting, consent withdrawal, revocation and scope changes invalidate affected procedures and cached suggestions.
+7. Consent withdrawal, revocation and scope changes invalidate affected procedures and cached suggestions. (There is no forgetting: the keeper removed it, so no source episode is ever erased.)
 8. A failed procedure cannot silently complete a task or mutate its workflow history; failures and partial effects are auditable.
 9. Transport failure, memory outage and procedural-memory failure leave ordinary workflows functional.
 10. The duplex link never becomes a backdoor to MCPServed phone control or an unrestricted tool executor.

@@ -47,10 +47,6 @@ data class MemoryLayerSettings(
     val creaturesSortMemory: Boolean = false,
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
     val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-    /** Raw history retention for every project without its own setting. Default: keep everything. */
-    val rawRetention: MemoryRawRetention = MemoryRawRetention.KeepAll,
-    /** Per-project raw history retention, overriding [rawRetention]. */
-    val rawRetentionByProject: Map<String, MemoryRawRetention> = emptyMap(),
 ) {
     fun engineFor(role: MemoryMicroAgentRole): MemoryStageEngine = engines[role] ?: MemoryStageEngine()
 
@@ -103,7 +99,7 @@ class MemoryLayerSettingsStore(
 
     fun update(transform: (MemoryLayerSettings) -> MemoryLayerSettings): MemoryLayerSettings {
         val next = transform(mutable.value)
-        // What could not be read is the keeper's own retention choice: it is kept aside, not overwritten.
+        // What could not be read is the keeper's own settings: it is kept aside, not overwritten.
         unreadableRaw?.let { raw ->
             if (settings.getStringOrNull(UNREADABLE_BACKUP_KEY) == null) settings.putString(UNREADABLE_BACKUP_KEY, raw)
             unreadableRaw = null
@@ -116,8 +112,8 @@ class MemoryLayerSettingsStore(
 
     /**
      * Settings that exist but cannot be read (a newer version's value, damage) must not silently become
-     * the defaults: that would turn a chosen raw-history retention into keep-everything and keep banking
-     * under it. Memory stays off (stored memory is kept, nothing new is banked), the stored text is left
+     * the defaults: that would turn the keeper's chosen engines into the defaults and keep banking
+     * under them. Memory stays off (stored memory is kept, nothing new is banked), the stored text is left
      * as it is, and [unreadable] says so. Absent settings are the defaults.
      */
     private fun load(): MemoryLayerSettings {

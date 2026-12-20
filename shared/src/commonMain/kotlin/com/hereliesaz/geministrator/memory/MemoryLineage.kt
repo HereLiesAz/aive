@@ -21,7 +21,7 @@ import kotlinx.serialization.Serializable
  *   read-only, ranked after the lineage and labelled. Nothing outside the project is accessible.
  *
  * This graph is add-only: workflows, parent links and project expansions are appended and never
- * removed, except that the oldest records past a generous limit are dropped ([MemoryLineageLog.capped]). Which memory is right is never decided here.
+ * removed, and never cut to a limit (storage is never the concern). Which memory is right is never decided here.
  */
 @Serializable
 data class MemoryWorkflowRecord(
@@ -52,32 +52,7 @@ data class MemoryLineageLog(
     val workflows: List<MemoryWorkflowRecord> = emptyList(),
     val parents: List<MemoryParentRecord> = emptyList(),
     val expansions: List<MemoryProjectExpansion> = emptyList(),
-) {
-    /**
-     * The log with each list cut to its newest records, so the stored text cannot grow without limit.
-     * The oldest runs then stop being read as ancestors or project members (their banks are untouched);
-     * the limits are generous: [MAX_WORKFLOW_RECORDS], [MAX_PARENT_RECORDS], [MAX_EXPANSIONS].
-     */
-    fun capped(): MemoryLineageLog =
-        if (workflows.size <= MAX_WORKFLOW_RECORDS && parents.size <= MAX_PARENT_RECORDS && expansions.size <= MAX_EXPANSIONS) {
-            this
-        } else {
-            val keptWorkflows = workflows.takeLast(MAX_WORKFLOW_RECORDS)
-            val kept = keptWorkflows.mapTo(hashSetOf()) { it.workflowId }
-            MemoryLineageLog(
-                workflows = keptWorkflows,
-                // A link to a workflow that was cut is cut with it, so an evicted workflow is not still read as an ancestor.
-                parents = parents.filter { it.workflowId in kept && it.parentWorkflowId in kept }.takeLast(MAX_PARENT_RECORDS),
-                expansions = expansions.takeLast(MAX_EXPANSIONS),
-            )
-        }
-
-    companion object {
-        const val MAX_WORKFLOW_RECORDS: Int = 5_000
-        const val MAX_PARENT_RECORDS: Int = 10_000
-        const val MAX_EXPANSIONS: Int = 1_000
-    }
-}
+)
 
 /** What [MemoryLineage.registerWorkflow] changed. */
 data class MemoryLineageChange(val newWorkflow: Boolean, val newParents: List<String>) {
@@ -133,7 +108,7 @@ class MemoryLineage(
             log = log.copy(parents = log.parents + MemoryParentRecord(workflowId, parent, atEpochMillis))
             added += parent
         }
-        save(log.capped())
+        save(log)
         MemoryLineageChange(newWorkflow, added)
     }
 
@@ -146,7 +121,7 @@ class MemoryLineage(
         return mutex.withLock {
             val log = load()
             val expansion = MemoryProjectExpansion(projectId, incorporatesProjectId, by, reason, atEpochMillis)
-            save(log.copy(expansions = log.expansions + expansion).capped())
+            save(log.copy(expansions = log.expansions + expansion))
             expansion
         }
     }
@@ -248,8 +223,7 @@ class MemoryLineage(
         val settings = settings ?: return memoryOnly
         val raw = settings.getStringOrNull(key) ?: return MemoryLineageLog()
         if (raw == decodedFrom) return decoded
-        // A log saved before the limits existed is cut to them when it is read.
-        return SettingsMemoryStore.defaultJson.decodeFromString(MemoryLineageLog.serializer(), raw).capped().also {
+        return SettingsMemoryStore.defaultJson.decodeFromString(MemoryLineageLog.serializer(), raw).also {
             decodedFrom = raw
             decoded = it
         }
@@ -403,16 +377,6 @@ class LineageMemoryStore(
         ancestors().forEach { ancestor -> ancestor.nodesByIds(missing.filter { it !in found }).forEach { found += it.id } }
         val absent = missing.filter { it !in found }
         require(absent.isEmpty()) { "Memory edge references missing node ${absent.first().value}" }
-    }
-
-    override suspend fun replace(snapshot: MemorySnapshot) {
-        requireOwnEpisodes(snapshot.episodes)
-        own.replace(snapshot)
-    }
-
-    override suspend fun replaceIfRevision(expectedRevision: Long, snapshot: MemorySnapshot): Boolean {
-        requireOwnEpisodes(snapshot.episodes)
-        return own.replaceIfRevision(expectedRevision, snapshot)
     }
 
     private fun stamp(mutation: MemoryStoreMutation, view: MemorySnapshot): MemoryStoreMutation {

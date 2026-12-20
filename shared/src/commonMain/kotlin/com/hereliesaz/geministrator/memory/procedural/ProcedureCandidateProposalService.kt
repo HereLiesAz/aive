@@ -111,8 +111,7 @@ class ProcedureCandidateProposalService(
 
     private fun linkedSourceEpisode(trace: ProcedureTrace, episodes: List<MemoryEpisode>): MemoryEpisode? =
         episodes.singleOrNull { episode ->
-            episode.purged == null &&
-                episode.workflowRunId == trace.workflowId &&
+            episode.workflowRunId == trace.workflowId &&
                 episode.projectId == trace.projectId &&
                 episode.taskRunId == trace.taskRunId &&
                 episode.taskDefinitionId == trace.taskDefinitionId &&
