@@ -66,6 +66,11 @@ class RecallIndexBudget(
             ?: held.values.asSequence().flatten().firstOrNull { it.identity == identity && it.revision == revision }
     }
 
+    /** The newest index of the bank [identity] that a held view (or a tool still building) has, at any revision, or null: what a changed bank is advanced from ([BankRecall.advanced]). */
+    internal suspend fun latestBank(identity: Any): BankRecall? = mutex.withLock {
+        (fresh.asSequence() + held.values.asSequence().flatten()).filter { it.identity == identity }.maxByOrNull { it.revision }
+    }
+
     /**
      * Records that [tool] holds a view over [parts] and returns the tools whose views must now be dropped (never [tool]). The caller
      * drops them outside this call and outside any lock of its own, so two tools can never wait on each other.
