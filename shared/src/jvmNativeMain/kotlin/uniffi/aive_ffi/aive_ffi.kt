@@ -1105,7 +1105,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_free_nativerunmachine(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_aive_ffi_fn_constructor_nativerunmachine_open(`status`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_constructor_nativerunmachine_open(`status`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,`roleBudgets`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_method_nativerunmachine_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1672,7 +1672,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativeprocedurestore_open() and 0xFFFF) != 28275) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_constructor_nativerunmachine_open() and 0xFFFF) != 31947) {
+    if ((lib.uniffi_aive_ffi_checksum_constructor_nativerunmachine_open() and 0xFFFF) != 9661) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -4893,14 +4893,15 @@ open class NativeRunMachine: Disposable, AutoCloseable, NativeRunMachineInterfac
         
     /**
      * Opens a machine over a run held as flat facts, in run order.
-     */ fun `open`(`status`: WorkflowRunStatusKind, `tasks`: List<RunMachineTask>): NativeRunMachine {
+     */ fun `open`(`status`: WorkflowRunStatusKind, `tasks`: List<RunMachineTask>, `roleBudgets`: List<RoleBudgetFact>): NativeRunMachine {
             return FfiConverterTypeNativeRunMachine.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aive_ffi_fn_constructor_nativerunmachine_open(
     
         
         FfiConverterTypeWorkflowRunStatusKind.lower(`status`),
-        FfiConverterSequenceTypeRunMachineTask.lower(`tasks`),_status)
+        FfiConverterSequenceTypeRunMachineTask.lower(`tasks`),
+        FfiConverterSequenceTypeRoleBudgetFact.lower(`roleBudgets`),_status)
 }
     )
     }
@@ -10288,6 +10289,108 @@ public object FfiConverterTypeRoleBalance: FfiConverterRustBuffer<RoleBalance> {
 
 
 /**
+ * A role's token budget.
+ */
+data class RoleBudgetFact (
+    /**
+     * The role.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * Its budget in tokens (`effectiveTokenBudget`); a role with none is left out.
+     */
+    var `budget`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRoleBudgetFact: FfiConverterRustBuffer<RoleBudgetFact> {
+    override fun read(buf: ByteBuffer): RoleBudgetFact {
+        return RoleBudgetFact(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RoleBudgetFact) = (
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterULong.allocationSize(value.`budget`)
+    )
+
+    override fun write(value: RoleBudgetFact, buf: ByteBuffer) {
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterULong.write(value.`budget`, buf)
+    }
+}
+
+
+
+/**
+ * An artifact as the machine tracks it: Kotlin keeps the bodies and sends an id and a key of the content.
+ */
+data class RunArtifact (
+    /**
+     * `ArtifactRef.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * A key of the artifact's text and uri.
+     */
+    var `key`: kotlin.String
+    , 
+    /**
+     * Marked `notPassed`.
+     */
+    var `notPassed`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunArtifact: FfiConverterRustBuffer<RunArtifact> {
+    override fun read(buf: ByteBuffer): RunArtifact {
+        return RunArtifact(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunArtifact) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterBoolean.allocationSize(value.`notPassed`)
+    )
+
+    override fun write(value: RunArtifact, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterBoolean.write(value.`notPassed`, buf)
+    }
+}
+
+
+
+/**
  * Something for Kotlin to do.
  */
 data class RunEffect (
@@ -10447,6 +10550,31 @@ data class RunMachineTask (
      * Kotlin may veto this task's release.
      */
     var `releaseCheck`: kotlin.Boolean
+    , 
+    /**
+     * `assignedRoleId`, empty for none.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * Tokens used over every attempt (`usage.totalTokens`).
+     */
+    var `tokens`: kotlin.ULong
+    , 
+    /**
+     * `heldAttempts`.
+     */
+    var `heldAttempts`: kotlin.UInt
+    , 
+    /**
+     * The step's enforced token allowance.
+     */
+    var `allowance`: kotlin.ULong?
+    , 
+    /**
+     * The task's artifacts, in order.
+     */
+    var `artifacts`: List<RunArtifact>
     
 ){
     
@@ -10474,6 +10602,11 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterSequenceTypeRunArtifact.read(buf),
         )
     }
 
@@ -10488,7 +10621,12 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterTypeConditionKind.allocationSize(value.`condition`) +
             FfiConverterOptionalString.allocationSize(value.`conditionTarget`) +
             FfiConverterBoolean.allocationSize(value.`humanApproval`) +
-            FfiConverterBoolean.allocationSize(value.`releaseCheck`)
+            FfiConverterBoolean.allocationSize(value.`releaseCheck`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterULong.allocationSize(value.`tokens`) +
+            FfiConverterUInt.allocationSize(value.`heldAttempts`) +
+            FfiConverterOptionalULong.allocationSize(value.`allowance`) +
+            FfiConverterSequenceTypeRunArtifact.allocationSize(value.`artifacts`)
     )
 
     override fun write(value: RunMachineTask, buf: ByteBuffer) {
@@ -10503,6 +10641,90 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterOptionalString.write(value.`conditionTarget`, buf)
             FfiConverterBoolean.write(value.`humanApproval`, buf)
             FfiConverterBoolean.write(value.`releaseCheck`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterULong.write(value.`tokens`, buf)
+            FfiConverterUInt.write(value.`heldAttempts`, buf)
+            FfiConverterOptionalULong.write(value.`allowance`, buf)
+            FfiConverterSequenceTypeRunArtifact.write(value.`artifacts`, buf)
+    }
+}
+
+
+
+/**
+ * What one session reported this cycle, with Kotlin's verdict on its output.
+ */
+data class RunObservation (
+    /**
+     * The task.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * The reported status.
+     */
+    var `status`: SessionStatusKind
+    , 
+    /**
+     * The verdict.
+     */
+    var `verdict`: VerdictKind
+    , 
+    /**
+     * Kotlin's wording for the verdict's blocking message.
+     */
+    var `message`: kotlin.String
+    , 
+    /**
+     * What the session spent since the last report (input plus output tokens), when it reported usage.
+     */
+    var `usage`: kotlin.ULong?
+    , 
+    /**
+     * The artifacts it handed back.
+     */
+    var `artifacts`: List<RunArtifact>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunObservation: FfiConverterRustBuffer<RunObservation> {
+    override fun read(buf: ByteBuffer): RunObservation {
+        return RunObservation(
+            FfiConverterString.read(buf),
+            FfiConverterTypeSessionStatusKind.read(buf),
+            FfiConverterTypeVerdictKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterSequenceTypeRunArtifact.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunObservation) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeSessionStatusKind.allocationSize(value.`status`) +
+            FfiConverterTypeVerdictKind.allocationSize(value.`verdict`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterOptionalULong.allocationSize(value.`usage`) +
+            FfiConverterSequenceTypeRunArtifact.allocationSize(value.`artifacts`)
+    )
+
+    override fun write(value: RunObservation, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeSessionStatusKind.write(value.`status`, buf)
+            FfiConverterTypeVerdictKind.write(value.`verdict`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterOptionalULong.write(value.`usage`, buf)
+            FfiConverterSequenceTypeRunArtifact.write(value.`artifacts`, buf)
     }
 }
 
@@ -10657,6 +10879,26 @@ data class RunTaskDelta (
      * The new blocking message, when it changed.
      */
     var `message`: kotlin.String?
+    , 
+    /**
+     * The new attempt, when it changed.
+     */
+    var `attempt`: kotlin.UInt?
+    , 
+    /**
+     * The new held attempts, when they changed.
+     */
+    var `heldAttempts`: kotlin.UInt?
+    , 
+    /**
+     * The new token total, when it changed.
+     */
+    var `tokens`: kotlin.ULong?
+    , 
+    /**
+     * The artifact ids now (in order), when the artifacts changed.
+     */
+    var `artifactIds`: List<kotlin.String>?
     
 ){
     
@@ -10677,6 +10919,10 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalTypeTaskRunStatusKind.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalSequenceString.read(buf),
         )
     }
 
@@ -10684,7 +10930,11 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterString.allocationSize(value.`task`) +
             FfiConverterOptionalTypeTaskRunStatusKind.allocationSize(value.`status`) +
             FfiConverterOptionalString.allocationSize(value.`code`) +
-            FfiConverterOptionalString.allocationSize(value.`message`)
+            FfiConverterOptionalString.allocationSize(value.`message`) +
+            FfiConverterOptionalUInt.allocationSize(value.`attempt`) +
+            FfiConverterOptionalUInt.allocationSize(value.`heldAttempts`) +
+            FfiConverterOptionalULong.allocationSize(value.`tokens`) +
+            FfiConverterOptionalSequenceString.allocationSize(value.`artifactIds`)
     )
 
     override fun write(value: RunTaskDelta, buf: ByteBuffer) {
@@ -10692,6 +10942,10 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalTypeTaskRunStatusKind.write(value.`status`, buf)
             FfiConverterOptionalString.write(value.`code`, buf)
             FfiConverterOptionalString.write(value.`message`, buf)
+            FfiConverterOptionalUInt.write(value.`attempt`, buf)
+            FfiConverterOptionalUInt.write(value.`heldAttempts`, buf)
+            FfiConverterOptionalULong.write(value.`tokens`, buf)
+            FfiConverterOptionalSequenceString.write(value.`artifactIds`, buf)
     }
 }
 
@@ -12802,6 +13056,59 @@ public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedg
 sealed class RunStepInput {
     
     /**
+     * A session's report.
+     */
+    data class Reconcile(
+        /**
+         * The report.
+         */
+        val `observation`: uniffi.aive_ffi.RunObservation) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A role's budget changed (`None`: it has none).
+     */
+    data class RoleBudget(
+        /**
+         * The role.
+         */
+        val `role`: kotlin.String, 
+        /**
+         * The budget.
+         */
+        val `budget`: kotlin.ULong?) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * What a stopped session spent after the stop.
+     */
+    data class Stopped(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Its last usage, when it reported any.
+         */
+        val `tokens`: kotlin.ULong?) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
      * The clock, epoch milliseconds.
      */
     data class Tick(
@@ -12923,23 +13230,34 @@ sealed class RunStepInput {
 public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput>{
     override fun read(buf: ByteBuffer): RunStepInput {
         return when(buf.getInt()) {
-            1 -> RunStepInput.Tick(
+            1 -> RunStepInput.Reconcile(
+                FfiConverterTypeRunObservation.read(buf),
+                )
+            2 -> RunStepInput.RoleBudget(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalULong.read(buf),
+                )
+            3 -> RunStepInput.Stopped(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalULong.read(buf),
+                )
+            4 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
-            2 -> RunStepInput.Undecided(
+            5 -> RunStepInput.Undecided(
                 FfiConverterString.read(buf),
                 )
-            3 -> RunStepInput.Decided(
+            6 -> RunStepInput.Decided(
                 FfiConverterString.read(buf),
                 )
-            4 -> RunStepInput.Observed(
+            7 -> RunStepInput.Observed(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 )
-            5 -> RunStepInput.Release(
+            8 -> RunStepInput.Release(
                 FfiConverterString.read(buf),
                 )
-            6 -> RunStepInput.Veto(
+            9 -> RunStepInput.Veto(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -12950,6 +13268,29 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
     }
 
     override fun allocationSize(value: RunStepInput): ULong = when(value) {
+        is RunStepInput.Reconcile -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeRunObservation.allocationSize(value.`observation`)
+            )
+        }
+        is RunStepInput.RoleBudget -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`role`)
+                + FfiConverterOptionalULong.allocationSize(value.`budget`)
+            )
+        }
+        is RunStepInput.Stopped -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterOptionalULong.allocationSize(value.`tokens`)
+            )
+        }
         is RunStepInput.Tick -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -13000,34 +13341,51 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
 
     override fun write(value: RunStepInput, buf: ByteBuffer) {
         when(value) {
-            is RunStepInput.Tick -> {
+            is RunStepInput.Reconcile -> {
                 buf.putInt(1)
+                FfiConverterTypeRunObservation.write(value.`observation`, buf)
+                Unit
+            }
+            is RunStepInput.RoleBudget -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`role`, buf)
+                FfiConverterOptionalULong.write(value.`budget`, buf)
+                Unit
+            }
+            is RunStepInput.Stopped -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterOptionalULong.write(value.`tokens`, buf)
+                Unit
+            }
+            is RunStepInput.Tick -> {
+                buf.putInt(4)
                 FfiConverterLong.write(value.`now`, buf)
                 Unit
             }
             is RunStepInput.Undecided -> {
-                buf.putInt(2)
+                buf.putInt(5)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Decided -> {
-                buf.putInt(3)
+                buf.putInt(6)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Observed -> {
-                buf.putInt(4)
+                buf.putInt(7)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 Unit
             }
             is RunStepInput.Release -> {
-                buf.putInt(5)
+                buf.putInt(8)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Veto -> {
-                buf.putInt(6)
+                buf.putInt(9)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`message`, buf)
@@ -13035,6 +13393,65 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What the gateway reports of a session (`ManagedSessionStatus`).
+ */
+
+enum class SessionStatusKind {
+    
+    /**
+     * `Planning`.
+     */
+    PLANNING,
+    /**
+     * `AwaitingApproval`.
+     */
+    AWAITING_APPROVAL,
+    /**
+     * `Running`.
+     */
+    RUNNING,
+    /**
+     * `Completed`.
+     */
+    COMPLETED,
+    /**
+     * `Failed`.
+     */
+    FAILED,
+    /**
+     * `Unknown`.
+     */
+    UNKNOWN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSessionStatusKind: FfiConverterRustBuffer<SessionStatusKind> {
+    override fun read(buf: ByteBuffer) = try {
+        SessionStatusKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SessionStatusKind) = 4UL
+
+    override fun write(value: SessionStatusKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -13173,6 +13590,57 @@ public object FfiConverterTypeTaskRunStatusKind: FfiConverterRustBuffer<TaskRunS
 
 
 /**
+ * Kotlin's verdict on a finished session's output.
+ */
+
+enum class VerdictKind {
+    
+    /**
+     * Nothing wrong.
+     */
+    PASS,
+    /**
+     * A gate turned the work back.
+     */
+    GATE_TURNED_BACK,
+    /**
+     * The step's contract is violated.
+     */
+    CONTRACT_VIOLATED,
+    /**
+     * A compiled output check rejects it.
+     */
+    REJECTED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVerdictKind: FfiConverterRustBuffer<VerdictKind> {
+    override fun read(buf: ByteBuffer) = try {
+        VerdictKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VerdictKind) = 4UL
+
+    override fun write(value: VerdictKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Kotlin `WorkflowRunStatus`.
  */
 
@@ -13228,6 +13696,38 @@ public object FfiConverterTypeWorkflowRunStatusKind: FfiConverterRustBuffer<Work
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
 
 
 
@@ -15121,6 +15621,62 @@ public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<R
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRoleBalance.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRoleBudgetFact: FfiConverterRustBuffer<List<RoleBudgetFact>> {
+    override fun read(buf: ByteBuffer): List<RoleBudgetFact> {
+        val len = buf.getInt()
+        return List<RoleBudgetFact>(len) {
+            FfiConverterTypeRoleBudgetFact.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RoleBudgetFact>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRoleBudgetFact.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RoleBudgetFact>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRoleBudgetFact.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRunArtifact: FfiConverterRustBuffer<List<RunArtifact>> {
+    override fun read(buf: ByteBuffer): List<RunArtifact> {
+        val len = buf.getInt()
+        return List<RunArtifact>(len) {
+            FfiConverterTypeRunArtifact.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunArtifact>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunArtifact.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunArtifact>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunArtifact.write(it, buf)
         }
     }
 }

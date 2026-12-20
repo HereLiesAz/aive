@@ -29,12 +29,41 @@ internal sealed interface RunInput {
     /** A session was observed; [status] is Kotlin's mapping of the gateway's status. A change the transition table forbids is ignored, as `reconcile` does. */
     data class Observed(val taskId: TaskDefinitionId, val status: TaskRunStatus) : RunInput
 
+    /**
+     * What one session reported ([WorkflowEngine.reconcile]'s per-handle body): the gateway's [status], Kotlin's [verdict] on the output
+     * with its [message], what the session spent since the last report ([usageTokens], input plus output), and the [artifacts] it handed back.
+     */
+    data class Reconcile(
+        val taskId: TaskDefinitionId,
+        val status: ManagedSessionStatus,
+        val verdict: RunVerdict,
+        val message: String,
+        val usageTokens: Long?,
+        val artifacts: List<RunArtifactFact>,
+    ) : RunInput
+
+    /** A role's token budget changed; null clears it. */
+    data class RoleBudget(val roleId: String, val budget: Long?) : RunInput
+
+    /** What a session spent between the last poll and the stop the machine asked for with `CancelSession`. */
+    data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?) : RunInput
+
     /** Answer to a `CheckRelease` effect: nothing vetoes, release the task. */
     data class Release(val taskId: TaskDefinitionId) : RunInput
 
     /** Answer to a `CheckRelease` effect: a veto. [cancel] is a policy denial (the task is Cancelled); otherwise it stays Blocked with [code] and [message]. */
     data class Veto(val taskId: TaskDefinitionId, val code: String, val message: String, val cancel: Boolean) : RunInput
 }
+
+/** Kotlin's verdict on a finished session's output; it reads the artifact bodies, so it decides. */
+internal enum class RunVerdict { Pass, GateTurnedBack, ContractViolated, Rejected }
+
+/** An artifact as the machine tracks it: bodies stay in Kotlin, the machine gets an id and a [key] of the content. */
+internal data class RunArtifactFact(val id: String, val key: String, val notPassed: Boolean = false)
+
+/** The key of an artifact's content: its text and uri, without sending either. */
+internal fun artifactKey(artifact: com.hereliesaz.geministrator.domain.ArtifactRef): String =
+    "${artifact.textContent?.length}:${artifact.textContent?.hashCode()}:${artifact.uri}"
 
 /** What changed on one task: only the fields that changed. */
 internal data class RunTaskChange(
@@ -44,6 +73,12 @@ internal data class RunTaskChange(
     val code: String?,
     /** The new blocking message; empty clears it. Kotlin owns the wording. */
     val message: String?,
+    val attempt: Int? = null,
+    val heldAttempts: Int? = null,
+    /** The new total of tokens used. */
+    val tokens: Long? = null,
+    /** The artifact ids now, in order, when they changed; Kotlin keeps the bodies and merges by id. */
+    val artifactIds: List<String>? = null,
 )
 
 /** A journal entry to append, in decision order; [kind] is a `WorkflowEvent` class name. */
@@ -79,6 +114,7 @@ internal expect fun openRunMachine(
     definition: WorkflowDefinition,
     run: WorkflowRun,
     undecidedFailures: Set<TaskDefinitionId> = emptySet(),
+    roleBudgets: Map<String, Long> = emptyMap(),
 ): RunMachineHandle
 
 /** Whether Kotlin may veto this task's release (`WorkflowRunFactory.refreshReadiness`'s policy, input and check-work checks). */
@@ -87,12 +123,15 @@ internal fun releaseCheckNeeded(task: TaskDefinition): Boolean {
     return (repository != null && repository.isMutation()) || task.isEffectfulStep() || task.contract != null
 }
 
+/** The token allowance a template-made step declares, as the machine takes it (`stepTokenAllowance`). */
+internal fun allowanceOf(task: TaskDefinition?): Long? = stepTokenAllowance(task)
+
 /** The status names the snapshot uses, as Kotlin spells them. */
 private fun dash(text: String?): String = if (text.isNullOrEmpty()) "-" else text
 
 /**
  * The snapshot of [run] as Kotlin renders it, the oracle for the machine's: `run=<status>` then one
- * `id:status:attempt:code:message:undecided` per task, sorted by id, spaces of a message written `_`.
+ * `id:status:attempt:code:message:undecided:tokens:held:artifactIds` per task, sorted by id, spaces of a message written `_`.
  */
 internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDefinitionId> = emptySet()): String =
     buildString {
@@ -102,5 +141,8 @@ internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDe
                 .append(':').append(dash(taskRun.blockingReason?.code))
                 .append(':').append(dash(taskRun.blockingReason?.message?.replace(' ', '_')))
                 .append(':').append(if (id in undecidedFailures) 1 else 0)
+                .append(':').append(taskRun.usage?.totalTokens ?: 0L)
+                .append(':').append(taskRun.heldAttempts)
+                .append(':').append(dash(taskRun.artifacts.joinToString("+") { it.id.value }))
         }
     }

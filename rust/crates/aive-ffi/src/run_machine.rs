@@ -3,10 +3,80 @@
 
 use std::sync::{Arc, Mutex};
 
-use aive_core::workflow::run::{Entry, Input, RunError, RunMachine, Spec, StepOutput, Task};
+use aive_core::workflow::run::{
+    Artifact, Entry, Input, Observation, RunError, RunMachine, SessionStatus, Spec, StepOutput,
+    Task, Verdict,
+};
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
 use crate::FfiError;
+
+/// An artifact as the machine tracks it: Kotlin keeps the bodies and sends an id and a key of the content.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunArtifact {
+    /// `ArtifactRef.id`.
+    pub id: String,
+    /// A key of the artifact's text and uri.
+    pub key: String,
+    /// Marked `notPassed`.
+    pub not_passed: bool,
+}
+
+/// A role's token budget.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RoleBudgetFact {
+    /// The role.
+    pub role: String,
+    /// Its budget in tokens (`effectiveTokenBudget`); a role with none is left out.
+    pub budget: u64,
+}
+
+/// What the gateway reports of a session (`ManagedSessionStatus`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SessionStatusKind {
+    /// `Planning`.
+    Planning,
+    /// `AwaitingApproval`.
+    AwaitingApproval,
+    /// `Running`.
+    Running,
+    /// `Completed`.
+    Completed,
+    /// `Failed`.
+    Failed,
+    /// `Unknown`.
+    Unknown,
+}
+
+/// Kotlin's verdict on a finished session's output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VerdictKind {
+    /// Nothing wrong.
+    Pass,
+    /// A gate turned the work back.
+    GateTurnedBack,
+    /// The step's contract is violated.
+    ContractViolated,
+    /// A compiled output check rejects it.
+    Rejected,
+}
+
+/// What one session reported this cycle, with Kotlin's verdict on its output.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunObservation {
+    /// The task.
+    pub task: String,
+    /// The reported status.
+    pub status: SessionStatusKind,
+    /// The verdict.
+    pub verdict: VerdictKind,
+    /// Kotlin's wording for the verdict's blocking message.
+    pub message: String,
+    /// What the session spent since the last report (input plus output tokens), when it reported usage.
+    pub usage: Option<u64>,
+    /// The artifacts it handed back.
+    pub artifacts: Vec<RunArtifact>,
+}
 
 /// One task of a run as the machine is opened with it: its run state and the definition facts it reads.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -33,11 +103,40 @@ pub struct RunMachineTask {
     pub human_approval: bool,
     /// Kotlin may veto this task's release.
     pub release_check: bool,
+    /// `assignedRoleId`, empty for none.
+    pub role: String,
+    /// Tokens used over every attempt (`usage.totalTokens`).
+    pub tokens: u64,
+    /// `heldAttempts`.
+    pub held_attempts: u32,
+    /// The step's enforced token allowance.
+    pub allowance: Option<u64>,
+    /// The task's artifacts, in order.
+    pub artifacts: Vec<RunArtifact>,
 }
 
 /// An input to one step.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RunStepInput {
+    /// A session's report.
+    Reconcile {
+        /// The report.
+        observation: RunObservation,
+    },
+    /// A role's budget changed (`None`: it has none).
+    RoleBudget {
+        /// The role.
+        role: String,
+        /// The budget.
+        budget: Option<u64>,
+    },
+    /// What a stopped session spent after the stop.
+    Stopped {
+        /// The task.
+        task: String,
+        /// Its last usage, when it reported any.
+        tokens: Option<u64>,
+    },
     /// The clock, epoch milliseconds.
     Tick {
         /// The time.
@@ -89,6 +188,14 @@ pub struct RunTaskDelta {
     pub code: Option<String>,
     /// The new blocking message, when it changed.
     pub message: Option<String>,
+    /// The new attempt, when it changed.
+    pub attempt: Option<u32>,
+    /// The new held attempts, when they changed.
+    pub held_attempts: Option<u32>,
+    /// The new token total, when it changed.
+    pub tokens: Option<u64>,
+    /// The artifact ids now (in order), when the artifacts changed.
+    pub artifact_ids: Option<Vec<String>>,
 }
 
 /// A journal entry to append.
@@ -136,7 +243,11 @@ pub struct NativeRunMachine {
 impl NativeRunMachine {
     /// Opens a machine over a run held as flat facts, in run order.
     #[uniffi::constructor]
-    pub fn open(status: WorkflowRunStatusKind, tasks: Vec<RunMachineTask>) -> Arc<Self> {
+    pub fn open(
+        status: WorkflowRunStatusKind,
+        tasks: Vec<RunMachineTask>,
+        role_budgets: Vec<RoleBudgetFact>,
+    ) -> Arc<Self> {
         let entries = tasks
             .into_iter()
             .map(|t| Entry {
@@ -146,6 +257,7 @@ impl NativeRunMachine {
                     condition: condition_of(t.condition, t.condition_target),
                     human_approval: t.human_approval,
                     release_check: t.release_check,
+                    allowance: t.allowance,
                 },
                 task: Task {
                     id: t.id,
@@ -154,11 +266,24 @@ impl NativeRunMachine {
                     code: t.code,
                     message: t.message,
                     undecided_failure: t.undecided_failure,
+                    role: t.role,
+                    tokens: t.tokens,
+                    held_attempts: t.held_attempts,
+                    artifacts: t.artifacts.into_iter().map(artifact).collect(),
                 },
             })
             .collect();
+        let mut machine = RunMachine::open(status.into(), entries);
+        for b in role_budgets {
+            machine
+                .step(&[Input::RoleBudget {
+                    role: b.role,
+                    budget: Some(b.budget),
+                }])
+                .expect("a budget names no task");
+        }
         Arc::new(Self {
-            machine: Mutex::new(RunMachine::open(status.into(), entries)),
+            machine: Mutex::new(machine),
         })
     }
 
@@ -168,6 +293,28 @@ impl NativeRunMachine {
             .into_iter()
             .map(|i| match i {
                 RunStepInput::Tick { now } => Input::Tick { now },
+                RunStepInput::Reconcile { observation: o } => Input::Reconcile(Observation {
+                    task: o.task,
+                    status: match o.status {
+                        SessionStatusKind::Planning => SessionStatus::Planning,
+                        SessionStatusKind::AwaitingApproval => SessionStatus::AwaitingApproval,
+                        SessionStatusKind::Running => SessionStatus::Running,
+                        SessionStatusKind::Completed => SessionStatus::Completed,
+                        SessionStatusKind::Failed => SessionStatus::Failed,
+                        SessionStatusKind::Unknown => SessionStatus::Unknown,
+                    },
+                    verdict: match o.verdict {
+                        VerdictKind::Pass => Verdict::Pass,
+                        VerdictKind::GateTurnedBack => Verdict::GateTurnedBack,
+                        VerdictKind::ContractViolated => Verdict::ContractViolated,
+                        VerdictKind::Rejected => Verdict::Rejected,
+                    },
+                    message: o.message,
+                    usage: o.usage,
+                    artifacts: o.artifacts.into_iter().map(artifact).collect(),
+                }),
+                RunStepInput::RoleBudget { role, budget } => Input::RoleBudget { role, budget },
+                RunStepInput::Stopped { task, tokens } => Input::Stopped { task, tokens },
                 RunStepInput::Undecided { task } => Input::Undecided { task },
                 RunStepInput::Decided { task } => Input::Decided { task },
                 RunStepInput::Observed { task, status } => Input::Observed {
@@ -207,6 +354,14 @@ impl NativeRunMachine {
     }
 }
 
+fn artifact(a: RunArtifact) -> Artifact {
+    Artifact {
+        id: a.id,
+        key: a.key,
+        not_passed: a.not_passed,
+    }
+}
+
 fn refused(reason: &str) -> FfiError {
     FfiError::Run {
         reason: reason.to_owned(),
@@ -237,6 +392,10 @@ fn output(out: StepOutput) -> RunStepOutput {
                 status: d.status.map(Into::into),
                 code: d.code,
                 message: d.message,
+                attempt: d.attempt,
+                held_attempts: d.held_attempts,
+                tokens: d.tokens,
+                artifact_ids: d.artifact_ids,
             })
             .collect(),
         run_status: out.run_status.map(Into::into),
@@ -278,6 +437,11 @@ mod tests {
             condition_target: None,
             human_approval: false,
             release_check: false,
+            role: String::new(),
+            tokens: 0,
+            held_attempts: 0,
+            allowance: None,
+            artifacts: Vec::new(),
         }
     }
 
@@ -288,7 +452,8 @@ mod tests {
         let mut b = task("b", TaskRunStatusKind::Blocked);
         b.depends_on = vec!["a".into()];
         b.release_check = true;
-        let machine = NativeRunMachine::open(WorkflowRunStatusKind::Running, vec![a, b]);
+        let machine =
+            NativeRunMachine::open(WorkflowRunStatusKind::Running, vec![a, b], Vec::new());
         let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
         assert_eq!(out.effects.len(), 1);
         assert_eq!(out.effects[0].kind, "CheckRelease");
@@ -302,6 +467,35 @@ mod tests {
     }
 
     #[test]
+    fn a_spent_role_budget_stops_the_session_and_parks_the_task() {
+        let mut a = task("a", TaskRunStatusKind::Running);
+        a.role = "r".into();
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![a],
+            vec![RoleBudgetFact {
+                role: "r".into(),
+                budget: 100,
+            }],
+        );
+        let out = machine
+            .step(vec![RunStepInput::Reconcile {
+                observation: RunObservation {
+                    task: "a".into(),
+                    status: SessionStatusKind::Running,
+                    verdict: VerdictKind::Pass,
+                    message: String::new(),
+                    usage: Some(120),
+                    artifacts: Vec::new(),
+                },
+            }])
+            .unwrap();
+        assert_eq!(out.effects[0].kind, "CancelSession");
+        assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Blocked));
+        assert_eq!(out.deltas[0].held_attempts, Some(1));
+    }
+
+    #[test]
     fn an_opened_machine_snapshots_and_an_idle_step_changes_nothing() {
         let machine = NativeRunMachine::open(
             WorkflowRunStatusKind::Running,
@@ -309,9 +503,13 @@ mod tests {
                 task("b", TaskRunStatusKind::Ready),
                 task("a", TaskRunStatusKind::Running),
             ],
+            Vec::new(),
         );
         let before = machine.snapshot().unwrap();
-        assert_eq!(before, "run=Running a:Running:1:-:-:0 b:Ready:1:-:-:0");
+        assert_eq!(
+            before,
+            "run=Running a:Running:1:-:-:0:0:0:- b:Ready:1:-:-:0:0:0:-"
+        );
         let out = machine.step(vec![RunStepInput::Tick { now: 7 }]).unwrap();
         assert!(
             !out.persist
