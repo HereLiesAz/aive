@@ -49,6 +49,9 @@ internal object HabitReplayHost {
         HabitReplayLedger(
             load = { DurableUiState.store.getString(KEY) },
             save = { DurableUiState.store.putString(KEY, it) },
+            // A ledger that cannot be read is kept aside, once, and is never the only copy to be overwritten.
+            keepUnreadable = { raw -> if (DurableUiState.store.getString("$KEY.unreadable") == null) DurableUiState.store.putString("$KEY.unreadable", raw) },
+            formation = { MemoryRuntimeBridge.habitFormationSettings() },
         ).also { MemoryRuntimeBridge.replayLedger = it }
     }
 

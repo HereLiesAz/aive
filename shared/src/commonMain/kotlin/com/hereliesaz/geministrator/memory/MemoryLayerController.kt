@@ -2575,6 +2575,8 @@ class MemoryLayerController(
                 .distinct().take(BisociationSource.DEFAULT_PAIRS)
         }
         MemoryRuntimeBridge.habitLearningOn = { active && settings.value.proceduralTraceCaptureEnabled }
+        MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }
+        MemoryRuntimeBridge.updateHabitFormation = { formation -> settingsStore.update { it.copy(habitFormation = formation) } }
         MemoryRuntimeBridge.habitStepProposer = { objective ->
             selectedWorkflow()?.let { habitStepTasks(it, objective) }.orEmpty()
         }

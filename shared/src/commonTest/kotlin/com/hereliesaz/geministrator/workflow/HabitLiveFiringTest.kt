@@ -62,10 +62,9 @@ class HabitLiveFiringTest {
         lastUsedAtEpochMillis = 2L, strength = HabitStrength.Low,
     )
 
-    private fun ledger(approved: Boolean = false, quarantined: Boolean = false): HabitReplayLedger {
+    private fun ledger(approved: Boolean = false): HabitReplayLedger {
         val ledger = HabitReplayLedger({ null }, {})
         if (approved) ledger.approveContinuedUse(op)
-        if (quarantined) ledger.quarantineOperation(op)
         return ledger
     }
 
@@ -219,25 +218,12 @@ class HabitLiveFiringTest {
     }
 
     @Test
-    fun anUnapprovedOrUnknownOrQuarantinedOrUntrustedChoiceNeverReachesTheRun(): Unit = runBlocking {
+    fun anUnapprovedOrUnknownOrUntrustedChoiceNeverReachesTheRun(): Unit = runBlocking {
         assertTrue(choices(ledger(), "x\n/habit proc:deployment:production@1\n").isEmpty())
-        assertTrue(choices(ledger(quarantined = true), "x\n/habit $ref\n").isEmpty())
         val external = run("x\n/habit $ref\n", provenance = ContextProvenance.ExternalContent)
         val events = Events()
         assertTrue(choices(ledger(), "x\n/habit $ref\n", events, external).isEmpty())
         assertEquals(listOf("habit-ref-ignored"), events.codes)
-    }
-
-    @Test
-    fun aHabitQuarantinedAfterTheChoiceWasQueuedCannotBeFired(): Unit = runBlocking {
-        val state = ledger()
-        val choice = choices(state, "x\n/habit $ref\n").single()
-        state.quarantineOperation(op)
-        val events = Events()
-        val into = Result(definition(), run("x"))
-        assertFalse(fire(firing(events, state), choice, into))
-        assertEquals(definition().tasks, into.definition.tasks)
-        assertEquals(listOf("habit-ignored"), events.codes)
     }
 
     @Test
@@ -276,7 +262,6 @@ class HabitLiveFiringTest {
             )
         }
         val habit = ledger.state.value.habits.single()
-        ledger.approve(habit.id)
         val events = Events()
         val observer = HabitReplayObserver({ ledger }, { true }, events)
         val started = run("Hello.\n/habit ${habit.ref}\n")

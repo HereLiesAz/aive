@@ -28,11 +28,12 @@ class HabitStepReplayTest {
         fun plan(h: FormedHabit, s: ReplayLedgerState = ok) = HabitStepReplay.plan(listOf(h), emptyList(), "Run the ci build", s)
         assertEquals(1, plan(habit()).size)
         assertTrue(plan(habit(verified = 2)).isEmpty())
-        assertTrue(plan(habit(rejected = 1)).isEmpty())
+        // A rejection alone no longer disqualifies: the count restarts (see HabitDeclineRestartsCountTest).
+        assertEquals(1, plan(habit(rejected = 1)).size)
         // A new version is proposed like any other; the approval of continued use is per operation.
         assertEquals(1, plan(habit(version = 2)).size)
-        // Quarantined.
-        assertTrue(plan(habit(), ok.copy(quarantinedOperations = listOf("github-action:ci.yml"))).isEmpty())
+        // The legacy quarantine list is read by nothing: it withholds no habit.
+        assertEquals(1, plan(habit(), ok.copy(quarantinedOperations = listOf("github-action:ci.yml"))).size)
         assertTrue(plan(habit().copy(executorKind = "Distributed")).isEmpty())
         assertTrue(plan(habit().copy(strength = HabitStrength.Forming)).isEmpty())
     }
@@ -45,8 +46,8 @@ class HabitStepReplayTest {
         val tasks = HabitStepReplay.plan(listOf(a, b), listOf(sequence), "Run the ci build", ReplayLedgerState())
         assertEquals(2, tasks.size)
         assertEquals(setOf(tasks[0].id), tasks[1].dependsOn)
-        // With one step set aside the sequence is not proposed; the other habit alone still is.
-        val one = HabitStepReplay.plan(listOf(a, b), listOf(sequence), "Run the ci build", ReplayLedgerState(quarantinedOperations = listOf("deployment:staging")))
+        // With one step not yet approved three times since its last decline, the sequence is not proposed; the other habit alone still is.
+        val one = HabitStepReplay.plan(listOf(a, b.copy(verifiedUses = 2)), listOf(sequence), "Run the ci build", ReplayLedgerState())
         assertEquals(1, one.size)
     }
 

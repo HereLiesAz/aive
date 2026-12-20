@@ -77,7 +77,7 @@ The swarm gets a leg up from what memory already holds about a habit, stated whe
 | Open contrast | A `Diverges` marker pairs the habit with a differing execution and no deliberation has resolved it. | Both sides' memory ids, the counts on each side, the pair summary. |
 | Recent outcomes | The habit has executions in this cue. | How many of the last runs ended failed or were turned back, when, memory ids of the episodes. |
 | Override | A deliberation scoped to this habit and cue exists (§5). | The deliberation's text and author (a model or the keeper), its date, the alternative, and the controlled-pass count so far. |
-| Verification | Always. | How many uses were independently verified and how many were only reported complete. |
+| Verification | Always. | How many uses were independently verified and how many were only reported complete. When there has been a decline (a reviewer turned a use back, or the keeper declined the habit's approval task), the counts are split: approved before the last decline, and since it. Earlier uses and declines stay in the receipts and in the offer, as facts. |
 | Environment | The environment the habit formed in differs from this one. | What differs (tool or platform version, repository shape). |
 | Last used | Always. | When the habit was last used. |
 
@@ -134,7 +134,7 @@ The keeper can go back at any time, find a habit, and flag it themselves, in the
 
 - **Clerks never judge.** Folding, marking, summarizing, cue extraction and stating a fact are clerk or engine work. Writing a flag is a model's. Choosing a version, writing an override, writing a flag, and deciding that a controlled pass succeeded are the conscious layer's.
 - **Sidecar for bodies.** Executable content is content-addressed in the procedure sidecar. A memory node holds the skeleton summary, the cue and the address. Nothing executable enters `MemorySnapshot`, and `MODEL_WRITABLE_RELATIONS` does not widen.
-- **Privacy and erasure are unchanged.** Capture stays opt-in and structural. There is no forgetting: a source episode is never removed, so the habits that depend on it stay.
+- **Privacy and erasure are unchanged.** Capture stays opt-in and structural. There is no forgetting and no clearing: neither exists any more, so no source episode, receipt, template, approval or decline is ever removed, and the habits that depend on them stay. The replay ledger has no cap that drops anything, and an unreadable ledger is copied aside, never replaced by an empty one.
 - **Popularity risk.** Condensation lets the most common behaviour become the strongest. The guards are the divergence marker, outcome-weighted strength, and the rule that repetition is evidence, not truth.
 - **Remote peers.** A procedure or override from a peer is an untrusted proposal until locally accepted. Duplex stays a transport.
 
@@ -173,6 +173,9 @@ Each step is testable without the next. Acceptance for the whole: a habit forms 
 - A habit is offered at **three uses**, at **low** strength. There is no higher level yet; more are added when the data shows where one habit differs from another.
 - An alternative to a habit consolidates after **three** knowing passes, the same number, because the alternative is just a new habit (`HabitSettings`).
 - Recording a verification is folded into formation: it is a receipt, not an update.
+- **A decline restarts the count; it never disqualifies for good (owner ruling, 2026-12-20).** For an effect habit to be eligible it needs 3 uses a reviewing task approved *since the last decline*, no recent failure, no open contrast and no standing override. Any rejection of a use, whether a reviewing task turned the result back or the keeper declined the habit's approval task, restarts the count from zero; a rejected use is itself not a verified use; after a restart the same threshold is met again from scratch. There is no permanent rejected flag and no quarantine (the owner extended the ruling to quarantine): a text habit a replayed result was turned back for replays again after the minimum of new accepted runs, with no keeper act. Nothing is deleted, and the offer states the counts before and since the last decline without judging words. The only standing stops are the keeper's own explicit acts: **Revoke** on a text habit and turning off continued use on an effect habit.
+- **The promotion ladder is retired (owner ruling).** No rungs, no `approve`/`promote`/`demote`; stored `rung` and `ladderLog` fields are ignored on load.
+- **Text habit formation is not limited by role capability (owner ruling).** Any reviewer-approved, effect-free, untrusted-free single text output can be a source; the minimum of runs (3), the skeleton share (40%) and the runs a template is built from (8) are the keeper's settings, with those defaults.
 
 ## 10. Open decisions for the keeper
 
