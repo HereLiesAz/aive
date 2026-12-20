@@ -9,6 +9,24 @@ import kotlin.test.assertTrue
 
 class MemoryLayerSettingsTest {
     @Test
+    fun settingsStoredBeforeTheFormationSettingsExistedLoadWithTheDefaults() {
+        val map = MapSettings()
+        map.putString(MemoryLayerSettingsStore.DEFAULT_KEY, """{"enabled":true,"proceduralTraceCaptureEnabled":true}""")
+        val loaded = MemoryLayerSettingsStore(map).state.value
+        assertEquals(com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(), loaded.habitFormation)
+        assertEquals(3, loaded.habitFormation.minRuns)
+        assertEquals(0.40, loaded.habitFormation.minSkeletonShare)
+        assertEquals(8, loaded.habitFormation.runsPerClass)
+    }
+
+    @Test
+    fun theKeepersFormationSettingsAreStoredAndReloaded() {
+        val map = MapSettings()
+        MemoryLayerSettingsStore(map).update { it.copy(habitFormation = com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(minRuns = 5, minSkeletonShare = 0.5, runsPerClass = 10)) }
+        assertEquals(5, MemoryLayerSettingsStore(map).state.value.habitFormation.minRuns)
+    }
+
+    @Test
     fun defaultsAreAllProgrammatic() {
         val assembly = MemoryLayerSettings().assembleAgents(object : MemoryEngineProvider {})
         assertTrue(assembly.resolved.values.all { it == MemoryEngineKind.Programmatic })

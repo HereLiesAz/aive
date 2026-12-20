@@ -60,7 +60,11 @@ object HabitLog {
                 (trace.deliberation.alternative?.let { " Instead: \"${quoted(it)}\"" }.orEmpty()) +
                 (trace.deliberation.alternativeOperation?.let { " ($it)" }.orEmpty())
             trace.phase == ProcedureTracePhase.Verification -> HabitLogEntry.Kind.Reviewed to
-                "a reviewer ${if (trace.verification == ProcedureTraceVerification.Rejected) "turned it back" else "approved it"}$where"
+                when {
+                    trace.executorKind == HabitFormation.KEEPER_DECLINE_KIND -> "you declined its approval task$where"
+                    trace.verification == ProcedureTraceVerification.Rejected -> "a reviewer turned it back$where"
+                    else -> "a reviewer approved it$where"
+                }
             trace.phase == ProcedureTracePhase.Dispatch -> HabitLogEntry.Kind.Started to
                 "started$where$values, run ${trace.workflowId}"
             else -> HabitLogEntry.Kind.Finished to

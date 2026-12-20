@@ -247,11 +247,10 @@ fun main() {
     val controlRuntime = java.util.concurrent.atomic.AtomicReference<ApplicationRuntime?>(null)
     val controlDrafter = java.util.concurrent.atomic.AtomicReference<(suspend (String) -> com.hereliesaz.geministrator.control.ControlDraftOutcome)?>(null)
     val controlApi = DesktopControlApi()
-    // Two-way tie-in for provider hosts (docs/MCP.md): memory, schedules, Store, repositories and sessions working as roles. It reads, and files
+    // Two-way tie-in for provider hosts (docs/MCP.md): schedules, Store, repositories and sessions working as roles. It reads, and files
     // requests that wait on the Host desk (Settings > Local agents); only that screen answers them, never the control API.
     val hostBridge = com.hereliesaz.geministrator.DesktopHostServices.create(
         runtime = controlRuntime::get,
-        memory = memoryLayer,
         schedules = com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore(),
     )
     // Joining from another computer: a separate TLS listener, off until the Host desk turns it on, and off again at every start.

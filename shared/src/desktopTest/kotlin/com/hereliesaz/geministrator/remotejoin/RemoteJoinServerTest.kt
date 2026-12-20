@@ -35,7 +35,6 @@ class RemoteJoinServerTest {
     private val engine = HostBridgeEngine(
         HostServices(
             roles = { listOf(HostRoleView("reviewer", "Reviewer", "reads", true, true, false), HostRoleView("dev", "Developer", "writes", true, true, true), HostRoleView("off", "Off", "x", false, true, false)) },
-            memorySearch = { _, _ -> emptyList() },
         ),
         now = { t }, newId = { "id${++n}" }, newKey = { "key-${++n}-0123456789abcdefghijklmnop" },
     )

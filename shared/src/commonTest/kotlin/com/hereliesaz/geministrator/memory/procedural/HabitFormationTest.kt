@@ -123,7 +123,9 @@ class HabitFormationTest {
             ),
         ).single()
         assertEquals(4, habit.uses)
-        assertEquals(1, habit.verifiedUses)
+        // The rejection of "c" at 7 restarts the count: the approval of "a" is from before the last decline.
+        assertEquals(0, habit.verifiedUses)
+        assertEquals(1, habit.verifiedUsesBeforeDecline)
         assertEquals(2, habit.rejectedUses)
     }
 

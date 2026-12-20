@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator.memory
 
-import com.hereliesaz.geministrator.memory.procedural.PromotionRung
 import com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState
 import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
 import com.hereliesaz.geministrator.runCatchingCancellable
@@ -150,7 +149,7 @@ object MemoryResponsibilityDefaults {
     const val MEMORY_SORT = "memory-sort"
 
     val all: List<MemoryResponsibility> = listOf(
-        MemoryResponsibility(HABIT_REVIEW, "replay habits that were quarantined, revoked or demoted", intervalMillis = 3_600_000L, budgetUnits = 200),
+        MemoryResponsibility(HABIT_REVIEW, "replay habits the keeper switched off, or whose count restarted after a decline", intervalMillis = 3_600_000L, budgetUnits = 200),
         MemoryResponsibility(RECOLLECTION_LINK, "link memories recalled together in consolidated sessions", intervalMillis = 1_800_000L, budgetUnits = 500),
         MemoryResponsibility(MEMORY_SORT, "idle creatures weigh a few notes by how relevant their own role finds them (only when the keeper switched it on)", intervalMillis = 1_800_000L, budgetUnits = MemorySortPlanner.MAX_PER_PASS),
     )
@@ -163,12 +162,10 @@ object MemoryResponsibilityDefaults {
 
 /** Reads the replay ledger and says what the Keeper should look at. It changes nothing. */
 object HabitReview {
-    /** Ids of habits set aside or demoted, plus quarantined operations, and the one-line note for them; null when nothing is flagged. */
+    /** The text habits the keeper switched off, and those whose count restarted after a decline and has not yet reached the minimum again; facts to look at, not rulings. */
     fun flagged(state: ReplayLedgerState): List<String> =
-        // revoke() clears only the approved digest, leaving status Active and the rung, so a habit at Habit or above without approval is flagged too.
-        state.habits.filter { it.status != ReplayStatus.Active || it.rung == PromotionRung.Deliberation || (it.rung >= PromotionRung.Habit && !it.approved) }
-            .map { "${it.ref} (${it.status.name.lowercase()}, ${it.rung.name.lowercase()}${if (it.status == ReplayStatus.Active && it.rung >= PromotionRung.Habit && !it.approved) ", not approved" else ""}${it.reason?.let { r -> ": $r" } ?: ""})" } +
-            state.quarantinedOperations.map { "$it (operation quarantined)" }
+        state.habits.filter { it.status != ReplayStatus.Active || it.lastDeclineAtEpochMillis != null }
+            .map { "${it.ref} (${if (it.status == ReplayStatus.Revoked) "switched off by the keeper" else "${it.declines} declined"}${it.reason?.let { r -> ": $r" } ?: ""})" }
 
     fun note(flagged: List<String>): String? =
         flagged.takeIf { it.isNotEmpty() }?.let { "Habits awaiting the Keeper: ${it.size}. " + it.take(5).joinToString("; ") }?.take(500)
