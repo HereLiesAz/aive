@@ -54,6 +54,26 @@ import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
+import com.hereliesaz.geministrator.memory.MemoryConsolidationPolicy
+import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
+import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
+import com.hereliesaz.geministrator.memory.MemoryMutationBatch
+import com.hereliesaz.geministrator.memory.MemoryPairSummaries
+import com.hereliesaz.geministrator.memory.MemoryQueueId
+import com.hereliesaz.geministrator.memory.MemoryRewrite
+import com.hereliesaz.geministrator.memory.MemorySummarizerChain
+import com.hereliesaz.geministrator.memory.MemoryVariantRegister
+import com.hereliesaz.geministrator.memory.MemoryWorkItem
+import com.hereliesaz.geministrator.memory.MemoryWorkPacket
+import com.hereliesaz.geministrator.memory.NativeFoldKind
+import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
+import com.hereliesaz.geministrator.memory.SUMMARY_MILLIS
+import com.hereliesaz.geministrator.memory.condensationClustersWhole
+import com.hereliesaz.geministrator.memory.consolidateClerkNatively
+import com.hereliesaz.geministrator.memory.consolidateCondensationPlansNatively
+import com.hereliesaz.geministrator.memory.consolidateContrastNatively
+import com.hereliesaz.geministrator.memory.consolidateFitCondensationNatively
+import com.hereliesaz.geministrator.memory.consolidatePairSummariesNatively
 import com.hereliesaz.geministrator.memory.WebGroup
 import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
 import com.hereliesaz.geministrator.memory.recallBankNatively
@@ -774,5 +794,177 @@ class NativeCoreParityTest {
         }
         parentStore.close()
         childStore.close()
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Slice 5 of docs/RUST-MEMORY-SWITCHOVER.md: the consolidation entry points. Each runs the Rust pass and its Kotlin oracle over the same
+    // data and compares what they would add. Not yet run: Gradle is not run for this change.
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    /** Two batches add the same records: the same sections, memories and links (order aside), floats within 1e-6. */
+    private fun assertBatchesAgree(label: String, kotlin: MemoryMutationBatch, rust: MemoryMutationBatch) {
+        assertEquals(kotlin.sectionsToAdd.sortedBy { it.id.value }, rust.sectionsToAdd.sortedBy { it.id.value }, "$label: sections")
+        val kn = kotlin.nodesToAdd.sortedBy { it.id.value }
+        val rn = rust.nodesToAdd.sortedBy { it.id.value }
+        assertEquals(kn.map { it.copy(salience = 0f, confidence = 0f) }, rn.map { it.copy(salience = 0f, confidence = 0f) }, "$label: memories")
+        kn.zip(rn).forEach { (k, r) ->
+            assertEquals(k.salience, r.salience, 1e-6f, "$label: salience of ${k.id.value}")
+            assertEquals(k.confidence, r.confidence, 1e-6f, "$label: confidence of ${k.id.value}")
+        }
+        val ke = kotlin.edgesToAdd.sortedBy { it.id.value }
+        val re = rust.edgesToAdd.sortedBy { it.id.value }
+        assertEquals(ke.map { it.copy(weight = 0f) }, re.map { it.copy(weight = 0f) }, "$label: links")
+        ke.zip(re).forEach { (k, r) -> assertEquals(k.weight, r.weight, 1e-6f, "$label: weight of ${k.id.value}") }
+    }
+
+    private fun workItem(id: String, kind: String, text: String, extra: Map<String, String> = emptyMap()) = MemoryWorkItem(
+        id = id,
+        kind = kind,
+        text = text,
+        metadata = mapOf("salience" to "0.5", "confidence" to "1.0", "sourceEpisodeIds" to "e1", "sourceSectionIds" to "") + extra,
+    )
+
+    private fun workPacket(stage: MemoryConsolidationStage, items: List<MemoryWorkItem>) = MemoryWorkPacket(
+        queueId = MemoryQueueId("q"),
+        episodeId = MemoryEpisodeId("e1"),
+        stage = stage,
+        packetKey = "k",
+        items = items,
+        instruction = "",
+    )
+
+    /**
+     * The deterministic clerks over the same packets: [consolidateClerkNatively] against `ProgrammaticMemoryClerks`. The taggers and the
+     * salience filter are left out: Kotlin's read the language resources when they load and Rust's run without them.
+     */
+    @Test
+    fun theNativeClerksWriteWhatTheKotlinClerksWrite() = runBlocking {
+        NativeCore.require()
+        val now = 9L
+        val texts = listOf(
+            "Gradle builds are slow because the daemon restarts on every change to the build script. Keeper preferences are stored per project.",
+            "The Gradle daemon keeps compiled classes warm so a second build is faster. Compile times fall when the build cache is shared.",
+        )
+        val cases = listOf(
+            MemoryMicroAgentRole.Sectioner to workPacket(
+                MemoryConsolidationStage.Sectioning,
+                texts.mapIndexed { i, t -> workItem("e1:chunk:$i", "source:Message", t, mapOf("ordinal" to "$i", "label" to "user")) },
+            ),
+            MemoryMicroAgentRole.PhraseSynthesizer to workPacket(
+                MemoryConsolidationStage.Phrases,
+                texts.mapIndexed { i, t -> workItem("sec-$i", "section", t) },
+            ),
+            MemoryMicroAgentRole.SummarySynthesizer to workPacket(
+                MemoryConsolidationStage.Summaries,
+                texts.mapIndexed { i, t -> workItem("ctx-$i", "node:Context", t) },
+            ),
+            MemoryMicroAgentRole.CategoryClassifier to workPacket(
+                MemoryConsolidationStage.Categories,
+                texts.mapIndexed { i, t -> workItem("sum-$i", "node:Summary", t) },
+            ),
+            MemoryMicroAgentRole.AssociationLinker to workPacket(
+                MemoryConsolidationStage.Associations,
+                texts.mapIndexed { i, t -> workItem("ctx-$i", "node:Context", t) },
+            ),
+            MemoryMicroAgentRole.CondensationRewriter to workPacket(
+                MemoryConsolidationStage.Condensation,
+                listOf(
+                    workItem("ctx-a", "node:Context", "The build failed after the latest commit on the CI runner."),
+                    workItem("ctx-b", "node:Context", "The build failed after the latest commit on the CI runner."),
+                ),
+            ),
+        )
+        var written = 0
+        for ((role, packet) in cases) {
+            val kotlin = ProgrammaticMemoryClerks.forRole(role) { now }.process(packet)
+            val rust = assertNotNull(consolidateClerkNatively(role, packet, now))
+            assertBatchesAgree("clerk $role", kotlin, rust)
+            written += kotlin.size
+        }
+        assertTrue(written >= 6, "the clerks wrote only $written records between them")
+    }
+
+    private fun contrastBank(file: java.io.File) = runBlocking {
+        val store = desktopSqlMemoryStore(file)
+        val episodes = listOf(
+            MemoryEpisode(MemoryEpisodeId("e1"), "s", projectId = "p", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 100),
+            MemoryEpisode(MemoryEpisodeId("e2"), "s", projectId = "p", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 200),
+        )
+        fun context(id: String, text: String, episode: String, at: Long) = MemoryNode(
+            id = MemoryNodeId(id), kind = MemoryNodeKind.Context, text = text, sourceEpisodeIds = setOf(MemoryEpisodeId(episode)), createdAtEpochMillis = at,
+        )
+        val remarks = listOf("alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india")
+        val nodes = listOf(
+            context("c1", "The service port is 8080 on the staging server.", "e1", 10),
+            context("c2", "The service port is 9090 on the staging server.", "e2", 11),
+        ) + remarks.mapIndexed { i, r ->
+            context("c${i + 3}", "Nightly builds run on the shared runner after midnight, remark $r.", if (i % 2 == 0) "e1" else "e2", 20L + i)
+        }
+        fun similar(id: String, a: String, b: String, at: Long) = MemoryEdge(MemoryEdgeId(id), MemoryNodeId(a), MemoryNodeId(b), MemoryRelationKind.SimilarTo, 0.9f, at)
+        val edges = (3..10).map { similar("s$it", "c$it", "c${it + 1}", 30L + it) } + similar("s3-5", "c3", "c5", 50)
+        assertTrue(store.commit(0, MemoryStoreMutation(episodesToAdd = episodes, nodesToAdd = nodes, edgesToAdd = edges)))
+        store
+    }
+
+    /** The contrast step, pair summaries and condensation clusters over a bank file Kotlin wrote, against their Kotlin oracles. */
+    @Test
+    fun theNativeContrastPairSummaryAndCondensationPassesAgreeWithTheKotlinOnes() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-consolidate", ".db").apply { delete(); deleteOnExit() }
+        val store = contrastBank(file)
+        val snapshot = store.read()
+        val path = file.absolutePath
+
+        // Contrast and variants.
+        val kotlinContrast = MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e2"), 500)
+        val rustContrast = assertNotNull(consolidateContrastNatively(path, MemoryEpisodeId("e2"), 500))
+        assertTrue(kotlinContrast.nodesToAdd.isNotEmpty(), "the two ports should contrast")
+        assertBatchesAgree(
+            "contrast",
+            MemoryMutationBatch(kotlinContrast.sectionsToAdd, kotlinContrast.nodesToAdd, kotlinContrast.edgesToAdd),
+            rustContrast,
+        )
+
+        // Pair summaries: the oldest two links. Only the time the summarizer took is left out; it is a stopwatch.
+        val chain = MemorySummarizerChain()
+        val kotlinPairs = MemoryPairSummaries.pending(snapshot).take(2).map { MemoryPairSummaries.summaryFor(snapshot, it, 600, chain) }
+        val rustPairs = assertNotNull(consolidatePairSummariesNatively(path, 600, 2))
+        assertEquals(2, kotlinPairs.size)
+        fun MemoryNode.untimed() = copy(metadata = metadata - SUMMARY_MILLIS)
+        assertBatchesAgree(
+            "pair summaries",
+            MemoryMutationBatch(nodesToAdd = kotlinPairs.map { it.untimed() }),
+            MemoryMutationBatch(nodesToAdd = rustPairs.nodesToAdd.map { it.untimed() }),
+        )
+
+        // Condensation: the ordinary cluster the Kotlin search offers is the one Rust offers.
+        val policy = MemoryConsolidationPolicy()
+        val kotlinClusters = snapshot.condensationClustersWhole(policy, emptySet(), "p").map { c -> c.map { it.id } }.toList()
+        val plans = assertNotNull(consolidateCondensationPlansNatively(path, MemoryEpisodeId("e1"), emptySet(), "p", 700))
+        val rustClusters = plans.filter { it.kind == NativeFoldKind.Cluster }.map { it.memberIds }
+        assertTrue(kotlinClusters.isNotEmpty(), "nine similar memories should offer a cluster")
+        assertEquals(kotlinClusters, rustClusters)
+
+        // The size-budget fold: a version too long for its sources is fitted by the same rule.
+        val sources = rustClusters.first()
+        val long = "Nightly builds run on the shared runner after midnight. ".repeat(12).trim()
+        val version = MemoryNode(
+            id = MemoryNodeId("v"), kind = MemoryNodeKind.Context, text = long, sourceEpisodeIds = setOf(MemoryEpisodeId("e1")), createdAtEpochMillis = 700,
+        )
+        val fitted = MemoryRewrite.fit(snapshot, long, sources)
+        val rust = assertNotNull(consolidateFitCondensationNatively(path, sources, MemoryMutationBatch(nodesToAdd = listOf(version))))
+        val fittedNode = rust.nodesToAdd.first { it.id == version.id }
+        assertEquals(fitted.text, fittedNode.text)
+        assertTrue(fittedNode.text.length < long.length, "the version did not shrink")
+        val wantMetadata = MemoryRewrite.versionMetadata(snapshot, sources)
+        wantMetadata.forEach { (key, value) -> assertEquals(value, fittedNode.metadata[key], "metadata $key") }
+        val spill = MemoryRewrite.spillFor(version.copy(text = fitted.text), fitted.dropped)
+        assertEquals(spill?.first?.id, rust.nodesToAdd.firstOrNull { it.id != version.id }?.id)
+        assertEquals(
+            sources.map { MemoryEdgeId("v:supersedes:${it.value}") }.toSet(),
+            rust.edgesToAdd.filter { it.relation == MemoryRelationKind.Supersedes }.map { it.id }.toSet(),
+        )
+        assertFailsWith<NativeCoreUnavailable> { consolidateContrastNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, MemoryEpisodeId("e1"), 1) }
+        store.close()
     }
 }
