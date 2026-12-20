@@ -76,6 +76,16 @@ interface MemoryStore {
     /** Every episode id, without reading the bank's records: a database store reads one column. Default reads the snapshot. */
     suspend fun episodeIds(): List<MemoryEpisodeId> = read().episodes.map { it.id }
 
+    /**
+     * The episode ids after the first [counted] episodes, oldest first, when the episode at position [counted] (1-based) is [last]
+     * (or [counted] is 0); null when the bank no longer starts as it did (a restore replaced it). A database store reads only the
+     * tail, never the whole column. Default reads every id.
+     */
+    suspend fun episodeIdsAfter(counted: Int, last: MemoryEpisodeId?): List<MemoryEpisodeId>? {
+        val ids = episodeIds()
+        return if (counted > ids.size || (counted > 0 && ids[counted - 1] != last)) null else ids.drop(counted)
+    }
+
     /** Whether this store answers the keyed reads above from indexes, so recall may work from entry points ([GraphMemoryTool]'s subgraph path). */
     val supportsKeyedRecall: Boolean get() = false
 

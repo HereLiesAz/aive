@@ -43,6 +43,8 @@ import com.hereliesaz.geministrator.resources.log_clear
 import com.hereliesaz.geministrator.resources.log_cleared
 import com.hereliesaz.geministrator.resources.log_keep_detail
 import com.hereliesaz.geministrator.resources.log_reload_detail
+import com.hereliesaz.geministrator.resources.log_report
+import com.hereliesaz.geministrator.resources.log_report_label
 import com.hereliesaz.geministrator.resources.log_reload_label
 import com.hereliesaz.geministrator.resources.log_keep_label
 import com.hereliesaz.geministrator.resources.log_keep_saved_gone
@@ -429,6 +431,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
     val mailbox = LocalWorldMailbox.current
     val place = LocalWorldPlace.current
+    val reportOutput = LocalAiOutputReport.current
     // In the chat, a message the mailbox was tapped on is brought into view here, then forgotten.
     val spots = androidx.compose.runtime.remember { mutableMapOf<LogLine, BringIntoViewRequester>() }
     val wanted = mailbox?.jumpLine
@@ -481,6 +484,16 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
                     (if (open == line) whole else line.text) + times, style = lineStyle(line.voice),
                     modifier = Modifier.clickable(onClickLabel = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all), role = Role.Button) { open = if (open == line) null else line },
                 )
+                // What a creature said is AI-generated: where the build offers a way to report offensive output (Google Play asks for one), it is here.
+                if (reportOutput != null && onJump == null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
+                    val reportLabel = stringResource(Res.string.log_report_label)
+                    Text(
+                        stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
+                        modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = reportLabel, role = Role.Button) {
+                            reportOutput(AiOutputReport(line.speaker, (line.target as? LogTarget.Creature)?.id, line.whole ?: line.text))
+                        }.padding(vertical = 10.dp).testTag("log-report"),
+                    )
+                }
                 // Whatever the line is about is one tap away: the creature that said it, or the Sources.
                 line.target?.let { target ->
                     Text(

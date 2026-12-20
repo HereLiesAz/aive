@@ -114,6 +114,7 @@ class MemoryBanks(
 
         override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = withBank(key) { it.episodesByIds(ids) }
         override suspend fun episodeIds(): List<MemoryEpisodeId> = withBank(key) { it.episodeIds() }
+        override suspend fun episodeIdsAfter(counted: Int, last: MemoryEpisodeId?): List<MemoryEpisodeId>? = withBank(key) { it.episodeIdsAfter(counted, last) }
         override suspend fun revision(): Long = withBank(key) { it.revision() }
         override suspend fun firstNodeId(): MemoryNodeId? = withBank(key) { it.firstNodeId() }
         override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = withBank(key) { it.sectionsByIds(ids) }
@@ -213,6 +214,7 @@ class WorkflowBankStore(
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = delegate.episodesByIds(ids)
     override suspend fun episodeIds(): List<MemoryEpisodeId> = delegate.episodeIds()
+    override suspend fun episodeIdsAfter(counted: Int, last: MemoryEpisodeId?): List<MemoryEpisodeId>? = delegate.episodeIdsAfter(counted, last)
     override suspend fun revision(): Long = delegate.revision()
     override suspend fun firstNodeId(): MemoryNodeId? = delegate.firstNodeId()
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = delegate.sectionsByIds(ids)

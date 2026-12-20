@@ -152,7 +152,7 @@ class ProcedureBankCatalog(
         return ownCandidates + inherited
     }
 
-    private fun habitBanks(workflowId: String): List<String> {
+    private suspend fun habitBanks(workflowId: String): List<String> {
         val key = requireNotNull(memoryBankKey(workflowId))
         return (listOf(key) + lineage.ancestorsOf(key) + lineage.readOnlyNeighboursOf(key)).distinct()
     }

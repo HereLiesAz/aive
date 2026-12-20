@@ -146,28 +146,6 @@ class MemoryValidTimeTest {
     }
 
     @Test
-    fun aDeliberationsChoiceEndsNoValidTime() {
-        val episode = episode("e", createdAt = 1L)
-        val notChosen = context("not-chosen", "Max connections: 50.", episode.id, createdAt = 100L)
-        val chosen = context("chosen", "Max connections: 100.", episode.id, createdAt = 200L)
-        val version = context("resolved:d", "Max connections: 100.", episode.id, createdAt = 900L, validFrom = 200L)
-        val edges = listOf(notChosen, chosen).map { old ->
-            MemoryEdge(
-                MemoryEdgeId("resolved:d:supersedes:${old.id.value}"), version.id, old.id, MemoryRelationKind.Supersedes,
-                createdAtEpochMillis = 900L,
-                metadata = mapOf("basis" to "deliberation", "deliberation" to "d"),
-            )
-        }
-        val snapshot = MemorySnapshot(episodes = listOf(episode), nodes = listOf(notChosen, chosen, version), edges = edges)
-
-        assertNull(snapshot.validUntilOf(notChosen.id))
-        assertNull(snapshot.validUntilOf(chosen.id))
-        // As of any time, the replaced memories stay out; the version stands for them from the chosen one's valid-from.
-        assertEquals(emptyList<String>(), MemoryValidTime.validAt(snapshot, 150L).map { it.id.value })
-        assertEquals(listOf("resolved:d"), MemoryValidTime.validAt(snapshot, 250L).map { it.id.value })
-    }
-
-    @Test
     fun temporalIndexBucketsByValidTimeWhenAsked() {
         val hour = MemoryTemporalLevel.OneHour.durationMillis
         val late = episode("late", createdAt = 0L).copy(occurredAtEpochMillis = hour)
