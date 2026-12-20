@@ -91,14 +91,14 @@ class SqlMemoryStore(
         val path = nativePath ?: return@withLock loadUnlocked()
         val started = TimeSource.Monotonic.markNow()
         val rows = readBankNatively(path) ?: return@withLock loadUnlocked()
-        snapshotOf(rows, null).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
+        snapshotOfNativeRows(json, rows, null).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
     }
 
     override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = mutex.withLock {
         val path = nativePath ?: return@withLock readSinceUnlocked(previous)
         val started = TimeSource.Monotonic.markNow()
         val rows = readBankSinceNatively(path, previous) ?: return@withLock readSinceUnlocked(previous)
-        snapshotOf(rows, previous).also { if (rows.whole && !rows.unchanged) println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
+        snapshotOfNativeRows(json, rows, previous).also { if (rows.whole && !rows.unchanged) println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
     }
 
     /** [read] through this store's own driver: what Rust's whole-bank read is compared with (`NativeCoreParityTest`). */
@@ -113,32 +113,6 @@ class SqlMemoryStore(
         if (revision == previous.revision) return previous
         if (revision < previous.revision) return loadUnlocked()
         return tailUnlocked(previous, revision) ?: loadUnlocked()
-    }
-
-    /**
-     * What Rust read ([rows], undecoded bodies) as a snapshot: the bank whole, or [previous] with the rows added since (every record [previous] holds is
-     * shared, not decoded again), or [previous] itself when the bank has not moved. A body that cannot be decoded is a corrupt bank, as in [loadUnlocked].
-     */
-    private fun snapshotOf(rows: NativeBankRows, previous: MemorySnapshot?): MemorySnapshot {
-        if (rows.unchanged && previous != null) return previous
-        val held = previous?.takeUnless { rows.whole }
-        try {
-            return MemorySnapshot(
-                revision = rows.revision,
-                episodes = held?.episodes.orEmpty() + rows.episodes.map { decodeRow(MemoryEpisode.serializer(), it) },
-                sections = held?.sections.orEmpty() + rows.sections.map { json.decodeFromString(MemorySection.serializer(), it) },
-                nodes = held?.nodes.orEmpty() + rows.nodes.map { decodeRow(MemoryNode.serializer(), it) },
-                edges = held?.edges.orEmpty() + rows.edges.map { decodeRow(MemoryEdge.serializer(), it) },
-                queue = rows.queue.map { json.decodeFromString(MemoryQueueEntry.serializer(), it) },
-                declinedCondensations = rows.declinedCondensations,
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (corrupt: MemoryStoreCorruptionException) {
-            throw corrupt
-        } catch (failure: Exception) {
-            throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired.", failure)
-        }
     }
 
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = mutex.withLock {
