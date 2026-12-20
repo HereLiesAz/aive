@@ -21,6 +21,9 @@ import com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin
 import com.hereliesaz.geministrator.hostbridge.RemoteJoinState
 import com.hereliesaz.geministrator.resources.remotejoin_addresses
 import com.hereliesaz.geministrator.resources.remotejoin_addresses_hint
+import com.hereliesaz.geministrator.resources.remotejoin_certificate
+import com.hereliesaz.geministrator.resources.remotejoin_certificate_hint
+import com.hereliesaz.geministrator.resources.remotejoin_certificate_password
 import com.hereliesaz.geministrator.resources.remotejoin_code
 import com.hereliesaz.geministrator.resources.remotejoin_confirm_on
 import com.hereliesaz.geministrator.resources.remotejoin_confirm_public
@@ -111,6 +114,8 @@ private fun RemoteJoinSection() {
         while (true) { value = runCatching { control.state() }.getOrNull(); delay(2_000) }
     }
     var allowlist by remember { mutableStateOf<String?>(null) }
+    var certificate by remember { mutableStateOf<String?>(null) }
+    var certificatePassword by remember { mutableStateOf<String?>(null) }
     var confirmed by remember { mutableStateOf(false) }
     var confirmedPublic by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
@@ -127,11 +132,14 @@ private fun RemoteJoinSection() {
             Text(stringResource(Res.string.remotejoin_addresses), style = deviceDim)
             HudField(text, { allowlist = it.take(400); confirmed = false; confirmedPublic = false }, stringResource(Res.string.remotejoin_addresses_hint), stringResource(Res.string.remotejoin_addresses))
             problem?.let { Text(it, style = deviceDim) }
+            Text(stringResource(Res.string.remotejoin_certificate), style = deviceDim)
+            HudField(certificate ?: s.certificateFile, { certificate = it.take(400) }, stringResource(Res.string.remotejoin_certificate_hint), stringResource(Res.string.remotejoin_certificate))
+            HudField(certificatePassword ?: s.certificatePasswordFile, { certificatePassword = it.take(400) }, stringResource(Res.string.remotejoin_certificate_hint), stringResource(Res.string.remotejoin_certificate_password))
             HudAction(stringResource(Res.string.remotejoin_confirm_on), { confirmed = !confirmed }, glyph = if (confirmed) HudGlyph.Check else null, tag = "remotejoin-confirm")
             if (public) HudAction(stringResource(Res.string.remotejoin_confirm_public), { confirmedPublic = !confirmedPublic }, glyph = if (confirmedPublic) HudGlyph.Check else null, tag = "remotejoin-confirm-public")
             HudAction(
                 stringResource(Res.string.remotejoin_turn_on),
-                { scope.launch { said = control.start(text, s.port, confirmedPublic); reload++ } },
+                { scope.launch { said = control.start(text, s.port, confirmedPublic, certificate ?: s.certificateFile, certificatePassword ?: s.certificatePasswordFile); reload++ } },
                 enabled = confirmed && problem == null && (!public || confirmedPublic), tag = "remotejoin-on",
             )
         } else {
