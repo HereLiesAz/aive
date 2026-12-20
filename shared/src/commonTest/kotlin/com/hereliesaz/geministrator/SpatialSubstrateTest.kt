@@ -53,10 +53,12 @@ class SpatialMemoryCapTest {
         val mesh = SpatialRenderFrame(listOf(body), listOf(spore), emptyList(), substrateSeed = 7).staticMesh()
         assertTrue(mesh.glassFloats > 0 && mesh.glassFloats % SPATIAL_VERTEX_FLOATS == 0 && mesh.glassFloats < mesh.vertices.size)
         assertTrue(mesh.vertices.all { it.isFinite() })
-        // No spore is drawn; the memory's strands are glass, even with no biosphere.
+        // No spore is drawn; the memory's strands are glass, even with no biosphere. They are instances of translucent templates, not vertices
+        // (SpatialInstances), so the glass is the shapes from glassFrom on, and the templates are finite.
         val strand = SpatialRenderCord(listOf(SpatialPoint.Origin, SpatialPoint(2f, 1f, 0f)), .03f, "Memory")
         val web = SpatialRenderFrame(listOf(body), listOf(spore), listOf(strand)).staticMesh()
-        assertTrue(web.glassFloats > 0 && web.vertices.all { it.isFinite() })
+        assertTrue(web.instances.glassFrom < web.instances.shapes && web.vertices.all { it.isFinite() })
+        assertTrue(web.instances.places.all { it.isFinite() })
         val bare = SpatialRenderFrame(listOf(body), listOf(spore), emptyList()).staticMesh()
         assertEquals(0, bare.glassFloats)
     }

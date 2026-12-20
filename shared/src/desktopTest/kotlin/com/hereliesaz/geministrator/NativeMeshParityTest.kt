@@ -15,17 +15,16 @@ import kotlin.test.assertTrue
 class NativeMeshParityTest {
     private companion object { const val TOLERANCE = 2e-5f }
 
-    /** The vertices and the beads (x, y, z, radius each: instances of one octahedron, see [SpatialMeshBuilder.beads]) one builder made. */
-    private class Built(val vertices: FloatArray, val beads: FloatArray)
+    /** What one builder made of the strands: they are instances only (see [SpatialMycelium]), no vertices. */
+    private fun kotlinMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): SpatialMycelium =
+        SpatialMeshBuilder(quality, crowded).let { b -> cords.forEach { b.cord(it) }; b.myceliumParts() }
 
-    private fun kotlinMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): Built =
-        SpatialMeshBuilder(quality, crowded).let { b -> cords.forEach { b.cord(it) }; Built(b.finish(), b.beads()) }
+    private fun nativeMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): SpatialMycelium =
+        SpatialMeshBuilder(quality, crowded).let { b -> b.memoryCords(cords); b.myceliumParts() }
 
-    private fun nativeMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): Built =
-        SpatialMeshBuilder(quality, crowded).let { b -> b.memoryCords(cords); Built(b.finish(), b.beads()) }
-
-    private fun same(expected: Built, actual: Built, what: String) {
-        same(expected.vertices, actual.vertices, "$what, vertices")
+    private fun same(expected: SpatialMycelium, actual: SpatialMycelium, what: String) {
+        same(expected.tubes, actual.tubes, "$what, tube segments")
+        same(expected.tufts, actual.tufts, "$what, tuft segments")
         same(expected.beads, actual.beads, "$what, beads")
     }
 
@@ -133,7 +132,7 @@ class NativeMeshParityTest {
 
     @Test
     fun noStrandsBuildNothing() {
-        nativeMesh(emptyList(), SpatialQuality.Balanced, false).let { assertEquals(0, it.vertices.size); assertEquals(0, it.beads.size) }
+        nativeMesh(emptyList(), SpatialQuality.Balanced, false).let { assertEquals(0, it.tubes.size + it.tufts.size + it.beads.size) }
     }
 
     @Test
@@ -143,13 +142,19 @@ class NativeMeshParityTest {
         for (quality in SpatialQuality.entries) {
             val frame = SpatialRenderFrame(emptyList(), emptyList(), cords, quality = quality)
             val mesh = frame.staticMesh()
-            // The world's vertices lead with the shapes it instances (here the bead's octahedron), then the strands, all translucent.
-            val templates = mesh.instances.templateFloats
+            // The strands are three translucent shapes, the beads' octahedron and the two prisms of tube segments, and no vertex at all.
+            val instances = mesh.instances
             val expected = kotlinMesh(cords, quality, false)
-            same(expected.vertices, mesh.vertices.copyOfRange(templates, mesh.vertices.size), "staticMesh, $quality")
-            same(expected.beads, mesh.instances.places, "staticMesh beads, $quality")
-            assertEquals(mesh.vertices.size - templates, mesh.glassFloats, "all of a memory network is translucent")
-            assertEquals(mesh.instances.shapes - 1, mesh.instances.glassFrom, "the beads are the one translucent shape, last")
+            val at = intArrayOf(0)
+            fun next(floats: Int) = instances.places.copyOfRange(at[0], at[0] + floats).also { at[0] += floats }
+            val beads = next(expected.beads.size); val tubes = next(expected.tubes.size); val tufts = next(expected.tufts.size)
+            same(expected, SpatialMycelium(tubes, tufts, beads), "staticMesh, $quality")
+            assertEquals(instances.places.size, at[0], "nothing else is placed")
+            assertEquals(0, mesh.glassFloats, "no translucent vertex: the strands are instances")
+            assertEquals(instances.templateFloats, mesh.vertices.size, "the world is the three templates")
+            assertEquals(0, instances.glassFrom, "all three are translucent")
+            assertEquals(1, instances.segmentFrom, "the beads, then the segments")
+            assertEquals(3, instances.shapes)
         }
     }
 
@@ -170,7 +175,7 @@ class NativeMeshParityTest {
         assertEquals(24 * SPATIAL_VERTEX_FLOATS, template.size, "an octahedron is eight triangles")
         val rng = Random(21)
         repeat(50) {
-            val at = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
+            val at = at(rng)
             val radius = .008f + rng.nextFloat() * .02f
             val built = SpatialMeshBuilder().apply { speck(at, radius, tint) }.finish()
             val where = floatArrayOf(at.x, at.y, at.z)
@@ -181,6 +186,45 @@ class NativeMeshParityTest {
                 placed[o + 9 + k] = template[o + 9 + k] * radius + where[k]
             }
             same(built, placed, "bead at $at radius $radius")
+        }
+    }
+
+    /** What the vertex shader does to the prism template for one segment (`segmentMode`): vertex, normal, tint, material, in `tube`'s vertex layout. */
+    private fun expand(template: FloatArray, segment: FloatArray, at: Int): FloatArray {
+        val out = template.copyOf()
+        for (v in 0 until template.size / SPATIAL_VERTEX_FLOATS) {
+            val o = v * SPATIAL_VERTEX_FLOATS
+            val far = template[o] > .5f
+            val ring = at + if (far) 12 else 0
+            val cos = template[o + 1]; val sin = template[o + 2]
+            for (k in 0..2) {
+                val normal = segment[ring + 4 + k] * cos + segment[ring + 8 + k] * sin
+                out[o + 3 + k] = normal
+                out[o + k] = segment[ring + k] + normal * segment[ring + 3]
+                out[o + 9 + k] = out[o + k]
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun aTubeIsItsSegmentsOnTheirRings() {
+        // `tube` builds the vertices; the segments and the prism template, placed as the shader places them, must be those vertices.
+        val rng = Random(31)
+        val gold = SpatialPoint(.6f, .26f, .03f)
+        val template = SpatialMeshBuilder().apply { segmentTemplate(gold) }.finish()
+        assertEquals(18 * SPATIAL_VERTEX_FLOATS, template.size, "three sides, two triangles each")
+        for (keep in 1..3) repeat(20) { round ->
+            val points = spatialHyphaPoints("tube$round", at(rng), at(rng))
+            val width = .01f + rng.nextFloat() * .03f
+            val profile: (Float) -> Float = if (round % 2 == 0) { _ -> 1f } else { u -> 1f - u * .8f }
+            val built = SpatialMeshBuilder(if (keep == 1) SpatialQuality.Balanced else SpatialQuality.Lean, keep == 3).apply { plainTube(points, width, gold, profile) }.finish()
+            val segments = FloatList().also { spatialTubeSegments(points, width, keep, it, profile) }.toArray()
+            val n = segments.size / SPATIAL_SEGMENT_FLOATS
+            assertEquals(built.size, n * template.size, "a segment is 18 vertices")
+            val placed = FloatArray(built.size)
+            for (i in 0 until n) expand(template, segments, i * SPATIAL_SEGMENT_FLOATS).copyInto(placed, i * template.size)
+            same(built, placed, "tube $round, keep every $keep")
         }
     }
 }

@@ -35,19 +35,23 @@ class SpatialInstancesTest {
     }
 
     @Test
-    fun theMemoryNetworksBeadsAreInstancesOfOneOctahedronDrawnTranslucent() {
+    fun theMemoryNetworkIsThreeTemplatesDrawnTranslucentAndNotAVertex() {
         val rng = kotlin.random.Random(9)
         fun at() = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
         val cords = List(300) { SpatialRenderCord(spatialHyphaPoints("m$it", at(), at()), .015f + .032f * rng.nextFloat(), "Memory") }
         val mesh = SpatialRenderFrame(emptyList(), emptyList(), cords, quality = SpatialQuality.Lean).staticMesh()
         val instances = mesh.instances
-        assertEquals(1, instances.shapes, "the bead is the only shape")
-        assertEquals(0, instances.glassFrom, "and it is translucent")
-        assertEquals(24 * SPATIAL_VERTEX_FLOATS, instances.templateFloats, "one octahedron, held once")
-        assertTrue(instances.instanceCount >= 300, "at least a bead on every strand")
+        assertEquals(3, instances.shapes, "a bead, a strand's tube segment and a tuft's")
+        assertEquals(0, instances.glassFrom, "all translucent")
+        assertEquals(1, instances.segmentFrom, "the beads are placed by a point and a radius, the others by two rings")
+        assertEquals((24 + 18 + 18) * SPATIAL_VERTEX_FLOATS, instances.templateFloats, "an octahedron and two prisms, held once")
+        assertEquals(mesh.vertices.size, instances.templateFloats, "and nothing else is a vertex")
+        assertTrue(instances.instanceCount >= 300 * 6, "a bead at every bend and a segment between")
         val after = (mesh.vertices.size + instances.places.size) * 4 / 1_000_000.0
-        val before = (mesh.vertices.size + instances.instanceCount * 24 * SPATIAL_VERTEX_FLOATS) * 4 / 1_000_000.0
-        println("MYCELIUMSIZE 300 strands, Lean: $before MB as vertices, $after MB with the beads instanced")
-        assertTrue(after < before * .75, "$after MB against $before MB")
+        // Built as vertices: 18 for each of a tube's or a tuft's segments, 24 for each bead, sixteen floats a vertex.
+        var before = 0.0
+        for (k in 0 until instances.shapes) before += instances.table[k * 3 + 2] * (if (k < instances.segmentFrom) 24 else 18) * SPATIAL_VERTEX_FLOATS * 4 / 1_000_000.0
+        println("MYCELIUMSIZE 300 strands, Lean: $before MB as vertices, $after MB as instances")
+        assertTrue(after < before / 8, "$after MB against $before MB")
     }
 }
