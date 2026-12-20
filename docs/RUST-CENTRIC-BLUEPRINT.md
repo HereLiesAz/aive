@@ -180,7 +180,7 @@ Terminal flicker and SSH/mux latency usually come from rewriting unchanged bytes
 
    **Built so far (step 4, three slices):** the third is `build_mycelium_mesh`, the memory network's mesh (the largest part of the world's vertices) built in Rust (`aive_core::mesh`), read back a chunk at a time from native memory. The second is `drawn_memory_indices`, the world's choice of which memory spores and links to draw, one batch each way.
 
-   **First slice:** `aive-ffi` exports Echo advancement and an ABI version through UniFFI, with generated Kotlin bindings, cargo-ndk builds for arm64-v8a and x86_64 and a host library for the desktop JVM; `EchoHistory.advance` calls it. **Not built:** the `RenderSnapshot` crossing (one object per tick), the apps as snapshot consumers, deleting state logic from `shared`, a wasm32 binding for the web. See [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
+   **First slice:** `aive-ffi` exports Echo advancement and an ABI version through UniFFI, with generated Kotlin bindings, cargo-ndk builds for arm64-v8a and x86_64 and a host library for the desktop JVM; `EchoHistory.advance` calls it. **Built since:** the world's render frame (Kotlin `SpatialHiveScene.renderFrame`, what the 3D world is built from) is worked out in Rust in one crossing per build (`aive_core::frame`, `build_render_frame`); it is the Kotlin world's own frame, not `aive-core`'s terminal `RenderSnapshot`, which Kotlin does not consume. **Not built:** a `RenderSnapshot` of the live swarm per tick, the apps as snapshot consumers, deleting state logic from `shared`, a wasm32 binding for the web. See [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
 
 ---
 

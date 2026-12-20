@@ -4,7 +4,7 @@
 //! Not ported (documented, not silently dropped): the keyed subgraph path (`subgraphRecall`, off by default
 //! in Kotlin; its BM25 statistics differ by design), the generations reach (a bound on what is *held*, never on
 //! what is read: this port holds one snapshot per bank under [`BankBudget`] and indexes every bank), the
-//! WordNet base forms of `keywordForms`, writing a missing pair summary at recall (Rust lists the link with
+//! writing a missing pair summary at recall (Rust lists the link with
 //! `summary: None`), and workflow-bank `provenance`.
 
 use super::assoc::{fan_damping, weighted_traversal_score};
@@ -16,6 +16,7 @@ use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
 use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
 use crate::bank::terms::memory_terms;
+use crate::consolidate::language::WordNetLexicon;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -245,6 +246,7 @@ pub struct GraphRecall {
     budget: Arc<BankBudget>,
     embedder: Option<Arc<dyn TextEmbedder>>,
     second_embedder: Option<Arc<dyn TextEmbedder>>,
+    word_net: Option<Arc<dyn WordNetLexicon + Send + Sync>>,
     view: Mutex<Option<Arc<RecallIndex>>>,
     semantic: Mutex<SemanticState>,
 }
@@ -293,6 +295,7 @@ impl GraphRecall {
             budget,
             embedder: None,
             second_embedder: None,
+            word_net: None,
             view: Mutex::new(None),
             semantic: Mutex::new(SemanticState::default()),
         }
@@ -305,6 +308,12 @@ impl GraphRecall {
     }
 
     /// The second stage's embedder: re-ranks the top seeds with the vectors saved for them.
+    /// A loaded WordNet: keyword matching also tries each single word in its base forms (`keywordForms`).
+    pub fn with_word_net(mut self, word_net: Arc<dyn WordNetLexicon + Send + Sync>) -> Self {
+        self.word_net = Some(word_net);
+        self
+    }
+
     pub fn with_second_embedder(mut self, embedder: Arc<dyn TextEmbedder>) -> Self {
         self.second_embedder = Some(embedder);
         self
@@ -625,8 +634,12 @@ impl GraphRecall {
             .filter(|w| w.1 >= 1.0)
             .map(|w| w.0.clone())
             .collect();
-        let keywords =
-            index.keyword_matches(&query.text, &keyword_terms, &|id| active.contains(id));
+        let keywords = index.keyword_matches(
+            &query.text,
+            &keyword_terms,
+            &|id| active.contains(id),
+            self.word_net.as_deref().map(|w| w as &dyn WordNetLexicon),
+        );
         let semantic = self.semantic_matches(query, &active)?;
         let lexical_by_id: HashSet<&MemoryNodeId> = scored.iter().map(|s| &s.0.id).collect();
         let mut merged: Vec<Seed> = scored

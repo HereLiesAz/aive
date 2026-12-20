@@ -35,3 +35,4 @@ pub mod tagging;
 pub mod text_clerks;
 pub mod time;
 pub mod variant;
+pub mod wordnet;

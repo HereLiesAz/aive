@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod arena;
+pub mod frame;
 pub mod hash;
 pub mod hygiene;
 pub mod kotlin_random;

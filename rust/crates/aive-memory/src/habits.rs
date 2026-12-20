@@ -168,6 +168,7 @@ pub mod json;
 pub mod kotlin;
 pub mod log;
 pub mod macros;
+pub mod observers;
 pub mod offers;
 pub mod redact;
 pub mod redactor;

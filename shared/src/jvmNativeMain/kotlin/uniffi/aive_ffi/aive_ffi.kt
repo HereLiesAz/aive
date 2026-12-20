@@ -759,6 +759,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_render_frame(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
@@ -852,6 +854,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_tissue_cords_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`kinds`: RustBuffer.ByValue,`startsAtTail`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1022,6 +1026,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh() and 0xFFFF) != 14794) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -2424,6 +2431,575 @@ public object FfiConverterTypeEventChainTip: FfiConverterRustBuffer<EventChainTi
 
 
 /**
+ * One memory link; `ends` are its two spores' positions when it is a generated strand (`LazyHyphaPoints`).
+ */
+data class FrameAssociationRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `from`.
+     */
+    var `from`: kotlin.String
+    , 
+    /**
+     * `to`.
+     */
+    var `to`: kotlin.String
+    , 
+    /**
+     * `weight`.
+     */
+    var `weight`: kotlin.Float
+    , 
+    /**
+     * One end of a generated strand.
+     */
+    var `hyphaFrom`: PointRecord?
+    , 
+    /**
+     * The other end.
+     */
+    var `hyphaTo`: PointRecord?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameAssociationRecord: FfiConverterRustBuffer<FrameAssociationRecord> {
+    override fun read(buf: ByteBuffer): FrameAssociationRecord {
+        return FrameAssociationRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalTypePointRecord.read(buf),
+            FfiConverterOptionalTypePointRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameAssociationRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterFloat.allocationSize(value.`weight`) +
+            FfiConverterOptionalTypePointRecord.allocationSize(value.`hyphaFrom`) +
+            FfiConverterOptionalTypePointRecord.allocationSize(value.`hyphaTo`)
+    )
+
+    override fun write(value: FrameAssociationRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+            FfiConverterOptionalTypePointRecord.write(value.`hyphaFrom`, buf)
+            FfiConverterOptionalTypePointRecord.write(value.`hyphaTo`, buf)
+    }
+}
+
+
+
+/**
+ * One body of the hive, nucleus first (Kotlin `SpatialCreature`). `form` is the ordinal of `SpatialForm`.
+ */
+data class FrameBodyRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `position`.
+     */
+    var `position`: PointRecord
+    , 
+    /**
+     * `morphologySeed`.
+     */
+    var `seed`: kotlin.Int
+    , 
+    /**
+     * Ordinal of `SpatialForm`: 0 Nucleus, 1 Creature, 2 ProgrammaticNeuron, 3 Egg, 4 WitheredEgg, 5 Site, 6 Antagonist.
+     */
+    var `form`: kotlin.UInt
+    , 
+    /**
+     * `growth`.
+     */
+    var `growth`: kotlin.Float
+    , 
+    /**
+     * The genome's tail seed, when the creature has a genome (the rest of the genome stays in Kotlin).
+     */
+    var `tailSeed`: kotlin.Int?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameBodyRecord: FfiConverterRustBuffer<FrameBodyRecord> {
+    override fun read(buf: ByteBuffer): FrameBodyRecord {
+        return FrameBodyRecord(
+            FfiConverterString.read(buf),
+            FfiConverterTypePointRecord.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameBodyRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypePointRecord.allocationSize(value.`position`) +
+            FfiConverterInt.allocationSize(value.`seed`) +
+            FfiConverterUInt.allocationSize(value.`form`) +
+            FfiConverterFloat.allocationSize(value.`growth`) +
+            FfiConverterOptionalInt.allocationSize(value.`tailSeed`)
+    )
+
+    override fun write(value: FrameBodyRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypePointRecord.write(value.`position`, buf)
+            FfiConverterInt.write(value.`seed`, buf)
+            FfiConverterUInt.write(value.`form`, buf)
+            FfiConverterFloat.write(value.`growth`, buf)
+            FfiConverterOptionalInt.write(value.`tailSeed`, buf)
+    }
+}
+
+
+
+/**
+ * One branch of the tissue journal, by what it grew from; its points stay in Kotlin.
+ */
+data class FrameBranchRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.Long
+    , 
+    /**
+     * `from.organismId`.
+     */
+    var `fromOrganism`: kotlin.String?
+    , 
+    /**
+     * `from.branchId`.
+     */
+    var `fromBranch`: kotlin.Long?
+    , 
+    /**
+     * `to.organismId`.
+     */
+    var `toOrganism`: kotlin.String?
+    , 
+    /**
+     * `to.branchId`.
+     */
+    var `toBranch`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameBranchRecord: FfiConverterRustBuffer<FrameBranchRecord> {
+    override fun read(buf: ByteBuffer): FrameBranchRecord {
+        return FrameBranchRecord(
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameBranchRecord) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterOptionalString.allocationSize(value.`fromOrganism`) +
+            FfiConverterOptionalLong.allocationSize(value.`fromBranch`) +
+            FfiConverterOptionalString.allocationSize(value.`toOrganism`) +
+            FfiConverterOptionalLong.allocationSize(value.`toBranch`)
+    )
+
+    override fun write(value: FrameBranchRecord, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterOptionalString.write(value.`fromOrganism`, buf)
+            FfiConverterOptionalLong.write(value.`fromBranch`, buf)
+            FfiConverterOptionalString.write(value.`toOrganism`, buf)
+            FfiConverterOptionalLong.write(value.`toBranch`, buf)
+    }
+}
+
+
+
+/**
+ * One tether (Kotlin `SpatialConnection`). `knot`: 0 on success (or none), 1 `OnFailure`, 2 `OnAnyOutcome`.
+ */
+data class FrameConnectionRecord (
+    /**
+     * `from`.
+     */
+    var `from`: kotlin.String
+    , 
+    /**
+     * `to`.
+     */
+    var `to`: kotlin.String
+    , 
+    /**
+     * What it waits for.
+     */
+    var `knot`: kotlin.UInt
+    , 
+    /**
+     * `activeTransfer`.
+     */
+    var `activeTransfer`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameConnectionRecord: FfiConverterRustBuffer<FrameConnectionRecord> {
+    override fun read(buf: ByteBuffer): FrameConnectionRecord {
+        return FrameConnectionRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameConnectionRecord) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterUInt.allocationSize(value.`knot`) +
+            FfiConverterBoolean.allocationSize(value.`activeTransfer`)
+    )
+
+    override fun write(value: FrameConnectionRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterUInt.write(value.`knot`, buf)
+            FfiConverterBoolean.write(value.`activeTransfer`, buf)
+    }
+}
+
+
+
+/**
+ * One cord, in drawing order. A branch carries only its place; a tether its kind, width, points (x, y, z flat) and whether it starts
+ * at the tail; a memory link its width and, if generated, the strand's ends and seed.
+ */
+data class FrameCordRecord (
+    /**
+     * Which list `source` indexes.
+     */
+    var `from`: FrameCordSource
+    , 
+    /**
+     * Index into that list.
+     */
+    var `source`: kotlin.UInt
+    , 
+    /**
+     * A tether's kind.
+     */
+    var `linkKind`: FrameLinkKind?
+    , 
+    /**
+     * A tether's or memory link's width (a branch's is Kotlin's own).
+     */
+    var `width`: kotlin.Float
+    , 
+    /**
+     * Whether a tether starts at the creature's tail.
+     */
+    var `startsAtTail`: kotlin.Boolean
+    , 
+    /**
+     * A tether's points, flat.
+     */
+    var `points`: List<kotlin.Float>
+    , 
+    /**
+     * A generated strand's end.
+     */
+    var `hyphaFrom`: PointRecord?
+    , 
+    /**
+     * A generated strand's other end.
+     */
+    var `hyphaTo`: PointRecord?
+    , 
+    /**
+     * A generated strand's seed.
+     */
+    var `hyphaSeed`: kotlin.Int?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameCordRecord: FfiConverterRustBuffer<FrameCordRecord> {
+    override fun read(buf: ByteBuffer): FrameCordRecord {
+        return FrameCordRecord(
+            FfiConverterTypeFrameCordSource.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalTypeFrameLinkKind.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterOptionalTypePointRecord.read(buf),
+            FfiConverterOptionalTypePointRecord.read(buf),
+            FfiConverterOptionalInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameCordRecord) = (
+            FfiConverterTypeFrameCordSource.allocationSize(value.`from`) +
+            FfiConverterUInt.allocationSize(value.`source`) +
+            FfiConverterOptionalTypeFrameLinkKind.allocationSize(value.`linkKind`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterBoolean.allocationSize(value.`startsAtTail`) +
+            FfiConverterSequenceFloat.allocationSize(value.`points`) +
+            FfiConverterOptionalTypePointRecord.allocationSize(value.`hyphaFrom`) +
+            FfiConverterOptionalTypePointRecord.allocationSize(value.`hyphaTo`) +
+            FfiConverterOptionalInt.allocationSize(value.`hyphaSeed`)
+    )
+
+    override fun write(value: FrameCordRecord, buf: ByteBuffer) {
+            FfiConverterTypeFrameCordSource.write(value.`from`, buf)
+            FfiConverterUInt.write(value.`source`, buf)
+            FfiConverterOptionalTypeFrameLinkKind.write(value.`linkKind`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterBoolean.write(value.`startsAtTail`, buf)
+            FfiConverterSequenceFloat.write(value.`points`, buf)
+            FfiConverterOptionalTypePointRecord.write(value.`hyphaFrom`, buf)
+            FfiConverterOptionalTypePointRecord.write(value.`hyphaTo`, buf)
+            FfiConverterOptionalInt.write(value.`hyphaSeed`, buf)
+    }
+}
+
+
+
+/**
+ * The frame.
+ */
+data class FrameRecord (
+    /**
+     * Each body's radius, in the order sent.
+     */
+    var `radii`: List<kotlin.Float>
+    , 
+    /**
+     * The drawn spores, strongest first.
+     */
+    var `spores`: List<FrameSporeRecord>
+    , 
+    /**
+     * Branches, then tethers, then memory links.
+     */
+    var `cords`: List<FrameCordRecord>
+    , 
+    /**
+     * `spatialSeed(workflowId)`.
+     */
+    var `substrateSeed`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameRecord: FfiConverterRustBuffer<FrameRecord> {
+    override fun read(buf: ByteBuffer): FrameRecord {
+        return FrameRecord(
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterSequenceTypeFrameSporeRecord.read(buf),
+            FfiConverterSequenceTypeFrameCordRecord.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameRecord) = (
+            FfiConverterSequenceFloat.allocationSize(value.`radii`) +
+            FfiConverterSequenceTypeFrameSporeRecord.allocationSize(value.`spores`) +
+            FfiConverterSequenceTypeFrameCordRecord.allocationSize(value.`cords`) +
+            FfiConverterInt.allocationSize(value.`substrateSeed`)
+    )
+
+    override fun write(value: FrameRecord, buf: ByteBuffer) {
+            FfiConverterSequenceFloat.write(value.`radii`, buf)
+            FfiConverterSequenceTypeFrameSporeRecord.write(value.`spores`, buf)
+            FfiConverterSequenceTypeFrameCordRecord.write(value.`cords`, buf)
+            FfiConverterInt.write(value.`substrateSeed`, buf)
+    }
+}
+
+
+
+/**
+ * A drawn spore: where it was in the list sent, its seed and its radius.
+ */
+data class FrameSporeRecord (
+    /**
+     * Index into the spores sent.
+     */
+    var `source`: kotlin.UInt
+    , 
+    /**
+     * `spatialSeed(id)`.
+     */
+    var `seed`: kotlin.Int
+    , 
+    /**
+     * The bead's radius.
+     */
+    var `radius`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameSporeRecord: FfiConverterRustBuffer<FrameSporeRecord> {
+    override fun read(buf: ByteBuffer): FrameSporeRecord {
+        return FrameSporeRecord(
+            FfiConverterUInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameSporeRecord) = (
+            FfiConverterUInt.allocationSize(value.`source`) +
+            FfiConverterInt.allocationSize(value.`seed`) +
+            FfiConverterFloat.allocationSize(value.`radius`)
+    )
+
+    override fun write(value: FrameSporeRecord, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`source`, buf)
+            FfiConverterInt.write(value.`seed`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+    }
+}
+
+
+
+/**
+ * Two bodies, by id: the tether being previewed, or the tissue the Antagonist is at (`burrowed`: its stage is `Assessing`).
+ */
+data class FrameTetherRecord (
+    /**
+     * `from`.
+     */
+    var `from`: kotlin.String
+    , 
+    /**
+     * `to`.
+     */
+    var `to`: kotlin.String
+    , 
+    /**
+     * Whether the Antagonist has burrowed in; ignored for a preview.
+     */
+    var `burrowed`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameTetherRecord: FfiConverterRustBuffer<FrameTetherRecord> {
+    override fun read(buf: ByteBuffer): FrameTetherRecord {
+        return FrameTetherRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrameTetherRecord) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterBoolean.allocationSize(value.`burrowed`)
+    )
+
+    override fun write(value: FrameTetherRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterBoolean.write(value.`burrowed`, buf)
+    }
+}
+
+
+
+/**
  * One problem found in a definition.
  */
 data class GraphFinding (
@@ -3352,6 +3928,112 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 
 
 /**
+ * Where a cord comes from.
+ */
+
+enum class FrameCordSource {
+    
+    /**
+     * A surviving journal branch: `source` indexes the branches sent.
+     */
+    BRANCH,
+    /**
+     * A tether: `source` indexes the connections sent.
+     */
+    LINK,
+    /**
+     * A drawn memory link: `source` indexes the associations sent.
+     */
+    MEMORY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameCordSource: FfiConverterRustBuffer<FrameCordSource> {
+    override fun read(buf: ByteBuffer) = try {
+        FrameCordSource.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FrameCordSource) = 4UL
+
+    override fun write(value: FrameCordSource, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a tether is drawn as.
+ */
+
+enum class FrameLinkKind {
+    
+    /**
+     * `Burrowed`.
+     */
+    BURROWED,
+    /**
+     * `Attacked`.
+     */
+    ATTACKED,
+    /**
+     * `ConditionalFailure`.
+     */
+    CONDITIONAL_FAILURE,
+    /**
+     * `ConditionalAny`.
+     */
+    CONDITIONAL_ANY,
+    /**
+     * `Transfer`.
+     */
+    TRANSFER,
+    /**
+     * `Dependency`.
+     */
+    DEPENDENCY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrameLinkKind: FfiConverterRustBuffer<FrameLinkKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FrameLinkKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FrameLinkKind) = 4UL
+
+    override fun write(value: FrameLinkKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Which problem a [`GraphFinding`] is (Kotlin `WorkflowValidationError`).
  */
 
@@ -3662,6 +4344,70 @@ public object FfiConverterTypeWorkflowRunStatusKind: FfiConverterRustBuffer<Work
 /**
  * @suppress
  */
+public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
+    override fun read(buf: ByteBuffer): kotlin.Int? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Int?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Int?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -3726,6 +4472,38 @@ public object FfiConverterOptionalTypeDefinitionFacts: FfiConverterRustBuffer<De
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFrameTetherRecord: FfiConverterRustBuffer<FrameTetherRecord?> {
+    override fun read(buf: ByteBuffer): FrameTetherRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFrameTetherRecord.read(buf)
+    }
+
+    override fun allocationSize(value: FrameTetherRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFrameTetherRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FrameTetherRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFrameTetherRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointRecord?> {
     override fun read(buf: ByteBuffer): PointRecord? {
         if (buf.get().toInt() == 0) {
@@ -3780,6 +4558,38 @@ public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunS
         } else {
             buf.put(1)
             FfiConverterTypeRunStateFacts.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFrameLinkKind: FfiConverterRustBuffer<FrameLinkKind?> {
+    override fun read(buf: ByteBuffer): FrameLinkKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFrameLinkKind.read(buf)
+    }
+
+    override fun allocationSize(value: FrameLinkKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFrameLinkKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FrameLinkKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFrameLinkKind.write(value, buf)
         }
     }
 }
@@ -4036,6 +4846,174 @@ public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeEchoStepRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameAssociationRecord: FfiConverterRustBuffer<List<FrameAssociationRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameAssociationRecord> {
+        val len = buf.getInt()
+        return List<FrameAssociationRecord>(len) {
+            FfiConverterTypeFrameAssociationRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameAssociationRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameAssociationRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameAssociationRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameAssociationRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameBodyRecord: FfiConverterRustBuffer<List<FrameBodyRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameBodyRecord> {
+        val len = buf.getInt()
+        return List<FrameBodyRecord>(len) {
+            FfiConverterTypeFrameBodyRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameBodyRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameBodyRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameBodyRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameBodyRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameBranchRecord: FfiConverterRustBuffer<List<FrameBranchRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameBranchRecord> {
+        val len = buf.getInt()
+        return List<FrameBranchRecord>(len) {
+            FfiConverterTypeFrameBranchRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameBranchRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameBranchRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameBranchRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameBranchRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameConnectionRecord: FfiConverterRustBuffer<List<FrameConnectionRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameConnectionRecord> {
+        val len = buf.getInt()
+        return List<FrameConnectionRecord>(len) {
+            FfiConverterTypeFrameConnectionRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameConnectionRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameConnectionRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameConnectionRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameConnectionRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameCordRecord: FfiConverterRustBuffer<List<FrameCordRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameCordRecord> {
+        val len = buf.getInt()
+        return List<FrameCordRecord>(len) {
+            FfiConverterTypeFrameCordRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameCordRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameCordRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameCordRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameCordRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameSporeRecord: FfiConverterRustBuffer<List<FrameSporeRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameSporeRecord> {
+        val len = buf.getInt()
+        return List<FrameSporeRecord>(len) {
+            FfiConverterTypeFrameSporeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameSporeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameSporeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameSporeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameSporeRecord.write(it, buf)
         }
     }
 }
@@ -4570,6 +5548,33 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         FfiConverterSequenceString.lower(`kinds`),
         FfiConverterSequenceBoolean.lower(`startsAtTail`),
         FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Works out the world's render frame (`aive_core::frame::build_frame`, Kotlin `SpatialHiveScene.renderFrame`): the bodies' radii, which
+         * of the memory is drawn (`max_spores` and `max_associations` are the budget, 1,200 and 3,000 in the app), the cords in drawing order
+         * and the substrate seed. One crossing per build of the world.
+         */
+    @Throws(FfiException::class) fun `buildRenderFrame`(`bodies`: List<FrameBodyRecord>, `connections`: List<FrameConnectionRecord>, `attacked`: FrameTetherRecord?, `preview`: FrameTetherRecord?, `branches`: List<FrameBranchRecord>, `spores`: List<SporeRecord>, `associations`: List<FrameAssociationRecord>, `focus`: PointRecord?, `workflowId`: kotlin.String, `maxSpores`: kotlin.UInt, `maxAssociations`: kotlin.UInt): FrameRecord {
+            return FfiConverterTypeFrameRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_render_frame(
+    
+        
+        FfiConverterSequenceTypeFrameBodyRecord.lower(`bodies`),
+        FfiConverterSequenceTypeFrameConnectionRecord.lower(`connections`),
+        FfiConverterOptionalTypeFrameTetherRecord.lower(`attacked`),
+        FfiConverterOptionalTypeFrameTetherRecord.lower(`preview`),
+        FfiConverterSequenceTypeFrameBranchRecord.lower(`branches`),
+        FfiConverterSequenceTypeSporeRecord.lower(`spores`),
+        FfiConverterSequenceTypeFrameAssociationRecord.lower(`associations`),
+        FfiConverterOptionalTypePointRecord.lower(`focus`),
+        FfiConverterString.lower(`workflowId`),
+        FfiConverterUInt.lower(`maxSpores`),
+        FfiConverterUInt.lower(`maxAssociations`),_status)
 }
     )
     }
