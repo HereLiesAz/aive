@@ -374,6 +374,7 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = inner.queueEntries(status)
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = inner.episodesBySource(sourceSessionId)
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = inner.nodesInEpisode(episodeId, kinds)
+    override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = inner.relatedCandidates(terms, ids)
     override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = inner.supersededAmong(ids)
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = inner.edgesOfRelation(relation, minWeight)
     override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = inner.edgesOfRelationTouching(relation, ids)
