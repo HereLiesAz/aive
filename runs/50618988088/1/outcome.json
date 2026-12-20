@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50618988088",
+  "attempt": "1",
+  "created_at": "2026-12-20T11:26:00Z",
+  "conclusion": "success",
+  "target_sha": "2e43427beb19ae361c8a374dacf382bd90e17ce2",
+  "target_ref": "claude/macro-fold-slice2",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24345,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24345,
+        "sha": "e3e46cca0ed810bc15e9197abedb0609271d1df9"
+      }
+    ]
+  }
+}
