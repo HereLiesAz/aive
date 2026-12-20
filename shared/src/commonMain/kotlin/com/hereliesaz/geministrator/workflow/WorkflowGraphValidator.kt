@@ -142,9 +142,12 @@ object WorkflowGraphValidator {
                 }
             }
 
-            // "Post to my chat" sends text to the keeper's chat: it is made only behind an unconditional approval.
+            // "Post to my chat" sends text to the keeper's chat: it is made only behind an unconditional approval,
+            // except the one post of a read-only habit replay (ChatPostStep.isReadReplayPost).
             val chatPost = task.executor.withoutPlacement() as? TaskExecutor.ExternalService
-            if (chatPost?.service == com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE && !hasHumanApprovalAncestor(task.id)) {
+            if (chatPost?.service == com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE && !hasHumanApprovalAncestor(task.id) &&
+                !com.hereliesaz.geministrator.chat.ChatPostStep.isReadReplayPost(definition, task)
+            ) {
                 errors += WorkflowValidationError.MissingStepApproval(task.id)
             }
 

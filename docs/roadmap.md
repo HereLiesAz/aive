@@ -4,9 +4,135 @@ The one list of open work. Everything built is in [`../CHANGELOG.md`](../CHANGEL
 
 It folds together four lists that used to be separate: the product roadmap (the old `TODO.md`), the working list (the old `tasks/todo.md`), the 1.0 readiness plan (the old `tasks/v1-readiness.md`) and the open items of the [threat model](THREAT_MODEL.md). A checked box elsewhere means implemented and covered by automated tests, not verified live on a device or runtime; that evidence comes from a successful centralized Live Runtime Verification run ([LIVE_RUNTIME_ACCEPTANCE.md](architecture/LIVE_RUNTIME_ACCEPTANCE.md)). Items marked agent-reported in the readiness part are unverified until checked.
 
+## The complete list (reconciled 2026-12-20)
+
+Written against the code at `203f36ab`, the open pull requests and `main`'s workflow runs on 2026-12-20. Every line traces to a document below, a pull request or a file; the detail sections that follow are unchanged except where noted. A short mirror is in [`../tasks/todo.md`](../tasks/todo.md). Status words:
+
+- **DONE**: built, with the evidence named. Built is not verified: see group 7.
+- **IN FLIGHT**: a pull request or branch carries it.
+- **OWNER-ONLY**: needs the owner's account, secret, device or decision; the exact step is given.
+- **BLOCKED**: cannot be built, for the technical reason given.
+- **OPEN**: buildable, not started.
+
+### 1. 1.0 release blockers, in order
+
+Scope is decided (2026-10-12, see "1.0 release scope"): Android first, on the built-in rule-based clerks, with no distributed compute in the Play build.
+
+1. **`main`'s Gradle CI green.** IN FLIGHT: branch `claude/main-green2` ("Fix the shared desktop test failures on main (one batch)"); no pull request yet. Everything in group 2. Until it is green nothing Kotlin merged since `3e3dde51` is verified (group 7).
+2. **Play Console set-up.** OWNER-ONLY, in this order ([`RELEASE-CHECKLIST.md`](RELEASE-CHECKLIST.md) steps 1 to 9): a developer account in good standing (a personal account made after November 2023 needs the closed-test period before production); create the app `com.hereliesaz.aive` (permanent); accept Play App Signing; put `KEYSTORE_*`, `KEY_ALIAS`, `KEY_PASSWORD` and `PLAY_SERVICE_ACCOUNT_JSON` in the `aive` environment of HereLiesAz/workflows; create the service account and invite it with release permission; fill Policy > App content from `store-assets/google-play/` (privacy URL, Data safety, content rating, target audience 18+, ads none, in-app products `breed_<id>` with prices and a merchant profile); paste the listing, upload the icon and feature graphic and four screenshots; enter a support email; if the first API upload is refused, upload the signed bundle once by hand to Internal testing.
+3. **Android on-device acceptance run** (one complete workflow on a phone). OWNER-ONLY: a phone, accounts and a GitHub token for a test repository ([`LIVE_RUNTIME_ACCEPTANCE.md`](architecture/LIVE_RUNTIME_ACCEPTANCE.md), "Manual acceptance runs"). OPEN beside it: dispatch `android-live-acceptance` (`android-ci.yml`, emulator, non-blocking) once group 2 is green; it has never run.
+4. **Live GitHub dispatch through the app** (`workflow_dispatch` with `run-name` lookup, plan approval of the install, resume after restart). OWNER-ONLY: same token and test repository. The automated sequence is covered by tests (#1683).
+5. **Themed (monochrome) icon on supported launchers.** OWNER-ONLY: a device with a themed-icon launcher. `tools/play_store_assets.py` already checks the layer's structure and safe zone.
+6. **Remote access relay Worker deployed.** OWNER-ONLY: `relay/` needs a Cloudflare deploy under the owner's account (`cd relay && npx wrangler@4 deploy`; `relay-deploy.yml` only points at the central run, so confirm its commit status on a commit touching `relay/`). Until then the GitHub build's default relay URL has no Worker behind it; the Play build hides Remote access. The connector Worker (`connector/`) needs the same (`connector-deploy.yml`).
+7. **Play listing assets.** OWNER-ONLY: capture four screenshots of the running app and run `tools/play_store_assets.py` (`store-assets/google-play/README.md`); upload by hand (no workflow does).
+8. **Play release flow.** After the internal upload: run one workflow on a phone from the internal link, read the Pre-launch report against `PERMISSIONS.md`, then promote Closed testing to Production and send for review (checklist steps 10 to 13). OWNER-ONLY: no workflow promotes.
+9. **Bump MAJOR to 1.** OWNER-ONLY (owner-managed, `version.properties`).
+10. DONE: distributed compute hidden from the Play build (`DISTRIBUTED_COMPUTE_AVAILABLE` false in `androidApp/src/play`); no downloaded Linux runtime in the Play build and a Report link on AI output (#1696, `CLI_RUNTIME_AVAILABLE`, `AiOutputReporting`); opt-in crash and ANR reporting disclosed in `PRIVACY.md`; the central Play release builds the bundle (`android-play-release.yml` completed success on `499bf8c8` and `b52917a6`; whether it uploaded is read in the Console, not here).
+
+### 2. `main` CI health (read 2026-12-20)
+
+- Rust workspace (`rust.yml`): green on `499bf8c8` and `918a59d0`.
+- Android CI (`android-ci.yml`): last green `244d5e90` (#1611, 2026-12-19). At `3f5de498` (#1695) two jobs failed: `emulator-smoke` at `:androidApp:checkGithubDebugDuplicateClasses`, and `build-and-release` (release lint) at `:shared:checkAndroidMainAarMetadata` and `:providers:llm:checkAndroidMainAarMetadata`. OPEN: read both logs and fix; `claude/main-green2` is not known to cover them.
+- Build and Deploy (`multiplatform.yml`): last green `023b407f` (2026-12-14). At `3e3dde51` (#1700): `:shared:desktopTest` ran 4,411 tests and 20 failed: `ActionFoldTest` (3), `ApplicationRuntimePlanRejectionTest` (3), `PhoneSheetsTest` (3), `VocabularyInStringsTest` (2), `ControlApprovalBoundaryTest`, `DisputeGateTest`, `LocalizationLiteralsTest`, `MemoryIndexMeasurementTest`, `QueenStringsTest`, `SessionRepoWorkspacesTest`, `SettingsWorkflowPersistenceTest`, `SideSwipeTest`, `SourceWaitTest`. The Linux `:desktopApp:test` failed 2 (`LocalGitRepositoryOperationClientTest.worktreeBranchLeavesTheCheckoutAlone`, `FfmpegFilmPlanTest`); the Windows and macOS test legs failed (`LocalWorkspaceAgentProviderTest`, `LocalGitRepositoryOperationClientTest`); the installer package legs stopped at "Expected generated desktop brand asset was not found". IN FLIGHT: `claude/main-green2` (the shared failures); the installer-leg failures are OPEN.
+- Runs for the merge commits after `3e3dde51` were cancelled (`cancel-in-progress` is false, but a newer pending run replaces an older pending one), so no completed Gradle run covers #1699 and #1701 to #1721; the next completed run is the first to cover them together.
+- FIXED in `claude/ci-main-completes` (see [`CI.md`](CI.md)): runs on the default branch no longer cancel each other (group per commit); the Kotlin tests superseded by the Rust port (`.github/parity-oracle-tests.txt`) run in an informational step, not the gate; the installer package failure was not the brand asset (that step passed) but the version guard rejecting MINOR 101, now `MAJOR * 200 + MINOR`; Windows and macOS now install ffmpeg for `FfmpegFilmPlanTest`. STILL OPEN, cause not clear from the logs: macOS `LocalGitRepositoryOperationClientTest.worktreeBranchLeavesTheCheckoutAlone` (ComparisonFailure at line 214) and Windows `EntireAgentPluginTest` (AssertionError at line 28) in `:desktopApp:test`; the other failures in the list above (`ApplicationRuntimePlanRejectionTest` and the rest) are not in the parity-oracle list and still gate.
+- Pull requests now get `pull_request` runs (#1684). `Entire Gates` stays neutral; do not wait on it.
+
+### 3. Rust migration, ranked remaining slices
+
+Blueprint steps 1 and 2 (`aive-core`, `aive-ascii`, `aive-cli`, hygiene rules) are built. Step 3 (`aive-runtime`) and step 4 (`aive-ffi`) are built in part ([`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md), [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md), [`../rust/README.md`](../rust/README.md)). In `aive-ffi`: Echo advancement (#1680), the world's memory selection (#1688), the memory network's mesh and its strand points (#1698, #1702), instanced beads (#1712), the Antagonist (#1708) and the builder primitives (#1720) are DONE in Rust, with the Kotlin oracle kept for the web.
+
+1. **The other creature builders** (the agent builder is the per-creature megabytes): IN FLIGHT, #1718 (the memory clerk, tardigrade); the primitives are merged (#1720); one builder per change, each with a Java-transcription parity fixture.
+2. **Instance the mycelium's tubes and tufts** (the beads halved the strand mesh, from 116.6 to 58.7 MB at Lean; tubes and tufts are now all of it, #1712). OPEN.
+3. **The rest of step 4:** the `RenderSnapshot` crossing (one object per tick), `androidApp` and `desktopApp` as thin snapshot consumers, deleting the duplicated state logic from `shared`, a wasm32 binding for the web. OPEN (the web build has no native library: two implementations until then, held equal by `NativeCoreParityTest` and `NativeMeshParityTest`).
+4. **Step 3 wiring:** nothing in Kotlin calls `aive-runtime` yet (MCP stdio client #1676, supervisor, executor, four LLM stream decoders are built; Kotlin stays the behaviour of record). Not ported, from `RUST-RUNTIME-DESIGN.md` 3.5: the retries that switch a rejected reasoning option off, billed tokens on a failure, the memory-interrupt restart of a generation, per-source pacing. OPEN.
+5. **Measure Kotlin against Rust** (`:shared:benchAiveFfi`, never run; the Kotlin builder's time is unmeasured). OPEN, needs a green Gradle run.
+6. **Memory layer to Rust:** the cost-benefit paper's answer is to stay in Kotlin; the owner ruled (2026-12-20) that the app keeps its in-process Kotlin memory layer. The git-bank, the standalone process and the plugin are the LLM plugin's. Two measurements would settle the plugin's choice: a lean Kotlin jar's size, start and RSS, and a throwaway Rust recall prototype on the 142 MB bank (`RUST_MEMORY_COST_BENEFIT.md`). OWNER-ONLY decision on whether the plugin may bundle a Java 21 runtime; the measurements are OPEN.
+7. **TLS provider:** `rustls-graviola` 0.4.6 is unaudited. OPEN as a watch (group 6).
+
+### 4. Memory layer
+
+Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat is banked unscrubbed, memory is not a tool, sleep is not a memory state, the app keeps its Kotlin memory layer, no new UI for the layer.
+
+**RAM** ([`BOUNDED_MEMORY.md`](architecture/BOUNDED_MEMORY.md)). DONE (Kotlin, see group 7): the recall-index budget (#1671), one index per physical bank (#1681), keyed history and bounded caches (#1694), the store keeps no copy of a bank (#1699), index advanced by new rows (#1706), a stage reads its episode's memories by key (#1709), the condensation clusters by key (#1711), the generations reach (#1715), a packet's neighbourhood by key (#1717), and CI printing the measurement counts (#1721).
+- OPEN: bounded associator candidates (the lexical and programmatic associators regroup the whole bank on each revision change; the others use `Int.MAX_VALUE` limits), Order 2 of the document.
+- OPEN: Memory Web top-K before layout (Order 3); the lazily derived tables (links by end, hub groups, pair summaries, keyword tags, outline leaves) are still derived whole after a change.
+- OPEN: `SqlMemoryStore.read` stays whole for export and restore; `markMergeContrasts`, `bisociate`, the planner's pairs and the screen's snapshot read a lineage whole.
+- OPEN: the subgraph recall flag (`subgraphRecall`, off) has never been tried on a device; so has nothing else here.
+- OPEN: record the CI-printed counts in `BOUNDED_MEMORY.md` once a green run prints them (its "Derived answers" item 4). BLOCKED on group 2.
+- OPEN: the SQL query behind `recentClerkNodes` (the memory-sort responsibility) has no index on `created_at`, so a very large bank sorts on each page.
+- Default awaiting the owner: the vector index is one per lineage view, built from saved per-bank vectors, never written into an ancestor (group 8).
+
+**Macro maker** ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md) section 10). DONE (Kotlin, group 7): capture of an agent's MCP calls (#1677), the action-frame fold (#1678), the action body, MCP step executor and rulings (#1692), a recalled macro starting a run of its own (#1707), workflow-event and keeper-message cues (#1710), slotted fold bodies filled from the event (#1714), a CLI agent's answered tool calls banked as actions (#1716), a multi-step chain recalled and replayed (#1719).
+- OPEN: a slotted multi-step macro (a sequence forms only from exactly repeated calls, #1719).
+- OPEN: Codex JSONL is not read for actions (item shape unconfirmed); a CLI call is banked but never replayed by design.
+- OPEN, decision in the document, no default stated for the first two: whether a secret-looking argument may make a replayable body (the fold refuses by default); whether the operation name should be the server's name rather than its id; whether a body is written at event time or when a fold first makes a habit.
+- OPEN: the other unanswered habit questions at the end of section 10 (strength levels, fading, override weight, caution clerk, flags per offer): each is the owner's, none blocks a build.
+- OPEN: the `HabitDecisions.INSTRUCTION` default and "must a model have been offered the habit" (section 10, last bullet).
+
+**Responsibilities and sleep** ([`SLEEP.md`](architecture/SLEEP.md)). DONE: the scheduler, `habit-review`, `memory-recollection-link`, `memory-sort`, `procedure-review`, `semantic-associator` (#1703), the drain's gates, Deep REM on Android (`DeepRemWorker`) and the desktop tray.
+- OPEN: the long-term passes only Deep REM may run (condensation across old and new, pair summaries and associators over the whole lineage): `SleepState.allowsLongTerm` is defined and nothing reads it.
+- OPEN, device: run the idle responsibilities on a phone with the second embedder installed; no device run of Deep REM or the mycelial layout is recorded.
+- OPEN: `Receipts kept forever` dedup-like rules the owner has not ruled on: `receiptKey` dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery (group 8).
+- BLOCKED on the owner: [`MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (the LLM plugin's banks as encrypted commits): where the key lives, scrub or not, forget and retention, the commit cursor, workflow registration. Nothing built; the plugin's own work is on branch `claude/aive-memory-plugin`.
+
+### 5. Store and Play
+
+- OWNER-ONLY: everything in group 1, items 2, 7 and 8.
+- OWNER-ONLY: put the Console's support address in `AiOutputReporting.SUPPORT_EMAIL` (null today, so the keeper picks the recipient).
+- OWNER-ONLY: the Data safety form from `DATA_SAFETY.md` (including "Added 2026-12-20"), content rating from `LISTING.md`, and a check that `https://hereliesaz.github.io/aive/privacy` loads after the Pages deploy.
+- OWNER-ONLY: keep the alpha testers opted in for the closed-test period if the account needs it.
+- OPEN: `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) wording before each release.
+- OPEN: confirm the merged Play manifest against `PERMISSIONS.md` (needs the first bundle explorer or a built manifest; not built here).
+- Decided and DONE (overrulable): no downloaded Linux runtime in Play; a Report link on AI output; keyless gateways stay on (Data safety says "Shared"); `targetSdk` 37 needs no change.
+- The GPL proot question (`docs/Local-CLI-Agents.md`) now concerns the GitHub build only. OWNER-ONLY decision.
+- Not 1.0: Apple Developer ID and notarization for the .dmg, Windows signing for the .msi (OWNER-ONLY certificates and secrets in CI); web service worker and offline (OPEN; the manifest's icons are generated by `webApp/build.gradle.kts`, which a built bundle should confirm); the web app, desktop auto-update install, desktop and web crash reporting.
+
+### 6. Security and the threat model
+
+Items from [`THREAT_MODEL.md`](THREAT_MODEL.md) and "Security open items" below:
+- OPEN: prompt-injection scanning of artifact content before it is provider context.
+- OPEN: cryptographic signing of exported run bundles.
+- OPEN: per-session provider response hashing against replay.
+- OPEN, then OWNER-ONLY to run: distributed compute end-to-end sealing is built and never run (`COMPUTE_RELAY_E2E.md`); it needs a two-device test. Keep computeRelay out of 1.0 (the Play build hides it). Still OPEN: signed approvals so a worker can verify a gate, and an enrolment step the shared token alone cannot pass.
+- OPEN: deciding plan approvals and failure escalations inside nested child runs from the parent node.
+- OPEN: web credential protection against same-origin script; stored secrets fall back to plaintext on web http origins.
+- OPEN (a watch): `rustls-graviola` unaudited; the swap is confined to `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`.
+- OPEN: not audited yet: shell and process execution (CLI agent specs, the npm Install button, local git argv), mcpBridge auth, secrets in logs, constant-time token compare in the relay, the Play build steps in HereLiesAz/workflows, the `github` flavour's accessibility service, the desktop crash path.
+- OPEN: a test that walks every provider spec's capabilities (invariant 4's test gap; the paths themselves are closed).
+- OPEN: pin workflows and vendored checkouts to SHAs. Accepted by the owner for `HereLiesAz/workflows` at `@main`; not an item to fix.
+
+### 7. Verification debt: merged without a Gradle or device run
+
+By rule the pull requests from #1676 on were written without Gradle. The last Build and Deploy run on `main` that completed was `3e3dde51` (#1700); the last Android CI run that completed was `3f5de498` (#1695), and it failed (group 2). Cargo ran locally and `rust.yml` is green for the Rust code.
+
+- **Rust only (cargo and `rust.yml` ran):** #1676 (MCP over stdio) and #1720 (builder primitives); #1718 is open.
+- **Merged after the last completed Build and Deploy run, so no Gradle run has compiled or tested them:** #1699, #1701 (a test compile fix), #1702, #1703, #1704, #1706, #1707, #1708, #1709, #1710, #1711, #1712, #1713 (a compile error left by #1708, fixed by reading), #1714, #1715, #1716, #1717, #1719, #1721. Of the Rust boundary, #1702, #1708 and #1712 change Kotlin that nothing has compiled.
+- **Merged before it, so the desktop JVM compiled and ran their tests at `3e3dde51` (4,391 of 4,411 passed; the 20 failures are in group 2):** #1677, #1678, #1679, #1680, #1681, #1682, #1683, #1684, #1685, #1686, #1687, #1688, #1689, #1690, #1691, #1692, #1693, #1694, #1695, #1696, #1697, #1698, #1700. Not covered even for these: the Android compile (Android CI failed), the web build, a device. Android CI's last completed run failed at `3f5de498`, so nothing since #1611 (2026-12-19) has compiled for Android.
+- **Not verified by any run for any of them:** the JNA load of `libaive_ffi.so` on Android and the desktop packages, `NativeMeshParityTest` and `NativeCoreParityTest` against the real library, the 16 KB alignment inside the APK, the speed gain against Kotlin, the Play flavour's behaviour (#1696), the memory pass on a phone (the force-close from a hive of ten or more).
+- **Devices and runtimes nobody has run:** Android acceptance and live GitHub dispatch (group 1); "Run on this phone" for a Store GGUF model; the web-session Sources against the live sites; Google AI Mode in the WebView; each generated host plugin in its real host and the two-way tie-in against live Claude Code, Codex, Gemini CLI and Antigravity; `aive desk` in a real terminal and a join from a second computer; the lighter Lean creatures and water on a phone; the Antagonist in a running swarm; the Bisociate panel and the seed pack on a screen; the 200% font and reduced-motion walk through the HUD; the macOS, GNOME and Windows reduced-motion signals; the desktop crash log view; the web app in a browser with touch (no web tests exist).
+- **Live-provider checks behind ticked boxes** (the on-runtime verification item): peers emitting typed lines and basis labels, a real provider's acknowledgement timing, the spend ledger at a real provider's reported usage, OpenAI-endpoint cancellation.
+
+### 8. Stated-default rulings the owner can overrule
+
+Each was derived from the owner's documents and built; none is the owner's word until said.
+- **Fold rulings** ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md) section 10): the five (frame, slot threshold of two values, same values ok against error stays a `Diverges`, slot tokens in the fold text, per-step folds), and the slotted body's choices (one identifier-like token or whole number per slot, at most one slot of each kind, the event must say every constant word, never a secret-looking call).
+- **Vector index:** one similarity index per lineage view, no vector written into an ancestor ([`BOUNDED_MEMORY.md`](architecture/BOUNDED_MEMORY.md)).
+- **Hermes-style skills and the specialist profiles:** satisfied by the macro maker, `ProcedureLifecycle` and the Habits panel (Revoke, Reinstate); no version-history viewer or bound editor, because they would repeat gates that exist (decided 2026-12-20). The specialist profiles' worktrees are BLOCKED technically (a real checkout and a provider started in a directory), not by the interface.
+- **Keyless on Play:** keyless gateways stay on and Data safety says "Shared".
+- **AI-report link:** the share-sheet Report link on creature output in the Play build.
+- **Downloaded code:** no Linux runtime in the Play build; to ship it set `CLI_RUNTIME_AVAILABLE` true and move the proot `jniLibs` back to `main`.
+- **Mycelium instancing:** beads instanced, the look unchanged, tubes and tufts next.
+- **Mid-stream decisions in the CHANGELOG:** plan approval is the default for any step that can write to a linked repository (2026-12-15); a text-only macro does not post to the keeper's chat and its text is the launched run's artifact (#1707); a keeper's message launches only habits eligible as an event's cue does (#1710); the Hermes ladder, quarantine and caps are retired; a declined replay restarts the count; the Memory settings lose Consolidate now, Pause consolidation, Remember and Learn habits (#1675).
+- **Real lens highlights:** bokeh gain, bloom and chroma are untouched, to be revisited as hacks after the real optics.
+
+### 9. Everything else open, by place in this file
+
+The collective-cognition lines, the Working list, the 1.0 readiness blockers and the rest of the sections below stay as written; each is OPEN, IN FLIGHT or OWNER-ONLY as its own text says, and the checked ones carry their evidence. Checked this pass against the code: the real lens is built (`SpatialLens.kt`, CHANGELOG entry "The blur is a real lens's", `SpatialHiveOpticsTest`; GPU not run); receipts are kept forever and the habit read is keyed (#1686). Not built: a share-sheet for the hive card, editing a step's role, objective or criteria in a copied hive, export of damaged data from the startup notice, a Settings field for a supplied certificate, downloading and installing a desktop update, the MCP "package" field, `includeAllModules` trimming, the seed pack on the Store (the owner builds, signs and publishes it), a keeper-facing Bisociate look on a screen, the breed names (`tasks/breed-names-proposal.md`, a proposal not shipped; the owner's call).
+
 ## Product roadmap
 
-- [x] **Receipts kept forever, habit read keyed (2026-12-20, not compiled).** The 5,000-receipt cap is gone, so every receipt is kept, but `ProcedureBankCatalog.habitTraces` reads only the newest 1,000 per bank; older receipts no longer count toward a habit's uses. Replace it with a keyed or aggregated read (per operation, with a stored count). The dedup-like rules the owner has not ruled on: receiptKey dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery.
+- [x] **Receipts kept forever, habit read keyed (#1686, 2026-12-20, written without Gradle).** The 5,000-receipt cap is gone and `ProcedureBankCatalog.habitTraces` (newest 1,000 per bank) is gone with it: the trace table has an indexed `operation` column and habits are formed one operation's receipts at a time (`traceOperations()`, `tracesFor`). The dedup-like rules the owner has not ruled on: `receiptKey` dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery.
 
 ### 1.0 release scope
 Decided 2026-10-12. Items outside this scope stay on this list as post-1.0 work; they do not block the release.
@@ -15,7 +141,7 @@ Decided 2026-10-12. Items outside this scope stay on this list as post-1.0 work;
 - **Local models:** 1.0 ships on the built-in rule-based orchestration and memory clerks. No local orchestration specialist is released (`OrchestrationSpecialistCatalog.RELEASED` is empty; the generative specialists were retired, see `tools/orchestration_training/README.md`). The trained memory clerks, BitNet and the optimization pipeline are post-1.0.
 - **Distributed compute:** not in the Google Play 1.0 build (the Other devices section of Settings is reduced to a one-line platform note there). The Android GitHub build and desktop ship it; the web app cannot join a pool (browser limit). See [`docs/Platform-Parity.md`](Platform-Parity.md).
 
-Release blockers, in order:
+Release blockers, in order (the same list with status and the exact owner steps is group 1 of "The complete list" above):
 
 1. Android on-device acceptance run (see "Make one complete workflow actually work end-to-end").
 2. Live GitHub dispatch through the app (P1 — Provider system).
@@ -25,7 +151,6 @@ Release blockers, in order:
 
 Crash/ANR reporting is opt-in (off by default) and disclosed in `docs/PRIVACY.md`; that item is done.
 
-A checked box means implemented and covered by automated tests. It does not mean verified live on a device or runtime: that evidence comes only from a successful centralized Live Runtime Verification run ([`LIVE_RUNTIME_ACCEPTANCE.md`](architecture/LIVE_RUNTIME_ACCEPTANCE.md)) and is tracked by the unchecked on-runtime verification item and the "Make one complete workflow actually work end-to-end" section below.
 
 ### Collective cognition — hive mind transition
 Normative target, phase dependencies, migration constraints and acceptance criteria: [Collective cognition](architecture/COLLECTIVE_COGNITION.md).
@@ -147,17 +272,8 @@ Budget: about nine feature merges. Fixes, tests, docs and CI work are patches an
 
 Source: five read-only audits on 2026-11-19, trimmed on 2026-12-02 after the old UI was deleted (the 3D world is the only interface; see [the consolidation plan](archive/consolidation-plan.md)). They were fast passes and have gaps (see "Not audited"). Every item is **agent-reported and unverified** unless marked **verified**. Check an item before building it. Items that cited a screen that no longer exists were removed or rewritten; file references are by name only because line numbers have moved.
 
-### Needs the keeper (decisions and secrets)
-- [ ] **Apple Developer ID and notarization** for the .dmg. Gatekeeper blocks an unsigned .dmg. Needs your certificate and Apple secrets in CI.
-- [ ] **Windows code signing** for the .msi (SmartScreen "unknown publisher"). Needs a certificate or Azure Trusted Signing.
-- [ ] **Play production track.** The central workflow only reaches the internal track (`publish_play`, default false). Confirm it can promote, or plan a manual promotion in the Play Console. The Data safety form is drafted in `store-assets/google-play/DATA_SAFETY.md`.
-
-### Only the owner can unblock
-Short list of what no code change or CI run can finish (2026-12-20):
-- Apple Developer ID certificate and notarization secrets; Windows signing certificate or Azure Trusted Signing (both above).
-- Play Console: production-track promotion, the Data safety form, store listing.
-- Worker deploy: the connector Worker (`connector/`) needs a Cloudflare deploy with the owner's account.
-- The two-device computeRelay test and the on-device Android acceptance walk-through ([LIVE_RUNTIME_ACCEPTANCE.md](architecture/LIVE_RUNTIME_ACCEPTANCE.md), "Manual acceptance runs"): they need the owner's phones, accounts and a GitHub token for a test repository.
+### Needs the keeper
+The decisions, secrets, accounts and devices that no code change or CI run can finish are listed once, as OWNER-ONLY, in groups 1, 5 and 6 of "The complete list" at the top of this file: Apple Developer ID and notarization for the .dmg, Windows signing for the .msi, the Play Console steps and production promotion, the relay and connector Worker deploys, the two-device computeRelay test and the on-device Android acceptance walk-through ([LIVE_RUNTIME_ACCEPTANCE.md](architecture/LIVE_RUNTIME_ACCEPTANCE.md), "Manual acceptance runs").
 
 What CI can run for the acceptance gate now: the centralized Live Runtime Verification (desktop, Kilo, keyless) and, since 2026-12-20, `android-live-acceptance` in `android-ci.yml` (manual dispatch, an emulator, the same provider-neutral test on Android, non-blocking; not yet run).
 
@@ -165,12 +281,10 @@ What CI can run for the acceptance gate now: the centralized Live Runtime Verifi
 Release
 - [ ] Web app offline and install: no service worker; check the manifest's icons exist (`webApp/src/webMain/resources`).
 - [ ] macOS signing, notarization, hardened runtime and entitlements (secrets above); Windows signing step after `packageMsi`.
-- [x] MSI version guard (`desktopApp/build.gradle.kts`): checked 2026-12-15. MAJOR 0 and 1 encode inside the installer's 255 limit (0.99 → 99, 1.99 → 199); MAJOR 2 did not (2.56 → 256), so the guard now also requires `MAJOR * 100 + MINOR <= 255`. BUILD stays at or below 65535 by its own guard; the GitHub run number is far below it.
+- [x] MSI version guard (`desktopApp/build.gradle.kts`): checked 2026-12-15. MAJOR 0 and 1 encode inside the installer's 255 limit (0.99 → 99, 1.99 → 199); MAJOR 2 did not (2.56 → 256), so the guard now also requires `MAJOR * 100 + MINOR <= 255`; superseded 2026-12-20: the line is 0.101, so the encoding is now `MAJOR * 200 + MINOR` at most 255. BUILD stays at or below 65535 by its own guard; the GitHub run number is far below it.
 
 Tests and CI
-- [x] Desktop installer legs in `multiplatform.yml` now run `:shared:desktopTest` and `:desktopApp:test` on Windows and macOS before packaging (added 2026-12-18; the workflow has not yet run on a runner, so the first main push confirms it).
-
-Data safety
+- [x] Desktop installer legs in `multiplatform.yml` run `:shared:desktopTest` and `:desktopApp:test` on Windows and macOS before packaging (added 2026-12-18). First runner results, 2026-12-20 at `3e3dde51`: the Windows and macOS test legs failed (`LocalWorkspaceAgentProviderTest`, `LocalGitRepositoryOperationClientTest`) and the packaging legs stopped at "Expected generated desktop brand asset was not found"; open, see group 2.
 
 ### Major
 Correctness
@@ -198,13 +312,12 @@ Security (from THREAT_MODEL.md open items)
 
 Tests and CI
 - [ ] No web tests of any kind (`wasmJsBrowserTest`, a bundle smoke test, offline and manifest checks).
-- [ ] Android emulator smoke (`emulator-smoke` in `android-ci.yml`, `scripts/android-emulator-smoke.sh`, non-blocking). It never ran: main's build had failed since the Compose 1.13 bump (`checkGithubDebugAarMetadata`: the libraries need compileSdk 37.1; `androidApp` now compiles against 37.1, 2026-12-20). Rewritten 2026-12-20 as a flow: install with permissions granted, cold start, the app's activity is the resumed one and its UI dump has content, HOME and resume, force-stop and a second cold start, no crash or ANR after each step (a start that `am start` reports as an error now fails; it used to exit 0). Not run locally; stays open until it passes once on a runner. Failure artifacts: logcat, UI dump, screenshot.
+- [ ] Android emulator smoke (`emulator-smoke` in `android-ci.yml`, `scripts/android-emulator-smoke.sh`, non-blocking). It has still not passed: at `3f5de498` its "Build the GitHub-flavor debug APK" step failed at `:androidApp:checkGithubDebugDuplicateClasses` (`androidApp` compiles against 37.1 since 2026-12-20). Rewritten 2026-12-20 as a flow: install with permissions granted, cold start, the app's activity is the resumed one and its UI dump has content, HOME and resume, force-stop and a second cold start, no crash or ANR after each step (a start that `am start` reports as an error now fails; it used to exit 0). Not run locally; stays open until it passes once on a runner. Failure artifacts: logcat, UI dump, screenshot.
 - [x] Read 2026-12-15 against `multiplatform.yml` and `android-ci.yml`: the Rust and cargo-ndk installs are `continue-on-error` only so that a retry step can run after a failed download (the retry is not); `:cliApp:test`, `:mcpBridge:test` and `:computeRelay:test` run; `cancel-in-progress` is `false` ("no run is ever cancelled once an immutable tag may exist"); `android-ci.yml` runs `lintVitalPlayRelease` and `lintVitalGithubRelease` on main and opens an issue when they fail. Open (small): the release build does not wait on that lint job.
 
 Accessibility and UX
 - [ ] Re-audit the HUD (`WorldHud.kt`, `WorldPlaces.kt`, `WorldAsks.kt`, `SettingsPanel.kt`): roles on clickable rows, icon-only buttons, 48dp targets, 200% font scale, reduced motion. The earlier counts were taken on screens that are gone. Read 2026-12-15: every clickable row now has a role and a 48dp minimum (the two mailbox scrims excepted); icon-only buttons already take a label (`HudIconButton`). The chat's click labels and speaker name are now string resources. Found 2026-12-15: the four send/confirm icon buttons in `WorldPlaces.kt` sat in a 40dp box, which cut their 48dp button to 40dp; the boxes are 48dp now (not seen on a screen). Re-read 2026-12-18 (not compiled): the hive and run lists in `WorldPlaces.kt` now have the 48dp minimum, and `HudAccessibilityScanTest` keeps every HUD clickable to a role and icon-button descriptions to resources. Open: 200% font scale and reduced motion on the HUD not walked through on a screen. Added 2026-12-15 (not seen on a screen): the HUD slider now reports `Role.Slider`, the rail items (places and Settings) have a 48dp minimum height, and a disabled `HudAction` reports a disabled button instead of nothing.
-- [x] Hard-coded `Text("...")` literals in the HUD (the Settings sections, `SourcesPanel.kt` and the rest of the screens): done 2026-12-15 in seven batches and two clusters (see the CHANGELOG). A scan of every file that draws something, run on main after cluster B, finds no user-visible literal left in a drawing call. What stays English on purpose: words that are data or names (`worldProjectName`'s default hive name, the rig state names, the "Queen" speaker), the English defaults that sit beside a resource (`LogWords.English`, the catalogs' `description`), prompts to models, notes recorded in a run, exception texts, the A2A card and server texts (a protocol payload for other agents), and text a package publisher wrote. `VocabularyInStringsTest`, `StringPlaceholderTest` and the tests that touch these changes were run for real and pass (CHANGELOG 2026-12-15).
-- [ ] Hard-coded `Text("...")` literals in the HUD (the Settings sections and `SourcesPanel.kt` use literals, not string resources). Read 2026-12-15: `SourcesPanel.kt` and the Settings section names are now string resources (`settings_section_*` in `strings_ux.xml`); no `Text("...")` with a literal first argument is left in the shared sources, but literals still reach the screen through other arguments (switch labels and details in `SettingsMore.kt`, the failure words in `WorldPlaces.kt`, `SettingsMore.kt` and `SourcesPanel.kt`'s `failureLabel`, a few field labels). Batch 2 (2026-12-15): the switch labels and details in `SettingsMore.kt` (memory, traces, record, agents, chat, artifacts, Sources, local agents) and the labels, results and adoption words in `WorldPlaces.kt` (`keeperWords` is now suspending) are resources. Batch 3: `DeviceSection.kt`, the `*Words` functions in `SettingsMore.kt` (agent trouble, chat link, setup failure and summary; the setup summary now says neighborhoods, as the vocabulary test requires) and `failureLabel` in `SourcesPanel.kt` (now returns a resource). Batch 4: `HiveStructureEdits.kt` (a refusal now carries a resource and its arguments), `HiveDependencyEditor.kt`, `AgentQuestionCards.kt`, `CreatureCard.kt`, `QueenSection.kt` and the mailbox lines in `WorldPrompts.kt`. Batch 5: the launch, setup and action words in `App.kt`, and the reasons `ApplicationRuntime.kt` (amend, re-plan, revision, blockers), `ApplicationRuntimeMessaging.kt` and `ApplicationRuntimeOrchestration.kt` hand back to the screen (`getString`; `app_*`, `rt_*`). Not converted on purpose: prompts to models, notes recorded in the run, exception texts, and names that are data (`worldProjectName`, `Hatchery.kt`). Batch 6: `ComputeSection.kt`, the card and Source tab names, the card's State/Collaboration lines, the schedule stepper labels and the Settings menu title. Still literal, found by a scan of every file that draws something (2026-12-15): words built by pure code and tested as text (`WorldLog.kt` `plainFailure`, `hatchingWords`, the card's role and step lines, the schedule cadence words and `setScheduleOn` results, the setup import details in `SetupFileTransfer.kt`, `RepositoriesSection.kt`'s token failure, `HiveDeleteVerdict.kt`), and the catalogs whose English descriptions are data other code reads (`ProviderCatalog.kt` descriptions, `RoleStartingTemplates.kt`, `RepositoryServiceCatalog.kt`, the A2A card texts). Catalog batch (2026-12-15): `ProviderCatalogEntry` and `RepositoryServiceCatalogEntry` now carry `descriptionRes` and `credentialLabelRes` beside the English the code and search read (`descriptionText()`, `credentialLabelText()` on the Sources and Repositories screens; `ProviderCatalogResourcesTest` checks the two say the same); the repository descriptions say "neighborhoods", and the GitHub one keeps the word `workflow` (a token scope) on the vocabulary test's allowlist. Words batch (2026-12-15): `hatchingWords` is now `hatchingParts` (pure) and `HatchingParts.words()` (composable), the schedule cadence words are `CadenceWords` and `.text()`, `setScheduleOn`'s and the schedule form's "That hive is gone." and the repository token failure are resources; their tests compare the parts. Cluster A (2026-12-15): `plainFailure`'s own two sentences (`LogWords`, set by the world), the card's role and step lines (`CardFact`), the setup import notes (`SetupNote` with a kind) and the deleted-hive stand-in's name and description are resources. Not done: `RoleStartingTemplates.kt`, the A2A card texts, the entries made at run time from installed packages. This line stays open.
+- [ ] Words still literal on screen, read 2026-12-15 and 2026-12-20: user-visible literals in drawing calls were converted in seven batches and two clusters (CHANGELOG 2026-12-15; `VocabularyInStringsTest`, `StringPlaceholderTest`). What stays English on purpose: words that are data or names (`worldProjectName`'s default hive name, the rig state names, the "Queen" speaker), the English defaults beside a resource (`LogWords.English`, the catalogs' `description`), prompts to models, notes recorded in a run, exception texts, the A2A card and server texts (a protocol payload), and text a package publisher wrote. Not done: `RoleStartingTemplates.kt`, the entries made at run time from installed packages. `LocalizationLiteralsTest.uiLiteralsDoNotGrowAndTheBaselineStaysTight` fails on `main` (group 2).
 - [x] Desktop reduced-motion signal: asked of macOS (`defaults`), GNOME (`gsettings`) and Windows (`SPI_GETCLIENTAREAANIMATION`) in the background at start (`DesktopOsReduceMotion`); can only turn motion off. Not run on any of the three.
 
 ### Minor and docs

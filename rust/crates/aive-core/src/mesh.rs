@@ -9,14 +9,18 @@
 //! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
 pub mod antagonist;
+pub mod beads;
 pub mod builder;
 pub mod hypha;
 pub mod mycelium;
+pub mod parts;
+pub mod queen;
 pub mod sphere;
+pub mod tardigrade;
 pub mod tube;
 
 pub use builder::Builder;
-pub use tube::Tube;
+pub use tube::{tube_frames, tube_segments, Frame, Tube, SEGMENT_FLOATS};
 
 use std::f32::consts::PI;
 
@@ -207,6 +211,17 @@ pub(crate) fn kmax(a: f32, b: f32) -> f32 {
     if a.is_nan() || b.is_nan() {
         f32::NAN
     } else if a >= b {
+        a
+    } else {
+        b
+    }
+}
+
+/// Kotlin `minOf(Float, Float)` (`Math.min`): a NaN in either gives NaN.
+pub fn kmin(a: f32, b: f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else if a <= b {
         a
     } else {
         b

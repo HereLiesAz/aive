@@ -103,7 +103,7 @@
             if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
             s.program=p;s.buffer=gl.createBuffer();s.vao=gl.createVertexArray();gl.bindVertexArray(s.vao);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             for(const [name,size,offset] of [["p",3,0],["n",3,12],["c",3,24],["optical",4,36],["material",3,52]]){const loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,vertexBytes,offset);}
-            s.place=gl.getAttribLocation(p,"iPlace");s.instanceBuffer=gl.createBuffer();s.templates=0;s.table=[];
+            s.place=gl.getAttribLocation(p,"iPlace");s.segUniform=gl.getUniformLocation(p,"segmentMode");s.seg=[0,1,2,3,4,5].map(i=>gl.getAttribLocation(p,"iSeg"+i));s.instanceBuffer=gl.createBuffer();s.templates=0;s.table=[];
             s.uniforms=Object.fromEntries(["eye","forward","right","up","aspect","motionPhase","glassGain","highlight","tanHalf","lightCount","lightPosition","lightColor","offset"].map(n=>[n,gl.getUniformLocation(p,n)]));
             s.count=0;
         }catch(e){emit({type:"error"});return;}
@@ -157,12 +157,28 @@
             // The far water's cells: each shape once for every place it has (SpatialInstances); the templates head the world buffer. The shapes from glassFrom on are translucent and drawn in the glass pass.
             const drawShapes=glass=>{
                 if(!(s.place>=0&&table.length>0))return;
-                gl.bindBuffer(gl.ARRAY_BUFFER,s.instanceBuffer);gl.enableVertexAttribArray(s.place);gl.vertexAttribDivisor(s.place,1);
+                gl.bindBuffer(gl.ARRAY_BUFFER,s.instanceBuffer);
                 let base=0;
-                for(let k=0;k<table.length;k+=3){if(((k/3>=glassFrom)===glass)&&table[k+2]>0){gl.vertexAttribPointer(s.place,4,gl.FLOAT,false,16,base*16);gl.drawArraysInstanced(gl.TRIANGLES,table[k],table[k+1],table[k+2]);}base+=table[k+2];}
-                gl.vertexAttribDivisor(s.place,0);gl.disableVertexAttribArray(s.place);gl.vertexAttrib4f(s.place,0,0,0,1);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
+                for(let k=0;k<table.length;k+=3){
+                    const shape=k/3,n=table[k+2],segment=shape>=segmentFrom,stride=segment?96:16;
+                    if(((shape>=glassFrom)===glass)&&n>0){
+                        if(segment&&s.segUniform&&s.seg.every(a=>a>=0)){
+                            gl.uniform1f(s.segUniform,1);
+                            s.seg.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribDivisor(a,1);gl.vertexAttribPointer(a,4,gl.FLOAT,false,stride,base+i*16);});
+                            gl.drawArraysInstanced(gl.TRIANGLES,table[k],table[k+1],n);
+                            s.seg.forEach(a=>{gl.vertexAttribDivisor(a,0);gl.disableVertexAttribArray(a);});
+                            gl.uniform1f(s.segUniform,0);
+                        }else if(!segment){
+                            gl.enableVertexAttribArray(s.place);gl.vertexAttribDivisor(s.place,1);gl.vertexAttribPointer(s.place,4,gl.FLOAT,false,stride,base);
+                            gl.drawArraysInstanced(gl.TRIANGLES,table[k],table[k+1],n);
+                            gl.vertexAttribDivisor(s.place,0);gl.disableVertexAttribArray(s.place);
+                        }
+                    }
+                    base+=n*stride;
+                }
+                gl.vertexAttrib4f(s.place,0,0,0,1);gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
             };
-            const glassFrom=s.glassFrom===undefined?table.length/3:s.glassFrom;
+            const glassFrom=s.glassFrom===undefined?table.length/3:s.glassFrom,segmentFrom=s.segmentFrom===undefined?table.length/3:s.segmentFrom;
             drawShapes(false);
             let first=worldVerts;const at=s.offsets||[];
             // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones.
@@ -183,7 +199,7 @@
     // The world, with room kept after it for the movers (the memory clerks and the spores they carry), whose bodies are written apart (see movers) and whose places are set every frame (see offsets).
     function frame(canvas,encoded,reserve,glass,gain){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=decodeMesh(encoded);const room=Math.max(0,reserve|0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,(data.length+room)*4,s.gl.DYNAMIC_DRAW);s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.world=data.length;s.glass=glass|0;s.glassGain=gain||.34;s.room=room;s.count=data.length/vertexFloats;s.moverCounts=[];}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // The far water's cells: where each is (x,y,z,size), and per shape its first vertex, vertex count and how many places it has; templates is how many vertices head the world.
-    function cells(canvas,encoded,table,templates,glassFrom){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=encoded?decodeMesh(encoded,16):new Float32Array(0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.instanceBuffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,Math.max(data.length,4)*4,s.gl.STATIC_DRAW);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.table=JSON.parse(table);s.templates=templates|0;s.glassFrom=glassFrom|0;}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
+    function cells(canvas,encoded,table,templates,glassFrom,segmentFrom){const s=instances.get(canvas);if(!s||!s.program)return;try{const data=encoded?decodeMesh(encoded,16):new Float32Array(0);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.instanceBuffer);s.gl.bufferData(s.gl.ARRAY_BUFFER,Math.max(data.length,4)*4,s.gl.STATIC_DRAW);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,0,data);s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);s.table=JSON.parse(table);s.templates=templates|0;s.glassFrom=glassFrom|0;s.segmentFrom=segmentFrom|0;}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // The movers' bodies, built once at the origin and written after the world, with how many vertices each has.
     function movers(canvas,encoded,counts){const s=instances.get(canvas);if(!s||!s.program||s.world===undefined)return;try{const data=decodeMesh(encoded);if(data.length>s.room)return;s.gl.bindBuffer(s.gl.ARRAY_BUFFER,s.buffer);if(data.length>0)s.gl.bufferSubData(s.gl.ARRAY_BUFFER,s.world*4,data);s.moverCounts=JSON.parse(counts);}catch(e){s.events.push(JSON.stringify({type:"error"}));}}
     // Where each mover is this frame: three floats apiece. Cheap; sent as often as the clock moves.

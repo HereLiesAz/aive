@@ -1,0 +1,15 @@
+//! Consolidation: the passes that turn banked episodes into condensed, contrasted, linked memory.
+//!
+//! Every pass here is a pure, deterministic function: the keyed reads it needs go in, add-only memory and link
+//! writes come out. Nothing is deleted, repeats are not deduplicated, contrast is consolidation and not judgment.
+//! The Kotlin passes (`shared/.../memory/MemoryConsolidation.kt` and friends) stay the parity oracle; each pass
+//! has a fixture generated from them under `scripts/` and a test in `tests/`.
+//!
+//! The pass inputs and outputs are plain structs ([`model`]) until the bank's own types land; the adapter is a
+//! `From` impl away.
+
+pub mod claim;
+pub mod condense;
+pub mod contrast;
+pub mod kt;
+pub mod model;

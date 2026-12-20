@@ -30,3 +30,7 @@ Two more fixtures cover the other Kotlin numbers the mesh depends on. `tests/kot
 
 - `spatialMotionPoint` (the camera's gaze and focus, two calls a frame, plus `pick` on a tap) is exact enough in Rust under this rule, but it is **not** a worthwhile crossing: two points a frame is far below the cost of a crossing. It becomes worthwhile only batched with something else per frame. It is not ported yet; this document is why it can be.
 - The mesh builder uses `sin`/`cos` of fixed angles (`2π j / sides`, `π/2 k`) and `substrateNoise`; the rule above is what its parity tests assert.
+
+## Instances
+
+The mycelium is not built as vertices any more (`aive_core::mesh::mycelium`): its beads and tube segments are instances of small templates, so there is no vertex to compare. The rule above applies to the instance floats (a bead's place and radius, a segment's ring frames) between the Rust and Kotlin builders, and a further test expands the instances the way the vertex shader does and compares the result with the vertices `SpatialMeshBuilder.tube` and `speck` write (`NativeMeshParityTest`). The one operation the GPU does that the JVM does not is `centre + normal * radius` in `f32`, which can be fused into one rounding; that is below the tolerance.

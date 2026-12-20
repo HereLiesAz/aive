@@ -2,30 +2,27 @@
 //!
 //! A world draws up to 3,000 memory associations. Each is a thin gold tube along its points, a
 //! bead where it bends, and along its length tufts of fine hairs and a few glowing beads; all of
-//! it translucent. At a few hundred vertices a strand this is about a hundred megabytes of
-//! vertices, built (in Kotlin) from an object per vertex. One call builds every strand.
+//! it translucent. Built as vertices that is about a hundred megabytes (110 to 169 at the world's
+//! budget), so none of it is: every part is an instance of a small template the renderer holds once.
 //!
-//! The beads (the bend joints and the glowing specks) are all one shape, a unit octahedron, so
-//! they are not built: each is four floats, `x, y, z, radius`, for the renderer to draw as an
-//! instance of one template (`vertex * radius + place`, the far water's cells do the same).
+//! - a bead is four floats, `x, y, z, radius`, an instance of a unit octahedron (`vertex * radius + place`);
+//! - a tube (the strand, and each tuft) is a segment per pair of rings, [`SEGMENT_FLOATS`] floats: two ring
+//!   frames, an instance of a three-sided prism whose vertices the shader puts on the rings.
+//!
+//! Both reproduce the vertices the Kotlin builder built, to the tolerance in `docs/RUST-FLOAT-PARITY.md`.
 
-use super::{add, kmax, scale, sub, substrate_noise, unit, Pen, VertexSink, MYCELIUM, P3};
-
-/// The bead's tint (`bead` in Kotlin `mycelium`): the template the renderer instances is built in this colour.
-pub const BEAD_TINT: P3 = [0.45, 0.24, 0.05];
+use super::{add, kmax, scale, sub, substrate_noise, tube_segments, unit, P3};
 
 /// `SPATIAL_MYCELIUM_MIN_RADIUS`.
 const MIN_RADIUS: f32 = 0.012;
 
-/// One strand: its points, its width (`.015 + .032 * weight` for an association) and its blur scale.
+/// One strand: its points and its width (`.015 + .032 * weight` for an association).
 #[derive(Clone, Copy, Debug)]
 pub struct Strand<'a> {
     /// The strand's points, at least two.
     pub points: &'a [P3],
     /// `SpatialRenderCord.width`.
     pub width: f32,
-    /// `SpatialRenderCord.blurScale` (before `spatialBlurScale`).
-    pub blur_scale: f32,
 }
 
 /// How the world is built: the quality's spacing and how many points a decorative tube keeps.
@@ -51,47 +48,44 @@ pub fn radius(width: f32) -> f32 {
     kmax(width * 0.22, MIN_RADIUS)
 }
 
-/// Builds every strand into `sink`, one after another, as the Kotlin builder does, except that a bead
-/// (Kotlin `speck`) is not written to `sink`: its place and radius, four floats, are pushed onto
-/// `beads`, in the order the builder would have built them.
-pub fn build(strands: &[Strand<'_>], build: Build, sink: &mut VertexSink, beads: &mut Vec<f32>) {
+/// What a world's strands are: tube segments (the strands), tuft segments (the fine hairs, another tint) and beads.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Instances {
+    /// [`SEGMENT_FLOATS`](super::SEGMENT_FLOATS) floats a segment of a strand's own tube.
+    pub tubes: Vec<f32>,
+    /// The same for the tufts of hair along the strands.
+    pub tufts: Vec<f32>,
+    /// `x, y, z, radius` for each bead.
+    pub beads: Vec<f32>,
+}
+
+/// Builds every strand, one after another, in the order the Kotlin builder meets them.
+pub fn build(strands: &[Strand<'_>], build: Build) -> Instances {
+    let mut out = Instances::default();
     for strand in strands {
-        mycelium(strand, build, sink, beads);
+        mycelium(strand, build, &mut out);
     }
+    out
 }
 
-/// A bead, as an instance: `x, y, z, radius`.
-fn bead(beads: &mut Vec<f32>, at: P3, radius: f32) {
-    beads.extend_from_slice(&[at[0], at[1], at[2], radius]);
-}
-
-fn mycelium(c: &Strand<'_>, build: Build, sink: &mut VertexSink, beads: &mut Vec<f32>) {
+fn mycelium(c: &Strand<'_>, build: Build, out: &mut Instances) {
     let points = c.points;
     if points.len() < 2 {
         return;
     }
-    let pen = Pen {
-        optical_multiplier: blur_scale(c.blur_scale),
-        material: MYCELIUM,
-        anchor: None,
-    };
-    let gold = [0.6, 0.26, 0.03];
-    let fuzz = [0.22, 0.08, 0.22];
-    pen.tube(
-        sink,
+    tube_segments(
         points,
         radius(c.width),
-        gold,
-        3,
         build.keep_every,
         |_| 1.0,
+        &mut out.tubes,
     );
     let every: f32 = if build.cinematic { 0.4 } else { 0.7 };
     // Kotlin `Float.toInt()` saturates and maps NaN to 0, as `as` does.
     let seed = (points[0][0] * 977.0 + points[0][2] * 131.0) as i32;
     // Beaded joints, where the hypha bends.
     for &p in &points[1..points.len() - 1] {
-        bead(beads, p, 0.012 + c.width * 0.1);
+        bead(&mut out.beads, p, 0.012 + c.width * 0.1);
     }
     let mut carried = substrate_noise(seed) * every;
     let mut count: usize = 0;
@@ -117,17 +111,15 @@ fn mycelium(c: &Strand<'_>, build: Build, sink: &mut VertexSink, beads: &mut Vec
                     add(add(here, scale(d, 0.07)), [0.0, 0.02, 0.0]),
                     add(here, scale(d, 0.13)),
                 ];
-                pen.tube(
-                    sink,
+                tube_segments(
                     &tuft,
                     c.width * 0.05,
-                    fuzz,
-                    3,
                     build.keep_every,
                     |u| 1.0 - u * 0.8,
+                    &mut out.tufts,
                 );
             } else if substrate_noise(n.wrapping_add(4)) > 0.93 {
-                bead(beads, here, 0.008 + c.width * 0.07);
+                bead(&mut out.beads, here, 0.008 + c.width * 0.07);
             }
             at += every * (0.6 + 0.8 * substrate_noise(n.wrapping_add(3)));
         }
@@ -135,10 +127,15 @@ fn mycelium(c: &Strand<'_>, build: Build, sink: &mut VertexSink, beads: &mut Vec
     }
 }
 
+/// A bead, as an instance: `x, y, z, radius`.
+fn bead(beads: &mut Vec<f32>, at: P3, radius: f32) {
+    beads.extend_from_slice(&[at[0], at[1], at[2], radius]);
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::SEGMENT_FLOATS as SEGMENT;
     use super::*;
-    use crate::mesh::VERTEX_FLOATS;
 
     fn hypha(from: P3, to: P3) -> Vec<P3> {
         (0..=12)
@@ -149,24 +146,8 @@ mod tests {
             .collect()
     }
 
-    fn build_of(points: &[P3], width: f32, b: Build) -> VertexSink {
-        build_with_beads(points, width, b).0
-    }
-
-    fn build_with_beads(points: &[P3], width: f32, b: Build) -> (VertexSink, Vec<f32>) {
-        let mut sink = VertexSink::new();
-        let mut beads = Vec::new();
-        super::build(
-            &[Strand {
-                points,
-                width,
-                blur_scale: 1.0,
-            }],
-            b,
-            &mut sink,
-            &mut beads,
-        );
-        (sink, beads)
+    fn build_of(points: &[P3], width: f32, b: Build) -> Instances {
+        build(&[Strand { points, width }], b)
     }
 
     const FULL: Build = Build {
@@ -177,18 +158,21 @@ mod tests {
     #[test]
     fn a_strand_is_a_tube_beads_at_its_bends_and_hairs_along_it() {
         let pts = hypha([0.0, 0.0, 0.0], [6.0, 1.0, 2.0]);
-        let (sink, beads) = build_with_beads(&pts, 0.03, FULL);
-        assert!(beads.len() / 4 >= 11, "a bead at each of the 11 bends");
-        assert_eq!(beads.len() % 4, 0);
-        // 12 segments of a 3-sided tube is 216 vertices, and the first stop is a tuft; the 11 interior beads are not vertices.
-        assert!(sink.vertex_count() > 216);
-        assert!(sink.to_vec().iter().all(|v| v.is_finite()));
+        let made = build_of(&pts, 0.03, FULL);
+        // Twelve segments of the strand's own tube, a bead at each of the eleven bends, a tuft at the first stop.
+        assert_eq!(made.tubes.len(), 12 * SEGMENT);
+        assert!(made.beads.len() / 4 >= 11);
+        assert_eq!(made.beads.len() % 4, 0);
+        assert!(!made.tufts.is_empty() && made.tufts.len().is_multiple_of(2 * SEGMENT));
+        for v in made.tubes.iter().chain(&made.tufts).chain(&made.beads) {
+            assert!(v.is_finite());
+        }
     }
 
     #[test]
     fn a_lean_world_keeps_fewer_tube_points() {
         let pts = hypha([0.0, 0.0, 0.0], [6.0, 1.0, 2.0]);
-        let full = build_of(&pts, 0.03, FULL).vertex_count();
+        let full = build_of(&pts, 0.03, FULL).tubes.len();
         let lean = build_of(
             &pts,
             0.03,
@@ -197,14 +181,15 @@ mod tests {
                 keep_every: 2,
             },
         )
-        .vertex_count();
+        .tubes
+        .len();
         assert!(lean < full);
     }
 
     #[test]
     fn a_cinematic_world_has_more_along_a_strand() {
         let pts = hypha([0.0, 0.0, 0.0], [60.0, 10.0, 20.0]);
-        let plain = build_of(&pts, 0.03, FULL).vertex_count();
+        let plain = build_of(&pts, 0.03, FULL);
         let cine = build_of(
             &pts,
             0.03,
@@ -212,54 +197,59 @@ mod tests {
                 cinematic: true,
                 keep_every: 1,
             },
-        )
-        .vertex_count();
-        assert!(cine > plain);
+        );
+        assert!(cine.tufts.len() + cine.beads.len() > plain.tufts.len() + plain.beads.len());
     }
 
     #[test]
-    fn every_vertex_carries_the_mycelium_material_and_its_blur() {
-        let pts = hypha([0.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
-        let mut sink = VertexSink::new();
-        super::build(
-            &[Strand {
-                points: &pts,
-                width: 0.02,
-                blur_scale: 9.0,
-            }],
-            FULL,
-            &mut sink,
-            &mut Vec::new(),
-        );
-        for v in sink.to_vec().chunks(VERTEX_FLOATS) {
-            assert_eq!(v[12], 4.0, "blur is clamped to 4");
-            assert_eq!(v[13], 0.805);
-            assert_eq!(v[14], 0.0);
-            assert_eq!(v[15], 0.05);
-            // The optical anchor is the vertex itself.
-            assert_eq!(&v[0..3], &v[9..12]);
+    fn a_segment_is_two_rings_of_a_centre_a_radius_and_two_directions() {
+        let made = build_of(&[[0.0, 0.0, 0.0], [0.0, 0.0, 2.0]], 0.1, FULL);
+        assert_eq!(made.tubes.len(), SEGMENT);
+        let s = &made.tubes;
+        // The near ring is at the first point, the far one at the second, both of radius radius(0.1) = .022 floored at .012.
+        assert_eq!(&s[0..3], &[0.0, 0.0, 0.0]);
+        assert_eq!(&s[12..15], &[0.0, 0.0, 2.0]);
+        assert_eq!(s[3], radius(0.1));
+        assert_eq!(s[15], radius(0.1));
+        // Right and up are unit, at right angles to each other and to the tube (along z).
+        for ring in [4, 16] {
+            let right = [s[ring], s[ring + 1], s[ring + 2]];
+            let up = [s[ring + 4], s[ring + 5], s[ring + 6]];
+            assert!((super::super::length(right) - 1.0).abs() < 1e-6);
+            assert!((super::super::length(up) - 1.0).abs() < 1e-6);
+            assert!(super::super::dot(right, up).abs() < 1e-6);
+            assert!(right[2].abs() < 1e-6 && up[2].abs() < 1e-6);
         }
     }
 
     #[test]
-    fn one_point_or_none_draws_nothing_and_a_nan_blur_is_one() {
-        let sink = build_of(&[[0.0; 3]], 0.03, FULL);
-        assert_eq!(sink.vertex_count(), 0);
-        assert_eq!(blur_scale(f32::NAN), 1.0);
-        assert_eq!(blur_scale(-3.0), 0.0);
+    fn a_tuft_tapers_to_a_fifth_of_its_width() {
+        let pts = hypha([0.0, 0.0, 0.0], [6.0, 1.0, 2.0]);
+        let made = build_of(&pts, 0.03, FULL);
+        // A tuft is two segments over three rings of radius w, .6w and .2w.
+        let t = &made.tufts[..2 * SEGMENT];
+        let w = 0.03 * 0.05;
+        assert_eq!(t[3], w * 1.0);
+        assert!((t[SEGMENT - 9] - w * 0.6).abs() < 1e-7);
+        assert!((t[2 * SEGMENT - 9] - w * (1.0 - 0.8)).abs() < 1e-7);
     }
 
     #[test]
     fn a_bead_is_a_place_and_a_radius_in_the_order_the_builder_meets_them() {
         let pts = hypha([0.0, 0.0, 0.0], [6.0, 1.0, 2.0]);
-        let (_, beads) = build_with_beads(&pts, 0.03, FULL);
+        let made = build_of(&pts, 0.03, FULL);
         // The joints come first, at the interior points, each of radius .012 + width * .1.
         for (k, p) in pts[1..pts.len() - 1].iter().enumerate() {
-            assert_eq!(&beads[k * 4..k * 4 + 3], p);
-            assert_eq!(beads[k * 4 + 3], 0.012 + 0.03 * 0.1);
+            assert_eq!(&made.beads[k * 4..k * 4 + 3], p);
+            assert_eq!(made.beads[k * 4 + 3], 0.012 + 0.03 * 0.1);
         }
-        // A bead is four floats against twenty-four vertices of sixteen.
-        assert!(beads.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn one_point_or_none_draws_nothing_and_a_nan_blur_is_one() {
+        assert_eq!(build_of(&[[0.0; 3]], 0.03, FULL), Instances::default());
+        assert_eq!(blur_scale(f32::NAN), 1.0);
+        assert_eq!(blur_scale(-3.0), 0.0);
     }
 
     #[test]
@@ -270,10 +260,8 @@ mod tests {
     }
 
     #[test]
-    fn the_same_strands_build_the_same_vertices_every_time() {
+    fn the_same_strands_build_the_same_instances_every_time() {
         let pts = hypha([1.0, -2.0, 0.5], [-4.0, 0.3, 7.0]);
-        let a = build_of(&pts, 0.04, FULL).to_vec();
-        let b = build_of(&pts, 0.04, FULL).to_vec();
-        assert_eq!(a, b);
+        assert_eq!(build_of(&pts, 0.04, FULL), build_of(&pts, 0.04, FULL));
     }
 }

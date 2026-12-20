@@ -23,8 +23,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # Pull-request runs share a group per ref and a newer push cancels the older run; a push to the default branch gets a group per
+  # commit so no run is cancelled or replaced while pending.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rust:
@@ -46,7 +48,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist)
+      - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist, one memory clerk, one queen)
         run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
       - name: Bench (prints; the workflow graph validator at 100, 1,000 and 5,000 tasks)
         run: cargo test --release -p aive-core --test graph_bench -- --ignored --nocapture
