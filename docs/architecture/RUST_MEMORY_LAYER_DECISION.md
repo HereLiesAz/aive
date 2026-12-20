@@ -2,6 +2,18 @@
 
 Status: **decision paper**, written 2026-12-20 for the owner. Nothing here is built. **Scope (the owner, 2026-12-20): this concerns the LLM plugin's engine only.** Git-committed banks and the workflow are for the plugin; the app keeps its own in-process Kotlin memory layer and is not divorced from it to become a client of the plugin. The app may take up anything here only if it truly benefits the app. The app and the plugin should be able to use each other's results (a shared bank format), nothing more. It reads what the Rust plan says, sets that against what the memory layer is now and what it is about to become (a plugin for LLM hosts, with banks committed to git), and recommends. The owner decides.
 
+## Decision (the owner, 2026-12-20)
+
+"Headless JVM first, built from the app's code, since it shouldn't need much to get that. Then we'll look at the cost benefit analysis of moving the memory layer to rust. Since not everything is moving to rust anyway, it's acceptable to find things are better with the memory layer in kotlin. But I want that cost-benefit analysis for deciding that."
+
+So:
+
+1. **Now:** build the headless JVM memory engine from the app's own code ([`HEADLESS_MEMORY_ENGINE.md`](HEADLESS_MEMORY_ENGINE.md), in progress). It is option A below, and it is the plugin's engine.
+2. **Then:** a cost-benefit analysis of moving the memory layer to Rust, written from what step 1 measures (cold start, peak memory, time to bank and drain a chat, size of the distributable, the JVM version a user would need), not from estimates. It weighs those numbers against the cost of a port: the size of the layer, the parts that do not port cleanly (embeddings, SQLite, the contrast lexicon) and two implementations to keep equal.
+3. **The outcome is open.** Staying in Kotlin is an acceptable result: not everything is moving to Rust. Rust is chosen only if the analysis shows the memory layer is better there.
+
+The recommendation further down is superseded by this decision: A first, then the analysis, then, only if the analysis supports it, C.
+
 ## What the Rust plan says
 
 Read in full: [`RUST-CENTRIC-BLUEPRINT.md`](../RUST-CENTRIC-BLUEPRINT.md), [`RUST-RUNTIME-DESIGN.md`](../RUST-RUNTIME-DESIGN.md), [`FULL-UI-CLI.md`](../FULL-UI-CLI.md) and the layout of `rust/`.
