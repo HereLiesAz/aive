@@ -7,14 +7,15 @@
 //! WordNet is pinned to "not loaded" (see [`super::synthesis`]); the clerk clock is a parameter, as `nowEpochMillis` is in Kotlin.
 //! A Kotlin node or edge that breaks its `init` checks throws `IllegalArgumentException`; here that is a [`ClerkError`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use super::kt::{self, is_blank, len16, trim};
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::synthesis::{
     category_order, condensation_would_adjudicate, condense, memory_semantic_key, summarize,
-    CategoryLexicon, CondenseItem, CATEGORY_MIN_SCORE, SUMMARY_MAX_CHARS,
+    text_similarity, CategoryLexicon, CondenseItem, CATEGORY_MIN_SCORE, SUMMARY_MAX_CHARS,
 };
+use super::{minhash, salience, similarity};
 
 /// `ProgrammaticMemoryClerks.MODEL_PREFIX`.
 pub const MODEL_PREFIX: &str = "programmatic/";
@@ -679,6 +680,105 @@ pub fn condense_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, C
     Ok(MutationBatch {
         sections_to_add: Vec::new(),
         nodes_to_add: vec![node],
+        edges_to_add: edges,
+    })
+}
+
+/// `ProgrammaticAssociationLinker.TAG_KINDS`: the kinds a tag clerk writes, compared by sense, synonym or spelling.
+const TAG_KINDS: [&str; 2] = ["node:NounTag", "node:VerbTag"];
+const TAG_THRESHOLD: f32 = 0.75;
+const TAG_LINKS: usize = 4;
+const TEXT_THRESHOLD: f32 = 0.8;
+const TEXT_LINKS: usize = 6;
+
+/// `ProgrammaticAssociationLinker.process`: `SimilarTo` edges between members of one kind. Tags link by shared sense, synonym or spelling
+/// (`MemorySimilarity.tags`); longer text by tf-idf and character trigrams (`MemorySimilarity.text`), with MinHash/LSH choosing the pairs
+/// of a large neighbourhood. Each pair is written once, from the smaller id to the larger, up to the clerk's mutation budget.
+pub fn link_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
+    let role = Role::AssociationLinker;
+    let mut visible: Vec<&WorkItem> = Vec::new();
+    for item in packet.items.iter().chain(&packet.neighborhood) {
+        if !visible.iter().any(|v| v.id == item.id) {
+            visible.push(item);
+        }
+    }
+    if visible.len() < 2 {
+        return Ok(MutationBatch::default());
+    }
+    let idf = salience::idf(&visible.iter().map(|v| v.text.clone()).collect::<Vec<_>>());
+    let is_tag = |item: &WorkItem| TAG_KINDS.contains(&item.kind.as_str());
+    let text_items: Vec<(String, String)> = visible
+        .iter()
+        .filter(|v| !is_tag(v))
+        .map(|v| (v.id.clone(), v.text.clone()))
+        .collect();
+    let text_candidates =
+        (text_items.len() > minhash::ALL_PAIRS_UP_TO).then(|| minhash::candidates(&text_items));
+    let mut emitted: HashSet<(String, String)> = HashSet::new();
+    let mut edges: Vec<Edge> = Vec::new();
+    for source in &packet.items {
+        let tag = is_tag(source);
+        let (threshold, limit) = if tag {
+            (TAG_THRESHOLD, TAG_LINKS)
+        } else {
+            (TEXT_THRESHOLD, TEXT_LINKS)
+        };
+        let mut scored: Vec<(&WorkItem, f32)> = visible
+            .iter()
+            .filter(|t| t.id != source.id && t.kind == source.kind)
+            .filter(|t| {
+                tag || text_candidates
+                    .as_ref()
+                    .is_none_or(|c| c.get(&source.id).is_some_and(|s| s.contains(&t.id)))
+            })
+            .map(|t| {
+                let similarity = if tag {
+                    similarity::tags(source, t)
+                } else {
+                    text_similarity(&source.text, &t.text, &idf)
+                };
+                (*t, similarity)
+            })
+            .filter(|(_, similarity)| *similarity >= threshold)
+            .collect();
+        scored.sort_by(|a, b| kt::cmp_f32(b.1, a.1));
+        for (target, similarity) in scored.into_iter().take(limit) {
+            let (from, to) = if kt::cmp_utf16(&source.id, &target.id).is_le() {
+                (source.id.as_str(), target.id.as_str())
+            } else {
+                (target.id.as_str(), source.id.as_str())
+            };
+            if !emitted.insert((from.to_string(), to.to_string())) || edges.len() >= MAX_MUTATIONS {
+                continue;
+            }
+            edges.push(edge(
+                format!(
+                    "{}:{}:association:programmatic:{from}|{to}",
+                    packet.queue_id, packet.packet_key
+                ),
+                from,
+                to,
+                Relation::SimilarTo,
+                similarity,
+                now,
+                metadata(
+                    role,
+                    &[(
+                        "similarity",
+                        if tag {
+                            "tag-sense-synonym-spelling"
+                        } else {
+                            "tfidf-trigram"
+                        }
+                        .to_string(),
+                    )],
+                ),
+            )?);
+        }
+    }
+    Ok(MutationBatch {
+        sections_to_add: Vec::new(),
+        nodes_to_add: Vec::new(),
         edges_to_add: edges,
     })
 }
