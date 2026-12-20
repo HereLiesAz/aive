@@ -55,7 +55,7 @@ object ActionFrameText {
         append(" effect=").append(action.effectHint)
         action.args.forEach { (name, value) ->
             append("\n ")
-            append(if (BARE_NAME.matches(name)) name else JsonPrimitive(name).toString())
+            append(nameText(name))
             append(" = ").append(value.toString())
         }
         append('\n').append(RESULT_LINE).append('\n').append(action.resultText)
@@ -99,6 +99,16 @@ object ActionFrameText {
     private val HEADER = Regex("""ACTION (\S+) (ok|error) gate=(\w+) effect=(true|false)""")
 
     private fun argumentOf(line: String): Pair<String, kotlinx.serialization.json.JsonElement>? = try {
+        splitArgument(line)?.let { (name, value) -> name to Json.parseToJsonElement(value) }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * An argument line without its leading space, split into the argument's name and the text of its value (`name = value`; a name
+     * that is not a plain word is a JSON string). The value is not read here: [ActionFold] also reads `_`, an open slot.
+     */
+    internal fun splitArgument(line: String): Pair<String, String>? = try {
         val nameEnd: Int
         val name: String
         if (line.startsWith('"')) {
@@ -113,8 +123,11 @@ object ActionFrameText {
             if (!BARE_NAME.matches(name)) return null
         }
         if (!line.startsWith(" = ", nameEnd)) return null
-        name to Json.parseToJsonElement(line.substring(nameEnd + 3))
+        name to line.substring(nameEnd + 3)
     } catch (_: Exception) {
         null
     }
+
+    /** How an argument's name is written on its line (bare when it is a plain word). */
+    internal fun nameText(name: String): String = if (BARE_NAME.matches(name)) name else JsonPrimitive(name).toString()
 }
