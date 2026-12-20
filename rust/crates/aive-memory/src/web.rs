@@ -1,0 +1,678 @@
+//! The Memory Web (`MemoryWeb.kt`): the whole memory layer as one graph of linked notes, the model the memory network in the 3D world, the notes
+//! view and the Obsidian export all read. Pure and read-only.
+//!
+//! [`graph`] with no limit is Kotlin's `MemoryWeb.graph` exactly. With a limit it is Kotlin's `spatialMemoryGraph(MemoryWeb.graph(source))`
+//! without ever building the rest: the sizes of every item are read first (ids and sizes, no text), the `limit` largest are kept (ties by id),
+//! and only those are built, with only the edges between them. The one difference is a title: it is unique among the kept nodes, not among
+//! the whole bank, so a kept node whose first choice collided with a dropped one takes its plain title here.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use fancy_regex::Regex;
+
+use crate::bank::model::{MemoryEpisode, MemoryNodeKind, MemoryRelationKind, MemorySnapshot};
+use crate::consolidate::kt::{cmp_f32, cmp_utf16, is_blank, lowercase, take, trim};
+
+const TITLE_MAX: usize = 60;
+const KEEPER_SESSION_PREFIX: &str = "keeper:";
+const PAIR_OF: &str = "pairOf";
+
+/// `WebGroup`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WebGroup {
+    Source,
+    Context,
+    Tag,
+    Phrase,
+    Summary,
+    Category,
+    Generalization,
+    Contrast,
+    Keeper,
+    Habit,
+    Procedure,
+}
+
+impl WebGroup {
+    pub fn name(self) -> &'static str {
+        match self {
+            WebGroup::Source => "Source",
+            WebGroup::Context => "Context",
+            WebGroup::Tag => "Tag",
+            WebGroup::Phrase => "Phrase",
+            WebGroup::Summary => "Summary",
+            WebGroup::Category => "Category",
+            WebGroup::Generalization => "Generalization",
+            WebGroup::Contrast => "Contrast",
+            WebGroup::Keeper => "Keeper",
+            WebGroup::Habit => "Habit",
+            WebGroup::Procedure => "Procedure",
+        }
+    }
+}
+
+/// `WebNode`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebNode {
+    pub id: String,
+    pub group: WebGroup,
+    pub kind: String,
+    pub title: String,
+    pub text: String,
+    pub size: f32,
+    pub created_at: i64,
+    pub sources: Vec<String>,
+}
+
+/// `WebEdge`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebEdge {
+    pub from: String,
+    pub to: String,
+    pub relation: String,
+    pub weight: f32,
+    pub summary: Option<String>,
+}
+
+/// `WebGraph`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WebGraph {
+    pub nodes: Vec<WebNode>,
+    pub edges: Vec<WebEdge>,
+}
+
+/// The fields of `FormedHabit` the web reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebHabit {
+    pub executor_kind: String,
+    pub operation: String,
+    pub uses: i32,
+    pub completed_uses: i32,
+    pub failed_uses: i32,
+    pub verified_uses: i32,
+    pub verified_uses_before_decline: i32,
+    pub rejected_uses: i32,
+    pub first_used_at: i64,
+    /// `HabitStrength.name`.
+    pub strength: String,
+}
+
+/// The fields of `FormedSequence` the web reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebSequence {
+    pub operations: Vec<String>,
+    pub runs: i32,
+    pub clean_runs: i32,
+    pub last_seen_at: i64,
+}
+
+/// The fields of `ProcedureDefinition` the web reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebProcedure {
+    pub workflow_id: String,
+    pub name: String,
+    pub version: i32,
+    pub summary: String,
+    pub created_at: i64,
+    /// In the set's own order.
+    pub source_episode_ids: Vec<String>,
+}
+
+/// `MemoryWebSource`.
+#[derive(Debug, Clone, Copy)]
+pub struct WebSource<'a> {
+    pub snapshot: &'a MemorySnapshot,
+    pub habits: &'a [WebHabit],
+    pub sequences: &'a [WebSequence],
+    pub procedures: &'a [WebProcedure],
+}
+
+struct Raw {
+    id: String,
+    group: WebGroup,
+    kind: String,
+    base: String,
+    text: String,
+    size: f32,
+    created_at: i64,
+    sources: Vec<String>,
+}
+
+fn ln_f32(x: f32) -> f32 {
+    f64::from(x).ln() as f32
+}
+
+fn node_size(salience: f32, recalls: usize) -> f32 {
+    1.5f32.min(salience + 0.12 * ln_f32(1.0 + recalls as f32))
+}
+
+fn group_of(kind: MemoryNodeKind) -> WebGroup {
+    match kind {
+        MemoryNodeKind::Context => WebGroup::Context,
+        MemoryNodeKind::NounTag | MemoryNodeKind::VerbTag => WebGroup::Tag,
+        MemoryNodeKind::Phrase => WebGroup::Phrase,
+        MemoryNodeKind::Summary | MemoryNodeKind::Outline | MemoryNodeKind::PairSummary => {
+            WebGroup::Summary
+        }
+        MemoryNodeKind::Category => WebGroup::Category,
+        MemoryNodeKind::Frame | MemoryNodeKind::Variant | MemoryNodeKind::Deliberation => {
+            WebGroup::Contrast
+        }
+    }
+}
+
+fn habit_size(uses: i32) -> f32 {
+    uses as f32 / (uses as f32 + 5.0)
+}
+
+/// The id and size of every item the web would hold, without its text.
+fn headers(
+    source: &WebSource<'_>,
+    recalls: &HashMap<&str, usize>,
+    keeper_episodes: &HashSet<&str>,
+) -> Vec<(String, f32, i64)> {
+    let snap = source.snapshot;
+    let mut out = Vec::with_capacity(snap.episodes.len() + snap.sections.len() + snap.nodes.len());
+    for e in &snap.episodes {
+        let keeper = keeper_episodes.contains(e.id.value.as_str());
+        out.push((
+            format!("episode:{}", e.id.value),
+            if keeper { 0.6 } else { 0.4 },
+            e.created_at_epoch_millis,
+        ));
+    }
+    let episode_time: HashMap<&str, i64> = snap
+        .episodes
+        .iter()
+        .map(|e| (e.id.value.as_str(), e.created_at_epoch_millis))
+        .collect();
+    for s in &snap.sections {
+        out.push((
+            format!("section:{}", s.id.value),
+            0.25,
+            episode_time
+                .get(s.episode_id.value.as_str())
+                .copied()
+                .unwrap_or(0),
+        ));
+    }
+    for n in &snap.nodes {
+        let size = node_size(
+            n.salience,
+            recalls.get(n.id.value.as_str()).copied().unwrap_or(0),
+        );
+        out.push((
+            format!("node:{}", n.id.value),
+            size,
+            n.created_at_epoch_millis,
+        ));
+    }
+    for h in source.habits {
+        out.push((
+            format!("habit:{}/{}", h.executor_kind, h.operation),
+            habit_size(h.uses),
+            h.first_used_at,
+        ));
+    }
+    for s in source.sequences {
+        out.push((
+            format!("sequence:{}", s.operations.join(">")),
+            habit_size(s.runs),
+            s.last_seen_at,
+        ));
+    }
+    for p in source.procedures {
+        out.push((
+            format!("procedure:{}/{}/{}", p.workflow_id, p.name, p.version),
+            0.5,
+            p.created_at,
+        ));
+    }
+    out
+}
+
+/// `MemoryWeb.graph`; with `limit`, `spatialMemoryGraph(MemoryWeb.graph(source))` built without the rest.
+pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
+    let snap = source.snapshot;
+    let keeper_episodes: HashSet<&str> = snap
+        .episodes
+        .iter()
+        .filter(|e| e.source_session_id.starts_with(KEEPER_SESSION_PREFIX))
+        .map(|e| e.id.value.as_str())
+        .collect();
+    let mut recalls: HashMap<&str, usize> = HashMap::new();
+    for e in snap
+        .edges
+        .iter()
+        .filter(|e| e.relation == MemoryRelationKind::Recalled)
+    {
+        *recalls.entry(e.to.value.as_str()).or_default() += 1;
+    }
+    // Which items to build: all, or the `limit` largest (ties by id).
+    let keep: Option<HashSet<String>> = limit.and_then(|k| {
+        let mut all = headers(source, &recalls, &keeper_episodes);
+        // `distinctBy { it.id }` keeps the first of equal ids in (createdAt, id) order.
+        all.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| cmp_utf16(&a.0, &b.0)));
+        let mut seen = HashSet::new();
+        all.retain(|(id, _, _)| seen.insert(id.clone()));
+        if all.len() <= k {
+            return None;
+        }
+        all.sort_by(|a, b| cmp_f32(b.1, a.1).then_with(|| cmp_utf16(&a.0, &b.0)));
+        Some(all.into_iter().take(k).map(|(id, _, _)| id).collect())
+    });
+    let wanted = |id: &str| keep.as_ref().is_none_or(|k| k.contains(id));
+
+    let generalized: HashSet<&str> = snap
+        .edges
+        .iter()
+        .filter(|e| e.relation == MemoryRelationKind::CondensedFrom)
+        .map(|e| e.from.value.as_str())
+        .collect();
+    let mut pair_summary_by_edge: HashMap<&str, &str> = HashMap::new();
+    for n in snap
+        .nodes
+        .iter()
+        .filter(|n| n.kind == MemoryNodeKind::PairSummary)
+    {
+        if let Some(of) = n.metadata.get(PAIR_OF) {
+            pair_summary_by_edge.insert(of.as_str(), n.text.as_str());
+        }
+    }
+    let episode_by_id: HashMap<&str, &MemoryEpisode> = snap
+        .episodes
+        .iter()
+        .map(|e| (e.id.value.as_str(), &**e))
+        .collect();
+
+    let mut nodes: Vec<Raw> = Vec::new();
+    let mut edges: Vec<WebEdge> = Vec::new();
+    let edge = |from: &str, to: &str, relation: &str, weight: f32| WebEdge {
+        from: from.to_string(),
+        to: to.to_string(),
+        relation: relation.to_string(),
+        weight,
+        summary: None,
+    };
+
+    for episode in &snap.episodes {
+        let id = format!("episode:{}", episode.id.value);
+        if !wanted(&id) {
+            continue;
+        }
+        let keeper = keeper_episodes.contains(episode.id.value.as_str());
+        let base = if is_blank(&episode.user_prompt) {
+            episode.source_session_id.clone()
+        } else {
+            episode.user_prompt.clone()
+        };
+        nodes.push(Raw {
+            id,
+            group: if keeper {
+                WebGroup::Keeper
+            } else {
+                WebGroup::Source
+            },
+            kind: "Episode".into(),
+            text: base.clone(),
+            base,
+            size: if keeper { 0.6 } else { 0.4 },
+            created_at: episode.created_at_epoch_millis,
+            sources: vec![episode.source_session_id.clone()],
+        });
+    }
+    for section in &snap.sections {
+        let id = format!("section:{}", section.id.value);
+        if !wanted(&id) {
+            continue;
+        }
+        nodes.push(Raw {
+            id: id.clone(),
+            group: WebGroup::Source,
+            kind: "Section".into(),
+            base: section.text.clone(),
+            text: section.text.clone(),
+            size: 0.25,
+            created_at: episode_by_id
+                .get(section.episode_id.value.as_str())
+                .map_or(0, |e| e.created_at_epoch_millis),
+            sources: vec![section.episode_id.value.clone()],
+        });
+        edges.push(edge(
+            &id,
+            &format!("episode:{}", section.episode_id.value),
+            "PartOf",
+            0.3,
+        ));
+    }
+
+    let node_ids: HashSet<&str> = snap.nodes.iter().map(|n| n.id.value.as_str()).collect();
+    for node in &snap.nodes {
+        let id = format!("node:{}", node.id.value);
+        if !wanted(&id) {
+            continue;
+        }
+        let keeper = node
+            .source_episode_ids
+            .iter()
+            .any(|e| keeper_episodes.contains(e.value.as_str()));
+        let group = if keeper {
+            WebGroup::Keeper
+        } else if generalized.contains(node.id.value.as_str()) {
+            WebGroup::Generalization
+        } else {
+            group_of(node.kind)
+        };
+        let mut episode_ids: Vec<&String> =
+            node.source_episode_ids.iter().map(|e| &e.value).collect();
+        episode_ids.sort_by(|a, b| cmp_utf16(a, b));
+        nodes.push(Raw {
+            id: id.clone(),
+            group,
+            kind: node.kind.name().into(),
+            base: node.text.clone(),
+            text: node.text.clone(),
+            size: node_size(
+                node.salience,
+                recalls.get(node.id.value.as_str()).copied().unwrap_or(0),
+            ),
+            created_at: node.created_at_epoch_millis,
+            sources: episode_ids
+                .iter()
+                .map(|e| match episode_by_id.get(e.as_str()) {
+                    Some(ep) => format!("{e} ({})", ep.source_session_id),
+                    None => (*e).clone(),
+                })
+                .collect(),
+        });
+        for e in &node.source_episode_ids {
+            if episode_by_id.contains_key(e.value.as_str()) {
+                edges.push(edge(&format!("episode:{}", e.value), &id, "SourceOf", 0.3));
+            }
+        }
+    }
+    // Recalls make a memory bigger, not another line.
+    for e in snap
+        .edges
+        .iter()
+        .filter(|e| e.relation != MemoryRelationKind::Recalled)
+    {
+        if !node_ids.contains(e.from.value.as_str()) || !node_ids.contains(e.to.value.as_str()) {
+            continue;
+        }
+        let (from, to) = (
+            format!("node:{}", e.from.value),
+            format!("node:{}", e.to.value),
+        );
+        if !wanted(&from) || !wanted(&to) {
+            continue;
+        }
+        edges.push(WebEdge {
+            from,
+            to,
+            relation: e.relation.name().into(),
+            weight: e.weight,
+            summary: pair_summary_by_edge
+                .get(e.id.value.as_str())
+                .map(|s| s.to_string()),
+        });
+    }
+    let edge_by_id: HashMap<&str, &crate::bank::model::MemoryEdge> = snap
+        .edges
+        .iter()
+        .map(|e| (e.id.value.as_str(), &**e))
+        .collect();
+    for pair in snap
+        .nodes
+        .iter()
+        .filter(|n| n.kind == MemoryNodeKind::PairSummary)
+    {
+        let Some(link) = pair
+            .metadata
+            .get(PAIR_OF)
+            .and_then(|of| edge_by_id.get(of.as_str()))
+        else {
+            continue;
+        };
+        let pair_id = format!("node:{}", pair.id.value);
+        if !wanted(&pair_id) {
+            continue;
+        }
+        for end in [&link.from, &link.to] {
+            if node_ids.contains(end.value.as_str()) && wanted(&format!("node:{}", end.value)) {
+                edges.push(edge(
+                    &pair_id,
+                    &format!("node:{}", end.value),
+                    "PairOf",
+                    0.5,
+                ));
+            }
+        }
+    }
+
+    let mut habit_ids: HashMap<&str, Vec<String>> = HashMap::new();
+    for h in source.habits {
+        let id = format!("habit:{}/{}", h.executor_kind, h.operation);
+        habit_ids
+            .entry(h.operation.as_str())
+            .or_default()
+            .push(id.clone());
+        if !wanted(&id) {
+            continue;
+        }
+        nodes.push(Raw {
+            id,
+            group: WebGroup::Habit,
+            kind: "Habit".into(),
+            base: format!("{} ({})", h.operation, h.executor_kind),
+            text: format!(
+                "{} via {}: {} uses, {} completed, {} failed, {} verified since the last decline ({} before it), {} turned back. Strength: {}.",
+                h.operation, h.executor_kind, h.uses, h.completed_uses, h.failed_uses, h.verified_uses, h.verified_uses_before_decline, h.rejected_uses, h.strength
+            ),
+            size: habit_size(h.uses),
+            created_at: h.first_used_at,
+            sources: Vec::new(),
+        });
+    }
+    for s in source.sequences {
+        let id = format!("sequence:{}", s.operations.join(">"));
+        if wanted(&id) {
+            let then = s.operations.join(" then ");
+            nodes.push(Raw {
+                id: id.clone(),
+                group: WebGroup::Habit,
+                kind: "Sequence".into(),
+                base: then.clone(),
+                text: format!("{then}: {} runs, {} clean.", s.runs, s.clean_runs),
+                size: habit_size(s.runs),
+                created_at: s.last_seen_at,
+                sources: Vec::new(),
+            });
+        }
+        let mut distinct: Vec<&String> = Vec::new();
+        for op in &s.operations {
+            if !distinct.contains(&op) {
+                distinct.push(op);
+            }
+        }
+        for op in distinct {
+            for habit_id in habit_ids.get(op.as_str()).into_iter().flatten() {
+                if wanted(&id) && wanted(habit_id) {
+                    edges.push(edge(&id, habit_id, "Step", 0.5));
+                }
+            }
+        }
+    }
+    for p in source.procedures {
+        let id = format!("procedure:{}/{}/{}", p.workflow_id, p.name, p.version);
+        if !wanted(&id) {
+            continue;
+        }
+        let mut sources = p.source_episode_ids.clone();
+        sources.sort_by(|a, b| cmp_utf16(a, b));
+        nodes.push(Raw {
+            id: id.clone(),
+            group: WebGroup::Procedure,
+            kind: "Procedure".into(),
+            base: p.name.clone(),
+            text: p.summary.clone(),
+            size: 0.5,
+            created_at: p.created_at,
+            sources,
+        });
+        for e in p
+            .source_episode_ids
+            .iter()
+            .filter(|e| episode_by_id.contains_key(e.as_str()))
+        {
+            let to = format!("episode:{e}");
+            if wanted(&to) {
+                edges.push(edge(&id, &to, "Evidence", 0.4));
+            }
+        }
+    }
+
+    // The spatial graph keeps the first of equal ids; then both sort by (createdAt, id).
+    nodes.sort_by(|a, b| {
+        a.created_at
+            .cmp(&b.created_at)
+            .then_with(|| cmp_utf16(&a.id, &b.id))
+    });
+    if limit.is_some() {
+        let mut seen: HashSet<String> = HashSet::new();
+        nodes.retain(|n| seen.insert(n.id.clone()));
+    }
+    // Kotlin keeps titles in a map by id, so of two nodes with one id both read the later one's title.
+    let by_id: HashMap<String, String> = nodes
+        .iter()
+        .map(|n| n.id.clone())
+        .zip(titles_for(&nodes))
+        .collect();
+    let known: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    let spatial = limit.is_some();
+    let edges: Vec<WebEdge> = edges
+        .into_iter()
+        .filter(|e| known.contains(e.from.as_str()) && known.contains(e.to.as_str()))
+        .filter(|e| !spatial || e.from != e.to)
+        .map(|mut e| {
+            if spatial {
+                e.weight = if e.weight.is_finite() {
+                    e.weight.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+            }
+            e
+        })
+        .collect();
+    let nodes = nodes
+        .into_iter()
+        .map(|n| WebNode {
+            title: by_id[&n.id].clone(),
+            size: if spatial && !(n.size.is_finite() && n.size >= 0.0) {
+                0.0
+            } else {
+                n.size
+            },
+            id: n.id,
+            group: n.group,
+            kind: n.kind,
+            text: n.text,
+            created_at: n.created_at,
+            sources: n.sources,
+        })
+        .collect();
+    WebGraph { nodes, edges }
+}
+
+/// A unique, file-safe title per node (in the order given): its first line, then its kind, then its id when two would be the same.
+fn titles_for(nodes: &[Raw]) -> Vec<String> {
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut titles = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        let base = title_of(node);
+        let id_tail = {
+            let u: Vec<u16> = node.id.encode_utf16().collect();
+            String::from_utf16_lossy(&u[u.len().saturating_sub(6)..])
+        };
+        let candidates = [
+            base.clone(),
+            format!("{base} ({})", node.kind),
+            format!("{base} ({id_tail})"),
+        ];
+        let mut title = candidates
+            .iter()
+            .find(|c| taken.insert(lowercase(c)))
+            .cloned();
+        let mut n = 2;
+        while title.is_none() {
+            let numbered = format!("{base} ({n})");
+            if taken.insert(lowercase(&numbered)) {
+                title = Some(numbered);
+            } else {
+                n += 1;
+            }
+        }
+        titles.push(title.unwrap());
+    }
+    titles
+}
+
+static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t\n\x0B\f\r]+").unwrap());
+
+fn title_of(node: &Raw) -> String {
+    let first_line = lines(&node.base)
+        .into_iter()
+        .map(|l| trim(&l))
+        .find(|l| !l.is_empty())
+        .unwrap_or_default();
+    // `[\\/:*?"<>|#^\[\]\u0000-\u001F]+` -> " ", then whitespace runs -> " ".
+    let mut spaced = String::new();
+    let mut in_run = false;
+    for c in first_line.chars() {
+        let illegal = matches!(
+            c,
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '#' | '^' | '[' | ']'
+        ) || (c as u32) < 0x20;
+        if illegal {
+            if !in_run {
+                spaced.push(' ');
+            }
+            in_run = true;
+        } else {
+            in_run = false;
+            spaced.push(c);
+        }
+    }
+    let collapsed = WHITESPACE.replace_all(&spaced, " ").to_string();
+    let trimmed = trim(&collapsed);
+    let cleaned = trimmed.trim_matches(|c| c == '.' || c == ' ').to_string();
+    let cut = trim(&take(&cleaned, TITLE_MAX));
+    if cut.is_empty() {
+        node.kind.clone()
+    } else {
+        cut
+    }
+}
+
+/// Kotlin `lineSequence`: split on `\r\n`, `\n` or `\r`.
+fn lines(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                out.push(std::mem::take(&mut cur));
+            }
+            '\n' => out.push(std::mem::take(&mut cur)),
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur);
+    out
+}
