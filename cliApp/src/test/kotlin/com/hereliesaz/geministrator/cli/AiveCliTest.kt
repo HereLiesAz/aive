@@ -31,7 +31,11 @@ class AiveCliTest {
     @Test fun everyControlToolHasAUniqueTerminalCommand() {
         assertEquals(23, Commands.all.size)
         assertEquals(23, Commands.all.map { it.words }.distinct().size)
-        assertEquals(Tools.all.map { it.name }.toSet(), Commands.all.map { it.toolName }.toSet())
+        // The 23 commands are the owner's control surface. The host tie-in tools (schedules, Store, repositories, proposals, sessions) are for
+        // programs such as Claude Code and are answered by the person at `aive desk` (docs/CLI.md, docs/MCP.md), so they have no command.
+        val tieIn = Tools.all.filter { t -> listOf("/schedules", "/packages", "/package-requests", "/repositories", "/proposals", "/sessions").any { t.path.startsWith(it) } }
+        assertEquals(17, tieIn.size, tieIn.map { it.name }.toString())
+        assertEquals(Tools.all.map { it.name }.toSet() - tieIn.map { it.name }.toSet(), Commands.all.map { it.toolName }.toSet())
     }
 
     @Test fun offlineHelpUsesProductNameAndMakesNoRequest() {
