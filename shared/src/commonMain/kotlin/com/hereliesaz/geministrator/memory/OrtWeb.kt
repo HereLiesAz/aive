@@ -14,9 +14,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 /*
- * Platform-free half of the browser ONNX Runtime Web bridge (the Wasm half is BrowserOrt.wasmJs.kt
- * and webApp/src/webMain/resources/aive-ort.js). Everything that crosses the Kotlin/Wasm <-> JS
- * boundary is a String carrying JSON, so tensor encoding, provider order, error mapping and
+ * Platform-free half of the browser ONNX Runtime Web bridge. The browser build (its Wasm half and aive-ort.js) has been
+ * removed, so nothing calls this now; it and OrtWebTest are kept until the owner says to drop them. Everything that crossed
+ * the Kotlin/Wasm <-> JS boundary was a String carrying JSON, so tensor encoding, provider order, error mapping and
  * execution reports live here and run in plain unit tests on every target.
  */
 

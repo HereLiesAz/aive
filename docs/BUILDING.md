@@ -9,7 +9,6 @@ How to build The Aive, where things live in the repository, and how a release is
 - `androidApp/` — Android launcher
 - `desktopApp/` — Desktop launcher
 - `cliApp/` — independent The Aive headless engine and command-line interface (no desktop process)
-- `webApp/` — browser launcher (includes `mesh-crypto.js`, the Web Crypto AES-GCM backend for `MeshCrypto` on Wasm)
 - `computeRelay/` — Ktor WebSocket relay server for [distributed compute](architecture/DISTRIBUTED_COMPUTE.md)
 - `mcpBridge/` — the standalone MCP bridge: an external agent reads and authors through the desktop control API ([MCP](MCP.md))
 - `relay/` — Cloudflare Worker that forwards end-to-end-sealed frames between The Aive and its paired clients ([Remote API](Remote-API.md#relay))

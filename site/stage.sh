@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Stages the static GitHub Pages site into OUT (default: build/pages), as deploy-pages in
-# .github/workflows/multiplatform.yml publishes it, minus the web app (/app/), which that job adds
-# from the Wasm build. Run it locally and serve OUT to preview, e.g.
+# .github/workflows/multiplatform.yml publishes it. Run it locally and serve OUT to preview, e.g.
 #   site/stage.sh /tmp/pages && python3 -m http.server -d /tmp/pages 8000
 #
 # Layout:

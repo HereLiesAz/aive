@@ -40,7 +40,6 @@ include(":shared")
 include(":providers:llm")
 include(":androidApp")
 include(":desktopApp")
-include(":webApp")
 
 include(":computeRelay")
 include(":mcpBridge")

@@ -23,11 +23,9 @@ google-services.json
 *.keystore
 *.jks
 
-# Node/Web
+# Node
 node_modules/
 npm-debug.log
-yarn-error.log
-yarn.lock
 
 # Generated binaries
 *.apk

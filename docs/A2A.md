@@ -109,7 +109,7 @@ Under the Agent server row, **Open to this network** is off by default, even tho
 
 ### Describing sources
 
-The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Agent server › Describe my providers in the card** controls it (desktop only; Android and web have no server). The switch is drawn while the server is on.
+The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Agent server › Describe my providers in the card** controls it (desktop only; Android has no server). The switch is drawn while the server is on.
 
 - **What is added.** One skill `provider:<id>` per provider that is linked here (the live provider registry holds only those), up to 24, sorted by id. Each has the name the app shows, the description "Linked provider. Reports: plan generation, research." built from its capability names, and tags `provider` plus the capability names. Each `role:<id>` skill gains the tag `provider:<id>` of its preferred provider (while that provider is linked) or `provider:auto`, and a clause "Provider: ..." in its description. A remote A2A agent shows as `provider:a2a-<hash>` named "Remote A2A agent", never by host.
 - **What is never added.** Keys, tokens, base URLs, account names or emails, model names, balances, anything from the secret stores. Only id, shown name and capabilities are read.
@@ -129,7 +129,7 @@ The record (`params`): `format: "aive-hive-card"`, `version: 1`, `hive.name`, `i
 - **Validation.** At most 256 KB, nesting depth 16, 12 creatures; version must be 1; ids are 1 to 64 of `A-Za-z0-9._:-`; duplicate ids, unknown strands, bad kinds and assignments are refused; names and objectives are cut to one line. The result goes through `WorkflowGraphValidator` like an authored swarm (cycles refused). Errors are plain sentences; nothing throws.
 - **Tests.** `A2aHiveCardTest` (round trip, missing provider and role, hostile input, nothing private) and `A2aProviderCardsTest` (provider skills, the default and network rule, bounds, no secrets from a registry of fake providers).
 
-**Android and web.** There is no A2A server on Android or the web. The client protocol works on every platform. On the web, the remote agent must allow the page's origin (CORS).
+**Android.** There is no A2A server on Android. The client protocol works on every platform.
 
 ## Tests
 

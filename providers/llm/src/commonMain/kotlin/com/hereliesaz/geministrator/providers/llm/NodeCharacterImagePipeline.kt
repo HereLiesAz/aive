@@ -49,7 +49,7 @@ class NodeCharacterImagePipelineExecutorIntegration(
     private val maxVisualAttempts: Int = 3,
     /** The most paid calls (image and vision, every attempt) one dispatch may make; the pipeline's worst case is 12. */
     private val maxCallsPerDispatch: Int = NODE_CHARACTER_CALL_BUDGET_DEFAULT,
-    /** Where the two pictures are kept as files; null keeps them in the artifact as data URIs (the web build has no files). */
+    /** Where the two pictures are kept as files; null keeps them in the artifact as data URIs (a platform with no files). */
     private val imageStore: NodeCharacterImageStore? = null,
 ) : TaskExecutorIntegration {
     init {

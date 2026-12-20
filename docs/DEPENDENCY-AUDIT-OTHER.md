@@ -35,7 +35,6 @@ Pinning style is unchanged: a full commit SHA with a version comment wherever th
 | Package | Current | Latest stable | Decision | Reason |
 | --- | --- | --- | --- | --- |
 | `@azphalt/azp` (root, `package.json`) | ^0.1.0, locked 0.1.1 | 0.7.0 | Moved to ^0.5.0 (locked 0.5.0) | 0.7.0 refuses all 78 package manifests (a stricter manifest schema: `kind: workflow` and `role` may not declare entry, capabilities, assets and similar blocks), so `npm run build` builds none. 0.6.0 is not on the registry. 0.5.0 builds all 78 and the `.azp` files are byte-identical to the 0.1.1 output. Moving to 0.7.0 means rewriting the manifests and checking the app's Kotlin verifier against the new format. |
-| `@sqlite.org/sqlite-wasm` (`shared/memory-worker`) | 3.53.4-build1 | 3.55.0-build1 | Moved to 3.55.0-build1 | In Node the module loads and `oo1.DB` exec and bind behave the same as 3.53.4; OPFS (what the worker really uses) cannot run in Node. |
 | `connector`, `relay` | no dependencies | | Nothing to move | Their tests pass on Node 22.23.5, 24.24.0 and 26.15.1. |
 
 ## Cargo (`native/`, built for Android through `cargo ndk` in `androidApp/build.gradle.kts`)
@@ -68,5 +67,4 @@ Pinning style is unchanged: a full commit SHA with a version comment wherever th
 ## Not verified
 
 - `cargo check --target aarch64-linux-android` for djl-tokenizer: it needs the NDK's clang for `onig_sys`, so it cannot run here (the same before this change). The `cargo ndk` build runs in the Gradle build, which was not run.
-- The sqlite-wasm bump in a browser (OPFS), and the Gradle wasm bundle that picks it up.
 - The workflows themselves (they run on GitHub): the new SHAs were read from each repository's tags, not exercised. Node 26 in `connector-tests` is only run locally.

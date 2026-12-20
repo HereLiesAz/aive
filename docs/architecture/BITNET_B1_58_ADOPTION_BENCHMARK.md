@@ -13,7 +13,7 @@ This is the pre-adoption comparison for native BitNet b1.58 specialists. It is g
 - Foundation: `Qwen/Qwen2.5-0.5B-Instruct`.
 - Released Aive artifacts: FP16 shared base, LoRA adapters, merged FP16 specialists, and merged INT8 ONNX specialists under `memory-layer-epoch8`.
 - Runtime format: ONNX for production merged specialists.
-- Runtime contract: Aive's local-memory model specifications require local deployment support across Android, Windows, macOS, Linux, and Web.
+- Runtime contract: Aive's local-memory model specifications require local deployment support across Android, Windows, macOS, and Linux.
 - Existing production selection: runtimes without safe adapter switching fall back to cryptographically identified merged INT8 specialists.
 
 The source of truth for the baseline is `MemoryEpoch8LocalModelLibrary` plus `LocalModelLibraryTest`.
@@ -44,8 +44,6 @@ Microsoft reports substantial CPU speed/energy improvements against comparable f
 | Cryptographic artifact identity in local library | Yes | No production descriptor | BitNet fails |
 | Android local runtime | Yes | bitnet.cpp is not integrated into Aive | BitNet fails |
 | Windows/macOS/Linux local runtime | Yes | Native runtime is available upstream but not integrated/verified by Aive | BitNet fails |
-| JS/Web runtime | Yes by current Aive local deployment contract | No Aive BitNet web backend | BitNet fails |
-| Wasm runtime | Yes by current Aive local deployment contract | No Aive BitNet Wasm backend | BitNet fails |
 | Context budget | 4096 in current local specialist specs | 4096 for the official 2B4T model | Pass/tie |
 | Runtime format already supported by Aive | ONNX | bitnet.cpp/GGUF/native packed BitNet | BitNet fails |
 | Comparable Aive task-quality benchmark possible today | Yes within Qwen family | No equivalent released BitNet specialists | BitNet fails |
@@ -66,7 +64,7 @@ A future BitNet candidate may be reconsidered only after all of the following ex
 2. immutable release artifacts with SHA-256 identity and a `LocalModelArtifactDescriptor`;
 3. a runtime advertising explicit BitNet weight-encoding support rather than relying on format-name inference (the planner side exists: `bitcos-v1` in `LocalModelLibrary`, see [BITCOS](BITCOS.md); the native runtime still provides only container and decode primitives, not the full transformer);
 4. Android and desktop execution verification;
-5. JS/Wasm execution support or an explicit product decision that those targets are allowed to fall back to Qwen/ONNX;
+5. (The JS/Wasm execution item is moot: the web build was removed 2026-12-20.)
 6. same-machine measurements for task score, false-under-escalation/false-complete rate where applicable, first-token latency, generated-token throughput, peak RSS, artifact bytes, and energy when measurable.
 
 Only after those gates pass should a same-hardware performance benchmark be used to choose a production family.

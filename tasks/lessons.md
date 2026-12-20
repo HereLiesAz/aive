@@ -43,7 +43,7 @@ I listed five items as blocked ("waits on a model using it", "waits on hundreds 
 
 I wrote `toSortedMap()` in commonMain, twice, in two PRs. It compiles on the JVM and does not exist in Kotlin common, so the web build (`:shared:compileKotlinJs`) failed, and the first one was already merged into main. Desktop tests passing says nothing about JS or Wasm. I had even written "JS and Wasm compilation not checked locally" in a PR body and left it at that.
 
-- Before pushing any change under `commonMain`, run `./gradlew :shared:compileKotlinWasmJs` (without `--offline`: the web dependencies are not cached; the network allows them).
+- (The web target was removed 2026-12-20, so there is no Wasm compile to run; `commonMain` is built for Android and desktop only. The JVM-only-call hazard below still applies to code that must stay portable.)
 - JVM-only calls to avoid in common code: `toSortedMap`, `toSortedSet`, `String.format`, anything under `java.`. Sort entries and rebuild an ordered map with `associate`.
 - A "not checked locally" line in a PR body is a task still to do, not a disclosure that finishes it.
 
@@ -116,7 +116,7 @@ The schedule ticker read the list, awaited a launch, then wrote its stale copy o
 Android CI failed on every push because (1) an Android string had an unescaped apostrophe ("the relay's source", from a vocabulary sweep) and (2) a `when` over `ErrorKind` in `MainActivity` was not exhaustive after `BadRequest` was added. Neither shows up in the shared and desktop tests, and the Android modules cannot be compiled where most of the work was written.
 
 - Android `strings.xml` values must escape apostrophes as `\'` (and a leading `@` or `?`); check every string added or edited under `androidApp/src/main/res/`.
-- When an enum or sealed type gains an entry, grep the whole repo (shared, androidApp, desktopApp, webApp, providers, tests) for every `when` over it. When anything is removed or renamed, grep all modules and all test source sets for its uses.
+- When an enum or sealed type gains an entry, grep the whole repo (shared, androidApp, desktopApp, providers, tests) for every `when` over it. When anything is removed or renamed, grep all modules and all test source sets for its uses.
 - A red CI that fails for unrelated PRs (even bot PRs) is a main-branch break: read the job log for the first real error (`grep "e: \|FAILED\|What went wrong"` over the downloaded log) before anything else.
 
 ## The queen judges whether a swarm works; the Nanny makes it work as well as possible
@@ -186,7 +186,7 @@ Rules:
 
 I shipped gesture and animation changes verified only by compiles and unit tests. The keeper said to use the PWA or the desktop app to see the change and try it.
 
-- For any change a person sees or touches: build the web app (`:webApp:wasmJsBrowserDistribution`, after publishing Conveyance and h2g2 to mavenLocal as CI does) or run the desktop app, drive it (Playwright; CDP `Input.dispatchTouchEvent` for multi-touch), and screenshot before and after.
+- For any change a person sees or touches: run the desktop app, drive it, and screenshot before and after.
 - "Not tried on a device" in a PR body is a task still to do, not a disclosure that finishes it.
 
 - **A new string resource needs its import.** Compose resources are imported one by one (`import ...resources.<name>`); adding the `<string>` to strings.xml and using `Res.string.<name>` fails with "Unresolved reference" until the import is added. Grep an existing `Res.string` name in the file and mirror it.
@@ -278,7 +278,7 @@ My first test of a loop that waits for "the answer has stopped changing for 1.5 
 
 I merged two pull requests that touched Android code and wrote "not compiled here (no Android platform)" in each. The first one added a member to a shared interface that an Android class already declared privately, and broke the Android build on main; I found out from a scheduled check of CI an hour later, after the second merge had stacked on it. Saying so honestly did not make it safe to merge.
 
-- When a change adds a member to an interface or open class, grep every implementation in every platform module (`androidApp`, `desktopApp`, `cliApp`, `webApp`) for a member of the same name before merging, even where the platform cannot be compiled here.
+- When a change adds a member to an interface or open class, grep every implementation in every platform module (`androidApp`, `desktopApp`, `cliApp`) for a member of the same name before merging, even where the platform cannot be compiled here.
 - Where a platform cannot be compiled locally, read the PR's own CI for that platform before merging, not after. A green "submit-gradle" is dependency submission, not a build; the Android CI job is the one that compiles.
 
 ## A failing test is a finding, not an obstacle
@@ -292,7 +292,7 @@ Two mesh tests went red on `main` after other creature forms landed. I made them
 
 `BisociationSource.kt` is in `commonMain` and called `putIfAbsent`, which only the JVM's map has. Desktop tests and Android CI passed; the web build broke, and stayed hidden for two merges because the desktop tests failed first and stopped the job before the wasm step.
 
-- Before pushing a change to `commonMain`, compile the wasm target (`./gradlew :shared:compileKotlinWasmJs`) as well as running the desktop tests. A common source set is built for every platform.
+- (Superseded 2026-12-20: there is no wasm target any more.) A common source set is built for every platform that remains, Android and desktop.
 - In common code use the Kotlin collection API (`if (k !in m) m[k] = v`, `getOrPut`), not Java's (`putIfAbsent`, `computeIfAbsent`, `String.format`).
 - When a CI job is red, read which step failed first; a later step (here the web build) may be broken too and only show once the earlier one is fixed.
 

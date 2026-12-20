@@ -82,11 +82,11 @@ private fun FormedSequenceRecord.sequence() = FormedSequence(
     offered = offered,
 )
 
-internal actual fun formHabitsNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedHabit>? = native {
+internal actual fun formHabitsNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedHabit> = native {
     habitsForm(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate).map { it.habit() }
 }
 
-internal actual fun formSequencesNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedSequence>? = native {
+internal actual fun formSequencesNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedSequence> = native {
     habitSequencesForm(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate).map { it.sequence() }
 }
 
@@ -95,12 +95,12 @@ internal actual fun habitOfferTextNatively(
     objective: String,
     nowEpochMillis: Long,
     settings: HabitSettings,
-): NativeOfferText? = native {
+): NativeOfferText = native {
     NativeOfferText(
         habitOfferText(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate, objective, nowEpochMillis),
     )
 }
 
-internal actual fun describeHabitsNatively(traces: List<ProcedureTrace>, nowEpochMillis: Long, settings: HabitSettings): List<String>? = native {
+internal actual fun describeHabitsNatively(traces: List<ProcedureTrace>, nowEpochMillis: Long, settings: HabitSettings): List<String> = native {
     habitDescriptions(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate, nowEpochMillis)
 }

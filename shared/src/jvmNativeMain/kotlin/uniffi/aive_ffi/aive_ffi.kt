@@ -801,6 +801,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_descriptions(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_offer_text(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_sequences_form(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habits_form(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lineage_term_frequency(
@@ -1089,6 +1097,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_descriptions(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_offer_text(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`objective`: RustBuffer.ByValue,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_sequences_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lineage_term_frequency(`paths`: RustBuffer.ByValue,`term`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1301,6 +1317,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_descriptions() and 0xFFFF) != 57514) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_offer_text() and 0xFFFF) != 37317) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_sequences_form() and 0xFFFF) != 18815) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 42445) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
@@ -5440,6 +5468,219 @@ public object FfiConverterTypeFoldPlan: FfiConverterRustBuffer<FoldPlan> {
 
 
 /**
+ * A formed habit (Kotlin `FormedHabit`). `strength` is `Forming` or `Low`; `last_deliberation` is the
+ * `ProcedureTraceDeliberation` JSON body.
+ */
+data class FormedHabitRecord (
+    var `executorKind`: kotlin.String
+    , 
+    var `operation`: kotlin.String
+    , 
+    var `uses`: kotlin.Int
+    , 
+    var `completedUses`: kotlin.Int
+    , 
+    var `failedUses`: kotlin.Int
+    , 
+    var `verifiedUses`: kotlin.Int
+    , 
+    var `rejectedUses`: kotlin.Int
+    , 
+    var `slots`: List<HabitSlotRecord>
+    , 
+    var `firstUsedAtEpochMillis`: kotlin.Long
+    , 
+    var `lastUsedAtEpochMillis`: kotlin.Long
+    , 
+    var `strength`: kotlin.String
+    , 
+    var `recentUses`: kotlin.Int
+    , 
+    var `recentFailedUses`: kotlin.Int
+    , 
+    var `flags`: HabitFlagsRecord
+    , 
+    var `version`: kotlin.Int
+    , 
+    var `earlierUses`: kotlin.Int
+    , 
+    var `openContrasts`: List<HabitContrastRecord>
+    , 
+    var `contrastsBeforeDecline`: List<HabitContrastRecord>
+    , 
+    var `lastDeliberation`: kotlin.String?
+    , 
+    var `habitOverride`: HabitOverrideRecord?
+    , 
+    var `environments`: List<HabitEnvironmentRecord>
+    , 
+    var `verifiedUsesBeforeDecline`: kotlin.Int
+    , 
+    var `lastDeclineAtEpochMillis`: kotlin.Long?
+    , 
+    var `keeperDeclines`: kotlin.Int
+    , 
+    var `usesSinceDecline`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFormedHabitRecord: FfiConverterRustBuffer<FormedHabitRecord> {
+    override fun read(buf: ByteBuffer): FormedHabitRecord {
+        return FormedHabitRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeHabitSlotRecord.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterTypeHabitFlagsRecord.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeHabitContrastRecord.read(buf),
+            FfiConverterSequenceTypeHabitContrastRecord.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeHabitOverrideRecord.read(buf),
+            FfiConverterSequenceTypeHabitEnvironmentRecord.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FormedHabitRecord) = (
+            FfiConverterString.allocationSize(value.`executorKind`) +
+            FfiConverterString.allocationSize(value.`operation`) +
+            FfiConverterInt.allocationSize(value.`uses`) +
+            FfiConverterInt.allocationSize(value.`completedUses`) +
+            FfiConverterInt.allocationSize(value.`failedUses`) +
+            FfiConverterInt.allocationSize(value.`verifiedUses`) +
+            FfiConverterInt.allocationSize(value.`rejectedUses`) +
+            FfiConverterSequenceTypeHabitSlotRecord.allocationSize(value.`slots`) +
+            FfiConverterLong.allocationSize(value.`firstUsedAtEpochMillis`) +
+            FfiConverterLong.allocationSize(value.`lastUsedAtEpochMillis`) +
+            FfiConverterString.allocationSize(value.`strength`) +
+            FfiConverterInt.allocationSize(value.`recentUses`) +
+            FfiConverterInt.allocationSize(value.`recentFailedUses`) +
+            FfiConverterTypeHabitFlagsRecord.allocationSize(value.`flags`) +
+            FfiConverterInt.allocationSize(value.`version`) +
+            FfiConverterInt.allocationSize(value.`earlierUses`) +
+            FfiConverterSequenceTypeHabitContrastRecord.allocationSize(value.`openContrasts`) +
+            FfiConverterSequenceTypeHabitContrastRecord.allocationSize(value.`contrastsBeforeDecline`) +
+            FfiConverterOptionalString.allocationSize(value.`lastDeliberation`) +
+            FfiConverterOptionalTypeHabitOverrideRecord.allocationSize(value.`habitOverride`) +
+            FfiConverterSequenceTypeHabitEnvironmentRecord.allocationSize(value.`environments`) +
+            FfiConverterInt.allocationSize(value.`verifiedUsesBeforeDecline`) +
+            FfiConverterOptionalLong.allocationSize(value.`lastDeclineAtEpochMillis`) +
+            FfiConverterInt.allocationSize(value.`keeperDeclines`) +
+            FfiConverterInt.allocationSize(value.`usesSinceDecline`)
+    )
+
+    override fun write(value: FormedHabitRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`executorKind`, buf)
+            FfiConverterString.write(value.`operation`, buf)
+            FfiConverterInt.write(value.`uses`, buf)
+            FfiConverterInt.write(value.`completedUses`, buf)
+            FfiConverterInt.write(value.`failedUses`, buf)
+            FfiConverterInt.write(value.`verifiedUses`, buf)
+            FfiConverterInt.write(value.`rejectedUses`, buf)
+            FfiConverterSequenceTypeHabitSlotRecord.write(value.`slots`, buf)
+            FfiConverterLong.write(value.`firstUsedAtEpochMillis`, buf)
+            FfiConverterLong.write(value.`lastUsedAtEpochMillis`, buf)
+            FfiConverterString.write(value.`strength`, buf)
+            FfiConverterInt.write(value.`recentUses`, buf)
+            FfiConverterInt.write(value.`recentFailedUses`, buf)
+            FfiConverterTypeHabitFlagsRecord.write(value.`flags`, buf)
+            FfiConverterInt.write(value.`version`, buf)
+            FfiConverterInt.write(value.`earlierUses`, buf)
+            FfiConverterSequenceTypeHabitContrastRecord.write(value.`openContrasts`, buf)
+            FfiConverterSequenceTypeHabitContrastRecord.write(value.`contrastsBeforeDecline`, buf)
+            FfiConverterOptionalString.write(value.`lastDeliberation`, buf)
+            FfiConverterOptionalTypeHabitOverrideRecord.write(value.`habitOverride`, buf)
+            FfiConverterSequenceTypeHabitEnvironmentRecord.write(value.`environments`, buf)
+            FfiConverterInt.write(value.`verifiedUsesBeforeDecline`, buf)
+            FfiConverterOptionalLong.write(value.`lastDeclineAtEpochMillis`, buf)
+            FfiConverterInt.write(value.`keeperDeclines`, buf)
+            FfiConverterInt.write(value.`usesSinceDecline`, buf)
+    }
+}
+
+
+
+/**
+ * A sequence of habits done in the same order across runs (Kotlin `FormedSequence`).
+ */
+data class FormedSequenceRecord (
+    var `operations`: List<kotlin.String>
+    , 
+    var `runs`: kotlin.Int
+    , 
+    var `cleanRuns`: kotlin.Int
+    , 
+    var `lastSeenAtEpochMillis`: kotlin.Long
+    , 
+    var `offered`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFormedSequenceRecord: FfiConverterRustBuffer<FormedSequenceRecord> {
+    override fun read(buf: ByteBuffer): FormedSequenceRecord {
+        return FormedSequenceRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FormedSequenceRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`operations`) +
+            FfiConverterInt.allocationSize(value.`runs`) +
+            FfiConverterInt.allocationSize(value.`cleanRuns`) +
+            FfiConverterLong.allocationSize(value.`lastSeenAtEpochMillis`) +
+            FfiConverterBoolean.allocationSize(value.`offered`)
+    )
+
+    override fun write(value: FormedSequenceRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`operations`, buf)
+            FfiConverterInt.write(value.`runs`, buf)
+            FfiConverterInt.write(value.`cleanRuns`, buf)
+            FfiConverterLong.write(value.`lastSeenAtEpochMillis`, buf)
+            FfiConverterBoolean.write(value.`offered`, buf)
+    }
+}
+
+
+
+/**
  * One memory link; `ends` are its two spores' positions when it is a generated strand (`LazyHyphaPoints`).
  */
 data class FrameAssociationRecord (
@@ -6072,6 +6313,144 @@ public object FfiConverterTypeGraphFinding: FfiConverterRustBuffer<GraphFinding>
 
 
 /**
+ * A contrast within one habit (Kotlin `HabitContrast`).
+ */
+data class HabitContrastRecord (
+    var `signature`: kotlin.String
+    , 
+    var `completed`: kotlin.Int
+    , 
+    var `turnedBack`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitContrastRecord: FfiConverterRustBuffer<HabitContrastRecord> {
+    override fun read(buf: ByteBuffer): HabitContrastRecord {
+        return HabitContrastRecord(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitContrastRecord) = (
+            FfiConverterString.allocationSize(value.`signature`) +
+            FfiConverterInt.allocationSize(value.`completed`) +
+            FfiConverterInt.allocationSize(value.`turnedBack`)
+    )
+
+    override fun write(value: HabitContrastRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`signature`, buf)
+            FfiConverterInt.write(value.`completed`, buf)
+            FfiConverterInt.write(value.`turnedBack`, buf)
+    }
+}
+
+
+
+/**
+ * A repository a habit has been used in (Kotlin `HabitEnvironment`).
+ */
+data class HabitEnvironmentRecord (
+    var `name`: kotlin.String
+    , 
+    var `uses`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitEnvironmentRecord: FfiConverterRustBuffer<HabitEnvironmentRecord> {
+    override fun read(buf: ByteBuffer): HabitEnvironmentRecord {
+        return HabitEnvironmentRecord(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitEnvironmentRecord) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterInt.allocationSize(value.`uses`)
+    )
+
+    override fun write(value: HabitEnvironmentRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterInt.write(value.`uses`, buf)
+    }
+}
+
+
+
+/**
+ * The flags written about a habit (Kotlin `HabitFlags`); `newest` are the `ProcedureTraceFlag` JSON bodies.
+ */
+data class HabitFlagsRecord (
+    var `used`: kotlin.Int
+    , 
+    var `handled`: kotlin.Int
+    , 
+    var `keeper`: kotlin.Int
+    , 
+    var `newest`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitFlagsRecord: FfiConverterRustBuffer<HabitFlagsRecord> {
+    override fun read(buf: ByteBuffer): HabitFlagsRecord {
+        return HabitFlagsRecord(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitFlagsRecord) = (
+            FfiConverterInt.allocationSize(value.`used`) +
+            FfiConverterInt.allocationSize(value.`handled`) +
+            FfiConverterInt.allocationSize(value.`keeper`) +
+            FfiConverterSequenceString.allocationSize(value.`newest`)
+    )
+
+    override fun write(value: HabitFlagsRecord, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`used`, buf)
+            FfiConverterInt.write(value.`handled`, buf)
+            FfiConverterInt.write(value.`keeper`, buf)
+            FfiConverterSequenceString.write(value.`newest`, buf)
+    }
+}
+
+
+
+/**
  * What one event made the observers do. Receipts are `ProcedureTrace` bodies for the host's opt-in sink.
  */
 data class HabitObservation (
@@ -6161,6 +6540,174 @@ public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObse
             FfiConverterSequenceTypeObservedHabitChoice.write(value.`choices`, buf)
             FfiConverterOptionalString.write(value.`ledger`, buf)
             FfiConverterOptionalString.write(value.`unreadableLedger`, buf)
+    }
+}
+
+
+
+/**
+ * An override on a habit (Kotlin `HabitOverride`).
+ */
+data class HabitOverrideRecord (
+    var `author`: kotlin.String
+    , 
+    var `text`: kotlin.String
+    , 
+    var `alternative`: kotlin.String
+    , 
+    var `alternativeOperation`: kotlin.String?
+    , 
+    var `atEpochMillis`: kotlin.Long
+    , 
+    var `usesSince`: kotlin.Int
+    , 
+    var `alternativeUses`: kotlin.Int?
+    , 
+    var `retired`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitOverrideRecord> {
+    override fun read(buf: ByteBuffer): HabitOverrideRecord {
+        return HabitOverrideRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitOverrideRecord) = (
+            FfiConverterString.allocationSize(value.`author`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterString.allocationSize(value.`alternative`) +
+            FfiConverterOptionalString.allocationSize(value.`alternativeOperation`) +
+            FfiConverterLong.allocationSize(value.`atEpochMillis`) +
+            FfiConverterInt.allocationSize(value.`usesSince`) +
+            FfiConverterOptionalInt.allocationSize(value.`alternativeUses`) +
+            FfiConverterBoolean.allocationSize(value.`retired`)
+    )
+
+    override fun write(value: HabitOverrideRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`author`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterString.write(value.`alternative`, buf)
+            FfiConverterOptionalString.write(value.`alternativeOperation`, buf)
+            FfiConverterLong.write(value.`atEpochMillis`, buf)
+            FfiConverterInt.write(value.`usesSince`, buf)
+            FfiConverterOptionalInt.write(value.`alternativeUses`, buf)
+            FfiConverterBoolean.write(value.`retired`, buf)
+    }
+}
+
+
+
+/**
+ * A slot of a habit (Kotlin `HabitSlot`); `kind` is the `ProcedureParameterType` name.
+ */
+data class HabitSlotRecord (
+    var `name`: kotlin.String
+    , 
+    var `kind`: kotlin.String
+    , 
+    var `values`: List<HabitSlotValueRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitSlotRecord: FfiConverterRustBuffer<HabitSlotRecord> {
+    override fun read(buf: ByteBuffer): HabitSlotRecord {
+        return HabitSlotRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeHabitSlotValueRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitSlotRecord) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterSequenceTypeHabitSlotValueRecord.allocationSize(value.`values`)
+    )
+
+    override fun write(value: HabitSlotRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterSequenceTypeHabitSlotValueRecord.write(value.`values`, buf)
+    }
+}
+
+
+
+/**
+ * One value a slot has taken (Kotlin `HabitSlotValue`).
+ */
+data class HabitSlotValueRecord (
+    var `value`: kotlin.String
+    , 
+    var `count`: kotlin.Int
+    , 
+    var `firstSeenAtEpochMillis`: kotlin.Long
+    , 
+    var `lastSeenAtEpochMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitSlotValueRecord: FfiConverterRustBuffer<HabitSlotValueRecord> {
+    override fun read(buf: ByteBuffer): HabitSlotValueRecord {
+        return HabitSlotValueRecord(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitSlotValueRecord) = (
+            FfiConverterString.allocationSize(value.`value`) +
+            FfiConverterInt.allocationSize(value.`count`) +
+            FfiConverterLong.allocationSize(value.`firstSeenAtEpochMillis`) +
+            FfiConverterLong.allocationSize(value.`lastSeenAtEpochMillis`)
+    )
+
+    override fun write(value: HabitSlotValueRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`value`, buf)
+            FfiConverterInt.write(value.`count`, buf)
+            FfiConverterLong.write(value.`firstSeenAtEpochMillis`, buf)
+            FfiConverterLong.write(value.`lastSeenAtEpochMillis`, buf)
     }
 }
 
@@ -9692,6 +10239,38 @@ public object FfiConverterOptionalTypeFrameTetherRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitOverrideRecord?> {
+    override fun read(buf: ByteBuffer): HabitOverrideRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeHabitOverrideRecord.read(buf)
+    }
+
+    override fun allocationSize(value: HabitOverrideRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeHabitOverrideRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: HabitOverrideRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeHabitOverrideRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor?> {
     override fun read(buf: ByteBuffer): ObservedExecutor? {
         if (buf.get().toInt() == 0) {
@@ -10256,6 +10835,62 @@ public object FfiConverterSequenceTypeFoldPlan: FfiConverterRustBuffer<List<Fold
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFormedHabitRecord: FfiConverterRustBuffer<List<FormedHabitRecord>> {
+    override fun read(buf: ByteBuffer): List<FormedHabitRecord> {
+        val len = buf.getInt()
+        return List<FormedHabitRecord>(len) {
+            FfiConverterTypeFormedHabitRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FormedHabitRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFormedHabitRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FormedHabitRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFormedHabitRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFormedSequenceRecord: FfiConverterRustBuffer<List<FormedSequenceRecord>> {
+    override fun read(buf: ByteBuffer): List<FormedSequenceRecord> {
+        val len = buf.getInt()
+        return List<FormedSequenceRecord>(len) {
+            FfiConverterTypeFormedSequenceRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FormedSequenceRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFormedSequenceRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FormedSequenceRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFormedSequenceRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFrameAssociationRecord: FfiConverterRustBuffer<List<FrameAssociationRecord>> {
     override fun read(buf: ByteBuffer): List<FrameAssociationRecord> {
         val len = buf.getInt()
@@ -10442,6 +11077,118 @@ public object FfiConverterSequenceTypeGraphFinding: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeGraphFinding.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHabitContrastRecord: FfiConverterRustBuffer<List<HabitContrastRecord>> {
+    override fun read(buf: ByteBuffer): List<HabitContrastRecord> {
+        val len = buf.getInt()
+        return List<HabitContrastRecord>(len) {
+            FfiConverterTypeHabitContrastRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HabitContrastRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHabitContrastRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HabitContrastRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHabitContrastRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHabitEnvironmentRecord: FfiConverterRustBuffer<List<HabitEnvironmentRecord>> {
+    override fun read(buf: ByteBuffer): List<HabitEnvironmentRecord> {
+        val len = buf.getInt()
+        return List<HabitEnvironmentRecord>(len) {
+            FfiConverterTypeHabitEnvironmentRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HabitEnvironmentRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHabitEnvironmentRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HabitEnvironmentRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHabitEnvironmentRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHabitSlotRecord: FfiConverterRustBuffer<List<HabitSlotRecord>> {
+    override fun read(buf: ByteBuffer): List<HabitSlotRecord> {
+        val len = buf.getInt()
+        return List<HabitSlotRecord>(len) {
+            FfiConverterTypeHabitSlotRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HabitSlotRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHabitSlotRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HabitSlotRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHabitSlotRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHabitSlotValueRecord: FfiConverterRustBuffer<List<HabitSlotValueRecord>> {
+    override fun read(buf: ByteBuffer): List<HabitSlotValueRecord> {
+        val len = buf.getInt()
+        return List<HabitSlotValueRecord>(len) {
+            FfiConverterTypeHabitSlotValueRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HabitSlotValueRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHabitSlotValueRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HabitSlotValueRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHabitSlotValueRecord.write(it, buf)
         }
     }
 }
@@ -11405,6 +12152,81 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`workflowId`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Each formed habit as the facts its offer states, in `habits_form`'s order: Kotlin `HabitOffers.describe`.
+         */
+    @Throws(FfiException::class) fun `habitDescriptions`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `nowEpochMillis`: kotlin.Long): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_descriptions(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),
+        FfiConverterLong.lower(`nowEpochMillis`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The `Habits` block for a task whose objective is `objective`: the offered habits that match it, then the offered sequences,
+         * or `None` when there is nothing to offer. Kotlin `HabitOffers.offerText` over `HabitFormation.form` and `HabitSequences.form`
+         * of the same receipts. The text states facts and never tells the reader what to do.
+         */
+    @Throws(FfiException::class) fun `habitOfferText`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `objective`: kotlin.String, `nowEpochMillis`: kotlin.Long): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_offer_text(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),
+        FfiConverterString.lower(`objective`),
+        FfiConverterLong.lower(`nowEpochMillis`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The sequences `traces` repeat in, Kotlin `HabitSequences.form`.
+         */
+    @Throws(FfiException::class) fun `habitSequencesForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<FormedSequenceRecord> {
+            return FfiConverterSequenceTypeFormedSequenceRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_sequences_form(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The habits `traces` (the receipts' JSON bodies) add up to, most used first then by name: Kotlin `HabitFormation.form`.
+         * A decline restarts the count; see the module doc. A body that is not a receipt, or a threshold under 1, is
+         * `FfiError::ProcedureInvalid`.
+         */
+    @Throws(FfiException::class) fun `habitsForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<FormedHabitRecord> {
+            return FfiConverterSequenceTypeFormedHabitRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habits_form(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
 }
     )
     }

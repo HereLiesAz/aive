@@ -702,7 +702,6 @@ engine with the reason it fell back, the consolidation fields (attempts, packet 
 size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
 local model so the neural embedding space is used; a removal returns it to the built-in space), the generative clerks
 shown as not released yet, raw history per neighborhood, and the default attention level (kept until the app closes).
-The web has no model manager, so it offers no on-device engine.
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 
@@ -734,21 +733,13 @@ programmatically and the reason is reported. Settings carry the consolidation `p
 
 Each workflow's bank is its own SQLite database through SQLDelight (`SqlMemoryStore`; schema in
 `shared/src/commonMain/sqldelight/.../Memory.sq`): `~/.aive/memory/banks/w-<hash>-<id>.db` on desktop,
-`aive-memory-w-<hash>-<id>.db` on Android, an OPFS database per bank on the web. A bank's records may
+`aive-memory-w-<hash>-<id>.db` on Android. A bank's records may
 cite its ancestors' records (it is opened with external references allowed); the lineage view
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge, queue
 entry and declined cluster; each row holds the full record as JSON plus indexed columns (node kind,
 edge endpoints and relation, episode) for querying. A commit is one transaction containing only its
-own rows. Queries are generated as suspend functions so the same store runs on the browser's
-asynchronous worker driver. `SettingsMemoryStore` remains for browsers without OPFS.
-
-On the web each bank is its own database in the Origin Private File System, opened in its own worker
-(`shared/memory-worker/`, named `bank-<stem>`, with its own `opfs-sahpool` pool so banks never share a
-lock; the official SQLite WebAssembly build needs no COOP/COEP headers). `openWebMemoryBanks` creates
-each schema through `PRAGMA user_version`. A browser without OPFS keeps each bank under its
-own browser-storage keys. A second tab cannot open a database while the first holds it; it gets
-memory that lasts only for the session rather than a second copy that would diverge.
+own rows. Queries are generated as suspend functions. `SettingsMemoryStore` remains as a store with no file.
 
 ### Failure and output contract
 
@@ -957,13 +948,12 @@ Required platforms:
 - Windows
 - macOS
 - Linux
-- Web
 
 Use portable ONNX artifacts where supported by the current deployment manifests.
 
 ### On-device runtimes for small text tasks
 
-Small tasks on this device (`OnDeviceTextAgentProvider`) run behind the `OnDeviceTextGenerator` seam on one of two runtimes. `SelectingOnDeviceTextGenerator` prefers **LiteRT-LM** (Google, Apache-2.0; Android `litertlm-android` 0.20.0, desktop `litertlm-jvm` 0.20.0, CPU backend) over the ONNX Runtime generator when both are installed, falls back to ONNX when LiteRT-LM cannot load (no native library for the ABI, a model the engine rejects, a task too long for its 1,280-token context), and names the active one on the Small tasks on this device switch under Settings > This device (`OnDeviceSmallTaskSetting.runtimeLabel`, "Runs on LiteRT-LM."). LiteRT-LM runs the stock Qwen2.5-0.5B-Instruct (q8, a `.task` bundle from `litert-community`, 547 MB, no adapters), installed like a clerk model (`MemoryLocalModelStatus`, `install`); no panel in the world offers that install today (the Store, planned as consolidation C8, would), and the switch is drawn only once a model is installed. It is not bundled. The file is pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`); nothing is trust-on-first-use. Generation is serialised, cancellable, stopped after 120 s or the answer limit, never logs prompts, and its output goes through `sanitizeOnDeviceText`. The model is not loaded below 2 GiB of free memory, the loaded engine (about 1.4 GB resident) is released after two idle minutes, and a hot device (Android thermal status moderate or worse, or a hot battery) declines new generations on every runtime. LiteRT-LM's routing limit is 640 tokens of task text (ONNX: 1,500). A corpus, verifiers and release gates for one planned adapter that makes this model follow the app's prompt layout, use memory lines and habit offers correctly and never claim an action are in `tools/app_integration_training` (nothing trained or measured yet; `renderTask` passes recall but not habit blocks to this provider). There is no web build: LiteRT-LM's JavaScript API is an early preview and ORT Web has not run in a browser yet. Planner capability ids: `android-litert-lm`, `desktop-litert-lm` (`LiteRtLmRuntime`).
+Small tasks on this device (`OnDeviceTextAgentProvider`) run behind the `OnDeviceTextGenerator` seam on one of two runtimes. `SelectingOnDeviceTextGenerator` prefers **LiteRT-LM** (Google, Apache-2.0; Android `litertlm-android` 0.20.0, desktop `litertlm-jvm` 0.20.0, CPU backend) over the ONNX Runtime generator when both are installed, falls back to ONNX when LiteRT-LM cannot load (no native library for the ABI, a model the engine rejects, a task too long for its 1,280-token context), and names the active one on the Small tasks on this device switch under Settings > This device (`OnDeviceSmallTaskSetting.runtimeLabel`, "Runs on LiteRT-LM."). LiteRT-LM runs the stock Qwen2.5-0.5B-Instruct (q8, a `.task` bundle from `litert-community`, 547 MB, no adapters), installed like a clerk model (`MemoryLocalModelStatus`, `install`); no panel in the world offers that install today (the Store, planned as consolidation C8, would), and the switch is drawn only once a model is installed. It is not bundled. The file is pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`); nothing is trust-on-first-use. Generation is serialised, cancellable, stopped after 120 s or the answer limit, never logs prompts, and its output goes through `sanitizeOnDeviceText`. The model is not loaded below 2 GiB of free memory, the loaded engine (about 1.4 GB resident) is released after two idle minutes, and a hot device (Android thermal status moderate or worse, or a hot battery) declines new generations on every runtime. LiteRT-LM's routing limit is 640 tokens of task text (ONNX: 1,500). A corpus, verifiers and release gates for one planned adapter that makes this model follow the app's prompt layout, use memory lines and habit offers correctly and never claim an action are in `tools/app_integration_training` (nothing trained or measured yet; `renderTask` passes recall but not habit blocks to this provider). Planner capability ids: `android-litert-lm`, `desktop-litert-lm` (`LiteRtLmRuntime`).
 
 **Recall on the device.** `renderTask` renders the `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` in the dynamic part, after the acceptance criteria and before the artifacts, as they are, with no note added, and capped at 2,400 characters in all (cut at a line boundary, first blocks win), so a small model is not flooded and the stable prefix never changes with recall. The `Memory protocol` block (found in the stable prefix or dynamic context) is rendered as `MEMORY PROTOCOL\n<text>\n\n` into the stable part right after the ROLE block: constant text, so the cached head stays byte-identical while memory is on, and both prefix caches (keyed on the head text) re-prime when it changes; it is counted by `estimateRequestTokens`, exempt from the recall cap and the recall drop, and dropped only as a last resort when the prompt still exceeds `maxInputTokens`; absent (memory off), nothing is rendered. `Habits` and every other dynamic block are not passed (habits are being redesigned as programmatic replay). Routing cannot see recall before dispatch (it is drawn after the provider is chosen), so `estimateTaskInputTokens` counts the part that cannot be dropped, `OnDeviceTextAgentProvider.estimateRequestTokens` estimates a built request with recall, and at render time recall is dropped first (before criteria or artifacts) when the prompt would exceed the runtime's `maxInputTokens`.
 
@@ -975,15 +965,13 @@ The platform code is only the native part, copied per platform like the loop its
 
 Multi-token tails on the cache branch: the desktop loop already runs every prefill chunk after the first with `use_cache_branch` true, past populated and up to 32 new tokens, so the export accepts that shape there. Android's plain path reads the whole prompt in one non-cache step and decodes one token at a time on the cache branch; its reuse path is the first to run a multi-token chunk on the cache branch there, with the same export and the same model, so it is expected to work and is the first thing a device must prove. If the export rejected it, the call would throw, fall back to the plain path and switch reuse off (a slower task, never a failed one).
 
-Not covered: the orchestration specialists and the memory clerks use the same Android loop but run unrelated, short, one-off prompts, so they do not pass a held head and are unchanged. The browser (Kotlin/Wasm) has no `OnDeviceTextGenerator` at all (`BrowserOrtRuntime` is a memory-layer runtime that nothing registers for small tasks), so there is nothing to reuse there; the shared class is Wasm-safe, so a web generator could use it later. Whether a call on a held head answers exactly as the unsplit prompt does has not been run on a device.
+Not covered: the orchestration specialists and the memory clerks use the same Android loop but run unrelated, short, one-off prompts, so they do not pass a held head and are unchanged. Whether a call on a held head answers exactly as the unsplit prompt does has not been run on a device.
 
 **The app-integration adapter on the ONNX path, and a merged model on LiteRT-LM.** The adapter the Kaggle notebook releases (`tools/app_integration_training`) is a catalog entry of its own, `appIntegration` in `OrchestrationSpecialistCatalog.RELEASED` (id `app-integration:assistant`, the base it was trained on, the adapter file's URL, size and SHA-256, and the gate scores); the orchestration id check is not loosened, and `register_catalog.py` writes the entry to that field. It installs with the specialists under Settings > This device > Local orchestration (the same resumable, SHA-256 and size pinned download as the decision model, base first), and is used once installed, with no switch of its own, as the decision model is. When it and the shared base it names are both installed, `AndroidOnDeviceTextGenerator` and `DesktopOnDeviceTextGenerator` run that base (not the memory clerk's) and feed the adapter's real tensors, read by the loader the orchestration specialists already use (`AndroidLoraAdapter`, `DesktopLoraAdapter`), instead of zeros. The decision is one commonMain class, `AppIntegrationAdapterSelector`: it returns zeros (today's behaviour) when nothing is released or installed, and, with a plain line in the status under Small tasks on this device ("The app-integration adapter was trained for ..., not ..., so small tasks run on the plain model."), when the base is missing, the file cannot be read, the file names a different base, or it lacks inputs the graph needs. A rejected adapter is remembered by SHA-256, so it is not parsed on every call. The system prompt stays the app's constant. LiteRT-LM has no adapter-as-input path: `LiteRtLmModelCatalog.adapterModel` pins the notebook's merged full model (the `app-integration-v1` release asset, by SHA-256 and size; no device trial yet), and `LiteRtLmModelSelection` runs it instead of the stock model only when it is pinned and installed. None of this has run on a device.
 
 **Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
 
-Web requires WASM fallback. WebGPU is an optimization.
-
-The web app (Kotlin/Wasm, the only web target) has a browser ONNX runtime: `BrowserOrt.wasmJs.kt` (`BrowserOrtRuntime`, `BrowserOrtSession`, `BrowserOrtMemorySessionManager`, and the generative and embedding runtimes with the same adapter shape as desktop) over `webApp/src/webMain/resources/aive-ort.js`, which loads `onnxruntime-web/webgpu` on first use. A session asks ORT for `webgpu` then `wasm`; the model comes from a URL or from bytes. Tensors (float32, float64, int32, int64, uint8, int8, bool) cross the boundary as base64 inside JSON, so large outputs cost a copy; use the `fetches` list to bring back only the outputs a step needs. ORT Web does not say which provider ran, so a GPU session reports `SessionConfigured` and only a WASM-only run reports `ProfiledRun`. Single-threaded WASM only (multi-threading needs cross-origin isolation the page does not set). Nothing registers these runtimes with the memory layer yet and no web model artifact is bundled: a web model needs a `BrowserOrtArtifactResolver` entry and a model adapter. The wire format, provider order, error mapping and reports are unit-tested (`OrtWebTest`); loading ORT, WebGPU and running a real model in a browser have not been verified.
+The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, is kept for now and nothing calls it.
 
 Hardware selection is a runtime concern, not an artifact-family label. An ONNX model is not a CUDA, CoreML, QNN, or WebGPU model merely because one of those providers may execute it.
 
@@ -1006,7 +994,6 @@ Platform provider candidates may include:
 - Windows: CUDA, TensorRT, DirectML, QNN, WebGPU, then CPU as available
 - macOS: CoreML, WebGPU, then CPU as available
 - Linux: CUDA, TensorRT, ROCm, WebGPU, then CPU as available
-- Web: WebGPU, then WASM
 
 Do not claim acceleration merely because an accelerated provider was selected. Execution reports distinguish configured sessions from observed provider execution.
 
