@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
-    Artifact, Entry, Input, Observation, RunError, RunMachine, SessionStatus, Spec, StepOutput,
-    Task, Verdict,
+    Artifact, Command, Entry, Input, Observation, RunError, RunMachine, SessionStatus, Spec,
+    StepOutput, Task, Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -78,6 +78,46 @@ pub struct RunObservation {
     pub artifacts: Vec<RunArtifact>,
 }
 
+/// A keeper command or a decided gate (`WorkflowEngine`'s functions of the same names).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum RunCommand {
+    /// `approvePlanGate`.
+    ApprovePlanGate {
+        /// The task.
+        task: String,
+        /// `isHeldAtEnginePlanGate`: no provider run exists yet.
+        engine_plan_gate: bool,
+    },
+    /// `resolveEscalation`.
+    ResolveEscalation {
+        /// The task.
+        task: String,
+        /// Retry (true) or stop.
+        approved: bool,
+    },
+    /// `escalateTimedOut`.
+    EscalateTimedOut {
+        /// The task.
+        task: String,
+        /// Kotlin's words.
+        reason: String,
+    },
+    /// `escalateOutcomeUncertain`.
+    EscalateOutcomeUncertain {
+        /// The task.
+        task: String,
+        /// Kotlin's words, also the blocking message.
+        reason: String,
+    },
+    /// `completeHumanApprovalTask`.
+    CompleteHumanApproval {
+        /// The task.
+        task: String,
+    },
+    /// `cancelWorkflow`.
+    Cancel,
+}
+
 /// One task of a run as the machine is opened with it: its run state and the definition facts it reads.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct RunMachineTask {
@@ -113,11 +153,18 @@ pub struct RunMachineTask {
     pub allowance: Option<u64>,
     /// The task's artifacts, in order.
     pub artifacts: Vec<RunArtifact>,
+    /// `timedOutAttempts`.
+    pub timed_out_attempts: u32,
 }
 
 /// An input to one step.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RunStepInput {
+    /// A keeper command or a decided gate.
+    Keeper {
+        /// The command.
+        command: RunCommand,
+    },
     /// A session's report.
     Reconcile {
         /// The report.
@@ -192,6 +239,8 @@ pub struct RunTaskDelta {
     pub attempt: Option<u32>,
     /// The new held attempts, when they changed.
     pub held_attempts: Option<u32>,
+    /// The new timed-out attempts, when they changed.
+    pub timed_out_attempts: Option<u32>,
     /// The new token total, when it changed.
     pub tokens: Option<u64>,
     /// The artifact ids now (in order), when the artifacts changed.
@@ -270,6 +319,7 @@ impl NativeRunMachine {
                     tokens: t.tokens,
                     held_attempts: t.held_attempts,
                     artifacts: t.artifacts.into_iter().map(artifact).collect(),
+                    timed_out_attempts: t.timed_out_attempts,
                 },
             })
             .collect();
@@ -293,6 +343,28 @@ impl NativeRunMachine {
             .into_iter()
             .map(|i| match i {
                 RunStepInput::Tick { now } => Input::Tick { now },
+                RunStepInput::Keeper { command } => Input::Keeper(match command {
+                    RunCommand::ApprovePlanGate {
+                        task,
+                        engine_plan_gate,
+                    } => Command::ApprovePlanGate {
+                        task,
+                        engine_plan_gate,
+                    },
+                    RunCommand::ResolveEscalation { task, approved } => {
+                        Command::ResolveEscalation { task, approved }
+                    }
+                    RunCommand::EscalateTimedOut { task, reason } => {
+                        Command::EscalateTimedOut { task, reason }
+                    }
+                    RunCommand::EscalateOutcomeUncertain { task, reason } => {
+                        Command::EscalateOutcomeUncertain { task, reason }
+                    }
+                    RunCommand::CompleteHumanApproval { task } => {
+                        Command::CompleteHumanApproval { task }
+                    }
+                    RunCommand::Cancel => Command::Cancel,
+                }),
                 RunStepInput::Reconcile { observation: o } => Input::Reconcile(Observation {
                     task: o.task,
                     status: match o.status {
@@ -378,6 +450,10 @@ fn run_error(error: RunError) -> FfiError {
             ),
             RunError::UnknownTask(task) => format!("Task {task} is not in the run"),
             RunError::NotPending(task) => format!("Task {task} has no question pending"),
+            RunError::RunFinished => "Workflow is already finished".to_owned(),
+            RunError::NotHumanApproval(task) => {
+                format!("Task {task} is not a human approval gate")
+            }
         },
     }
 }
@@ -394,6 +470,7 @@ fn output(out: StepOutput) -> RunStepOutput {
                 message: d.message,
                 attempt: d.attempt,
                 held_attempts: d.held_attempts,
+                timed_out_attempts: d.timed_out_attempts,
                 tokens: d.tokens,
                 artifact_ids: d.artifact_ids,
             })
@@ -442,6 +519,7 @@ mod tests {
             held_attempts: 0,
             allowance: None,
             artifacts: Vec::new(),
+            timed_out_attempts: 0,
         }
     }
 
@@ -496,6 +574,33 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_a_run_cancels_what_is_unfinished_and_journals_it() {
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![
+                task("a", TaskRunStatusKind::Completed),
+                task("b", TaskRunStatusKind::Running),
+            ],
+            Vec::new(),
+        );
+        let out = machine
+            .step(vec![RunStepInput::Keeper {
+                command: RunCommand::Cancel,
+            }])
+            .unwrap();
+        assert_eq!(out.run_status, Some(WorkflowRunStatusKind::Cancelled));
+        assert_eq!(out.events.len(), 2);
+        assert!(machine
+            .step(vec![RunStepInput::Keeper {
+                command: RunCommand::ResolveEscalation {
+                    task: "b".into(),
+                    approved: true
+                }
+            }])
+            .is_err());
+    }
+
+    #[test]
     fn an_opened_machine_snapshots_and_an_idle_step_changes_nothing() {
         let machine = NativeRunMachine::open(
             WorkflowRunStatusKind::Running,
@@ -508,7 +613,7 @@ mod tests {
         let before = machine.snapshot().unwrap();
         assert_eq!(
             before,
-            "run=Running a:Running:1:-:-:0:0:0:- b:Ready:1:-:-:0:0:0:-"
+            "run=Running a:Running:1:-:-:0:0:0:0:- b:Ready:1:-:-:0:0:0:0:-"
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 7 }]).unwrap();
         assert!(

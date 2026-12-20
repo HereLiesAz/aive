@@ -66,6 +66,7 @@ internal actual fun openRunMachine(
             role = taskRun.assignedRoleId?.value.orEmpty(),
             tokens = (taskRun.usage?.totalTokens ?: 0L).toULong(),
             heldAttempts = taskRun.heldAttempts.toUInt(),
+            timedOutAttempts = taskRun.timedOutAttempts.toUInt(),
             allowance = allowanceOf(task)?.toULong(),
             artifacts = taskRun.artifacts.map { RunArtifact(it.id.value, artifactKey(it), it.metadata[ARTIFACT_NOT_PASSED_METADATA] != null) },
         )
@@ -106,6 +107,16 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                         )
                         is RunInput.RoleBudget -> RunStepInput.RoleBudget(it.roleId, it.budget?.toULong())
                         is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong())
+                        is RunInput.Keeper -> RunStepInput.Keeper(
+                            when (val c = it.command) {
+                                is RunCommand.ApprovePlanGate -> uniffi.aive_ffi.RunCommand.ApprovePlanGate(c.taskId.value, c.enginePlanGate)
+                                is RunCommand.ResolveEscalation -> uniffi.aive_ffi.RunCommand.ResolveEscalation(c.taskId.value, c.approved)
+                                is RunCommand.EscalateTimedOut -> uniffi.aive_ffi.RunCommand.EscalateTimedOut(c.taskId.value, c.reason)
+                                is RunCommand.EscalateOutcomeUncertain -> uniffi.aive_ffi.RunCommand.EscalateOutcomeUncertain(c.taskId.value, c.reason)
+                                is RunCommand.CompleteHumanApproval -> uniffi.aive_ffi.RunCommand.CompleteHumanApproval(c.taskId.value)
+                                RunCommand.Cancel -> uniffi.aive_ffi.RunCommand.Cancel
+                            },
+                        )
                         is RunInput.Undecided -> RunStepInput.Undecided(it.taskId.value)
                         is RunInput.Decided -> RunStepInput.Decided(it.taskId.value)
                         is RunInput.Observed -> RunStepInput.Observed(it.taskId.value, nativeStatus(it.status))
@@ -116,7 +127,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
             )
         } catch (refused: FfiException.Run) {
             val reason = refused.reason
-            if (reason.startsWith("Illegal task transition") || reason.endsWith("is not in the run") || reason.endsWith("has no question pending")) {
+            if (reason.startsWith("Illegal task transition") || reason.endsWith("is not in the run") || reason.endsWith("is already finished") || reason.endsWith("is not a human approval gate") || reason.endsWith("has no question pending")) {
                 throw IllegalArgumentException(reason)
             }
             throw NativeCoreUnavailable("the native core refused the call: $reason", refused)
@@ -125,7 +136,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
             changes = out.deltas.map {
                 RunTaskChange(
                     TaskDefinitionId(it.task), it.status?.let(::runStatusOf), it.code, it.message,
-                    it.attempt?.toInt(), it.heldAttempts?.toInt(), it.tokens?.toLong(), it.artifactIds,
+                    it.attempt?.toInt(), it.heldAttempts?.toInt(), it.timedOutAttempts?.toInt(), it.tokens?.toLong(), it.artifactIds,
                 )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),

@@ -1017,6 +1017,46 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineAppliesKeeperDecisionsAsTheEngineDoes() {
+        val engine = com.hereliesaz.geministrator.workflow.RunCommand
+        // resolveEscalation never touches the gateway; any call into it is a failure.
+        val unusedGateway = java.lang.reflect.Proxy.newProxyInstance(
+            com.hereliesaz.geministrator.workflow.ManagedSessionGateway::class.java.classLoader,
+            arrayOf(com.hereliesaz.geministrator.workflow.ManagedSessionGateway::class.java),
+        ) { _, method, _ -> error("the gateway was called: ${method.name}") } as com.hereliesaz.geministrator.workflow.ManagedSessionGateway
+        var applied = 0
+        for (seed in 1..300) {
+            val rng = Random(seed)
+            val a = TaskDefinitionId("a")
+            val statuses = TaskRunStatus.entries
+            val status = statuses[rng.nextInt(statuses.size)]
+            val task = TaskDefinition(id = a, name = "a", objective = "a", roleId = RoleDefinitionId("role"))
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+                taskRuns = mapOf(a to TaskRun(id = TaskRunId("ra"), taskDefinitionId = a, status = status, assignedRoleId = null, timedOutAttempts = rng.nextInt(3), attempt = 1 + rng.nextInt(3))),
+            )
+            val definition = definitionOf(listOf(task))
+            // resolveEscalation(approved = true): Kotlin's engine and the machine reach the same task state, or both refuse.
+            val kotlin = runCatching {
+                kotlinx.coroutines.runBlocking {
+                    com.hereliesaz.geministrator.workflow.WorkflowEngine(unusedGateway, emptyList())
+                        .resolveEscalation(run, a, approved = true, nowEpochMillis = 5L)
+                }
+            }
+            val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run)
+            val rust = runCatching { machine.use { it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Keeper(engine.ResolveEscalation(a, true)))); it.snapshot() } }
+            if (kotlin.isFailure) {
+                assertTrue(rust.isFailure, "Kotlin refused a retry from $status and Rust did not (seed $seed)")
+            } else {
+                applied++
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(kotlin.getOrThrow()).substringAfter(' '), rust.getOrThrow().substringAfter(' '), "retry from $status, seed $seed")
+            }
+        }
+        assertTrue(applied in 5..299, "only $applied retries were legal")
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {

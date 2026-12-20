@@ -6,7 +6,7 @@
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
 use aive_core::workflow::run::{
-    status_name, workflow_name, Artifact, Entry, Input, Observation, RunError, RunMachine,
+    status_name, workflow_name, Artifact, Command, Entry, Input, Observation, RunError, RunMachine,
     SessionStatus, Spec, StepOutput, Task, Verdict,
 };
 use aive_core::workflow::status::WorkflowStatus;
@@ -77,6 +77,7 @@ fn entry(text: &str) -> Entry {
             },
             tokens: f[9].parse().unwrap(),
             held_attempts: f[10].parse().unwrap(),
+            timed_out_attempts: f[13].parse().unwrap(),
             artifacts: if f[12] == "-" {
                 Vec::new()
             } else {
@@ -124,6 +125,27 @@ fn input(text: &str) -> Input {
             task: f[1].into(),
             status: status(f[2]),
         },
+        'K' => Input::Keeper(match f[2] {
+            "cancel" => Command::Cancel,
+            "plan" => Command::ApprovePlanGate {
+                task: f[1].into(),
+                engine_plan_gate: f[3] == "engine",
+            },
+            "esc" => Command::ResolveEscalation {
+                task: f[1].into(),
+                approved: f[3] == "yes",
+            },
+            "timeout" => Command::EscalateTimedOut {
+                task: f[1].into(),
+                reason: "slow".into(),
+            },
+            "uncertain" => Command::EscalateOutcomeUncertain {
+                task: f[1].into(),
+                reason: "uncertain outcome".into(),
+            },
+            "human" => Command::CompleteHumanApproval { task: f[1].into() },
+            other => panic!("bad command {other}"),
+        }),
         'B' => Input::RoleBudget {
             role: f[1].into(),
             budget: (f[2] != "-").then(|| f[2].parse().unwrap()),
@@ -194,6 +216,8 @@ fn render(result: Result<StepOutput, RunError>) -> String {
         }
         Err(RunError::UnknownTask(task)) => return format!("ERR:unknown:{task}"),
         Err(RunError::NotPending(task)) => return format!("ERR:notpending:{task}"),
+        Err(RunError::RunFinished) => return "ERR:finished".to_owned(),
+        Err(RunError::NotHumanApproval(task)) => return format!("ERR:nothuman:{task}"),
     };
     let deltas = out
         .deltas
@@ -218,6 +242,9 @@ fn render(result: Result<StepOutput, RunError>) -> String {
             }
             if let Some(a) = d.attempt {
                 parts.push(format!("a={a}"));
+            }
+            if let Some(t) = d.timed_out_attempts {
+                parts.push(format!("t={t}"));
             }
             if let Some(h) = d.held_attempts {
                 parts.push(format!("h={h}"));
@@ -358,6 +385,43 @@ fn sessions_reconcile_and_budgets_and_allowances_stop_work_as_kotlin_does() {
         assert!(
             covered(needle) >= 3,
             "the reconcile cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+}
+
+#[test]
+fn keeper_commands_and_gate_decisions_change_a_run_as_the_engine_does() {
+    check("keeper", 3000);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let rows: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("keeper "))
+        .collect();
+    let covered = |needle: &str| {
+        rows.iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "TaskFailed@",
+        "WorkflowFailed@",
+        "HumanDecisionRequired@",
+        "TaskEscalated@",
+        "TaskCompleted@",
+        "TaskCancelled@",
+        "WorkflowCancelled@",
+        "c=OUTCOME_UNCERTAIN",
+        "ERR:finished",
+        "ERR:nothuman",
+        "ERR:Running>Ready",
+        "t=0",
+        "s=Retrying",
+        "s=Escalated",
+    ] {
+        assert!(
+            covered(needle) >= 3,
+            "the keeper cases must cover {needle}: {}",
             covered(needle)
         );
     }

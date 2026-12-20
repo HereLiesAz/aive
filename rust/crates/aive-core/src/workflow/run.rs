@@ -5,6 +5,7 @@
 //! renders it back, and [`RunMachine::step`] with no input that changes anything answers with nothing (an idle cycle is
 //! zero work and `persist == false`, invariant 2 of the design). The rules arrive with slices 2 to 4.
 
+use super::cancel::cancelled_flags;
 use super::graph::Condition;
 use super::readiness::{self, Definition, RunState, RunStatus, RunTask, Settlement, Why};
 use super::status::{self, TaskFact, WorkflowStatus};
@@ -64,6 +65,8 @@ pub struct Task {
     pub held_attempts: u32,
     /// The task's artifacts, in order.
     pub artifacts: Vec<Artifact>,
+    /// `timedOutAttempts`.
+    pub timed_out_attempts: u32,
 }
 
 /// One task's run and definition together, in run order.
@@ -83,6 +86,9 @@ pub enum Input {
         /// Epoch milliseconds.
         now: i64,
     },
+    /// A keeper command or a decided gate (`WorkflowEngine`'s `approvePlanGate`, `resolveEscalation`, `escalateTimedOut`,
+    /// `escalateOutcomeUncertain`, `completeHumanApprovalTask`, `cancelWorkflow`).
+    Keeper(Command),
     /// What the five gateway reads returned for one task, plus Kotlin's verdict on the output (`WorkflowEngine.reconcile`).
     Reconcile(Observation),
     /// A role's token budget changed (`None`: no budget).
@@ -134,6 +140,47 @@ pub enum Input {
         /// Cancel the task.
         cancel: bool,
     },
+}
+
+/// A keeper command or a gate decision.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// `approvePlanGate`: the plan is approved. `engine_plan_gate` is `isHeldAtEnginePlanGate` (no provider run exists yet,
+    /// so the task becomes dispatchable) rather than the provider's own plan (the task runs).
+    ApprovePlanGate {
+        /// The task.
+        task: String,
+        /// Held at the engine's plan gate.
+        engine_plan_gate: bool,
+    },
+    /// `resolveEscalation`: the keeper chose retry (`approved`) or stop.
+    ResolveEscalation {
+        /// The task.
+        task: String,
+        /// Retry it.
+        approved: bool,
+    },
+    /// `escalateTimedOut`: a creature that took too long twice goes to the keeper.
+    EscalateTimedOut {
+        /// The task.
+        task: String,
+        /// Why, in Kotlin's words.
+        reason: String,
+    },
+    /// `escalateOutcomeUncertain`: an effect may or may not have happened; the keeper decides.
+    EscalateOutcomeUncertain {
+        /// The task.
+        task: String,
+        /// Why, in Kotlin's words.
+        reason: String,
+    },
+    /// `completeHumanApprovalTask`: the person decided a human-approval step.
+    CompleteHumanApproval {
+        /// The task.
+        task: String,
+    },
+    /// `cancelWorkflow`: every unfinished task is Cancelled.
+    Cancel,
 }
 
 /// The session's status as the gateway reports it.
@@ -220,6 +267,8 @@ pub struct Delta {
     pub held_attempts: Option<u32>,
     /// New token total.
     pub tokens: Option<u64>,
+    /// New timed-out attempts.
+    pub timed_out_attempts: Option<u32>,
     /// The artifact ids now, in order, when they changed.
     pub artifact_ids: Option<Vec<String>>,
 }
@@ -253,6 +302,10 @@ pub enum RunError {
     UnknownTask(String),
     /// An answer for a question that was not asked.
     NotPending(String),
+    /// A command on a run that already ended (`Workflow ... is already ...`).
+    RunFinished,
+    /// `completeHumanApprovalTask` on a task that is not a human-approval step.
+    NotHumanApproval(String),
 }
 
 /// The machine of one run.
@@ -311,6 +364,9 @@ impl RunMachine {
             next.apply(input, live)?;
         }
         let mut effects = Vec::new();
+        if live {
+            next.release_budget_holds();
+        }
         next.stop_over_budget(&mut effects);
         next.stop_over_allowance(&mut effects);
         for id in std::mem::take(&mut next.fresh_failed) {
@@ -346,6 +402,7 @@ impl RunMachine {
 
     fn apply(&mut self, input: &Input, live: bool) -> Result<(), RunError> {
         match input {
+            Input::Keeper(command) => self.keeper(command)?,
             Input::Reconcile(obs) => {
                 self.index(&obs.task)?;
                 if live {
@@ -413,6 +470,132 @@ impl RunMachine {
             }
         }
         Ok(())
+    }
+
+    fn require_live(&self) -> Result<(), RunError> {
+        if self.status.is_terminal() {
+            Err(RunError::RunFinished)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn move_to(&mut self, at: usize, to: RunStatus) -> Result<(), RunError> {
+        let from = self.entries[at].task.status;
+        if !can_transition(from, to) {
+            return Err(RunError::IllegalTransition { from, to });
+        }
+        self.entries[at].task.status = to;
+        Ok(())
+    }
+
+    /// The keeper's commands and decided gates, each as the engine function of the same name does it.
+    fn keeper(&mut self, command: &Command) -> Result<(), RunError> {
+        match command {
+            Command::ApprovePlanGate {
+                task,
+                engine_plan_gate,
+            } => {
+                self.require_live()?;
+                let at = self.index(task)?;
+                self.move_to(
+                    at,
+                    if *engine_plan_gate {
+                        RunStatus::Ready
+                    } else {
+                        RunStatus::Running
+                    },
+                )?;
+                let t = &mut self.entries[at].task;
+                t.code.clear();
+                if *engine_plan_gate {
+                    t.message.clear();
+                }
+            }
+            Command::ResolveEscalation { task, approved } => {
+                self.require_live()?;
+                let at = self.index(task)?;
+                if *approved {
+                    self.move_to(at, RunStatus::Retrying)?;
+                    let t = &mut self.entries[at].task;
+                    t.attempt += 1;
+                    t.artifacts.clear();
+                    t.code.clear();
+                    t.message.clear();
+                    t.timed_out_attempts = 0;
+                    self.status = WorkflowStatus::Running;
+                } else {
+                    self.move_to(at, RunStatus::Failed)?;
+                    self.events.push(event("TaskFailed", task));
+                    self.events.push(event("WorkflowFailed", ""));
+                    self.status = WorkflowStatus::Failed;
+                }
+            }
+            Command::EscalateTimedOut { task, .. } => {
+                let at = self.index(task)?;
+                self.move_to(at, RunStatus::Escalated)?;
+                self.events.push(event("HumanDecisionRequired", task));
+                self.events.push(event("TaskEscalated", task));
+                self.status = WorkflowStatus::AwaitingHuman;
+            }
+            Command::EscalateOutcomeUncertain { task, reason } => {
+                let at = self.index(task)?;
+                self.move_to(at, RunStatus::Escalated)?;
+                self.events.push(event("HumanDecisionRequired", task));
+                self.events.push(event("TaskEscalated", task));
+                set_reason(&mut self.entries[at].task, "OUTCOME_UNCERTAIN", reason);
+                self.status = WorkflowStatus::AwaitingHuman;
+            }
+            Command::CompleteHumanApproval { task } => {
+                let at = self.index(task)?;
+                if !self.entries[at].spec.human_approval {
+                    return Err(RunError::NotHumanApproval(task.clone()));
+                }
+                self.require_live()?;
+                if self.entries[at].task.status != RunStatus::AwaitingApproval {
+                    self.move_to(at, RunStatus::Completed)?;
+                }
+                self.events.push(event("TaskCompleted", task));
+                let t = &mut self.entries[at].task;
+                t.status = RunStatus::Completed;
+                t.code.clear();
+            }
+            Command::Cancel => {
+                let statuses: Vec<RunStatus> = self.entries.iter().map(|e| e.task.status).collect();
+                if let Some(flags) = cancelled_flags(self.status, &statuses) {
+                    for (e, flag) in self.entries.iter_mut().zip(flags) {
+                        if flag {
+                            e.task.status = RunStatus::Cancelled;
+                            self.events.push(event("TaskCancelled", &e.task.id));
+                        }
+                    }
+                    self.events.push(event("WorkflowCancelled", ""));
+                    self.status = WorkflowStatus::Cancelled;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `releaseRoleBudgetHolds`: a task parked for a spent role budget is Ready once its role has budget again.
+    fn release_budget_holds(&mut self) {
+        for at in 0..self.entries.len() {
+            let t = &self.entries[at].task;
+            if t.status != RunStatus::Blocked || t.code != "ROLE_BUDGET_SPENT" {
+                continue;
+            }
+            let spent = !t.role.is_empty()
+                && self
+                    .budgets
+                    .get(&t.role)
+                    .is_some_and(|&b| self.role_tokens(&t.role) >= b);
+            if !spent {
+                let t = &mut self.entries[at].task;
+                t.status = RunStatus::Ready;
+                t.code.clear();
+                t.message.clear();
+            }
+        }
     }
 
     /// One session's report (`WorkflowEngine.reconcile`'s per-handle body).
@@ -629,6 +812,9 @@ impl RunMachine {
             if now.task.held_attempts != was.task.held_attempts {
                 delta.held_attempts = Some(now.task.held_attempts);
             }
+            if now.task.timed_out_attempts != was.task.timed_out_attempts {
+                delta.timed_out_attempts = Some(now.task.timed_out_attempts);
+            }
             if now.task.tokens != was.task.tokens {
                 delta.tokens = Some(now.task.tokens);
             }
@@ -661,7 +847,7 @@ impl RunMachine {
         for entry in tasks {
             let t = &entry.task;
             text.push_str(&format!(
-                " {}:{}:{}:{}:{}:{}:{}:{}:{}",
+                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
                 t.id,
                 status_name(t.status),
                 t.attempt,
@@ -670,6 +856,7 @@ impl RunMachine {
                 u8::from(t.undecided_failure),
                 t.tokens,
                 t.held_attempts,
+                t.timed_out_attempts,
                 dash(
                     &t.artifacts
                         .iter()
@@ -813,6 +1000,7 @@ mod tests {
                 tokens: 0,
                 held_attempts: 0,
                 artifacts: Vec::new(),
+                timed_out_attempts: 0,
             },
             spec: Spec {
                 id: id.into(),
@@ -833,7 +1021,7 @@ mod tests {
         );
         assert_eq!(
             machine.snapshot(),
-            "run=Running a:Blocked:1:-:-:0:0:0:- b:Ready:1:-:-:0:0:0:-"
+            "run=Running a:Blocked:1:-:-:0:0:0:0:- b:Ready:1:-:-:0:0:0:0:-"
         );
     }
 

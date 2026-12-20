@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /*
- * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 and 2): one machine per live run, fed inputs, answering with
+ * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 4): one machine per live run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`);
  * the Kotlin engine and coordinator stay as the oracle it is tested against. Nothing in the app's loop calls it yet: it
  * switches in at slice 8, and until then `NativeCoreParityTest` is its only caller.
@@ -48,11 +48,35 @@ internal sealed interface RunInput {
     /** What a session spent between the last poll and the stop the machine asked for with `CancelSession`. */
     data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?) : RunInput
 
+    /** A keeper command or a decided gate (slice 4): the engine function of the same name, as machine logic. */
+    data class Keeper(val command: RunCommand) : RunInput
+
     /** Answer to a `CheckRelease` effect: nothing vetoes, release the task. */
     data class Release(val taskId: TaskDefinitionId) : RunInput
 
     /** Answer to a `CheckRelease` effect: a veto. [cancel] is a policy denial (the task is Cancelled); otherwise it stays Blocked with [code] and [message]. */
     data class Veto(val taskId: TaskDefinitionId, val code: String, val message: String, val cancel: Boolean) : RunInput
+}
+
+/** The keeper commands and gate decisions the machine decides; Kotlin keeps every wording and the gate store. */
+internal sealed interface RunCommand {
+    /** `approvePlanGate`; [enginePlanGate] is `TaskRun.isHeldAtEnginePlanGate()`. */
+    data class ApprovePlanGate(val taskId: TaskDefinitionId, val enginePlanGate: Boolean) : RunCommand
+
+    /** `resolveEscalation`: retry ([approved]) or stop. */
+    data class ResolveEscalation(val taskId: TaskDefinitionId, val approved: Boolean) : RunCommand
+
+    /** `escalateTimedOut`. */
+    data class EscalateTimedOut(val taskId: TaskDefinitionId, val reason: String) : RunCommand
+
+    /** `escalateOutcomeUncertain`; [reason] is also the blocking message. */
+    data class EscalateOutcomeUncertain(val taskId: TaskDefinitionId, val reason: String) : RunCommand
+
+    /** `completeHumanApprovalTask`. */
+    data class CompleteHumanApproval(val taskId: TaskDefinitionId) : RunCommand
+
+    /** `cancelWorkflow`. */
+    data object Cancel : RunCommand
 }
 
 /** Kotlin's verdict on a finished session's output; it reads the artifact bodies, so it decides. */
@@ -75,6 +99,7 @@ internal data class RunTaskChange(
     val message: String?,
     val attempt: Int? = null,
     val heldAttempts: Int? = null,
+    val timedOutAttempts: Int? = null,
     /** The new total of tokens used. */
     val tokens: Long? = null,
     /** The artifact ids now, in order, when they changed; Kotlin keeps the bodies and merges by id. */
@@ -131,7 +156,7 @@ private fun dash(text: String?): String = if (text.isNullOrEmpty()) "-" else tex
 
 /**
  * The snapshot of [run] as Kotlin renders it, the oracle for the machine's: `run=<status>` then one
- * `id:status:attempt:code:message:undecided:tokens:held:artifactIds` per task, sorted by id, spaces of a message written `_`.
+ * `id:status:attempt:code:message:undecided:tokens:held:timedOut:artifactIds` per task, sorted by id, spaces of a message written `_`.
  */
 internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDefinitionId> = emptySet()): String =
     buildString {
@@ -143,6 +168,7 @@ internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDe
                 .append(':').append(if (id in undecidedFailures) 1 else 0)
                 .append(':').append(taskRun.usage?.totalTokens ?: 0L)
                 .append(':').append(taskRun.heldAttempts)
+                .append(':').append(taskRun.timedOutAttempts)
                 .append(':').append(dash(taskRun.artifacts.joinToString("+") { it.id.value }))
         }
     }
