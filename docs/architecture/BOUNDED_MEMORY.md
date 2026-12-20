@@ -1,6 +1,6 @@
 # Bounded memory: no pass reads the whole bank
 
-Status: **design**. Records what already holds, what does not, and the order the rest is built in.
+Status: **design, with the recall-index budget and some keyed lineage reads built** (see "Recall indexes" below). Records what already holds, what does not, and the order the rest is built in.
 
 ## The rule
 
@@ -25,7 +25,7 @@ The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md
 | Associators with `Int.MAX_VALUE` limits | compare every memory to every other | candidate sets from the keyword table and the vector index, top-K per memory |
 | `condensationClusters`, `episodeNodes`, `relatedNeighborhood` | scan all nodes and edges | per-pass window over unprocessed episodes plus their neighbourhood |
 | Memory Web | laid out every node (drawing was already capped by camera focus) | **Built:** the largest 6,000 nodes are laid out (`SPATIAL_MEMORY_NODE_LIMIT`); next, rank by the focus before layout |
-| Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads |
+| Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads. **Built for** `nodeForHost`, hit provenance and `condensedFrom` (keyed: `nodesByIds`, `edgesTouching`, `episodesByIds`); the selected-bank publish reuses the layer's cached merge. **Not built for** `triggersFor`, `history`, `roleLessons`, `webSource`, `bisociate`, the UI's `snapshot` and `markMergeContrasts`, which still merge or read the lineage whole |
 
 ## The store contract this needs
 
@@ -48,6 +48,48 @@ The vector index is already one: a similarity search needs no scan. The word ind
 ## Narrow reads built since
 
 `MemoryStore.revision()` (one row, or the cache), `episodeIds()` (one column) and `episodesBySource(source)` (indexed by `memory_episode.source_session_id`, added by migration `3.sqm` and filled lazily in pages for older banks) replace whole-bank `read()` calls that only wanted a revision, the episode ids of an import, or the executor "already recorded" check. A keyed read that cannot decode a row throws `MemoryStoreCorruptionException`. **Still whole-bank:** `SqlMemoryStore.read()` and a commit on a bank already loaded into memory; the legacy `MemoryRecallIndex` (built once per snapshot off the caller's thread, tokenizing every memory) is bypassed only by the subgraph path above, which is behind a flag; the cue recall asks `banks.known()` and reads each bank once per cue. The index's BM25 tokenizing now runs in yielding chunks of 200 (`MemoryBm25Index.build`) on the index dispatcher. The per-cue bank fan-out has no result-preserving prefilter: the semantic grip can return a tag that shares no word with the cue, so skipping banks by `memory_term` would change recall; it stays open as a recall-quality decision.
+
+## Recall indexes: one budget, and what is measured (the owner, 2026-12-20)
+
+The owner's rules: storage is never the problem, RAM is; the hereditary search must not cache the same bank twice; no pass reads a whole bank or merges a whole lineage when keyed reads exist; every retained bank still takes part in recall; nothing is deleted, capped or deduplicated. The later "generations reach" (a setting that bounds the cache, off by default) is not built here and nothing here makes it harder: it only reads fewer banks, and the budget below counts whatever is read.
+
+**What holds the RAM.** A recall index (`MemoryRecallIndex`: nodes, episodes, BM25 postings, supersession set, graphs, plus a similarity index) is a derived cache of one snapshot. The app holds one per workflow layer, over that workflow's *lineage view*, so an ancestor bank is indexed again in every descendant, and one per other bank for read-only recall. Before this change the read-only ones were capped at four, so a recall that reached more than four banks rebuilt every index on every recall; the layers' indexes were not capped at all.
+
+**Measured** (`MemoryIndexMeasurementTest`, desktop; deterministic counts, not time): an 8-bank chain plus 8 unrelated banks, 1,500 memories each, every chain workflow recalling twice. "Bank-equivalents" is memories indexed divided by 1,500; the least possible is 16.
+
+| Count | Before | After (no budget) | After (budget 20,000) |
+| --- | --- | --- | --- |
+| (a) recall-index builds | 192 | 23 | 200 |
+| (a) memories indexed, in bank-equivalents | 220.0 | 51.0 | 256.0 |
+| (a) builds covering one unrelated bank | 16 each | 1 each | 16 each |
+| (a) builds covering one chain bank | 8 to 15 | 2 to 8 | 16 each |
+| (b) index instances alive at once (peak) | 12 | 23 | 13 |
+| (b) bank-equivalents alive at once (peak) | 40.0 | 51.0 | 13.0 |
+| (b) instances covering one chain bank at once (peak) | 1 to 8 | 2 to 8 | 0 to 1 |
+| (c) whole-bank reads, 16 recalls (per recall) | 334 (18 to 24) | 262 (16 to 17) | 262 (16 to 17) |
+| (c) whole-bank reads, `nodeForHost` x3 | 24 | 0 | 0 |
+| (c) whole-bank reads, selected-bank publish x3 | 72 | 72 | 72 |
+| Heap delta after GC (information only, one run) | 157 MB | 210 MB | 40 MB |
+| Recall results (checksum of every hit id and score) | -1218827189 | -1218827189 | -1218827189 |
+
+How to read it. Without a budget the old four-tool cap's thrashing is gone (192 builds became 23, one per tool), but it is replaced by holding all of them, so the peak alive count rises: the *same chain bank is still indexed once per descendant layer* (up to 8 times), which is the duplication the owner objects to, and it is **not fixed**. With a budget of 20,000 memories the heap is bounded (peak held 19,500 memories) and the results are identical, but a working set larger than the budget thrashes (200 builds), so the budget is a bound on RAM that trades CPU, not a fix for duplication. The default is 60,000 memories (`RecallIndexBudget.DEFAULT_MAX_MEMORIES`).
+
+**Built**
+
+- `RecallIndexBudget`: one least-recently-used budget over every recall index, the layers' and the read-only banks'. Past the limit it drops whole tools' indexes (never the one in use). A dropped index is a derived cache: nothing is deleted, the next recall builds it again, and recall results are unchanged (the test compares a checksum). Replaces "at most four read-only tools" (now a cap of 64 tool objects, which are light). A settings change drops them all.
+- The term-frequency path (`collectiveFrequencies`) used a second read-only tool per bank, without an embedder, so each bank was indexed twice; it now uses the one tool recall uses.
+- Keyed reads instead of merging the lineage: `nodeForHost` (`nodesByIds`), hit provenance (`episodesByIds`, and only for a hit that does not say which workflow made it), `condensedFrom` (`edgesTouching`, `nodesByIds`).
+- The selected-bank publish reuses the layer's cached lineage merge instead of merging every ancestor again each time.
+
+**Not built (the order to do it in)**
+
+1. **One index per physical bank, composed at query time.** The lineage view's index is one `MemoryRecallIndex` over the merged snapshot, so BM25's rarity, the supersession set (an edge in a descendant can supersede an ancestor's memory) and the pair-summary links are global to it. Sharing a per-bank index needs per-bank postings and counts that are summed at query time, and a supersession mask over the ancestors, with results proven equal to the merged index. It is the change that removes the duplication, and the largest.
+2. A recall still takes one whole-snapshot read per bank of its lineage (the index's freshness check, `GraphMemoryTool.index`): a cheap per-bank revision stamp would replace it. The selected-bank publish still reads every bank for the summaries (`summaryOf`, `BankStamp`) and the whole lineage for the UI's `snapshot`.
+3. `triggersFor` rebuilds the keyword table from the whole lineage when an ancestor adds a node: a table per bank, composed at query time.
+4. `SqlMemoryStore.loadUnlocked` still caches the whole bank snapshot, and `summaryOf` reads every bank fully.
+5. `LineageMemoryStore.vectors` is the workflow's own bank, so an ancestor's memories get their vector saved again in each descendant's `memory_vector`. That is storage, not RAM, so it was left; routing each vector to the bank that owns the memory would write into an ancestor's bank.
+6. The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) are unbounded in the number of workflows.
+7. Not tried on a device. The heap figures above are one desktop run.
 
 ## Order
 
