@@ -17,7 +17,8 @@ import kotlinx.coroutines.sync.withLock
  * holds no copy of its own.
  *
  * It only ever drops what the tools hold; it is not a limit on what recall reads. Every retained bank still takes part in recall.
- * A later "generations reach" setting would lower [maxMemories]'s pressure by reading fewer banks; it needs nothing from this class.
+ * The "generations reach" setting ([GraphMemoryTool]'s `generationsReach`) bounds what a tool holds here to its nearest banks; the rest are read for the call
+ * and let go ([letGo]), and recall reads every bank all the same.
  */
 class RecallIndexBudget(
     /** How many memories the held recall indexes may cover in all; [Long.MAX_VALUE] holds everything. */
@@ -123,6 +124,14 @@ class RecallIndexBudget(
             if (entry.key == keep || entry.key in read) continue
             total -= entry.value.nodes.size
             iterator.remove()
+        }
+    }
+
+    /** Lets go of the held snapshots of [identities] that no held view reads (banks beyond a generations reach, read for one call); a snapshot a held view reads stays. */
+    internal suspend fun letGo(identities: Collection<Any>) {
+        mutex.withLock {
+            val read = distinctBanks().mapTo(HashSet()) { it.identity }
+            identities.forEach { if (it !in read) snapshots.remove(it) }
         }
     }
 

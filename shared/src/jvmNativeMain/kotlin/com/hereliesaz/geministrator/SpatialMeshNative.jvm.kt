@@ -4,11 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.MeshChunks
-import uniffi.aive_ffi.MeshChunks
 import uniffi.aive_ffi.buildAntagonistMesh
 import uniffi.aive_ffi.buildMyceliumMesh
-import uniffi.aive_ffi.MeshChunks
-import uniffi.aive_ffi.buildAntagonistMesh
 import uniffi.aive_ffi.buildMyceliumMeshBetween
 
 /** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
@@ -19,6 +16,7 @@ internal actual fun buildMyceliumNative(
     keepEvery: Int,
     cinematic: Boolean,
     sink: (FloatArray, Int) -> Unit,
+    beads: (FloatArray) -> Unit,
 ): Boolean {
     // Nothing to build: the boundary is not crossed.
     if (cords.isEmpty()) return true
@@ -37,7 +35,7 @@ internal actual fun buildMyceliumNative(
             // The library loaded but refused a batch this code built: a mismatch between the two, named for the keeper like a library that did not load.
             throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's mesh batch (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
         }
-        pass(mesh, sink)
+        drain(mesh, sink, beads)
         from = to
     }
     return true
@@ -76,12 +74,6 @@ private fun meshBetween(cords: List<SpatialRenderCord>, keepEvery: Int, cinemati
     return buildMyceliumMeshBetween(ends, seeds, widths, blurs, cinematic, keepEvery.toUInt())
 }
 
-/** Hands the mesh to [sink] a chunk at a time, then lets the native memory go. */
-private fun pass(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit) {
-    drain(mesh, sink)
-    return true
-}
-
 internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
     NativeCore.require()
     val mesh = try {
@@ -89,13 +81,18 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the Antagonist (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
-    drain(mesh, sink)
+    drain(mesh, sink) {}
     return true
 }
 
 /** Reads [mesh] a 4 MB chunk at a time into [sink] and frees it: the vertices are never one buffer on the Java heap. */
-private fun drain(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit) {
+private fun drain(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit, beads: (FloatArray) -> Unit) {
     try {
+        // The beads: four floats each, a few tens of thousands, not vertices.
+        val placeBytes = mesh.beadBytes()
+        val places = FloatArray(placeBytes.size / 4)
+        ByteBuffer.wrap(placeBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(places)
+        if (places.isNotEmpty()) beads(places)
         // One array for every chunk: the world is held once in the builder, not again here.
         val floats = FloatArray(NATIVE_MESH_CHUNK_FLOATS)
         for (index in 0 until mesh.chunkCount().toInt()) {

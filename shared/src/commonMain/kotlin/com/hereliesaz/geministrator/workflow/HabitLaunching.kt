@@ -1,12 +1,14 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.IntegrationPolicy
+import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TestDesignPolicy
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.memory.procedural.ActionHabits
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
+import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 
 /**
  * The launch path of an event-triggered macro that has no run to join (docs/architecture/HABITS_AS_MEMORY.md; macro-capture
@@ -28,6 +30,10 @@ class HabitLaunching(
     private val propose: suspend (workflowId: String, ref: String, idPrefix: String) -> HabitInvocation.Result = { workflowId, ref, idPrefix ->
         MemoryRuntimeBridge.habitLaunchProposer?.invoke(workflowId, ref, idPrefix) ?: HabitInvocation.Result.Refused("Habit replay is off.")
     },
+    /** The chained tasks a sequence reference (`seq:`, see [HabitSequences]) proposes; each step is gated as a single habit's step is. */
+    private val proposeSequence: suspend (workflowId: String, ref: String, idPrefix: String) -> HabitInvocation.SequenceResult = { workflowId, ref, idPrefix ->
+        MemoryRuntimeBridge.habitSequenceProposer?.invoke(workflowId, ref, idPrefix) ?: HabitInvocation.SequenceResult.Refused("Habit replay is off.")
+    },
     /** As in [HabitLiveFiring]: whether any earlier use needed consent or declared an effect; false means none did. */
     private val needsApproval: suspend (operation: String) -> Boolean? = { operation ->
         MemoryRuntimeBridge.actionHabitNeedsApproval?.invoke(operation)
@@ -41,33 +47,39 @@ class HabitLaunching(
     }
 
     suspend fun plan(launch: HabitLaunch, definitionId: WorkflowDefinitionId): Plan {
-        val prefix = "${EventHabitCues.HABIT_TASK_PREFIX}launch-${safe(launch.ref.removePrefix("proc:"))}"
-        val proposed = when (val result = propose(launch.runId.value, launch.ref, prefix)) {
-            is HabitInvocation.Result.Refused -> return Plan.Refused(result.reason)
-            is HabitInvocation.Result.Proposed -> result.task
+        val prefix = "${EventHabitCues.HABIT_TASK_PREFIX}launch-${EventHabitCues.refTag(launch.ref)}"
+        val steps: List<TaskDefinition> = if (HabitSequences.operationsOf(launch.ref) != null) {
+            when (val result = proposeSequence(launch.runId.value, launch.ref, prefix)) {
+                is HabitInvocation.SequenceResult.Refused -> return Plan.Refused(result.reason)
+                is HabitInvocation.SequenceResult.Proposed -> result.tasks
+            }
+        } else {
+            when (val result = propose(launch.runId.value, launch.ref, prefix)) {
+                is HabitInvocation.Result.Refused -> return Plan.Refused(result.reason)
+                is HabitInvocation.Result.Proposed -> listOf(result.task)
+            }
         }
-        val operation = proposed.name.removePrefix("Habit: ")
-        val ungated = ActionHabits.isAction(operation) && needsApproval(operation) == false
+        // A step's operation is what follows the colon of its name: "Habit: op" or "Habit step n of m: op".
+        val operations = steps.map { it.name.substringAfter(": ") }
+        val ungated = operations.filter { ActionHabits.isAction(it) && needsApproval(it) == false }.toSet()
         val seed = WorkflowDefinition(
             id = definitionId,
-            name = proposed.name.take(80),
-            description = "One habit's step, started by an event (${launch.source}).",
+            name = steps.first().name.take(80),
+            description = "One habit's steps, started by an event (${launch.source}).",
             tasks = emptyList(),
             integrationPolicy = IntegrationPolicy.Manual,
             testDesignPolicy = TestDesignPolicy.None,
         )
         val definition = try {
             composition.addProposedTasks(
-                seed, listOf(proposed),
-                continuedUse = { op -> (ungated && op == operation) || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
+                seed, steps,
+                continuedUse = { op -> op in ungated || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
             )
         } catch (refusal: IllegalArgumentException) {
             return Plan.Refused(refusal.message ?: "the run could not take it.")
         }
-        return Plan.Ready(definition, proposed.objective, operation)
+        return Plan.Ready(definition, steps.first().objective, operations.joinToString(" then "))
     }
-
-    private fun safe(text: String): String = text.map { if (it.isLetterOrDigit() || it == '.' || it == '_') it else '-' }.joinToString("")
 
     companion object {
         /** How long a launch waits for the run on screen to finish before it is dropped (a run replaces the one on screen, so it never starts over one). */

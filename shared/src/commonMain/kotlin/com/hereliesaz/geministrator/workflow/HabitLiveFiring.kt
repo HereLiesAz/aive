@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
@@ -9,6 +10,7 @@ import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
 import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
+import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 import com.hereliesaz.geministrator.policy.PolicyEffect
 
 /**
@@ -31,6 +33,10 @@ class HabitLiveFiring(
     private val composition: WorkflowCompositionService,
     private val propose: suspend (ref: String, idPrefix: String) -> HabitInvocation.Result = { ref, idPrefix ->
         MemoryRuntimeBridge.habitRefProposer?.invoke(ref, idPrefix) ?: HabitInvocation.Result.Refused("Habit replay is off.")
+    },
+    /** The chained tasks a sequence reference (`seq:`, see [HabitSequences]) proposes, for the run [WorkflowRun.id]; each step is gated as a single habit's step is. */
+    private val proposeSequence: suspend (workflowId: String, ref: String, idPrefix: String) -> HabitInvocation.SequenceResult = { workflowId, ref, idPrefix ->
+        MemoryRuntimeBridge.habitSequenceProposer?.invoke(workflowId, ref, idPrefix) ?: HabitInvocation.SequenceResult.Refused("Habit replay is off.")
     },
     /**
      * For an action habit (a replay of an agent's own tool call): whether any earlier use needed the keeper's consent or declared
@@ -77,22 +83,32 @@ class HabitLiveFiring(
                 "Habit ${choice.ref} was not added: the run had already finished, so there was nothing left to add a step to.",
             )
         }
-        val prefix = "${EventHabitCues.HABIT_TASK_PREFIX}${safe(choice.taskId.value)}-${safe(choice.ref.removePrefix("proc:"))}"
+        val prefix = "${EventHabitCues.HABIT_TASK_PREFIX}${safe(choice.taskId.value)}-${EventHabitCues.refTag(choice.ref)}"
         if (definition.tasks.any { it.id.value == "$prefix-1" }) {
             return say(PolicyEffect.Deny, "habit-ignored", "Habit ${choice.ref} was ignored: it was already added for ${task.name}, and it is added once.")
         }
-        val proposed = when (val result = propose(choice.ref, prefix)) {
-            is HabitInvocation.Result.Refused ->
-                return say(PolicyEffect.Deny, "habit-ignored", "Habit ${choice.ref} was ignored: ${result.reason}")
-            is HabitInvocation.Result.Proposed -> result.task
+        val steps: List<TaskDefinition> = if (HabitSequences.operationsOf(choice.ref) != null) {
+            when (val result = proposeSequence(run.id.value, choice.ref, prefix)) {
+                is HabitInvocation.SequenceResult.Refused ->
+                    return say(PolicyEffect.Deny, "habit-ignored", "Habit ${choice.ref} was ignored: ${result.reason}")
+                is HabitInvocation.SequenceResult.Proposed -> result.tasks
+            }
+        } else {
+            when (val result = propose(choice.ref, prefix)) {
+                is HabitInvocation.Result.Refused ->
+                    return say(PolicyEffect.Deny, "habit-ignored", "Habit ${choice.ref} was ignored: ${result.reason}")
+                is HabitInvocation.Result.Proposed -> listOf(result.task)
+            }
         }
-        val operation = proposed.name.removePrefix("Habit: ")
-        val ungated = com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(operation) && needsApproval(operation) == false
+        val proposed = steps.first()
+        // A step's operation is what follows the colon of its name: "Habit: op" or "Habit step n of m: op".
+        val ungated = steps.map { it.name.substringAfter(": ") }
+            .filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) && needsApproval(it) == false }.toSet()
         val extended = try {
             composition.addProposedTasks(
-                definition, listOf(proposed), connectFrom = setOf(choice.taskId),
+                definition, steps, connectFrom = setOf(choice.taskId),
                 // Continued use the keeper approved, or a habit whose every use ran ungated: neither is asked again.
-                continuedUse = { op -> (ungated && op == operation) || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
+                continuedUse = { op -> op in ungated || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
             )
         } catch (refusal: IllegalArgumentException) {
             return say(PolicyEffect.Deny, "habit-not-eligible", "Habit ${choice.ref} was not added: ${refusal.message ?: "the run could not take it."}")
