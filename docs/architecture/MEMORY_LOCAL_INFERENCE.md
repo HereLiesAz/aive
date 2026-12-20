@@ -42,7 +42,6 @@ The policy is preference ordering, not a promise that a provider exists. The run
 | Windows | WebGPU/DirectML when registered, otherwise CUDA when available | ORT CPU |
 | macOS | CoreML/WebGPU when exposed by the installed runtime/plugin | ORT CPU |
 | Linux | CUDA, then registered WebGPU/ROCm/MIGraphX providers | ORT CPU |
-| Web | WebGPU | WASM |
 
 Android disables NNAPI's CPU implementation on API 29+ so unsupported NNAPI work can fall back to ORT CPU rather than quietly presenting NNAPI CPU execution as accelerator work.
 
@@ -61,7 +60,7 @@ The trained artifact is resolved separately from hardware selection. Platform ar
 - `SessionConfigured`: an EP/device was selected and the session was created, but no claim is made that graph nodes actually executed there.
 - `ProfiledRun`: a completed inference produced provider evidence.
 
-Desktop and Android ORT sessions profile the first run and report the providers that actually executed graph nodes, whether CPU fallback occurred, and the accelerated-node fraction. Browser WebGPU profiling is used only as positive proof that GPU work occurred; if WebGPU was selected but no GPU profiling event is observed, the report stays conservative rather than claiming acceleration.
+Desktop and Android ORT sessions profile the first run and report the providers that actually executed graph nodes, whether CPU fallback occurred, and the accelerated-node fraction.
 
 `isHardwareAccelerated` is true only when an observed non-CPU device appears in `actualDevices`. Merely owning a GPU is insufficient.
 

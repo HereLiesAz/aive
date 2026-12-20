@@ -28,9 +28,8 @@ The Aive is not an IDE. Source editing, terminals, and generic filesystem toolin
 - Android — namespace `com.hereliesaz.aive`; application ID `com.hereliesaz.aive` for both the `play` and `github` flavors (GitHub installs made under the earlier ID do not upgrade in place)
 - Desktop JVM
 - Independent headless JVM runtime (`cliApp/`), sharing the same engine and policy boundary
-- Web (WebAssembly; the browser app is a preview for 1.0)
 
-Shared code must remain portable across all four targets.
+Shared code must remain portable across all three targets.
 
 ## Active modules
 
@@ -42,7 +41,6 @@ mcpBridge/    stdio MCP server that talks to the running desktop app's control A
 androidApp/   Android launcher
 desktopApp/   Desktop launcher
 cliApp/       Headless JVM runtime, terminal launcher and local control daemon
-webApp/       browser launcher
 ~~~
 
 Outside the Gradle graph: `relay/` (the remote-access relay) and `connector/` (the Claude connector) are Cloudflare Workers tested with plain Node; `native/bitcos` and `native/djl-tokenizer` are Rust crates; `tools/` holds the standalone tooling (the training and benchmark scripts); `site/` is the Pages landing page.
@@ -51,7 +49,7 @@ The root Gradle settings are the authoritative active build graph.
 
 ### Inside `shared/`
 
-Source sets: `commonMain` (everything portable), `androidMain`, `desktopMain`, `wasmJsMain`, `webMain`, and `jvmArchiveMain` (JVM-only archive code compiled into both JVM targets).
+Source sets: `commonMain` (everything portable), `androidMain`, `desktopMain`, and `jvmArchiveMain` (JVM-only archive code compiled into both JVM targets).
 
 The packages under `commonMain/.../geministrator/` are:
 
@@ -60,7 +58,7 @@ The packages under `commonMain/.../geministrator/` are:
 | `domain` | workflow, task, run, role, artifact and project models |
 | `workflow` | the engine, the runtime coordinator, executor integrations, launch, rerun, approval, deadlines, spend breakers; `improvement`, `refinement`, `schedule` below it |
 | `events`, `log` | the executor-neutral event journal (hash-chained), the run log |
-| `persistence` | the workflow store (SQLite on Android and desktop, Settings on web), snapshots, `.ive` project files |
+| `persistence` | the workflow store (SQLite on Android and desktop), snapshots, `.ive` project files |
 | `orchestration` | the planner, plan review, local orchestration specialists and utilities |
 | `queen`, `research` | the Queen, the Nanny and the Antagonist (disputes, suggestions, takeover), collective answers, bounded research |
 | `memory`, `retrieval`, `vector` | the memory layer, context retrieval, vector indexes |
@@ -258,7 +256,7 @@ The stable's starter picker and breed assignment, language-model packages that n
 
 The current persistence schema is `3`. Schema `2` introduced executor-neutral task definitions and task runs (schema `1` role-backed tasks/runs are mapped to `TaskExecutor.RoleAgent`); schema `3` rewrites legacy provider and GitHub artifact IDs to include the task attempt so retries cannot collide. Migrations preserve workflow IDs, task-run IDs, statuses, provider IDs, artifacts, and progress, and are written back immediately.
 
-`WorkflowPersistenceFactory.durable` is the one store per process. Android (`aive-workflows.db`) and desktop (`~/.aive/workflows.db`) use `SqlWorkflowPersistence`: one SQLite row per project, definition, run, event, role, artifact and approval gate. The web build keeps `SettingsWorkflowPersistence`, whose snapshot lives under `geministrator.workflow.persistence.v2`; it is a preview for 1.0. Both write the same JSON, so whole-store export and import and `.ive` project files are identical across backends. See [Persistence](PERSISTENCE.md) for detail.
+`WorkflowPersistenceFactory.durable` is the one store per process. Android (`aive-workflows.db`) and desktop (`~/.aive/workflows.db`) use `SqlWorkflowPersistence`: one SQLite row per project, definition, run, event, role, artifact and approval gate. `SettingsWorkflowPersistence` (a snapshot under `geministrator.workflow.persistence.v2`) writes the same JSON, so whole-store export and import and `.ive` project files are identical across backends. See [Persistence](PERSISTENCE.md) for detail.
 
 The keeper's own non-secret choices (the camera scheme, layout positions, drafts) go through `DurableUiStateStore` and small per-device settings. Secrets stay in the platform's secure stores.
 
@@ -283,13 +281,12 @@ Pushes to `main`:
 - test the Claude connector Worker (Node)
 - build Android release artifacts
 - build a Desktop distribution
-- build the Wasm web app
 - upload Android and Desktop artifacts
 - derive the four-part public build version through the centralized `HereLiesAz/workflows` version action
 - publish exact-build assets into the grouped GitHub Release through the centralized release action
-- deploy the Pages site: the intro page at the root, the apps page under `/apps/`, the privacy and terms pages (generated from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md` by `site/legal_pages.py`), and the Aive web app under `/app/`. Everything but `/app/` is static, staged by `site/stage.sh`, and deploys independently of the builds: when the web app artifact is missing, the site still deploys without `/app/`.
+- deploy the Pages site: the intro page at the root, the apps page under `/apps/`, the privacy and terms pages (generated from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md` by `site/legal_pages.py`). It is static, staged by `site/stage.sh`.
 
-The build runs on JDK 21, and every module (Android included) targets JVM 21 bytecode. H2G2 and its Conveyance dependencies resolve their published Kotlin Multiplatform metadata and platform variants from public JitPack. Android, desktop and Wasm use the same release coordinates; no composite source checkouts or Maven Local substitutions are required.
+The build runs on JDK 21, and every module (Android included) targets JVM 21 bytecode. H2G2 and its Conveyance dependencies resolve their published Kotlin Multiplatform metadata and platform variants from public JitPack. Android and desktop use the same release coordinates; no composite source checkouts or Maven Local substitutions are required.
 
 The sideloaded GitHub-flavor APK is built and signed by `multiplatform.yml` (the `android-keystore`
 action, then `assembleGithubRelease` and `bundlePlayRelease` with a timestamp-derived monotonic

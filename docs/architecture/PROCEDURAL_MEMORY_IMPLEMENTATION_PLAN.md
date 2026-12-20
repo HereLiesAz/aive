@@ -14,7 +14,7 @@ Status: **Milestones 0 to 3 are built (trace collector, durable sidecar store, c
 4. **Safety defaults:** Capture is configurable; suggestions are opt-in, invocation requires explicit selection; automatic low-risk reflex activation is a later separately gated capability. Mutating steps always retain existing permission and approval requirements.
 5. **Remote peers:** Full-duplex MCP provides symmetrical coordination and reports; not a remote shell, second task scheduler, source of truth, or permission system.
 6. **Persistence:** Use a dedicated per-workflow `ProcedureStore` interface (in-memory test backend, durable SQLDelight-backed platform adapters). Do not add executable free text to `MemorySnapshot` or put large script bodies in general Settings.
-7. **Compatibility:** Android, Desktop and Wasm retain the common data model; platform-specific executor coverage is explicit rather than assumed.
+7. **Compatibility:** Android and Desktop retain the common data model; platform-specific executor coverage is explicit rather than assumed.
 
 The milestones below were drawn as a chain (0 contract, 1 tracing, 2 store, 3 candidates, then 4 to 9). Only 0 to 3 were built.
 
@@ -64,7 +64,7 @@ The milestones below were drawn as a chain (0 contract, 1 tracing, 2 store, 3 ca
 - Append-only candidate/validation/runs journal with atomic status transitions and optimistic revision/concurrency control.
 - One writable library per workflow run, ancestor read through existing `MemoryBanks`/`MemoryLineage` rules; other same-project workflow libraries remain read-only.
 - Link episode IDs both directions at the application layer, without creating model-writable execution edges. Handle lineage merge, additive export/import and revoked source evidence (there is no clear, forget or raw purge: the owner removed them, and import only adds).
-- Provide stable migrations/backward compatibility across Android/Desktop/Web. No browser-local privilege assumptions.
+- Provide stable migrations/backward compatibility across Android/Desktop.
 
 **Tests:** Process restart; migration; lineage and cross-project isolation; additive import (a held version stays as it is); concurrent version approval; corrupted blobs; tampered digest; duplicate IDs.
 
@@ -74,7 +74,7 @@ The milestones below were drawn as a chain (0 contract, 1 tracing, 2 store, 3 ca
 
 The SQLDelight `ProcedureDatabase` schema is separate from the contextual `MemoryDatabase`: its own database per workflow bank holds candidate definitions, attributed evidence, a structured/redacted execution-receipt journal, and a monotonically advancing revision. Common validation runs inside the storage transaction and rejects cross-bank records, duplicate versions and receipts, dangling evidence, and invalid snapshots. The SQLite revision is read on every operation to reject stale writers after process restart. `clear(expectedRevision)` erases the sidecar's records while advancing its revision.
 
-Platform adapters are `androidSqlProcedureCatalog`, `desktopSqlProcedureCatalog`, and `webProcedureCatalog`. The browser adapter uses a separately named OPFS worker; storage failure falls back to session-only in-memory memory and can be reported to the host. The platform memory bootstraps inject their procedure catalog into `MemoryLayerController` so opt-in redacted executor receipts are journaled *before* the corresponding contextual summary is queued. Tests exercise durable SQL reopen, stale revisions, corrupt/inconsistent writes, bank lineage, and receipt deduplication.
+Platform adapters are `androidSqlProcedureCatalog` and `desktopSqlProcedureCatalog`. Storage failure falls back to session-only in-memory memory and can be reported to the host. The platform memory bootstraps inject their procedure catalog into `MemoryLayerController` so opt-in redacted executor receipts are journaled *before* the corresponding contextual summary is queued. Tests exercise durable SQL reopen, stale revisions, corrupt/inconsistent writes, bank lineage, and receipt deduplication.
 
 **Remaining before this milestone is complete:** stable content-addressed code/blob storage, bounded export/import, explicit deletion of proposals derived from individually forgotten or raw-purged episodes, cross-process multi-writer benchmark, migrations for later schema versions, and user-facing procedure-library management. No procedure is executable; even an evidence entry claiming `Verified` remains only a report. Until verification/promotion exists, candidates remain inspection-only.
 

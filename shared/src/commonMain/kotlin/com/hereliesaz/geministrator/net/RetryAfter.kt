@@ -25,7 +25,7 @@ const val MAX_RETRY_AFTER_MILLIS: Long = 5 * 60 * 1000L
  */
 fun parseRetryAfterMillis(header: String?): Long? = retryAfterHeaderRule(header)
 
-/** The Kotlin rule of [parseRetryAfterMillis]: the browser's, and the oracle for `aive_rules::parse_retry_after_millis`. */
+/** The Kotlin rule of [parseRetryAfterMillis]: the oracle for `aive_rules::parse_retry_after_millis`. */
 fun parseRetryAfterMillisInKotlin(header: String?): Long? {
     val seconds = header?.trim()?.toLongOrNull() ?: return null
     if (seconds < 0) return null
@@ -56,7 +56,7 @@ fun backoffMillis(
     capMillis: Long = 60_000L,
 ): Long = backoffRule(consecutiveFailures, retryAfterMillis, baseMillis, capMillis)
 
-/** The Kotlin rule of [backoffMillis]: the browser's, and the oracle for `aive_rules::backoff_millis`. */
+/** The Kotlin rule of [backoffMillis]: the oracle for `aive_rules::backoff_millis`. */
 fun backoffMillisInKotlin(
     consecutiveFailures: Int,
     retryAfterMillis: Long? = null,

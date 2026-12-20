@@ -208,7 +208,7 @@ The production-safe form has these rules:
 - aggregation preserves meaningful disagreement and cannot treat candidate agreement as verification
 - a separate verifier role runs after aggregation and produces a `Verification` artifact
 - downstream tasks that depended on the original task are also rewired to wait for the injected verifier
-- the genealogy-gate executor is registered centrally by `ApplicationRuntime.create()`, so Android, Desktop, JS, and Wasm share the same runtime behavior while retaining their platform-specific executor integrations
+- the genealogy-gate executor is registered centrally by `ApplicationRuntime.create()`, so Android and Desktop share the same runtime behavior while retaining their platform-specific executor integrations
 
 Centralized MoA can be selected explicitly or through `ResourceAware` authorization. Resource-aware selection never invents proposer roles, never broadens permissions, and falls back to `Single` when the configured resource constraints cannot be established from durable telemetry.
 

@@ -35,7 +35,6 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 | `multiplatform-settings` | 1.3.0 | 1.3.0 | stay | Newest stable. |
 | `sqldelight` (runtime, drivers, plugin) | 2.4.1 | 2.4.1 | stay | Newest stable. |
 | `onnxruntime` (JVM, GPU, Android) | 1.32.0 | 1.32.0 | stay | Newest stable on Maven. |
-| `onnxruntime-web` (npm, web build only) | 1.30.0 | 1.31.1 | stay | The web build is out of scope for this work and cannot be compiled or run here; the version comment in `libs.versions.toml` says to move it only with a web build to check it. |
 | `litertlm` (LiteRT-LM) | 0.20.0 | 0.21.0 | **upgraded** (cluster 4, done) | Stable on Google Maven; Android minSdk 24, ours is 26. |
 | `play-billing` | 9.1.0 | 9.2.1 | **upgraded** (cluster 3, done) | Stable on Google Maven. |
 | `commons-compress` | 1.28.0 | 1.28.0 | stay | Newest stable. |

@@ -1,6 +1,6 @@
 # Mobile vector stores
 
-On-device similarity search for the memory layer and the workflow agents. Pure Kotlin in `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/vector/`, so Android, desktop and Wasm run the same code with no native libraries.
+On-device similarity search for the memory layer and the workflow agents. Pure Kotlin in `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/vector/`, so Android and desktop run the same code with no native libraries.
 
 ## Indexes
 
@@ -37,13 +37,13 @@ Each embedder is its own vector space, named by `TextEmbedder.space` (id, versio
 
 ## Storage
 
-Recall's vectors are saved per bank as described under Indexes (`SqlMemoryStore.vectors`; an in-memory store keeps none unless given one, and a read-only shared bank is never written). The consolidator still holds its own association index in memory, rebuilt from the text each start. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed. On the web, the memory banks already use SQLite in OPFS through the worker driver; the workflow store stays on Settings for 1.0, so agent retrieval on the web keeps its index in memory for the session.
+Recall's vectors are saved per bank as described under Indexes (`SqlMemoryStore.vectors`; an in-memory store keeps none unless given one, and a read-only shared bank is never written). The consolidator still holds its own association index in memory, rebuilt from the text each start. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed.
 
 ## Order of work
 
 1. Indexes and codec.
 2. Built-in embedder; semantic recall signal (done); a vector table in memory banks (built: recall's vectors; the consolidator's association index is not saved yet).
 3. ~~Whole-bank neighbours for associations.~~ Done.
-4. ~~MiniLM adapter and Settings install.~~ Done (browser adapter outstanding).
+4. ~~MiniLM adapter and Settings install.~~ Done.
 5. ~~Routing tie-breaks.~~ Done.
 6. ~~Repository/artifact chunking and retrieval.~~ Done (GitHub and local Git repositories; GitLab outstanding). Local repositories (desktop, `LocalRepositoryChunkSource`) are read at the commit the agent's worktree branch starts from: the upstream task's `headCommit`, else HEAD, never the uncommitted working copy.

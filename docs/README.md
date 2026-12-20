@@ -6,6 +6,8 @@ The index to everything under `docs/`. Each entry is marked:
 - **design**: a target, a specification or a plan that is built in part or not yet. Read it for intent; check the code for what exists.
 - **archive**: history or background kept for reference, in [`archive/`](archive). It is not maintained and may name things that are gone.
 
+The browser build of the app (the `webApp` module and the Kotlin/Wasm target) was removed on 2026-12-20; where an older document still names it, the document is history.
+
 Open work is in one list, [`roadmap.md`](roadmap.md). What shipped, by date, is in [`../CHANGELOG.md`](../CHANGELOG.md). Start with the [README](../README.md) for what The Aive is and how to build it.
 
 ## Product model

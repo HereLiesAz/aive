@@ -1,6 +1,6 @@
 # Entire
 
-[Entire](https://entire.com) keeps agent sessions in git: each commit an agent made carries an `Entire-Checkpoint` trailer naming a checkpoint, which holds the session's prompts, transcript and files touched. The Aive supports it on Desktop, through the `entire` command ([install](https://docs.entire.com/cli/installation)). Nothing here runs on Android or the web.
+[Entire](https://entire.com) keeps agent sessions in git: each commit an agent made carries an `Entire-Checkpoint` trailer naming a checkpoint, which holds the session's prompts, transcript and files touched. The Aive supports it on Desktop, through the `entire` command ([install](https://docs.entire.com/cli/installation)). Nothing here runs on Android.
 
 **Status: the engine is built; Settings › Entire holds its switches (desktop).** The section shows the `entire` command's version (or where to install it), who is signed in with **Sign in**, and **Record runs** (`EntireIntegration.setRecordRuns`, the Java preferences node `com/hereliesaz/aive/entire`, off until turned on). **Clone** of an Entire repository and the Repositories › Entire card are not back. The context reading below needs no switch. The Entire operations in repository-operation tasks work wherever a Local Git project exists, which the world cannot link yet ([Local Git operations](Local-Git-Repository-Operations.md)).
 

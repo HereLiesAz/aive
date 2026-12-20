@@ -48,7 +48,7 @@ object ProviderFailover {
     fun shouldFailOver(kind: ErrorKind): Boolean =
         if (kind == ErrorKind.NativeCore) shouldFailOverInKotlin(kind) else failOverRule(kind)
 
-    /** The Kotlin rule of [shouldFailOver]: the browser's, and the oracle the Rust port (`aive_rules::should_fail_over`) is tested against. */
+    /** The Kotlin rule of [shouldFailOver]: the oracle the Rust port (`aive_rules::should_fail_over`) is tested against. */
     fun shouldFailOverInKotlin(kind: ErrorKind): Boolean = when (kind) {
         ErrorKind.KeyRejected,
         ErrorKind.OutOfCredit,
@@ -74,7 +74,7 @@ object ProviderFailover {
      */
     fun isConclusive(kind: ErrorKind): Boolean = if (kind == ErrorKind.NativeCore) false else conclusiveRule(kind)
 
-    /** The Kotlin rule of [isConclusive]: the browser's, and the oracle for `aive_rules::is_conclusive`. */
+    /** The Kotlin rule of [isConclusive]: the oracle for `aive_rules::is_conclusive`. */
     fun isConclusiveInKotlin(kind: ErrorKind): Boolean = kind == ErrorKind.KeyRejected || kind == ErrorKind.OutOfCredit
 
     /**
@@ -121,7 +121,7 @@ object ProviderFailover {
     fun cooldownMillis(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long =
         if (kind == ErrorKind.NativeCore) 0L else cooldownRule(kind, raw, jitter)
 
-    /** The Kotlin rule of [cooldownMillis]: the browser's, and the oracle for `aive_rules::cooldown_millis`. */
+    /** The Kotlin rule of [cooldownMillis]: the oracle for `aive_rules::cooldown_millis`. */
     fun cooldownMillisInKotlin(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long {
         val base = kindCooldownMillis(kind)
         if (base <= 0L) return 0L
