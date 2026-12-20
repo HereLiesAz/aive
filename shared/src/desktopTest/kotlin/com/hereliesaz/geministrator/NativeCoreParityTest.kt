@@ -102,6 +102,24 @@ import com.hereliesaz.geministrator.memory.procedural.eligibleHabitRefsNatively
 import com.hereliesaz.geministrator.memory.procedural.generalizeReplayNatively
 import com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively
 import com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively
+import com.hereliesaz.geministrator.memory.EventCues
+import com.hereliesaz.geministrator.memory.procedural.ActionBody
+import com.hereliesaz.geministrator.memory.procedural.HabitDecisions
+import com.hereliesaz.geministrator.memory.procedural.SlottedActionBody
+import com.hereliesaz.geministrator.memory.procedural.actionBodyOfNatively
+import com.hereliesaz.geministrator.memory.procedural.actionBodyParseNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueMatchesNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueTextNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueWordsNatively
+import com.hereliesaz.geministrator.memory.procedural.eventWordsNatively
+import com.hereliesaz.geministrator.memory.procedural.foldActionsNatively
+import com.hereliesaz.geministrator.memory.procedural.parseHabitDecisionsNatively
+import com.hereliesaz.geministrator.providers.ActionGate
+import com.hereliesaz.geministrator.providers.ActionRecord
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
@@ -1700,5 +1718,130 @@ class NativeCoreParityTest {
         assertEquals(0, compare("declined", saved, text).size, "a decline restarts the count")
         val commands = "hello\n/habit proc:github-action:ci.yml@2\n  /habit proc:x@1  \nnot /habit proc:y@1\n/habit proc:github-action:ci.yml@2"
         assertEquals(HabitInvokeCommand.refsIn(commands), habitInvokeRefsNatively(commands))
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Slice 6, fourth step: decisions and the macro maker's pure pieces. Not yet run: Gradle is not run for this change.
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    /** The HABIT-DECISION lines read the same: every outcome, the cap of three, and the lines that do not parse. */
+    @Test
+    fun theNativeDecisionParserReadsWhatTheKotlinParserReads() {
+        NativeCore.require()
+        val texts = listOf(
+            "Done.\nHABIT-DECISION: github-action:ci.yml | stands | The runner image changed.\n" +
+                "* habit decision: github-action:ci.yml | overrides | It deploys wrong. | Use v2. | github-action:ci-v2.yml\n" +
+                "HABIT-DECISION: github-action:ci.yml | supersedes | It needs the integration job first.\n" +
+                "HABIT-DECISION: github-action:ci.yml | stands | x | extra\n" +
+                "HABIT-DECISION: not an op | stands | x\n" +
+                "HABIT-DECISION: github-action:ci.yml | overrides | only a reason\n" +
+                "HABIT-DECISION: github-action:ci.yml | stands | fourth",
+            "no decisions here",
+            "habit_decision : github-action:ci.yml | STAND | mixed case",
+            "HABIT-DECISION: github-action:ci.yml | overrides | r | instead | bad name",
+            "",
+        )
+        var read = 0
+        for (text in texts) {
+            val kotlin = HabitDecisions.parse(text)
+            assertEquals(kotlin, parseHabitDecisionsNatively(text), "decisions in: $text")
+            read += kotlin.size
+        }
+        assertTrue(read >= 4, "only $read decisions were compared")
+    }
+
+    private fun action(operation: String, args: JsonObject, gate: ActionGate = ActionGate.None, effectHint: Boolean = false) =
+        ActionRecord(operation, args, "ok", false, gate, effectHint, 1, 2)
+
+    private fun issueArgs(title: String, count: Long) = buildJsonObject {
+        put("title", title)
+        put("repo", "acme/app")
+        put("count", count)
+    }
+
+    /** A body's canonical text, sidecar address, approval flag and description are the same, and the same calls are refused. */
+    @Test
+    fun theNativeBodyIsTheKotlinBody() = runBlocking {
+        NativeCore.require()
+        val calls = listOf(
+            action("mcp:github/create_issue", issueArgs("Fix login", 3)),
+            action("mcp:github/create_issue", issueArgs("Fix login", 3), ActionGate.McpConsentEach),
+            action("mcp:github/delete_repo", issueArgs("x", 1), ActionGate.None, effectHint = true),
+        )
+        for (call in calls) {
+            val body = assertNotNull(ActionBody.of(call))
+            val native = assertNotNull(actionBodyOfNatively(call))
+            assertEquals(body.source(), native.source)
+            assertEquals(body.address(), native.address)
+            assertEquals(body.needsApproval, native.needsApproval)
+            assertEquals(body.describe(), native.description)
+            assertEquals(native.source, assertNotNull(actionBodyParseNatively(body.source())).source)
+        }
+        // The same call is the same address whatever the order its arguments came in.
+        val reordered = buildJsonObject { put("count", 3L); put("repo", "acme/app"); put("title", "Fix login") }
+        assertEquals(actionBodyOfNatively(calls[0])?.address, actionBodyOfNatively(action("mcp:github/create_issue", reordered))?.address)
+        // What must not become a body: a CLI agent's own call, the script sandbox, a secret-shaped argument.
+        val refused = listOf(
+            action("cli:claude/Bash", issueArgs("x", 1)),
+            action("mcp:aive-script-sandbox/run_script", issueArgs("x", 1)),
+            action("mcp:github/create_issue", buildJsonObject { put("api_key", "abc") }),
+        )
+        for (call in refused) {
+            assertEquals(null, ActionBody.of(call))
+            assertEquals(null, actionBodyOfNatively(call))
+        }
+        assertEquals(null, ActionBody.parse("{}"))
+        assertEquals(null, actionBodyParseNatively("{}"))
+    }
+
+    /** Calls of one frame fold into the same slots and are filled the same from an event, in every case the oracle distinguishes. */
+    @Test
+    fun theNativeFoldFillsWhatTheKotlinFoldFills() {
+        NativeCore.require()
+        val bodies = listOf(
+            ActionBody("mcp:github/create_issue", issueArgs("Fix login", 3), ActionGate.None, false),
+            ActionBody("mcp:github/create_issue", issueArgs("Fix login", 7), ActionGate.McpConsentRun, true),
+        )
+        var filled = 0
+        for (event in listOf("please fix login on acme/app for 12 users", "paint a fence 12", "fix login 12 or 13", "fix login with no number")) {
+            val kotlin = SlottedActionBody.derive(bodies)
+            val native = foldActionsNatively(bodies, event)
+            assertEquals(kotlin != null, native.foldable)
+            val fold = assertNotNull(kotlin)
+            assertEquals(fold.operation, native.operation)
+            assertEquals(fold.gate, native.gate)
+            assertEquals(fold.effectHint, native.effectHint)
+            assertEquals(fold.slots, native.slots)
+            val want = fold.fill(event)
+            assertEquals(want?.source(), native.filled?.source(), "filled from: $event")
+            if (want != null) filled++
+        }
+        assertTrue(filled >= 1, "no event filled the fold")
+        // One call, a different frame, and a fold that is not replayable are not folds.
+        assertEquals(null, SlottedActionBody.derive(bodies.take(1)))
+        assertEquals(false, foldActionsNatively(bodies.take(1), "x").foldable)
+        val other = ActionBody("mcp:github/create_issue", buildJsonObject { put("repo", "acme/app") }, ActionGate.None, false)
+        assertEquals(null, SlottedActionBody.derive(listOf(bodies[0], other)))
+        assertEquals(false, foldActionsNatively(listOf(bodies[0], other), "x").foldable)
+    }
+
+    /** The cues that recall a body from an event: words, cue words, the match, and the cue text of a serialised event. */
+    @Test
+    fun theNativeCuesReadAnEventAsTheKotlinCuesDo() {
+        NativeCore.require()
+        for (text in listOf("Fix the Login bug, fix it!", "", "a bb ccc dddd_e-f 123abc")) {
+            assertEquals(EventCues.wordsOf(text), eventWordsNatively(text), "words of: $text")
+        }
+        val args = issueArgs("Fix login", 3)
+        val body = ActionBody("mcp:github/create_issue", args, ActionGate.None, false)
+        val cue = EventCues.cueWordsOf(body)
+        assertEquals(cue, eventCueWordsNatively(args))
+        for (event in listOf("we should fix the login page on acme/app", "fix it", "anything")) {
+            assertEquals(EventCues.matches(event, cue), eventCueMatchesNatively(event, cue), "match: $event")
+        }
+        assertEquals(EventCues.matches("anything", emptySet()), eventCueMatchesNatively("anything", emptySet()))
+        val element = buildJsonObject { put("text", JsonPrimitive("hello there")); put("n", 1L) }
+        assertEquals(EventCues.cueTextOf("ChatMessage", element), eventCueTextNatively("ChatMessage", element))
+        assertEquals(EventCues.cueTextOf(null, buildJsonObject { put("n", 1L) }), eventCueTextNatively(null, buildJsonObject { put("n", 1L) }))
     }
 }
