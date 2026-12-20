@@ -1131,6 +1131,47 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineStepsATaskClockAndDecidesItsDeadlineAsKotlinsReducerDoes() {
+        var hardStops = 0
+        var softs = 0
+        for (seed in 1..300) {
+            val rng = Random(seed)
+            val a = TaskDefinitionId("a")
+            val minutes = 1 + rng.nextInt(10)
+            val task = TaskDefinition(id = a, name = "a", objective = "a", roleId = RoleDefinitionId("role"), timeLimit = com.hereliesaz.geministrator.domain.TimeLimit.Minutes(minutes))
+            val taskRun = TaskRun(id = TaskRunId("ra"), taskDefinitionId = a, status = TaskRunStatus.Running, assignedRoleId = null, attempt = 1)
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = mapOf(a to taskRun), createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val definition = definitionOf(listOf(task))
+            // Kotlin's reducer, stepped once a minute from the same start, is the oracle for when the machine stops the creature.
+            var kotlinRun = run
+            val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run)
+            machine.use {
+                var now = 10_000L
+                var stoppedAt: Long? = null
+                var machineStoppedAt: Long? = null
+                for (minute in 0..(3 * minutes + 6)) {
+                    now = 10_000L + minute * 60_000L
+                    val reduction = com.hereliesaz.geministrator.workflow.DeadlineReducer.reduce(
+                        definition, kotlinRun, now, progressAt = { null },
+                        autoFor = { _, _ -> com.hereliesaz.geministrator.workflow.Allowance.None },
+                    )
+                    kotlinRun = reduction.run
+                    if (reduction.softened.isNotEmpty()) softs++
+                    if (reduction.hardStops.isNotEmpty() && stoppedAt == null) stoppedAt = now
+                    val answer = it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(now)))
+                    if (answer.changes.any { c -> c.status == TaskRunStatus.Failed } && machineStoppedAt == null) machineStoppedAt = now
+                }
+                assertEquals(stoppedAt, machineStoppedAt, "the creature was stopped at different times (seed $seed, $minutes minutes)")
+                if (stoppedAt != null) hardStops++
+            }
+        }
+        assertTrue(hardStops > 100 && softs > 100, "hard stops $hardStops, soft marks $softs")
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {
