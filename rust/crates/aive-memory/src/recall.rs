@@ -17,6 +17,7 @@
 pub mod assoc;
 pub mod bank_recall;
 pub mod bm25;
+pub mod embedder;
 pub mod engine;
 pub mod hnsw;
 pub mod index;
