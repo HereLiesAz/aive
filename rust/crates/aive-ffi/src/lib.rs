@@ -413,6 +413,40 @@ pub fn build_mycelium_mesh_between(
     mycelium_chunks(&strands, cinematic, keep_every)
 }
 
+/// Builds the Antagonist (`aive_core::mesh::antagonist`, Kotlin `SpatialMeshBuilder.antagonist`) in one call: its position,
+/// radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory
+/// and are read a chunk at a time, like the mycelium's.
+#[uniffi::export]
+pub fn build_antagonist_mesh(
+    x: f32,
+    y: f32,
+    z: f32,
+    radius: f32,
+    seed: i32,
+    blur_scale: f32,
+    keep_every: u32,
+) -> Result<Arc<MeshChunks>, FfiError> {
+    if keep_every == 0 {
+        return Err(bad_batch("keep_every is at least 1"));
+    }
+    let mut sink = mesh::VertexSink::new();
+    mesh::antagonist::build(
+        &mesh::antagonist::Body {
+            position: [x, y, z],
+            radius,
+            seed,
+            blur_scale,
+            keep_every: keep_every as usize,
+        },
+        &mut sink,
+    );
+    let floats = sink.float_count() as u64;
+    Ok(Arc::new(MeshChunks {
+        chunks: sink.into_chunks(),
+        floats,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,6 +552,13 @@ mod tests {
         let refused =
             build_mycelium_mesh_between(vec![0.0; 6], vec![1], vec![0.1], vec![1.0], false, 0);
         assert!(matches!(refused, Err(FfiError::BadMeshBatch { .. })));
+    }
+
+    #[test]
+    fn an_antagonist_comes_back_in_whole_vertices_and_zero_detail_is_refused() {
+        let mesh = build_antagonist_mesh(0.0, 0.0, 0.0, 0.4, 9, 1.0, 1).unwrap();
+        assert!(mesh.float_count() > 0 && mesh.float_count().is_multiple_of(16));
+        assert!(build_antagonist_mesh(0.0, 0.0, 0.0, 0.4, 9, 1.0, 0).is_err());
     }
 
     #[test]

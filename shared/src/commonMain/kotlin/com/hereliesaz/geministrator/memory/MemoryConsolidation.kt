@@ -620,17 +620,17 @@ class MemoryConsolidator(
                 .filter { it.episodeId == entry.episodeId }
                 .sortedBy(MemorySection::ordinal)
                 .map(MemorySection::asWorkItem)
-            MemoryConsolidationStage.Tags -> snapshot.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
+            MemoryConsolidationStage.Tags -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
                 .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Phrases -> snapshot.episodeNodes(
+            MemoryConsolidationStage.Phrases -> store.episodeNodes(
                 entry.episodeId,
                 setOf(MemoryNodeKind.NounTag, MemoryNodeKind.VerbTag),
             ).map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Summaries -> snapshot.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Phrase))
+            MemoryConsolidationStage.Summaries -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Phrase))
                 .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Categories -> snapshot.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Summary))
+            MemoryConsolidationStage.Categories -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Summary))
                 .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Associations -> snapshot.episodeNodes(
+            MemoryConsolidationStage.Associations -> store.episodeNodes(
                 entry.episodeId,
                 MemoryNodeKind.CLERK_MEMORY_KINDS,
             ).map(MemoryNode::asWorkItem)
@@ -1229,7 +1229,23 @@ private fun MemoryNode.asWorkItem() = MemoryWorkItem(
     ),
 )
 
-private fun MemorySnapshot.episodeNodes(
+/**
+ * The memories of [kinds] that came from [episodeId] and are not superseded, in stage order. Read by key from [MemoryStore.nodesInEpisode] and
+ * [MemoryStore.supersededAmong]: the episode's own memories and the links that replace them, never the bank
+ * (docs/architecture/BOUNDED_MEMORY.md). The result is the one [MemorySnapshot.episodeNodesWhole] gives.
+ */
+internal suspend fun MemoryStore.episodeNodes(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> {
+    val inEpisode = nodesInEpisode(episodeId, kinds)
+    if (inEpisode.isEmpty()) return emptyList()
+    val superseded = supersededAmong(inEpisode.map(MemoryNode::id))
+    return inEpisode.filter { it.id !in superseded }.inStageOrder()
+}
+
+private fun List<MemoryNode>.inStageOrder(): List<MemoryNode> =
+    sortedWith(compareBy<MemoryNode> { it.kind.ordinal }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
+
+/** The whole-bank form of [episodeNodes]: what the stage read before it read by key. Kept as the reference the keyed read is proved equal to. */
+internal fun MemorySnapshot.episodeNodesWhole(
     episodeId: MemoryEpisodeId,
     kinds: Set<MemoryNodeKind>,
 ): List<MemoryNode> {
@@ -1238,7 +1254,7 @@ private fun MemorySnapshot.episodeNodes(
         .mapTo(hashSetOf()) { it.to }
     return nodes
         .filter { episodeId in it.sourceEpisodeIds && it.kind in kinds && it.id !in superseded }
-        .sortedWith(compareBy<MemoryNode> { it.kind.ordinal }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
+        .inStageOrder()
 }
 
 private const val MAX_CACHED_TERMS = 200_000

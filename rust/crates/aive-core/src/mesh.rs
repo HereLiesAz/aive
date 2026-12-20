@@ -8,8 +8,10 @@
 //! the Kotlin oracle to within the tolerance in `docs/RUST-FLOAT-PARITY.md` (the one place the two
 //! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
+pub mod antagonist;
 pub mod hypha;
 pub mod mycelium;
+pub mod sphere;
 
 use std::f32::consts::PI;
 
@@ -191,12 +193,15 @@ pub struct Pen {
     pub optical_multiplier: f32,
     /// The surface material.
     pub material: Material,
+    /// The optical anchor of every vertex (Kotlin's `opticalAnchor`): a body's position, or `None` for the vertex itself.
+    pub anchor: Option<P3>,
 }
 
 impl Pen {
     fn triangle(&self, sink: &mut VertexSink, a: Sample, b: Sample, c: Sample, color: P3) {
         for s in [a, b, c] {
-            // The optical anchor is the vertex itself (Kotlin's `opticalAnchor` is null for cords).
+            // Null in Kotlin for cords: the vertex itself.
+            let anchor = self.anchor.unwrap_or(s.p);
             sink.vertex([
                 s.p[0],
                 s.p[1],
@@ -207,9 +212,9 @@ impl Pen {
                 color[0],
                 color[1],
                 color[2],
-                s.p[0],
-                s.p[1],
-                s.p[2],
+                anchor[0],
+                anchor[1],
+                anchor[2],
                 self.optical_multiplier,
                 self.material.roughness,
                 self.material.transmission,
@@ -351,6 +356,7 @@ mod tests {
         let pen = Pen {
             optical_multiplier: 1.0,
             material: MYCELIUM,
+            anchor: None,
         };
         let mut sink = VertexSink::new();
         pen.tube(
@@ -372,6 +378,7 @@ mod tests {
         let pen = Pen {
             optical_multiplier: 1.0,
             material: MYCELIUM,
+            anchor: None,
         };
         let mut sink = VertexSink::new();
         pen.speck(&mut sink, [1.0, 2.0, 3.0], 0.01, [0.5; 3]);
@@ -383,6 +390,7 @@ mod tests {
         let pen = Pen {
             optical_multiplier: 1.0,
             material: MYCELIUM,
+            anchor: None,
         };
         let mut sink = VertexSink::new();
         pen.tube(
@@ -438,6 +446,7 @@ mod tests {
         let pen = Pen {
             optical_multiplier: 1.0,
             material: MYCELIUM,
+            anchor: None,
         };
         let mut sink = VertexSink::new();
         for _ in 0..3_000 {
