@@ -767,6 +767,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_associate_lexical(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_associate_programmatic(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_graph(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_layout(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_bank_read(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_bank_read_since(
@@ -807,6 +815,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_sequences_form(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_slotted_sequences_form(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_habits_form(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_action_body_of(
@@ -814,6 +824,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_func_action_body_parse(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_action_fold(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_codex_call_of_line(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_event_cue_matches(
     ): Int
@@ -1123,6 +1135,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_associate_lexical(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_associate_programmatic(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`overlapOnly`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_graph(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_layout(`nodes`: RustBuffer.ByValue,`edges`: RustBuffer.ByValue,`iterations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_bank_read_since(`path`: RustBuffer.ByValue,`previous`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1163,6 +1183,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_sequences_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_slotted_sequences_form(`traces`: RustBuffer.ByValue,`frames`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_action_body_of(`operation`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`gate`: RustBuffer.ByValue,`effectHint`: Byte,uniffi_out_err: Pointer, 
@@ -1170,6 +1192,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_action_body_parse(`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_action_fold(`bodies`: RustBuffer.ByValue,`eventText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_codex_call_of_line(`line`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_event_cue_matches(`eventText`: RustBuffer.ByValue,`cueWords`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
@@ -1372,6 +1396,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_associate_lexical() and 0xFFFF) != 18824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_associate_programmatic() and 0xFFFF) != 25183) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_graph() and 0xFFFF) != 2501) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_layout() and 0xFFFF) != 5850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1432,6 +1468,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_habit_sequences_form() and 0xFFFF) != 18815) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_slotted_sequences_form() and 0xFFFF) != 38445) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 42445) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1442,6 +1481,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_action_fold() and 0xFFFF) != 64475) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_codex_call_of_line() and 0xFFFF) != 27046) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_event_cue_matches() and 0xFFFF) != 41316) {
@@ -5668,6 +5710,58 @@ public object FfiConverterTypeClerkPacket: FfiConverterRustBuffer<ClerkPacket> {
 
 
 /**
+ * A finished tool call of a CLI agent, read from one line of its output (Kotlin `CliEvent.Action`): the tool, its input exactly as sent
+ * (a JSON object), its answer cut at 20,000 characters, and whether it failed.
+ */
+data class CodexCallRecord (
+    var `tool`: kotlin.String
+    , 
+    var `args`: kotlin.String
+    , 
+    var `result`: kotlin.String
+    , 
+    var `isError`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCodexCallRecord: FfiConverterRustBuffer<CodexCallRecord> {
+    override fun read(buf: ByteBuffer): CodexCallRecord {
+        return CodexCallRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CodexCallRecord) = (
+            FfiConverterString.allocationSize(value.`tool`) +
+            FfiConverterString.allocationSize(value.`args`) +
+            FfiConverterString.allocationSize(value.`result`) +
+            FfiConverterBoolean.allocationSize(value.`isError`)
+    )
+
+    override fun write(value: CodexCallRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`tool`, buf)
+            FfiConverterString.write(value.`args`, buf)
+            FfiConverterString.write(value.`result`, buf)
+            FfiConverterBoolean.write(value.`isError`, buf)
+    }
+}
+
+
+
+/**
  * What a pass adds, as the JSON bodies of the bank's own records (`MemorySection`, `MemoryNode`, `MemoryEdge`: the codec the
  * SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is superseded in place, deleted or deduplicated.
  */
@@ -8023,6 +8117,93 @@ public object FfiConverterTypeLayeredMesh: FfiConverterRustBuffer<LayeredMesh> {
 
 
 /**
+ * What the layout reads of a link.
+ */
+data class LayoutEdge (
+    var `from`: kotlin.String
+    , 
+    var `to`: kotlin.String
+    , 
+    var `weight`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayoutEdge: FfiConverterRustBuffer<LayoutEdge> {
+    override fun read(buf: ByteBuffer): LayoutEdge {
+        return LayoutEdge(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayoutEdge) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterFloat.allocationSize(value.`weight`)
+    )
+
+    override fun write(value: LayoutEdge, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+    }
+}
+
+
+
+/**
+ * What the layout reads of a node.
+ */
+data class LayoutNode (
+    var `id`: kotlin.String
+    , 
+    var `size`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayoutNode: FfiConverterRustBuffer<LayoutNode> {
+    override fun read(buf: ByteBuffer): LayoutNode {
+        return LayoutNode(
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayoutNode) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterFloat.allocationSize(value.`size`)
+    )
+
+    override fun write(value: LayoutNode, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterFloat.write(value.`size`, buf)
+    }
+}
+
+
+
+/**
  * One body of the frame (`SpatialRenderBody`). `queen` is `form == "Nucleus"`; `insane` and `surface` are the two marks that glow.
  */
 data class LightBodyRecord (
@@ -9274,6 +9455,48 @@ public object FfiConverterTypeOperationCount: FfiConverterRustBuffer<OperationCo
     override fun write(value: OperationCount, buf: ByteBuffer) {
             FfiConverterString.write(value.`operation`, buf)
             FfiConverterUInt.write(value.`receipts`, buf)
+    }
+}
+
+
+
+/**
+ * What a call is a call of: the frame of the body its operation names (Kotlin `SlottedActionBody.frameOf`: the tool and the argument names). Kotlin
+ * reads the body from the sidecar; an operation with no entry is a call whose body is not known.
+ */
+data class OperationFrame (
+    var `operation`: kotlin.String
+    , 
+    var `frame`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOperationFrame: FfiConverterRustBuffer<OperationFrame> {
+    override fun read(buf: ByteBuffer): OperationFrame {
+        return OperationFrame(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OperationFrame) = (
+            FfiConverterString.allocationSize(value.`operation`) +
+            FfiConverterString.allocationSize(value.`frame`)
+    )
+
+    override fun write(value: OperationFrame, buf: ByteBuffer) {
+            FfiConverterString.write(value.`operation`, buf)
+            FfiConverterString.write(value.`frame`, buf)
     }
 }
 
@@ -11070,6 +11293,59 @@ public object FfiConverterTypeSecondQueryVector: FfiConverterRustBuffer<SecondQu
 
 
 /**
+ * A multi-step macro whose steps are frames, not exact calls: the same frames in the same order in several runs, whatever the arguments
+ * were, at least one step taking more than one exact call (`aive_memory::habits::sequences::SlottedSequence`). A chain of exactly repeated
+ * calls is a [`FormedSequenceRecord`]. The observed order only; nothing says one step caused the next.
+ */
+data class SlottedSequenceRecord (
+    var `frames`: List<kotlin.String>
+    , 
+    var `runs`: kotlin.Int
+    , 
+    var `cleanRuns`: kotlin.Int
+    , 
+    var `lastSeenAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSlottedSequenceRecord: FfiConverterRustBuffer<SlottedSequenceRecord> {
+    override fun read(buf: ByteBuffer): SlottedSequenceRecord {
+        return SlottedSequenceRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SlottedSequenceRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`frames`) +
+            FfiConverterInt.allocationSize(value.`runs`) +
+            FfiConverterInt.allocationSize(value.`cleanRuns`) +
+            FfiConverterLong.allocationSize(value.`lastSeenAt`)
+    )
+
+    override fun write(value: SlottedSequenceRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`frames`, buf)
+            FfiConverterInt.write(value.`runs`, buf)
+            FfiConverterInt.write(value.`cleanRuns`, buf)
+            FfiConverterLong.write(value.`lastSeenAt`, buf)
+    }
+}
+
+
+
+/**
  * One memory spore, flat: what the world needs to choose what to draw.
  */
 data class SporeRecord (
@@ -11395,6 +11671,459 @@ public object FfiConverterTypeTransitionRefusal: FfiConverterRustBuffer<Transiti
     override fun write(value: TransitionRefusal, buf: ByteBuffer) {
             FfiConverterTypeTaskRunStatusKind.write(value.`from`, buf)
             FfiConverterTypeTaskRunStatusKind.write(value.`to`, buf)
+    }
+}
+
+
+
+/**
+ * One link of the Memory Web (Kotlin `WebEdge`).
+ */
+data class WebEdgeRecord (
+    var `from`: kotlin.String
+    , 
+    var `to`: kotlin.String
+    , 
+    var `relation`: kotlin.String
+    , 
+    var `weight`: kotlin.Float
+    , 
+    var `summary`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebEdgeRecord: FfiConverterRustBuffer<WebEdgeRecord> {
+    override fun read(buf: ByteBuffer): WebEdgeRecord {
+        return WebEdgeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebEdgeRecord) = (
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterString.allocationSize(value.`relation`) +
+            FfiConverterFloat.allocationSize(value.`weight`) +
+            FfiConverterOptionalString.allocationSize(value.`summary`)
+    )
+
+    override fun write(value: WebEdgeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterString.write(value.`relation`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+            FfiConverterOptionalString.write(value.`summary`, buf)
+    }
+}
+
+
+
+/**
+ * A Memory Web as flat records.
+ */
+data class WebGraphRecord (
+    var `nodes`: List<WebNodeRecord>
+    , 
+    var `edges`: List<WebEdgeRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebGraphRecord: FfiConverterRustBuffer<WebGraphRecord> {
+    override fun read(buf: ByteBuffer): WebGraphRecord {
+        return WebGraphRecord(
+            FfiConverterSequenceTypeWebNodeRecord.read(buf),
+            FfiConverterSequenceTypeWebEdgeRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebGraphRecord) = (
+            FfiConverterSequenceTypeWebNodeRecord.allocationSize(value.`nodes`) +
+            FfiConverterSequenceTypeWebEdgeRecord.allocationSize(value.`edges`)
+    )
+
+    override fun write(value: WebGraphRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWebNodeRecord.write(value.`nodes`, buf)
+            FfiConverterSequenceTypeWebEdgeRecord.write(value.`edges`, buf)
+    }
+}
+
+
+
+/**
+ * The fields of a formed habit the web reads (`strength` is `HabitStrength.name`).
+ */
+data class WebHabitRecord (
+    var `executorKind`: kotlin.String
+    , 
+    var `operation`: kotlin.String
+    , 
+    var `uses`: kotlin.Int
+    , 
+    var `completedUses`: kotlin.Int
+    , 
+    var `failedUses`: kotlin.Int
+    , 
+    var `verifiedUses`: kotlin.Int
+    , 
+    var `verifiedUsesBeforeDecline`: kotlin.Int
+    , 
+    var `rejectedUses`: kotlin.Int
+    , 
+    var `firstUsedAt`: kotlin.Long
+    , 
+    var `strength`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebHabitRecord: FfiConverterRustBuffer<WebHabitRecord> {
+    override fun read(buf: ByteBuffer): WebHabitRecord {
+        return WebHabitRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebHabitRecord) = (
+            FfiConverterString.allocationSize(value.`executorKind`) +
+            FfiConverterString.allocationSize(value.`operation`) +
+            FfiConverterInt.allocationSize(value.`uses`) +
+            FfiConverterInt.allocationSize(value.`completedUses`) +
+            FfiConverterInt.allocationSize(value.`failedUses`) +
+            FfiConverterInt.allocationSize(value.`verifiedUses`) +
+            FfiConverterInt.allocationSize(value.`verifiedUsesBeforeDecline`) +
+            FfiConverterInt.allocationSize(value.`rejectedUses`) +
+            FfiConverterLong.allocationSize(value.`firstUsedAt`) +
+            FfiConverterString.allocationSize(value.`strength`)
+    )
+
+    override fun write(value: WebHabitRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`executorKind`, buf)
+            FfiConverterString.write(value.`operation`, buf)
+            FfiConverterInt.write(value.`uses`, buf)
+            FfiConverterInt.write(value.`completedUses`, buf)
+            FfiConverterInt.write(value.`failedUses`, buf)
+            FfiConverterInt.write(value.`verifiedUses`, buf)
+            FfiConverterInt.write(value.`verifiedUsesBeforeDecline`, buf)
+            FfiConverterInt.write(value.`rejectedUses`, buf)
+            FfiConverterLong.write(value.`firstUsedAt`, buf)
+            FfiConverterString.write(value.`strength`, buf)
+    }
+}
+
+
+
+/**
+ * Where each node sits, in the graph's node order, and the radii.
+ */
+data class WebLayoutRecord (
+    var `positions`: List<WebPointRecord>
+    , 
+    var `radius`: kotlin.Float
+    , 
+    var `fitRadius`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebLayoutRecord: FfiConverterRustBuffer<WebLayoutRecord> {
+    override fun read(buf: ByteBuffer): WebLayoutRecord {
+        return WebLayoutRecord(
+            FfiConverterSequenceTypeWebPointRecord.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebLayoutRecord) = (
+            FfiConverterSequenceTypeWebPointRecord.allocationSize(value.`positions`) +
+            FfiConverterFloat.allocationSize(value.`radius`) +
+            FfiConverterFloat.allocationSize(value.`fitRadius`)
+    )
+
+    override fun write(value: WebLayoutRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWebPointRecord.write(value.`positions`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+            FfiConverterFloat.write(value.`fitRadius`, buf)
+    }
+}
+
+
+
+/**
+ * One node of the Memory Web (Kotlin `WebNode`); `group` is `WebGroup.name`.
+ */
+data class WebNodeRecord (
+    var `id`: kotlin.String
+    , 
+    var `group`: kotlin.String
+    , 
+    var `kind`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `text`: kotlin.String
+    , 
+    var `size`: kotlin.Float
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `sources`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebNodeRecord: FfiConverterRustBuffer<WebNodeRecord> {
+    override fun read(buf: ByteBuffer): WebNodeRecord {
+        return WebNodeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebNodeRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`group`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterFloat.allocationSize(value.`size`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterSequenceString.allocationSize(value.`sources`)
+    )
+
+    override fun write(value: WebNodeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`group`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterFloat.write(value.`size`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterSequenceString.write(value.`sources`, buf)
+    }
+}
+
+
+
+/**
+ * One node's place in a layout.
+ */
+data class WebPointRecord (
+    var `id`: kotlin.String
+    , 
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebPointRecord: FfiConverterRustBuffer<WebPointRecord> {
+    override fun read(buf: ByteBuffer): WebPointRecord {
+        return WebPointRecord(
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebPointRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`)
+    )
+
+    override fun write(value: WebPointRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+    }
+}
+
+
+
+/**
+ * The fields of a procedure definition the web reads; `source_episode_ids` in the set's own order.
+ */
+data class WebProcedureRecord (
+    var `workflowId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `version`: kotlin.Int
+    , 
+    var `summary`: kotlin.String
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `sourceEpisodeIds`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebProcedureRecord: FfiConverterRustBuffer<WebProcedureRecord> {
+    override fun read(buf: ByteBuffer): WebProcedureRecord {
+        return WebProcedureRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebProcedureRecord) = (
+            FfiConverterString.allocationSize(value.`workflowId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterInt.allocationSize(value.`version`) +
+            FfiConverterString.allocationSize(value.`summary`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterSequenceString.allocationSize(value.`sourceEpisodeIds`)
+    )
+
+    override fun write(value: WebProcedureRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`workflowId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterInt.write(value.`version`, buf)
+            FfiConverterString.write(value.`summary`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterSequenceString.write(value.`sourceEpisodeIds`, buf)
+    }
+}
+
+
+
+/**
+ * The fields of a formed sequence the web reads.
+ */
+data class WebSequenceRecord (
+    var `operations`: List<kotlin.String>
+    , 
+    var `runs`: kotlin.Int
+    , 
+    var `cleanRuns`: kotlin.Int
+    , 
+    var `lastSeenAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebSequenceRecord: FfiConverterRustBuffer<WebSequenceRecord> {
+    override fun read(buf: ByteBuffer): WebSequenceRecord {
+        return WebSequenceRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebSequenceRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`operations`) +
+            FfiConverterInt.allocationSize(value.`runs`) +
+            FfiConverterInt.allocationSize(value.`cleanRuns`) +
+            FfiConverterLong.allocationSize(value.`lastSeenAt`)
+    )
+
+    override fun write(value: WebSequenceRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`operations`, buf)
+            FfiConverterInt.write(value.`runs`, buf)
+            FfiConverterInt.write(value.`cleanRuns`, buf)
+            FfiConverterLong.write(value.`lastSeenAt`, buf)
     }
 }
 
@@ -14174,6 +14903,38 @@ public object FfiConverterOptionalTypeActionBodyRecord: FfiConverterRustBuffer<A
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCodexCallRecord: FfiConverterRustBuffer<CodexCallRecord?> {
+    override fun read(buf: ByteBuffer): CodexCallRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCodexCallRecord.read(buf)
+    }
+
+    override fun allocationSize(value: CodexCallRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCodexCallRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CodexCallRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCodexCallRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeDefinitionFacts: FfiConverterRustBuffer<DefinitionFacts?> {
     override fun read(buf: ByteBuffer): DefinitionFacts? {
         if (buf.get().toInt() == 0) {
@@ -15434,6 +16195,62 @@ public object FfiConverterSequenceTypeInputBindingRecord: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLayoutEdge: FfiConverterRustBuffer<List<LayoutEdge>> {
+    override fun read(buf: ByteBuffer): List<LayoutEdge> {
+        val len = buf.getInt()
+        return List<LayoutEdge>(len) {
+            FfiConverterTypeLayoutEdge.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LayoutEdge>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLayoutEdge.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LayoutEdge>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLayoutEdge.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLayoutNode: FfiConverterRustBuffer<List<LayoutNode>> {
+    override fun read(buf: ByteBuffer): List<LayoutNode> {
+        val len = buf.getInt()
+        return List<LayoutNode>(len) {
+            FfiConverterTypeLayoutNode.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LayoutNode>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLayoutNode.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LayoutNode>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLayoutNode.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeLightBodyRecord: FfiConverterRustBuffer<List<LightBodyRecord>> {
     override fun read(buf: ByteBuffer): List<LightBodyRecord> {
         val len = buf.getInt()
@@ -15826,6 +16643,34 @@ public object FfiConverterSequenceTypeOperationCount: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeOperationFrame: FfiConverterRustBuffer<List<OperationFrame>> {
+    override fun read(buf: ByteBuffer): List<OperationFrame> {
+        val len = buf.getInt()
+        return List<OperationFrame>(len) {
+            FfiConverterTypeOperationFrame.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<OperationFrame>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeOperationFrame.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<OperationFrame>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeOperationFrame.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRecallHit: FfiConverterRustBuffer<List<RecallHit>> {
     override fun read(buf: ByteBuffer): List<RecallHit> {
         val len = buf.getInt()
@@ -16106,6 +16951,34 @@ public object FfiConverterSequenceTypeRunTaskFacts: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSlottedSequenceRecord: FfiConverterRustBuffer<List<SlottedSequenceRecord>> {
+    override fun read(buf: ByteBuffer): List<SlottedSequenceRecord> {
+        val len = buf.getInt()
+        return List<SlottedSequenceRecord>(len) {
+            FfiConverterTypeSlottedSequenceRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SlottedSequenceRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSlottedSequenceRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SlottedSequenceRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSlottedSequenceRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<SporeRecord>> {
     override fun read(buf: ByteBuffer): List<SporeRecord> {
         val len = buf.getInt()
@@ -16208,6 +17081,174 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskStatusFact.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebEdgeRecord: FfiConverterRustBuffer<List<WebEdgeRecord>> {
+    override fun read(buf: ByteBuffer): List<WebEdgeRecord> {
+        val len = buf.getInt()
+        return List<WebEdgeRecord>(len) {
+            FfiConverterTypeWebEdgeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebEdgeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebEdgeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebEdgeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebEdgeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebHabitRecord: FfiConverterRustBuffer<List<WebHabitRecord>> {
+    override fun read(buf: ByteBuffer): List<WebHabitRecord> {
+        val len = buf.getInt()
+        return List<WebHabitRecord>(len) {
+            FfiConverterTypeWebHabitRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebHabitRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebHabitRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebHabitRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebHabitRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebNodeRecord: FfiConverterRustBuffer<List<WebNodeRecord>> {
+    override fun read(buf: ByteBuffer): List<WebNodeRecord> {
+        val len = buf.getInt()
+        return List<WebNodeRecord>(len) {
+            FfiConverterTypeWebNodeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebNodeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebNodeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebNodeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebNodeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebPointRecord: FfiConverterRustBuffer<List<WebPointRecord>> {
+    override fun read(buf: ByteBuffer): List<WebPointRecord> {
+        val len = buf.getInt()
+        return List<WebPointRecord>(len) {
+            FfiConverterTypeWebPointRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebPointRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebPointRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebPointRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebPointRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebProcedureRecord: FfiConverterRustBuffer<List<WebProcedureRecord>> {
+    override fun read(buf: ByteBuffer): List<WebProcedureRecord> {
+        val len = buf.getInt()
+        return List<WebProcedureRecord>(len) {
+            FfiConverterTypeWebProcedureRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebProcedureRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebProcedureRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebProcedureRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebProcedureRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebSequenceRecord: FfiConverterRustBuffer<List<WebSequenceRecord>> {
+    override fun read(buf: ByteBuffer): List<WebSequenceRecord> {
+        val len = buf.getInt()
+        return List<WebSequenceRecord>(len) {
+            FfiConverterTypeWebSequenceRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebSequenceRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebSequenceRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebSequenceRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebSequenceRecord.write(it, buf)
         }
     }
 }
@@ -16449,6 +17490,80 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The edges the lexical associator would add to the bank at `path`, at most `limit` (`MemoryLexicalAssociator`'s candidates under the
+         * rule-based lexicon), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
+         */
+    @Throws(FfiException::class) fun `associateLexical`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_associate_lexical(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterLong.lower(`now`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the condensation-overlap rule
+         * alone, which the pass's own edges can feed), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
+         */
+    @Throws(FfiException::class) fun `associateProgrammatic`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt, `overlapOnly`: kotlin.Boolean): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_associate_programmatic(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterLong.lower(`now`),
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterBoolean.lower(`overlapOnly`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The Memory Web (Kotlin `MemoryWeb.graph`) of the lineage whose banks' files are `paths` (own bank first), the banks merged as
+         * `LineageMemoryStore.read` merges them (distinct by id, own bank first). With `limit` it is `spatialMemoryGraph(MemoryWeb.graph(source))`
+         * built without the rest: only the `limit` largest nodes and the edges among them.
+         */
+    @Throws(FfiException::class) fun `webGraph`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `limit`: kotlin.UInt?): WebGraphRecord {
+            return FfiConverterTypeWebGraphRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_graph(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
+        FfiConverterOptionalUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `MemoryWebLayout.layout`: the deterministic force layout of a graph's nodes and links, `iterations` ticks, bit equal to Kotlin's.
+         */ fun `webLayout`(`nodes`: List<LayoutNode>, `edges`: List<LayoutEdge>, `iterations`: kotlin.Int): WebLayoutRecord {
+            return FfiConverterTypeWebLayoutRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_layout(
+    
+        
+        FfiConverterSequenceTypeLayoutNode.lower(`nodes`),
+        FfiConverterSequenceTypeLayoutEdge.lower(`edges`),
+        FfiConverterInt.lower(`iterations`),_status)
 }
     )
     }
@@ -16869,6 +17984,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * The slotted sequences `traces` repeat in, given the frame of each action operation (`habit_sequences_form`'s receipts, the same thresholds).
+         * No Kotlin counterpart exists: this is new capability, tested in Rust and by `NativeCoreParityTest` against the plain sequence rule.
+         */
+    @Throws(FfiException::class) fun `habitSlottedSequencesForm`(`traces`: List<kotlin.String>, `frames`: List<OperationFrame>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<SlottedSequenceRecord> {
+            return FfiConverterSequenceTypeSlottedSequenceRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_slotted_sequences_form(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterSequenceTypeOperationFrame.lower(`frames`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
+}
+    )
+    }
+    
+
+        /**
          * The habits `traces` (the receipts' JSON bodies) add up to, most used first then by name: Kotlin `HabitFormation.form`.
          * A decline restarts the count; see the module doc. A body that is not a receipt, or a threshold under 1, is
          * `FfiError::ProcedureInvalid`.
@@ -16932,6 +18066,22 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceString.lower(`bodies`),
         FfiConverterString.lower(`eventText`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The call one line of `codex exec --json` reports, or none (a line that is not a finished call, a call that only started or was declined, a
+         * line that is not JSON): `aive_memory::habits::codex::call_of_line`. The item shape is Codex's documented event stream, an overrulable default
+         * stated in that module; nothing here fails.
+         */ fun `codexCallOfLine`(`line`: kotlin.String): CodexCallRecord? {
+            return FfiConverterOptionalTypeCodexCallRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_codex_call_of_line(
+    
+        
+        FfiConverterString.lower(`line`),_status)
 }
     )
     }

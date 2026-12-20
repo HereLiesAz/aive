@@ -43,6 +43,16 @@ import com.hereliesaz.geministrator.workflow.retryBackoffMillisInKotlin
 import com.hereliesaz.geministrator.workflow.nativeStatus
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
+import com.hereliesaz.geministrator.memory.MemoryLexicalAssociator
+import com.hereliesaz.geministrator.memory.MemoryProgrammaticAssociator
+import com.hereliesaz.geministrator.memory.RuleBasedMemoryLexicon
+import com.hereliesaz.geministrator.memory.associateLexicallyNatively
+import com.hereliesaz.geministrator.memory.associateProgrammaticallyNatively
+import com.hereliesaz.geministrator.memory.lexicalAssociationCandidates
+import com.hereliesaz.geministrator.memory.programmaticAssociationCandidates
+import com.hereliesaz.geministrator.memory.webGraphNatively
+import com.hereliesaz.geministrator.memory.webLayoutNatively
+import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
 import com.hereliesaz.geministrator.memory.GraphMemoryTool
 import com.hereliesaz.geministrator.memory.LineageMemoryStore
 import com.hereliesaz.geministrator.memory.MemoryEdge
@@ -2157,5 +2167,175 @@ class NativeCoreParityTest {
         val element = buildJsonObject { put("text", JsonPrimitive("hello there")); put("n", 1L) }
         assertEquals(EventCues.cueTextOf("ChatMessage", element), eventCueTextNatively("ChatMessage", element))
         assertEquals(EventCues.cueTextOf(null, buildJsonObject { put("n", 1L) }), eventCueTextNatively(null, buildJsonObject { put("n", 1L) }))
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // The bounded associators, the Memory Web and its layout, Codex calls and slotted sequences (assoc_web.rs, habits_macros.rs, habits_formation.rs).
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    /** A bank file of three episodes (two projects) whose memories share code identifiers, categories, actions and a source episode. */
+    private fun associationBank(file: java.io.File) = runBlocking {
+        val store = desktopSqlMemoryStore(file)
+        val episodes = listOf(
+            MemoryEpisode(MemoryEpisodeId("e1"), "session-a", projectId = "p", userPrompt = "Fix the web layout", chunks = emptyList(), createdAtEpochMillis = 1_000),
+            MemoryEpisode(MemoryEpisodeId("e2"), "session-a", projectId = "p", userPrompt = "Bound the associators", chunks = emptyList(), createdAtEpochMillis = 1_000 + 20 * 60_000L),
+            MemoryEpisode(MemoryEpisodeId("e3"), "session-b", projectId = "q", userPrompt = "Release notes", chunks = emptyList(), createdAtEpochMillis = 90_000_000),
+        )
+        fun node(id: String, kind: MemoryNodeKind, text: String, episode: String, at: Long) = MemoryNode(
+            id = MemoryNodeId(id), kind = kind, text = text, sourceEpisodeIds = setOf(MemoryEpisodeId(episode)), createdAtEpochMillis = at,
+        )
+        val nodes = listOf(
+            node("c1", MemoryNodeKind.Context, "Edit MemoryWeb.kt so the layout stays bounded; run ./gradlew test afterwards.", "e1", 10),
+            node("c2", MemoryNodeKind.Context, "MemoryWeb.kt was edited again; the layout now keeps only the largest nodes.", "e2", 20),
+            node("c3", MemoryNodeKind.Context, "Release 1.4.2 of the app fixes issue #4821 in MemoryWebLayout.kt.", "e3", 30),
+            node("c4", MemoryNodeKind.Context, "We deployed the build to staging and the build failed on the runner.", "e1", 40),
+            node("c5", MemoryNodeKind.Context, "The deploy to staging passed after the runner was restarted.", "e2", 50),
+            node("t1", MemoryNodeKind.NounTag, "layout", "e1", 60),
+            node("t2", MemoryNodeKind.NounTag, "layout", "e2", 61),
+            node("k1", MemoryNodeKind.Category, "build", "e1", 70),
+            node("k2", MemoryNodeKind.Category, "build", "e3", 71),
+        )
+        val edges = listOf(
+            MemoryEdge(MemoryEdgeId("s45"), MemoryNodeId("c4"), MemoryNodeId("c5"), MemoryRelationKind.SimilarTo, 0.9f, 80),
+            MemoryEdge(MemoryEdgeId("r1"), MemoryNodeId("c1"), MemoryNodeId("c2"), MemoryRelationKind.Recalled, 0.5f, 81),
+        )
+        assertTrue(store.commit(0, MemoryStoreMutation(episodesToAdd = episodes, nodesToAdd = nodes, edgesToAdd = edges)))
+        store
+    }
+
+    /** What an edge says, with its id: the comparison of one candidate list against another (order matters). */
+    private fun MemoryEdge.said() = listOf(id.value, from.value, to.value, relation.name, weight.toString(), createdAtEpochMillis.toString(), metadata.toSortedMap().toString())
+
+    /** The lexical and programmatic associators over a bank file make the edges the Kotlin rules make, in the same order, and the wired associators commit them. */
+    @Test
+    fun theNativeAssociatorsMakeTheEdgesTheKotlinRulesMake() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-assoc", ".db").apply { delete(); deleteOnExit() }
+        val store = associationBank(file)
+        val snapshot = store.read()
+        val path = file.absolutePath
+        val now = 5_000L
+
+        val lexical = snapshot.lexicalAssociationCandidates(now, RuleBasedMemoryLexicon, Int.MAX_VALUE)
+        assertTrue(lexical.isNotEmpty(), "the shared MemoryWeb.kt should be a lexical feature")
+        assertEquals(lexical.map { it.said() }, associateLexicallyNatively(path, now, Int.MAX_VALUE).map { it.said() })
+        assertEquals(lexical.take(1).map { it.said() }, associateLexicallyNatively(path, now, 1).map { it.said() }, "the limit")
+
+        for (overlapOnly in listOf(false, true)) {
+            val programmatic = snapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE, overlapOnly = overlapOnly)
+            assertEquals(programmatic.map { it.said() }, associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, overlapOnly).map { it.said() }, "programmatic, overlapOnly=$overlapOnly")
+            if (!overlapOnly) assertTrue(programmatic.isNotEmpty(), "the shared episodes and categories should associate")
+        }
+        assertEquals(snapshot.programmaticAssociationCandidates(now, 2).map { it.said() }, associateProgrammaticallyNatively(path, now, 2, false).map { it.said() }, "the limit")
+
+        // The wired associators (a bank with a file runs the native rule) commit what the oracle would have: the same edge ids.
+        val oracleFile = java.io.File.createTempFile("aive-native-assoc-oracle", ".db").apply { delete(); deleteOnExit() }
+        val oracle = associationBank(oracleFile)
+        val oracleSnapshot = oracle.read()
+        val wantLexical = oracleSnapshot.lexicalAssociationCandidates(now, RuleBasedMemoryLexicon, Int.MAX_VALUE).map { it.id }.toSet()
+        assertEquals(wantLexical.size, MemoryLexicalAssociator(store).refresh(now))
+        val wantProgrammatic = oracleSnapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE).map { it.id }.toSet()
+        MemoryProgrammaticAssociator(store).refresh(now)
+        val committed = store.read().edges.map { it.id }.toSet() - snapshot.edges.map { it.id }.toSet()
+        assertTrue(committed.containsAll(wantLexical), "the lexical edges were not committed")
+        assertTrue(committed.containsAll(wantProgrammatic), "the programmatic edges were not committed")
+
+        // The comparison can fail: a different clock is a different edge time.
+        assertTrue(lexical.map { it.said() } != associateLexicallyNatively(path, now + 1, Int.MAX_VALUE).map { it.said() })
+        assertFailsWith<NativeCoreUnavailable> { associateLexicallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1) }
+        assertFailsWith<NativeCoreUnavailable> { associateProgrammaticallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1, false) }
+        store.close()
+        oracle.close()
+    }
+
+    /** The Memory Web built in Rust over the bank's file (whole, and top-K) is the Kotlin web; its layout is Kotlin's, position for position. */
+    @Test
+    fun theNativeMemoryWebAndItsLayoutAreTheKotlinOnes() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-web", ".db").apply { delete(); deleteOnExit() }
+        val store = associationBank(file)
+        val snapshot = store.read()
+        val path = file.absolutePath
+        val source = com.hereliesaz.geministrator.memory.MemoryWebSource(snapshot)
+
+        val whole = spatialMemoryGraph(com.hereliesaz.geministrator.memory.MemoryWeb.graph(source))
+        val native = webGraphNatively(listOf(path), emptyList(), emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT)
+        assertTrue(whole.nodes.size > 10, "the bank should make a web of its own")
+        assertEquals(whole, native)
+
+        // Top-K: the largest K nodes (ties by id) and the edges among them. A limited web's titles are unique among its own nodes only, so ids and links are compared.
+        val k = 6
+        val keep = largestSpatialNodes(whole.nodes, k)
+        val keptIds = keep.map { it.id }.toSet()
+        val limited = webGraphNatively(listOf(path), emptyList(), emptyList(), emptyList(), k)
+        assertEquals(keep.map { it.id to it.size }, limited.nodes.map { it.id to it.size })
+        assertEquals(whole.edges.filter { it.from in keptIds && it.to in keptIds }, limited.edges)
+
+        // The layout is bit for bit Kotlin's, for the whole graph and for the limited one, at the app's iteration counts and a short one.
+        for (graph in listOf(whole, native, limited)) {
+            for (iterations in listOf(5, spatialLayoutIterations(graph.nodes.size))) {
+                val kotlin = com.hereliesaz.geministrator.memory.MemoryWebLayout.layout(graph, iterations)
+                val rust = webLayoutNatively(graph, iterations)
+                assertEquals(kotlin.positions, rust.positions, "positions after $iterations")
+                assertEquals(kotlin.radius, rust.radius)
+                assertEquals(kotlin.fitRadius, rust.fitRadius)
+            }
+        }
+        val moved = webLayoutNatively(whole, 6)
+        assertTrue(moved.positions != webLayoutNatively(whole, 7).positions, "a different iteration count should move the nodes")
+        assertEquals(emptyMap(), webLayoutNatively(com.hereliesaz.geministrator.memory.WebGraph(emptyList(), emptyList()), 10).positions)
+        assertFailsWith<NativeCoreUnavailable> {
+            webGraphNatively(listOf(java.io.File(file.parentFile, "no-such-bank.db").absolutePath), emptyList(), emptyList(), emptyList(), null)
+        }
+        store.close()
+    }
+
+    /** A finished Codex call is an action with its exact input and answer; anything else is progress only, and the reader's flag is what turns it on. */
+    @Test
+    fun aCodexCallIsReadAsAnActionAndNothingElseIs() {
+        NativeCore.require()
+        val shell = """{"type":"item.completed","item":{"type":"command_execution","command":"ls -la","aggregated_output":"a.kt","exit_code":0,"status":"completed"}}"""
+        val reader = com.hereliesaz.geministrator.providers.cli.CliOutputReader(com.hereliesaz.geministrator.providers.cli.CliOutputFormat.CodexJsonl, nativeCodexActions = true)
+        val events = reader.read(shell)
+        val action = events.filterIsInstance<com.hereliesaz.geministrator.providers.cli.CliEvent.Action>().single()
+        assertEquals("shell", action.tool)
+        assertEquals(buildJsonObject { put("command", JsonPrimitive("ls -la")) }, action.input)
+        assertEquals("a.kt", action.result)
+        assertEquals(false, action.isError)
+        assertTrue(events.any { it is com.hereliesaz.geministrator.providers.cli.CliEvent.Progress }, "the progress line is still reported")
+        val failed = reader.read(shell.replace("\"exit_code\":0", "\"exit_code\":2")).filterIsInstance<com.hereliesaz.geministrator.providers.cli.CliEvent.Action>().single()
+        assertEquals(true, failed.isError)
+        val mcp = """{"type":"item.completed","item":{"type":"mcp_tool_call","server":"github","tool":"create_issue","arguments":{"title":"x"},"result":{"content":[{"type":"text","text":"made #7"}]},"status":"completed"}}"""
+        val call = assertNotNull(com.hereliesaz.geministrator.providers.cli.codexCallOfLineNatively(mcp))
+        assertEquals("github__create_issue", call.tool)
+        assertEquals("made #7", call.result)
+        assertEquals(null, com.hereliesaz.geministrator.providers.cli.codexCallOfLineNatively(shell.replace("item.completed", "item.started")))
+        assertEquals(null, com.hereliesaz.geministrator.providers.cli.codexCallOfLineNatively("not json"))
+        // Off (the reader's default), Codex's calls are progress only.
+        val off = com.hereliesaz.geministrator.providers.cli.CliOutputReader(com.hereliesaz.geministrator.providers.cli.CliOutputFormat.CodexJsonl)
+        assertEquals(0, off.read(shell).count { it is com.hereliesaz.geministrator.providers.cli.CliEvent.Action })
+    }
+
+    /** Calls of one frame in one order across runs form a slotted sequence the plain rule cannot see; an unknown frame forms none. No Kotlin rule exists, so this pins the shape. */
+    @Test
+    fun theNativeFormationFormsSlottedSequencesFromFrames() {
+        NativeCore.require()
+        val traces = mutableListOf<ProcedureTrace>()
+        val frames = mutableMapOf<String, String>()
+        for ((i, run) in listOf("m0", "m1", "m2").withIndex()) {
+            val find = "mcp:search/find@$i"
+            val open = "mcp:issues/open@$i"
+            traces += habitReceipt(run, 300L + 10 * i, operation = find, taskRun = "$run-a")
+            traces += habitReceipt(run, 301L + 10 * i, operation = open, taskRun = "$run-b")
+            frames[find] = "find"
+            frames[open] = "open"
+        }
+        val slotted = formSlottedSequencesNatively(traces, frames)
+        assertEquals(1, slotted.size)
+        assertEquals(listOf("find", "open"), slotted.single().frames)
+        assertEquals(3, slotted.single().runs)
+        assertEquals(emptyList(), HabitSequences.form(traces), "no exact call repeated, so the plain rule forms nothing")
+        assertEquals(emptyList(), formSlottedSequencesNatively(traces, emptyMap()))
+        assertEquals(emptyList(), formSlottedSequencesNatively(traces.take(2), frames))
     }
 }

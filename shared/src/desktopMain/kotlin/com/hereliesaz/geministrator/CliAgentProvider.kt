@@ -191,7 +191,7 @@ internal class CliAgentProvider(
                 if (it.skipped.isNotEmpty()) send(AgentEvent.Progress(runId, "Role kit skipped: ${it.skipped.joinToString("; ")}"))
             }
             val prompt = buildCliPrompt(request, plan).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
-            val reader = CliOutputReader(spec.outputFormat)
+            val reader = CliOutputReader(spec.outputFormat, nativeCodexActions = true)
             val arguments = spec.arguments(mode, worktree.absolutePath, prompt)
             CliAgentSpecs.violation(spec.fixedArguments(mode, worktree.absolutePath))?.let { return@channelFlow fail("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
             val command = try {
@@ -293,7 +293,7 @@ internal class CliAgentProvider(
         val folder = Files.createTempDirectory(tempRoot.toPath(), "aive-cli-scratch-").toFile()
         try {
             val prompt = buildCliPrompt(request, null).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
-            val reader = CliOutputReader(spec.outputFormat)
+            val reader = CliOutputReader(spec.outputFormat, nativeCodexActions = true)
             val arguments = spec.arguments(CliRunMode.ReadOnly, folder.absolutePath, prompt)
             CliAgentSpecs.violation(spec.fixedArguments(CliRunMode.ReadOnly, folder.absolutePath))?.let { return fail("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
             val command = try {

@@ -27,9 +27,35 @@ use super::kotlin::take_utf16;
 /// The most of one call's answer that is kept (the same cut as a Claude Code call's).
 pub const MAX_RESULT_CHARS: usize = 20_000;
 
+/// The call a line reports before it is named for an agent: the tool, its input as sent, its answer (cut at
+/// [`MAX_RESULT_CHARS`]) and whether it failed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CodexCall {
+    pub tool: String,
+    pub args: Jv,
+    pub result: String,
+    pub is_error: bool,
+}
+
 /// The action `line` (one line of `codex exec --json`) reports, as `agent_id` did it at `at_epoch_millis`
 /// (the stream gives no clock, so that is both its start and its finish), or none.
 pub fn action_of_line(line: &str, agent_id: &str, at_epoch_millis: i64) -> Option<ActionRecord> {
+    let call = call_of_line(line)?;
+    ActionRecord::new(
+        &cli_operation_of(agent_id, &call.tool),
+        call.args,
+        &call.result,
+        call.is_error,
+        ActionGate::None,
+        false,
+        at_epoch_millis,
+        at_epoch_millis,
+    )
+    .ok()
+}
+
+/// The finished call `line` reports, or none: what [`action_of_line`] reads, before it is named for an agent.
+pub fn call_of_line(line: &str) -> Option<CodexCall> {
     let event = Jv::parse(line.trim())?;
     if str_of(event.get("type")?)? != "item.completed" {
         return None;
@@ -101,17 +127,12 @@ pub fn action_of_line(line: &str, agent_id: &str, at_epoch_millis: i64) -> Optio
         }
         _ => return None,
     };
-    ActionRecord::new(
-        &cli_operation_of(agent_id, &tool),
+    Some(CodexCall {
+        tool,
         args,
-        &take_utf16(&result, MAX_RESULT_CHARS),
-        error,
-        ActionGate::None,
-        false,
-        at_epoch_millis,
-        at_epoch_millis,
-    )
-    .ok()
+        result: take_utf16(&result, MAX_RESULT_CHARS),
+        is_error: error,
+    })
 }
 
 /// Every action of a Codex JSONL stream, in order, each at `at_epoch_millis` (a line that is not an action

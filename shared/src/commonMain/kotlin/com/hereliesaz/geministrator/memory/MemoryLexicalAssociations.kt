@@ -30,13 +30,22 @@ class MemoryLexicalAssociator(
     suspend fun refresh(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): Int {
         if (store.revision() == settledRevision) return 0
         if (analyses.size > MAX_CACHED_ANALYSES) analyses.clear()
-        val added = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
-            snapshot.lexicalAssociationCandidates(
-                nowEpochMillis = nowEpochMillis,
-                lexicon = lexicon,
-                limit = Int.MAX_VALUE,
-                analysisCache = analyses,
-            )
+        // A bank with a file is associated in Rust, which has the rule-based lexicon only (rust/crates/aive-ffi assoc_web.rs); a store with no file
+        // (tests) or another lexicon runs the Kotlin rule, the oracle.
+        val path = store.physicalBanks().firstOrNull()?.store?.bankFilePath.takeIf { lexicon === RuleBasedMemoryLexicon }
+        val added = if (path != null) {
+            store.commitNativeEdgesInChunks(maxEdgesPerRefresh, shouldYield) {
+                associateLexicallyNatively(path, nowEpochMillis, Int.MAX_VALUE)
+            }
+        } else {
+            store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
+                snapshot.lexicalAssociationCandidates(
+                    nowEpochMillis = nowEpochMillis,
+                    lexicon = lexicon,
+                    limit = Int.MAX_VALUE,
+                    analysisCache = analyses,
+                )
+            }
         }
         if (!shouldYield()) settledRevision = store.revision()
         return added
