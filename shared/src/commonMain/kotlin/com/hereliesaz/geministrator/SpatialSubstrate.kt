@@ -26,8 +26,22 @@ internal data class SubstrateCell(val id: Int, val position: SpatialPoint, val s
 private val SUBSTRATE_ZONES = listOf(Triple(19, 2.0f, 4.8f), Triple(25, 4.8f, 7.1f), Triple(24, 7.1f, 10.5f))
 private const val GOLDEN_ANGLE = 2.399963f
 
-/** Cells spread through the volume, not on a shell, skipping any that would touch something real in [exclusions]. */
+/**
+ * The layout of [substrateLayoutInKotlin], built by the native core (`aive_core::mesh::substrate` through `rust/crates/aive-ffi`) and handed to
+ * [sink] once. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android
+ * or the desktop. The browser has no native library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller lays the cells out itself.
+ */
+internal expect fun substrateLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, sink: (List<SubstrateCell>) -> Unit): Boolean
+
+/** Cells spread through the volume, not on a shell, skipping any that would touch something real in [exclusions]. Built natively where there is a core. */
 internal fun substrateLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0): List<SubstrateCell> {
+    var made: List<SubstrateCell>? = null
+    if (substrateLayoutNative(exclusions, launchSeed) { made = it }) return checkNotNull(made)
+    return substrateLayoutInKotlin(exclusions, launchSeed)
+}
+
+/** The layout in Kotlin: the browser's, and the oracle the native layout is held to (`jvm_substrate_parity.rs`, `NativeCoreParityTest`). */
+internal fun substrateLayoutInKotlin(exclusions: List<SpatialPoint>, launchSeed: Int = 0): List<SubstrateCell> {
     val cells = mutableListOf<SubstrateCell>()
     val salt = launchSeed and 0xFFFF
     var id = 0
