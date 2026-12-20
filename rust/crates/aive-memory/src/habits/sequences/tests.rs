@@ -151,3 +151,32 @@ fn a_sequence_becomes_chained_tasks_that_each_ask_for_approval() {
         SequenceProposal::Refused(_)
     ));
 }
+
+#[test]
+fn a_slotted_sequence_is_the_same_frames_in_order_with_different_calls() {
+    let frame = |operation: &str| {
+        let kind = operation.split('-').next()?;
+        Some(format!("frame-{kind}"))
+    };
+    let settings = HabitSettings::default();
+    let calls = |ops: [[&str; 2]; 3]| -> Vec<_> {
+        ops.iter()
+            .enumerate()
+            .flat_map(|(i, pair)| run(&format!("r{i}"), pair, &[]))
+            .collect()
+    };
+    let list = |traces: &[ProcedureTrace]| formation::executions(traces);
+    let varied = calls([["s-1", "c-1"], ["s-2", "c-2"], ["s-3", "c-3"]]);
+    let formed = form_slotted(&list(&varied), &frame, settings);
+    assert_eq!(formed.len(), 1);
+    assert_eq!(formed[0].frames, ["frame-s", "frame-c"]);
+    assert_eq!((formed[0].runs, formed[0].clean_runs), (3, 3));
+    // Exactly repeated calls are an exact sequence, not a slotted one.
+    let same = calls([["s-1", "c-1"], ["s-1", "c-1"], ["s-1", "c-1"]]);
+    assert!(form_slotted(&list(&same), &frame, settings).is_empty());
+    assert_eq!(form(&same, settings).len(), 1);
+    // Two runs are not enough; a call with no known frame breaks the chain.
+    assert!(form_slotted(&list(&varied[..4]), &frame, settings).is_empty());
+    let unknown = |op: &str| frame(op).filter(|f| f != "frame-c");
+    assert!(form_slotted(&list(&varied), &unknown, settings).is_empty());
+}

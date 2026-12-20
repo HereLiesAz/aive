@@ -159,6 +159,7 @@ fn cap<'a>(caps: &fancy_regex::Captures<'a, str>, n: usize) -> &'a str {
 pub mod action;
 pub mod archives;
 pub mod caution;
+pub mod codex;
 pub mod cues;
 pub mod decisions;
 pub mod executor;

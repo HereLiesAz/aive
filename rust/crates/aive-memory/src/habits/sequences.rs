@@ -41,6 +41,8 @@ struct Tally {
     runs: HashSet<String>,
     clean_runs: HashSet<String>,
     last: Option<i64>,
+    /// The distinct operations seen at each step, when asked for (the slotted view).
+    variants: Vec<HashSet<String>>,
 }
 
 /// The sequences in `traces` that repeat across at least `offer_at_uses` runs.
@@ -50,6 +52,62 @@ pub fn form(traces: &[ProcedureTrace], settings: HabitSettings) -> Vec<FormedSeq
 
 /// [`form`] from executions already reduced from receipts (one per finished use).
 pub fn form_from(list: &[Execution], settings: HabitSettings) -> Vec<FormedSequence> {
+    let tallies = tally(list, &|e| e.operation.clone(), false);
+    maximal(&tallies, settings, |_, _| true)
+        .into_iter()
+        .map(|(operations, runs, clean_runs, last)| FormedSequence {
+            operations,
+            runs,
+            clean_runs,
+            last_seen_at_epoch_millis: last,
+            offered: true,
+        })
+        .collect()
+}
+
+/// A multi-step macro whose steps are frames, not exact calls (a tool and its argument names): the same
+/// frames, in the same order, in several runs, whatever the arguments were. At least one step took more
+/// than one exact call across those runs; a chain of exactly repeated calls is a [`FormedSequence`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlottedSequence {
+    pub frames: Vec<String>,
+    pub runs: usize,
+    pub clean_runs: usize,
+    pub last_seen_at_epoch_millis: i64,
+}
+
+/// The slotted sequences in `list`. `frame_of` names the frame of an operation, or none when it is not a
+/// call whose body is known: such an operation is a step no frame can stand for, so a window holding it is
+/// not formed.
+pub fn form_slotted(
+    list: &[Execution],
+    frame_of: &dyn Fn(&str) -> Option<String>,
+    settings: HabitSettings,
+) -> Vec<SlottedSequence> {
+    let framed = |e: &Execution| frame_of(&e.operation);
+    let tallies = tally(
+        list,
+        &|e| framed(e).unwrap_or_else(|| format!("\u{0}{}", e.operation)),
+        true,
+    );
+    maximal(&tallies, settings, |window, t| {
+        window.iter().all(|f| !f.starts_with('\u{0}')) && t.variants.iter().any(|v| v.len() >= 2)
+    })
+    .into_iter()
+    .map(|(frames, runs, clean_runs, last)| SlottedSequence {
+        frames,
+        runs,
+        clean_runs,
+        last_seen_at_epoch_millis: last,
+    })
+    .collect()
+}
+
+fn tally(
+    list: &[Execution],
+    key: &dyn Fn(&Execution) -> String,
+    track_variants: bool,
+) -> HashMap<Vec<String>, Tally> {
     let mut tallies: HashMap<Vec<String>, Tally> = HashMap::new();
     for (run, group) in group_by(list.iter(), |e| e.workflow_id.clone()) {
         let mut ordered = group;
@@ -73,8 +131,14 @@ pub fn form_from(list: &[Execution], settings: HabitSettings) -> Vec<FormedSeque
                     break;
                 }
                 let tally = tallies
-                    .entry(steps.iter().map(|s| s.operation.clone()).collect())
+                    .entry(steps.iter().map(|s| key(s)).collect())
                     .or_default();
+                if track_variants {
+                    tally.variants.resize_with(length, HashSet::new);
+                    for (slot, s) in tally.variants.iter_mut().zip(steps) {
+                        slot.insert(s.operation.clone());
+                    }
+                }
                 tally.runs.insert(run.clone());
                 if steps.iter().all(|s| !s.failed) {
                     tally.clean_runs.insert(run.clone());
@@ -85,11 +149,23 @@ pub fn form_from(list: &[Execution], settings: HabitSettings) -> Vec<FormedSeque
         }
     }
 
+    tallies
+}
+
+type Formed = (Vec<String>, usize, usize, i64);
+
+/// The frequent windows `keep` accepts, minus any inside a longer one seen in exactly the same runs, in the
+/// order they are offered.
+fn maximal(
+    tallies: &HashMap<Vec<String>, Tally>,
+    settings: HabitSettings,
+    keep: impl Fn(&[String], &Tally) -> bool,
+) -> Vec<Formed> {
     let frequent: Vec<(&Vec<String>, &Tally)> = tallies
         .iter()
-        .filter(|(_, t)| t.runs.len() >= settings.offer_at_uses)
+        .filter(|(w, t)| t.runs.len() >= settings.offer_at_uses && keep(w, t))
         .collect();
-    let mut out: Vec<FormedSequence> = frequent
+    let mut out: Vec<Formed> = frequent
         .iter()
         .filter(|(window, tally)| {
             !frequent.iter().any(|(other, other_tally)| {
@@ -98,19 +174,19 @@ pub fn form_from(list: &[Execution], settings: HabitSettings) -> Vec<FormedSeque
                     && contains(other, window)
             })
         })
-        .map(|(window, tally)| FormedSequence {
-            operations: (*window).clone(),
-            runs: tally.runs.len(),
-            clean_runs: tally.clean_runs.len(),
-            last_seen_at_epoch_millis: tally.last.unwrap_or(i64::MIN),
-            offered: true,
+        .map(|(window, tally)| {
+            (
+                (*window).clone(),
+                tally.runs.len(),
+                tally.clean_runs.len(),
+                tally.last.unwrap_or(i64::MIN),
+            )
         })
         .collect();
     out.sort_by(|a, b| {
-        b.runs
-            .cmp(&a.runs)
-            .then(b.operations.len().cmp(&a.operations.len()))
-            .then_with(|| cmp_utf16(&a.operations.join(">"), &b.operations.join(">")))
+        b.1.cmp(&a.1)
+            .then(b.0.len().cmp(&a.0.len()))
+            .then_with(|| cmp_utf16(&a.0.join(">"), &b.0.join(">")))
     });
     out.truncate(MAX_SEQUENCES);
     out
