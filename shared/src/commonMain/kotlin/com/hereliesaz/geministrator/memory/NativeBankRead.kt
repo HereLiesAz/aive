@@ -18,14 +18,11 @@ internal class NativeBankRows(
 )
 
 /*
- * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md: whole-bank reads (what the Memory Web, the inspection screens and the exports read) in one call into
- * Rust (`aive_memory::bank::store::SqlMemoryStore::read_raw`, through rust/crates/aive-ffi). Kotlin keeps writing the file; Rust opens its own
- * read-only connection for the call and reads everything in one transaction. On Android and the desktop a library that is missing or from another
- * API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; a bank Rust cannot read does too. A store
- * with no bank file returns `null` and [SqlMemoryStore] reads through its
- * own driver, which is also the oracle (`SqlMemoryStore.readInKotlin`, compared in `NativeCoreParityTest`).
+ * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md: whole-bank reads in one call into Rust (`aive_memory::bank::store::SqlMemoryStore::read_raw`, through
+ * rust/crates/aive-ffi). The app's banks are Rust-owned ([RustMemoryBank] reads through its handle); these two path reads are what the parity test
+ * compares with [SqlMemoryStore]'s own driver, the oracle. A library that is missing or from another API version throws
+ * [com.hereliesaz.geministrator.NativeCoreUnavailable]; a bank Rust cannot read does too.
  */
-internal expect val nativeBankReadSupported: Boolean
 
 /** The whole bank at [bankPath] (`MemoryStore.read`). */
 internal expect fun readBankNatively(bankPath: String): NativeBankRows?
