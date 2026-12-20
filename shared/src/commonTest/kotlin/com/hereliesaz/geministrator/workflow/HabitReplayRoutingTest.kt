@@ -379,6 +379,5 @@ class HabitReplayRoutingTest {
         assertEquals("github-action:ci.yml", receipt.operation)
         assertEquals(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceVerification.Rejected, receipt.verification)
         assertEquals(com.hereliesaz.geministrator.memory.procedural.HabitFormation.KEEPER_DECLINE_KIND, receipt.executorKind)
-        assertTrue(ledger.state.value.quarantinedOperations.isEmpty())
     }
 }

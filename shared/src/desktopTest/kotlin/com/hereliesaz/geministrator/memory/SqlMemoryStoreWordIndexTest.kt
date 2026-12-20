@@ -2,7 +2,6 @@ package com.hereliesaz.geministrator.memory
 
 import kotlinx.coroutines.runBlocking
 import java.io.File
-import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -42,25 +41,6 @@ class SqlMemoryStoreWordIndexTest {
         val store = desktopSqlMemoryStore(file())
         store.write(*(0 until 10).map { node("n$it", "shared word number$it") }.toTypedArray())
         assertEquals(3, store.candidatesByTerms(memoryQueryTerms("shared"), 3).size)
-    }
-
-    @Test
-    fun aBankMadeBeforeTheTableExistedIsFilledOnFirstUse() = runBlocking {
-        val path = file()
-        desktopSqlMemoryStore(path).run {
-            write(node("a", "ancient keystore"), node("b", "another thing"))
-            close()
-        }
-        DriverManager.getConnection("jdbc:sqlite:${path.absolutePath}").use { connection ->
-            connection.createStatement().use { it.execute("DROP TABLE memory_term") }
-            connection.createStatement().use { it.execute("DELETE FROM memory_meta WHERE key LIKE 'terms_%'") }
-            // 3.sqm (the episode source column) is applied after 2.sqm.
-            connection.createStatement().use { it.execute("DROP INDEX memory_episode_source") }
-            connection.createStatement().use { it.execute("ALTER TABLE memory_episode DROP COLUMN source_session_id") }
-            connection.createStatement().use { it.execute("PRAGMA user_version = 2") }
-        }
-        val store = desktopSqlMemoryStore(path)
-        assertEquals(listOf("a"), store.candidatesByTerms(memoryQueryTerms("keystore"), 5).map { it.value })
     }
 
     @Test

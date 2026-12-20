@@ -604,7 +604,7 @@ class ApplicationRuntime private constructor(
     internal suspend fun cognitiveThread(noteId: String) = providerRegistry.cognitiveEvents.thread(noteId)
 
     /**
-     * A dormant wake is an explicitly authorized one-shot text advisory call. Legacy free grants
+     * A dormant wake is an explicitly authorized one-shot text advisory call. A free grant
      * cannot incur paid usage. Paid calls require a separate grant, priced bounded adapter and
      * durable run/role reservation before generation; unknown outcomes retain that reservation.
      */

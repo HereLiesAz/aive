@@ -105,27 +105,6 @@ class ProcedureLifecycleTest {
     }
 
     @Test
-    fun aLedgerWrittenWithRungsAndALadderLogStillLoads() {
-        val l = learned()
-        val withOldFields = Json.encodeToString(ReplayLedgerState.serializer(), l.state.value)
-            .replace("\"template\":", "\"rung\":\"Habit\",\"approvedDigest\":\"x\",\"ladderLog\":[{\"atEpochMillis\":1,\"from\":\"Procedure\",\"to\":\"Habit\",\"reason\":\"keeper promotion\"}],\"template\":")
-        val reloaded = HabitReplayLedger({ withOldFields }, {})
-        assertEquals(1, reloaded.state.value.habits.size)
-        assertEquals(3, reloaded.state.value.sources.size)
-    }
-
-    @Test
-    fun aLegacyQuarantinedHabitLoadsAsADeclineAndNeedsNewRuns() {
-        val l = learned()
-        val legacy = Json { encodeDefaults = true }.encodeToString(ReplayLedgerState.serializer(), l.state.value).replace("\"status\":\"Active\"", "\"status\":\"Quarantined\"")
-        val reloaded = HabitReplayLedger({ legacy }, {})
-        assertEquals(ReplayStatus.Active, reloaded.state.value.habits.single().status)
-        assertNotNull(reloaded.state.value.habits.single().lastDeclineAtEpochMillis)
-        val q = ReplayQuery("writer", ReplayInputs("Write the status update for Heron2 v3.0.0", criteria), emptySet(), false)
-        assertTrue(HabitReplayPlanner(reloaded).decide(q) is ReplayDecision.NotApplicable)
-    }
-
-    @Test
     fun noCapDropsASourceAClassAHistoryRecordOrASeenEntry() {
         val l = HabitReplayLedger({ null }, {})
         // Past the old limits: 200 sources, 8 per class, 2000 seen.

@@ -750,7 +750,7 @@ internal class AndroidMemoryLayerRuntime(
 
     /**
      * One SQLite database per workflow run's memory bank. Built on the IO dispatcher (see
-     * MainActivity), so the one-time split of the older shared store runs before anything can bank.
+     * MainActivity).
      */
     private val banks = androidSqlMemoryBanks(context)
 
