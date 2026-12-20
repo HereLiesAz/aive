@@ -20,6 +20,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.EventChain
 import com.hereliesaz.geministrator.workflow.OPTIONAL_STEP_SKIPPED
 import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
 import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
@@ -482,5 +483,31 @@ class NativeCoreParityTest {
             distinct += kotlin
         }
         assertTrue(distinct.size > 500, "only ${distinct.size} distinct waits")
+    }
+
+    @Test
+    fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
+        var longest = 0
+        for (seed in 1..400) {
+            val rng = Random(seed)
+            val payloads = List(if (seed < 10) seed % 4 else rng.nextInt(0, 9)) {
+                buildString {
+                    repeat(if (rng.nextInt(6) == 0) 0 else if (rng.nextInt(5) == 0) rng.nextInt(40, 240) else rng.nextInt(1, 41)) {
+                        val codePoint = when (rng.nextInt(5)) {
+                            0 -> rng.nextInt(0x20, 0x7f)
+                            1 -> "{}[]\":,\n"[rng.nextInt(8)].code
+                            2 -> rng.nextInt(0xA0, 0x20A0)
+                            3 -> rng.nextInt(0x4E00, 0x9E00)
+                            else -> rng.nextInt(0x1F300, 0x1F600) // a surrogate pair
+                        }
+                        appendCodePoint(codePoint)
+                    }
+                }
+            }
+            val kotlin = EventChain.foldInKotlin(payloads)
+            assertEquals(kotlin, EventChain.fold(payloads), "Rust and Kotlin disagree for seed $seed")
+            longest = maxOf(longest, payloads.maxOfOrNull { it.length } ?: 0)
+        }
+        assertTrue(longest > 128, "no payload spanned more than two SHA-256 blocks ($longest chars)")
     }
 }

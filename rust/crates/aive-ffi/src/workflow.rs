@@ -1,9 +1,10 @@
 //! The workflow engine's pure kernel across the boundary: the graph validator (`aive_core::workflow::graph`, Kotlin
 //! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
-//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) the tasks downstream of a failure (`aive_core::workflow::downstream`) what a cancelled run is (`aive_core::workflow::cancel`) and how long a retry waits (`aive_core::workflow::backoff`). One call carries a whole definition or run in and every answer out.
+//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) the tasks downstream of a failure (`aive_core::workflow::downstream`) what a cancelled run is (`aive_core::workflow::cancel`) how long a retry waits (`aive_core::workflow::backoff`) and the hash fold of an event journal (`aive_core::workflow::chain`). One call carries a whole definition or run in and every answer out.
 
 use aive_core::workflow::backoff;
 use aive_core::workflow::cancel;
+use aive_core::workflow::chain;
 use aive_core::workflow::downstream::{self, Node};
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
 use aive_core::workflow::readiness::{
@@ -469,6 +470,28 @@ pub fn retry_backoff_millis(attempt: i32, seed: String) -> i64 {
     backoff::retry_backoff_millis(attempt, &seed)
 }
 
+/// How many events a journal's chain covers and its last link (Kotlin `ChainTip`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EventChainTip {
+    /// The number of events folded.
+    pub count: u32,
+    /// The last link, lower-case hex SHA-256.
+    pub tip: String,
+}
+
+/// The count and tip of a run's stored event texts folded in order from the genesis link (Kotlin `EventChain.fold`): each
+/// link is SHA-256 of the link before it, a newline and the event's text. One crossing carries the whole journal, however
+/// long. Pure.
+#[uniffi::export]
+pub fn fold_event_chain(payloads: Vec<String>) -> EventChainTip {
+    let tip = chain::fold(&payloads);
+    EventChainTip {
+        // A journal of more than u32::MAX events does not fit in memory on any device this runs on.
+        count: u32::try_from(tip.count).unwrap_or(u32::MAX),
+        tip: tip.tip,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,5 +642,18 @@ mod tests {
         let first = retry_backoff_millis(1, "t".into());
         assert!((4_000..=6_000).contains(&first), "{first}");
         assert_eq!(first, retry_backoff_millis(1, "t".into()));
+    }
+
+    #[test]
+    fn an_empty_journal_folds_to_the_genesis_link_and_each_event_moves_the_tip() {
+        let none = fold_event_chain(Vec::new());
+        assert_eq!((none.count, none.tip.as_str()), (0, chain::GENESIS));
+        let one = fold_event_chain(vec!["one".into()]);
+        assert_eq!(one.count, 1);
+        assert_eq!(one.tip, chain::next(chain::GENESIS, "one"));
+        assert_ne!(
+            fold_event_chain(vec!["one".into(), "two".into()]).tip,
+            one.tip
+        );
     }
 }

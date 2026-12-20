@@ -18,13 +18,26 @@ object EventChain {
     /** The link after [payload], given the link [previous] it. */
     fun next(previous: String, payload: String): String = Sha256.hex((previous + "\n" + payload).encodeToByteArray())
 
-    /** The count and tip of [payloads] folded in order from [GENESIS]. */
-    fun fold(payloads: List<String>): ChainTip {
+    /**
+     * The count and tip of [payloads] folded in order from [GENESIS].
+     *
+     * On Android and the desktop the whole fold is one call into Rust (`aive_core::workflow::chain` through
+     * `rust/crates/aive-ffi`: SHA-256 from the `sha2` crate instead of [Sha256]'s Kotlin one); if the native library cannot be
+     * loaded it throws `NativeCoreUnavailable` and does not fall back. The browser has no native library
+     * (docs/NATIVE-LIBRARIES.md), so there it is [foldInKotlin]. `NativeCoreParityTest` pins the two together, and
+     * `jvm_chain_parity.rs` pins Rust to a Java transcription that uses the JDK's SHA-256.
+     */
+    fun fold(payloads: List<String>): ChainTip = foldEventChain(payloads)
+
+    /** The Kotlin rule, unchanged: the browser's fold and the oracle the Rust port is tested against. */
+    internal fun foldInKotlin(payloads: List<String>): ChainTip {
         var tip = GENESIS
         payloads.forEach { tip = next(tip, it) }
         return ChainTip(payloads.size, tip)
     }
 }
+
+internal expect fun foldEventChain(payloads: List<String>): ChainTip
 
 /** How many events a chain covers and its last link. Stored beside the run as `count:tip`. */
 data class ChainTip(val count: Int, val tip: String) {

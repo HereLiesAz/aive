@@ -8,6 +8,7 @@
 
 pub mod backoff;
 pub mod cancel;
+pub mod chain;
 pub mod downstream;
 pub mod graph;
 pub mod readiness;
