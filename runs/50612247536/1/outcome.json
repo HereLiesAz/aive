@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50612247536",
+  "attempt": "1",
+  "created_at": "2026-12-20T10:16:09Z",
+  "conclusion": "cancelled",
+  "target_sha": "37517a549b261e71472ea8295eb1ea5850fdc3e6",
+  "target_ref": "claude/memory-is-not-a-tool",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 12449,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 12449,
+        "sha": "67b389b94c9dc4396bea32c4df4e2d6af66c0d0e"
+      }
+    ]
+  }
+}
