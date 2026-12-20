@@ -801,14 +801,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_habit_descriptions(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_habit_offer_text(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_habit_sequences_form(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_habits_form(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lineage_term_frequency(
@@ -847,6 +839,58 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_candidates_by_terms(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_clerk_nodes_without_vectors(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_commit(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_edges_of_relation(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_edges_of_relation_touching(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_edges_touching(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_episode_ids(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_episode_ids_after(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_episodes_by_ids(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_episodes_by_source(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_fetch_vectors(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_first_node_id(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_load_vectors_page(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_memory_count(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_nodes_by_ids(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_nodes_in_episode(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_queue_entries(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_read(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_read_since(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_recent_clerk_nodes(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_related_candidates(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_revision(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_save_vectors(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_superseded_among(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_term_memory_count(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_habitrefproposer_proposable(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativehabitobservers_observe_event(
@@ -860,6 +904,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_trace_operations(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_constructor_nativebank_open(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new(
     ): Int
@@ -907,6 +953,64 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_myceliuminstances_tuft_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_clone_nativebank(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativebank(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_constructor_nativebank_open(`path`: RustBuffer.ByValue,`allowExternalReferences`: Byte,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativebank_candidates_by_terms(`ptr`: Long,`terms`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_clerk_nodes_without_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_commit(`ptr`: Long,`expectedRevision`: Long,`mutation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_method_nativebank_edges_of_relation(`ptr`: Long,`relation`: RustBuffer.ByValue,`minWeight`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_edges_of_relation_touching(`ptr`: Long,`relation`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_edges_touching(`ptr`: Long,`id`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_episode_ids(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_episode_ids_after(`ptr`: Long,`counted`: Long,`last`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_episodes_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_episodes_by_source(`ptr`: Long,`sourceSessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_fetch_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`nodeIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_first_node_id(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_load_vectors_page(`ptr`: Long,`space`: RustBuffer.ByValue,`after`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_memory_count(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativebank_nodes_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_nodes_in_episode(`ptr`: Long,`episodeId`: RustBuffer.ByValue,`kinds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_queue_entries(`ptr`: Long,`status`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_read(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_read_since(`ptr`: Long,`previous`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_recent_clerk_nodes(`ptr`: Long,`limit`: Int,`offset`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_related_candidates(`ptr`: Long,`terms`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_revision(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativebank_save_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_method_nativebank_sections_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_superseded_among(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_term_memory_count(`ptr`: Long,`term`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_clone_habitrefproposer(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_free_habitrefproposer(`handle`: Long,uniffi_out_err: Pointer, 
@@ -984,14 +1088,6 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_tissue_cords_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`kinds`: RustBuffer.ByValue,`startsAtTail`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_descriptions(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_offer_text(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`objective`: RustBuffer.ByValue,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_sequences_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1207,18 +1303,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_descriptions() and 0xFFFF) != 57514) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_offer_text() and 0xFFFF) != 37317) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_sequences_form() and 0xFFFF) != 18815) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 42445) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1276,6 +1360,84 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes() and 0xFFFF) != 6967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_candidates_by_terms() and 0xFFFF) != 45981) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_clerk_nodes_without_vectors() and 0xFFFF) != 60209) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_commit() and 0xFFFF) != 55514) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_edges_of_relation() and 0xFFFF) != 28472) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_edges_of_relation_touching() and 0xFFFF) != 2124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_edges_touching() and 0xFFFF) != 55591) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_episode_ids() and 0xFFFF) != 51340) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_episode_ids_after() and 0xFFFF) != 59951) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_episodes_by_ids() and 0xFFFF) != 45142) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_episodes_by_source() and 0xFFFF) != 59581) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_fetch_vectors() and 0xFFFF) != 36156) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_first_node_id() and 0xFFFF) != 21177) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_load_vectors_page() and 0xFFFF) != 14949) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_memory_count() and 0xFFFF) != 3572) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_nodes_by_ids() and 0xFFFF) != 853) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_nodes_in_episode() and 0xFFFF) != 16049) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_queue_entries() and 0xFFFF) != 48559) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_read() and 0xFFFF) != 19840) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_read_since() and 0xFFFF) != 56853) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_recent_clerk_nodes() and 0xFFFF) != 27172) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_related_candidates() and 0xFFFF) != 35615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_revision() and 0xFFFF) != 5380) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_save_vectors() and 0xFFFF) != 14072) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids() and 0xFFFF) != 8609) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_superseded_among() and 0xFFFF) != 14095) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_term_memory_count() and 0xFFFF) != 44602) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_method_habitrefproposer_proposable() and 0xFFFF) != 30061) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1295,6 +1457,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for() and 0xFFFF) != 22730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_constructor_nativebank_open() and 0xFFFF) != 40334) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new() and 0xFFFF) != 11542) {
@@ -2789,6 +2954,887 @@ public object FfiConverterTypeMyceliumInstances: FfiConverter<MyceliumInstances,
 
 
 /**
+ * One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file, with the rewrite-shrink commit rule
+ * installed (`requireRewritesShrink`). Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
+ * records the same way. The connection lives until the last reference to the object is dropped, which Kotlin does with `close`/`destroy`.
+ */
+public interface NativeBankInterface {
+    
+    /**
+     * Up to `limit` clerk-made memories (ids) that hold the most of these words, the best first.
+     */
+    fun `candidatesByTerms`(`terms`: List<kotlin.String>, `limit`: kotlin.UInt): List<kotlin.String>
+    
+    /**
+     * Up to `limit` clerk-made memories (`MemoryNode` bodies) with no saved vector in `space`.
+     */
+    fun `clerkNodesWithoutVectors`(`space`: kotlin.String, `limit`: kotlin.UInt): List<kotlin.String>
+    
+    /**
+     * Applies `mutation` when the bank is at `expected_revision`: `false` when it is not (stale), an error naming the rule broken
+     * (`FfiError::MemoryInvalid`) when the mutation is invalid, in which case nothing is written.
+     */
+    fun `commit`(`expectedRevision`: kotlin.Long, `mutation`: BankMutation): kotlin.Boolean
+    
+    /**
+     * Every link of `relation` (a `MemoryRelationKind` name) with a weight of at least `min_weight`, oldest first.
+     */
+    fun `edgesOfRelation`(`relation`: kotlin.String, `minWeight`: kotlin.Float): List<kotlin.String>
+    
+    /**
+     * The links of `relation` that start or end at any of `ids`, each once.
+     */
+    fun `edgesOfRelationTouching`(`relation`: kotlin.String, `ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * Up to `limit` links (`MemoryEdge` bodies) that start or end at `id`, oldest first.
+     */
+    fun `edgesTouching`(`id`: kotlin.String, `limit`: kotlin.UInt): List<kotlin.String>
+    
+    /**
+     * Every episode id, in the order the bank wrote them.
+     */
+    fun `episodeIds`(): List<kotlin.String>
+    
+    /**
+     * The episode ids after the first `counted`, when the episode at that position is `last` (or `counted` is 0); `None` when the bank
+     * no longer starts as it did.
+     */
+    fun `episodeIdsAfter`(`counted`: kotlin.ULong, `last`: kotlin.String?): List<kotlin.String>?
+    
+    /**
+     * The episodes with these ids, unknown ids skipped.
+     */
+    fun `episodesByIds`(`ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * The episodes (`MemoryEpisode` bodies) made by this source session.
+     */
+    fun `episodesBySource`(`sourceSessionId`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * The saved vectors of just these memories in `space`, with the hash of the text each was made from.
+     */
+    fun `fetchVectors`(`space`: kotlin.String, `nodeIds`: List<kotlin.String>): List<BankVector>
+    
+    /**
+     * The id of the first memory written, if any.
+     */
+    fun `firstNodeId`(): kotlin.String?
+    
+    /**
+     * One page of the vectors saved for `space` after memory `after` (empty for the first page), at most `limit`.
+     */
+    fun `loadVectorsPage`(`space`: kotlin.String, `after`: kotlin.String, `limit`: kotlin.UInt): BankVectorPage
+    
+    /**
+     * How many clerk-made memories the bank holds.
+     */
+    fun `memoryCount`(): kotlin.ULong
+    
+    /**
+     * The memories with these ids (`MemoryNode` bodies), in no particular order; unknown ids are skipped.
+     */
+    fun `nodesByIds`(`ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * The memories of `kinds` (names of `MemoryNodeKind`) that came from `episode_id`, oldest written first.
+     */
+    fun `nodesInEpisode`(`episodeId`: kotlin.String, `kinds`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * The queue entries (`MemoryQueueEntry` bodies) in `status` (a `MemoryQueueStatus` name), oldest first.
+     */
+    fun `queueEntries`(`status`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * The whole bank (`MemoryStore.read`), rows as JSON bodies, in one transaction.
+     */
+    fun `read`(): BankRows
+    
+    /**
+     * The bank as it is now, given where an earlier read stopped (`MemoryStore.readSince`); see [`bank_read_since`].
+     */
+    fun `readSince`(`previous`: BankPosition): BankRows
+    
+    /**
+     * A page of clerk-made memories (`MemoryNode` bodies), newest first.
+     */
+    fun `recentClerkNodes`(`limit`: kotlin.UInt, `offset`: kotlin.UInt): List<kotlin.String>
+    
+    /**
+     * The clerk-made memories (`MemoryNode` bodies) that hold at least one of `terms` or are one of `ids`, in the order the bank wrote them.
+     */
+    fun `relatedCandidates`(`terms`: List<kotlin.String>, `ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * The revision, one row.
+     */
+    fun `revision`(): kotlin.Long
+    
+    /**
+     * Saves (or replaces) vectors in `space`, float32 encoded, in one transaction.
+     */
+    fun `saveVectors`(`space`: kotlin.String, `vectors`: List<BankVector>)
+    
+    /**
+     * The sections (`MemorySection` bodies) with these ids, unknown ids skipped.
+     */
+    fun `sectionsByIds`(`ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * Of these memories, the ones a `Supersedes` link in this bank replaces.
+     */
+    fun `supersededAmong`(`ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * How many clerk-made memories hold `term`.
+     */
+    fun `termMemoryCount`(`term`: kotlin.String): kotlin.ULong
+    
+    companion object
+}
+
+/**
+ * One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file, with the rewrite-shrink commit rule
+ * installed (`requireRewritesShrink`). Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
+ * records the same way. The connection lives until the last reference to the object is dropped, which Kotlin does with `close`/`destroy`.
+ */
+open class NativeBank: Disposable, AutoCloseable, NativeBankInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativebank(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativebank(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Up to `limit` clerk-made memories (ids) that hold the most of these words, the best first.
+     */
+    @Throws(FfiException::class)override fun `candidatesByTerms`(`terms`: List<kotlin.String>, `limit`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_candidates_by_terms(
+        it,
+        
+        FfiConverterSequenceString.lower(`terms`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Up to `limit` clerk-made memories (`MemoryNode` bodies) with no saved vector in `space`.
+     */
+    @Throws(FfiException::class)override fun `clerkNodesWithoutVectors`(`space`: kotlin.String, `limit`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_clerk_nodes_without_vectors(
+        it,
+        
+        FfiConverterString.lower(`space`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Applies `mutation` when the bank is at `expected_revision`: `false` when it is not (stale), an error naming the rule broken
+     * (`FfiError::MemoryInvalid`) when the mutation is invalid, in which case nothing is written.
+     */
+    @Throws(FfiException::class)override fun `commit`(`expectedRevision`: kotlin.Long, `mutation`: BankMutation): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_commit(
+        it,
+        
+        FfiConverterLong.lower(`expectedRevision`),
+        FfiConverterTypeBankMutation.lower(`mutation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every link of `relation` (a `MemoryRelationKind` name) with a weight of at least `min_weight`, oldest first.
+     */
+    @Throws(FfiException::class)override fun `edgesOfRelation`(`relation`: kotlin.String, `minWeight`: kotlin.Float): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_edges_of_relation(
+        it,
+        
+        FfiConverterString.lower(`relation`),
+        FfiConverterFloat.lower(`minWeight`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The links of `relation` that start or end at any of `ids`, each once.
+     */
+    @Throws(FfiException::class)override fun `edgesOfRelationTouching`(`relation`: kotlin.String, `ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_edges_of_relation_touching(
+        it,
+        
+        FfiConverterString.lower(`relation`),
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Up to `limit` links (`MemoryEdge` bodies) that start or end at `id`, oldest first.
+     */
+    @Throws(FfiException::class)override fun `edgesTouching`(`id`: kotlin.String, `limit`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_edges_touching(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every episode id, in the order the bank wrote them.
+     */
+    @Throws(FfiException::class)override fun `episodeIds`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_episode_ids(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The episode ids after the first `counted`, when the episode at that position is `last` (or `counted` is 0); `None` when the bank
+     * no longer starts as it did.
+     */
+    @Throws(FfiException::class)override fun `episodeIdsAfter`(`counted`: kotlin.ULong, `last`: kotlin.String?): List<kotlin.String>? {
+            return FfiConverterOptionalSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_episode_ids_after(
+        it,
+        
+        FfiConverterULong.lower(`counted`),
+        FfiConverterOptionalString.lower(`last`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The episodes with these ids, unknown ids skipped.
+     */
+    @Throws(FfiException::class)override fun `episodesByIds`(`ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_episodes_by_ids(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The episodes (`MemoryEpisode` bodies) made by this source session.
+     */
+    @Throws(FfiException::class)override fun `episodesBySource`(`sourceSessionId`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_episodes_by_source(
+        it,
+        
+        FfiConverterString.lower(`sourceSessionId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The saved vectors of just these memories in `space`, with the hash of the text each was made from.
+     */
+    @Throws(FfiException::class)override fun `fetchVectors`(`space`: kotlin.String, `nodeIds`: List<kotlin.String>): List<BankVector> {
+            return FfiConverterSequenceTypeBankVector.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_fetch_vectors(
+        it,
+        
+        FfiConverterString.lower(`space`),
+        FfiConverterSequenceString.lower(`nodeIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The id of the first memory written, if any.
+     */
+    @Throws(FfiException::class)override fun `firstNodeId`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_first_node_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One page of the vectors saved for `space` after memory `after` (empty for the first page), at most `limit`.
+     */
+    @Throws(FfiException::class)override fun `loadVectorsPage`(`space`: kotlin.String, `after`: kotlin.String, `limit`: kotlin.UInt): BankVectorPage {
+            return FfiConverterTypeBankVectorPage.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_load_vectors_page(
+        it,
+        
+        FfiConverterString.lower(`space`),
+        FfiConverterString.lower(`after`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * How many clerk-made memories the bank holds.
+     */
+    @Throws(FfiException::class)override fun `memoryCount`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_memory_count(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The memories with these ids (`MemoryNode` bodies), in no particular order; unknown ids are skipped.
+     */
+    @Throws(FfiException::class)override fun `nodesByIds`(`ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_nodes_by_ids(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The memories of `kinds` (names of `MemoryNodeKind`) that came from `episode_id`, oldest written first.
+     */
+    @Throws(FfiException::class)override fun `nodesInEpisode`(`episodeId`: kotlin.String, `kinds`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_nodes_in_episode(
+        it,
+        
+        FfiConverterString.lower(`episodeId`),
+        FfiConverterSequenceString.lower(`kinds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The queue entries (`MemoryQueueEntry` bodies) in `status` (a `MemoryQueueStatus` name), oldest first.
+     */
+    @Throws(FfiException::class)override fun `queueEntries`(`status`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_queue_entries(
+        it,
+        
+        FfiConverterString.lower(`status`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The whole bank (`MemoryStore.read`), rows as JSON bodies, in one transaction.
+     */
+    @Throws(FfiException::class)override fun `read`(): BankRows {
+            return FfiConverterTypeBankRows.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_read(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The bank as it is now, given where an earlier read stopped (`MemoryStore.readSince`); see [`bank_read_since`].
+     */
+    @Throws(FfiException::class)override fun `readSince`(`previous`: BankPosition): BankRows {
+            return FfiConverterTypeBankRows.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_read_since(
+        it,
+        
+        FfiConverterTypeBankPosition.lower(`previous`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A page of clerk-made memories (`MemoryNode` bodies), newest first.
+     */
+    @Throws(FfiException::class)override fun `recentClerkNodes`(`limit`: kotlin.UInt, `offset`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_recent_clerk_nodes(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterUInt.lower(`offset`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The clerk-made memories (`MemoryNode` bodies) that hold at least one of `terms` or are one of `ids`, in the order the bank wrote them.
+     */
+    @Throws(FfiException::class)override fun `relatedCandidates`(`terms`: List<kotlin.String>, `ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_related_candidates(
+        it,
+        
+        FfiConverterSequenceString.lower(`terms`),
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The revision, one row.
+     */
+    @Throws(FfiException::class)override fun `revision`(): kotlin.Long {
+            return FfiConverterLong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_revision(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Saves (or replaces) vectors in `space`, float32 encoded, in one transaction.
+     */
+    @Throws(FfiException::class)override fun `saveVectors`(`space`: kotlin.String, `vectors`: List<BankVector>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_save_vectors(
+        it,
+        
+        FfiConverterString.lower(`space`),
+        FfiConverterSequenceTypeBankVector.lower(`vectors`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The sections (`MemorySection` bodies) with these ids, unknown ids skipped.
+     */
+    @Throws(FfiException::class)override fun `sectionsByIds`(`ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_sections_by_ids(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Of these memories, the ones a `Supersedes` link in this bank replaces.
+     */
+    @Throws(FfiException::class)override fun `supersededAmong`(`ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_superseded_among(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * How many clerk-made memories hold `term`.
+     */
+    @Throws(FfiException::class)override fun `termMemoryCount`(`term`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_term_memory_count(
+        it,
+        
+        FfiConverterString.lower(`term`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Opens (creating it, with the schema, if need be) the bank at `path`. `allow_external_references` is true for a workflow's own bank,
+     * whose records may cite its ancestors'. Another connection holding the file's lock is waited for a few seconds.
+     */
+    @Throws(FfiException::class) fun `open`(`path`: kotlin.String, `allowExternalReferences`: kotlin.Boolean): NativeBank {
+            return FfiConverterTypeNativeBank.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_constructor_nativebank_open(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterBoolean.lower(`allowExternalReferences`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeBank: FfiConverter<NativeBank, Long> {
+    override fun lower(value: NativeBank): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeBank {
+        return NativeBank(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeBank {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeBank) = 8UL
+
+    override fun write(value: NativeBank, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The four workflow observers, which each read an outcome once per process.
  */
 public interface NativeHabitObserversInterface {
@@ -3438,6 +4484,85 @@ public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<Associat
 
 
 /**
+ * A mutation (Kotlin `MemoryStoreMutation`) as the JSON bodies of its records, the codec the file and `SettingsMemoryStore.defaultJson` share.
+ */
+data class BankMutation (
+    /**
+     * `MemoryEpisode` bodies.
+     */
+    var `episodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemorySection` bodies.
+     */
+    var `sections`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryNode` bodies.
+     */
+    var `nodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryEdge` bodies.
+     */
+    var `edges`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryQueueEntry` bodies: each is added, or replaces the entry with its id.
+     */
+    var `queueUpserts`: List<kotlin.String>
+    , 
+    /**
+     * Condensation cluster keys to remember as declined.
+     */
+    var `condensationDeclines`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation> {
+    override fun read(buf: ByteBuffer): BankMutation {
+        return BankMutation(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankMutation) = (
+            FfiConverterSequenceString.allocationSize(value.`episodes`) +
+            FfiConverterSequenceString.allocationSize(value.`sections`) +
+            FfiConverterSequenceString.allocationSize(value.`nodes`) +
+            FfiConverterSequenceString.allocationSize(value.`edges`) +
+            FfiConverterSequenceString.allocationSize(value.`queueUpserts`) +
+            FfiConverterSequenceString.allocationSize(value.`condensationDeclines`)
+    )
+
+    override fun write(value: BankMutation, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`episodes`, buf)
+            FfiConverterSequenceString.write(value.`sections`, buf)
+            FfiConverterSequenceString.write(value.`nodes`, buf)
+            FfiConverterSequenceString.write(value.`edges`, buf)
+            FfiConverterSequenceString.write(value.`queueUpserts`, buf)
+            FfiConverterSequenceString.write(value.`condensationDeclines`, buf)
+    }
+}
+
+
+
+/**
  * Where an earlier read of a bank stopped (the counts and last ids of the add-only tables Kotlin's snapshot holds).
  */
 data class BankPosition (
@@ -3639,6 +4764,108 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.write(value.`edges`, buf)
             FfiConverterSequenceString.write(value.`queue`, buf)
             FfiConverterSequenceString.write(value.`declinedCondensations`, buf)
+    }
+}
+
+
+
+/**
+ * A saved vector (Kotlin `StoredVector`): the memory it is for, the hash of the text it was made from, and the vector.
+ */
+data class BankVector (
+    /**
+     * The memory's id.
+     */
+    var `nodeId`: kotlin.String
+    , 
+    /**
+     * Java's `String.hashCode()` of the text the vector was made from.
+     */
+    var `textHash`: kotlin.Int
+    , 
+    /**
+     * The vector as the embedder returned it.
+     */
+    var `vector`: List<kotlin.Float>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankVector: FfiConverterRustBuffer<BankVector> {
+    override fun read(buf: ByteBuffer): BankVector {
+        return BankVector(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankVector) = (
+            FfiConverterString.allocationSize(value.`nodeId`) +
+            FfiConverterInt.allocationSize(value.`textHash`) +
+            FfiConverterSequenceFloat.allocationSize(value.`vector`)
+    )
+
+    override fun write(value: BankVector, buf: ByteBuffer) {
+            FfiConverterString.write(value.`nodeId`, buf)
+            FfiConverterInt.write(value.`textHash`, buf)
+            FfiConverterSequenceFloat.write(value.`vector`, buf)
+    }
+}
+
+
+
+/**
+ * One page of a space's saved vectors.
+ */
+data class BankVectorPage (
+    /**
+     * The vectors that could be decoded (an unreadable one is a cache miss).
+     */
+    var `vectors`: List<BankVector>
+    , 
+    /**
+     * Where the next page starts (ask `after` this); `None` when this was the last.
+     */
+    var `nextAfter`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBankVectorPage: FfiConverterRustBuffer<BankVectorPage> {
+    override fun read(buf: ByteBuffer): BankVectorPage {
+        return BankVectorPage(
+            FfiConverterSequenceTypeBankVector.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BankVectorPage) = (
+            FfiConverterSequenceTypeBankVector.allocationSize(value.`vectors`) +
+            FfiConverterOptionalString.allocationSize(value.`nextAfter`)
+    )
+
+    override fun write(value: BankVectorPage, buf: ByteBuffer) {
+            FfiConverterSequenceTypeBankVector.write(value.`vectors`, buf)
+            FfiConverterOptionalString.write(value.`nextAfter`, buf)
     }
 }
 
@@ -4207,219 +5434,6 @@ public object FfiConverterTypeFoldPlan: FfiConverterRustBuffer<FoldPlan> {
             FfiConverterString.write(value.`clusterKey`, buf)
             FfiConverterString.write(value.`text`, buf)
             FfiConverterTypeConsolidationBatch.write(value.`batch`, buf)
-    }
-}
-
-
-
-/**
- * A formed habit (Kotlin `FormedHabit`). `strength` is `Forming` or `Low`; `last_deliberation` is the
- * `ProcedureTraceDeliberation` JSON body.
- */
-data class FormedHabitRecord (
-    var `executorKind`: kotlin.String
-    , 
-    var `operation`: kotlin.String
-    , 
-    var `uses`: kotlin.Int
-    , 
-    var `completedUses`: kotlin.Int
-    , 
-    var `failedUses`: kotlin.Int
-    , 
-    var `verifiedUses`: kotlin.Int
-    , 
-    var `rejectedUses`: kotlin.Int
-    , 
-    var `slots`: List<HabitSlotRecord>
-    , 
-    var `firstUsedAtEpochMillis`: kotlin.Long
-    , 
-    var `lastUsedAtEpochMillis`: kotlin.Long
-    , 
-    var `strength`: kotlin.String
-    , 
-    var `recentUses`: kotlin.Int
-    , 
-    var `recentFailedUses`: kotlin.Int
-    , 
-    var `flags`: HabitFlagsRecord
-    , 
-    var `version`: kotlin.Int
-    , 
-    var `earlierUses`: kotlin.Int
-    , 
-    var `openContrasts`: List<HabitContrastRecord>
-    , 
-    var `contrastsBeforeDecline`: List<HabitContrastRecord>
-    , 
-    var `lastDeliberation`: kotlin.String?
-    , 
-    var `habitOverride`: HabitOverrideRecord?
-    , 
-    var `environments`: List<HabitEnvironmentRecord>
-    , 
-    var `verifiedUsesBeforeDecline`: kotlin.Int
-    , 
-    var `lastDeclineAtEpochMillis`: kotlin.Long?
-    , 
-    var `keeperDeclines`: kotlin.Int
-    , 
-    var `usesSinceDecline`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFormedHabitRecord: FfiConverterRustBuffer<FormedHabitRecord> {
-    override fun read(buf: ByteBuffer): FormedHabitRecord {
-        return FormedHabitRecord(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeHabitSlotRecord.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterTypeHabitFlagsRecord.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeHabitContrastRecord.read(buf),
-            FfiConverterSequenceTypeHabitContrastRecord.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalTypeHabitOverrideRecord.read(buf),
-            FfiConverterSequenceTypeHabitEnvironmentRecord.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FormedHabitRecord) = (
-            FfiConverterString.allocationSize(value.`executorKind`) +
-            FfiConverterString.allocationSize(value.`operation`) +
-            FfiConverterInt.allocationSize(value.`uses`) +
-            FfiConverterInt.allocationSize(value.`completedUses`) +
-            FfiConverterInt.allocationSize(value.`failedUses`) +
-            FfiConverterInt.allocationSize(value.`verifiedUses`) +
-            FfiConverterInt.allocationSize(value.`rejectedUses`) +
-            FfiConverterSequenceTypeHabitSlotRecord.allocationSize(value.`slots`) +
-            FfiConverterLong.allocationSize(value.`firstUsedAtEpochMillis`) +
-            FfiConverterLong.allocationSize(value.`lastUsedAtEpochMillis`) +
-            FfiConverterString.allocationSize(value.`strength`) +
-            FfiConverterInt.allocationSize(value.`recentUses`) +
-            FfiConverterInt.allocationSize(value.`recentFailedUses`) +
-            FfiConverterTypeHabitFlagsRecord.allocationSize(value.`flags`) +
-            FfiConverterInt.allocationSize(value.`version`) +
-            FfiConverterInt.allocationSize(value.`earlierUses`) +
-            FfiConverterSequenceTypeHabitContrastRecord.allocationSize(value.`openContrasts`) +
-            FfiConverterSequenceTypeHabitContrastRecord.allocationSize(value.`contrastsBeforeDecline`) +
-            FfiConverterOptionalString.allocationSize(value.`lastDeliberation`) +
-            FfiConverterOptionalTypeHabitOverrideRecord.allocationSize(value.`habitOverride`) +
-            FfiConverterSequenceTypeHabitEnvironmentRecord.allocationSize(value.`environments`) +
-            FfiConverterInt.allocationSize(value.`verifiedUsesBeforeDecline`) +
-            FfiConverterOptionalLong.allocationSize(value.`lastDeclineAtEpochMillis`) +
-            FfiConverterInt.allocationSize(value.`keeperDeclines`) +
-            FfiConverterInt.allocationSize(value.`usesSinceDecline`)
-    )
-
-    override fun write(value: FormedHabitRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`executorKind`, buf)
-            FfiConverterString.write(value.`operation`, buf)
-            FfiConverterInt.write(value.`uses`, buf)
-            FfiConverterInt.write(value.`completedUses`, buf)
-            FfiConverterInt.write(value.`failedUses`, buf)
-            FfiConverterInt.write(value.`verifiedUses`, buf)
-            FfiConverterInt.write(value.`rejectedUses`, buf)
-            FfiConverterSequenceTypeHabitSlotRecord.write(value.`slots`, buf)
-            FfiConverterLong.write(value.`firstUsedAtEpochMillis`, buf)
-            FfiConverterLong.write(value.`lastUsedAtEpochMillis`, buf)
-            FfiConverterString.write(value.`strength`, buf)
-            FfiConverterInt.write(value.`recentUses`, buf)
-            FfiConverterInt.write(value.`recentFailedUses`, buf)
-            FfiConverterTypeHabitFlagsRecord.write(value.`flags`, buf)
-            FfiConverterInt.write(value.`version`, buf)
-            FfiConverterInt.write(value.`earlierUses`, buf)
-            FfiConverterSequenceTypeHabitContrastRecord.write(value.`openContrasts`, buf)
-            FfiConverterSequenceTypeHabitContrastRecord.write(value.`contrastsBeforeDecline`, buf)
-            FfiConverterOptionalString.write(value.`lastDeliberation`, buf)
-            FfiConverterOptionalTypeHabitOverrideRecord.write(value.`habitOverride`, buf)
-            FfiConverterSequenceTypeHabitEnvironmentRecord.write(value.`environments`, buf)
-            FfiConverterInt.write(value.`verifiedUsesBeforeDecline`, buf)
-            FfiConverterOptionalLong.write(value.`lastDeclineAtEpochMillis`, buf)
-            FfiConverterInt.write(value.`keeperDeclines`, buf)
-            FfiConverterInt.write(value.`usesSinceDecline`, buf)
-    }
-}
-
-
-
-/**
- * A sequence of habits done in the same order across runs (Kotlin `FormedSequence`).
- */
-data class FormedSequenceRecord (
-    var `operations`: List<kotlin.String>
-    , 
-    var `runs`: kotlin.Int
-    , 
-    var `cleanRuns`: kotlin.Int
-    , 
-    var `lastSeenAtEpochMillis`: kotlin.Long
-    , 
-    var `offered`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFormedSequenceRecord: FfiConverterRustBuffer<FormedSequenceRecord> {
-    override fun read(buf: ByteBuffer): FormedSequenceRecord {
-        return FormedSequenceRecord(
-            FfiConverterSequenceString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FormedSequenceRecord) = (
-            FfiConverterSequenceString.allocationSize(value.`operations`) +
-            FfiConverterInt.allocationSize(value.`runs`) +
-            FfiConverterInt.allocationSize(value.`cleanRuns`) +
-            FfiConverterLong.allocationSize(value.`lastSeenAtEpochMillis`) +
-            FfiConverterBoolean.allocationSize(value.`offered`)
-    )
-
-    override fun write(value: FormedSequenceRecord, buf: ByteBuffer) {
-            FfiConverterSequenceString.write(value.`operations`, buf)
-            FfiConverterInt.write(value.`runs`, buf)
-            FfiConverterInt.write(value.`cleanRuns`, buf)
-            FfiConverterLong.write(value.`lastSeenAtEpochMillis`, buf)
-            FfiConverterBoolean.write(value.`offered`, buf)
     }
 }
 
@@ -5058,144 +6072,6 @@ public object FfiConverterTypeGraphFinding: FfiConverterRustBuffer<GraphFinding>
 
 
 /**
- * A contrast within one habit (Kotlin `HabitContrast`).
- */
-data class HabitContrastRecord (
-    var `signature`: kotlin.String
-    , 
-    var `completed`: kotlin.Int
-    , 
-    var `turnedBack`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHabitContrastRecord: FfiConverterRustBuffer<HabitContrastRecord> {
-    override fun read(buf: ByteBuffer): HabitContrastRecord {
-        return HabitContrastRecord(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HabitContrastRecord) = (
-            FfiConverterString.allocationSize(value.`signature`) +
-            FfiConverterInt.allocationSize(value.`completed`) +
-            FfiConverterInt.allocationSize(value.`turnedBack`)
-    )
-
-    override fun write(value: HabitContrastRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`signature`, buf)
-            FfiConverterInt.write(value.`completed`, buf)
-            FfiConverterInt.write(value.`turnedBack`, buf)
-    }
-}
-
-
-
-/**
- * A repository a habit has been used in (Kotlin `HabitEnvironment`).
- */
-data class HabitEnvironmentRecord (
-    var `name`: kotlin.String
-    , 
-    var `uses`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHabitEnvironmentRecord: FfiConverterRustBuffer<HabitEnvironmentRecord> {
-    override fun read(buf: ByteBuffer): HabitEnvironmentRecord {
-        return HabitEnvironmentRecord(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HabitEnvironmentRecord) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterInt.allocationSize(value.`uses`)
-    )
-
-    override fun write(value: HabitEnvironmentRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterInt.write(value.`uses`, buf)
-    }
-}
-
-
-
-/**
- * The flags written about a habit (Kotlin `HabitFlags`); `newest` are the `ProcedureTraceFlag` JSON bodies.
- */
-data class HabitFlagsRecord (
-    var `used`: kotlin.Int
-    , 
-    var `handled`: kotlin.Int
-    , 
-    var `keeper`: kotlin.Int
-    , 
-    var `newest`: List<kotlin.String>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHabitFlagsRecord: FfiConverterRustBuffer<HabitFlagsRecord> {
-    override fun read(buf: ByteBuffer): HabitFlagsRecord {
-        return HabitFlagsRecord(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HabitFlagsRecord) = (
-            FfiConverterInt.allocationSize(value.`used`) +
-            FfiConverterInt.allocationSize(value.`handled`) +
-            FfiConverterInt.allocationSize(value.`keeper`) +
-            FfiConverterSequenceString.allocationSize(value.`newest`)
-    )
-
-    override fun write(value: HabitFlagsRecord, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`used`, buf)
-            FfiConverterInt.write(value.`handled`, buf)
-            FfiConverterInt.write(value.`keeper`, buf)
-            FfiConverterSequenceString.write(value.`newest`, buf)
-    }
-}
-
-
-
-/**
  * What one event made the observers do. Receipts are `ProcedureTrace` bodies for the host's opt-in sink.
  */
 data class HabitObservation (
@@ -5285,174 +6161,6 @@ public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObse
             FfiConverterSequenceTypeObservedHabitChoice.write(value.`choices`, buf)
             FfiConverterOptionalString.write(value.`ledger`, buf)
             FfiConverterOptionalString.write(value.`unreadableLedger`, buf)
-    }
-}
-
-
-
-/**
- * An override on a habit (Kotlin `HabitOverride`).
- */
-data class HabitOverrideRecord (
-    var `author`: kotlin.String
-    , 
-    var `text`: kotlin.String
-    , 
-    var `alternative`: kotlin.String
-    , 
-    var `alternativeOperation`: kotlin.String?
-    , 
-    var `atEpochMillis`: kotlin.Long
-    , 
-    var `usesSince`: kotlin.Int
-    , 
-    var `alternativeUses`: kotlin.Int?
-    , 
-    var `retired`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitOverrideRecord> {
-    override fun read(buf: ByteBuffer): HabitOverrideRecord {
-        return HabitOverrideRecord(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HabitOverrideRecord) = (
-            FfiConverterString.allocationSize(value.`author`) +
-            FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterString.allocationSize(value.`alternative`) +
-            FfiConverterOptionalString.allocationSize(value.`alternativeOperation`) +
-            FfiConverterLong.allocationSize(value.`atEpochMillis`) +
-            FfiConverterInt.allocationSize(value.`usesSince`) +
-            FfiConverterOptionalInt.allocationSize(value.`alternativeUses`) +
-            FfiConverterBoolean.allocationSize(value.`retired`)
-    )
-
-    override fun write(value: HabitOverrideRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`author`, buf)
-            FfiConverterString.write(value.`text`, buf)
-            FfiConverterString.write(value.`alternative`, buf)
-            FfiConverterOptionalString.write(value.`alternativeOperation`, buf)
-            FfiConverterLong.write(value.`atEpochMillis`, buf)
-            FfiConverterInt.write(value.`usesSince`, buf)
-            FfiConverterOptionalInt.write(value.`alternativeUses`, buf)
-            FfiConverterBoolean.write(value.`retired`, buf)
-    }
-}
-
-
-
-/**
- * A slot of a habit (Kotlin `HabitSlot`); `kind` is the `ProcedureParameterType` name.
- */
-data class HabitSlotRecord (
-    var `name`: kotlin.String
-    , 
-    var `kind`: kotlin.String
-    , 
-    var `values`: List<HabitSlotValueRecord>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHabitSlotRecord: FfiConverterRustBuffer<HabitSlotRecord> {
-    override fun read(buf: ByteBuffer): HabitSlotRecord {
-        return HabitSlotRecord(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeHabitSlotValueRecord.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HabitSlotRecord) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterSequenceTypeHabitSlotValueRecord.allocationSize(value.`values`)
-    )
-
-    override fun write(value: HabitSlotRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`kind`, buf)
-            FfiConverterSequenceTypeHabitSlotValueRecord.write(value.`values`, buf)
-    }
-}
-
-
-
-/**
- * One value a slot has taken (Kotlin `HabitSlotValue`).
- */
-data class HabitSlotValueRecord (
-    var `value`: kotlin.String
-    , 
-    var `count`: kotlin.Int
-    , 
-    var `firstSeenAtEpochMillis`: kotlin.Long
-    , 
-    var `lastSeenAtEpochMillis`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHabitSlotValueRecord: FfiConverterRustBuffer<HabitSlotValueRecord> {
-    override fun read(buf: ByteBuffer): HabitSlotValueRecord {
-        return HabitSlotValueRecord(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HabitSlotValueRecord) = (
-            FfiConverterString.allocationSize(value.`value`) +
-            FfiConverterInt.allocationSize(value.`count`) +
-            FfiConverterLong.allocationSize(value.`firstSeenAtEpochMillis`) +
-            FfiConverterLong.allocationSize(value.`lastSeenAtEpochMillis`)
-    )
-
-    override fun write(value: HabitSlotValueRecord, buf: ByteBuffer) {
-            FfiConverterString.write(value.`value`, buf)
-            FfiConverterInt.write(value.`count`, buf)
-            FfiConverterLong.write(value.`firstSeenAtEpochMillis`, buf)
-            FfiConverterLong.write(value.`lastSeenAtEpochMillis`, buf)
     }
 }
 
@@ -7938,6 +8646,35 @@ sealed class FfiException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    /**
+     * A write to a memory bank that breaks one of the store's rules (a duplicate, a dangling reference, a rewrite that grows): Kotlin's
+     * `IllegalArgumentException`, not a native core that is unavailable. Nothing was written.
+     */
+    class MemoryInvalid(
+        
+        /**
+         * The rule, as the store words it.
+         */
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * A memory bank holding a row that cannot be decoded: Kotlin's `MemoryStoreCorruptionException`.
+     */
+    class MemoryCorrupt(
+        
+        /**
+         * What could not be read.
+         */
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
 
     
 
@@ -7970,6 +8707,12 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             5 -> FfiException.ProcedureInvalid(
                 FfiConverterString.read(buf),
                 )
+            6 -> FfiException.MemoryInvalid(
+                FfiConverterString.read(buf),
+                )
+            7 -> FfiException.MemoryCorrupt(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -8000,6 +8743,16 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is FfiException.MemoryInvalid -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is FfiException.MemoryCorrupt -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
         }
     }
 
@@ -8026,6 +8779,16 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             }
             is FfiException.ProcedureInvalid -> {
                 buf.putInt(5)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.MemoryInvalid -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.MemoryCorrupt -> {
+                buf.putInt(7)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -8929,38 +9692,6 @@ public object FfiConverterOptionalTypeFrameTetherRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitOverrideRecord?> {
-    override fun read(buf: ByteBuffer): HabitOverrideRecord? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeHabitOverrideRecord.read(buf)
-    }
-
-    override fun allocationSize(value: HabitOverrideRecord?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeHabitOverrideRecord.allocationSize(value)
-        }
-    }
-
-    override fun write(value: HabitOverrideRecord?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeHabitOverrideRecord.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor?> {
     override fun read(buf: ByteBuffer): ObservedExecutor? {
         if (buf.get().toInt() == 0) {
@@ -9185,6 +9916,38 @@ public object FfiConverterOptionalSequenceBoolean: FfiConverterRustBuffer<List<k
 /**
  * @suppress
  */
+public object FfiConverterOptionalSequenceString: FfiConverterRustBuffer<List<kotlin.String>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.String>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceString.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.String>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.String>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
     override fun read(buf: ByteBuffer): List<kotlin.UInt> {
         val len = buf.getInt()
@@ -9353,6 +10116,34 @@ public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeBankVector: FfiConverterRustBuffer<List<BankVector>> {
+    override fun read(buf: ByteBuffer): List<BankVector> {
+        val len = buf.getInt()
+        return List<BankVector>(len) {
+            FfiConverterTypeBankVector.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<BankVector>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBankVector.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<BankVector>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBankVector.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeClerkItem: FfiConverterRustBuffer<List<ClerkItem>> {
     override fun read(buf: ByteBuffer): List<ClerkItem> {
         val len = buf.getInt()
@@ -9455,62 +10246,6 @@ public object FfiConverterSequenceTypeFoldPlan: FfiConverterRustBuffer<List<Fold
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFoldPlan.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeFormedHabitRecord: FfiConverterRustBuffer<List<FormedHabitRecord>> {
-    override fun read(buf: ByteBuffer): List<FormedHabitRecord> {
-        val len = buf.getInt()
-        return List<FormedHabitRecord>(len) {
-            FfiConverterTypeFormedHabitRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FormedHabitRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFormedHabitRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FormedHabitRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFormedHabitRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeFormedSequenceRecord: FfiConverterRustBuffer<List<FormedSequenceRecord>> {
-    override fun read(buf: ByteBuffer): List<FormedSequenceRecord> {
-        val len = buf.getInt()
-        return List<FormedSequenceRecord>(len) {
-            FfiConverterTypeFormedSequenceRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FormedSequenceRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFormedSequenceRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FormedSequenceRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFormedSequenceRecord.write(it, buf)
         }
     }
 }
@@ -9707,118 +10442,6 @@ public object FfiConverterSequenceTypeGraphFinding: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeGraphFinding.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeHabitContrastRecord: FfiConverterRustBuffer<List<HabitContrastRecord>> {
-    override fun read(buf: ByteBuffer): List<HabitContrastRecord> {
-        val len = buf.getInt()
-        return List<HabitContrastRecord>(len) {
-            FfiConverterTypeHabitContrastRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<HabitContrastRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHabitContrastRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<HabitContrastRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHabitContrastRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeHabitEnvironmentRecord: FfiConverterRustBuffer<List<HabitEnvironmentRecord>> {
-    override fun read(buf: ByteBuffer): List<HabitEnvironmentRecord> {
-        val len = buf.getInt()
-        return List<HabitEnvironmentRecord>(len) {
-            FfiConverterTypeHabitEnvironmentRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<HabitEnvironmentRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHabitEnvironmentRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<HabitEnvironmentRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHabitEnvironmentRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeHabitSlotRecord: FfiConverterRustBuffer<List<HabitSlotRecord>> {
-    override fun read(buf: ByteBuffer): List<HabitSlotRecord> {
-        val len = buf.getInt()
-        return List<HabitSlotRecord>(len) {
-            FfiConverterTypeHabitSlotRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<HabitSlotRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHabitSlotRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<HabitSlotRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHabitSlotRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeHabitSlotValueRecord: FfiConverterRustBuffer<List<HabitSlotValueRecord>> {
-    override fun read(buf: ByteBuffer): List<HabitSlotValueRecord> {
-        val len = buf.getInt()
-        return List<HabitSlotValueRecord>(len) {
-            FfiConverterTypeHabitSlotValueRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<HabitSlotValueRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHabitSlotValueRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<HabitSlotValueRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHabitSlotValueRecord.write(it, buf)
         }
     }
 }
@@ -10782,81 +11405,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`workflowId`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Each formed habit as the facts its offer states, in `habits_form`'s order: Kotlin `HabitOffers.describe`.
-         */
-    @Throws(FfiException::class) fun `habitDescriptions`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `nowEpochMillis`: kotlin.Long): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_habit_descriptions(
-    
-        
-        FfiConverterSequenceString.lower(`traces`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
-        FfiConverterLong.lower(`nowEpochMillis`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The `Habits` block for a task whose objective is `objective`: the offered habits that match it, then the offered sequences,
-         * or `None` when there is nothing to offer. Kotlin `HabitOffers.offerText` over `HabitFormation.form` and `HabitSequences.form`
-         * of the same receipts. The text states facts and never tells the reader what to do.
-         */
-    @Throws(FfiException::class) fun `habitOfferText`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `objective`: kotlin.String, `nowEpochMillis`: kotlin.Long): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_habit_offer_text(
-    
-        
-        FfiConverterSequenceString.lower(`traces`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
-        FfiConverterString.lower(`objective`),
-        FfiConverterLong.lower(`nowEpochMillis`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The sequences `traces` repeat in, Kotlin `HabitSequences.form`.
-         */
-    @Throws(FfiException::class) fun `habitSequencesForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<FormedSequenceRecord> {
-            return FfiConverterSequenceTypeFormedSequenceRecord.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_habit_sequences_form(
-    
-        
-        FfiConverterSequenceString.lower(`traces`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The habits `traces` (the receipts' JSON bodies) add up to, most used first then by name: Kotlin `HabitFormation.form`.
-         * A decline restarts the count; see the module doc. A body that is not a receipt, or a threshold under 1, is
-         * `FfiError::ProcedureInvalid`.
-         */
-    @Throws(FfiException::class) fun `habitsForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<FormedHabitRecord> {
-            return FfiConverterSequenceTypeFormedHabitRecord.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_habits_form(
-    
-        
-        FfiConverterSequenceString.lower(`traces`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
 }
     )
     }

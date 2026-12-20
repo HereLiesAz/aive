@@ -9,7 +9,7 @@ import uniffi.aive_ffi.abiVersion
  */
 internal object NativeCore {
     /** Must equal `ABI_VERSION` in rust/crates/aive-ffi/src/lib.rs. */
-    const val EXPECTED_ABI_VERSION: UInt = 24u
+    const val EXPECTED_ABI_VERSION: UInt = 25u
 
     private val failure: NativeCoreUnavailable? = try {
         val found = abiVersion()

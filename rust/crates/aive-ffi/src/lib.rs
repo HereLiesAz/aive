@@ -33,7 +33,7 @@ pub mod frame;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 24;
+pub const ABI_VERSION: u32 = 25;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -106,6 +106,17 @@ pub enum FfiError {
         /// The invariant, as the store words it.
         reason: String,
     },
+    /// A write to a memory bank that breaks one of the store's rules (a duplicate, a dangling reference, a rewrite that grows): Kotlin's
+    /// `IllegalArgumentException`, not a native core that is unavailable. Nothing was written.
+    MemoryInvalid {
+        /// The rule, as the store words it.
+        reason: String,
+    },
+    /// A memory bank holding a row that cannot be decoded: Kotlin's `MemoryStoreCorruptionException`.
+    MemoryCorrupt {
+        /// What could not be read.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for FfiError {
@@ -118,6 +129,8 @@ impl std::fmt::Display for FfiError {
             Self::BadMeshBatch { reason } => write!(f, "bad mesh batch: {reason}"),
             Self::Memory { reason } => write!(f, "memory bank: {reason}"),
             Self::ProcedureInvalid { reason } => f.write_str(reason),
+            Self::MemoryInvalid { reason } => f.write_str(reason),
+            Self::MemoryCorrupt { reason } => write!(f, "memory bank: {reason}"),
         }
     }
 }
