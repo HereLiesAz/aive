@@ -2,7 +2,7 @@
 //! mouth. One call builds the whole body; the vertices are opaque.
 
 use super::mycelium::blur_scale;
-use super::{add, cosf, cross, scale, sinf, sub, unit, Material, Pen, VertexSink, P3};
+use super::{add, cosf, cross, ease, scale, sinf, sub, unit, Material, Pen, VertexSink, P3};
 use crate::kotlin_random::KotlinRandom;
 use std::f32::consts::PI;
 
@@ -33,12 +33,6 @@ pub struct Body {
     pub blur_scale: f32,
     /// The builder's `keepEvery`: 1, 2 or 3.
     pub keep_every: usize,
-}
-
-/// Kotlin `ease`: a smoothstep from `a` to `b`.
-pub(crate) fn ease(a: f32, b: f32, x: f32) -> f32 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 fn axis_for(f: P3) -> P3 {

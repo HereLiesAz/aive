@@ -50,6 +50,44 @@ impl KotlinRandom {
         t.wrapping_add(self.addend)
     }
 
+    /// `nextBits(bits)`: the top `bits` bits of the next int (one draw whatever `bits` is, as in Kotlin).
+    fn next_bits(&mut self, bits: u32) -> i32 {
+        let r = self.next_int() as u32;
+        if bits == 0 {
+            0
+        } else {
+            (r >> (32 - bits)) as i32
+        }
+    }
+
+    /// `nextBoolean()`.
+    pub fn next_boolean(&mut self) -> bool {
+        self.next_bits(1) != 0
+    }
+
+    /// `nextInt(from, until)` for `from < until` and a range that fits an `i32`.
+    pub fn next_int_range(&mut self, from: i32, until: i32) -> i32 {
+        assert!(from < until && until.checked_sub(from).is_some(), "a range");
+        let n = until - from;
+        let rnd = if n & n.wrapping_neg() == n {
+            self.next_bits(31 - n.leading_zeros())
+        } else {
+            loop {
+                let bits = ((self.next_int() as u32) >> 1) as i32;
+                let v = bits % n;
+                if bits.wrapping_sub(v).wrapping_add(n - 1) >= 0 {
+                    break v;
+                }
+            }
+        };
+        from + rnd
+    }
+
+    /// `nextInt(until)`.
+    pub fn next_int_below(&mut self, until: i32) -> i32 {
+        self.next_int_range(0, until)
+    }
+
     /// `nextFloat()`: the top 24 bits over 2^24.
     pub fn next_float(&mut self) -> f32 {
         let bits = (self.next_int() as u32) >> 8;
