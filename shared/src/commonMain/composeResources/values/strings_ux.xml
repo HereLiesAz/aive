@@ -350,6 +350,11 @@
     <string name="habits_replay_approved">Approved</string>
     <string name="habits_replay_unapproved">Not approved</string>
     <string name="habits_replay_set_aside">Set aside: %1$s</string>
+    <string name="habits_replay_text_ready">Replays with no model call</string>
+    <string name="habits_continued_on">Continued use approved: reruns are added without asking</string>
+    <string name="habits_continued_off">Asks you each time it would rerun</string>
+    <string name="habits_continued_approve">Approve continued use</string>
+    <string name="habits_continued_revoke">Turn continued use off</string>
     <string name="habits_approve">Approve</string>
     <string name="habits_revoke">Revoke</string>
     <string name="habits_library_title">Procedures</string>

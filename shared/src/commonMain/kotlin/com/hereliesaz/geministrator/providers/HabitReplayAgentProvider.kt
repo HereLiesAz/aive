@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator.providers
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
-import com.hereliesaz.geministrator.domain.isUntrustedContext
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
 import com.hereliesaz.geministrator.memory.procedural.ReplayContextItem
 import com.hereliesaz.geministrator.memory.procedural.ReplayDecision
@@ -18,7 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Answers a task from a habit the keeper approved, with no model call. It is never chosen on its own
+ * Answers a task from a formed text habit, with no model call (it needs no approval: a read-only repeat). It is never chosen on its own
  * ([explicitOnly]); [com.hereliesaz.geministrator.workflow.AgentProviderRegistry] puts it first only for a task
  * [HabitReplayPlanner] has said it may answer. The output is a text artifact like any provider's, so every
  * downstream check, review and gate sees it as it sees any other. A task that held for plan approval is shown
@@ -155,9 +154,7 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
                     artifact.textContent?.let { ReplayContextItem(artifact.label, it) }
                 },
             ),
-            requiredCapabilities = request.requiredCapabilities,
             requiredArtifactKinds = request.requiredArtifacts.map { it.name }.toSet(),
-            untrusted = request.contextArtifacts.any { it.isUntrustedContext() },
             constrained = constrained,
         )
     }

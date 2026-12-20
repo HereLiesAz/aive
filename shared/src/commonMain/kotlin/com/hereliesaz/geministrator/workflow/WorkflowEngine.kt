@@ -1202,7 +1202,7 @@ class WorkflowEngine(
             val query = com.hereliesaz.geministrator.providers.HabitReplayAgentProvider.queryOf(
                 request,
                 constrained = task.providerConstraints !is ProviderConstraints.None,
-            ).let { it.copy(requiredCapabilities = it.requiredCapabilities + role.capabilitiesRequired) }
+            )
             planner.decide(query) is com.hereliesaz.geministrator.memory.procedural.ReplayDecision.Replay
         } catch (cancelled: CancellationException) {
             throw cancelled
