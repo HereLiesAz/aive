@@ -109,6 +109,11 @@ class EventHabitCues(
     companion object {
         const val TASK_KEY = "taskDefinitionId"
 
+        /** A habit reference as it can appear in a task id: its name made safe, and for a sequence (many long names) a short hash of them. */
+        fun refTag(ref: String): String =
+            if (ref.startsWith(com.hereliesaz.geministrator.memory.procedural.HabitSequences.REF_PREFIX)) "seq-" + ref.hashCode().toUInt().toString(16)
+            else ref.removePrefix("proc:").map { if (it.isLetterOrDigit() || it == '.' || it == '_') it else '-' }.joinToString("")
+
         /** The id prefix of every task a habit adds to a run ([HabitLiveFiring], [HabitLaunching]). */
         const val HABIT_TASK_PREFIX = "habit-"
         private const val MAX_REFS = 3

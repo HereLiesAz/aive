@@ -178,6 +178,12 @@ object MemoryRuntimeBridge {
      */
     var habitLaunchProposer: (suspend (workflowId: String, ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
 
+    /**
+     * The chained tasks the sequence reference [ref] (`seq:<op>><op>...`) proposes for the lineage of [workflowId], or why not. For an event's
+     * recall of a multi-step macro ([com.hereliesaz.geministrator.workflow.HabitLaunching], [com.hereliesaz.geministrator.workflow.HabitLiveFiring]).
+     */
+    var habitSequenceProposer: (suspend (workflowId: String, ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult)? = null
+
     /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
     var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
     /**
@@ -228,6 +234,7 @@ object MemoryRuntimeBridge {
         habitStepProposer = null
         habitRefProposer = null
         habitLaunchProposer = null
+        habitSequenceProposer = null
         actionBodyReader = null
         actionHabitNeedsApproval = null
         eventCueSink = null

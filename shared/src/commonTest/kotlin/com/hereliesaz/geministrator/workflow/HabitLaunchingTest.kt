@@ -9,7 +9,10 @@ import com.hereliesaz.geministrator.events.WorkflowCreated
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.memory.procedural.ActionHabits
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
+import com.hereliesaz.geministrator.memory.procedural.FormedSequence
+import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
+import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 import com.hereliesaz.geministrator.memory.procedural.HabitStepReplay
 import com.hereliesaz.geministrator.memory.procedural.HabitStrength
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
@@ -112,5 +115,48 @@ class HabitLaunchingTest {
         val choice = cues.take().single()
         cues.launchInstead(choice, 11L)
         assertEquals(HabitLaunch(run, "event:TaskCompleted", ref, 11L), cues.takeLaunches().single())
+    }
+
+    private val second = ActionHabits.operationOf("sha256:" + "b".repeat(64))
+
+    private fun sequenceLaunching(needsApproval: Boolean?): HabitLaunching {
+        val habits = listOf(habit(operation, "McpAction"), habit(second, "McpAction"))
+        val sequence = FormedSequence(listOf(operation, second), runs = 3, cleanRuns = 3, lastSeenAtEpochMillis = 2L, offered = true)
+        return HabitLaunching(
+            composition = WorkflowCompositionService(InMemoryWorkflowPersistence()),
+            proposeSequence = { _, _, prefix -> HabitInvocation.proposeSequence(sequence, habits, prefix) },
+            needsApproval = { needsApproval },
+        )
+    }
+
+    @Test
+    fun aMultiStepMacroThatOnlyReadsStartsAsItsChainWithNoApprovalTask(): Unit = runBlocking {
+        val seq = HabitSequences.refOf(listOf(operation, second))
+        val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(false).plan(HabitLaunch(run, "keeper", seq, 1L), id))
+        assertEquals(2, ready.definition.tasks.size)
+        val (first, then) = ready.definition.tasks
+        assertTrue(first.dependsOn.isEmpty())
+        assertEquals(setOf(first.id), then.dependsOn, "in the observed order")
+        assertEquals("$operation then $second", ready.operation)
+        assertTrue(first.id.value.startsWith(EventHabitCues.HABIT_TASK_PREFIX))
+    }
+
+    @Test
+    fun aMultiStepMacroWhoseUsesWereGatedAsksBeforeEachStep(): Unit = runBlocking {
+        val seq = HabitSequences.refOf(listOf(operation, second))
+        val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(true).plan(HabitLaunch(run, "keeper", seq, 1L), id))
+        assertEquals(4, ready.definition.tasks.size)
+        assertEquals(2, ready.definition.tasks.count { it.executor is TaskExecutor.HumanApproval })
+    }
+
+    @Test
+    fun aSequenceReferenceIsReadBackAndAnythingElseIsNot() {
+        val ops = listOf(operation, second)
+        assertEquals(ops, HabitSequences.operationsOf(HabitSequences.refOf(ops)))
+        assertEquals(null, HabitSequences.operationsOf(ref))
+        assertEquals(null, HabitSequences.operationsOf("seq:$operation"))
+        assertEquals(null, HabitSequences.operationsOf("seq:$operation>"))
+        assertTrue(EventHabitCues.refTag(HabitSequences.refOf(ops)).startsWith("seq-"))
+        assertEquals("service-mcp-action-sha256-${"a".repeat(64)}-1", EventHabitCues.refTag(ref))
     }
 }
