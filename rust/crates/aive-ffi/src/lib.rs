@@ -18,6 +18,7 @@ use aive_core::mesh::{self, hypha, mycelium};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+pub mod memory;
 pub mod workflow;
 
 uniffi::setup_scaffolding!();
@@ -27,7 +28,7 @@ pub mod frame;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 17;
+pub const ABI_VERSION: u32 = 18;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -89,6 +90,11 @@ pub enum FfiError {
         /// What did not add up.
         reason: String,
     },
+    /// A memory bank that could not be opened or read, or a query the recall refuses.
+    Memory {
+        /// What went wrong, from `aive-memory`.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for FfiError {
@@ -99,6 +105,7 @@ impl std::fmt::Display for FfiError {
             }
             Self::TooManyRoles => f.write_str("more roles than the boundary can number"),
             Self::BadMeshBatch { reason } => write!(f, "bad mesh batch: {reason}"),
+            Self::Memory { reason } => write!(f, "memory bank: {reason}"),
         }
     }
 }

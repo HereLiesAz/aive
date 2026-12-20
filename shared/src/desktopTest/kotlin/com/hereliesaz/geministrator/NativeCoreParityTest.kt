@@ -35,11 +35,27 @@ import com.hereliesaz.geministrator.workflow.retryBackoffMillis
 import com.hereliesaz.geministrator.workflow.retryBackoffMillisInKotlin
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
+import com.hereliesaz.geministrator.memory.GraphMemoryTool
+import com.hereliesaz.geministrator.memory.MemoryEdge
+import com.hereliesaz.geministrator.memory.MemoryEdgeId
+import com.hereliesaz.geministrator.memory.MemoryEpisode
+import com.hereliesaz.geministrator.memory.MemoryEpisodeId
+import com.hereliesaz.geministrator.memory.MemoryNode
+import com.hereliesaz.geministrator.memory.MemoryNodeId
+import com.hereliesaz.geministrator.memory.MemoryNodeKind
+import com.hereliesaz.geministrator.memory.MemoryQuery
+import com.hereliesaz.geministrator.memory.MemoryRelationKind
+import com.hereliesaz.geministrator.memory.MemoryResolution
+import com.hereliesaz.geministrator.memory.MemoryStoreMutation
 import com.hereliesaz.geministrator.memory.WebGroup
+import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
+import com.hereliesaz.geministrator.memory.recallBankNatively
+import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -568,5 +584,63 @@ class NativeCoreParityTest {
             longest = maxOf(longest, payloads.maxOfOrNull { it.length } ?: 0)
         }
         assertTrue(longest > 128, "no payload spanned more than two SHA-256 blocks ($longest chars)")
+    }
+
+    /**
+     * Slice 1 of docs/RUST-MEMORY-SWITCHOVER.md. A bank file Kotlin wrote (the real [desktopSqlMemoryStore]) is recalled by the Kotlin
+     * [GraphMemoryTool] (the oracle, no embedder) and by Rust through [recallBankNatively] on the same path: the same memories in the same
+     * order, with the same scores, conflicts and valid-until. Not yet run: Gradle is not run for this change.
+     */
+    @Test
+    fun recallOverABankFileAgreesWithTheKotlinTool() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-recall", ".db").apply { delete(); deleteOnExit() }
+        val store = desktopSqlMemoryStore(file)
+        val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), "s", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
+        val texts = listOf(
+            "Gradle builds are slow because the daemon restarts on every change to the build script",
+            "The Gradle daemon keeps compiled classes warm so a second build is faster",
+            "Keeper preferences are stored per project and never leave the device",
+            "Compile times fall when the build cache is shared between agents",
+            "The old note said builds take an hour; it was wrong and is replaced",
+            "Builds take ten minutes on the reference machine with a warm cache",
+        )
+        val nodes = texts.mapIndexed { i, text ->
+            MemoryNode(
+                id = MemoryNodeId("ctx-$i"), kind = MemoryNodeKind.Context, text = text, sourceEpisodeIds = setOf(episode.id),
+                salience = 0.3f + 0.1f * i, confidence = 1f - 0.05f * i, createdAtEpochMillis = 2_000L + i,
+            )
+        }
+        val edges = listOf(
+            MemoryEdge(MemoryEdgeId("e-supersedes"), MemoryNodeId("ctx-5"), MemoryNodeId("ctx-4"), MemoryRelationKind.Supersedes, 1f, 3_000),
+        )
+        assertTrue(store.commit(0, MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = nodes, edgesToAdd = edges)))
+        val tool = GraphMemoryTool(store)
+        var compared = 0
+        for (query in listOf(
+            MemoryQuery("gradle build slow", resolution = MemoryResolution.Context),
+            MemoryQuery("build cache", resolution = MemoryResolution.Context, maxResults = 2),
+            MemoryQuery("builds take", resolution = MemoryResolution.Context, includeConflicts = false),
+            MemoryQuery("daemon", resolution = MemoryResolution.Context, projectId = "p1"),
+            MemoryQuery("daemon", resolution = MemoryResolution.Context, projectId = "other"),
+            MemoryQuery("nothing matches this at all", resolution = MemoryResolution.Context),
+        )) {
+            val kotlin = tool.grip(query).hits
+            val rust = assertNotNull(recallBankNatively(file.absolutePath, query))
+            assertEquals(kotlin.map { it.node.id.value }, rust.map { it.nodeId }, "Rust and Kotlin disagree on the hits for $query")
+            kotlin.zip(rust).forEach { (k, r) ->
+                assertEquals(k.score, r.score, 1e-6f, "score of ${r.nodeId} for $query")
+                assertEquals(k.node.text, r.text)
+                assertEquals(k.node.kind, r.kind)
+                assertEquals(k.conflicts.map { it.id.value }, r.conflictIds)
+                assertEquals(k.deliberations.map { it.id.value }, r.deliberationIds)
+                assertEquals(k.pairSummaries.map { it.edgeId.value }, r.pairEdgeIds)
+                assertEquals(k.validUntilEpochMillis, r.validUntilEpochMillis)
+            }
+            compared += kotlin.size
+        }
+        assertTrue(compared >= 4, "only $compared hits were compared")
+        assertFailsWith<NativeCoreUnavailable> { recallBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, MemoryQuery("x")) }
+        store.close()
     }
 }
