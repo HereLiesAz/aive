@@ -1,14 +1,16 @@
 //! Criterion (e) of docs/RUST-ENGINE-RUNLOOP.md, measured: how many heap allocations one `RunMachine::step` makes when nothing
-//! changed. Not part of the default run (`cargo test -p aive-core --test runmachine_alloc -- --ignored --nocapture`), like
-//! `graph_bench`: it prints the numbers and fails only if a step with no change allocates more per task than the bound below,
-//! which is about the measured baseline (11 per task) and the number a later change must not exceed.
+//! changed. The bound is none: a step that changes nothing, fed the facts Kotlin sends each cycle (the clock, the spend, the
+//! flags), allocates nothing. (`cargo test -p aive-core --test runmachine_alloc -- --nocapture` prints the numbers; the
+//! baseline before the change was about 11 per task.) This file holds one test, so the counter is not shared.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
-use aive_core::workflow::run::{Entry, Executor, Input, RunMachine, Spec, Task, TimeLimit};
+use aive_core::workflow::run::{
+    Caps, Entry, Executor, Input, RunMachine, Spec, Spend, Task, TimeLimit,
+};
 use aive_core::workflow::status::WorkflowStatus;
 
 struct Counting;
@@ -74,8 +76,7 @@ fn entry(i: usize, status: RunStatus) -> Entry {
 }
 
 #[test]
-#[ignore = "a measurement: run with --ignored --nocapture"]
-fn an_idle_step_allocations_per_task() {
+fn an_idle_step_allocates_nothing() {
     for n in [20usize, 200] {
         // A chain whose head is Running: nothing is due, nothing settles, nothing is asked.
         let entries: Vec<Entry> = (0..n)
@@ -92,17 +93,33 @@ fn an_idle_step_allocations_per_task() {
             .collect();
         let mut machine = RunMachine::open(WorkflowStatus::Running, entries);
         machine.step(&[Input::Tick { now: 1_000 }]).unwrap();
-        let before = ALLOCS.load(Ordering::Relaxed);
-        let out = machine.step(&[Input::Tick { now: 2_000 }]).unwrap();
-        let used = ALLOCS.load(Ordering::Relaxed) - before;
-        assert!(!out.persist);
-        println!(
-            "{n} tasks: {used} allocations for an idle step ({:.1} per task)",
-            used as f64 / n as f64
-        );
-        assert!(
-            used <= 14 * n,
-            "an idle step allocates {used} times for {n} tasks"
-        );
+        let facts = [
+            Input::Tick { now: 2_000 },
+            Input::Clock {
+                task: "t0".to_owned(),
+                progress_at: Some(1_500),
+                auto_millis: 0,
+                auto_hard_millis: 0,
+                awaits: false,
+            },
+            Input::Spending {
+                caps: Caps::default(),
+                spend: Spend::default(),
+            },
+            Input::Flags {
+                paused: false,
+                spend_stopped: false,
+            },
+        ];
+        // The first step with these facts records them; the next, with the same, changes nothing.
+        machine.step(&facts).unwrap();
+        for (label, inputs) in [("a tick", &facts[..1]), ("a cycle's facts", &facts[..])] {
+            let before = ALLOCS.load(Ordering::Relaxed);
+            let out = machine.step(inputs).unwrap();
+            let used = ALLOCS.load(Ordering::Relaxed) - before;
+            assert!(!out.persist);
+            println!("{n} tasks, {label}: {used} allocations for an idle step");
+            assert_eq!(used, 0, "an idle step allocates for {n} tasks");
+        }
     }
 }

@@ -611,6 +611,52 @@ pub struct RunMachine {
     fresh_failed: BTreeSet<String>,
     /// Tasks a `CheckRelease` was asked for and Kotlin has not answered.
     pending: BTreeSet<String>,
+    /// What the last step reported of each task, in run order: a step's deltas are what differs from it.
+    reported: Vec<Reported>,
+    /// The run's status as the last step reported it.
+    reported_status: WorkflowStatus,
+    /// What settling read of each task the last time it ran to its end, and the size of `pending` then: when none of it has
+    /// changed, settling would find the same, so it is not run again.
+    settled: Vec<RunState>,
+    settled_pending: usize,
+    /// A buffer the run's status is derived from, kept so a step builds none.
+    facts: Vec<TaskFact>,
+}
+
+/// The part of a task a delta can report, as the last step left it.
+#[derive(Clone, Debug)]
+struct Reported {
+    status: RunStatus,
+    code: String,
+    message: String,
+    attempt: u32,
+    held_attempts: u32,
+    timed_out_attempts: u32,
+    clock: Option<Clock>,
+    external_run: String,
+    provider: String,
+    provider_run: String,
+    tokens: u64,
+    artifacts: Vec<Artifact>,
+}
+
+impl Reported {
+    fn of(t: &Task) -> Self {
+        Self {
+            status: t.status,
+            code: t.code.clone(),
+            message: t.message.clone(),
+            attempt: t.attempt,
+            held_attempts: t.held_attempts,
+            timed_out_attempts: t.timed_out_attempts,
+            clock: t.clock,
+            external_run: t.external_run.clone(),
+            provider: t.provider.clone(),
+            provider_run: t.provider_run.clone(),
+            tokens: t.tokens,
+            artifacts: t.artifacts.clone(),
+        }
+    }
 }
 
 impl RunMachine {
@@ -618,6 +664,11 @@ impl RunMachine {
     pub fn open(status: WorkflowStatus, entries: Vec<Entry>) -> Self {
         Self {
             status,
+            reported_status: status,
+            reported: entries.iter().map(|e| Reported::of(&e.task)).collect(),
+            settled: Vec::new(),
+            settled_pending: 0,
+            facts: Vec::new(),
             entries,
             now: 0,
             config: Config::default(),
@@ -661,52 +712,84 @@ impl RunMachine {
 
     /// Advances the run by `inputs`, then settles to a fixed point: blocked tasks are released or skipped as their
     /// dependencies settle, and the run's status is derived. Atomic: a refused input leaves the machine as it was.
+    ///
+    /// A step whose inputs are all facts about a task that exists (the clock, spend, flags, a role's budget, availability) cannot
+    /// be refused, so it works in place; only a step that can be refused works on a copy.
     pub fn step(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
+        if inputs.iter().all(|input| self.is_fact(input)) {
+            return self.advance(inputs);
+        }
         let mut next = self.clone();
-        next.events.clear();
-        next.asked.clear();
-        next.fresh_failed.clear();
-        let live = !next.status.is_terminal();
+        let out = next.advance(inputs)?;
+        *self = next;
+        Ok(out)
+    }
+
+    /// An input that cannot fail: the machine only records it.
+    fn is_fact(&self, input: &Input) -> bool {
+        match input {
+            Input::Tick { .. }
+            | Input::Spending { .. }
+            | Input::Flags { .. }
+            | Input::RoleBudget { .. } => true,
+            Input::Clock { task, .. } | Input::Availability { task, .. } => {
+                self.entries.iter().any(|e| e.task.id == *task)
+            }
+            _ => false,
+        }
+    }
+
+    fn advance(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
+        self.events.clear();
+        self.asked.clear();
+        self.fresh_failed.clear();
+        let live = !self.status.is_terminal();
         for input in inputs {
-            next.apply(input, live)?;
+            self.apply(input, live)?;
         }
-        let mut effects = std::mem::take(&mut next.asked);
+        let mut effects = std::mem::take(&mut self.asked);
         if live {
-            next.release_budget_holds();
+            self.release_budget_holds();
         }
-        next.stop_over_budget(&mut effects);
-        next.stop_over_allowance(&mut effects);
+        self.stop_over_budget(&mut effects);
+        self.stop_over_allowance(&mut effects);
         if live {
-            next.deadlines(&mut effects);
-            next.spend_breaker(&mut effects);
+            self.deadlines(&mut effects);
+            self.spend_breaker(&mut effects);
         }
-        for id in std::mem::take(&mut next.fresh_failed) {
-            if let Ok(at) = next.index(&id) {
-                if next.entries[at].task.status == RunStatus::Failed {
-                    next.entries[at].task.undecided_failure = true;
+        for id in std::mem::take(&mut self.fresh_failed) {
+            if let Ok(at) = self.index(&id) {
+                if self.entries[at].task.status == RunStatus::Failed {
+                    self.entries[at].task.undecided_failure = true;
                 }
             }
         }
-        next.settle(&mut effects);
+        self.settle(&mut effects);
         if live {
-            next.system_executors(&mut effects);
+            self.system_executors(&mut effects);
         }
-        if live && !next.config.paused && !next.config.spend_stopped {
-            next.dispatch(&mut effects);
+        if live && !self.config.paused && !self.config.spend_stopped {
+            self.dispatch(&mut effects);
         }
-        let status = status::derive(next.status, &next.facts());
-        if status != next.status {
+        let mut facts = std::mem::take(&mut self.facts);
+        facts.clear();
+        facts.extend(self.entries.iter().map(|e| TaskFact {
+            status: e.task.status,
+            optional_skipped: e.task.code == OPTIONAL_STEP_SKIPPED,
+        }));
+        let status = status::derive(self.status, &facts);
+        self.facts = facts;
+        if status != self.status {
             match status {
-                WorkflowStatus::Completed => next.events.push(event("WorkflowCompleted", "")),
-                WorkflowStatus::Cancelled => next.events.push(event("WorkflowCancelled", "")),
+                WorkflowStatus::Completed => self.events.push(event("WorkflowCompleted", "")),
+                WorkflowStatus::Cancelled => self.events.push(event("WorkflowCancelled", "")),
                 _ => {}
             }
         }
-        next.status = status;
-        let mut out = next.diff(self);
+        self.status = status;
+        let mut out = self.report();
         out.effects = effects;
-        out.events = std::mem::take(&mut next.events);
-        *self = next;
+        out.events = std::mem::take(&mut self.events);
         Ok(out)
     }
 
@@ -991,8 +1074,11 @@ impl RunMachine {
             let mut clock = step_clock(old, now, counting, progress);
             let (allowed, hard) = allowance(limit, &clock);
             let verdict = verdict(&clock, allowed, hard, now, counting, progress);
-            let id = self.entries[at].task.id.clone();
             let attempt = self.entries[at].task.attempt;
+            let id = match verdict {
+                Verdict2::Ok => String::new(),
+                _ => self.entries[at].task.id.clone(),
+            };
             match verdict {
                 Verdict2::Ok => {}
                 Verdict2::Soft => {
@@ -1180,14 +1266,14 @@ impl RunMachine {
             let t = &self.entries[at].task;
             let due = t.status == RunStatus::Ready
                 || (t.status == RunStatus::Retrying && t.retry_not_before.unwrap_or(0) <= self.now);
-            let id = t.id.clone();
             if !due
-                || self.asking.contains(&id)
-                || self.starting.contains_key(&id)
-                || self.drafting.contains_key(&id)
+                || self.asking.contains(t.id.as_str())
+                || self.starting.contains_key(t.id.as_str())
+                || self.drafting.contains_key(t.id.as_str())
             {
                 continue;
             }
+            let id = t.id.clone();
             match self.entries[at].spec.executor {
                 Executor::System | Executor::Other => {}
                 Executor::HumanApproval => {
@@ -1547,18 +1633,18 @@ impl RunMachine {
         }
     }
 
-    fn facts(&self) -> Vec<TaskFact> {
-        self.entries
-            .iter()
-            .map(|e| TaskFact {
-                status: e.task.status,
-                optional_skipped: e.task.code == OPTIONAL_STEP_SKIPPED,
-            })
-            .collect()
-    }
-
     /// `refreshReadiness`'s dependency half, repeated until nothing moves (a skipped branch settles what waits on it).
     fn settle(&mut self, effects: &mut Vec<Effect>) {
+        if self.settled_pending == self.pending.len()
+            && self.settled.len() == self.entries.len()
+            && self.entries.iter().zip(&self.settled).all(|(e, s)| {
+                e.task.status == s.status
+                    && e.task.undecided_failure == s.undecided_failure
+                    && why(&e.task.code) == s.why
+            })
+        {
+            return;
+        }
         loop {
             let tasks: Vec<RunTask> = self
                 .entries
@@ -1617,64 +1703,82 @@ impl RunMachine {
                 break;
             }
         }
+        self.settled.clear();
+        self.settled.extend(self.entries.iter().map(|e| RunState {
+            status: e.task.status,
+            why: why(&e.task.code),
+            undecided_failure: e.task.undecided_failure,
+        }));
+        self.settled_pending = self.pending.len();
     }
 
-    /// What changed between `before` and `self`, as a step's output.
-    fn diff(&self, before: &Self) -> StepOutput {
+    /// What changed since the last step reported, as a step's output; what is reported becomes what the next step compares to.
+    fn report(&mut self) -> StepOutput {
         let mut out = StepOutput::default();
-        for (now, was) in self.entries.iter().zip(&before.entries) {
+        for (entry, was) in self.entries.iter().zip(&mut self.reported) {
+            let now = &entry.task;
             let mut delta = Delta {
-                task: now.task.id.clone(),
+                task: String::new(),
                 ..Delta::default()
             };
-            if now.task.status != was.task.status {
-                delta.status = Some(now.task.status);
+            let mut changed = false;
+            if now.status != was.status {
+                delta.status = Some(now.status);
+                changed = true;
             }
-            if now.task.code != was.task.code {
-                delta.code = Some(now.task.code.clone());
+            if now.code != was.code {
+                delta.code = Some(now.code.clone());
+                changed = true;
             }
-            if now.task.message != was.task.message {
-                delta.message = Some(now.task.message.clone());
+            if now.message != was.message {
+                delta.message = Some(now.message.clone());
+                changed = true;
             }
-            if now.task.attempt != was.task.attempt {
-                delta.attempt = Some(now.task.attempt);
+            if now.attempt != was.attempt {
+                delta.attempt = Some(now.attempt);
+                changed = true;
             }
-            if now.task.held_attempts != was.task.held_attempts {
-                delta.held_attempts = Some(now.task.held_attempts);
+            if now.held_attempts != was.held_attempts {
+                delta.held_attempts = Some(now.held_attempts);
+                changed = true;
             }
-            if now.task.timed_out_attempts != was.task.timed_out_attempts {
-                delta.timed_out_attempts = Some(now.task.timed_out_attempts);
+            if now.timed_out_attempts != was.timed_out_attempts {
+                delta.timed_out_attempts = Some(now.timed_out_attempts);
+                changed = true;
             }
-            if now.task.clock != was.task.clock {
-                delta.clock = Some(now.task.clock);
+            if now.clock != was.clock {
+                delta.clock = Some(now.clock);
+                changed = true;
             }
-            if now.task.external_run != was.task.external_run {
-                delta.external_run = Some(now.task.external_run.clone());
+            if now.external_run != was.external_run {
+                delta.external_run = Some(now.external_run.clone());
+                changed = true;
             }
-            if now.task.provider != was.task.provider {
-                delta.provider = Some(now.task.provider.clone());
+            if now.provider != was.provider {
+                delta.provider = Some(now.provider.clone());
+                changed = true;
             }
-            if now.task.provider_run != was.task.provider_run {
-                delta.provider_run = Some(now.task.provider_run.clone());
+            if now.provider_run != was.provider_run {
+                delta.provider_run = Some(now.provider_run.clone());
+                changed = true;
             }
-            if now.task.tokens != was.task.tokens {
-                delta.tokens = Some(now.task.tokens);
+            if now.tokens != was.tokens {
+                delta.tokens = Some(now.tokens);
+                changed = true;
             }
-            if now.task.artifacts != was.task.artifacts {
-                delta.artifact_ids =
-                    Some(now.task.artifacts.iter().map(|a| a.id.clone()).collect());
+            if now.artifacts != was.artifacts {
+                delta.artifact_ids = Some(now.artifacts.iter().map(|a| a.id.clone()).collect());
+                changed = true;
             }
-            if delta
-                != (Delta {
-                    task: delta.task.clone(),
-                    ..Delta::default()
-                })
-            {
+            if changed {
+                delta.task = now.id.clone();
+                *was = Reported::of(now);
                 out.deltas.push(delta);
             }
         }
-        if self.status != before.status {
+        if self.status != self.reported_status {
             out.run_status = Some(self.status);
+            self.reported_status = self.status;
         }
         out.persist = !out.deltas.is_empty() || out.run_status.is_some();
         out
