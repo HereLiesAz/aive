@@ -62,27 +62,47 @@ internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: Spatial
 @Serializable
 internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
 
-internal fun SpatialHiveScene.renderFrame(
-    journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
-    quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null,
-    /** Where the keeper is looking (the selected creature, or a note): the memory network draws what lies near it first. Null draws the strongest. */
-    focus: SpatialPoint? = null,
-    /** Chooses which memory is drawn; the native core in the app, replaceable so a test can stand in for a native core that will not load. */
-    selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemory(spores, links, at) },
-): SpatialRenderFrame {
-    require(journal.runId == runId)
-    val bodies = (listOf(nucleus) + creatures).map { body ->
-        val radius = when (body.form) {
-            SpatialForm.Nucleus -> .42f
-            SpatialForm.Site -> .19f
-            SpatialForm.Antagonist -> .5f
-            SpatialForm.Egg -> .26f + .15f * body.growth.coerceIn(0f, 1f)
-            SpatialForm.WitheredEgg -> .29f
-            else -> (.43f + (body.morphologySeed and 255) / 255f * .2f) * .65f
-        }
-        SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radius, genome = body.genome,
-            marks = body.marks)
-    }
+/** The radius a body is drawn with, by its form (the rule [spatialFramePartsInKotlin] and `aive_core::frame` share). */
+private fun SpatialCreature.renderRadius(): Float = when (form) {
+    SpatialForm.Nucleus -> .42f
+    SpatialForm.Site -> .19f
+    SpatialForm.Antagonist -> .5f
+    SpatialForm.Egg -> .26f + .15f * growth.coerceIn(0f, 1f)
+    SpatialForm.WitheredEgg -> .29f
+    else -> (.43f + (morphologySeed and 255) / 255f * .2f) * .65f
+}
+
+/** The nucleus, then the creatures, as the renderer's bodies, each with the [radii] the frame worked out. */
+private fun SpatialHiveScene.renderBodies(radii: List<Float>): List<SpatialRenderBody> = (listOf(nucleus) + creatures).mapIndexed { i, body ->
+    SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radii[i], genome = body.genome,
+        marks = body.marks)
+}
+
+/**
+ * What the world works out of a scene when it builds a frame: each body's radius, the memory spores it draws and every cord, in drawing
+ * order. Everything else in a [SpatialRenderFrame] is the scene's own value.
+ */
+internal class SpatialFrameParts(val radii: List<Float>, val spores: List<SpatialRenderBody>, val cords: List<SpatialRenderCord>, val substrateSeed: Int)
+
+/**
+ * [SpatialFrameParts] of [scene], [branches] being the journal's recorded branches and [previewStrand] the tether being previewed.
+ *
+ * On Android and the desktop this is one call into Rust (`aive_core::frame::build_frame` through `rust/crates/aive-ffi`): the scene's flat
+ * lists go across in one batch and numbers and indices come back; if the native library cannot be loaded it throws [NativeCoreUnavailable]
+ * and does not fall back. The browser has no native library (docs/NATIVE-LIBRARIES.md), so there it is [spatialFramePartsInKotlin].
+ * `NativeFrameParityTest` keeps them equal.
+ */
+internal expect fun spatialFrameParts(
+    scene: SpatialHiveScene, branches: List<SpatialTissueBranch>, previewStrand: Pair<String, String>?, focus: SpatialPoint?,
+): SpatialFrameParts
+
+/** The Kotlin rule, kept for the web build and as the oracle the Rust port is tested against. */
+internal fun spatialFramePartsInKotlin(
+    scene: SpatialHiveScene, branches: List<SpatialTissueBranch>, previewStrand: Pair<String, String>?, focus: SpatialPoint?,
+    selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemoryInKotlin(spores, links, at) },
+): SpatialFrameParts = with(scene) {
+    val radii = (listOf(nucleus) + creatures).map { it.renderRadius() }
+    val bodies = renderBodies(radii)
     // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws a budget of
     // them (the memory itself is untouched): those nearest where the keeper is looking, and the strongest overall (see drawnMemory).
     val (drawn, drawnAssociations) = selectMemory(memory.spores, memory.associations, focus)
@@ -91,7 +111,7 @@ internal fun SpatialHiveScene.renderFrame(
             .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
     }
     val bodyById = bodies.associateBy { it.id }
-    val cords = journal.branches.withoutAntagonist().map { SpatialRenderCord(it.points, .065f, it.style.name) } +
+    val cords = branches.withoutAntagonist().map { SpatialRenderCord(it.points, .065f, it.style.name) } +
         connections.mapNotNull { link ->
             val source = bodyById[link.from] ?: return@mapNotNull null
             val a = source.outgoingTissueOrigin()
@@ -112,9 +132,22 @@ internal fun SpatialHiveScene.renderFrame(
                 startsAtTail = a != source.position,
             )
         } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory", hypha = (it.points as? LazyHyphaPoints)?.hypha()) }
+    SpatialFrameParts(radii, spores, cords, spatialSeed(workflowId))
+}
+
+internal fun SpatialHiveScene.renderFrame(
+    journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
+    quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null,
+    /** Where the keeper is looking (the selected creature, or a note): the memory network draws what lies near it first. Null draws the strongest. */
+    focus: SpatialPoint? = null,
+    /** Works out what the frame is made of; the native core in the app, replaceable so a test can stand in for a native core that will not load. */
+    parts: (SpatialHiveScene, List<SpatialTissueBranch>, Pair<String, String>?, SpatialPoint?) -> SpatialFrameParts = ::spatialFrameParts,
+): SpatialRenderFrame {
+    require(journal.runId == runId)
+    val made = parts(this, journal.branches, previewStrand, focus)
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
-    return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality, focus)
+    return SpatialRenderFrame(renderBodies(made.radii), made.spores, made.cords, moving, made.substrateSeed, quality, focus)
 }
 
 /**
@@ -124,9 +157,9 @@ internal fun SpatialHiveScene.renderFrame(
 internal fun SpatialHiveScene.renderFrameOrNativeFailure(
     journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
     quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null, focus: SpatialPoint? = null,
-    selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemory(spores, links, at) },
+    parts: (SpatialHiveScene, List<SpatialTissueBranch>, Pair<String, String>?, SpatialPoint?) -> SpatialFrameParts = ::spatialFrameParts,
 ): Result<SpatialRenderFrame> = try {
-    Result.success(renderFrame(journal, movers, quality, previewStrand, focus, selectMemory))
+    Result.success(renderFrame(journal, movers, quality, previewStrand, focus, parts))
 } catch (unavailable: NativeCoreUnavailable) {
     Result.failure(unavailable)
 }
