@@ -181,7 +181,7 @@ import kotlinx.coroutines.launch
 internal class MemoryActions(
     val settings: StateFlow<MemoryLayerSettings>,
     val update: (transform: (MemoryLayerSettings) -> MemoryLayerSettings) -> Unit,
-    /** Forget, clear, export, how long raw history is kept, sealed backups (SettingsMemory.kt); null where the layer is not at hand. */
+    /** Export and sealed backups (SettingsMemory.kt); nothing in it removes memory; null where the layer is not at hand. */
     val keeper: MemoryKeeperActions? = null,
     /** What the agents said to one another (SettingsPeerThreads.kt); null where no workflow runtime is at hand. */
     val peers: PeerThreadActions? = null,
@@ -232,8 +232,8 @@ internal fun MemorySection(memory: MemoryActions) {
                 detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
             ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
         }
-        // Forgetting, clearing, exporting and backing up are the keeper's even while memory is off.
-        memory.keeper?.let { MemoryKeeperPanel(it, now, memory.update) }
+        // Exporting and backing up are the keeper's even while memory is off.
+        memory.keeper?.let { MemoryKeeperPanel(it) }
         memory.keeper?.let { MemoryImportWriteControls(it) }
         memory.keeper?.let { BisociatePanel(it) }
         memory.keeper?.let { MechanismProposalsPanel(it) }

@@ -62,28 +62,11 @@ data class MemoryEpisode(
     val chunks: List<MemorySourceChunk>,
     val createdAtEpochMillis: Long,
     /**
-     * Tombstone: set when the user's raw-retention setting purged this episode's raw context (its
-     * chunks and prompt). The episode record stays so provenance resolves; memories made from it are
-     * untouched.
-     */
-    val purged: MemoryRawPurge? = null,
-    /**
      * When what this episode records happened, if its source carries a time (an artifact's or event's
      * own time, a commit time); null otherwise. Valid time of the memories extracted from it
      * ([MemoryValidTime]); [createdAtEpochMillis] stays the ingest time.
      */
     val occurredAtEpochMillis: Long? = null,
-)
-
-/** The audit record of one raw purge: what, when, why, and by whose setting. */
-@Serializable
-data class MemoryRawPurge(
-    val purgedAtEpochMillis: Long,
-    val chunks: Int,
-    val characters: Long,
-    val reason: String,
-    /** `global` or `project:<id>`: whose retention setting purged it. */
-    val setting: String,
 )
 
 @Serializable

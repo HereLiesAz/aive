@@ -61,7 +61,7 @@ class MemoryInspectionTest {
     }
 
     @Test
-    fun controllerPublishesMetricsLineageAndPerProjectControls() = runBlocking<Unit> {
+    fun controllerPublishesMetricsAndLineage() = runBlocking<Unit> {
         val memory = MemoryLayerController(
             banks = MemoryBanks.inMemory(),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
@@ -77,11 +77,5 @@ class MemoryInspectionTest {
 
         memory.expandProject("P", "Q", by = "user", reason = "shared release tooling")
         assertEquals(listOf("Q"), memory.lineageLog.value.expansions.filter { it.projectId == "P" }.map { it.incorporatesProjectId })
-
-        val capped = MemoryRawRetention(MemoryRawRetention.Mode.CapByAge, maxAgeMillis = 10L)
-        memory.setProjectRawRetention("P", capped)
-        assertEquals(capped, memory.settings.value.rawRetentionByProject["P"])
-        memory.setProjectRawRetention("P", null)
-        assertTrue("P" !in memory.settings.value.rawRetentionByProject)
     }
 }

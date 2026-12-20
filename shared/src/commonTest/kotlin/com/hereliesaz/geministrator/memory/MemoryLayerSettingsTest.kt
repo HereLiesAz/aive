@@ -93,9 +93,25 @@ class MemoryLayerSettingsTest {
     }
 
     @Test
+    fun settingsStoredBeforeRetentionWasRemovedStillLoadAndNothingIsRemovedByThem() {
+        val settings = MapSettings()
+        // An earlier version stored a raw-history cap. It is ignored now: there is no retention, so nothing ages out.
+        settings.putString(
+            MemoryLayerSettingsStore.DEFAULT_KEY,
+            """{"enabled":true,"consolidationPaused":true,"rawRetention":{"mode":"CapByAge","maxAgeMillis":1},"rawRetentionByProject":{"p":{"mode":"CapBySize","maxCharacters":5}}}""",
+        )
+        val store = MemoryLayerSettingsStore(settings)
+        assertEquals(false, store.unreadable.value)
+        assertEquals(true, store.state.value.enabled)
+        assertTrue(store.state.value.consolidationPaused)
+        store.update { it.copy(consolidationPaused = false) }
+        assertEquals(false, MemoryLayerSettingsStore(settings).state.value.consolidationPaused)
+    }
+
+    @Test
     fun unreadableSettingsFailSafeAndAreNotOverwrittenUntilTheKeeperChangesThem() {
         val settings = MapSettings()
-        val stored = """{"enabled":true,"rawRetention":"""
+        val stored = """{"enabled":true,"engines":"""
         settings.putString(MemoryLayerSettingsStore.DEFAULT_KEY, stored)
 
         val store = MemoryLayerSettingsStore(settings)

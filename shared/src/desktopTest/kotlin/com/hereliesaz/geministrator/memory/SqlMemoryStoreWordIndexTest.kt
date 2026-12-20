@@ -64,11 +64,11 @@ class SqlMemoryStoreWordIndexTest {
     }
 
     @Test
-    fun clearingTheBankClearsTheIndexAndAReplaceIndexesWhatItWrites() = runBlocking {
+    fun aNewMemoryIsIndexedBesideTheOldOnesAndTheOldOnesStayIndexed() = runBlocking {
         val store = desktopSqlMemoryStore(file())
         store.write(node("a", "keystore"))
-        store.replace(MemorySnapshot(nodes = listOf(node("z", "lantern"))))
-        assertEquals(emptyList(), store.candidatesByTerms(memoryQueryTerms("keystore"), 5))
+        store.write(node("z", "lantern"))
+        assertEquals(listOf("a"), store.candidatesByTerms(memoryQueryTerms("keystore"), 5).map { it.value })
         assertEquals(listOf("z"), store.candidatesByTerms(memoryQueryTerms("lantern"), 5).map { it.value })
     }
 }

@@ -111,7 +111,7 @@ fun interface MemoryPromptContextProvider {
 
     /**
      * Discover prior contributors from retained collective conversation provenance. No raw memory
-     * or new permissions are returned; implementations must honor disabled memory and forgetting.
+     * or new permissions are returned; implementations must honor disabled memory.
      */
     suspend fun collectiveExpertise(workflowIds: List<String>, question: String): List<CollectiveExpertiseMatch> = emptyList()
 
@@ -152,7 +152,7 @@ object MemoryRuntimeBridge {
     var procedureTraceReader: ProcedureTraceReader = NoOpProcedureTraceReader
     /** Optional clerk that adds recall to the caution recognizer; null leaves the recognizer alone. */
     var cautionClerk: com.hereliesaz.geministrator.memory.procedural.CautionClerk? = null
-    /** The habit replay state (docs/architecture/PROCEDURAL_MEMORY.md, section 11); forgetting and clearing erase it. */
+    /** The habit replay state (docs/architecture/PROCEDURAL_MEMORY.md, section 11); switching learning off erases it (it is derived state, not memory). */
     var replayLedger: com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger? = null
     /** Tasks an approved executor habit proposes for an objective; each is gated when added. Null while memory is not attached. */
     /** True while memory is attached and habit learning is switched on; replay learns and replays only then. */

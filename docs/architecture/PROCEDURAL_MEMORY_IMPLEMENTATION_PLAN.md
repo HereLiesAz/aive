@@ -63,10 +63,10 @@ The milestones below were drawn as a chain (0 contract, 1 tracing, 2 store, 3 ca
 - Canonical JSON serialization with schema version, integrity digests, bounded field lengths and strict import validation. Store script/recipe artifacts by immutable digest.
 - Append-only candidate/validation/runs journal with atomic status transitions and optimistic revision/concurrency control.
 - One writable library per workflow run, ancestor read through existing `MemoryBanks`/`MemoryLineage` rules; other same-project workflow libraries remain read-only.
-- Link episode IDs both directions at the application layer, without creating model-writable execution edges. Handle clear, forget, raw purge, lineage merge, export/import and revoked source evidence.
+- Link episode IDs both directions at the application layer, without creating model-writable execution edges. Handle lineage merge, additive export/import and revoked source evidence (there is no clear, forget or raw purge: the owner removed them, and import only adds).
 - Provide stable migrations/backward compatibility across Android/Desktop/Web. No browser-local privilege assumptions.
 
-**Tests:** Process restart; migration; lineage and cross-project isolation; forgetting only source; concurrent version approval; corrupted blobs; tampered digest; duplicate IDs.
+**Tests:** Process restart; migration; lineage and cross-project isolation; additive import (a held version stays as it is); concurrent version approval; corrupted blobs; tampered digest; duplicate IDs.
 
 **Gate:** Reload the same procedure/evidence after restart with identical digest and no unauthorized executable eligibility.
 

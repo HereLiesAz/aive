@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.memory.MemoryLineage
-import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.memoryBankKey
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,10 +34,6 @@ interface ProcedureStore {
     suspend fun read(): ProcedureSnapshot
     /** False on revision conflict; invalid or cross-bank writes throw. */
     suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean
-    /** Atomic, revision-checked replacement for validated imports. Never copy imported revisions. */
-    suspend fun replace(expectedRevision: Long, snapshot: ProcedureSnapshot): Boolean
-    /** Erase an episode's derived candidates, evidence and exact trace receipts. */
-    suspend fun forgetEpisode(expectedRevision: Long, episodeId: MemoryEpisodeId, receiptKeys: Set<String> = emptySet()): Boolean
 }
 
 /**
@@ -58,38 +53,6 @@ class InMemoryProcedureStore(
     }
 
     override suspend fun read(): ProcedureSnapshot = mutex.withLock { snapshot }
-
-    override suspend fun replace(expectedRevision: Long, replacement: ProcedureSnapshot): Boolean = mutex.withLock {
-        if (snapshot.revision != expectedRevision) return@withLock false
-        // An imported archive is held to the same receipt limit as every other write.
-        val next = replacement.copy(revision = snapshot.revision + 1, traces = capTraces(replacement.traces))
-        validateInitial(next)
-        next.artifacts.forEach { it.verify() }
-        snapshot = next
-        true
-    }
-
-    override suspend fun forgetEpisode(
-        expectedRevision: Long,
-        episodeId: MemoryEpisodeId,
-        receiptKeys: Set<String>,
-    ): Boolean = mutex.withLock {
-        if (snapshot.revision != expectedRevision) return@withLock false
-        val retainedDefinitions = snapshot.definitions.filterNot { episodeId in it.sourceEpisodeIds }
-        val refs = retainedDefinitions.mapTo(hashSetOf()) { it.ref }
-        val retainedEvidence = snapshot.evidence.filter { it.sourceEpisodeId != episodeId && it.procedure in refs }
-        val retainedTraces = snapshot.traces.filterNot { it.receiptKey in receiptKeys }
-        val usedDigests = retainedDefinitions.mapTo(hashSetOf()) { it.contentDigest }
-        val retainedArtifacts = snapshot.artifacts.filter { it.digest in usedDigests }
-        snapshot = ProcedureSnapshot(
-            revision = snapshot.revision + 1,
-            definitions = retainedDefinitions,
-            evidence = retainedEvidence,
-            traces = retainedTraces,
-            artifacts = retainedArtifacts,
-        )
-        true
-    }
 
     override suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean = mutex.withLock {
         if (snapshot.revision != expectedRevision) return@withLock false

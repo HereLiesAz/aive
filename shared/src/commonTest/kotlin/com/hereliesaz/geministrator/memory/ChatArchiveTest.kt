@@ -36,10 +36,11 @@ class ChatArchiveTest {
         )
         controller.updateSettings { it.copy(consolidationPaused = true) }
         val document = ChatArchiveDocument("chat.json", """{"messages":[{"role":"user","content":"Inspect the zirconium capacitor."},{"role":"assistant","content":"The zirconium capacitor belongs to the power circuit."}]}""")
-        assertEquals(ChatArchiveImportResult(2, 0), controller.importChatArchives(listOf(document)))
-        assertEquals(ChatArchiveImportResult(0, 2), controller.importChatArchives(listOf(document)))
+        assertEquals(ChatArchiveImportResult(2), controller.importChatArchives(listOf(document)))
+        // The same document again is added again: no repeat is detected, so it weighs twice.
+        assertEquals(ChatArchiveImportResult(2), controller.importChatArchives(listOf(document)))
         val snapshot = banks.store(banks.known().single()).read()
-        assertEquals(2, snapshot.queue.size)
+        assertEquals(4, snapshot.queue.size)
         assertEquals(setOf(MemorySourceKind.UserPrompt, MemorySourceKind.AgentNote),
             snapshot.episodes.flatMap { it.chunks }.map { it.kind }.toSet())
         controller.updateSettings { it.copy(consolidationPaused = false) }
@@ -71,7 +72,7 @@ class ChatArchiveTest {
     }
 
     @Test
-    fun largeImportBatchesRetainEveryUtteranceWithoutDuplicates() = runBlocking {
+    fun largeImportBatchesRetainEveryUtteranceAndAnImportRepeatedIsAddedAgain() = runBlocking {
         val banks = MemoryBanks.inMemory()
         val controller = MemoryLayerController(
             banks = banks, settingsStore = MemoryLayerSettingsStore(MapSettings()),
@@ -81,11 +82,12 @@ class ChatArchiveTest {
         controller.updateSettings { it.copy(consolidationPaused = true) }
         val text = (1..1024).joinToString("\n") { """{"role":"assistant","content":"Recorded observation $it"}""" }
         val docs = listOf(ChatArchiveDocument("history.jsonl", text))
-        assertEquals(ChatArchiveImportResult(1024, 0), controller.importChatArchives(docs))
-        assertEquals(ChatArchiveImportResult(0, 1024), controller.importChatArchives(docs))
+        assertEquals(ChatArchiveImportResult(1024), controller.importChatArchives(docs))
+        assertEquals(ChatArchiveImportResult(1024), controller.importChatArchives(docs))
         val snapshot = banks.store(banks.known().single()).read()
-        assertEquals(1024, snapshot.episodes.size)
-        assertEquals(1024, snapshot.queue.size)
+        assertEquals(2048, snapshot.episodes.size)
+        assertEquals(2048, snapshot.queue.size)
+        // Every utterance is there, each twice.
         assertEquals(1024, snapshot.episodes.flatMap { it.chunks }.map { it.text }.toSet().size)
         controller.updateSettings { it.copy(enabled = false) }
         assertFailsWith<IllegalStateException> { controller.importChatArchives(docs) }
