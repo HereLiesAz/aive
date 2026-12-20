@@ -125,6 +125,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
+import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedgerInKotlin
 import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
 import com.hereliesaz.geministrator.memory.procedural.ProcedureKind
@@ -956,7 +957,7 @@ class NativeCoreParityTest {
         )
         val kotlinReceipts = mutableListOf<ProcedureTrace>()
         var stored: String? = "{}"
-        val ledger = HabitReplayLedger({ stored }, { stored = it })
+        val ledger = HabitReplayLedgerInKotlin({ stored }, { stored = it })
         val events = object : WorkflowEventSink {
             override suspend fun append(event: WorkflowEvent) = Unit
         }
@@ -1640,7 +1641,7 @@ class NativeCoreParityTest {
     fun theNativeLedgerEditsAsTheKotlinLedgerDoes() {
         NativeCore.require()
         var kotlinText: String? = null
-        val kotlin = HabitReplayLedger({ kotlinText }, { kotlinText = it })
+        val kotlin = HabitReplayLedgerInKotlin({ kotlinText }, { kotlinText = it })
         var nativeText: String? = null
         fun step(label: String, op: NativeLedgerOp, run: () -> Boolean = { true }) {
             val accepted = run()
@@ -1675,13 +1676,13 @@ class NativeCoreParityTest {
     fun theNativePlannerDecidesAsTheKotlinPlannerDoes() {
         NativeCore.require()
         var text: String? = null
-        val ledger = HabitReplayLedger({ text }, { text = it })
+        val ledger = HabitReplayLedgerInKotlin({ text }, { text = it })
         for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
         val id = ledger.state.value.habits.single().id
         val inputs = replayRun(9, "GH-4444").inputs
         fun query(constrained: Boolean = false, kinds: Set<String> = setOf("text")) = ReplayQuery("writer", inputs, kinds, constrained)
         fun compare(label: String, query: ReplayQuery, allowed: Boolean = true): ReplayDecision {
-            val kotlin = HabitReplayPlanner(ledger) { allowed }.decide(query)
+            val kotlin = HabitReplayPlanner(ledger) { allowed }.decideInKotlin(query)
             assertEquals(kotlin, decideReplayNatively(text, query, allowed), label)
             return kotlin
         }
@@ -1707,10 +1708,10 @@ class NativeCoreParityTest {
             traces += habitReceipt(run, 10L + i)
             traces += judgement(run, 20L + i, ProcedureTraceVerification.Verified)
         }
-        val ledger = HabitReplayLedger({ null }, {})
+        val ledger = HabitReplayLedgerInKotlin({ null }, {})
         for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
         var text: String? = null
-        val saved = HabitReplayLedger({ null }, { text = it })
+        val saved = HabitReplayLedgerInKotlin({ null }, { text = it })
         for ((n, issue) in replayTickets) saved.recordSource(replayRun(n, issue))
         fun compare(label: String, withLedger: HabitReplayLedger, stored: String?): List<String> {
             val habits = HabitFormation.form(traces)

@@ -5,7 +5,6 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -66,148 +65,102 @@ data class ReplayLedgerState(
     val replays: Int get() = habits.sumOf { it.replays }
 }
 
-/** Keeps the replay state. [load] and [save] are the durable store; a failed save never fails the caller. */
-class HabitReplayLedger(
-    private val load: () -> String?,
-    private val save: (String) -> Unit,
+/**
+ * Keeps the replay state. [load] and [save] are the durable store; a failed save never fails the caller. Every edit is worked out by the
+ * native core over the stored text (`replay_ledger_apply`, docs/RUST-MEMORY-SWITCHOVER.md, slice 6): the text goes in, the new text
+ * comes out, and persisting it stays here. A missing or mismatched library throws [com.hereliesaz.geministrator.NativeCoreUnavailable];
+ * there is no fallback. [HabitReplayLedgerInKotlin] is the oracle.
+ */
+open class HabitReplayLedger(
+    load: () -> String?,
+    internal val save: (String) -> Unit,
     /** Where the raw text of a ledger that cannot be read is kept (once), so a later write never destroys it. */
-    private val keepUnreadable: (String) -> Unit = {},
+    internal val keepUnreadable: (String) -> Unit = {},
     /** The keeper's formation settings, read each time a source run is added. */
     private val formation: () -> HabitFormationSettings = { HabitFormationSettings() },
 ) {
-    private val mutable = MutableStateFlow(decode(load(), keepUnreadable))
+    /** The stored text, the one source of truth the native core edits. */
+    internal val text = MutableStateFlow(load())
+    internal val mutable = MutableStateFlow(decode(text.value, keepUnreadable))
     val state: StateFlow<ReplayLedgerState> = mutable.asStateFlow()
 
-    private fun change(transform: (ReplayLedgerState) -> ReplayLedgerState) {
-        val next = mutable.updateAndGetCompat(transform)
-        runCatching { save(json.encodeToString(ReplayLedgerState.serializer(), next)) }
+    /** Applies [op] through the native core and persists the new text. False only for a rollback or bounds the ledger refuses (nothing changed). */
+    internal open fun perform(op: NativeLedgerOp): Boolean {
+        while (true) {
+            val before = text.value
+            val update = applyReplayLedgerNatively(before, op, formation())
+            update.unreadable?.let { runCatching { keepUnreadable(it) } }
+            val after = update.ledger ?: before
+            // Another edit may have landed while the core worked: the answer was for a text that is no longer the ledger, so it is made again.
+            if (!text.compareAndSet(before, after)) continue
+            if (update.ledger != null) {
+                // Read back from the stored text, so two edits that land together leave the state of the later text.
+                text.value?.let { mutable.value = json.decodeFromString(ReplayLedgerState.serializer(), it) }
+                runCatching { save(update.ledger) }
+            }
+            return update.accepted
+        }
     }
 
-    private fun MutableStateFlow<ReplayLedgerState>.updateAndGetCompat(transform: (ReplayLedgerState) -> ReplayLedgerState): ReplayLedgerState {
-        update(transform)
-        return value
-    }
+    /** The ledger as stored: what the native planner and eligibility calls read. Null when nothing has been stored. */
+    internal fun storedText(): String? = text.value
 
     fun hasSeen(key: String): Boolean = key in mutable.value.seen
 
     /** Nothing is dropped: every task run read stays in the ledger. */
-    fun markSeen(key: String) = change { if (key in it.seen) it else it.copy(seen = it.seen + key) }
+    fun markSeen(key: String) { perform(NativeLedgerOp.MarkSeen(key)) }
 
     /**
      * Adds an accepted run and regenerates its class. Every source run is kept; the keeper's setting
      * ([HabitFormationSettings.runsPerClass]) only chooses how many of the newest runs of a class the template is built from.
      * Never revives a revoked habit.
      */
-    fun recordSource(run: ReplaySourceRun) = change { state ->
-        if (state.sources.any { it.taskRunId == run.taskRunId && it.attempt == run.attempt }) return@change state
-        val classId = run.classId
-        val settings = formation()
-        val allOfClass = state.sources.filter { it.classId == classId } + run
-        val sameClass = allOfClass.takeLast(settings.runsPerClass)
-        val sources = state.sources + run
-        val made = ReplayGeneralizer.generalize(sameClass, settings.minRuns, settings.minSkeletonShare)
-        val habits = if (made is ReplayGeneralization.Made) {
-            val existing = state.habits.firstOrNull { it.id == classId }
-            when {
-                existing == null -> state.habits + ReplayHabit(made.template)
-                existing.status == ReplayStatus.Revoked || existing.template.digest == made.template.digest -> state.habits
-                else -> state.habits.map {
-                    if (it.id != classId) it else {
-                        val kept = ReplayVersionRecord(it.version, it.template, null, run.atEpochMillis, ReplayVersionCause.Regenerated)
-                        it.copy(template = made.template, version = it.version + 1, history = it.history + kept)
-                    }
-                }
-            }
-        } else {
-            state.habits
-        }
-        state.copy(sources = sources, habits = habits)
-    }
-
-    private fun edit(id: String, transform: (ReplayHabit) -> ReplayHabit) =
-        change { s -> s.copy(habits = s.habits.map { if (it.id == id) transform(it) else it }) }
+    fun recordSource(run: ReplaySourceRun) { perform(NativeLedgerOp.RecordSource(run)) }
 
     /** The keeper switches a text habit off. It stays, with its history; only [reinstate] turns it back on. */
-    fun revoke(id: String) = edit(id) { it.copy(status = ReplayStatus.Revoked, reason = "the keeper switched it off") }
+    fun revoke(id: String) { perform(NativeLedgerOp.Revoke(id)) }
 
     /** The keeper switches a text habit back on. Its declines stay in its history. */
-    fun reinstate(id: String) = edit(id) { it.copy(status = ReplayStatus.Active, reason = null) }
+    fun reinstate(id: String) { perform(NativeLedgerOp.Reinstate(id)) }
 
     /**
      * Restores an earlier version's template as a NEW version: the current one goes to history, the
      * version number only grows, and the restored template needs a fresh Keeper approval. Returns false
      * if [toVersion] is not in history.
      */
-    fun rollback(id: String, toVersion: Int, atEpochMillis: Long): Boolean {
-        val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return false
-        val target = habit.history.firstOrNull { it.version == toVersion } ?: return false
-        edit(id) {
-            val kept = ReplayVersionRecord(it.version, it.template, null, atEpochMillis, ReplayVersionCause.RolledBack)
-            it.copy(
-                template = target.template, version = it.version + 1, history = it.history + kept,
-            )
-        }
-        return true
-    }
+    fun rollback(id: String, toVersion: Int, atEpochMillis: Long): Boolean =
+        perform(NativeLedgerOp.Rollback(id, toVersion, atEpochMillis))
 
     /**
      * A replayed result was turned back or failed a check. This restarts the count: the habit replays again only after
      * the formation minimum of accepted source runs has been read after [atEpochMillis]. It never disqualifies for good,
      * and nothing is erased: the sources, versions and this decline stay in the ledger.
      */
-    fun decline(id: String, reason: String, atEpochMillis: Long) = edit(id) {
-        it.copy(
-            lastDeclineAtEpochMillis = maxOf(atEpochMillis, it.lastDeclineAtEpochMillis ?: Long.MIN_VALUE),
-            declines = it.declines + 1,
-            reason = reason.take(200),
-        )
-    }
+    fun decline(id: String, reason: String, atEpochMillis: Long) { perform(NativeLedgerOp.Decline(id, reason, atEpochMillis)) }
 
     /** Applies bounds that may only narrow the existing ones. Returns false (and changes nothing) if they would widen. */
-    fun bound(id: String, bounds: ReplayPermissions): Boolean {
-        val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return false
-        val narrowed = habit.permissions?.narrowedBy(bounds) ?: bounds
-        if (habit.permissions != null && narrowed != bounds) return false
-        edit(id) { it.copy(permissions = narrowed) }
-        return true
-    }
+    fun bound(id: String, bounds: ReplayPermissions): Boolean = perform(NativeLedgerOp.Bound(id, bounds))
 
-    fun recordReplay(id: String, tokensAvoided: Long) = edit(id) {
-        it.copy(replays = it.replays + 1, tokensAvoided = it.tokensAvoided + tokensAvoided.coerceAtLeast(0))
-    }
+    fun recordReplay(id: String, tokensAvoided: Long) { perform(NativeLedgerOp.RecordReplay(id, tokensAvoided)) }
 
-    fun recordMiss(ref: String) = change { s ->
-        s.copy(
-            habits = s.habits.map { if (it.ref == ref) it.copy(matcherMisses = it.matcherMisses + 1) else it },
-            operationMatcherMisses = s.operationMatcherMisses + if (s.habits.none { it.ref == ref }) 1 else 0,
-        )
-    }
+    fun recordMiss(ref: String) { perform(NativeLedgerOp.RecordMiss(ref)) }
 
     /** The keeper approves [operation]'s continued use (the first time it reruns a procedure that needed approval). */
-    fun approveContinuedUse(operation: String) = change {
-        it.copy(continuedUseOperations = (it.continuedUseOperations + operation).distinct())
-    }
+    fun approveContinuedUse(operation: String) { perform(NativeLedgerOp.ApproveContinuedUse(operation)) }
 
     /** Back to asking each time. Nothing is deleted: the habit, its uses and its other state stay. */
-    fun revokeContinuedUse(operation: String) = change {
-        it.copy(continuedUseOperations = it.continuedUseOperations - operation)
-    }
+    fun revokeContinuedUse(operation: String) { perform(NativeLedgerOp.RevokeContinuedUse(operation)) }
 
     /** Narrow-only bounds on an executor habit's operation. False (nothing changed) if they would widen. */
-    fun boundOperation(operation: String, bounds: ReplayPermissions): Boolean {
-        val current = mutable.value.operationBounds[operation]
-        val narrowed = current?.narrowedBy(bounds) ?: bounds
-        if (current != null && narrowed != bounds) return false
-        change { it.copy(operationBounds = it.operationBounds + (operation to narrowed)) }
-        return true
-    }
+    fun boundOperation(operation: String, bounds: ReplayPermissions): Boolean =
+        perform(NativeLedgerOp.BoundOperation(operation, bounds))
 
     fun formationSettings(): HabitFormationSettings = formation()
 
     fun isContinuedUseApproved(operation: String): Boolean = mutable.value.continuedUseApproved(operation)
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         /**
          * An unreadable ledger is not treated as empty and then overwritten: its raw text is handed to [keepUnreadable]
@@ -249,7 +202,11 @@ class HabitReplayPlanner(
     /** False while memory or habit learning is off: nothing replays then. */
     private val allowed: () -> Boolean = { true },
 ) {
-    fun decide(query: ReplayQuery): ReplayDecision {
+    /** The decision the native core makes over the ledger's stored text (`replay_decide`); [decideInKotlin] is the oracle. */
+    fun decide(query: ReplayQuery): ReplayDecision =
+        decideReplayNatively(ledger.storedText(), query, allowed(), ledger.formationSettings())
+
+    internal fun decideInKotlin(query: ReplayQuery): ReplayDecision {
         fun no(reason: String) = ReplayDecision.NotApplicable(reason)
         if (!allowed()) return no("habit learning is off")
         if (query.constrained) return no("the task names its provider")
@@ -275,7 +232,7 @@ class HabitReplayPlanner(
     }
 }
 
-/** `/habit proc:<ref>` on a line of its own: how a small model that has no tool channel chooses an offered habit. */
+/** `/habit proc:<ref>` on a line of its own: how a small model that has no tool channel chooses an offered habit. The native core reads it (`replay_invoke_refs`); this is its oracle. */
 object HabitInvokeCommand {
     private val line = Regex("(?m)^[ \\t]*/habit[ \\t]+(proc:[A-Za-z0-9._:/-]+@\\d+)[ \\t]*\\r?$")
 
@@ -328,6 +285,14 @@ object HabitStepReplay {
         ref: String,
         state: ReplayLedgerState,
         idPrefix: String,
+    ): HabitInvocation.Result = planFor(habits, ref, { eligible(it, state) }, idPrefix)
+
+    /** [planFor] with eligibility decided by the caller (the app asks the native core, [eligibleHabitRefsNatively]). */
+    fun planFor(
+        habits: List<FormedHabit>,
+        ref: String,
+        isEligible: (FormedHabit) -> Boolean,
+        idPrefix: String,
     ): HabitInvocation.Result {
         val body = ref.removePrefix("proc:")
         val version = body.substringAfterLast('@').toIntOrNull()
@@ -335,7 +300,7 @@ object HabitStepReplay {
         val operation = body.substringBeforeLast('@')
         val habit = habits.firstOrNull { it.operation == operation && it.version == version }
             ?: return HabitInvocation.Result.Refused("No habit by that name and version has formed.")
-        if (!eligible(habit, state)) {
+        if (!isEligible(habit)) {
             return HabitInvocation.Result.Refused("That habit has not been approved enough times since its last decline at this version.")
         }
         return HabitInvocation.propose(habit, TaskDefinitionId("$idPrefix-1"))
@@ -353,8 +318,17 @@ object HabitStepReplay {
         objective: String,
         state: ReplayLedgerState,
         idPrefix: String = "habit",
+    ): List<TaskDefinition> = plan(habits, sequences, objective, { eligible(it, state) }, idPrefix)
+
+    /** [plan] with eligibility decided by the caller (the app asks the native core, [eligibleHabitRefsNatively]). */
+    fun plan(
+        habits: List<FormedHabit>,
+        sequences: List<FormedSequence>,
+        objective: String,
+        isEligible: (FormedHabit) -> Boolean,
+        idPrefix: String = "habit",
     ): List<TaskDefinition> {
-        val usable = habits.filter { eligible(it, state) }
+        val usable = habits.filter(isEligible)
         if (usable.isEmpty()) return emptyList()
         HabitOffers.selectSequences(sequences, objective)
             .firstOrNull { sequence -> sequence.operations.all { op -> usable.any { it.operation == op } } }
