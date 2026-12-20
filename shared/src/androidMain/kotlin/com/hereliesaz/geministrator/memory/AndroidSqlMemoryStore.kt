@@ -7,7 +7,11 @@ import com.hereliesaz.geministrator.memory.db.MemoryDatabase
 
 /** Opens (creating it if absent) the Android memory database in the app's database directory. */
 fun androidSqlMemoryStore(context: Context, name: String = "aive-memory.db", allowExternalReferences: Boolean = false): SqlMemoryStore =
-    SqlMemoryStore(AndroidSqliteDriver(MemoryDatabase.Schema.synchronous(), context, name), allowExternalReferences = allowExternalReferences)
+    SqlMemoryStore(
+        AndroidSqliteDriver(MemoryDatabase.Schema.synchronous(), context, name),
+        allowExternalReferences = allowExternalReferences,
+        bankFilePath = context.getDatabasePath(name).absolutePath,
+    )
 
 /** Every workflow's memory bank on Android: one database per workflow run (`aive-memory-<workflow>.db`). */
 fun androidSqlMemoryBanks(context: Context): MemoryBanks = MemoryBanks(

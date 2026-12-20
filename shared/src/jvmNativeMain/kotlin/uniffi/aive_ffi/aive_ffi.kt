@@ -767,6 +767,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_clerk(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_condensation_plans(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_contrast(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_fit_condensation(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_pair_summaries(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_agent_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_marker_mesh(
@@ -787,7 +797,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_recall_bank(
+    external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lineage_term_frequency(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_load_word_net(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_recall_lineage(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_recall_lineage_tags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_classify_failure(
     ): Int
@@ -921,6 +939,16 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_clerk(`role`: RustBuffer.ByValue,`packet`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_condensation_plans(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_contrast(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_fit_condensation(`path`: RustBuffer.ByValue,`sourceIds`: RustBuffer.ByValue,`batch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_agent_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`hasGenome`: Byte,`bodySeed`: Int,`arborSeed`: Int,`tailSeed`: Int,`pigment`: Int,`accent`: Int,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_marker_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
@@ -941,7 +969,15 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_recall_bank(`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lineage_term_frequency(`paths`: RustBuffer.ByValue,`term`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_load_word_net(`gz`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_func_recall_lineage(`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_recall_lineage_tags(`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_classify_failure(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1096,6 +1132,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 17692) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_condensation_plans() and 0xFFFF) != 64851) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 53997) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_fit_condensation() and 0xFFFF) != 45081) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 44031) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_build_agent_mesh() and 0xFFFF) != 47212) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1126,7 +1177,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_recall_bank() and 0xFFFF) != 19527) {
+    if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lineage_term_frequency() and 0xFFFF) != 9887) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_load_word_net() and 0xFFFF) != 65022) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_recall_lineage() and 0xFFFF) != 33131) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_recall_lineage_tags() and 0xFFFF) != 29742) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_classify_failure() and 0xFFFF) != 44301) {
@@ -3333,6 +3396,212 @@ public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<Associat
 
 
 /**
+ * One section or memory a packet shows a clerk (Kotlin `MemoryWorkItem`).
+ */
+data class ClerkItem (
+    /**
+     * The section or node id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `section`, or `node:<kind>`.
+     */
+    var `kind`: kotlin.String
+    , 
+    /**
+     * Its text.
+     */
+    var `text`: kotlin.String
+    , 
+    /**
+     * What the packet says about it.
+     */
+    var `metadata`: Map<kotlin.String, kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClerkItem: FfiConverterRustBuffer<ClerkItem> {
+    override fun read(buf: ByteBuffer): ClerkItem {
+        return ClerkItem(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterMapStringString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClerkItem) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterMapStringString.allocationSize(value.`metadata`)
+    )
+
+    override fun write(value: ClerkItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterMapStringString.write(value.`metadata`, buf)
+    }
+}
+
+
+
+/**
+ * A bounded packet of work (Kotlin `MemoryWorkPacket`).
+ */
+data class ClerkPacket (
+    /**
+     * The queue entry's id.
+     */
+    var `queueId`: kotlin.String
+    , 
+    /**
+     * The episode being consolidated.
+     */
+    var `episodeId`: kotlin.String
+    , 
+    /**
+     * The stage's name (`MemoryConsolidationStage`).
+     */
+    var `stage`: kotlin.String
+    , 
+    /**
+     * Stable within a bounded batch.
+     */
+    var `packetKey`: kotlin.String
+    , 
+    /**
+     * The primary items.
+     */
+    var `items`: List<ClerkItem>
+    , 
+    /**
+     * Neighbouring memories, for the clerks that read them.
+     */
+    var `neighborhood`: List<ClerkItem>
+    , 
+    /**
+     * The routed instruction.
+     */
+    var `instruction`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClerkPacket: FfiConverterRustBuffer<ClerkPacket> {
+    override fun read(buf: ByteBuffer): ClerkPacket {
+        return ClerkPacket(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeClerkItem.read(buf),
+            FfiConverterSequenceTypeClerkItem.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClerkPacket) = (
+            FfiConverterString.allocationSize(value.`queueId`) +
+            FfiConverterString.allocationSize(value.`episodeId`) +
+            FfiConverterString.allocationSize(value.`stage`) +
+            FfiConverterString.allocationSize(value.`packetKey`) +
+            FfiConverterSequenceTypeClerkItem.allocationSize(value.`items`) +
+            FfiConverterSequenceTypeClerkItem.allocationSize(value.`neighborhood`) +
+            FfiConverterString.allocationSize(value.`instruction`)
+    )
+
+    override fun write(value: ClerkPacket, buf: ByteBuffer) {
+            FfiConverterString.write(value.`queueId`, buf)
+            FfiConverterString.write(value.`episodeId`, buf)
+            FfiConverterString.write(value.`stage`, buf)
+            FfiConverterString.write(value.`packetKey`, buf)
+            FfiConverterSequenceTypeClerkItem.write(value.`items`, buf)
+            FfiConverterSequenceTypeClerkItem.write(value.`neighborhood`, buf)
+            FfiConverterString.write(value.`instruction`, buf)
+    }
+}
+
+
+
+/**
+ * What a pass adds, as the JSON bodies of the bank's own records (`MemorySection`, `MemoryNode`, `MemoryEdge`: the codec the
+ * SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is superseded in place, deleted or deduplicated.
+ */
+data class ConsolidationBatch (
+    /**
+     * `MemorySection` bodies.
+     */
+    var `sections`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryNode` bodies.
+     */
+    var `nodes`: List<kotlin.String>
+    , 
+    /**
+     * `MemoryEdge` bodies.
+     */
+    var `edges`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConsolidationBatch: FfiConverterRustBuffer<ConsolidationBatch> {
+    override fun read(buf: ByteBuffer): ConsolidationBatch {
+        return ConsolidationBatch(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ConsolidationBatch) = (
+            FfiConverterSequenceString.allocationSize(value.`sections`) +
+            FfiConverterSequenceString.allocationSize(value.`nodes`) +
+            FfiConverterSequenceString.allocationSize(value.`edges`)
+    )
+
+    override fun write(value: ConsolidationBatch, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`sections`, buf)
+            FfiConverterSequenceString.write(value.`nodes`, buf)
+            FfiConverterSequenceString.write(value.`edges`, buf)
+    }
+}
+
+
+
+/**
  * What the settling reads of a `TaskDefinition`.
  */
 data class DefinitionFacts (
@@ -3618,6 +3887,77 @@ public object FfiConverterTypeEventChainTip: FfiConverterRustBuffer<EventChainTi
     override fun write(value: EventChainTip, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`count`, buf)
             FfiConverterString.write(value.`tip`, buf)
+    }
+}
+
+
+
+/**
+ * One condensation Kotlin may run next, in the order Kotlin tries them: bridges, then actions, then clusters.
+ */
+data class FoldPlan (
+    /**
+     * The kind of fold.
+     */
+    var `kind`: FoldKind
+    , 
+    /**
+     * The memories folded, in the order the pass gives them (a bridge's first).
+     */
+    var `memberIds`: List<kotlin.String>
+    , 
+    /**
+     * The key a decline is recorded under (`MemoryWorkItem` ids sorted and joined).
+     */
+    var `clusterKey`: kotlin.String
+    , 
+    /**
+     * The version's text for a bridge or action fold (the engine chose it); empty for a cluster.
+     */
+    var `text`: kotlin.String
+    , 
+    /**
+     * What a bridge or action fold adds before it is fitted: the version and its `CondensedFrom` links; empty for a cluster.
+     */
+    var `batch`: ConsolidationBatch
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFoldPlan: FfiConverterRustBuffer<FoldPlan> {
+    override fun read(buf: ByteBuffer): FoldPlan {
+        return FoldPlan(
+            FfiConverterTypeFoldKind.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeConsolidationBatch.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FoldPlan) = (
+            FfiConverterTypeFoldKind.allocationSize(value.`kind`) +
+            FfiConverterSequenceString.allocationSize(value.`memberIds`) +
+            FfiConverterString.allocationSize(value.`clusterKey`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterTypeConsolidationBatch.allocationSize(value.`batch`)
+    )
+
+    override fun write(value: FoldPlan, buf: ByteBuffer) {
+            FfiConverterTypeFoldKind.write(value.`kind`, buf)
+            FfiConverterSequenceString.write(value.`memberIds`, buf)
+            FfiConverterString.write(value.`clusterKey`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterTypeConsolidationBatch.write(value.`batch`, buf)
     }
 }
 
@@ -5484,9 +5824,9 @@ data class RecallHit (
     var `outlineIds`: List<kotlin.String>
     , 
     /**
-     * The ids of the links delivered with the hit, in order.
+     * The links delivered with the hit, in order.
      */
-    var `pairEdgeIds`: List<kotlin.String>
+    var `pairs`: List<RecallPair>
     , 
     /**
      * When the memory stopped being valid, if it did.
@@ -5515,7 +5855,7 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeRecallPair.read(buf),
             FfiConverterOptionalLong.read(buf),
         )
     }
@@ -5528,7 +5868,7 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.allocationSize(value.`conflictIds`) +
             FfiConverterSequenceString.allocationSize(value.`deliberationIds`) +
             FfiConverterSequenceString.allocationSize(value.`outlineIds`) +
-            FfiConverterSequenceString.allocationSize(value.`pairEdgeIds`) +
+            FfiConverterSequenceTypeRecallPair.allocationSize(value.`pairs`) +
             FfiConverterOptionalLong.allocationSize(value.`validUntilEpochMillis`)
     )
 
@@ -5540,8 +5880,134 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.write(value.`conflictIds`, buf)
             FfiConverterSequenceString.write(value.`deliberationIds`, buf)
             FfiConverterSequenceString.write(value.`outlineIds`, buf)
-            FfiConverterSequenceString.write(value.`pairEdgeIds`, buf)
+            FfiConverterSequenceTypeRecallPair.write(value.`pairs`, buf)
             FfiConverterOptionalLong.write(value.`validUntilEpochMillis`, buf)
+    }
+}
+
+
+
+/**
+ * How a call recalls.
+ */
+data class RecallOptions (
+    /**
+     * The embedder.
+     */
+    var `embedder`: RecallEmbedder
+    , 
+    /**
+     * The second stage, when one is ready.
+     */
+    var `second`: SecondQueryVector?
+    , 
+    /**
+     * Whether keyword matching tries base forms (needs [`load_word_net`]).
+     */
+    var `wordNet`: kotlin.Boolean
+    , 
+    /**
+     * Bumped by Kotlin whenever it saves vectors into any bank: a recall by query vector then reads the saved vectors again.
+     */
+    var `vectorsEpoch`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallOptions: FfiConverterRustBuffer<RecallOptions> {
+    override fun read(buf: ByteBuffer): RecallOptions {
+        return RecallOptions(
+            FfiConverterTypeRecallEmbedder.read(buf),
+            FfiConverterOptionalTypeSecondQueryVector.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallOptions) = (
+            FfiConverterTypeRecallEmbedder.allocationSize(value.`embedder`) +
+            FfiConverterOptionalTypeSecondQueryVector.allocationSize(value.`second`) +
+            FfiConverterBoolean.allocationSize(value.`wordNet`) +
+            FfiConverterULong.allocationSize(value.`vectorsEpoch`)
+    )
+
+    override fun write(value: RecallOptions, buf: ByteBuffer) {
+            FfiConverterTypeRecallEmbedder.write(value.`embedder`, buf)
+            FfiConverterOptionalTypeSecondQueryVector.write(value.`second`, buf)
+            FfiConverterBoolean.write(value.`wordNet`, buf)
+            FfiConverterULong.write(value.`vectorsEpoch`, buf)
+    }
+}
+
+
+
+/**
+ * A link delivered with a hit.
+ */
+data class RecallPair (
+    /**
+     * The link's id.
+     */
+    var `edgeId`: kotlin.String
+    , 
+    /**
+     * The link's relation (Kotlin `MemoryRelationKind`).
+     */
+    var `relation`: kotlin.String
+    , 
+    /**
+     * The memory at the link's other end.
+     */
+    var `partnerId`: kotlin.String
+    , 
+    /**
+     * The pair summary's node id, when the bank holds one; Kotlin writes a missing one, as it always has.
+     */
+    var `summaryId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallPair: FfiConverterRustBuffer<RecallPair> {
+    override fun read(buf: ByteBuffer): RecallPair {
+        return RecallPair(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallPair) = (
+            FfiConverterString.allocationSize(value.`edgeId`) +
+            FfiConverterString.allocationSize(value.`relation`) +
+            FfiConverterString.allocationSize(value.`partnerId`) +
+            FfiConverterOptionalString.allocationSize(value.`summaryId`)
+    )
+
+    override fun write(value: RecallPair, buf: ByteBuffer) {
+            FfiConverterString.write(value.`edgeId`, buf)
+            FfiConverterString.write(value.`relation`, buf)
+            FfiConverterString.write(value.`partnerId`, buf)
+            FfiConverterOptionalString.write(value.`summaryId`, buf)
     }
 }
 
@@ -5572,34 +6038,9 @@ data class RecallQuery (
     var `includeConflicts`: kotlin.Boolean
     , 
     /**
-     * Hard scope: only memories of this project's episodes.
+     * The scope.
      */
-    var `projectId`: kotlin.String?
-    , 
-    /**
-     * Affinity: this workflow run.
-     */
-    var `workflowRunId`: kotlin.String?
-    , 
-    /**
-     * Affinity: this workflow definition.
-     */
-    var `workflowDefinitionId`: kotlin.String?
-    , 
-    /**
-     * Affinity: this task run.
-     */
-    var `taskRunId`: kotlin.String?
-    , 
-    /**
-     * Affinity: this task definition.
-     */
-    var `taskDefinitionId`: kotlin.String?
-    , 
-    /**
-     * Affinity: this role.
-     */
-    var `roleId`: kotlin.String?
+    var `scope`: RecallScope
     , 
     /**
      * Normalized variants of the query's words that count at reduced weight.
@@ -5630,12 +6071,7 @@ public object FfiConverterTypeRecallQuery: FfiConverterRustBuffer<RecallQuery> {
             FfiConverterTypeRecallResolution.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeRecallScope.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterOptionalLong.read(buf),
         )
@@ -5646,12 +6082,7 @@ public object FfiConverterTypeRecallQuery: FfiConverterRustBuffer<RecallQuery> {
             FfiConverterTypeRecallResolution.allocationSize(value.`resolution`) +
             FfiConverterUInt.allocationSize(value.`maxResults`) +
             FfiConverterBoolean.allocationSize(value.`includeConflicts`) +
-            FfiConverterOptionalString.allocationSize(value.`projectId`) +
-            FfiConverterOptionalString.allocationSize(value.`workflowRunId`) +
-            FfiConverterOptionalString.allocationSize(value.`workflowDefinitionId`) +
-            FfiConverterOptionalString.allocationSize(value.`taskRunId`) +
-            FfiConverterOptionalString.allocationSize(value.`taskDefinitionId`) +
-            FfiConverterOptionalString.allocationSize(value.`roleId`) +
+            FfiConverterTypeRecallScope.allocationSize(value.`scope`) +
             FfiConverterSequenceString.allocationSize(value.`expansionTerms`) +
             FfiConverterOptionalLong.allocationSize(value.`validAtEpochMillis`)
     )
@@ -5661,14 +6092,214 @@ public object FfiConverterTypeRecallQuery: FfiConverterRustBuffer<RecallQuery> {
             FfiConverterTypeRecallResolution.write(value.`resolution`, buf)
             FfiConverterUInt.write(value.`maxResults`, buf)
             FfiConverterBoolean.write(value.`includeConflicts`, buf)
+            FfiConverterTypeRecallScope.write(value.`scope`, buf)
+            FfiConverterSequenceString.write(value.`expansionTerms`, buf)
+            FfiConverterOptionalLong.write(value.`validAtEpochMillis`, buf)
+    }
+}
+
+
+
+/**
+ * The scope a recall names (Kotlin `MemoryBankScope`): null fields broaden eligibility.
+ */
+data class RecallScope (
+    /**
+     * Hard scope: only memories of this project's episodes.
+     */
+    var `projectId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this workflow run.
+     */
+    var `workflowRunId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this workflow definition.
+     */
+    var `workflowDefinitionId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this task run.
+     */
+    var `taskRunId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this task definition.
+     */
+    var `taskDefinitionId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this role.
+     */
+    var `roleId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallScope: FfiConverterRustBuffer<RecallScope> {
+    override fun read(buf: ByteBuffer): RecallScope {
+        return RecallScope(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallScope) = (
+            FfiConverterOptionalString.allocationSize(value.`projectId`) +
+            FfiConverterOptionalString.allocationSize(value.`workflowRunId`) +
+            FfiConverterOptionalString.allocationSize(value.`workflowDefinitionId`) +
+            FfiConverterOptionalString.allocationSize(value.`taskRunId`) +
+            FfiConverterOptionalString.allocationSize(value.`taskDefinitionId`) +
+            FfiConverterOptionalString.allocationSize(value.`roleId`)
+    )
+
+    override fun write(value: RecallScope, buf: ByteBuffer) {
             FfiConverterOptionalString.write(value.`projectId`, buf)
             FfiConverterOptionalString.write(value.`workflowRunId`, buf)
             FfiConverterOptionalString.write(value.`workflowDefinitionId`, buf)
             FfiConverterOptionalString.write(value.`taskRunId`, buf)
             FfiConverterOptionalString.write(value.`taskDefinitionId`, buf)
             FfiConverterOptionalString.write(value.`roleId`, buf)
-            FfiConverterSequenceString.write(value.`expansionTerms`, buf)
+    }
+}
+
+
+
+/**
+ * A tag-addressed recall query (Kotlin `MemoryTagQuery`).
+ */
+data class RecallTagQuery (
+    /**
+     * The tags; at least one, none blank.
+     */
+    var `tags`: List<kotlin.String>
+    , 
+    /**
+     * The kind of node to return.
+     */
+    var `resolution`: RecallResolution
+    , 
+    /**
+     * How many hits at most.
+     */
+    var `maxResults`: kotlin.UInt
+    , 
+    /**
+     * Whether divergent partners come back with each hit.
+     */
+    var `includeConflicts`: kotlin.Boolean
+    , 
+    /**
+     * The scope.
+     */
+    var `scope`: RecallScope
+    , 
+    /**
+     * As of: only memories valid at this epoch millisecond; `None` is current memories.
+     */
+    var `validAtEpochMillis`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallTagQuery: FfiConverterRustBuffer<RecallTagQuery> {
+    override fun read(buf: ByteBuffer): RecallTagQuery {
+        return RecallTagQuery(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeRecallResolution.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeRecallScope.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallTagQuery) = (
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
+            FfiConverterTypeRecallResolution.allocationSize(value.`resolution`) +
+            FfiConverterUInt.allocationSize(value.`maxResults`) +
+            FfiConverterBoolean.allocationSize(value.`includeConflicts`) +
+            FfiConverterTypeRecallScope.allocationSize(value.`scope`) +
+            FfiConverterOptionalLong.allocationSize(value.`validAtEpochMillis`)
+    )
+
+    override fun write(value: RecallTagQuery, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`tags`, buf)
+            FfiConverterTypeRecallResolution.write(value.`resolution`, buf)
+            FfiConverterUInt.write(value.`maxResults`, buf)
+            FfiConverterBoolean.write(value.`includeConflicts`, buf)
+            FfiConverterTypeRecallScope.write(value.`scope`, buf)
             FfiConverterOptionalLong.write(value.`validAtEpochMillis`, buf)
+    }
+}
+
+
+
+/**
+ * How many active memories contain a term, out of how many.
+ */
+data class RecallTermFrequency (
+    /**
+     * The memories that contain the term.
+     */
+    var `memories`: kotlin.ULong
+    , 
+    /**
+     * The active memories.
+     */
+    var `total`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallTermFrequency: FfiConverterRustBuffer<RecallTermFrequency> {
+    override fun read(buf: ByteBuffer): RecallTermFrequency {
+        return RecallTermFrequency(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallTermFrequency) = (
+            FfiConverterULong.allocationSize(value.`memories`) +
+            FfiConverterULong.allocationSize(value.`total`)
+    )
+
+    override fun write(value: RecallTermFrequency, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`memories`, buf)
+            FfiConverterULong.write(value.`total`, buf)
     }
 }
 
@@ -5826,6 +6457,53 @@ public object FfiConverterTypeRunTaskFacts: FfiConverterRustBuffer<RunTaskFacts>
             FfiConverterString.write(value.`id`, buf)
             FfiConverterOptionalTypeRunStateFacts.write(value.`run`, buf)
             FfiConverterOptionalTypeDefinitionFacts.write(value.`definition`, buf)
+    }
+}
+
+
+
+/**
+ * The second stage's query vector (Kotlin's `secondEmbedder`): re-ranks the top seeds with the vectors saved in `space`.
+ */
+data class SecondQueryVector (
+    /**
+     * The embedding space.
+     */
+    var `space`: kotlin.String
+    , 
+    /**
+     * The query's vector.
+     */
+    var `vector`: List<kotlin.Float>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSecondQueryVector: FfiConverterRustBuffer<SecondQueryVector> {
+    override fun read(buf: ByteBuffer): SecondQueryVector {
+        return SecondQueryVector(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SecondQueryVector) = (
+            FfiConverterString.allocationSize(value.`space`) +
+            FfiConverterSequenceFloat.allocationSize(value.`vector`)
+    )
+
+    override fun write(value: SecondQueryVector, buf: ByteBuffer) {
+            FfiConverterString.write(value.`space`, buf)
+            FfiConverterSequenceFloat.write(value.`vector`, buf)
     }
 }
 
@@ -6162,6 +6840,78 @@ public object FfiConverterTypeBlockedBy: FfiConverterRustBuffer<BlockedBy> {
     override fun allocationSize(value: BlockedBy) = 4UL
 
     override fun write(value: BlockedBy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Which clerk runs (Kotlin `MemoryMicroAgentRole`). The taggers and the salience filter run without the language resources
+ * (no analyzer, no WordNet): they are the rule-based path Kotlin takes when those resources are not loaded.
+ */
+
+enum class ClerkRole {
+    
+    /**
+     * Typed blocks whole, prose split by topic and sentence.
+     */
+    SECTIONER,
+    /**
+     * Keeps everything but bookkeeping noise and duplicates; scores what is kept.
+     */
+    SALIENCE_FILTER,
+    /**
+     * Entity tags.
+     */
+    NOUN_TAGGER,
+    /**
+     * Action tags.
+     */
+    VERB_TAGGER,
+    /**
+     * Phrases.
+     */
+    PHRASE_SYNTHESIZER,
+    /**
+     * Summaries.
+     */
+    SUMMARY_SYNTHESIZER,
+    /**
+     * Categories.
+     */
+    CATEGORY_CLASSIFIER,
+    /**
+     * Association links.
+     */
+    ASSOCIATION_LINKER,
+    /**
+     * The condensation rewriter.
+     */
+    CONDENSATION_REWRITER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClerkRole: FfiConverterRustBuffer<ClerkRole> {
+    override fun read(buf: ByteBuffer) = try {
+        ClerkRole.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ClerkRole) = 4UL
+
+    override fun write(value: ClerkRole, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -6519,6 +7269,53 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 
 
 /**
+ * What kind of fold a plan is.
+ */
+
+enum class FoldKind {
+    
+    /**
+     * A later memory that says both sides of a contrasting pair folds the pair with it: the engine's own wording.
+     */
+    BRIDGE,
+    /**
+     * Repeated actions of one frame fold into one memory with the varying arguments as slots: the engine's own text.
+     */
+    ACTION,
+    /**
+     * An ordinary cluster of similar memories: a clerk writes the wording (in Kotlin, if it needs a model).
+     */
+    CLUSTER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFoldKind: FfiConverterRustBuffer<FoldKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FoldKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FoldKind) = 4UL
+
+    override fun write(value: FoldKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Where a cord comes from.
  */
 
@@ -6818,6 +7615,137 @@ public object FfiConverterTypePlacedWork: FfiConverterRustBuffer<PlacedWork> {
 
     override fun write(value: PlacedWork, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The embedder a recall uses for meaning without a shared word.
+ */
+sealed class RecallEmbedder {
+    
+    /**
+     * Lexical recall only.
+     */
+    object None : RecallEmbedder()
+    
+    
+    /**
+     * The built-in hashing embedder (`MemoryVectorEmbedder`): made here for the query and for any memory without a saved vector.
+     * `wordnet_concepts` is whether Kotlin's embedder resolved with WordNet (the space `builtin-hash-wordnet`); it needs [`load_word_net`].
+     */
+    data class Hashing(
+        /**
+         * The vector dimension (Kotlin's default is 384).
+         */
+        val `dimension`: kotlin.UInt, 
+        /**
+         * Whether WordNet concepts are features.
+         */
+        val `wordnetConcepts`: kotlin.Boolean) : RecallEmbedder()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A model's vector for the query, made by Kotlin, in the space `space`. Memories are matched through the vectors the banks have
+     * saved in that space (Rust makes none), so Kotlin saves them first and bumps [`RecallOptions::vectors_epoch`].
+     */
+    data class QueryVector(
+        /**
+         * The embedding space (`id@version/dimension`).
+         */
+        val `space`: kotlin.String, 
+        /**
+         * The query's vector.
+         */
+        val `vector`: List<kotlin.Float>) : RecallEmbedder()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallEmbedder : FfiConverterRustBuffer<RecallEmbedder>{
+    override fun read(buf: ByteBuffer): RecallEmbedder {
+        return when(buf.getInt()) {
+            1 -> RecallEmbedder.None
+            2 -> RecallEmbedder.Hashing(
+                FfiConverterUInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            3 -> RecallEmbedder.QueryVector(
+                FfiConverterString.read(buf),
+                FfiConverterSequenceFloat.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RecallEmbedder): ULong = when(value) {
+        is RecallEmbedder.None -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RecallEmbedder.Hashing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`dimension`)
+                + FfiConverterBoolean.allocationSize(value.`wordnetConcepts`)
+            )
+        }
+        is RecallEmbedder.QueryVector -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`space`)
+                + FfiConverterSequenceFloat.allocationSize(value.`vector`)
+            )
+        }
+    }
+
+    override fun write(value: RecallEmbedder, buf: ByteBuffer) {
+        when(value) {
+            is RecallEmbedder.None -> {
+                buf.putInt(1)
+                Unit
+            }
+            is RecallEmbedder.Hashing -> {
+                buf.putInt(2)
+                FfiConverterUInt.write(value.`dimension`, buf)
+                FfiConverterBoolean.write(value.`wordnetConcepts`, buf)
+                Unit
+            }
+            is RecallEmbedder.QueryVector -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`space`, buf)
+                FfiConverterSequenceFloat.write(value.`vector`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -7361,6 +8289,38 @@ public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunS
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeSecondQueryVector: FfiConverterRustBuffer<SecondQueryVector?> {
+    override fun read(buf: ByteBuffer): SecondQueryVector? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSecondQueryVector.read(buf)
+    }
+
+    override fun allocationSize(value: SecondQueryVector?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSecondQueryVector.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SecondQueryVector?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSecondQueryVector.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFrameLinkKind: FfiConverterRustBuffer<FrameLinkKind?> {
     override fun read(buf: ByteBuffer): FrameLinkKind? {
         if (buf.get().toInt() == 0) {
@@ -7593,6 +8553,34 @@ public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeClerkItem: FfiConverterRustBuffer<List<ClerkItem>> {
+    override fun read(buf: ByteBuffer): List<ClerkItem> {
+        val len = buf.getInt()
+        return List<ClerkItem>(len) {
+            FfiConverterTypeClerkItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ClerkItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeClerkItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ClerkItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeClerkItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDownstreamTask: FfiConverterRustBuffer<List<DownstreamTask>> {
     override fun read(buf: ByteBuffer): List<DownstreamTask> {
         val len = buf.getInt()
@@ -7639,6 +8627,34 @@ public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeEchoStepRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFoldPlan: FfiConverterRustBuffer<List<FoldPlan>> {
+    override fun read(buf: ByteBuffer): List<FoldPlan> {
+        val len = buf.getInt()
+        return List<FoldPlan>(len) {
+            FfiConverterTypeFoldPlan.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FoldPlan>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFoldPlan.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FoldPlan>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFoldPlan.write(it, buf)
         }
     }
 }
@@ -8069,6 +9085,34 @@ public object FfiConverterSequenceTypeRecallHit: FfiConverterRustBuffer<List<Rec
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRecallPair: FfiConverterRustBuffer<List<RecallPair>> {
+    override fun read(buf: ByteBuffer): List<RecallPair> {
+        val len = buf.getInt()
+        return List<RecallPair>(len) {
+            FfiConverterTypeRecallPair.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RecallPair>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRecallPair.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RecallPair>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRecallPair.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<RoleBalance>> {
     override fun read(buf: ByteBuffer): List<RoleBalance> {
         val len = buf.getInt()
@@ -8418,6 +9462,105 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * **Clerks** (the sectioning, tag, phrase, summary, category, association and condensation stages): the deterministic clerk
+         * `role` over `packet`, at `now`. No bank is read. A node or edge the clerk built that the bank would refuse
+         * (Kotlin's `init` checks) comes back as an error, as the Kotlin constructor throws.
+         */
+    @Throws(FfiException::class) fun `consolidateClerk`(`role`: ClerkRole, `packet`: ClerkPacket, `now`: kotlin.Long): ConsolidationBatch {
+            return FfiConverterTypeConsolidationBatch.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_clerk(
+    
+        
+        FfiConverterTypeClerkRole.lower(`role`),
+        FfiConverterTypeClerkPacket.lower(`packet`),
+        FfiConverterLong.lower(`now`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **Condensation**: the folds available when condensing `episode_id`: bridge folds, action folds, then the ordinary
+         * clusters, largest first (`bridgeFolds`, `actionFolds`, `condensationClusters`, the default policy). `protected_episode_ids`
+         * are the other unfinished entries' episodes (their memories are left alone); `project_id` scopes the pass.
+         */
+    @Throws(FfiException::class) fun `consolidateCondensationPlans`(`path`: kotlin.String, `episodeId`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `now`: kotlin.Long): List<FoldPlan> {
+            return FfiConverterSequenceTypeFoldPlan.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_condensation_plans(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`episodeId`),
+        FfiConverterSequenceString.lower(`protectedEpisodeIds`),
+        FfiConverterOptionalString.lower(`projectId`),
+        FfiConverterLong.lower(`now`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
+         * `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
+         * a lost race costs nothing.
+         */
+    @Throws(FfiException::class) fun `consolidateContrast`(`path`: kotlin.String, `episodeId`: kotlin.String, `now`: kotlin.Long): ConsolidationBatch {
+            return FfiConverterTypeConsolidationBatch.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_contrast(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`episodeId`),
+        FfiConverterLong.lower(`now`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **The size-budget fold**: `batch` (the single version a clerk or an engine fold wrote for `source_ids`) fitted to the
+         * sources' size budget by weight (`MemoryRewrite.fit`: a memory never grows), with the detail it drops as a separate linked
+         * memory, and the edges only the engine writes: the sources' divergence markers and attestations carried over, then
+         * `Supersedes` from the version to every source. A batch of anything but one version is returned as it came.
+         * The declines (a fitted claim that no longer restates its sources, a bridge that lost a side, an action that lost its frame)
+         * read plan state Kotlin holds and stay Kotlin's.
+         */
+    @Throws(FfiException::class) fun `consolidateFitCondensation`(`path`: kotlin.String, `sourceIds`: List<kotlin.String>, `batch`: ConsolidationBatch): ConsolidationBatch {
+            return FfiConverterTypeConsolidationBatch.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_fit_condensation(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterSequenceString.lower(`sourceIds`),
+        FfiConverterTypeConsolidationBatch.lower(`batch`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
+         * without writing them. A link whose summary cannot represent both sides is an error and nothing is returned.
+         */
+    @Throws(FfiException::class) fun `consolidatePairSummaries`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt): ConsolidationBatch {
+            return FfiConverterTypeConsolidationBatch.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_pair_summaries(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterLong.lower(`now`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Builds an agent (`aive_core::mesh::agent`, Kotlin `SpatialMeshBuilder.agent` and `plumedAgent`) in one call: its position, radius,
          * seed and blur scale; its genome if it has one (`has_genome`, then the body, arbor and tail seeds, the pigment `0..=3` and the accent
          * `0..=3` or `-1` for none; the ordinal of Kotlin's `SpatialCellSignal`); whether the world is built at Cinematic quality (more
@@ -8645,17 +9788,87 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Recall over the bank file at `path`, read-only (`aive_memory::recall::GraphRecall::grip`, Kotlin `GraphMemoryTool.grip`
-         * with no embedder). One crossing in and out; the bank is read under a budget of its own for the call.
+         * Explicitly descends or ascends from a known memory (`GraphRecall::expand`, Kotlin `expand`) over the banks at `paths`.
          */
-    @Throws(FfiException::class) fun `recallBank`(`path`: kotlin.String, `query`: RecallQuery): List<RecallHit> {
+    @Throws(FfiException::class) fun `expandLineageNode`(`paths`: List<kotlin.String>, `nodeId`: kotlin.String, `resolution`: RecallResolution, `maxResults`: kotlin.UInt, `includeConflicts`: kotlin.Boolean, `options`: RecallOptions): List<RecallHit> {
             return FfiConverterSequenceTypeRecallHit.lift(
     uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_recall_bank(
+    UniffiLib.uniffi_aive_ffi_fn_func_expand_lineage_node(
     
         
-        FfiConverterString.lower(`path`),
-        FfiConverterTypeRecallQuery.lower(`query`),_status)
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterString.lower(`nodeId`),
+        FfiConverterTypeRecallResolution.lower(`resolution`),
+        FfiConverterUInt.lower(`maxResults`),
+        FfiConverterBoolean.lower(`includeConflicts`),
+        FfiConverterTypeRecallOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How many active memories contain `term`, out of how many (`GraphRecall::term_frequency`, Kotlin `termFrequency`).
+         */
+    @Throws(FfiException::class) fun `lineageTermFrequency`(`paths`: List<kotlin.String>, `term`: kotlin.String, `options`: RecallOptions): RecallTermFrequency {
+            return FfiConverterTypeRecallTermFrequency.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lineage_term_frequency(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterString.lower(`term`),
+        FfiConverterTypeRecallOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Kotlin calls it when its own
+         * `MemoryLanguageResources` is loaded, so the two sides use the lexicon in the same states.
+         */
+    @Throws(FfiException::class) fun `loadWordNet`(`gz`: kotlin.ByteArray)
+        = 
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_load_word_net(
+    
+        
+        FfiConverterByteArray.lower(`gz`),_status)
+}
+    
+    
+
+        /**
+         * Free-text recall over the banks at `paths`, own bank first, read-only (`aive_memory::recall::GraphRecall::grip`, Kotlin
+         * `GraphMemoryTool.grip`). One crossing in and out.
+         */
+    @Throws(FfiException::class) fun `recallLineage`(`paths`: List<kotlin.String>, `query`: RecallQuery, `options`: RecallOptions): List<RecallHit> {
+            return FfiConverterSequenceTypeRecallHit.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_recall_lineage(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterTypeRecallQuery.lower(`query`),
+        FfiConverterTypeRecallOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Tag-addressed recall (`GraphRecall::grip_tags`, Kotlin `grip(MemoryTagQuery)`) over the banks at `paths`.
+         */
+    @Throws(FfiException::class) fun `recallLineageTags`(`paths`: List<kotlin.String>, `query`: RecallTagQuery, `options`: RecallOptions): List<RecallHit> {
+            return FfiConverterSequenceTypeRecallHit.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_recall_lineage_tags(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterTypeRecallTagQuery.lower(`query`),
+        FfiConverterTypeRecallOptions.lower(`options`),_status)
 }
     )
     }

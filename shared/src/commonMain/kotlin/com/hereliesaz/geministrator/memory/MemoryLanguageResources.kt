@@ -39,6 +39,10 @@ internal class MemoryLanguageResources(
         @OptIn(ExperimentalResourceApi::class)
         private suspend fun read(path: String): String = gunzip(Res.readBytes(path))
 
+        /** The gzip'd WordNet resource as shipped, for the native core to parse (docs/RUST-MEMORY-SWITCHOVER.md). */
+        @OptIn(ExperimentalResourceApi::class)
+        suspend fun wordNetGzipped(): ByteArray = Res.readBytes(WORDNET_FILE)
+
         fun gunzip(bytes: ByteArray): String = GzipInputStream(bytes).readBytes().decodeToString()
     }
 }

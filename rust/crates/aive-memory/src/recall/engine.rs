@@ -439,6 +439,14 @@ impl GraphRecall {
         }
     }
 
+    /// Forgets the similarity index and builds it again from the vectors the banks have saved now (a derived cache: no memory is
+    /// touched). For a caller whose embedder cannot make a memory's vector itself, and who learns that vectors were saved since.
+    pub fn rebuild_semantic(&self) -> Result<()> {
+        *self.semantic.lock().unwrap_or_else(|p| p.into_inner()) = SemanticState::default();
+        let index = self.index(None)?;
+        self.refresh_semantic(&index)
+    }
+
     fn own(&self) -> &SqlMemoryStore {
         &self.banks[0].store
     }
