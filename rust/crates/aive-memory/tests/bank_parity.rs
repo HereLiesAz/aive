@@ -1,0 +1,650 @@
+//! Bank-format parity with Kotlin: the schema is `Memory.sq`'s, and row bodies are byte-identical to
+//! what the Kotlin serializer wrote (tests/fixtures/kotlin-bank, written by the real Kotlin
+//! `SqlMemoryStore`; see tests/fixtures/README.md for its provenance and its one known difference).
+
+use aive_memory::bank::codec::*;
+use aive_memory::bank::index_file::*;
+use aive_memory::bank::lineage::*;
+use aive_memory::bank::store::{SqlMemoryStore, SCHEMA};
+use aive_memory::bank::*;
+use rusqlite::Connection;
+use std::collections::HashSet;
+use std::sync::Arc;
+
+const MEMORY_SQ: &str = include_str!(
+    "../../../../shared/src/commonMain/sqldelight/com/hereliesaz/geministrator/memory/db/Memory.sq"
+);
+
+fn fixture() -> Connection {
+    Connection::open_with_flags(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/kotlin-bank/memory.db"
+        ),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap()
+}
+
+fn bodies(c: &Connection, table: &str) -> Vec<String> {
+    let mut s = c
+        .prepare(&format!("SELECT body FROM {table} ORDER BY rowid"))
+        .unwrap();
+    s.query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+}
+
+fn normalize(sql: &str) -> String {
+    sql.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace("( ", "(")
+        .replace(" )", ")")
+}
+
+/// The CREATE statements of Memory.sq (the statements before the first named query), whitespace-normalized.
+fn memory_sq_ddl() -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for line in MEMORY_SQ.lines() {
+        let t = line.trim();
+        if t.starts_with("--") {
+            continue;
+        }
+        if t.ends_with(':') && !t.contains(' ') {
+            break; // the first named query
+        }
+        current.push_str(line);
+        current.push(' ');
+        if t.ends_with(';') {
+            let stmt = current.trim().trim_end_matches(';').to_string();
+            if stmt.starts_with("CREATE") {
+                out.push(normalize(&stmt));
+            }
+            current.clear();
+        }
+    }
+    out
+}
+
+#[test]
+fn schema_is_memory_sq_verbatim() {
+    let kotlin = memory_sq_ddl();
+    let rust: Vec<String> = SCHEMA.iter().map(|s| normalize(s)).collect();
+    assert_eq!(rust, kotlin);
+}
+
+#[test]
+fn row_bodies_decode_and_re_encode_byte_for_byte() {
+    let c = fixture();
+    for body in bodies(&c, "memory_node") {
+        let n: MemoryNode = serde_json::from_str(&body).unwrap();
+        assert_eq!(serde_json::to_string(&n).unwrap(), body);
+    }
+    for body in bodies(&c, "memory_edge") {
+        let e: MemoryEdge = serde_json::from_str(&body).unwrap();
+        assert_eq!(serde_json::to_string(&e).unwrap(), body);
+    }
+    for body in bodies(&c, "memory_section") {
+        let s: MemorySection = serde_json::from_str(&body).unwrap();
+        assert_eq!(serde_json::to_string(&s).unwrap(), body);
+    }
+    for body in bodies(&c, "memory_queue") {
+        let q: MemoryQueueEntry = serde_json::from_str(&body).unwrap();
+        assert_eq!(serde_json::to_string(&q).unwrap(), body);
+    }
+    // The fixture's episodes come from a Kotlin build that still had a `purged` field; it is ignored on read.
+    let episodes: Vec<MemoryEpisode> = bodies(&c, "memory_episode")
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    assert_eq!(episodes[0].id.value, "episode-1000-1a2b");
+    assert_eq!(episodes[0].chunks[1].recalled, vec!["n-old".to_string()]);
+    assert!(episodes[0].chunks[0].text.contains("Café 😀"));
+    assert_eq!(episodes[1].project_id, None);
+}
+
+/// Everything the Kotlin generator committed, as a Rust mutation (the same logical content).
+fn generated_mutations() -> Vec<MemoryStoreMutation> {
+    let c = fixture();
+    let ep = |b: &str| Arc::new(serde_json::from_str::<MemoryEpisode>(b).unwrap());
+    let episodes: Vec<MemoryEpisode> = bodies(&c, "memory_episode")
+        .iter()
+        .map(|b| (*ep(b)).clone())
+        .collect();
+    let sections: Vec<MemorySection> = bodies(&c, "memory_section")
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    let nodes: Vec<MemoryNode> = bodies(&c, "memory_node")
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    let edges: Vec<MemoryEdge> = bodies(&c, "memory_edge")
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    let queue: Vec<MemoryQueueEntry> = bodies(&c, "memory_queue")
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    // Commit 1: episode 1, section, nodes 0..4, edges 0..3, the queue entry as first written (Pending).
+    let mut q1 = queue[0].clone();
+    q1.stage = MemoryConsolidationStage::Sectioning;
+    q1.cursor = 0;
+    q1.part = 0;
+    q1.status = MemoryQueueStatus::Pending;
+    q1.priority = MemoryQueuePriority::Normal;
+    q1.attempt = 0;
+    q1.last_error = None;
+    vec![
+        MemoryStoreMutation {
+            episodes_to_add: vec![episodes[0].clone()],
+            sections_to_add: sections,
+            nodes_to_add: nodes[..4].to_vec(),
+            edges_to_add: edges[..3].to_vec(),
+            queue_upserts: vec![q1],
+            ..Default::default()
+        },
+        MemoryStoreMutation {
+            episodes_to_add: vec![episodes[1].clone()],
+            nodes_to_add: nodes[4..].to_vec(),
+            edges_to_add: edges[3..].to_vec(),
+            condensation_declines_to_add: vec!["noun-gradle|verb-build".into()],
+            ..Default::default()
+        },
+        MemoryStoreMutation {
+            queue_upserts: queue,
+            ..Default::default()
+        },
+    ]
+}
+
+fn rust_written_copy() -> SqlMemoryStore {
+    let store = SqlMemoryStore::in_memory(false).unwrap();
+    for (i, m) in generated_mutations().iter().enumerate() {
+        assert!(store.commit(i as i64, m).unwrap());
+    }
+    store
+}
+
+#[test]
+fn a_bank_written_by_rust_holds_the_kotlin_rows_byte_for_byte() {
+    let store = rust_written_copy();
+    assert_eq!(store.revision().unwrap(), 3);
+    let kotlin = fixture();
+    let snapshot = store.read().unwrap();
+    let kn: Vec<String> = bodies(&kotlin, "memory_node");
+    let rn: Vec<String> = snapshot
+        .nodes
+        .iter()
+        .map(|n| serde_json::to_string(&**n).unwrap())
+        .collect();
+    assert_eq!(rn, kn);
+    let ke = bodies(&kotlin, "memory_edge");
+    assert_eq!(
+        snapshot
+            .edges
+            .iter()
+            .map(|e| serde_json::to_string(&**e).unwrap())
+            .collect::<Vec<_>>(),
+        ke
+    );
+    let ks = bodies(&kotlin, "memory_section");
+    assert_eq!(
+        snapshot
+            .sections
+            .iter()
+            .map(|e| serde_json::to_string(&**e).unwrap())
+            .collect::<Vec<_>>(),
+        ks
+    );
+    let kq = bodies(&kotlin, "memory_queue");
+    assert_eq!(
+        snapshot
+            .queue
+            .iter()
+            .map(|e| serde_json::to_string(e).unwrap())
+            .collect::<Vec<_>>(),
+        kq
+    );
+    assert_eq!(
+        snapshot.declined_condensations,
+        vec!["noun-gradle|verb-build".to_string()]
+    );
+    assert_eq!(snapshot.revision, 3);
+}
+
+#[test]
+fn the_word_index_matches_the_one_kotlin_wrote() {
+    // memory_term rows are the memory_index_terms of every clerk memory (Kotlin wrote them with its own tokenizer).
+    let kotlin = fixture();
+    let mut s = kotlin
+        .prepare("SELECT term, node_id FROM memory_term ORDER BY term, node_id")
+        .unwrap();
+    let kotlin_terms: Vec<(String, String)> = s
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    let store = rust_written_copy();
+    let conn_terms: HashSet<(String, String)> = store
+        .read()
+        .unwrap()
+        .nodes
+        .iter()
+        .filter(|n| n.kind.is_clerk_memory())
+        .flat_map(|n| {
+            aive_memory::bank::terms::memory_index_terms(n)
+                .into_iter()
+                .map(|t| (t, n.id.value.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(conn_terms, kotlin_terms.into_iter().collect::<HashSet<_>>());
+}
+
+#[test]
+fn vector_blobs_are_the_bytes_kotlin_wrote() {
+    let kotlin = fixture();
+    let mut s = kotlin.prepare("SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = 'hash:test:4' ORDER BY node_id").unwrap();
+    let rows: Vec<(String, i64, Vec<u8>)> = s
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].0, "ctx-1");
+    assert_eq!(
+        rows[0].1 as i32,
+        java_string_hash("The gradle build takes four minutes because daemon startup repeats.")
+    );
+    assert_eq!(rows[0].2, encode_vector(&[1.0, 0.0, 0.5, -0.25]));
+    assert_eq!(rows[1].1 as i32, java_string_hash("gradle"));
+    assert_eq!(decode_vector(&rows[1].2).unwrap(), vec![0.0, 1.0, 0.0, 0.0]);
+
+    let store = rust_written_copy();
+    store
+        .save_vectors(
+            "hash:test:4",
+            &[StoredVector {
+                node_id: "ctx-1".into(),
+                text_hash: rows[0].1 as i32,
+                vector: vec![1.0, 0.0, 0.5, -0.25],
+            }],
+        )
+        .unwrap();
+    let fetched = store
+        .fetch_vectors("hash:test:4", &["ctx-1".into(), "missing".into()])
+        .unwrap();
+    assert_eq!(fetched.len(), 1);
+    assert_eq!(fetched["ctx-1"].vector, vec![1.0, 0.0, 0.5, -0.25]);
+    let mut seen = Vec::new();
+    store
+        .load_vectors("hash:test:4", |id, hash, v| {
+            seen.push((id.to_string(), hash, v))
+        })
+        .unwrap();
+    assert_eq!(seen.len(), 1);
+}
+
+#[test]
+fn keyed_reads() {
+    let store = rust_written_copy();
+    let ids = |v: Vec<MemoryNode>| v.into_iter().map(|n| n.id.value).collect::<Vec<_>>();
+    assert_eq!(
+        ids(store
+            .nodes_by_ids(&[MemoryNodeId::new("verb-build"), MemoryNodeId::new("nope")])
+            .unwrap()),
+        vec!["verb-build"]
+    );
+    let touching = store
+        .edges_touching(&MemoryNodeId::new("ctx-1"), 10)
+        .unwrap();
+    assert_eq!(
+        touching
+            .iter()
+            .map(|e| e.id.value.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "noun-gradle:indexes:ctx-1",
+            "verb-build:indexes:ctx-1",
+            "sum-1:summarizes:ctx-1",
+            "caf:similar:ctx-1"
+        ]
+    );
+    assert_eq!(
+        store
+            .edges_touching(&MemoryNodeId::new("ctx-1"), 2)
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(store.memory_count().unwrap(), 6);
+    assert_eq!(store.term_memory_count("build").unwrap(), 4);
+    let top = store
+        .candidates_by_terms(&["gradle".into(), "daemon".into(), "build".into()], 3)
+        .unwrap();
+    assert_eq!(top.len(), 3);
+    // ctx-1 holds all three words, so it is first; ties are by id.
+    assert_eq!(top[0].value, "ctx-1");
+    let related = store
+        .related_candidates(&["café".into()], &[MemoryNodeId::new("verb-build")])
+        .unwrap();
+    assert_eq!(ids(related), vec!["verb-build", "ctx-2"]);
+    assert_eq!(
+        ids(store
+            .nodes_in_episode(
+                &MemoryEpisodeId::new("episode-1000-1a2b"),
+                &[MemoryNodeKind::NounTag, MemoryNodeKind::VerbTag]
+            )
+            .unwrap()),
+        vec!["noun-gradle", "verb-build"]
+    );
+    assert_eq!(
+        store
+            .edges_of_relation(MemoryRelationKind::Indexes, 0.95)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .edges_of_relation(MemoryRelationKind::Indexes, 0.0)
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        store
+            .edges_of_relation_touching(MemoryRelationKind::Indexes, &[MemoryNodeId::new("ctx-1")])
+            .unwrap()
+            .len(),
+        2
+    );
+    let sup = store
+        .superseded_among(&[MemoryNodeId::new("sum-1"), MemoryNodeId::new("sum-2")])
+        .unwrap();
+    assert_eq!(sup, HashSet::from([MemoryNodeId::new("sum-1")]));
+    assert_eq!(
+        ids(store.recent_clerk_nodes(2, 0).unwrap()),
+        vec!["ctx-2", "sum-2"]
+    );
+    assert_eq!(
+        store
+            .clerk_nodes_without_vectors("hash:test:4", 10)
+            .unwrap()
+            .len(),
+        6
+    );
+    assert_eq!(store.episodes_by_source("session-b").unwrap().len(), 1);
+    assert_eq!(
+        store
+            .queue_entries(MemoryQueueStatus::Failed)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .queue_entries(MemoryQueueStatus::Pending)
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(store.first_node_id().unwrap().unwrap().value, "ctx-1");
+    let all = store.episode_ids().unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(
+        store.episode_ids_after(1, Some(&all[0])).unwrap().unwrap(),
+        vec![all[1].clone()]
+    );
+    assert_eq!(store.episode_ids_after(1, Some(&all[1])).unwrap(), None);
+    assert_eq!(store.episode_ids_after(0, None).unwrap().unwrap().len(), 2);
+    assert_eq!(
+        store
+            .sections_by_ids(&[MemorySectionId::new("section-1")])
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .episodes_by_ids(&[MemoryEpisodeId::new("episode-2000-3c4d")])
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn read_since_shares_records_and_equals_a_full_read() {
+    let store = SqlMemoryStore::in_memory(false).unwrap();
+    let ms = generated_mutations();
+    assert!(store.commit(0, &ms[0]).unwrap());
+    let first = Arc::new(store.read().unwrap());
+    assert!(
+        Arc::ptr_eq(&first, &store.read_since(&first).unwrap()),
+        "an unchanged bank is the same snapshot"
+    );
+    assert!(store.commit(1, &ms[1]).unwrap());
+    assert!(store.commit(2, &ms[2]).unwrap());
+    let next = store.read_since(&first).unwrap();
+    assert_eq!(*next, store.read().unwrap());
+    // The first snapshot's records are shared, not decoded again.
+    assert!(Arc::ptr_eq(&first.nodes[0], &next.nodes[0]));
+    assert_eq!(next.nodes.len(), 6);
+}
+
+#[test]
+fn commits_are_validated_and_stale_ones_refused() {
+    let store = rust_written_copy();
+    let dup = MemoryStoreMutation {
+        nodes_to_add: vec![MemoryNode::new("ctx-1", MemoryNodeKind::Context, "again", 5).unwrap()],
+        ..Default::default()
+    };
+    assert!(
+        matches!(store.commit(3, &dup), Err(MemoryError::Invalid(m)) if m.contains("already exists"))
+    );
+    assert!(
+        !store.commit(2, &dup).unwrap(),
+        "a stale revision is refused, not an error"
+    );
+    let dangling = MemoryStoreMutation {
+        edges_to_add: vec![MemoryEdge::new(
+            "e-x",
+            "ctx-1",
+            "ghost",
+            MemoryRelationKind::Indexes,
+            5,
+        )
+        .unwrap()],
+        ..Default::default()
+    };
+    assert!(
+        matches!(store.commit(3, &dangling), Err(MemoryError::Invalid(m)) if m.contains("missing node"))
+    );
+    let bad_seq = MemoryStoreMutation {
+        queue_upserts: vec![MemoryQueueEntry {
+            id: MemoryQueueId::new("q-2"),
+            sequence: 1,
+            episode_id: MemoryEpisodeId::new("episode-1000-1a2b"),
+            stage: MemoryConsolidationStage::Sectioning,
+            cursor: 0,
+            part: 0,
+            status: MemoryQueueStatus::Pending,
+            priority: MemoryQueuePriority::Normal,
+            attempt: 0,
+            last_error: None,
+            created_at_epoch_millis: 1,
+        }],
+        ..Default::default()
+    };
+    assert!(
+        matches!(store.commit(3, &bad_seq), Err(MemoryError::Invalid(m)) if m.contains("sequence 1 already exists"))
+    );
+    assert_eq!(store.revision().unwrap(), 3, "nothing was written");
+    assert!(MemoryNode::new("n", MemoryNodeKind::Context, "   ", 1).is_err());
+    assert!(MemoryEdge::new("e", "a", "a", MemoryRelationKind::Indexes, 1).is_err());
+    // A lineage bank's own store may point at its ancestors' records.
+    let lineage_bank = SqlMemoryStore::in_memory(true).unwrap();
+    let cites = MemoryStoreMutation {
+        edges_to_add: vec![MemoryEdge::new(
+            "e1",
+            "mine",
+            "ancestors",
+            MemoryRelationKind::AssociatedWith,
+            1,
+        )
+        .unwrap()],
+        ..Default::default()
+    };
+    assert!(lineage_bank.commit(0, &cites).unwrap());
+}
+
+#[test]
+fn a_node_row_without_valid_from_reads_as_its_creation_time() {
+    let n: MemoryNode = serde_json::from_str(
+        r#"{"id":{"value":"n"},"kind":"Context","text":"t","createdAtEpochMillis":77,"extra":1}"#,
+    )
+    .unwrap();
+    assert_eq!(n.valid_from_epoch_millis, 77);
+    assert_eq!((n.salience, n.confidence), (0.5, 1.0));
+    assert!(serde_json::from_str::<MemoryNode>(
+        r#"{"id":{"value":"n"},"kind":"Context","text":" ","createdAtEpochMillis":1}"#
+    )
+    .is_err());
+    assert!(serde_json::from_str::<MemoryEdge>(r#"{"id":{"value":"e"},"from":{"value":"a"},"to":{"value":"b"},"relation":"Indexes","weight":1.5,"createdAtEpochMillis":1}"#).is_err());
+}
+
+#[test]
+fn a_bank_file_reopens_and_a_corrupt_row_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bank").join("memory.db");
+    {
+        let store = SqlMemoryStore::open(&path, false).unwrap();
+        for (i, m) in generated_mutations().iter().enumerate() {
+            assert!(store.commit(i as i64, m).unwrap());
+        }
+    }
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(
+        conn.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap(),
+        1
+    );
+    conn.execute(
+        "UPDATE memory_node SET body = '{not json' WHERE id = 'verb-build'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let reopened = SqlMemoryStore::open(&path, false).unwrap();
+    assert!(matches!(reopened.read(), Err(MemoryError::Corrupt(_))));
+    assert!(matches!(
+        reopened.nodes_by_ids(&[MemoryNodeId::new("verb-build")]),
+        Err(MemoryError::Corrupt(_))
+    ));
+    assert_eq!(
+        reopened
+            .nodes_by_ids(&[MemoryNodeId::new("ctx-1")])
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn lineage_is_add_only_and_acyclic() {
+    let mut l = MemoryLineage::new();
+    assert!(l
+        .register_workflow("root", Some("p1"), &[], 1)
+        .unwrap()
+        .changed());
+    l.register_workflow("a", Some("p1"), &["root"], 2).unwrap();
+    l.register_workflow("b", Some("p1"), &["root"], 3).unwrap();
+    let merge = l
+        .register_workflow("m", Some("p1"), &["a", "b"], 4)
+        .unwrap();
+    assert_eq!(merge.new_parents, vec!["a", "b"]);
+    assert!(l.is_merge("m"));
+    assert_eq!(l.ancestors_of("m"), vec!["a", "b", "root"]);
+    assert_eq!(l.children_of("root"), vec!["a", "b"]);
+    assert_eq!(l.lineage_path("root", "m").unwrap(), vec!["root", "a", "m"]);
+    assert_eq!(l.lineage_path("m", "m").unwrap(), vec!["m"]);
+    assert!(l.lineage_path("m", "root").is_none());
+    assert!(
+        l.register_workflow("root", None, &["m"], 5).is_err(),
+        "a cycle is refused"
+    );
+    assert!(
+        !l.register_workflow("m", Some("p1"), &["a"], 6)
+            .unwrap()
+            .changed(),
+        "known links are not recorded twice"
+    );
+    l.register_workflow("other", Some("p2"), &[], 7).unwrap();
+    assert_eq!(l.read_only_neighbours_of("a"), vec!["b", "m"]);
+    l.expand_project("p1", "p2", "owner", "related work", 8)
+        .unwrap();
+    assert_eq!(l.project_workflows("p1").last().unwrap(), "other");
+    assert!(l.expand_project("p1", "p1", "x", "y", 9).is_err());
+    assert_eq!(l.project_of("a").as_deref(), Some("p1"));
+}
+
+#[test]
+fn index_file_holds_the_lineage_and_bank_registry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(INDEX_FILE);
+    let mut index = IndexFile::open(&path, false).unwrap();
+    let mut l = MemoryLineage::new();
+    l.register_workflow("run-1", Some("proj"), &[], 1).unwrap();
+    l.register_workflow("run-2", Some("proj"), &["run-1"], 2)
+        .unwrap();
+    l.save(&mut index).unwrap();
+    add_bank(&mut index, "run-1").unwrap();
+    add_bank(&mut index, "run-1").unwrap();
+    add_bank(&mut index, "run-2").unwrap();
+    let again = IndexFile::open(&path, false).unwrap();
+    assert_eq!(MemoryLineage::load(&again).unwrap().log(), l.log());
+    assert_eq!(known_banks(&again).unwrap(), vec!["run-1", "run-2"]);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.starts_with(r#"{"entries":["#) || text.contains(r#""format":"aive-memory-index-v1""#)
+    );
+    // A long log is chunked under a generation and reads back whole; an older generation is retired.
+    let big = "x".repeat(CHUNK_SIZE * 2 + 17);
+    let mut idx = IndexFile::open(&dir.path().join("big.json"), false).unwrap();
+    idx.put_string("k", &big).unwrap();
+    idx.put_string("k", &format!("{big}y")).unwrap();
+    let back = IndexFile::open(&dir.path().join("big.json"), false).unwrap();
+    assert_eq!(back.get_string("k").unwrap().unwrap(), format!("{big}y"));
+    let raw = std::fs::read_to_string(dir.path().join("big.json")).unwrap();
+    assert!(
+        raw.contains("k.__chunks")
+            && raw.contains("k.__chunk.2.0")
+            && !raw.contains("k.__chunk.1.0")
+    );
+    let ro = IndexFile::open(&dir.path().join("missing.json"), true).unwrap();
+    assert_eq!(ro.get_string("anything").unwrap(), None);
+}
+
+#[test]
+fn bank_file_stem() {
+    assert_eq!(
+        memory_bank_file_stem("run-1").unwrap(),
+        format!("w-{}-run-1", stable_hash("run-1"))
+    );
+    assert_eq!(
+        memory_bank_file_stem("session:Task 7 / Ünï").unwrap(),
+        format!("w-{}-session-task-7-n", stable_hash("session:Task 7 / Ünï"))
+    );
+    assert!(memory_bank_file_stem("   ").is_err());
+    let long = "a".repeat(40);
+    assert_eq!(
+        memory_bank_file_stem(&long).unwrap(),
+        format!("w-{}-{}", stable_hash(&long), "a".repeat(32))
+    );
+}
