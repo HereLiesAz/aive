@@ -37,8 +37,25 @@ private val rateLimitCode = Regex("""(^|[^0-9])429([^0-9]|$)""")
 private val badRequestCode = Regex("""(^|[^0-9])400([^0-9]|$)""")
 private val serverErrorCode = Regex("""(^|[^0-9])(500|502|503|504|529)([^0-9]|$)""")
 
-/** Pure classifier from a raw exception or HTTP error message to an [ErrorKind]. */
+/**
+ * Pure classifier from a raw exception or HTTP error message to an [ErrorKind].
+ *
+ * On Android and the desktop the rule is a call into Rust (`aive_runtime::llm::errors::classify_error` through `rust/crates/aive-ffi`,
+ * the first Kotlin caller of `aive-runtime`); if the native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall
+ * back. The app's own sentence about a missing library is decided here first, in Kotlin, because it is what that failure says and it must
+ * not need the library to be read. The browser has no native library (docs/NATIVE-LIBRARIES.md), so there it is [classifyErrorInKotlin].
+ * `NativeCoreParityTest` pins the two together and `UserFacingErrorTest` pins the Kotlin rule.
+ */
 fun classifyError(raw: String?): ErrorKind {
+    if ("aive native core" in raw?.lowercase().orEmpty()) return ErrorKind.NativeCore
+    return classifyRawError(raw)
+}
+
+/** Every kind but [ErrorKind.NativeCore], which [classifyError] has already ruled out: Rust on Android and the desktop, Kotlin in the browser. */
+internal expect fun classifyRawError(raw: String?): ErrorKind
+
+/** The Kotlin rule, unchanged: the browser's classifier and the oracle the Rust port is tested against. */
+fun classifyErrorInKotlin(raw: String?): ErrorKind {
     val text = raw?.lowercase().orEmpty()
     if (text.isBlank()) return ErrorKind.Other
     return when {
