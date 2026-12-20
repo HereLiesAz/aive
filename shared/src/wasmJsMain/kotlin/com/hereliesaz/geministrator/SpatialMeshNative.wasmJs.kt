@@ -5,8 +5,7 @@ internal actual fun buildMyceliumNative(
     cords: List<SpatialRenderCord>,
     keepEvery: Int,
     cinematic: Boolean,
-    sink: (FloatArray, Int) -> Unit,
-    beads: (FloatArray) -> Unit,
+    sink: (SpatialMycelium) -> Unit,
 ): Boolean = false
 
 internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean = false
