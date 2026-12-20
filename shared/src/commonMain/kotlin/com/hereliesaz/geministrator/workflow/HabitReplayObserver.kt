@@ -138,7 +138,7 @@ class HabitReplayObserver(
             val untrusted = definition.taintInputs(run, task).any { it.isUntrustedContext() } || taskRun.artifacts.any { it.isUntrustedContext() }
             val text = taskRun.artifacts.mapNotNull { it.textContent }.joinToString("\n")
 
-            for (ref in HabitInvokeCommand.refsIn(text)) {
+            for (ref in com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively(text)) {
                 if (!once("i:${taskRun.id.value}:${taskRun.attempt}:$ref")) continue
                 val state = store.state.value
                 val textHabit = state.habits.firstOrNull { it.ref == ref }
