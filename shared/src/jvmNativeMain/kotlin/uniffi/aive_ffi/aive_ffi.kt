@@ -759,6 +759,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_retry_backoff_millis(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_tasks_downstream_of(
@@ -844,6 +846,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_retry_backoff_millis(`attempt`: Int,`seed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_tasks_downstream_of(`tasks`: RustBuffer.ByValue,`failed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1006,6 +1010,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_derive_workflow_status() and 0xFFFF) != 40630) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_retry_backoff_millis() and 0xFFFF) != 60014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
@@ -4487,6 +4494,22 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         
         FfiConverterTypeWorkflowRunStatusKind.lower(`current`),
         FfiConverterSequenceTypeTaskStatusFact.lower(`tasks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How long a creature waits before retrying a provider failure on `attempt` (Kotlin `retryBackoffMillis`): 5 s doubling to
+         * 60 s, with up to 20% jitter from `seed` and the attempt; the same every time it is asked. Pure.
+         */ fun `retryBackoffMillis`(`attempt`: kotlin.Int, `seed`: kotlin.String): kotlin.Long {
+            return FfiConverterLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_retry_backoff_millis(
+    
+        
+        FfiConverterInt.lower(`attempt`),
+        FfiConverterString.lower(`seed`),_status)
 }
     )
     }

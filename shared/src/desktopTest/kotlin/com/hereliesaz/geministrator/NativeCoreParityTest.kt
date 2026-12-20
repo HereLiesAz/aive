@@ -30,6 +30,8 @@ import com.hereliesaz.geministrator.workflow.deriveWorkflowStatus
 import com.hereliesaz.geministrator.workflow.downstreamOf
 import com.hereliesaz.geministrator.workflow.downstreamOfInKotlin
 import com.hereliesaz.geministrator.workflow.deriveWorkflowStatusInKotlin
+import com.hereliesaz.geministrator.workflow.retryBackoffMillis
+import com.hereliesaz.geministrator.workflow.retryBackoffMillisInKotlin
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.WebGroup
@@ -455,5 +457,30 @@ class NativeCoreParityTest {
             if (kotlin == run) leftAlone++ else cancelledTasks += kotlin.taskRuns.values.count { it.status == TaskRunStatus.Cancelled }
         }
         assertTrue(leftAlone > 100 && cancelledTasks > 500, "left alone $leftAlone, cancelled tasks $cancelledTasks")
+    }
+
+    @Test
+    fun theRetryBackoffAgreesWithKotlinForAnyAttemptAndSeed() {
+        val extremes = listOf(Int.MIN_VALUE, Int.MIN_VALUE + 1, -1000, -1, 0, 1, 2, 11, 12, 100, Int.MAX_VALUE - 1, Int.MAX_VALUE)
+        val distinct = mutableSetOf<Long>()
+        for (seed in 1..2000) {
+            val rng = Random(seed)
+            val attempt = if (seed <= extremes.size * 4) extremes[seed % extremes.size] else if (rng.nextInt(4) == 0) rng.nextInt() else rng.nextInt(1, 15)
+            val text = buildString {
+                repeat(if (rng.nextInt(5) == 0) 0 else rng.nextInt(1, 25)) {
+                    val codePoint = when (rng.nextInt(4)) {
+                        0 -> rng.nextInt(0x20, 0x7f)
+                        1 -> rng.nextInt(0xA0, 0x20A0)
+                        2 -> rng.nextInt(0x4E00, 0x9E00)
+                        else -> rng.nextInt(0x1F300, 0x1F600) // a surrogate pair
+                    }
+                    appendCodePoint(codePoint)
+                }
+            }
+            val kotlin = retryBackoffMillisInKotlin(attempt, text)
+            assertEquals(kotlin, retryBackoffMillis(attempt, text), "Rust and Kotlin disagree for attempt $attempt, seed \"$text\"")
+            distinct += kotlin
+        }
+        assertTrue(distinct.size > 500, "only ${distinct.size} distinct waits")
     }
 }

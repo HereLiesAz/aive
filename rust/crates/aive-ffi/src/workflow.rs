@@ -1,7 +1,8 @@
 //! The workflow engine's pure kernel across the boundary: the graph validator (`aive_core::workflow::graph`, Kotlin
 //! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
-//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) the tasks downstream of a failure (`aive_core::workflow::downstream`) and what a cancelled run is (`aive_core::workflow::cancel`). One call carries a whole definition or run in and every answer out.
+//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) the tasks downstream of a failure (`aive_core::workflow::downstream`) what a cancelled run is (`aive_core::workflow::cancel`) and how long a retry waits (`aive_core::workflow::backoff`). One call carries a whole definition or run in and every answer out.
 
+use aive_core::workflow::backoff;
 use aive_core::workflow::cancel;
 use aive_core::workflow::downstream::{self, Node};
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
@@ -461,6 +462,13 @@ pub fn cancelled_task_flags(
     cancel::cancelled_flags(run.into(), &statuses)
 }
 
+/// How long a creature waits before retrying a provider failure on `attempt` (Kotlin `retryBackoffMillis`): 5 s doubling to
+/// 60 s, with up to 20% jitter from `seed` and the attempt; the same every time it is asked. Pure.
+#[uniffi::export]
+pub fn retry_backoff_millis(attempt: i32, seed: String) -> i64 {
+    backoff::retry_backoff_millis(attempt, &seed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -604,5 +612,12 @@ mod tests {
             cancelled_task_flags(WorkflowRunStatusKind::Failed, tasks),
             None
         );
+    }
+
+    #[test]
+    fn a_retry_waits_about_five_seconds_first() {
+        let first = retry_backoff_millis(1, "t".into());
+        assert!((4_000..=6_000).contains(&first), "{first}");
+        assert_eq!(first, retry_backoff_millis(1, "t".into()));
     }
 }
