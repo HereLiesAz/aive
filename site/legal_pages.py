@@ -262,7 +262,6 @@ PAGE = """<!doctype html>
 </main>
 
 <footer class="wrap footer">
-    <a href="../app/">Web app</a>
     <a href="../apps/">Downloads</a>
     <a href="https://github.com/HereLiesAz/aive/releases">Releases</a>
     <a href="../privacy/">Privacy</a>

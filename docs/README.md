@@ -6,6 +6,8 @@ The index to everything under `docs/`. Each entry is marked:
 - **design**: a target, a specification or a plan that is built in part or not yet. Read it for intent; check the code for what exists.
 - **archive**: history or background kept for reference, in [`archive/`](archive). It is not maintained and may name things that are gone.
 
+The browser build of the app (the `webApp` module and the Kotlin/Wasm target) was removed on 2026-12-20; where an older document still names it, the document is history.
+
 Open work is in one list, [`roadmap.md`](roadmap.md). What shipped, by date, is in [`../CHANGELOG.md`](../CHANGELOG.md). Start with the [README](../README.md) for what The Aive is and how to build it.
 
 ## Product model
@@ -39,7 +41,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 ## Architecture
 
 - [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md) (**design**): the Rust-first architecture (`rust/` workspace, `aive-core` arena, `RenderSnapshot`, replay format); built in part, see [`../rust/README.md`](../rust/README.md).
-- [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md) (**design**): how the memory layer, habits and macro maker move from Kotlin to Rust: the seam, the FFI surface, who owns the bank file, the slice order, what stays Kotlin. Slices 1 (read-only recall over a bank file), 2 (recall in the app), 3 (whole-bank reads), 5 (the consolidation entry points) and 6 (the native procedure store and the observer call) are built.
+- [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md) (**design**): how the memory layer, habits and macro maker move from Kotlin to Rust: the seam, the FFI surface, who owns the bank file, the slice order, what stays Kotlin. Slices 1 (read-only recall over a bank file), 2 (recall in the app), 3 (whole-bank reads), 4 (the Rust-owned store; not the lineage and bank registry), 5 (the consolidation entry points) and 6 (the native procedure store and the observer call) are built.
 - [`RUST-ENGINE-RUNLOOP.md`](RUST-ENGINE-RUNLOOP.md) (**design**): moving the workflow run loop into Rust (roadmap item 7(f)): crossings per run counted from the call sites, the Kotlin loop as it is, the target state machine (inputs, events, deltas, effects as data), data ownership, the nine slices with a Kotlin oracle parity harness, what stays Kotlin, and measurable criteria. Nothing built.
 - [`FULL-UI-CLI.md`](FULL-UI-CLI.md) (**design**): `aive-ascii` edge detection and terminal notes.
 - [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (**design**): what the Kotlin side does for process supervision, MCP and streaming today, and the tokio task-tree design for `aive-runtime`.

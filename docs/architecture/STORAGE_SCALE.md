@@ -3,8 +3,7 @@
 ## Current approach
 
 Android and desktop store workflow state in SQLite (`SqlWorkflowPersistence`), one row per
-record. The web keeps the Settings snapshot (`SettingsWorkflowPersistence`, browser
-localStorage), a single JSON document holding every project, run, definition, artifact and gate
+record. `SettingsWorkflowPersistence` is the Settings snapshot, a single JSON document holding every project, run, definition, artifact and gate
 plus a per-run event journal.
 
 ## Measurement (2026-10-12)
@@ -48,12 +47,9 @@ The `WorkflowPersistence` interface and `InMemoryWorkflowPersistence` / platform
 implementations use the same contract. A SQL or IndexedDB backend implements the same
 interface. No runtime code changes outside the persistence layer.
 
-For Android and Desktop: SQLite through SQLDelight (built); for JS/Wasm: SQLite over the browser worker driver, or IndexedDB. All three share the same serialization format; only the storage call
+For Android and Desktop: SQLite through SQLDelight (built). Both share the same serialization format; only the storage call
 sites differ.
 
 ## Decision
 
-Migrated (Android, desktop): the 500 KB trigger was met (see Measurement). The web remains on
-Settings while it is a preview; move it to the SQL store over the browser worker driver before it
-ships as 1.0, behind `WorkflowPersistence`, and run the existing persistence tests against both
-implementations before shipping.
+Migrated (Android, desktop): the 500 KB trigger was met (see Measurement).

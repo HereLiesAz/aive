@@ -142,7 +142,7 @@ Android and desktop install released artifacts explicitly from **Settings › Th
 (SHA-256 verified; nothing downloads during inference) and use them once any is installed. The catalog is empty today
 (`OrchestrationSpecialistCatalog.RELEASED` lists no specialist), so there is nothing to install. Both
 support merged INT8 models and the shared INT8 base + fp16 adapter shape, and prefer the adapter shape
-when the catalog offers both. The web keeps the deterministic utility family.
+when the catalog offers both.
 ## Session time
 
 Kaggle ends a session at 12 hours. The run keeps to `TIME_BUDGET_HOURS` (11): a role is started only

@@ -1,6 +1,5 @@
 @file:Suppress("UnusedImport")
 import aive.build.NativeCore
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -30,9 +29,6 @@ val generateAppVersion = tasks.register("generateAppVersion") {
         )
     }
 }
-
-/** Browser memory database worker (SQLite in OPFS); see memory-worker/memory.worker.js. */
-val memoryWorkerPackage: File = layout.projectDirectory.dir("memory-worker").asFile
 
 // aive-ffi (rust/crates/aive-ffi): the host library Kotlin loads on the desktop JVM through JNA. Staged as a classpath resource
 // under JNA's own platform folder (linux-x86-64/libaive_ffi.so, ...), so desktop tests and the packaged app find it the same way.
@@ -96,11 +92,6 @@ kotlin {
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
-    wasmJs {
-        browser()
-    }
-
     sourceSets {
         // The Compose Resources plugin wires commonResClass/commonMainResourceCollectors into
         // commonMain automatically but not commonMainResourceAccessors, leaving every
@@ -109,7 +100,7 @@ kotlin {
         // The version the build was given (CI substitutes the BUILD part), so the Keeper's room can show it.
         getByName("commonMain").kotlin.srcDir(generateAppVersion)
         // The bisociation engine (com.hereliesaz.otherwise) is compiled from the external/otherwise submodule's common sources, so every
-        // target (the web one included) builds it with this build's Kotlin. Engine code only: its -data package (SWOW, CC BY-NC-ND 3.0,
+        // target builds it with this build's Kotlin. Engine code only: its -data package (SWOW, CC BY-NC-ND 3.0,
         // non-commercial) is not on any path, so no word-association data ships in the app.
         getByName("commonMain").kotlin.srcDir(rootProject.layout.projectDirectory.dir("external/otherwise/kotlin/src/commonMain/kotlin"))
         commonMain.dependencies {
@@ -136,7 +127,7 @@ kotlin {
         // Both JVM targets use the same bounded archive reader; no platform-specific duplicate.
         getByName("androidMain").kotlin.srcDir("src/jvmArchiveMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmArchiveMain/kotlin")
-        // The UniFFI bindings of rust/crates/aive-ffi and their call sites: both JVM targets, never the web (docs/NATIVE-LIBRARIES.md).
+        // The UniFFI bindings of rust/crates/aive-ffi and their call sites: both JVM targets (docs/NATIVE-LIBRARIES.md).
         getByName("androidMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
         getByName("desktopMain").resources.srcDir(generatedAiveFfiHostDir)
@@ -171,13 +162,6 @@ kotlin {
             }
         }
 
-        getByName("wasmJsMain").dependencies {
-            // ONNX Runtime Web; webApp copies its dist files next to the bundle (generateWebOrtRuntime).
-            implementation(npm("onnxruntime-web", libs.versions.onnxruntime.web.get()))
-            implementation(libs.sqldelight.web.worker.driver)
-            implementation(npm("aive-memory-worker", memoryWorkerPackage))
-        }
-
         getByName("desktopTest").dependencies {
             // Native Skia for headless ImageComposeScene renders (CreatureRigRenderTest).
             implementation(compose.desktop.currentOs)
@@ -200,7 +184,7 @@ sqldelight {
     databases {
         create("MemoryDatabase") {
             packageName.set("com.hereliesaz.geministrator.memory.db")
-            // The browser driver is asynchronous; generating suspend queries keeps one store for all targets.
+            // Generated queries are suspend functions, one store for all targets.
             generateAsync.set(true)
         }
         // Workflow state (projects, runs, events, artifacts, gates) on Android and desktop; see

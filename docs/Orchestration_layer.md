@@ -1333,7 +1333,6 @@ Required local targets where feasible:
 - Windows
 - macOS
 - Linux
-- Web
 
 Do NOT require every high-reasoning planner to run efficiently on every low-resource device if measurements show this is unrealistic.
 

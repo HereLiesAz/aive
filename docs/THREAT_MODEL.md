@@ -724,7 +724,6 @@ The keeper can read status, start and stop a run, and be told what needs them, f
 - Imported run bundles are not cryptographically signed. A tampered bundle is accepted if it passes schema validation.
 - An imported `.ive` file's history (finished runs, their approved gates and artifacts) is shown as the file states it; it is not evidence that those approvals happened.
 - Whole-store JSON restore (`importJson`) is treated as the user's own backup and is not re-validated.
-- The web build encrypts credentials in `localStorage` with a non-extractable AES-GCM key held in IndexedDB (`credential-vault.js`). That defeats copied or dumped storage, not script running on the origin, which can still ask the key to decrypt. Browsers without Web Crypto or IndexedDB (for example, plain-http origins) fall back to plaintext.
 
 ## Invariants
 

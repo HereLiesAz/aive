@@ -10,7 +10,7 @@ The keeper can reach The Aive from a direct message to a Telegram bot or a Disco
 
 ## Where it runs
 
-The desktop app, and `aive serve` (the headless engine). Not on Android: a phone cannot hold the connection open, so the part is not shown there and nothing starts. Not on the web. See [Platform parity](Platform-Parity.md).
+The desktop app, and `aive serve` (the headless engine). Not on Android: a phone cannot hold the connection open, so the part is not shown there and nothing starts. See [Platform parity](Platform-Parity.md).
 
 Both connections are **outbound only**. There is no open port and no webhook.
 

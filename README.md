@@ -20,7 +20,7 @@ The literal work of your models and agents is mirrored in a microscopic 3D ecosy
 
 <p align="center"><img src="branding/screenshot1.png" alt="screenshot 1" width="60%"></p>
 
-Available for Android, Linux, MacOS, Windows, and (at some point) on the web.
+Available for Android, Linux, MacOS, Windows.
 
 ---
 

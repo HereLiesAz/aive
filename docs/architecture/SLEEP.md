@@ -41,7 +41,6 @@ The split follows the queue: an episode's early stages are awake work, its later
 - **Android:** a periodic `WorkManager` job with constraints: charging, device idle, battery not low. It opens each bank (they are separate SQLite files) and runs the same `AgentMemoryLayer.consolidateOne` loop, then stops. A hosted clerk (a model reached over the network) additionally needs an unmetered connection, and the keeper's hosted-consent setting still governs it.
 - **Desktop:** on a quit that the keeper allows, and on a schedule while idle, through the same loop; a small background process or the app's own idle timer.
 - **While the app is open:** the same states apply (napping, then sleeping, whenever the swarm is not performing a run). There is no keeper command to sleep: the memory layer is not a tool, and sleep is not something the keeper or an agent asks the layer to do.
-- **Web:** out of scope.
 
 ## What does not change
 

@@ -11,8 +11,7 @@ each page's own markup. Either can break the day a site changes, and the page fa
 
 ## What it is
 
-- **Where.** Android (a WebView) and desktop (the keeper's own Chromium-based browser). Not on the web build (a browser tab cannot hold another site's
-  cookies), not in the headless CLI.
+- **Where.** Android (a WebView) and desktop (the keeper's own Chromium-based browser). Not in the headless CLI.
 - **Billing.** `ProviderBilling.Subscription`: your plan pays, nothing is metered, and the spend caps never count it. It is not `keyless` (it is not a free
   gateway: no pacing, no "free first" ordering). "Use my subscriptions first" prefers it, after a vendor's own command-line agent.
 - **What it can do.** Chat and research, like Google AI Mode: one message in, one answer out, no tools and no structured output; it can take the whole

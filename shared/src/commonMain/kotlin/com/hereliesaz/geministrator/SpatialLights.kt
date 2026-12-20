@@ -46,8 +46,7 @@ internal fun pointAlong(points: List<SpatialPoint>, fraction: Float): SpatialPoi
  *
  * On Android and the desktop this is one call into Rust per frame (`aive_core::lights::build_lights` through `rust/crates/aive-ffi`): the
  * frame's bodies and spores, the scene's tethers, the run's uses, deliveries and bursts and the clocks go across in one batch and the lights
- * come back; if the native library cannot be loaded it throws [NativeCoreUnavailable] and does not fall back. The browser has no native
- * library (docs/NATIVE-LIBRARIES.md), so there it is [spatialLightsInKotlin]. `NativeLightsParityTest` keeps them equal.
+ * come back; if the native library cannot be loaded it throws [NativeCoreUnavailable] and does not fall back. [spatialLightsInKotlin] is the oracle. `NativeLightsParityTest` keeps them equal.
  */
 internal expect fun spatialLights(
     nowEpochMillis: Long, scene: SpatialHiveScene, frame: SpatialRenderFrame,
@@ -72,7 +71,7 @@ internal fun spatialLightsOrNativeFailure(
     Result.failure(unavailable)
 }
 
-/** The Kotlin rule, kept for the web build and as the oracle the Rust port is tested against. */
+/** The Kotlin rule, kept as the oracle the Rust port is tested against. */
 internal fun spatialLightsInKotlin(
     nowEpochMillis: Long, scene: SpatialHiveScene, frame: SpatialRenderFrame,
     uses: List<SporeUse>, pulses: List<TransferPulse>, rates: Map<String, Float>, phases: Map<String, Float>,
