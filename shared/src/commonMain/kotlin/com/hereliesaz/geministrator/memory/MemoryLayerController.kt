@@ -1577,10 +1577,7 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitFormation.form(
-            catalog.habitTraces(workflowId),
-            habitSettings,
-        )
+        return catalog.formedHabits(workflowId, habitSettings)
     }
 
     /**
@@ -1597,11 +1594,7 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitLog.entries(
-            catalog.habitTraces(workflowId),
-            operation,
-            limit,
-        )
+        return catalog.habitEntries(workflowId, operation, limit)
     }
 
     /**
@@ -1777,8 +1770,8 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitSequences.form(
-            catalog.habitTraces(workflowId),
+        return com.hereliesaz.geministrator.memory.procedural.HabitSequences.formFrom(
+            catalog.habitExecutions(workflowId),
             habitSettings,
         )
     }
@@ -2644,9 +2637,11 @@ class MemoryLayerController(
             if (runId in banks.known()) com.hereliesaz.geministrator.memoryAuthorsOf(lineageStore(runId).read()) else emptyMap()
         }
         MemoryRuntimeBridge.bisociationCandidates = { goal, runIds ->
-            runIds.filter { it in banks.known() }
-                .flatMap { BisociationSource.candidatesFor(lineageStore(it).read(), goal) }
-                .distinct().take(BisociationSource.DEFAULT_PAIRS)
+            val known = banks.known().toSet()
+            val continued = runIds.filter { it in known }.map { lineageStore(it).read() }
+            // A goal that continues no run reads every bank, as the Bisociate action does; the reach is the keeper's setting.
+            val everyBank = if (continued.isEmpty()) known.map { lineageStore(it).read() } else emptyList()
+            BisociateAction.plannerPairs(continued, everyBank, goal, BisociationReachStore.device.reach)
         }
         MemoryRuntimeBridge.habitLearningOn = { true }
         MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }

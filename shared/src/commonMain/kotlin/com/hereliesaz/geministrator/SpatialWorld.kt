@@ -267,7 +267,9 @@ internal fun SpatialWorld(
         } else Result.success(emptyMap<RoleDefinitionId, Int>())
     }
     val cumulativeEcho = echoOrNativeFailure.getOrDefault(emptyMap())
-    val nativeCoreNotice = echoOrNativeFailure.exceptionOrNull()?.message
+    // The world is built by the native core too (the memory it draws); if that cannot load, the world says why instead of crashing.
+    var worldNativeFailure by remember { mutableStateOf<String?>(null) }
+    val nativeCoreNotice = echoOrNativeFailure.exceptionOrNull()?.message ?: worldNativeFailure
     // The tour waits on what the swarm does as well as on taps: each publish of the live run is read against the last one
     // (tour/RunSignals.kt) and what changed is handed to the layer, only while a tour is showing.
     val seenByTour = remember { RunSeenByTour() }
@@ -387,13 +389,13 @@ internal fun SpatialWorld(
                 SpatialHiveScreen(
                     planning.definition, planning.run, planning.roles, selectedTaskId,
                     onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                    driver = driver, settingUp = settingUp,
+                    driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
                 )
             } else if (liveWorkflow != null) {
                 SpatialHiveScreen(
                     liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
                     onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                    driver = driver, settingUp = settingUp,
+                    driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
                 )
             } else {
                 EmptyHive(settingUp = settingUp)
