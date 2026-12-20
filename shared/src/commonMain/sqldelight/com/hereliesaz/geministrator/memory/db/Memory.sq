@@ -234,6 +234,12 @@ JOIN memory_node_episode ON memory_node_episode.node_id = memory_node.id
 WHERE memory_node_episode.episode_id = ? AND memory_node.kind IN ?
 ORDER BY memory_node.rowid;
 
+edgesOfRelation:
+SELECT body FROM memory_edge WHERE relation = ? ORDER BY rowid;
+
+edgesOfRelationTouching:
+SELECT body FROM memory_edge WHERE relation = ? AND (from_id IN ? OR to_id IN ?);
+
 supersededAmong:
 SELECT DISTINCT to_id FROM memory_edge WHERE relation = 'Supersedes' AND to_id IN ?;
 

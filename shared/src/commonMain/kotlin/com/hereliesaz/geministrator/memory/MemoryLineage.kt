@@ -431,6 +431,18 @@ class LineageMemoryStore(
 
     suspend fun ownSupersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = own.supersededAmong(ids)
 
+    suspend fun ownEdgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = own.edgesOfRelation(relation, minWeight)
+
+    suspend fun ownEdgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> =
+        own.edgesOfRelationTouching(relation, ids)
+
+    // The merged lineage's edges are the own bank's, then each ancestor's, each once.
+    override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> =
+        banks().flatMap { it.edgesOfRelation(relation, minWeight) }.distinctBy { it.id }
+
+    override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> =
+        banks().flatMap { it.edgesOfRelationTouching(relation, ids) }.distinctBy { it.id }
+
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
         val found = LinkedHashMap<MemorySectionId, MemorySection>()
         for (bank in banks()) {

@@ -564,7 +564,7 @@ class MemoryConsolidator(
                 )
             }?.let { return it }
             // A newest member that states what its older members differ on carries the result in its own words.
-            snapshot.condensationClusters(policy, protectedEpisodeIds, episode.projectId, newestSettles = true).mapNotNull { cluster ->
+            store.condensationClusters(policy, protectedEpisodeIds, episode.projectId, newestSettles = true).mapNotNull { cluster ->
                 val items = cluster.map(MemoryNode::asWorkItem)
                 if (cluster.size < 2 || items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@mapNotNull null
                 val clusterKey = items.clusterKey()
@@ -577,7 +577,7 @@ class MemoryConsolidator(
                     bridge = BridgeFold(null, cluster.first().text),
                 )
             }.firstOrNull()?.let { return it }
-            val (cluster, items) = snapshot.condensationClusters(
+            val (cluster, items) = store.condensationClusters(
                 policy = policy,
                 protectedEpisodeIds = protectedEpisodeIds,
                 projectId = episode.projectId,
@@ -1311,31 +1311,93 @@ private fun MemorySnapshot.relatedNeighborhood(
 }
 
 /**
- * Candidate clusters, largest first. Each is trimmed to its largest group of members asserting the
- * same values (`memoryClaimSignature`), strongest similarity first: members that differ stay apart,
- * and the rest can still condense.
+ * What [condensationClustersFrom] reads: the similarity links and the few facts about the memories they join. Made from the whole bank by
+ * [condensationClustersWhole] and, by key, from the link rows and the memories they touch by [condensationClusters].
  */
-private fun MemorySnapshot.condensationClusters(
+internal class CondensationInputs(
+    /** Every `SimilarTo` link at or above the policy's weight, oldest first. */
+    val similarLinks: List<MemoryEdge>,
+    /** At least the memories those links join; others are ignored. */
+    val nodes: Collection<MemoryNode>,
+    /** At least those of the linked memories that a `Supersedes` link replaces. */
+    val superseded: Set<MemoryNodeId>,
+    /** At least those of the linked memories already folded into a generalized one (`CondensedFrom` ends). */
+    val folded: Set<MemoryNodeId>,
+    /** For each linked memory, every memory a `Diverges` link joins it to. */
+    val divergent: Map<MemoryNodeId, Set<MemoryNodeId>>,
+    /** At least the episodes the linked memories came from. */
+    val episodesById: Map<MemoryEpisodeId, MemoryEpisode>,
+)
+
+/** Candidate clusters from the whole bank: what the pass read before it read by key, kept as the reference [condensationClusters] is proved equal to. */
+internal fun MemorySnapshot.condensationClustersWhole(
     policy: MemoryConsolidationPolicy,
     protectedEpisodeIds: Set<MemoryEpisodeId> = emptySet(),
     projectId: String? = null,
-    /** Offer only clusters whose newest member settles its older members' differences (see [MemoryContrast.settles]), newest first. */
+    newestSettles: Boolean = false,
+): Sequence<List<MemoryNode>> = condensationClustersFrom(
+    CondensationInputs(
+        similarLinks = edges.filter { it.relation == MemoryRelationKind.SimilarTo && it.weight >= policy.minimumSimilarityWeight },
+        nodes = nodes,
+        superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to },
+        folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to },
+        divergent = divergenceMap(edges.filter { it.relation == MemoryRelationKind.Diverges }),
+        episodesById = episodes.associateBy(MemoryEpisode::id),
+    ),
+    policy, protectedEpisodeIds, projectId, newestSettles,
+)
+
+private fun divergenceMap(links: List<MemoryEdge>): Map<MemoryNodeId, Set<MemoryNodeId>> = links
+    .flatMap { listOf(it.from to it.to, it.to to it.from) }
+    .groupBy({ it.first }, { it.second })
+    .mapValues { (_, partners) -> partners.toHashSet() }
+
+/**
+ * Candidate clusters, largest first, read by key (docs/architecture/BOUNDED_MEMORY.md): the `SimilarTo` link rows, then, for only the memories they
+ * join, the memories, the links that supersede, fold or diverge them, and their episodes. The pass is not scoped to an episode (it takes the largest
+ * similar component anywhere in the bank), so its result is not windowed; it is the same as [condensationClustersWhole]'s.
+ */
+internal suspend fun MemoryStore.condensationClusters(
+    policy: MemoryConsolidationPolicy,
+    protectedEpisodeIds: Set<MemoryEpisodeId> = emptySet(),
+    projectId: String? = null,
     newestSettles: Boolean = false,
 ): Sequence<List<MemoryNode>> {
-    val superseded = edges
-        .filter { it.relation == MemoryRelationKind.Supersedes }
-        .mapTo(hashSetOf()) { it.to }
+    val similar = edgesOfRelation(MemoryRelationKind.SimilarTo, policy.minimumSimilarityWeight)
+    if (similar.isEmpty()) return emptySequence()
+    val ids = similar.flatMapTo(LinkedHashSet()) { listOf(it.from, it.to) }
+    val linked = nodesByIds(ids)
+    return condensationClustersFrom(
+        CondensationInputs(
+            similarLinks = similar,
+            nodes = linked,
+            superseded = supersededAmong(ids),
+            folded = edgesOfRelationTouching(MemoryRelationKind.CondensedFrom, ids).mapTo(hashSetOf()) { it.to },
+            divergent = divergenceMap(edgesOfRelationTouching(MemoryRelationKind.Diverges, ids)),
+            episodesById = episodesByIds(linked.flatMapTo(LinkedHashSet()) { it.sourceEpisodeIds }).associateBy(MemoryEpisode::id),
+        ),
+        policy, protectedEpisodeIds, projectId, newestSettles,
+    )
+}
+
+/**
+ * Each cluster is trimmed to its largest group of members asserting the same values (`memoryClaimSignature`), strongest similarity first: members
+ * that differ stay apart, and the rest can still condense.
+ */
+private fun condensationClustersFrom(
+    inputs: CondensationInputs,
+    policy: MemoryConsolidationPolicy,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    projectId: String?,
+    /** Offer only clusters whose newest member settles its older members' differences (see [MemoryContrast.settles]), newest first. */
+    newestSettles: Boolean,
+): Sequence<List<MemoryNode>> {
+    val superseded = inputs.superseded
     // A memory already folded into a generalized one is not offered again (it may stay active).
-    val folded = edges
-        .filter { it.relation == MemoryRelationKind.CondensedFrom }
-        .mapTo(hashSetOf()) { it.to }
-    val divergent = edges
-        .filter { it.relation == MemoryRelationKind.Diverges }
-        .flatMap { listOf(it.from to it.to, it.to to it.from) }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { (_, partners) -> partners.toHashSet() }
-    val episodesById = episodes.associateBy(MemoryEpisode::id)
-    val activeById = nodes
+    val folded = inputs.folded
+    val divergent = inputs.divergent
+    val episodesById = inputs.episodesById
+    val activeById = inputs.nodes
         .filter { node ->
             node.kind.isClerkMemory &&
                 node.id !in superseded &&
@@ -1347,7 +1409,7 @@ private fun MemorySnapshot.condensationClusters(
                 }
         }
         .associateBy(MemoryNode::id)
-    val similarEdges = edges.filter {
+    val similarEdges = inputs.similarLinks.filter {
         it.relation == MemoryRelationKind.SimilarTo &&
             it.weight >= policy.minimumSimilarityWeight &&
             it.from in activeById &&

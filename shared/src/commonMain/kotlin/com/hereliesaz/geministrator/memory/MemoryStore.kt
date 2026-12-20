@@ -71,6 +71,20 @@ interface MemoryStore {
     suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> =
         read().nodes.filter { episodeId in it.sourceEpisodeIds && it.kind in kinds }
 
+    /**
+     * Every link of this [relation] with a weight of at least [minWeight], oldest first: the edge rows alone, read through the relation index, with
+     * no node read. Same default and override as [nodesByIds].
+     */
+    suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float = 0f): List<MemoryEdge> =
+        read().edges.filter { it.relation == relation && it.weight >= minWeight }
+
+    /** The links of this [relation] that start or end at any of [ids], in no particular order, each once. Same default and override as [nodesByIds]. */
+    suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> {
+        if (ids.isEmpty()) return emptyList()
+        val wanted = ids.toHashSet()
+        return read().edges.filter { it.relation == relation && (it.from in wanted || it.to in wanted) }
+    }
+
     /** Of these memories, the ones a `Supersedes` link in this bank replaces. Same default and override as [nodesByIds]. */
     suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {
         if (ids.isEmpty()) return emptySet()
