@@ -62,6 +62,6 @@ class PassiveMemoryCallSiteScanTest {
         val text = code(sources().single { it.name == gatewayName }).joinToString("\n")
         assertEquals(1, Regex("""provider\.start\(""").findAll(text).count(), "a second provider.start needs the audit")
         assertTrue(Regex("""\.withRecalledMemory\(newSession = true\)\s*\n?.*""").containsMatchIn(text) || "withRecalledMemory(newSession = true)" in text)
-        assertTrue("provider.draftPlanWithUsage(request.withRecalledMemory())" in text)
+        assertTrue("provider.draftPlanWithUsage(request.withRecalledMemory(planDraft = true))" in text)
     }
 }

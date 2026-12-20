@@ -342,7 +342,11 @@ object ReplayGeneralizer {
         return at
     }
 
-    fun generalize(runs: List<ReplaySourceRun>, minRuns: Int = MIN_RUNS): ReplayGeneralization {
+    fun generalize(
+        runs: List<ReplaySourceRun>,
+        minRuns: Int = MIN_RUNS,
+        minSkeletonShare: Double = MIN_SKELETON_SHARE,
+    ): ReplayGeneralization {
         fun no(reason: ReplayRejectionReason, detail: String) = ReplayGeneralization.Rejected(reason, detail)
         if (runs.size < minRuns) return no(ReplayRejectionReason.TooFewRuns, "${runs.size} of $minRuns runs")
         val first = runs.first()
@@ -384,7 +388,7 @@ object ReplayGeneralizer {
 
         val fixedLength = units.filter { it != MARK && it != NL }.sumOf { it.length + 1 }
         val averageLength = texts.map { join(it).length }.average()
-        if (fixedLength < MIN_SKELETON_SHARE * averageLength) {
+        if (fixedLength < minSkeletonShare * averageLength) {
             return no(ReplayRejectionReason.SkeletonTooSmall, "the common text is under 40% of an average output")
         }
 

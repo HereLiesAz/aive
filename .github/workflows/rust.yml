@@ -1,5 +1,8 @@
 name: Rust workspace
 
+# Target-local CI under HereLiesAz/workflows policy: each job ends with the central
+# ci-report action, which registers this workflow `local`, `ci: true`.
+
 on:
   pull_request:
     paths:
@@ -17,11 +20,14 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   rust:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: rust
@@ -38,11 +44,17 @@ jobs:
       - run: cargo test --workspace
       - name: No OpenSSL or native-tls (rustls only)
         run: '! cargo tree --workspace -e normal | grep -Ei "openssl|native-tls"'
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
 
   android-check:
     # Pure-Rust crates need no NDK for `check` (no linking). Linking a binary or
     # cdylib for Android would need the NDK linker; that is not exercised here.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: rust
@@ -55,11 +67,17 @@ jobs:
         with:
           workspaces: rust
       - run: cargo check --target aarch64-linux-android -p aive-core -p aive-ascii -p aive-cli -p aive-runtime
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
 
   windows-check:
     # `check` only: the supervisor tests use sh and run on Unix. A real Windows
     # test run (job-object kill) is not covered yet.
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: rust
@@ -70,3 +88,6 @@ jobs:
         with:
           workspaces: rust
       - run: cargo check --workspace --all-targets
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main

@@ -740,7 +740,7 @@ class MemoryLayerController(
     suspend fun updateSettings(transform: (MemoryLayerSettings) -> MemoryLayerSettings) {
         drainMutex.withLock {
             val next = collectiveCaptureMutex.withLock { settingsStore.update(transform) }
-            if (!next.enabled || !next.proceduralTraceCaptureEnabled) MemoryRuntimeBridge.replayLedger?.invalidateAll()
+            // Switching memory or habit learning off never touches the replay ledger: approvals, counters and templates persist.
             mutableEngines.value = next.assembleAgents(engineProvider, nowEpochMillis)
             resetLayers()
         }
@@ -1418,9 +1418,19 @@ class MemoryLayerController(
                 attention.forAgent(agentId).also { it.consumeTokens(tokenCount) }
             }
             cueMutex.withLock { session.dwell.consumeTokens(tokenCount) }
-            val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate) }.getOrNull()
+            val recalled = mutableListOf<String>()
+            val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled) }.getOrNull()
             runCatchingCancellable { saveManagedAttention(agentId, session) }
-            return if (cloud != null && active && managedCueSession(handle) === session) "$text\n\n$cloud" else text
+            if (cloud == null || !active || managedCueSession(handle) !== session) return text
+            // The cue cloud is part of what the session was given: bank it once, naming what it recalled.
+            val workflow = checkNotNull(session.binding).workflow
+            val layer = layerFor(workflow)
+            runCatchingCancellable { layer.sessionObserver.noteIssued(cloud) }
+            runCatchingCancellable {
+                if (cueMutex.withLock { captureBindings[handle] } != null) layer.sessionObserver.noteRecollection(handle, cloud, recalled)
+                else bankSuppliedRecall(workflow, "cue:$agentId", cloud, recalled)
+            }
+            return "$text\n\n$cloud"
         }
 
         override suspend fun onKeeperMessage(handle: ManagedSessionHandle, text: String) {
@@ -1750,6 +1760,10 @@ class MemoryLayerController(
         override suspend fun recallForNewSession(request: AgentTaskRequest,
             queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan): MemoryPromptRecall =
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { recallForPrompt(request, queryPlan, newSession = true) }
+
+        override suspend fun recallForPlanDraft(request: AgentTaskRequest,
+            queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan): MemoryPromptRecall =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { recallForPrompt(request, queryPlan, newSession = true, bankSupplied = true) }
 
         override suspend fun directChatTags(workflowIds: List<String>, roleId: String, text: String): List<String> =
             openDirectChat(workflowIds, roleId).tags(text)
@@ -2225,13 +2239,31 @@ class MemoryLayerController(
         return counts
     }
 
-    /** Recalled text is data from earlier sessions (which may have read hostile input), never a directive. */
-    private fun untrustedRecall(body: String): String = untrustedRecallBlock(body)
+    /** Banks text the layer supplied where no session handle carries it, as a recollection naming [recalled]. */
+    private suspend fun bankSuppliedRecall(workflow: String, source: String, text: String, recalled: List<String>) {
+        if (text.isBlank()) return
+        val now = nowEpochMillis()
+        layerFor(workflow).queue.enqueueBank(
+            MemoryBankRequest(
+                sourceSessionId = "$source:$now",
+                text = text,
+                label = RECOLLECTION_LABEL,
+                sourceKind = MemorySourceKind.Message,
+                scope = MemoryBankScope(workflowRunId = workflow),
+                bankedAtEpochMillis = now,
+                occurredAtEpochMillis = now,
+                recalled = recalled,
+            ),
+        )
+        drainSoon()
+    }
 
     private suspend fun recallForPrompt(
         request: AgentTaskRequest,
         queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan,
         newSession: Boolean = false,
+        /** No session will carry this recall (a plan draft): bank what is supplied here, once, naming what it recalled. */
+        bankSupplied: Boolean = false,
     ): MemoryPromptRecall {
         if (!active) return MemoryPromptRecall()
         val agentId = request.taskRunId.value
@@ -2274,6 +2306,7 @@ class MemoryLayerController(
         // The stored memory nodes whose text each block actually carries, in block order. Only the two hit blocks
         // name nodes; the cue cloud, habits and on-request recalls carry text no node address identifies.
         val blockAddresses = mutableListOf<Set<String>>()
+        val cloudRecalled = mutableListOf<String>()
         val blocks = buildList {
             fun put(block: PromptContextBlock, nodes: Set<String> = emptySet()) {
                 add(block)
@@ -2282,16 +2315,16 @@ class MemoryLayerController(
             fun hitBlock(label: String, hits: List<MemoryRecallHit>) {
                 val lines = hits.map { it.recallLine() }
                 put(
-                    PromptContextBlock(label, untrustedRecall(lines.joinWholeUnits(MAX_RECALL_CHARS))),
+                    PromptContextBlock(label, lines.joinWholeUnits(MAX_RECALL_CHARS)),
                     lines.wholeUnitIndices(MAX_RECALL_CHARS).mapTo(linkedSetOf()) { "memory-node:${hits[it].node.id.value}" },
                 )
             }
             if (firstPrompt) put(PromptContextBlock(MEMORY_PROTOCOL_PROMPT_LABEL, MEMORY_PROTOCOL))
             // The user's prompt draws its own cue cloud, like any thought.
             runCatchingCancellable { cueCloud(agentId, request.objective, request, alongside = true,
-                expected = session, boundGate = agentAttention) }.getOrNull()?.let { put(PromptContextBlock("Memory", it)) }
+                expected = session, boundGate = agentAttention, recalledOut = cloudRecalled) }.getOrNull()?.let { put(PromptContextBlock("Memory", it)) }
             if (pending.isNotEmpty()) {
-                put(PromptContextBlock("Recalled on request", untrustedRecall(pending.joinToString("\n\n") { it.removePrefix(MEMORY_MESSAGE_MARKER).trim() }.take(MAX_RECALL_CHARS))))
+                put(PromptContextBlock("Recalled on request", pending.joinToString("\n\n") { it.removePrefix(MEMORY_MESSAGE_MARKER).trim() }.take(MAX_RECALL_CHARS)))
             }
             // Habits already formed from earlier runs that this task names: counts and facts, offer only.
             runCatchingCancellable { habitOfferText(memoryWorkflowOf(request), request.objective) }.getOrNull()
@@ -2303,6 +2336,12 @@ class MemoryLayerController(
         }
         if (!active || cueMutex.withLock { cueSessions[agentId] !== session }) return MemoryPromptRecall()
         runCatchingCancellable { saveManagedAttention(agentId, session) }
+        if (bankSupplied && blocks.isNotEmpty()) {
+            val recalled = (cloudRecalled + hits.map { it.node.id.value }).distinct().take(MAX_RECALLED_PER_PART)
+            runCatchingCancellable {
+                bankSuppliedRecall(memoryWorkflowOf(request), "plan-draft:$agentId", blocks.joinToString("\n\n") { it.label + "\n" + it.content }, recalled)
+            }
+        }
         return MemoryPromptRecall(
             blocks = blocks,
             blockAddresses = blockAddresses,
@@ -2587,6 +2626,8 @@ class MemoryLayerController(
                 .distinct().take(BisociationSource.DEFAULT_PAIRS)
         }
         MemoryRuntimeBridge.habitLearningOn = { active && settings.value.proceduralTraceCaptureEnabled }
+        MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }
+        MemoryRuntimeBridge.updateHabitFormation = { formation -> settingsStore.update { it.copy(habitFormation = formation) } }
         MemoryRuntimeBridge.habitStepProposer = { objective ->
             selectedWorkflow()?.let { habitStepTasks(it, objective) }.orEmpty()
         }

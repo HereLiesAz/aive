@@ -35,11 +35,9 @@ class HabitReplayTest {
     private fun query(
         objective: String = "Write the status update for Heron2 v3.0.0",
         crit: List<String> = criteria,
-        caps: Set<AgentCapability> = emptySet(),
-        untrusted: Boolean = false,
         constrained: Boolean = false,
         kinds: Set<String> = emptySet(),
-    ) = ReplayQuery("writer", ReplayInputs(objective, crit), caps, kinds, untrusted, constrained)
+    ) = ReplayQuery("writer", ReplayInputs(objective, crit), kinds, constrained)
 
     private fun learned(): HabitReplayLedger = ledger().also { l -> runs().forEach(l::recordSource) }
 
@@ -128,47 +126,41 @@ class HabitReplayTest {
     // ---- eligibility -------------------------------------------------------------------------------------
 
     @Test
-    fun aLearnedHabitDoesNothingUntilTheKeeperApprovesIt() {
+    fun aLearnedTextHabitReplaysWithNoApproval() {
         val l = learned()
         val habit = l.state.value.habits.single()
         assertEquals(ReplayStatus.Active, habit.status)
-        assertFalse(habit.approved)
         val planner = HabitReplayPlanner(l)
-        assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
-        l.approve(habit.id)
         val replay = assertIs<ReplayDecision.Replay>(planner.decide(query()))
         assertEquals("Status update for Heron2 v3.0.0 $tail", replay.text)
         assertEquals(replay, planner.decide(query()))
         assertEquals("Replayed from 3 earlier runs (habit ${habit.id}@1)", replay.provenance)
         assertEquals(140L, replay.tokensAvoided)
+        // Only the keeper's own switch stops it, and only the keeper's switch turns it back on.
         l.revoke(habit.id)
         assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
+        l.reinstate(habit.id)
+        assertIs<ReplayDecision.Replay>(planner.decide(query()))
     }
 
     @Test
-    fun everyConditionThatIsFalseMeansNoReplay() {
+    fun everyTechnicalConditionThatIsFalseMeansNoReplay() {
         val l = learned()
-        l.approve(l.state.value.habits.single().id)
         val planner = HabitReplayPlanner(l)
         assertIs<ReplayDecision.Replay>(planner.decide(query()))
         listOf(
-            query(untrusted = true),
             query(constrained = true),
-            query(caps = setOf(AgentCapability.RepositoryWrite)),
-            query(caps = setOf(AgentCapability.ShellExecution)),
             query(kinds = setOf("Verification")),
             query(objective = "Write the status update for nothing"),
             query(crit = listOf("Keep it under 5 words")),
             query(crit = listOf("Something else entirely")),
         ).forEach { assertIs<ReplayDecision.NotApplicable>(planner.decide(it), it.toString()) }
-        assertIs<ReplayDecision.Replay>(planner.decide(query(caps = setOf(AgentCapability.Research))))
         assertIs<ReplayDecision.NotApplicable>(HabitReplayPlanner(l) { false }.decide(query()))
     }
 
     @Test
     fun aTamperedTemplateFailsItsDigest() {
         val l = learned()
-        l.approve(l.state.value.habits.single().id)
         val habit = l.state.value.habits.single()
         val tampered = habit.copy(
             template = habit.template.copy(parts = habit.template.parts.map { it + " extra" }),
@@ -179,25 +171,24 @@ class HabitReplayTest {
     }
 
     @Test
-    fun quarantineStopsReplayAndIsNeverUndoneByNewEvidence() {
+    fun aDeclineStopsReplayUntilNewEvidenceArrivesAndNeverIsUndoneForGood() {
         val l = learned()
         val id = l.state.value.habits.single().id
-        l.approve(id)
-        l.quarantine(id, "turned back")
+        l.decline(id, "turned back", 1000)
         val planner = HabitReplayPlanner(l)
         assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
-        l.recordSource(run(9, "Kestrel v5.0.0"))
-        assertEquals(ReplayStatus.Quarantined, l.state.value.habits.single().status)
-        // Only the keeper reinstates it.
-        l.approve(id)
+        // Three accepted runs after the decline make it replay again, with no keeper act.
+        l.recordSource(run(9, "Kestrel v5.0.0").copy(atEpochMillis = 2000))
+        l.recordSource(run(10, "Merlin v5.0.1").copy(atEpochMillis = 2001))
+        assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
+        l.recordSource(run(11, "Swift v5.0.2").copy(atEpochMillis = 2002))
+        assertEquals(ReplayStatus.Active, l.state.value.habits.single().status)
         assertIs<ReplayDecision.Replay>(planner.decide(query()))
     }
 
     @Test
-    fun aNewVersionNeedsANewApproval() {
+    fun aNewVersionReplaysItsOwnTemplateWithoutAnApproval() {
         val l = learned()
-        val id = l.state.value.habits.single().id
-        l.approve(id)
         // A fourth run with different fixed text changes the generalisation.
         l.recordSource(run(4, "Kestrel v5.0.0", output = "Status update for Kestrel v5.0.0 $tail"))
         val same = l.state.value.habits.single()
@@ -209,24 +200,24 @@ class HabitReplayTest {
         val changed = l.state.value.habits.single()
         assertNotEquals(same.template.digest, changed.template.digest)
         assertEquals(2, changed.version)
-        assertFalse(changed.approved)
-        assertIs<ReplayDecision.NotApplicable>(HabitReplayPlanner(l).decide(query()))
+        assertIs<ReplayDecision.Replay>(HabitReplayPlanner(l).decide(query()))
     }
 
     @Test
-    fun forgettingErasesEverything() {
-        val l = learned()
-        l.approve(l.state.value.habits.single().id)
-        l.approveOperation("github-action:ci.yml", 1)
-        l.invalidateAll()
-        assertTrue(l.state.value.habits.isEmpty() && l.state.value.sources.isEmpty() && l.state.value.approvedOperations.isEmpty())
-        assertIs<ReplayDecision.NotApplicable>(HabitReplayPlanner(l).decide(query()))
-        // And what was saved is erased too.
+    fun nothingIsErasedAndApprovalsSurviveAReload() {
         var stored: String? = null
-        val saved = HabitReplayLedger({ null }, { stored = it })
-        saved.recordSource(run(0, names[0]))
-        saved.invalidateAll()
-        assertNull(HabitReplayLedger({ stored }, {}).state.value.habits.firstOrNull())
+        val l = HabitReplayLedger({ stored }, { stored = it })
+        runs().forEach(l::recordSource)
+        l.approveContinuedUse("github-action:ci.yml")
+        val reloaded = HabitReplayLedger({ stored }, {})
+        assertEquals(1, reloaded.state.value.habits.size)
+        assertEquals(3, reloaded.state.value.sources.size)
+        assertTrue(reloaded.isContinuedUseApproved("github-action:ci.yml"))
+        assertIs<ReplayDecision.Replay>(HabitReplayPlanner(reloaded).decide(query()))
+        // Revoking returns it to asking; it is not a wipe.
+        reloaded.revokeContinuedUse("github-action:ci.yml")
+        assertFalse(reloaded.isContinuedUseApproved("github-action:ci.yml"))
+        assertEquals(1, reloaded.state.value.habits.size)
     }
 
     @Test
@@ -251,13 +242,13 @@ class HabitReplayTest {
     }
 
     @Test
-    fun theCatalogueListsOnlyApprovedHabits() {
+    fun theCatalogueListsActiveHabitsAndNotOnesTheKeeperSwitchedOff() {
         val l = learned()
-        assertNull(HabitCatalogue.render(l.state.value, emptyList()))
         val habit = l.state.value.habits.single()
-        l.approve(habit.id)
         val text = HabitCatalogue.render(l.state.value, emptyList())!!
         assertTrue(text.contains(habit.ref))
         assertTrue(text.contains("/habit"))
+        l.revoke(habit.id)
+        assertNull(HabitCatalogue.render(l.state.value, emptyList()))
     }
 }

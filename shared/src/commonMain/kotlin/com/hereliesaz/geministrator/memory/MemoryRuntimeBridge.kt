@@ -71,6 +71,13 @@ fun interface MemoryPromptContextProvider {
         recallFor(request, queryPlan)
 
     /**
+     * Recall for a plan drafted before any session exists. What is supplied is banked once, as a recollection naming
+     * what it recalled, because there is no session to carry it.
+     */
+    suspend fun recallForPlanDraft(request: AgentTaskRequest, queryPlan: MemoryQueryPlan): MemoryPromptRecall =
+        recallFor(request, queryPlan)
+
+    /**
      * Cue-only recall across all retained collective memory. Workflow IDs and role identify
      * context/attention only, not read permission. Explicit message and execution gates are separate.
      */
@@ -152,11 +159,15 @@ object MemoryRuntimeBridge {
     var procedureTraceReader: ProcedureTraceReader = NoOpProcedureTraceReader
     /** Optional clerk that adds recall to the caution recognizer; null leaves the recognizer alone. */
     var cautionClerk: com.hereliesaz.geministrator.memory.procedural.CautionClerk? = null
-    /** The habit replay state (docs/architecture/PROCEDURAL_MEMORY.md, section 11); switching learning off erases it (it is derived state, not memory). */
+    /** The habit replay state (docs/architecture/PROCEDURAL_MEMORY.md, section 11); switching learning off keeps it. */
     var replayLedger: com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger? = null
     /** Tasks an approved executor habit proposes for an objective; each is gated when added. Null while memory is not attached. */
     /** True while memory is attached and habit learning is switched on; replay learns and replays only then. */
     var habitLearningOn: () -> Boolean = { false }
+    /** The keeper's text-habit formation settings; the defaults while memory is not attached. */
+    var habitFormationSettings: () -> com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings() }
+    /** Changes the formation settings in the memory settings; a no-op while memory is not attached. */
+    var updateHabitFormation: ((com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings) -> Unit) = {}
     var habitStepProposer: (suspend (String) -> List<com.hereliesaz.geministrator.domain.TaskDefinition>)? = null
     /** The one task an approved executor habit an agent chose (`proc:<operation>@<version>`) proposes, or why not; null while memory is not attached. */
     var habitRefProposer: (suspend (ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
@@ -185,5 +196,7 @@ object MemoryRuntimeBridge {
         habitStepProposer = null
         habitRefProposer = null
         habitLearningOn = { false }
+        habitFormationSettings = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings() }
+        updateHabitFormation = {}
     }
 }

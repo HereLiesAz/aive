@@ -13,48 +13,53 @@ class HabitStepReplayTest {
         strength = HabitStrength.Low, version = version,
     )
 
-    private fun approved(vararg ops: String) = ReplayLedgerState(approvedOperations = ops.toList())
-
     @Test
-    fun anUnapprovedHabitProposesNothing() {
-        assertTrue(HabitStepReplay.plan(listOf(habit()), emptyList(), "Run the ci build", ReplayLedgerState()).isEmpty())
-    }
-
-    @Test
-    fun anApprovedVerifiedHabitProposesAnOrdinaryGatedStep() {
-        val tasks = HabitStepReplay.plan(listOf(habit()), emptyList(), "Run the ci build", approved("github-action:ci.yml@1"))
+    fun aVerifiedHabitProposesAnOrdinaryGatedStepWithoutAnyPriorApproval() {
+        val tasks = HabitStepReplay.plan(listOf(habit()), emptyList(), "Run the ci build", ReplayLedgerState())
         val task = tasks.single()
         assertEquals(TaskExecutor.GitHubAction("ci.yml"), task.executor)
-        // The step asks for a person; adding it to a workflow puts a human-approval task in front of it.
+        // The step asks for a person; adding it to a workflow puts a human-approval task in front of it until continued use is approved.
         assertEquals(ApprovalPolicy.HumanApproval, task.approvalPolicy)
     }
 
     @Test
     fun theEligibilityMatrixEachFalseConditionMeansNothingIsProposed() {
-        val ok = approved("github-action:ci.yml@1")
+        val ok = ReplayLedgerState()
         fun plan(h: FormedHabit, s: ReplayLedgerState = ok) = HabitStepReplay.plan(listOf(h), emptyList(), "Run the ci build", s)
         assertEquals(1, plan(habit()).size)
         assertTrue(plan(habit(verified = 2)).isEmpty())
-        assertTrue(plan(habit(rejected = 1)).isEmpty())
-        // A new version needs a new approval.
-        assertTrue(plan(habit(version = 2)).isEmpty())
-        // Quarantined.
-        assertTrue(plan(habit(), ok.copy(quarantinedOperations = listOf("github-action:ci.yml"))).isEmpty())
+        // A rejection alone no longer disqualifies: the count restarts (see HabitDeclineRestartsCountTest).
+        assertEquals(1, plan(habit(rejected = 1)).size)
+        // A new version is proposed like any other; the approval of continued use is per operation.
+        assertEquals(1, plan(habit(version = 2)).size)
+        // The legacy quarantine list is read by nothing: it withholds no habit.
+        assertEquals(1, plan(habit(), ok.copy(quarantinedOperations = listOf("github-action:ci.yml"))).size)
         assertTrue(plan(habit().copy(executorKind = "Distributed")).isEmpty())
         assertTrue(plan(habit().copy(strength = HabitStrength.Forming)).isEmpty())
     }
 
     @Test
-    fun aSequenceBecomesChainedGatedStepsOnlyWhenEveryStepIsApproved() {
+    fun aSequenceBecomesChainedGatedSteps() {
         val a = habit("github-action:ci.yml")
         val b = habit("deployment:staging")
         val sequence = FormedSequence(listOf(a.operation, b.operation), runs = 3, cleanRuns = 3, lastSeenAtEpochMillis = 1, offered = true)
-        val both = approved("github-action:ci.yml@1", "deployment:staging@1")
-        val tasks = HabitStepReplay.plan(listOf(a, b), listOf(sequence), "Run the ci build", both)
+        val tasks = HabitStepReplay.plan(listOf(a, b), listOf(sequence), "Run the ci build", ReplayLedgerState())
         assertEquals(2, tasks.size)
         assertEquals(setOf(tasks[0].id), tasks[1].dependsOn)
-        // With one step unapproved the sequence is not proposed; the approved habit alone still is.
-        val one = HabitStepReplay.plan(listOf(a, b), listOf(sequence), "Run the ci build", approved("github-action:ci.yml@1"))
+        // With one step not yet approved three times since its last decline, the sequence is not proposed; the other habit alone still is.
+        val one = HabitStepReplay.plan(listOf(a, b.copy(verifiedUses = 2)), listOf(sequence), "Run the ci build", ReplayLedgerState())
         assertEquals(1, one.size)
+    }
+
+    @Test
+    fun continuedUseIsPerOperationAndSurvivesRevocationAsNoDeletion() {
+        val l = HabitReplayLedger({ null }, {})
+        assertEquals(false, l.isContinuedUseApproved("deployment:staging"))
+        l.approveContinuedUse("deployment:staging")
+        assertEquals(true, l.isContinuedUseApproved("deployment:staging"))
+        l.revokeContinuedUse("deployment:staging")
+        assertEquals(false, l.isContinuedUseApproved("deployment:staging"))
+        // The older panel toggle, saved as operation@version, still reads as approved.
+        assertEquals(true, ReplayLedgerState(approvedOperations = listOf("deployment:staging@2")).continuedUseApproved("deployment:staging"))
     }
 }

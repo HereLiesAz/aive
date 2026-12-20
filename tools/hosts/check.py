@@ -7,6 +7,7 @@ Regenerates into a temp dir and compares with the repository, then validates:
   - every aive_* tool named anywhere in the output exists in mcpBridge Tools.kt
   - every skill has name and description, and its name matches its folder
   - no bypass flags, no key-shaped text, no tokens in MCP configs
+  - no memory tool, memory skill or memory command anywhere (memory is not a tool)
 """
 import filecmp
 import json
@@ -73,6 +74,12 @@ def need(obj, keys, rel):
 
 def validate(files):
     tools = real_tools()
+    for t in tools:
+        if "memory" in t:
+            err("Tools.kt defines a memory tool: " + t)
+    for c in generate.load()["capabilities"]:
+        if "memory" in c["id"] or any("memory" in t for t in c["tools"]):
+            err("capability %s offers a memory command" % c["id"])
     if len(tools) < 20:
         err("could not read the tool list from Tools.kt (found %d)" % len(tools))
     cat = generate.load()
@@ -117,6 +124,10 @@ def validate(files):
         for t in set(re.findall(r"aive_[a-z_]+", text)):
             if t not in tools:
                 err("%s names an unknown tool: %s" % (f, t))
+        # Memory is not a tool (docs/MCP.md, "Memory is not a tool"): the memory layer supplies cues by itself, and no generated plugin
+        # offers a model-directed memory command (search, read, propose) or a memory skill.
+        if re.search(r"aive[_-]memory|memory[_-](search|read|propose)", text, re.I):
+            err("%s offers a memory command; memory is not a tool" % f)
         for pat in bad:
             for m in re.finditer(pat, text, re.I):
                 line = text[max(0, text.rfind("\n", 0, m.start())):text.find("\n", m.end())]

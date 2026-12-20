@@ -103,8 +103,12 @@ data class FormedHabit(
     val uses: Int,
     val completedUses: Int,
     val failedUses: Int,
-    /** Uses a different reviewing task approved, and uses one turned back. */
+    /**
+     * Uses a different reviewing task approved since the last decline (all of them when there has been none): the
+     * count a habit's eligibility reads. A decline restarts it from zero and never disqualifies for good.
+     */
     val verifiedUses: Int,
+    /** Uses a reviewing task turned back, over the whole current version. A fact; nothing disqualifies on it. */
     val rejectedUses: Int,
     val slots: List<HabitSlot>,
     val firstUsedAtEpochMillis: Long,
@@ -125,6 +129,12 @@ data class FormedHabit(
     val habitOverride: HabitOverride? = null,
     /** Where the current version's uses were done, most used first. Empty if no receipt named one. */
     val environments: List<HabitEnvironment> = emptyList(),
+    /** Approved uses from before the last decline: history, kept and shown, not counted in [verifiedUses]. */
+    val verifiedUsesBeforeDecline: Int = 0,
+    /** When the newest decline was recorded: a use turned back by a reviewer, or the keeper declining the habit's approval task. */
+    val lastDeclineAtEpochMillis: Long? = null,
+    /** Times the keeper declined the habit's approval task in the current version. */
+    val keeperDeclines: Int = 0,
 ) {
     val offered: Boolean get() = strength != HabitStrength.Forming
 
@@ -132,7 +142,7 @@ data class FormedHabit(
     val activeOverride: HabitOverride? get() = habitOverride?.takeUnless { it.retired }
 
     /** Uses no reviewing task has approved or turned back. */
-    val unreviewedUses: Int get() = uses - verifiedUses - rejectedUses
+    val unreviewedUses: Int get() = uses - verifiedUses - verifiedUsesBeforeDecline - rejectedUses
 }
 
 object HabitFormation {
@@ -140,6 +150,9 @@ object HabitFormation {
     const val MAX_VALUES_PER_SLOT = 8
     const val MAX_CONTRASTS = 4
     const val MAX_ENVIRONMENTS = 8
+
+    /** The executor kind of a keeper-decline receipt: the approval task in front of a habit's step, declined. */
+    const val KEEPER_DECLINE_KIND = "HumanApproval"
 
     /** How many of the newest uses make up a habit's recent outcomes. */
     const val RECENT = 3
@@ -188,6 +201,13 @@ object HabitFormation {
             .distinctBy { it.receiptKey }
             .groupBy { it.operation }
 
+        // A decline is a Verification receipt that turned something back: a reviewer rejecting a use, or the
+        // keeper declining the habit's approval task (which has no execution of its own, so it is no use).
+        val declinesByOperation = named
+            .filter { it.phase == ProcedureTracePhase.Verification && it.verification == ProcedureTraceVerification.Rejected }
+            .distinctBy { it.receiptKey }
+            .groupBy { it.operation }
+
         // The frame is the named operation: a placement choice (a Distributed executor) is not a
         // different thing being done.
         val usesByOperation = uses.groupBy { it.operation }
@@ -200,6 +220,7 @@ object HabitFormation {
                     settings = settings,
                     flags = flagsOf(flagsByOperation[operation].orEmpty()),
                     deliberations = deliberationsByOperation[operation].orEmpty(),
+                    declines = declinesByOperation[operation].orEmpty(),
                     usesOf = { usesByOperation[it].orEmpty() },
                 )
             }
@@ -267,6 +288,7 @@ object HabitFormation {
         settings: HabitSettings,
         flags: HabitFlags,
         deliberations: List<ProcedureTrace>,
+        declines: List<ProcedureTrace>,
         usesOf: (String) -> List<Use>,
     ): FormedHabit {
         val decided = deliberations.mapNotNull { trace -> trace.deliberation?.let { trace.recordedAtEpochMillis to it } }
@@ -279,6 +301,16 @@ object HabitFormation {
         val lastStands = decided.filter { it.second.outcome == ProcedureDeliberationOutcome.Stands }
             .maxOfOrNull { it.first }
 
+        // A decline restarts the count: only approved uses after the newest decline count toward the threshold.
+        // Every earlier use, approval and decline stays in the receipts and is shown as history.
+        val currentDeclines = declines.filter { boundary == null || it.recordedAtEpochMillis > boundary }
+        val lastDecline = (
+            currentDeclines.map { it.recordedAtEpochMillis } +
+                uses.filter { it.verification == ProcedureTraceVerification.Rejected }.map { it.atEpochMillis }
+            ).maxOrNull()
+        val verified = uses.filter { it.verification == ProcedureTraceVerification.Verified }
+        val verifiedSince = verified.count { lastDecline == null || it.atEpochMillis > lastDecline }
+
         val failedUses = uses.count { it.failed }
         val recent = uses.sortedByDescending { it.atEpochMillis }.take(RECENT)
         val timed = uses.ifEmpty { allUses }
@@ -288,7 +320,7 @@ object HabitFormation {
             uses = uses.size,
             completedUses = uses.size - failedUses,
             failedUses = failedUses,
-            verifiedUses = uses.count { it.verification == ProcedureTraceVerification.Verified },
+            verifiedUses = verifiedSince,
             rejectedUses = uses.count { it.verification == ProcedureTraceVerification.Rejected },
             slots = slotsOf(uses),
             firstUsedAtEpochMillis = timed.minOf { it.atEpochMillis },
@@ -297,6 +329,9 @@ object HabitFormation {
             recentUses = recent.size,
             recentFailedUses = recent.count { it.failed },
             flags = flags,
+            verifiedUsesBeforeDecline = verified.size - verifiedSince,
+            lastDeclineAtEpochMillis = lastDecline,
+            keeperDeclines = currentDeclines.count { it.executorKind == KEEPER_DECLINE_KIND },
             version = 1 + superseded.size,
             earlierUses = allUses.size - uses.size,
             openContrasts = contrastsOf(uses, lastStands),

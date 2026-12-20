@@ -115,8 +115,9 @@ class MemoryResponsibilityRunnerTest {
         assertEquals(MemoryResponsibilityDefaults.all.size, l.all.size)
         assertEquals(MemoryResponsibilityDefaults.all.map { it.id }.toSet(), l.all.map { it.id }.toSet())
         assertEquals(5L, l.all.single { it.id == MemoryResponsibilityDefaults.HABIT_REVIEW }.lastRunAtEpochMillis)
+        // The legacy quarantine list flags nothing: no operation is set aside for good.
         val state = com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState(quarantinedOperations = listOf("github-action:ci.yml"))
-        assertEquals(listOf("github-action:ci.yml (operation quarantined)"), HabitReview.flagged(state))
+        assertEquals(emptyList(), HabitReview.flagged(state))
         assertEquals(null, HabitReview.note(HabitReview.flagged(com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState())))
     }
 }
@@ -139,7 +140,7 @@ class MemoryResponsibilityPersistenceTest {
 
 class HabitReviewRevocationTest {
     @Test
-    fun aRevokedHabitStillActiveAtTheHabitRungIsFlagged() {
+    fun aHabitTheKeeperSwitchedOffIsFlagged() {
         val made = run {
             val runs = listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").mapIndexed { i, n ->
                 ReplaySourceRun("w$i", "t$i", 1, "writer", ReplayInputs("Write the status update for $n", listOf("Keep it under 40 words")),
@@ -149,11 +150,10 @@ class HabitReviewRevocationTest {
             HabitReplayLedger({ stored }, { stored = it }).also { l -> runs.forEach(l::recordSource) }
         }
         val id = made.state.value.habits.single().id
-        made.approve(id)
         assertEquals(emptyList(), HabitReview.flagged(made.state.value))
         made.revoke(id)
         val flagged = HabitReview.flagged(made.state.value)
         assertEquals(1, flagged.size)
-        assertTrue("not approved" in flagged.single())
+        assertTrue("switched off" in flagged.single())
     }
 }

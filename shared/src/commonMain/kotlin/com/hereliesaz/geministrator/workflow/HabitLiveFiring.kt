@@ -104,7 +104,11 @@ class HabitLiveFiring(
         commit(extended, followed)
         say(
             PolicyEffect.Allow, "habit-fired",
-            "Habit ${choice.ref} was added after ${task.name} finished: \"${proposed.name}\" waits for your approval, and nothing runs until you give it.",
+            if (extended.tasks.any { it.id.value == "${proposed.id.value}-approval" }) {
+                "Habit ${choice.ref} was added after ${task.name} finished: \"${proposed.name}\" waits for your approval, and nothing runs until you give it."
+            } else {
+                "Habit ${choice.ref} was added after ${task.name} finished: \"${proposed.name}\" was added without a fresh approval task, because you approved this habit's continued use."
+            },
         )
         return true
     }

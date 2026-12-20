@@ -45,6 +45,8 @@ data class MemoryLayerSettings(
     val subgraphRecall: Boolean = false,
     /** Idle creatures weight memories from their own role's view only (MemorySortPlanner). Off until the keeper switches it on; it spends tokens under the spend gate. */
     val creaturesSortMemory: Boolean = false,
+    /** How a text habit forms: the minimum of accepted runs, the skeleton share and the runs a template is built from. Defaults are the long-standing rules. */
+    val habitFormation: com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings = com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(),
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
     val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
 ) {

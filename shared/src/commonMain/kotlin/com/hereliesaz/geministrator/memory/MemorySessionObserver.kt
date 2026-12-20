@@ -491,7 +491,7 @@ private const val THINKING_LABEL = "Agent thinking"
 internal const val RECOLLECTION_LABEL = "Recollection"
 
 /** Most memories one recollection names; a cue cloud or a deep recall is bounded already, this keeps a stored chunk bounded too. */
-private const val MAX_RECALLED_PER_PART = 32
+internal const val MAX_RECALLED_PER_PART = 32
 
 /**
  * The workflow a session's memory belongs to: its workflow run (from the orchestration context, else

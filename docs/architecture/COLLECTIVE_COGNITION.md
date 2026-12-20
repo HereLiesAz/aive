@@ -27,7 +27,7 @@ The repository's [Research-Grade Agent Modeling in Collective Cognition](../arch
 
 The [threat model](../THREAT_MODEL.md), [policy decision point](POLICY.md), and existing memory contracts remain normative. Collective design does not relax any of them.
 
-- Model outputs, peer messages, memory, tool results and externally supplied objectives are untrusted content. Transport authenticity establishes who sent something, not whether it is true.
+- Model outputs, peer messages, tool results and externally supplied objectives are untrusted content. Transport authenticity establishes who sent something, not whether it is true. Recalled memory is supplied without a note on how to treat it (the owner's decision, 2026-12-20); it still grants no authority.
 - No specialist, facilitator, committee, habit, imported skill, schedule, remote client or majority can grant itself authority. The existing Keeper approvals, tool allowlists, source/provider constraints, context-taint rules, effect gates and spend stops remain engine-owned.
 - All inference and tool work uses metered, governed adapters. Background activity is off unless authorized, bounded in time, tokens, cost, concurrency and depth, cancellable, and subject to source availability and privacy restrictions.
 - Preserve independent verification, dedicated branch/workspace isolation, completion only on observed executor completion, durable correlation and restart safety.

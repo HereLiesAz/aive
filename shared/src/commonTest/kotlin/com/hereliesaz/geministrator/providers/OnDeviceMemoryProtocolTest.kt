@@ -4,7 +4,6 @@ import com.hereliesaz.geministrator.domain.AcceptanceCriterion
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.memory.MEMORY_PROTOCOL
 import com.hereliesaz.geministrator.memory.MEMORY_PROTOCOL_PROMPT_LABEL
-import com.hereliesaz.geministrator.memory.RECALL_UNTRUSTED_NOTE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,7 +45,7 @@ class OnDeviceMemoryProtocolTest {
 
     @Test
     fun stablePartIsIdenticalAcrossCallsAndIgnoresRecall() {
-        val note = PromptContextBlock("Relevant memory", "$RECALL_UNTRUSTED_NOTE\nfact")
+        val note = PromptContextBlock("Relevant memory", "fact")
         val a = OnDeviceTextAgentProvider.renderTaskParts(request(dynamic = listOf(protocol)))
         val b = OnDeviceTextAgentProvider.renderTaskParts(request(dynamic = listOf(protocol, note)))
         assertEquals(a.stable, b.stable)
@@ -68,14 +67,14 @@ class OnDeviceMemoryProtocolTest {
         assertTrue(
             OnDeviceTextAgentProvider.estimateTokens(MEMORY_PROTOCOL.length) <= withProtocol - bare + 2,
         )
-        val big = PromptContextBlock("Relevant memory", RECALL_UNTRUSTED_NOTE + "\n" + (1..400).joinToString("\n") { "fact $it" })
+        val big = PromptContextBlock("Relevant memory", (1..400).joinToString("\n") { "fact $it" })
         val text = OnDeviceTextAgentProvider.renderTask(request(dynamic = listOf(protocol, big)))
         assertTrue(text.contains(MEMORY_PROTOCOL.trim()))
     }
 
     @Test
     fun overTheLimitRecallGoesFirstAndTheProtocolLast() {
-        val recall = PromptContextBlock("Relevant memory", "$RECALL_UNTRUSTED_NOTE\nfact")
+        val recall = PromptContextBlock("Relevant memory", "fact")
         val r = request(dynamic = listOf(protocol, recall))
         val noRecall = OnDeviceTextAgentProvider.estimateRequestTokens(request(dynamic = listOf(protocol)))
         val keepsProtocol = OnDeviceTextAgentProvider.renderTask(r, maxInputTokens = noRecall)

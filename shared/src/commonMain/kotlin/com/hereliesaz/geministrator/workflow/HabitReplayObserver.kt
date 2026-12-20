@@ -36,9 +36,11 @@ data class HabitChoice(
  * Teaches and polices habit replay from what a run did. It reads the run and the definition, runs nothing and
  * never affects the run:
  *
- * - an accepted, text-only, trusted agent task (a different reviewing task approved it) becomes a source run;
- * - a replayed task that a reviewer turned back, or that failed or was sent back, quarantines its habit at once;
- * - a habit step (a task a habit proposed) that failed or was turned back quarantines that operation;
+ * - an accepted agent task whose output is one text artifact, that declares no effect and read nothing untrusted (a
+ *   different reviewing task approved it) becomes a source run, whatever the role's capabilities;
+ * - a replayed task that a reviewer turned back, or that failed or was sent back, is a decline: the habit's count restarts;
+ * - a habit step (a task a habit proposed) that failed or was turned back leaves receipts that formation counts; the keeper
+ *   declining a habit's approval task is written as a decline receipt; nothing is quarantined;
  * - a `/habit <ref>` line an agent wrote is checked against the approved catalogue: an approved ref is counted
  *   (a matcher miss when replay had not fired) and named in the run's story, anything else is ignored and the
  *   story says so. A task that read untrusted content is never obeyed. An accepted executor-habit choice is
@@ -51,6 +53,14 @@ class HabitReplayObserver(
     private val ledger: () -> HabitReplayLedger?,
     private val allowed: () -> Boolean,
     private val events: WorkflowEventSink,
+    /** Whether an effect-habit reference names a habit that can be proposed now (formed, with three approved uses since its last decline). */
+    private val proposable: suspend (ref: String) -> Boolean = { ref ->
+        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.habitRefProposer?.invoke(ref, "probe") is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed
+    },
+    /** Where a keeper's decline of a habit's approval task is written, as a receipt (a decline restarts the habit's count). */
+    private val sink: () -> com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink = {
+        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.procedureTraceSink
+    },
 ) {
     private val replayed = mutableMapOf<String, String>()
     private val done = mutableSetOf<String>()
@@ -69,14 +79,46 @@ class HabitReplayObserver(
             val taskRun = run.taskRuns[task.id] ?: continue
             val verification = ProcedureVerifications.of(definition, run, task.id)
 
-            // A task a habit proposed: any failure or turn-back quarantines the operation.
-            if (task.name.startsWith(STEP_PREFIX) || task.name.startsWith(STEP_N_PREFIX)) {
-                val failed = taskRun.status == TaskRunStatus.Failed || verification == ProcedureTraceVerification.Rejected
-                if (failed && once("op:${taskRun.id.value}:${taskRun.attempt}")) {
-                    store.quarantineOperation(task.name.substringAfter(": ").trim())
+            // The approval task in front of a habit's step: a person completing it approves that habit's continued use.
+            if (task.name.startsWith(GATE_PREFIX) && (taskRun.executor ?: task.executor) is TaskExecutor.HumanApproval) {
+                val step = task.name.removePrefix(GATE_PREFIX)
+                if ((step.startsWith(STEP_PREFIX) || step.startsWith(STEP_N_PREFIX)) &&
+                    taskRun.status == TaskRunStatus.Completed && once("g:${taskRun.id.value}:${taskRun.attempt}")
+                ) {
+                    store.approveContinuedUse(step.substringAfter(": ").trim())
+                }
+                // The keeper declined the habit's approval task: a decline, which restarts the habit's verified-use count.
+                // It is a receipt beside the others, never a quarantine; the habit stays in the offer as facts.
+                if ((step.startsWith(STEP_PREFIX) || step.startsWith(STEP_N_PREFIX)) &&
+                    taskRun.status in DECLINED && once("d:${taskRun.id.value}:${taskRun.attempt}")
+                ) {
+                    val operation = step.substringAfter(": ").trim()
+                    if (operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) {
+                        runCatching {
+                            sink().record(
+                                com.hereliesaz.geministrator.memory.procedural.ProcedureTrace(
+                                    workflowId = run.id.value,
+                                    projectId = project.id.value,
+                                    taskRunId = taskRun.id.value,
+                                    taskDefinitionId = task.id.value,
+                                    attempt = taskRun.attempt,
+                                    phase = com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase.Verification,
+                                    executorKind = com.hereliesaz.geministrator.memory.procedural.HabitFormation.KEEPER_DECLINE_KIND,
+                                    outcome = com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome.Completed,
+                                    recordedAtEpochMillis = run.updatedAtEpochMillis,
+                                    operation = operation,
+                                    verification = ProcedureTraceVerification.Rejected,
+                                ),
+                            )
+                        }
+                    }
                 }
                 continue
             }
+
+            // A task a habit proposed: a failure is a failed use and a turn-back is a rejected use, both receipts that
+            // formation counts. Nothing is quarantined: the count restarts and the habit stays in the offer as facts.
+            if (task.name.startsWith(STEP_PREFIX) || task.name.startsWith(STEP_N_PREFIX)) continue
             if ((taskRun.executor ?: task.executor) !is TaskExecutor.RoleAgent) continue
             val roleId = (taskRun.assignedRoleId ?: task.roleId)?.value ?: continue
 
@@ -88,8 +130,7 @@ class HabitReplayObserver(
                 if (habitId != null && (verification == ProcedureTraceVerification.Rejected || badStatus || taskRun.lastFailure != null) &&
                     once("q:${taskRun.id.value}")
                 ) {
-                    store.quarantine(habitId, "A replayed result was turned back or failed a check.")
-                    store.demote(habitId, "A replayed result was turned back or failed a check.", kotlin.time.Clock.System.now().toEpochMilliseconds())
+                    store.decline(habitId, "A replayed result was turned back or failed a check.", run.updatedAtEpochMillis)
                 }
             }
 
@@ -102,8 +143,8 @@ class HabitReplayObserver(
                 val state = store.state.value
                 val textHabit = state.habits.firstOrNull { it.ref == ref }
                 val approved = !untrusted && (
-                    (textHabit != null && textHabit.status == ReplayStatus.Active && textHabit.approved) ||
-                        (textHabit == null && operationApproved(store, ref))
+                    (textHabit != null && textHabit.status == ReplayStatus.Active) ||
+                        (textHabit == null && proposable(ref))
                     )
                 if (approved) {
                     if (taskRun.assignedProviderId != HabitReplayAgentProvider.ID) store.recordMiss(ref)
@@ -130,12 +171,6 @@ class HabitReplayObserver(
             store.markSeen("${taskRun.id.value}:${taskRun.attempt}")
             source(project, definition, run, task, taskRun, roleId)?.let(store::recordSource)
         }
-    }
-
-    private fun operationApproved(store: HabitReplayLedger, ref: String): Boolean {
-        val body = ref.removePrefix("proc:")
-        val version = body.substringAfterLast('@').toIntOrNull() ?: return false
-        return store.isOperationApproved(body.substringBeforeLast('@'), version)
     }
 
     private suspend fun note(run: WorkflowRun, taskId: String, roleId: String, ref: String, approved: Boolean, untrusted: Boolean, at: Long) {
@@ -186,7 +221,6 @@ class HabitReplayObserver(
         roleId: String,
     ): ReplaySourceRun? {
         val role = run.roleSnapshot.firstOrNull { it.id.value == roleId } ?: return null
-        if (!role.capabilitiesRequired.all { it in HabitReplayPlanner.TEXT_SAFE }) return null
         if (task.contract?.effects?.anyEffectful() == true) return null
         val redaction = definition.payloadRedactionPolicy
         if (redaction.redactObjective) return null
@@ -220,6 +254,8 @@ class HabitReplayObserver(
     }
 
     companion object {
+        private val DECLINED = setOf(TaskRunStatus.Failed, TaskRunStatus.Cancelled, TaskRunStatus.Escalated)
+        const val GATE_PREFIX = "Approve: "
         const val STEP_PREFIX = "Habit: "
         const val STEP_N_PREFIX = "Habit step "
         private const val MAX_TEXT = 8000

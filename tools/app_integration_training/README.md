@@ -216,7 +216,7 @@ The LiteRT-LM path still runs the stock model until the notebook's merged model 
   line under This device says why.
 - **Recall reaches the on-device model; habits do not.** `OnDeviceTextAgentProvider.renderTask` now renders the
   `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` (capped at 2,400
-  characters, each led by the untrusted note, dropped first when the prompt would exceed the runtime's limit). The
+  characters, as they are, dropped first when the prompt would exceed the runtime's limit). The
   `Habits` block is not passed: habits are being redesigned as programmatic replay, so the F6 rows still put the
   habit text in an artifact block, which the app does not do today, and F6 only matters once that redesign lands.
   `sendMessage` is rejected (one generation per task).

@@ -142,9 +142,18 @@ object HabitOffers {
         append("- ").append(habit.operation).append(": used ").append(habit.uses)
             .append(if (habit.uses == 1) " time" else " times")
             .append(" (").append(habit.completedUses).append(" completed, ").append(habit.failedUses).append(" failed). ")
-        append("Reviewed: ").append(habit.verifiedUses).append(" approved, ")
-            .append(habit.rejectedUses).append(" turned back, ")
-            .append(habit.unreviewedUses).append(" not reviewed. ")
+        if (habit.lastDeclineAtEpochMillis == null) {
+            append("Reviewed: ").append(habit.verifiedUses).append(" approved, ")
+                .append(habit.rejectedUses).append(" turned back, ")
+                .append(habit.unreviewedUses).append(" not reviewed. ")
+        } else {
+            // A decline restarts the count; every earlier approval stays in the receipts and is stated here as a fact.
+            append("Reviewed: ").append(habit.verifiedUsesBeforeDecline).append(" approved before the last decline and ")
+                .append(habit.verifiedUses).append(" since, ")
+                .append(habit.rejectedUses).append(" turned back, ")
+                .append(habit.keeperDeclines).append(" declined at its approval task, ")
+                .append(habit.unreviewedUses).append(" not reviewed. ")
+        }
         if (habit.recentUses > 0) {
             append("Newest ").append(habit.recentUses).append(if (habit.recentUses == 1) " use: " else " uses: ")
                 .append(habit.recentFailedUses).append(" failed. ")
