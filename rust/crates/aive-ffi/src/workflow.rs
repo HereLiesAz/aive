@@ -1,7 +1,11 @@
-//! The workflow graph validator across the boundary (`aive_core::workflow::graph`, Kotlin
-//! `WorkflowGraphValidator.validate`). One call carries a whole definition in and every finding out.
+//! The workflow engine's pure kernel across the boundary: the graph validator (`aive_core::workflow::graph`, Kotlin
+//! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
+//! (`aive_core::workflow::readiness`). One call carries a whole definition or run in and every answer out.
 
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
+use aive_core::workflow::readiness::{
+    self, Definition, RunState, RunStatus, RunTask, Settlement, Why,
+};
 
 /// What a task's condition waits on besides its dependencies (Kotlin `TaskCondition`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -95,14 +99,18 @@ pub struct GraphFinding {
     pub cycle: Vec<String>,
 }
 
+/// A conditional task always names its target; without one there is nothing to wait for.
+fn condition_of(kind: ConditionKind, target: Option<String>) -> Condition {
+    match (kind, target) {
+        (ConditionKind::OnAnyOutcome, Some(target)) => Condition::OnAnyOutcome(target),
+        (ConditionKind::OnFailure, Some(target)) => Condition::OnFailure(target),
+        _ => Condition::Always,
+    }
+}
+
 impl From<TaskFacts> for TaskNode {
     fn from(facts: TaskFacts) -> Self {
-        let condition = match (facts.condition, facts.condition_target) {
-            (ConditionKind::OnAnyOutcome, Some(target)) => Condition::OnAnyOutcome(target),
-            (ConditionKind::OnFailure, Some(target)) => Condition::OnFailure(target),
-            // A conditional task always names its target; without one there is nothing to wait for.
-            _ => Condition::Always,
-        };
+        let condition = condition_of(facts.condition, facts.condition_target);
         Self {
             id: facts.id,
             depends_on: facts.depends_on,
@@ -175,6 +183,176 @@ pub fn validate_workflow_graph(tasks: Vec<TaskFacts>) -> Vec<GraphFinding> {
         .collect()
 }
 
+/// Kotlin `TaskRunStatus`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum TaskRunStatusKind {
+    /// `Created`.
+    Created,
+    /// `Blocked`.
+    Blocked,
+    /// `Ready`.
+    Ready,
+    /// `Planning`.
+    Planning,
+    /// `AwaitingApproval`.
+    AwaitingApproval,
+    /// `Running`.
+    Running,
+    /// `Verifying`.
+    Verifying,
+    /// `Retrying`.
+    Retrying,
+    /// `Completed`.
+    Completed,
+    /// `Failed`.
+    Failed,
+    /// `Escalated`.
+    Escalated,
+    /// `Cancelled`.
+    Cancelled,
+}
+
+/// A task run's `blockingReason.code`, reduced to the codes the settling reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum BlockedBy {
+    /// No reason, or a code the settling does not read.
+    Other,
+    /// `EXECUTOR_INTEGRATION_UNAVAILABLE`, `ROLE_BUDGET_SPENT` or `SPEND_CAP_STOP`: only that breaker releases it.
+    Held,
+    /// `CONDITION_NOT_MET`.
+    ConditionNotMet,
+    /// `APPROVAL_NOT_GRANTED`.
+    ApprovalNotGranted,
+    /// `OPTIONAL_STEP_SKIPPED`.
+    OptionalSkipped,
+}
+
+/// What the settling reads of a task's `TaskRun`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunStateFacts {
+    /// `TaskRun.status`.
+    pub status: TaskRunStatusKind,
+    /// `TaskRun.blockingReason.code`, reduced.
+    pub why: BlockedBy,
+    /// The task is in `undecidedFailures`: just marked Failed, its failure policy not run yet.
+    pub undecided_failure: bool,
+}
+
+/// What the settling reads of a `TaskDefinition`.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct DefinitionFacts {
+    /// `TaskDefinition.dependsOn`.
+    pub depends_on: Vec<String>,
+    /// `TaskDefinition.condition`.
+    pub condition: ConditionKind,
+    /// The task a non-`Always` condition names.
+    pub condition_target: Option<String>,
+    /// `executor is TaskExecutor.HumanApproval`.
+    pub human_approval: bool,
+}
+
+/// One task of a run: its `TaskRun` if the run has one, its definition if the workflow has one.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunTaskFacts {
+    /// The task's id.
+    pub id: String,
+    /// The run's entry for it.
+    pub run: Option<RunStateFacts>,
+    /// The definition's entry for it.
+    pub definition: Option<DefinitionFacts>,
+}
+
+/// What the dependencies say about one blocked task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SettlementKind {
+    /// Still waiting.
+    Waiting,
+    /// It may run.
+    Met,
+    /// It can never run: skip it.
+    Unreachable,
+}
+
+/// The settlement of one blocked task.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TaskSettlement {
+    /// The task.
+    pub task: String,
+    /// What its dependencies say.
+    pub kind: SettlementKind,
+    /// For [`SettlementKind::Met`]: a human-approval task upstream of it completed.
+    pub granted_approval_ancestor: bool,
+}
+
+impl From<TaskRunStatusKind> for RunStatus {
+    fn from(kind: TaskRunStatusKind) -> Self {
+        match kind {
+            TaskRunStatusKind::Created => Self::Created,
+            TaskRunStatusKind::Blocked => Self::Blocked,
+            TaskRunStatusKind::Ready => Self::Ready,
+            TaskRunStatusKind::Planning => Self::Planning,
+            TaskRunStatusKind::AwaitingApproval => Self::AwaitingApproval,
+            TaskRunStatusKind::Running => Self::Running,
+            TaskRunStatusKind::Verifying => Self::Verifying,
+            TaskRunStatusKind::Retrying => Self::Retrying,
+            TaskRunStatusKind::Completed => Self::Completed,
+            TaskRunStatusKind::Failed => Self::Failed,
+            TaskRunStatusKind::Escalated => Self::Escalated,
+            TaskRunStatusKind::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl From<RunTaskFacts> for RunTask {
+    fn from(facts: RunTaskFacts) -> Self {
+        Self {
+            id: facts.id,
+            run: facts.run.map(|r| RunState {
+                status: r.status.into(),
+                why: match r.why {
+                    BlockedBy::Other => Why::Other,
+                    BlockedBy::Held => Why::Held,
+                    BlockedBy::ConditionNotMet => Why::ConditionNotMet,
+                    BlockedBy::ApprovalNotGranted => Why::ApprovalNotGranted,
+                    BlockedBy::OptionalSkipped => Why::OptionalSkipped,
+                },
+                undecided_failure: r.undecided_failure,
+            }),
+            definition: facts.definition.map(|d| Definition {
+                depends_on: d.depends_on,
+                condition: condition_of(d.condition, d.condition_target),
+                human_approval: d.human_approval,
+            }),
+        }
+    }
+}
+
+/// Settles every blocked task of a run against its dependencies: may it run, will it never run, or is it still waiting.
+/// One crossing per dispatch cycle, never per task. Pure. A task that is not blocked, is held by a spend breaker or an
+/// unavailable executor, or has no definition is absent from the answer (Kotlin leaves it as it is); the answer is in
+/// the order of `tasks`.
+#[uniffi::export]
+pub fn settle_task_readiness(tasks: Vec<RunTaskFacts>) -> Vec<TaskSettlement> {
+    let tasks: Vec<RunTask> = tasks.into_iter().map(RunTask::from).collect();
+    readiness::settle(&tasks)
+        .into_iter()
+        .map(|(at, settlement)| {
+            let (kind, granted) = match settlement {
+                Settlement::Waiting => (SettlementKind::Waiting, false),
+                Settlement::Unreachable => (SettlementKind::Unreachable, false),
+                Settlement::Met {
+                    granted_approval_ancestor,
+                } => (SettlementKind::Met, granted_approval_ancestor),
+            };
+            TaskSettlement {
+                task: tasks[at].id.clone(),
+                kind,
+                granted_approval_ancestor: granted,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +403,36 @@ mod tests {
             found[0].kind,
             GraphFindingKind::MissingRepositoryMutationApproval
         );
+    }
+
+    fn run_task(id: &str, status: TaskRunStatusKind, deps: &[&str]) -> RunTaskFacts {
+        RunTaskFacts {
+            id: id.into(),
+            run: Some(RunStateFacts {
+                status,
+                why: BlockedBy::Other,
+                undecided_failure: false,
+            }),
+            definition: Some(DefinitionFacts {
+                depends_on: deps.iter().map(|d| (*d).to_owned()).collect(),
+                condition: ConditionKind::Always,
+                condition_target: None,
+                human_approval: false,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_blocked_task_after_a_completed_one_is_met_and_the_rest_are_left_out() {
+        let found = settle_task_readiness(vec![
+            run_task("a", TaskRunStatusKind::Completed, &[]),
+            run_task("b", TaskRunStatusKind::Blocked, &["a"]),
+            run_task("c", TaskRunStatusKind::Blocked, &["nope"]),
+        ]);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].task, "b");
+        assert_eq!(found[0].kind, SettlementKind::Met);
+        assert!(!found[0].granted_approval_ancestor);
+        assert_eq!(found[1].kind, SettlementKind::Waiting);
     }
 }
