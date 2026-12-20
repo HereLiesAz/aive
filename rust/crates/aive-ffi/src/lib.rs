@@ -332,7 +332,9 @@ pub fn build_mycelium_mesh(
     if total * 3 != points.len() as u64 {
         return Err(bad("the point counts do not add up to the points sent"));
     }
-    let flat: Vec<mesh::P3> = points.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    // The length is checked to be a multiple of three above, so no float is left over.
+    let (triples, _) = points.as_chunks::<3>();
+    let flat: Vec<mesh::P3> = triples.to_vec();
     let mut strands = Vec::with_capacity(point_counts.len());
     let mut at = 0usize;
     for (i, &count) in point_counts.iter().enumerate() {
