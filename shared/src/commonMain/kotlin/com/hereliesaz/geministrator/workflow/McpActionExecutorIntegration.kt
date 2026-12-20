@@ -30,6 +30,11 @@ class McpActionExecutorIntegration(
     private val source: () -> McpToolSource?,
     /** The body at [address], read from the sidecar for the run's workflow and checked against it; null when there is none. */
     private val body: suspend (workflowId: String, address: String) -> ActionBody?,
+    /**
+     * Written before the server is contacted. A saved task is still Ready until dispatch returns, so a restart in the middle of a
+     * call would dispatch it again; a call whose attempt is already here may have taken effect, so it is uncertain, never sent again.
+     */
+    private val attempts: McpActionAttemptJournal = McpActionAttemptJournal.InMemory(),
 ) : TaskExecutorIntegration {
     override val orchestrationToolId: String = ActionHabits.SERVICE
     override val retryDispatchFailures: Boolean = false
@@ -60,6 +65,14 @@ class McpActionExecutorIntegration(
         val toolbox = available ?: return failed("No MCP server is connected, so ${action.operation} cannot be replayed.")
         val offer = toolbox.offers.firstOrNull { ActionRecord.operationOf(it.serverId, it.toolName) == action.operation }
             ?: return failed("The server or tool for ${action.operation} is not available now.")
+        val attempt = "${context.taskRun.id.value}#${context.taskRun.attempt}"
+        if (!attempts.begin(attempt)) {
+            // Interrupted attempt: reported as running so the engine reconciles it, which fails it as uncertain. Nothing is sent.
+            return TaskExecutorExecution(
+                status = TaskRunStatus.Running, externalRunId = attempt,
+                progressMessage = "An earlier attempt of this call was interrupted; it may have run.",
+            )
+        }
         val outcome = try {
             toolbox.call(offer.name, action.args)
         } catch (cancelled: CancellationException) {
@@ -91,5 +104,36 @@ class McpActionExecutorIntegration(
 
     private companion object {
         const val MAX_REASON_CHARS = 400
+    }
+}
+
+/** Durable record that a replay attempt has begun, so an interrupted one is never sent a second time. */
+interface McpActionAttemptJournal {
+    /** Records [attempt] and returns true when it was new; false when it had already begun. The record is durable before this returns. */
+    fun begin(attempt: String): Boolean
+
+    companion object {
+        /** The app's own durable journal (the platform's settings store). */
+        fun durable(): McpActionAttemptJournal = Settings(com.russhwolf.settings.Settings())
+    }
+
+    class InMemory : McpActionAttemptJournal {
+        private val seen = mutableSetOf<String>()
+        override fun begin(attempt: String): Boolean = seen.add(attempt)
+    }
+
+    /** Kept in [settings] under [KEY], one attempt per line, the newest [MAX] kept. */
+    class Settings(private val settings: com.russhwolf.settings.Settings) : McpActionAttemptJournal {
+        override fun begin(attempt: String): Boolean {
+            val all = settings.getString(KEY, "").lines().filter { it.isNotEmpty() }
+            if (attempt in all) return false
+            settings.putString(KEY, (all + attempt).takeLast(MAX).joinToString("\n"))
+            return true
+        }
+
+        private companion object {
+            const val KEY = "mcp-action.attempts"
+            const val MAX = 2_000
+        }
     }
 }

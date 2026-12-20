@@ -51,6 +51,12 @@ class EventHabitCues(
         }
     }
 
+    /**
+     * Puts back a choice whose task has not finished yet: the event (an artifact, a failure) can come while the task still runs,
+     * and a choice is acted on only once its task is complete. Kept until then, never dropped by one cycle.
+     */
+    suspend fun requeue(choice: HabitChoice) = lock.withLock { if (queued.size < MAX_QUEUED) queued += choice }
+
     /** The choices events made that nobody has acted on yet; each is returned once. */
     suspend fun take(): List<HabitChoice> = lock.withLock { queued.toList().also { queued.clear() } }
 

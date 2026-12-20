@@ -470,6 +470,7 @@ class MainActivity : ComponentActivity() {
                         com.hereliesaz.geministrator.workflow.McpActionExecutorIntegration(
                             source = { mcpHost },
                             body = { workflowId, address -> com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.actionBodyReader?.invoke(workflowId, address) },
+                                attempts = com.hereliesaz.geministrator.workflow.McpActionAttemptJournal.durable(),
                         ),
                     )
                 }

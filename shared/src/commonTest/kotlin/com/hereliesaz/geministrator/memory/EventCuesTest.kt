@@ -98,4 +98,14 @@ class EventCuesTest {
         boom.onEvent(TaskCompleted(run, TaskDefinitionId("build"), 3L))
         assertTrue(boom.take().isEmpty())
     }
+
+    @Test
+    fun aChoiceWhoseTaskHasNotFinishedCanBePutBackAndIsKept(): Unit = runBlocking {
+        val cues = EventHabitCues(read = { { _ -> listOf(ref) } })
+        cues.onEvent(failed)
+        val choice = cues.take().single()
+        cues.requeue(choice)
+        assertEquals(listOf(choice), cues.take())
+        assertTrue(cues.take().isEmpty())
+    }
 }

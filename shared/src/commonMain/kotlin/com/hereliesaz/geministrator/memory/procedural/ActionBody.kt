@@ -53,6 +53,9 @@ data class ActionBody(
 
         /** The body of [action], or null when it must not become one (secret-shaped, or larger than one artifact). */
         fun of(action: ActionRecord): ActionBody? {
+            // The script sandbox's own `run_script` is not a tool any server offers: replay could never find it, and the script it ran
+            // is arbitrary code, not a call to repeat. It stays banked whole as memory and forms no habit (default, derived from the design).
+            if (action.operation.startsWith("mcp:" + com.hereliesaz.geministrator.mcp.CodeExecutionToolSource.SERVER_ID + "/")) return null
             if (!action.replayable || secretShaped(action.args)) return null
             val body = ActionBody(action.operation, action.args, action.gate, action.effectHint)
             return body.takeIf { it.source().encodeToByteArray().size <= ProcedureArtifact.MAX_SOURCE_BYTES }

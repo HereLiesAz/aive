@@ -122,4 +122,39 @@ class McpActionExecutorIntegrationTest {
         assertEquals(TaskRunStatus.Failed, integration(box).reconcile(context(body.address())).status)
         assertTrue(box.calls.isEmpty())
     }
+
+    @Test
+    fun aCallInterruptedAfterItBeganIsNeverSentAgainAndReconcilesAsUncertain(): Unit = runBlocking {
+        val journal = McpActionAttemptJournal.InMemory()
+        fun make(box: Toolbox) = McpActionExecutorIntegration(
+            source = { McpToolSource { box } }, body = { _, _ -> body }, attempts = journal,
+        )
+        val first = Toolbox(listOf(offer())) { outcome("x") }
+        assertEquals(TaskRunStatus.Completed, make(first).dispatch(context(body.address())).status)
+        // The app restarted before the result was saved: the same task run and attempt is dispatched again.
+        val second = Toolbox(listOf(offer())) { outcome("x") }
+        val again = make(second).dispatch(context(body.address()))
+        assertEquals(TaskRunStatus.Running, again.status)
+        assertTrue(second.calls.isEmpty())
+        assertEquals(TaskRunStatus.Failed, make(second).reconcile(context(body.address())).status)
+    }
+
+    @Test
+    fun theAttemptIsRecordedBeforeTheServerIsContacted(): Unit = runBlocking {
+        val journal = McpActionAttemptJournal.InMemory()
+        var recordedWhenCalled = false
+        val box = Toolbox(listOf(offer())) { recordedWhenCalled = !journal.begin("tr#1"); outcome("x") }
+        McpActionExecutorIntegration(source = { McpToolSource { box } }, body = { _, _ -> body }, attempts = journal)
+            .dispatch(context(body.address()))
+        assertTrue(recordedWhenCalled)
+    }
+
+    @Test
+    fun theScriptSandboxsOwnCallMakesNoReplayableBody() {
+        val sandbox = ActionRecord(
+            operation = ActionRecord.operationOf("aive-script-sandbox", "run_script"), args = args, resultText = "r", isError = false,
+            gate = ActionGate.None, effectHint = false, startedAt = 1L, finishedAt = 2L,
+        )
+        assertEquals(null, ActionBody.of(sandbox))
+    }
 }
