@@ -6,6 +6,7 @@ members = [
     "crates/aive-runtime",
     "crates/aive-cli",
     "crates/aive-ffi",
+    "crates/aive-memory",
 ]
 
 [workspace.package]
