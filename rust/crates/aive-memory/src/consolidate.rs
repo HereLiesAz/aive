@@ -9,6 +9,7 @@
 //! `From` impl away.
 
 pub mod action;
+pub mod adapter;
 pub mod analyzer;
 pub mod claim;
 pub mod clerks;
