@@ -147,11 +147,15 @@ object MemoryResponsibilityDefaults {
     const val HABIT_REVIEW = "habit-review"
     const val RECOLLECTION_LINK = "memory-recollection-link"
     const val MEMORY_SORT = "memory-sort"
+    const val PROCEDURE_REVIEW = "procedure-review"
+    const val SEMANTIC_ASSOCIATOR = "semantic-associator"
 
     val all: List<MemoryResponsibility> = listOf(
         MemoryResponsibility(HABIT_REVIEW, "replay habits the keeper switched off, or whose count restarted after a decline", intervalMillis = 3_600_000L, budgetUnits = 200),
         MemoryResponsibility(RECOLLECTION_LINK, "link memories recalled together in consolidated sessions", intervalMillis = 1_800_000L, budgetUnits = 500),
         MemoryResponsibility(MEMORY_SORT, "idle creatures weigh a few notes by how relevant their own role finds them (only when the keeper switched it on)", intervalMillis = 1_800_000L, budgetUnits = MemorySortPlanner.MAX_PER_PASS),
+        MemoryResponsibility(PROCEDURE_REVIEW, "habits checked against their own receipts: open contrasts, failed or turned-back uses, uses nobody reviewed (stated as facts in the journal)", intervalMillis = 3_600_000L, budgetUnits = 200),
+        MemoryResponsibility(SEMANTIC_ASSOCIATOR, "link memories whose meaning is close, when the better embedding model is installed (skipped otherwise)", intervalMillis = 3_600_000L, budgetUnits = 200, heavy = true),
     )
 
     /** Defines any default that is missing; an existing one (and its last-run record) is left alone. */
