@@ -106,7 +106,8 @@ jobs:
 
       - name: Summarize the parity-oracle tests
         if: ${{ !cancelled() }}
-        run: echo "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test reports
         if: always()
