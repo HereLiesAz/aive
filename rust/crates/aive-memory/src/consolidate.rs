@@ -10,6 +10,7 @@
 
 pub mod action;
 pub mod claim;
+pub mod clerks;
 pub mod condense;
 pub mod contrast;
 pub mod json;
@@ -19,5 +20,6 @@ pub mod rewrite;
 pub mod salience;
 pub mod sentences;
 pub mod strength;
+pub mod synthesis;
 pub mod time;
 pub mod variant;
