@@ -16,6 +16,7 @@ internal actual fun buildMyceliumNative(
     keepEvery: Int,
     cinematic: Boolean,
     sink: (FloatArray, Int) -> Unit,
+    beads: (FloatArray) -> Unit,
 ): Boolean {
     // Nothing to build: the boundary is not crossed.
     if (cords.isEmpty()) return true
@@ -34,7 +35,7 @@ internal actual fun buildMyceliumNative(
             // The library loaded but refused a batch this code built: a mismatch between the two, named for the keeper like a library that did not load.
             throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's mesh batch (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
         }
-        drain(mesh, sink)
+        drain(mesh, sink, beads)
         from = to
     }
     return true
@@ -80,13 +81,18 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the Antagonist (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
-    drain(mesh, sink)
+    drain(mesh, sink) {}
     return true
 }
 
-/** Hands [mesh] to [sink] a 4 MB chunk at a time and frees it: the vertices are never one buffer on the Java heap. */
-private fun drain(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit) {
+/** Reads [mesh] a 4 MB chunk at a time into [sink] and frees it: the vertices are never one buffer on the Java heap. */
+private fun drain(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit, beads: (FloatArray) -> Unit) {
     try {
+        // The beads: four floats each, a few tens of thousands, not vertices.
+        val placeBytes = mesh.beadBytes()
+        val places = FloatArray(placeBytes.size / 4)
+        ByteBuffer.wrap(placeBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(places)
+        if (places.isNotEmpty()) beads(places)
         // One array for every chunk: the world is held once in the builder, not again here.
         val floats = FloatArray(NATIVE_MESH_CHUNK_FLOATS)
         for (index in 0 until mesh.chunkCount().toInt()) {
