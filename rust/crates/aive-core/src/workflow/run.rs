@@ -394,6 +394,54 @@ pub enum Command {
     },
     /// `cancelWorkflow`: every unfinished task is Cancelled.
     Cancel,
+    /// `setKeeperPause(true)`: nothing new starts. A finished run is left alone.
+    Pause,
+    /// `setKeeperPause(false)`.
+    Resume,
+    /// `liftSpendPause`: every parked task returns to the state it was stopped in, a task whose session was cancelled for the
+    /// stop starts again as a new attempt. A run no spend cap stopped, or a finished one, is left alone.
+    LiftSpend {
+        /// What each parked task goes back to (`PausedTaskSnapshot`).
+        restores: Vec<Restore>,
+    },
+    /// `WorkflowRuntimeCoordinator.rewind`: the tasks Kotlin chose (`TaskRerunPlanner.rerunSet`, without those never started)
+    /// start again as a new attempt, each as `WorkflowRunFactory.create` builds it; the rest of the run is untouched.
+    Rewind {
+        /// The tasks, with the fresh state Kotlin built for each.
+        fresh: Vec<Fresh>,
+    },
+}
+
+/// Where one parked task goes back to when a spend stop is lifted (`PausedTaskSnapshot`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Restore {
+    /// The task.
+    pub task: String,
+    /// The status it was stopped in.
+    pub status: RunStatus,
+    /// Its blocking code then, empty for none.
+    pub code: String,
+    /// Its blocking message then.
+    pub message: String,
+    /// Its session was cancelled for the stop: it resumes as a new attempt (`resumeAsRetry`).
+    pub resume_as_retry: bool,
+}
+
+/// One task as `WorkflowRunFactory.create` builds it for a rewind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fresh {
+    /// The task.
+    pub task: String,
+    /// Ready, or Blocked on its dependencies or a missing input.
+    pub status: RunStatus,
+    /// Its blocking code, empty for none.
+    pub code: String,
+    /// Its blocking message.
+    pub message: String,
+    /// `assignedRoleId`, empty for none.
+    pub role: String,
+    /// What the session that was stopped for the rewind spent after the last poll; it joins the task's record.
+    pub stopped_tokens: u64,
 }
 
 /// The session's status as the gateway reports it.
@@ -1260,6 +1308,88 @@ impl RunMachine {
                 t.status = RunStatus::Completed;
                 t.code.clear();
             }
+            Command::Pause | Command::Resume => {
+                if !self.status.is_terminal() {
+                    self.config.paused = matches!(command, Command::Pause);
+                }
+            }
+            Command::LiftSpend { restores } => {
+                if self.status.is_terminal() || !self.config.spend_stopped {
+                    return Ok(());
+                }
+                for r in restores {
+                    let at = self.index(&r.task)?;
+                    let t = &mut self.entries[at].task;
+                    if r.resume_as_retry {
+                        t.status = RunStatus::Retrying;
+                        t.attempt += 1;
+                        t.held_attempts += 1;
+                        t.provider.clear();
+                        t.provider_run.clear();
+                        t.external_run.clear();
+                        t.code.clear();
+                        t.message.clear();
+                    } else {
+                        t.status = r.status;
+                        t.code.clone_from(&r.code);
+                        t.message.clone_from(&r.message);
+                    }
+                }
+                let all_done = !self.entries.is_empty()
+                    && self
+                        .entries
+                        .iter()
+                        .all(|e| e.task.status == RunStatus::Completed);
+                let waiting = self.entries.iter().any(|e| {
+                    matches!(
+                        e.task.status,
+                        RunStatus::AwaitingApproval | RunStatus::Escalated
+                    )
+                });
+                self.status = if all_done {
+                    WorkflowStatus::Completed
+                } else if waiting {
+                    WorkflowStatus::AwaitingHuman
+                } else {
+                    WorkflowStatus::Running
+                };
+                self.config.spend_stopped = false;
+                self.tripped = false;
+            }
+            Command::Rewind { fresh } => {
+                self.require_live()?;
+                for f in fresh {
+                    let at = self.index(&f.task)?;
+                    let t = &mut self.entries[at].task;
+                    t.status = f.status;
+                    t.attempt += 1;
+                    t.tokens += f.stopped_tokens;
+                    t.held_attempts = 0;
+                    t.timed_out_attempts = 0;
+                    t.artifacts.clear();
+                    t.code.clone_from(&f.code);
+                    t.message.clone_from(&f.message);
+                    t.role.clone_from(&f.role);
+                    t.provider.clear();
+                    t.provider_run.clear();
+                    t.external_run.clear();
+                    t.retry_not_before = None;
+                    t.estimate = 0;
+                    t.clock = None;
+                    t.progress_at = None;
+                    t.auto_millis = 0;
+                    t.auto_hard_millis = 0;
+                    t.awaits = false;
+                    t.undecided_failure = false;
+                    self.pending.remove(&f.task);
+                    self.dispatching.remove(&f.task);
+                    self.polling.remove(&f.task);
+                    self.asking.remove(&f.task);
+                    self.starting.remove(&f.task);
+                    self.drafting.remove(&f.task);
+                }
+                self.status = WorkflowStatus::Running;
+            }
             Command::Cancel => {
                 let statuses: Vec<RunStatus> = self.entries.iter().map(|e| e.task.status).collect();
                 if let Some(flags) = cancelled_flags(self.status, &statuses) {
@@ -1907,9 +2037,10 @@ mod tests {
 
     #[test]
     fn an_idle_step_changes_nothing_and_asks_nothing() {
+        // A working creature gets its clock on the first step, so the idle run waits on the keeper.
         let mut machine = RunMachine::open(
-            WorkflowStatus::Running,
-            vec![entry("a", RunStatus::Running)],
+            WorkflowStatus::AwaitingHuman,
+            vec![entry("a", RunStatus::AwaitingApproval)],
         );
         let before = machine.snapshot();
         let out = machine.step(&[Input::Tick { now: 5_000 }]).unwrap();

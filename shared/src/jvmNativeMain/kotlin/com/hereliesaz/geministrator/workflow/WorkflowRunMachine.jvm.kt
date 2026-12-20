@@ -23,6 +23,8 @@ import uniffi.aive_ffi.ProviderLimitFact
 import uniffi.aive_ffi.RoleBudgetFact
 import uniffi.aive_ffi.RunConfigFacts
 import uniffi.aive_ffi.RunArtifact
+import uniffi.aive_ffi.RunFresh
+import uniffi.aive_ffi.RunRestore
 import uniffi.aive_ffi.RunMachineTask
 import uniffi.aive_ffi.RunObservation
 import uniffi.aive_ffi.SessionStatusKind
@@ -172,6 +174,14 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                                 is RunCommand.EscalateOutcomeUncertain -> uniffi.aive_ffi.RunCommand.EscalateOutcomeUncertain(c.taskId.value, c.reason)
                                 is RunCommand.CompleteHumanApproval -> uniffi.aive_ffi.RunCommand.CompleteHumanApproval(c.taskId.value)
                                 RunCommand.Cancel -> uniffi.aive_ffi.RunCommand.Cancel
+                                RunCommand.Pause -> uniffi.aive_ffi.RunCommand.Pause
+                                RunCommand.Resume -> uniffi.aive_ffi.RunCommand.Resume
+                                is RunCommand.LiftSpend -> uniffi.aive_ffi.RunCommand.LiftSpend(
+                                    c.restores.map { r -> RunRestore(r.taskId.value, nativeStatus(r.status), r.code, r.message, r.resumeAsRetry) },
+                                )
+                                is RunCommand.Rewind -> uniffi.aive_ffi.RunCommand.Rewind(
+                                    c.fresh.map { f -> RunFresh(f.taskId.value, nativeStatus(f.status), f.code, f.message, f.roleId, f.stoppedTokens.toULong()) },
+                                )
                             },
                         )
                         is RunInput.Undecided -> RunStepInput.Undecided(it.taskId.value)

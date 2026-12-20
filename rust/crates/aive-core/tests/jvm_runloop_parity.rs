@@ -7,8 +7,8 @@ use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
 use aive_core::workflow::run::{
     clock_text, status_name, workflow_name, Artifact, Caps, Clock, Command, Config, Entry,
-    Executor, Input, Observation, RunError, RunMachine, SessionStatus, Spec, Spend, StepOutput,
-    Task, TimeLimit, Verdict,
+    Executor, Fresh, Input, Observation, Restore, RunError, RunMachine, SessionStatus, Spec, Spend,
+    StepOutput, Task, TimeLimit, Verdict,
 };
 use aive_core::workflow::status::WorkflowStatus;
 
@@ -169,6 +169,18 @@ fn entry(text: &str) -> Entry {
     }
 }
 
+fn dash(text: &str) -> String {
+    if text == "-" {
+        String::new()
+    } else {
+        text.to_owned()
+    }
+}
+
+fn parts(text: &str) -> impl Iterator<Item = &str> {
+    text.split('+').filter(|p| *p != "-")
+}
+
 fn input(text: &str) -> Input {
     let f: Vec<&str> = text.split(':').collect();
     match f[0].chars().next().unwrap() {
@@ -200,6 +212,37 @@ fn input(text: &str) -> Input {
                 reason: "uncertain outcome".into(),
             },
             "human" => Command::CompleteHumanApproval { task: f[1].into() },
+            "pause" => Command::Pause,
+            "resume" => Command::Resume,
+            "lift" => Command::LiftSpend {
+                restores: parts(f[3])
+                    .map(|p| {
+                        let r: Vec<&str> = p.split('~').collect();
+                        Restore {
+                            task: r[0].into(),
+                            status: status(r[1]),
+                            code: dash(r[2]),
+                            message: dash(r[3]).replace('_', " "),
+                            resume_as_retry: r[4] == "1",
+                        }
+                    })
+                    .collect(),
+            },
+            "rewind" => Command::Rewind {
+                fresh: parts(f[3])
+                    .map(|p| {
+                        let r: Vec<&str> = p.split('~').collect();
+                        Fresh {
+                            task: r[0].into(),
+                            status: status(r[1]),
+                            code: dash(r[2]),
+                            message: dash(r[3]).replace('_', " "),
+                            role: dash(r[4]),
+                            stopped_tokens: r[5].parse().unwrap(),
+                        }
+                    })
+                    .collect(),
+            },
             other => panic!("bad command {other}"),
         }),
         'C' => Input::Clock {
@@ -565,6 +608,41 @@ fn keeper_commands_and_gate_decisions_change_a_run_as_the_engine_does() {
             covered(needle)
         );
     }
+}
+
+#[test]
+fn pause_resume_a_lifted_spend_stop_and_a_rewind_change_a_run_as_the_engine_does() {
+    check("lifecycle", 3000);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let rows: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("lifecycle "))
+        .collect();
+    let covered = |needle: &str| {
+        rows.iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "s=Retrying",
+        "s=Ready",
+        "a=",
+        "ERR:unknown",
+        "ERR:finished",
+        "Completed;",
+        "AwaitingHuman;",
+    ] {
+        assert!(
+            covered(needle) >= 3,
+            "the lifecycle cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+    assert!(rows
+        .iter()
+        .any(|l| l.split(' ').nth(1).unwrap().contains("@spend")));
+    assert!(rows.iter().any(|l| l.contains("K:-:rewind:t")));
+    assert!(rows.iter().any(|l| l.contains("K:-:lift:t")));
 }
 
 #[test]

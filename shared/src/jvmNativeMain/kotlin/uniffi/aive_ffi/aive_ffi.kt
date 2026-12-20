@@ -10999,6 +10999,85 @@ public object FfiConverterTypeRunEvent: FfiConverterRustBuffer<RunEvent> {
 
 
 /**
+ * A task as `WorkflowRunFactory.create` builds it for a rewind.
+ */
+data class RunFresh (
+    /**
+     * The task.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * Ready, or Blocked.
+     */
+    var `status`: TaskRunStatusKind
+    , 
+    /**
+     * Its blocking code, empty for none.
+     */
+    var `code`: kotlin.String
+    , 
+    /**
+     * Its blocking message.
+     */
+    var `message`: kotlin.String
+    , 
+    /**
+     * `assignedRoleId`, empty for none.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * What the session stopped for the rewind spent after the last poll.
+     */
+    var `stoppedTokens`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunFresh: FfiConverterRustBuffer<RunFresh> {
+    override fun read(buf: ByteBuffer): RunFresh {
+        return RunFresh(
+            FfiConverterString.read(buf),
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunFresh) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterULong.allocationSize(value.`stoppedTokens`)
+    )
+
+    override fun write(value: RunFresh, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterULong.write(value.`stoppedTokens`, buf)
+    }
+}
+
+
+
+/**
  * One task of a run as the machine is opened with it: its run state and the definition facts it reads.
  */
 data class RunMachineTask (
@@ -11359,6 +11438,77 @@ public object FfiConverterTypeRunObservation: FfiConverterRustBuffer<RunObservat
             FfiConverterString.write(value.`message`, buf)
             FfiConverterOptionalULong.write(value.`usage`, buf)
             FfiConverterSequenceTypeRunArtifact.write(value.`artifacts`, buf)
+    }
+}
+
+
+
+/**
+ * Where one task parked by a spend stop goes back to (`PausedTaskSnapshot`).
+ */
+data class RunRestore (
+    /**
+     * The task.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * The status it was stopped in.
+     */
+    var `status`: TaskRunStatusKind
+    , 
+    /**
+     * Its blocking code then, empty for none.
+     */
+    var `code`: kotlin.String
+    , 
+    /**
+     * Its blocking message then.
+     */
+    var `message`: kotlin.String
+    , 
+    /**
+     * Its session was cancelled for the stop: it resumes as a new attempt.
+     */
+    var `resumeAsRetry`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunRestore: FfiConverterRustBuffer<RunRestore> {
+    override fun read(buf: ByteBuffer): RunRestore {
+        return RunRestore(
+            FfiConverterString.read(buf),
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunRestore) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterBoolean.allocationSize(value.`resumeAsRetry`)
+    )
+
+    override fun write(value: RunRestore, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterBoolean.write(value.`resumeAsRetry`, buf)
     }
 }
 
@@ -14383,6 +14533,48 @@ sealed class RunCommand {
     object Cancel : RunCommand()
     
     
+    /**
+     * `setKeeperPause(true)`.
+     */
+    object Pause : RunCommand()
+    
+    
+    /**
+     * `setKeeperPause(false)`.
+     */
+    object Resume : RunCommand()
+    
+    
+    /**
+     * `liftSpendPause`.
+     */
+    data class LiftSpend(
+        /**
+         * What each parked task goes back to.
+         */
+        val `restores`: List<uniffi.aive_ffi.RunRestore>) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `WorkflowRuntimeCoordinator.rewind`.
+     */
+    data class Rewind(
+        /**
+         * The tasks that start again, each as `WorkflowRunFactory.create` builds it.
+         */
+        val `fresh`: List<uniffi.aive_ffi.RunFresh>) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -14419,6 +14611,14 @@ public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
                 FfiConverterString.read(buf),
                 )
             6 -> RunCommand.Cancel
+            7 -> RunCommand.Pause
+            8 -> RunCommand.Resume
+            9 -> RunCommand.LiftSpend(
+                FfiConverterSequenceTypeRunRestore.read(buf),
+                )
+            10 -> RunCommand.Rewind(
+                FfiConverterSequenceTypeRunFresh.read(buf),
+                )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -14469,6 +14669,32 @@ public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
                 4UL
             )
         }
+        is RunCommand.Pause -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunCommand.Resume -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunCommand.LiftSpend -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeRunRestore.allocationSize(value.`restores`)
+            )
+        }
+        is RunCommand.Rewind -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeRunFresh.allocationSize(value.`fresh`)
+            )
+        }
     }
 
     override fun write(value: RunCommand, buf: ByteBuffer) {
@@ -14504,6 +14730,24 @@ public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
             }
             is RunCommand.Cancel -> {
                 buf.putInt(6)
+                Unit
+            }
+            is RunCommand.Pause -> {
+                buf.putInt(7)
+                Unit
+            }
+            is RunCommand.Resume -> {
+                buf.putInt(8)
+                Unit
+            }
+            is RunCommand.LiftSpend -> {
+                buf.putInt(9)
+                FfiConverterSequenceTypeRunRestore.write(value.`restores`, buf)
+                Unit
+            }
+            is RunCommand.Rewind -> {
+                buf.putInt(10)
+                FfiConverterSequenceTypeRunFresh.write(value.`fresh`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -17962,6 +18206,34 @@ public object FfiConverterSequenceTypeRunEvent: FfiConverterRustBuffer<List<RunE
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRunFresh: FfiConverterRustBuffer<List<RunFresh>> {
+    override fun read(buf: ByteBuffer): List<RunFresh> {
+        val len = buf.getInt()
+        return List<RunFresh>(len) {
+            FfiConverterTypeRunFresh.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunFresh>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunFresh.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunFresh>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunFresh.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRunMachineTask: FfiConverterRustBuffer<List<RunMachineTask>> {
     override fun read(buf: ByteBuffer): List<RunMachineTask> {
         val len = buf.getInt()
@@ -17980,6 +18252,34 @@ public object FfiConverterSequenceTypeRunMachineTask: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRunMachineTask.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRunRestore: FfiConverterRustBuffer<List<RunRestore>> {
+    override fun read(buf: ByteBuffer): List<RunRestore> {
+        val len = buf.getInt()
+        return List<RunRestore>(len) {
+            FfiConverterTypeRunRestore.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunRestore>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunRestore.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunRestore>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunRestore.write(it, buf)
         }
     }
 }
