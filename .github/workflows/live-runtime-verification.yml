@@ -11,8 +11,6 @@ on:
         description: "Provider to verify (openai, anthropic, gemini, xai, ollama, or keyless kilo, llm7, ovhcloud); blank selects the first configured credential"
         required: false
         type: string
-  pull_request:
-    types: [opened, synchronize, reopened]
 permissions: {}
 jobs:
   central:
