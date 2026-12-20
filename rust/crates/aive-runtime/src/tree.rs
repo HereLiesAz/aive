@@ -38,6 +38,9 @@ mod imp {
         pub(crate) async fn wait(&mut self) -> io::Result<ExitStatus> {
             self.child.wait().await
         }
+        pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+            self.child.try_wait()
+        }
         /// Kills the whole group; the child leads it, so its pid is the group id.
         pub(crate) async fn kill_tree(&mut self) {
             use nix::sys::signal::{killpg, Signal};
@@ -79,6 +82,9 @@ mod imp {
         }
         pub(crate) async fn wait(&mut self) -> io::Result<ExitStatus> {
             self.child.wait().await
+        }
+        pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+            self.child.try_wait()
         }
         /// Terminates the job object, which ends every process in the tree.
         pub(crate) async fn kill_tree(&mut self) {

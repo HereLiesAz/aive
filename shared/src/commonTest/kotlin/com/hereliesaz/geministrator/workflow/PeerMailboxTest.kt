@@ -403,14 +403,6 @@ class PeerMailboxTest {
     }
 
     @Test
-    fun anEnvelopeStoredBeforeSchemaVersionsReadsAsVersionOneAndKeepsItsId() {
-        val old = """{"project":"p","run":"r","provider":"g","senderRole":"a","senderTask":"t","recipientRole":"b","text":"hi","createdAt":1}"""
-        val mail = kotlinx.serialization.json.Json.decodeFromString(PeerMail.serializer(), old)
-        kotlin.test.assertEquals(1, mail.schemaVersion)
-        kotlin.test.assertEquals(mail.id, mail.copy(schemaVersion = 2).id)
-    }
-
-    @Test
     fun retentionIsClampedAndAShorterWindowExpiresNotesSooner() = runBlocking {
         fun claimedAfter(retention: Long, wait: Long): Int = runBlocking {
             var time = 1_000L

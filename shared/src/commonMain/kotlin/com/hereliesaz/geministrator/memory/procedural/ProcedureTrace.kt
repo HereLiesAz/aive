@@ -229,7 +229,7 @@ object NoOpProcedureTraceSink : ProcedureTraceSink {
     override suspend fun record(trace: ProcedureTrace) = Unit
 }
 
-/** Read-only view of a workflow bank's recorded receipts; empty when capture or memory is off. */
+/** Read-only view of a workflow bank's recorded receipts; empty when the workflow has no bank. */
 fun interface ProcedureTraceReader {
     suspend fun traces(workflowId: String): List<ProcedureTrace>
 }

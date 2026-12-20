@@ -132,7 +132,8 @@ class KeeperDeskTest {
         assertTrue(DeskRender.render(DeskState(), 60).contains("Nothing is waiting for you."))
         assertTrue(DeskRender.render(DeskState(), 60).contains("not attached"))
         val asking = DeskRender.render(start.copy(confirming = DeskAction.Answer("r1", true)), 60)
-        assertTrue("Press y to allow" in asking)
+        // The question wraps at the screen width, so the sentence may be broken across lines; the words and their order are what matter.
+        assertTrue("Press y to allow" in asking.replace(Regex("\\s+"), " "), asking)
     }
 
     @Test

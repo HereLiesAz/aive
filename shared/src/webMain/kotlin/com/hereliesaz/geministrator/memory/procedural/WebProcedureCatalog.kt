@@ -41,7 +41,6 @@ private suspend fun initializeProcedureDatabase(driver: SqlDriver) {
     ).await() ?: 0L
     when {
         version == 0L -> schema.create(driver).await()
-        version < schema.version -> schema.migrate(driver, version, schema.version).await()
         version > schema.version -> error("Unsupported procedure schema version")
     }
     driver.execute(null, "PRAGMA user_version = ${schema.version};", 0).await()

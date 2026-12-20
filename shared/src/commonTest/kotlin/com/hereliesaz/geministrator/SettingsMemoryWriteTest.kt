@@ -22,7 +22,6 @@ class SettingsMemoryWriteTest {
 
     @Test
     fun failuresAreSortedIntoCasesThePersonCanBeTold() {
-        assertEquals(ChatImportOutcome.MemoryOff, classifyImportFailure(IllegalStateException("Enable memory before importing history.")))
         assertEquals(ChatImportOutcome.TooLarge, classifyImportFailure(IllegalArgumentException("History exceeds 32 MiB; split the export.")))
         assertEquals(ChatImportOutcome.TooLarge, classifyImportFailure(IllegalArgumentException("History exceeds 20,000 messages; split the export.")))
         assertEquals(ChatImportOutcome.Empty, classifyImportFailure(IllegalArgumentException("No supported chat messages found.")))

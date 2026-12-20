@@ -64,7 +64,9 @@ class HabitDeliberationTest {
         val rejected = HabitFormation.form(
             use("a", 1) + use("b", 2, verification = ProcedureTraceVerification.Rejected),
         ).single()
-        assertEquals(1, rejected.openContrasts.size)
+        // A rejection is itself a decline: a contrast among uses up to it is history, not open.
+        assertTrue(rejected.openContrasts.isEmpty())
+        assertEquals(listOf(HabitContrast("ref=main", completed = 1, turnedBack = 1)), rejected.contrastsBeforeDecline)
     }
 
     @Test
@@ -131,7 +133,8 @@ class HabitDeliberationTest {
         val stands = ProcedureDeliberationOutcome.Stands
         assertFalse(controller.deliberateHabit("w3", ci, stands, "keeper", "Leave it."))
 
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run ->
             controller.procedureTraceSink.record(use(run, 10L + index).single())
         }

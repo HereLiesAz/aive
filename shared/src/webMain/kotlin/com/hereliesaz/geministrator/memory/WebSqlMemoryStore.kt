@@ -16,20 +16,19 @@ private const val OPFS_UNAVAILABLE = "OPFS_UNAVAILABLE"
 private const val OPEN_TIMEOUT_MILLIS = 20_000L
 
 /**
- * Opens the browser memory database: SQLite persisted in OPFS, created or upgraded through
+ * Opens the browser memory database: SQLite persisted in OPFS, created through
  * `PRAGMA user_version`.
  *
  * Without OPFS the Settings store is kept. Any other failure (typically another tab holding the
  * database) gives session-only memory rather than a second, diverging persistent copy. [onFallback]
  * receives the reason.
  */
-suspend fun openWebMemoryStore(onFallback: (String) -> Unit = {}, workerName: String = ""): MemoryStore {
-    val bank = workerName.isNotEmpty()
+suspend fun openWebMemoryStore(workerName: String, onFallback: (String) -> Unit = {}): MemoryStore {
     val driver = memoryWorkerDriver(workerName)
     return try {
         withTimeout(OPEN_TIMEOUT_MILLIS) {
             migrate(driver)
-            SqlMemoryStore(driver, allowExternalReferences = bank)
+            SqlMemoryStore(driver, allowExternalReferences = true)
         }
     } catch (failure: Exception) {
         if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -37,9 +36,9 @@ suspend fun openWebMemoryStore(onFallback: (String) -> Unit = {}, workerName: St
         val reason = failure.message ?: failure::class.simpleName ?: "unknown"
         onFallback(reason)
         if (OPFS_UNAVAILABLE in reason) {
-            if (workerName.isEmpty()) SettingsMemoryStore.createDefault() else SettingsMemoryStore(Settings(), "${SettingsMemoryStore.DEFAULT_STORAGE_KEY}.bank.${workerName.removePrefix("bank-")}", allowExternalReferences = true)
+            SettingsMemoryStore(Settings(), "${SettingsMemoryStore.DEFAULT_STORAGE_KEY}.bank.${workerName.removePrefix("bank-")}", allowExternalReferences = true)
         } else {
-            InMemoryMemoryStore(allowExternalReferences = bank)
+            InMemoryMemoryStore(allowExternalReferences = true)
         }
     }
 }
@@ -49,7 +48,7 @@ suspend fun openWebMemoryStore(onFallback: (String) -> Unit = {}, workerName: St
  * own worker (Settings keys of its own without OPFS).
  */
 fun openWebMemoryBanks(onFallback: (String) -> Unit = {}): MemoryBanks = MemoryBanks(
-    openBank = { workflowId -> openWebMemoryStore(onFallback, "bank-${memoryBankFileStem(workflowId)}") },
+    openBank = { workflowId -> openWebMemoryStore("bank-${memoryBankFileStem(workflowId)}", onFallback) },
     registry = SettingsMemoryBankRegistry(Settings()),
 )
 
@@ -63,7 +62,6 @@ private suspend fun migrate(driver: SqlDriver) {
     ).await() ?: 0L
     when {
         current == 0L -> schema.create(driver).await()
-        current < schema.version -> schema.migrate(driver, current, schema.version).await()
         // A newer build wrote this database; reading it with an older schema could corrupt it.
         current > schema.version -> error("Unsupported memory schema version $current (this build knows ${schema.version})")
         else -> return

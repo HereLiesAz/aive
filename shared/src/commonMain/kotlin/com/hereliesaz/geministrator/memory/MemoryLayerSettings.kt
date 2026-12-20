@@ -35,12 +35,6 @@ data class MemoryStageEngine(
  */
 @Serializable
 data class MemoryLayerSettings(
-    /** Off: nothing is banked or recalled. Stored memory is kept. */
-    val enabled: Boolean = true,
-    /** Banking continues; consolidation waits. */
-    val consolidationPaused: Boolean = false,
-    /** Opt-in metadata-only system executor tracing; disabled by default until user enables it. */
-    val proceduralTraceCaptureEnabled: Boolean = false,
     /** Recall starts from entry points (similar vectors, shared words) and reads their neighbourhood by key, instead of indexing the whole bank (docs/architecture/BOUNDED_MEMORY.md). Off by default. */
     val subgraphRecall: Boolean = false,
     /** Idle creatures weight memories from their own role's view only (MemorySortPlanner). Off until the keeper switches it on; it spends tokens under the spend gate. */
@@ -96,7 +90,7 @@ class MemoryLayerSettingsStore(
 
     private val mutableUnreadable = MutableStateFlow(unreadableRaw != null)
 
-    /** True when stored settings exist but could not be read: memory is off until the keeper sets it up again. */
+    /** True when stored settings exist but could not be read: the layer runs on the defaults and the stored text is kept aside. */
     val unreadable: StateFlow<Boolean> = mutableUnreadable.asStateFlow()
 
     fun update(transform: (MemoryLayerSettings) -> MemoryLayerSettings): MemoryLayerSettings {
@@ -113,15 +107,15 @@ class MemoryLayerSettingsStore(
     }
 
     /**
-     * Settings that exist but cannot be read (a newer version's value, damage) must not silently become
-     * the defaults: that would turn the keeper's chosen engines into the defaults and keep banking
-     * under them. Memory stays off (stored memory is kept, nothing new is banked), the stored text is left
-     * as it is, and [unreadable] says so. Absent settings are the defaults.
+     * Settings that exist but cannot be read (a newer build's value, damage) must not silently become
+     * the defaults without a trace. The layer is always on, so it runs on the defaults meanwhile; the stored text is left
+     * as it is (backed up before the first change), and [unreadable] says so. Absent settings are the defaults. Keys this
+     * version does not define are ignored.
      */
     private fun load(): MemoryLayerSettings {
         val raw = settings.getStringOrNull(key) ?: return MemoryLayerSettings()
         return runCatching { json.decodeFromString(MemoryLayerSettings.serializer(), raw) }.getOrNull()
-            ?: MemoryLayerSettings(enabled = false).also { unreadableRaw = raw }
+            ?: MemoryLayerSettings().also { unreadableRaw = raw }
     }
 
     companion object {

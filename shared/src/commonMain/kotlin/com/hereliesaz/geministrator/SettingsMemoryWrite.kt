@@ -24,7 +24,6 @@ import com.hereliesaz.geministrator.resources.memadd_import_done
 import com.hereliesaz.geministrator.resources.memadd_import_empty
 import com.hereliesaz.geministrator.resources.memadd_import_failed
 import com.hereliesaz.geministrator.resources.memadd_import_lead
-import com.hereliesaz.geministrator.resources.memadd_import_memory_off
 import com.hereliesaz.geministrator.resources.memadd_import_title
 import com.hereliesaz.geministrator.resources.memadd_import_too_big
 import com.hereliesaz.geministrator.resources.memadd_import_unsupported
@@ -57,7 +56,6 @@ internal sealed interface ChatImportOutcome {
     data object TooLarge : ChatImportOutcome
     data object Unsupported : ChatImportOutcome
     data object Empty : ChatImportOutcome
-    data object MemoryOff : ChatImportOutcome
     data object Interrupted : ChatImportOutcome
 }
 
@@ -68,7 +66,6 @@ internal enum class WriteMemoryOutcome { Remembered, Blank, NoBank, Failed }
 internal fun classifyImportFailure(failure: Throwable): ChatImportOutcome {
     val said = failure.message.orEmpty()
     return when {
-        failure is IllegalStateException && said.contains("Enable memory") -> ChatImportOutcome.MemoryOff
         failure is IllegalArgumentException && (said.contains("32 MiB") || said.contains("20,000") || said.contains("1–256")) -> ChatImportOutcome.TooLarge
         failure is IllegalArgumentException && said.contains("No supported chat messages") -> ChatImportOutcome.Empty
         failure is IllegalArgumentException || (failure is IllegalStateException && said.contains("Unsupported")) -> ChatImportOutcome.Unsupported
@@ -113,7 +110,6 @@ private fun ChatImportOutcome.line(): MemoryLine = when (this) {
     ChatImportOutcome.TooLarge -> MemoryLine(Res.string.memadd_import_too_big)
     ChatImportOutcome.Unsupported -> MemoryLine(Res.string.memadd_import_unsupported)
     ChatImportOutcome.Empty -> MemoryLine(Res.string.memadd_import_empty)
-    ChatImportOutcome.MemoryOff -> MemoryLine(Res.string.memadd_import_memory_off)
     ChatImportOutcome.Interrupted -> MemoryLine(Res.string.memadd_import_failed)
 }
 

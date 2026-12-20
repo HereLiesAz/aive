@@ -9,11 +9,10 @@ import kotlin.test.assertTrue
 
 class MemoryLayerSettingsTest {
     @Test
-    fun settingsStoredBeforeTheFormationSettingsExistedLoadWithTheDefaults() {
+    fun settingsWithoutFormationSettingsLoadWithTheDefaults() {
         val map = MapSettings()
-        map.putString(MemoryLayerSettingsStore.DEFAULT_KEY, """{"enabled":true,"proceduralTraceCaptureEnabled":true}""")
+        map.putString(MemoryLayerSettingsStore.DEFAULT_KEY, """{}""")
         val loaded = MemoryLayerSettingsStore(map).state.value
-        assertTrue(loaded.proceduralTraceCaptureEnabled)
         assertEquals(com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(), loaded.habitFormation)
         assertEquals(3, loaded.habitFormation.minRuns)
         assertEquals(0.40, loaded.habitFormation.minSkeletonShare)
@@ -104,46 +103,29 @@ class MemoryLayerSettingsTest {
     fun storePersistsAndPublishes() {
         val settings = MapSettings()
         val store = MemoryLayerSettingsStore(settings)
-        store.update { it.copy(consolidationPaused = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
-        assertTrue(store.state.value.consolidationPaused)
+        store.update { it.copy(subgraphRecall = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
+        assertTrue(store.state.value.subgraphRecall)
         val reopened = MemoryLayerSettingsStore(settings).state.value
         assertEquals(MemoryEngineKind.LocalModel, reopened.engineFor(MemoryMicroAgentRole.CategoryClassifier).kind)
-        assertTrue(reopened.consolidationPaused)
-    }
-
-    @Test
-    fun settingsStoredBeforeRetentionWasRemovedStillLoadAndNothingIsRemovedByThem() {
-        val settings = MapSettings()
-        // An earlier version stored a raw-history cap. It is ignored now: there is no retention, so nothing ages out.
-        settings.putString(
-            MemoryLayerSettingsStore.DEFAULT_KEY,
-            """{"enabled":true,"consolidationPaused":true,"rawRetention":{"mode":"CapByAge","maxAgeMillis":1},"rawRetentionByProject":{"p":{"mode":"CapBySize","maxCharacters":5}}}""",
-        )
-        val store = MemoryLayerSettingsStore(settings)
-        assertEquals(false, store.unreadable.value)
-        assertEquals(true, store.state.value.enabled)
-        assertTrue(store.state.value.consolidationPaused)
-        store.update { it.copy(consolidationPaused = false) }
-        assertEquals(false, MemoryLayerSettingsStore(settings).state.value.consolidationPaused)
+        assertTrue(reopened.subgraphRecall)
     }
 
     @Test
     fun unreadableSettingsFailSafeAndAreNotOverwrittenUntilTheKeeperChangesThem() {
         val settings = MapSettings()
-        val stored = """{"enabled":true,"engines":"""
+        val stored = """{"engines":"""
         settings.putString(MemoryLayerSettingsStore.DEFAULT_KEY, stored)
 
         val store = MemoryLayerSettingsStore(settings)
 
-        // Not a silent reset to "keep everything, bank everything": nothing new is banked until it is resolved.
-        assertEquals(false, store.state.value.enabled)
+        // The layer is always on, so it runs on the defaults meanwhile; the stored text is left as it is.
         assertTrue(store.unreadable.value)
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, ""))
 
         // The keeper's first explicit change replaces it, but what was there is kept.
-        store.update { it.copy(enabled = true) }
+        store.update { it.copy(subgraphRecall = true) }
         assertEquals(false, store.unreadable.value)
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.UNREADABLE_BACKUP_KEY, ""))
-        assertTrue(MemoryLayerSettingsStore(settings).state.value.enabled)
+        assertTrue(MemoryLayerSettingsStore(settings).state.value.subgraphRecall)
     }
 }

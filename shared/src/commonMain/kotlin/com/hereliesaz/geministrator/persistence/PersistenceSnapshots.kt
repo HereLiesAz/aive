@@ -24,8 +24,7 @@ import kotlinx.serialization.json.Json
 
 /*
  * The whole-store snapshot shared by every WorkflowPersistence backend: run/JSON export and
- * import, .ive project files, and the schema migrations applied to anything read from an older
- * version. Backends differ only in where the records live.
+ * import and .ive project files. Backends differ only in where the records live.
  */
 
 private const val CURRENT_SCHEMA_VERSION: Int = SettingsWorkflowPersistence.CURRENT_SCHEMA_VERSION
@@ -86,7 +85,7 @@ internal fun encodeProjectFile(
     )
 }
 
-/** Decodes and migrates a .ive file; the result holds exactly the file's one project. */
+/** Decodes a .ive file; the result holds exactly the file's one project. */
 internal fun decodeProjectFile(encoded: String, json: Json): PersistenceSnapshot {
     val document = try {
         json.decodeFromString(IveProjectDocument.serializer(), encoded)
@@ -108,7 +107,7 @@ internal fun decodeProjectFile(encoded: String, json: Json): PersistenceSnapshot
     require(decoded.version <= CURRENT_SCHEMA_VERSION) {
         "Project snapshot schema ${decoded.version} is not supported (max $CURRENT_SCHEMA_VERSION)"
     }
-    val imported = migrate(decoded).copy(version = CURRENT_SCHEMA_VERSION)
+    val imported = decoded.copy(version = CURRENT_SCHEMA_VERSION)
     val project = requireNotNull(imported.projects.singleOrNull()) {
         "A .ive project file must contain exactly one project"
     }
@@ -199,7 +198,7 @@ internal fun quarantineImportedRoles(
 
 internal const val IMPORTED_RUN_STOPPED_CODE = "imported-run-stopped"
 
-/** Decodes and migrates a whole-store export written by exportJson(). */
+/** Decodes a whole-store export written by exportJson(). */
 internal fun decodeImportSnapshot(encoded: String, json: Json): PersistenceSnapshot {
     val snapshot = try {
         json.decodeFromString(PersistenceSnapshot.serializer(), encoded)
@@ -209,84 +208,7 @@ internal fun decodeImportSnapshot(encoded: String, json: Json): PersistenceSnaps
     require(snapshot.version <= CURRENT_SCHEMA_VERSION) {
         "Import schema version ${snapshot.version} is not supported (max $CURRENT_SCHEMA_VERSION)"
     }
-    return migrate(snapshot).copy(version = CURRENT_SCHEMA_VERSION)
-}
-
-internal fun migrate(snapshot: PersistenceSnapshot): PersistenceSnapshot {
-    var migrated = snapshot
-    if (migrated.version < 2) {
-        migrated = migrated.copy(
-            version = 2,
-            definitions = migrated.definitions.map { definition ->
-                definition.copy(
-                    tasks = definition.tasks.map { task ->
-                        if (task.executor != null || task.roleId == null) {
-                            task
-                        } else {
-                            task.copy(executor = TaskExecutor.RoleAgent(task.roleId))
-                        }
-                    },
-                )
-            },
-            runs = migrated.runs.map { run ->
-                run.copy(
-                    taskRuns = run.taskRuns.mapValues { (_, taskRun) ->
-                        if (taskRun.executor != null || taskRun.assignedRoleId == null) {
-                            taskRun
-                        } else {
-                            taskRun.copy(executor = TaskExecutor.RoleAgent(taskRun.assignedRoleId))
-                        }
-                    },
-                )
-            },
-        )
-    }
-    if (migrated.version < 3) {
-        val attemptsByTaskRunId = migrated.runs
-            .flatMap { it.taskRuns.values }
-            .associate { it.id to it.attempt }
-        migrated = migrated.copy(
-            version = 3,
-            runs = migrated.runs.map { run ->
-                run.copy(
-                    taskRuns = run.taskRuns.mapValues { (_, taskRun) ->
-                        taskRun.copy(
-                            artifacts = taskRun.artifacts
-                                .map { it.withAttemptScopedId(taskRun.attempt) }
-                                .distinctBy { it.id },
-                        )
-                    },
-                )
-            },
-            artifacts = migrated.artifacts
-                .map { artifact ->
-                    artifact.withAttemptScopedId(attemptsByTaskRunId[artifact.taskRunId] ?: 1)
-                }
-                .distinctBy { it.id },
-        )
-    }
-    return migrated
-}
-
-private fun ArtifactRef.withAttemptScopedId(attempt: Int): ArtifactRef {
-    val rawId = id.value
-    val genericPrefix = "${taskRunId.value}:${kind}:"
-    if (rawId.startsWith(genericPrefix)) {
-        val suffix = rawId.removePrefix(genericPrefix)
-        if (':' !in suffix) {
-            return copy(id = ArtifactId("$genericPrefix$attempt:$suffix"))
-        }
-        return this
-    }
-
-    val githubPrefix = "${taskRunId.value}:github-action:"
-    if (rawId.startsWith(githubPrefix)) {
-        val suffix = rawId.removePrefix(githubPrefix)
-        if (!suffix.startsWith("$attempt:")) {
-            return copy(id = ArtifactId("$githubPrefix$attempt:$suffix"))
-        }
-    }
-    return this
+    return snapshot.copy(version = CURRENT_SCHEMA_VERSION)
 }
 
 @Serializable

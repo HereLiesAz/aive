@@ -144,23 +144,54 @@ class HabitDeclineRestartsCountTest {
         assertTrue(eligible(habit(reloaded)))
         val cut = Json.decodeFromString(ListSerializer(ProcedureTrace.serializer()), json).filter { it.workflowId != "r7" }
         assertFalse(eligible(habit(cut)))
+        // The pre-decline contrast survives the reload as history, with no decision needed.
+        val noDecision = reloaded.filter { it.deliberation == null }
+        assertTrue(habit(noDecision).openContrasts.isEmpty())
+        assertEquals(1, habit(noDecision).contrastsBeforeDecline.size)
+        assertTrue(eligible(habit(noDecision)))
     }
 
     @Test
-    fun aTurnedBackUseStillOpensAContrastUntilADecisionAnswersIt() {
-        // The contrast gate is unchanged by the ruling: the same configured values completed and turned back stays open until written about.
+    fun rejectThenThreeVerifiedUsesWithNoContrastSinceIsEligible() {
         val h = habit((1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + (5..7).flatMap { approvedUse("r$it", it * 10L) })
         assertEquals(3, h.verifiedUses)
-        assertEquals(1, h.openContrasts.size)
-        assertFalse(eligible(h))
+        assertTrue(h.openContrasts.isEmpty())
+        assertEquals(1, h.contrastsBeforeDecline.size)
+        assertTrue(eligible(h))
+    }
+
+    @Test
+    fun aContrastFormedAfterTheDeclineBlocksUntilAStandsDecision() {
+        // A failure after the last decline, with completions after it, is a contrast formed since.
+        val failedSince = receipt("r7", 70).copy(outcome = ProcedureTraceOutcome.Failed)
+        val blocked = habit(
+            (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + failedSince +
+                (8..10).flatMap { approvedUse("r$it", it * 10L) },
+        )
+        assertEquals(1, blocked.openContrasts.size)
+        assertEquals(3, blocked.verifiedUses)
+        assertFalse(HabitStepReplay.eligible(blocked, ReplayLedgerState()))
+        val answered = habit(
+            (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + failedSince +
+                (8..10).flatMap { approvedUse("r$it", it * 10L) } + stands(200),
+        )
+        assertTrue(answered.openContrasts.isEmpty())
+        assertTrue(eligible(answered))
+    }
+
+    @Test
+    fun theContrastBeforeTheDeclineIsShownAsHistoryInTheOffer() {
+        val h = habit((1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + (5..7).flatMap { approvedUse("r$it", it * 10L) })
+        val text = HabitOffers.describe(h, 1_000L)
+        assertTrue(text.contains("Contrast before the last decline (history, not open)"), text)
+        assertFalse(text.contains("Open contrast"), text)
     }
 
     @Test
     fun noQuarantineWithholdsAHabit() {
         val traces = (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40)
         assertEquals(1, habit(traces).rejectedUses)
-        // Quarantine no longer exists: the legacy list withholds nothing.
+        // Quarantine does not exist: nothing withholds an eligible habit for good.
         assertTrue(eligible(habit((1..3).flatMap { approvedUse("r$it", it * 10L) })))
-        assertTrue(HabitStepReplay.eligible(habit((1..3).flatMap { approvedUse("r$it", it * 10L) }), ReplayLedgerState(quarantinedOperations = listOf(op))))
     }
 }

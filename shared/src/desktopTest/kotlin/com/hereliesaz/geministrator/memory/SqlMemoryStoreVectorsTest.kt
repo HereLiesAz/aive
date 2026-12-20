@@ -2,12 +2,11 @@ package com.hereliesaz.geministrator.memory
 
 import kotlinx.coroutines.runBlocking
 import java.io.File
-import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The vectors a bank saves for recall: a round trip, pages, spaces, and a bank made before the table existed. */
+/** The vectors a bank saves for recall: a round trip, pages, spaces. */
 class SqlMemoryStoreVectorsTest {
     private fun file() = File.createTempFile("aive-vectors", ".db").apply { deleteOnExit() }
 
@@ -60,24 +59,5 @@ class SqlMemoryStoreVectorsTest {
         val node = MemoryNode(MemoryNodeId("n2"), MemoryNodeKind.Phrase, "another", createdAtEpochMillis = 1L)
         assertTrue(store.commit(store.revision(), MemoryStoreMutation(nodesToAdd = listOf(node))))
         assertEquals(listOf("n1"), store.loaded("a").keys.toList())
-    }
-
-    @Test
-    fun aBankMadeBeforeTheTableExistedIsUpgradedInPlace() = runBlocking {
-        val path = file()
-        desktopSqlMemoryStore(path).close()
-        // Make it look like a bank from before: no vector table, the old schema version.
-        DriverManager.getConnection("jdbc:sqlite:${path.absolutePath}").use { connection ->
-            connection.createStatement().use { it.execute("DROP TABLE memory_vector") }
-            // 2.sqm (the word index) is applied after 1.sqm, so a version-1 bank has no term table either.
-            connection.createStatement().use { it.execute("DROP TABLE memory_term") }
-            // 3.sqm (the episode source column) too.
-            connection.createStatement().use { it.execute("DROP INDEX memory_episode_source") }
-            connection.createStatement().use { it.execute("ALTER TABLE memory_episode DROP COLUMN source_session_id") }
-            connection.createStatement().use { it.execute("PRAGMA user_version = 1") }
-        }
-        val store = desktopSqlMemoryStore(path)
-        store.vectors.save("a", listOf(StoredVector("n1", 1, vector(1))))
-        assertEquals(1, store.loaded("a").size)
     }
 }

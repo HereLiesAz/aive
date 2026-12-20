@@ -139,9 +139,12 @@ private class ProgrammaticSalienceFilter(now: () -> Long) :
         packet.items.forEachIndexed { index, section ->
             val sourceKind = section.metadata["sourceKind"]
             val prompt = sourceKind in PROMPT_KINDS
+            // An action is structured (an operation, its arguments, a raw result), so it is not prose to judge by its words, and two
+            // calls of one frame that differ in an argument are two memories the fold weighs, never near-duplicates (ActionFold).
+            val action = sourceKind == MemorySourceKind.Action.name
             val (text, collapsed) = MemorySalienceFeatures.collapseRepeatedLines(section.text.trim())
             // User prompts are never dropped; everything else loses noise and repeats.
-            if (!prompt && (text.isNoise() || MemorySalienceFeatures.isToolNoise(text) || text.isFewWords(wordNet))) return@forEachIndexed
+            if (!prompt && !action && (text.isNoise() || MemorySalienceFeatures.isToolNoise(text) || text.isFewWords(wordNet))) return@forEachIndexed
             if (text.isBlank()) return@forEachIndexed
             val shingles = MemorySalienceFeatures.shingles(text)
             if (!seen.add(text.memorySemanticKey())) {
@@ -149,7 +152,7 @@ private class ProgrammaticSalienceFilter(now: () -> Long) :
                 return@forEachIndexed
             }
             val original = kept.firstOrNull { MemorySalienceFeatures.jaccard(it.shingles, shingles) >= NEAR_DUPLICATE }
-            if (original != null && !prompt) {
+            if (original != null && !prompt && !action) {
                 original.duplicates++
                 return@forEachIndexed
             }

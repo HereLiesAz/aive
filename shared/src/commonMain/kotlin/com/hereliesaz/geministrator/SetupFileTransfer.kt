@@ -22,7 +22,6 @@ import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
 import com.hereliesaz.geministrator.persistence.PersistenceSnapshot
 import com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
-import com.hereliesaz.geministrator.persistence.migrate
 import com.russhwolf.settings.Settings
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -138,7 +137,7 @@ class SetupFileTransfer(
     }
 
     /**
-     * Validates everything first (schema migration, inference JSON), then writes. A file that fails
+     * Validates everything first (workflow schema version, inference JSON), then writes. A file that fails
      * validation writes nothing.
      */
     suspend fun apply(contents: SetupFileContents, secrets: SetupSecrets = SetupSecrets()): SetupImportSummary {
@@ -148,13 +147,11 @@ class SetupFileTransfer(
                 "Setup file workflow schema ${contents.workflowSchemaVersion} is not supported",
             )
         }
-        val workflow = migrate(
-            PersistenceSnapshot(
-                version = contents.workflowSchemaVersion,
-                projects = contents.projects,
-                definitions = contents.definitions,
-                roles = contents.roles,
-            ),
+        val workflow = PersistenceSnapshot(
+            version = contents.workflowSchemaVersion,
+            projects = contents.projects,
+            definitions = contents.definitions,
+            roles = contents.roles,
         )
         // Every setting is checked against what its owning store accepts. A file is untrusted: it must not
         // point a credentialed destination somewhere new, replace trust anchors, or install another

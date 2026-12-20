@@ -418,13 +418,29 @@ class MemoryConsolidator(
                         return MemoryConsolidationResult.Declined(entry.id, reason)
                     }
                 }
+                // An action fold fitted to its size limit must still be its frame's skeleton: a cut that lost an argument line would
+                // be another frame's memory. The fold is declined and its members stay side by side.
+                val actionFold = plan.bridge?.action
+                val version = fitted.nodesToAdd.firstOrNull()
+                if (entry.stage == MemoryConsolidationStage.Condensation && actionFold != null && version != null &&
+                    ActionFold.readFolded(version.text)?.frame != actionFold.frame
+                ) {
+                    val reason = "Action fold fitted to its size limit is no longer its frame's skeleton"
+                    decline(processing, requireNotNull(plan.clusterKey), reason)
+                    return MemoryConsolidationResult.Declined(entry.id, reason)
+                }
+                val register = if (actionFold != null && version != null) {
+                    ActionFold.register(latest, actionFold, version, plan.packet.items.mapTo(hashSetOf()) { MemoryNodeId(it.id) }, nowEpochMillis)
+                } else {
+                    MemoryStoreMutation()
+                }
                 if (
                     store.commit(
                         expectedRevision = latest.revision,
                         mutation = MemoryStoreMutation(
                             sectionsToAdd = fitted.sectionsToAdd,
-                            nodesToAdd = fitted.nodesToAdd,
-                            edgesToAdd = fitted.edgesToAdd + condensationEngineEdges(latest, entry.stage, plan, batch),
+                            nodesToAdd = fitted.nodesToAdd + register.nodesToAdd,
+                            edgesToAdd = fitted.edgesToAdd + condensationEngineEdges(latest, entry.stage, plan, batch) + register.edgesToAdd,
                             queueUpserts = listOf(nextEntry),
                         ),
                     )
@@ -524,6 +540,27 @@ class MemoryConsolidator(
                     condensationKind = fold.bridge.kind,
                     clusterKey = clusterKey,
                     bridge = BridgeFold(fold.terms, fold.bridge.text),
+                )
+            }?.let { return it }
+            // Repeated actions of one frame whose arguments vary fold into one memory with the varying arguments as slots.
+            snapshot.actionFolds(policy, entry.episodeId, protectedEpisodeIds, episode.projectId).firstNotNullOfOrNull { fold ->
+                val items = fold.members.map(MemoryNode::asWorkItem)
+                if (items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@firstNotNullOfOrNull null
+                val clusterKey = items.clusterKey()
+                PacketPlan(
+                    packet = MemoryWorkPacket(
+                        queueId = entry.id,
+                        episodeId = entry.episodeId,
+                        stage = entry.stage,
+                        packetKey = "action-${clusterKey.hashCode().toString(16)}",
+                        items = items,
+                        instruction = ACTION_FOLD_INSTRUCTION,
+                    ),
+                    consumed = items.size,
+                    hasMore = true,
+                    condensationKind = MemoryNodeKind.Context,
+                    clusterKey = clusterKey,
+                    bridge = BridgeFold(null, fold.plan.text, fold.plan),
                 )
             }?.let { return it }
             // A newest member that states what its older members differ on carries the result in its own words.
@@ -1374,7 +1411,7 @@ private const val BRIDGE_INSTRUCTION: String =
  * A bridge fold: a contrasting pair and the memory that says both sides. [text] is the bridge's own
  * wording (the agent's words); [terms] are what it, and its fitted version, must still say.
  */
-private class BridgeFold(val terms: MemoryContrast.BridgeTerms?, val text: String) {
+private class BridgeFold(val terms: MemoryContrast.BridgeTerms?, val text: String, val action: ActionFold.Plan? = null) {
     /**
      * The version the cluster folds into: the bridge's text, linked (`CondensedFrom`) to every member.
      * Fitting to the size budget, the claim check against the bridge's claims and the `Supersedes` edges
@@ -1383,7 +1420,8 @@ private class BridgeFold(val terms: MemoryContrast.BridgeTerms?, val text: Strin
      */
     fun batch(packet: MemoryWorkPacket, nowEpochMillis: Long): MemoryMutationBatch {
         val items = packet.items
-        val id = MemoryNodeId("bridge:${MemoryVariantRegister.stableHash(items.map { it.id }.sorted().joinToString("|"))}")
+        val prefix = if (action != null) ActionFold.ID_PREFIX else "bridge:"
+        val id = MemoryNodeId("$prefix${MemoryVariantRegister.stableHash(items.map { it.id }.sorted().joinToString("|"))}")
         fun ids(key: String) = items.flatMap { it.metadata[key].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty) }
         val node = MemoryNode(
             id = id,
@@ -1394,7 +1432,16 @@ private class BridgeFold(val terms: MemoryContrast.BridgeTerms?, val text: Strin
             salience = items.maxOf { it.metadata["salience"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.5f },
             confidence = items.minOf { it.metadata["confidence"]?.toFloatOrNull() ?: 1f },
             createdAtEpochMillis = nowEpochMillis,
-            metadata = mapOf("semanticSource" to "bridge-fold", "bridge" to items.first().id, "folded" to items.joinToString(",") { it.id }),
+            metadata = if (action != null) {
+                mapOf(
+                    "semanticSource" to ActionFold.SOURCE,
+                    ActionFold.FRAME to action.frame,
+                    ActionFold.SLOTS to action.step.slots.joinToString(","),
+                    "folded" to items.joinToString(",") { it.id },
+                )
+            } else {
+                mapOf("semanticSource" to "bridge-fold", "bridge" to items.first().id, "folded" to items.joinToString(",") { it.id })
+            },
         )
         val edges = items.map { item ->
             MemoryEdge(
@@ -1507,6 +1554,49 @@ private fun MemorySnapshot.bridgeFolds(
             BridgeCluster(m, core + extras, p.terms)
         }
     }
+}
+
+private const val ACTION_FOLD_INSTRUCTION: String =
+    "Fold repeated actions of one frame, whose arguments vary, into one memory whose varying arguments are slots. The engine writes this; no clerk is asked."
+
+/** A cluster of one frame's current action memories and the fold they make ([ActionFold]). */
+private class ActionCluster(val members: List<MemoryNode>, val plan: ActionFold.Plan)
+
+/**
+ * The clusters of current action memories (Context memories that state an action, or that this engine folded from some) of one
+ * frame, at least one of them from the episode being condensed. Deterministic and judgment-free: the frame is the operation, the
+ * sorted argument names and ok or error ([ActionFold.Step.frame]); an earlier fold comes first, then the rest by time, up to the
+ * batch size, and the next pass folds what is left into the version. Repeats count: members that state the same values fold too.
+ */
+private fun MemorySnapshot.actionFolds(
+    policy: MemoryConsolidationPolicy,
+    episodeId: MemoryEpisodeId,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    projectId: String?,
+): List<ActionCluster> {
+    val sections = ActionFold.actionSections(this)
+    val steps = ActionFold.stepsOf(this, sections)
+    if (steps.isEmpty()) return emptyList()
+    val episodesById = episodes.associateBy(MemoryEpisode::id)
+    val superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
+    val folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to }
+    val current = nodes.filter { node ->
+        node.id in steps && node.id !in superseded && node.id !in folded &&
+            node.sourceEpisodeIds.isNotEmpty() &&
+            node.sourceEpisodeIds.none { it in protectedEpisodeIds } &&
+            node.sourceEpisodeIds.all { episodesById[it]?.projectId == projectId }
+    }
+    fun latest(node: MemoryNode): Long = node.sourceEpisodeIds.mapNotNull { episodesById[it]?.createdAtEpochMillis }.maxOrNull() ?: Long.MAX_VALUE
+    val batch = maxOf(policy.condensationBatchSize, 3)
+    return current.groupBy { steps.getValue(it.id).frame }
+        .filterValues { group -> group.size >= 2 && group.any { episodeId in it.sourceEpisodeIds } }
+        .entries.sortedBy { it.key }
+        .mapNotNull { (_, group) ->
+            val members = group
+                .sortedWith(compareByDescending<MemoryNode> { it.metadata["semanticSource"] == ActionFold.SOURCE }.thenBy { latest(it) }.thenBy { it.id.value })
+                .take(batch)
+            ActionFold.plan(members.map { it to steps.getValue(it.id) })?.let { ActionCluster(members, it) }
+        }
 }
 
 private fun instructionFor(stage: MemoryConsolidationStage): String = when (stage) {

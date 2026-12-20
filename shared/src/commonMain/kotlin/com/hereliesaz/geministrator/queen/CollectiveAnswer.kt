@@ -35,7 +35,7 @@ internal data class CollectiveAssessment(val role: String, val text: String,
     val sourceId: String? = null, val modelId: String? = null,
     val specialistId: String? = null, val crossExamination: Boolean = false,
     val respondsTo: Int? = null, val persuadedBy: Int? = null,
-    /** Host-selected evidence references included in the prompt of this returned reply; legacy field name retained. */
+    /** Host-selected evidence references included in the prompt of this returned reply. */
     val observationIds: List<String> = emptyList())
 
 /** One answer and the independently obtained advice that the Keeper may inspect. */
@@ -46,7 +46,7 @@ internal data class CollectiveAnswer(
     val unavailable: List<String>,
     /** A specialist explicitly requested another examination; absence of a reply is not resolution. */
     val reviewRequested: Boolean = false,
-    /** Legacy turns have no recorded stop reason. */
+    /** Null when the turn recorded no stop reason. */
     val stop: DeliberationStop? = null,
     /** Requests without a returned examination, by their one-based argument indices. */
     val unexaminedRequests: List<Int> = emptyList(),

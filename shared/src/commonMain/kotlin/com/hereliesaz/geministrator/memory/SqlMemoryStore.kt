@@ -83,12 +83,8 @@ class SqlMemoryStore(
         else queries.edgesTouching(id.value, id.value, limit.toLong()).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) }
     }
 
-    /** Whether every memory already in the bank has its words in `memory_term` (a bank made before the table existed is filled once). */
-    private var termsReady = false
-
     override suspend fun candidatesByTerms(terms: Collection<String>, limit: Int): List<MemoryNodeId> = mutex.withLock {
         if (terms.isEmpty() || limit <= 0) return@withLock emptyList()
-        ensureTermIndexUnlocked()
         terms.distinct().chunked(ID_CHUNK).flatMap { chunk -> queries.termCandidates(chunk, limit.toLong()).awaitAsList().map { it.node_id to it.hits } }
             .groupBy({ it.first }, { it.second }).mapValues { (_, hits) -> hits.sum() }.entries
             .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
@@ -100,7 +96,6 @@ class SqlMemoryStore(
     override suspend fun memoryCount(): Int = mutex.withLock { queries.clerkCount().awaitAsOne().toInt() }
 
     override suspend fun termMemoryCount(term: String): Int? = mutex.withLock {
-        ensureTermIndexUnlocked()
         queries.termMemoryCount(term).awaitAsOne().toInt()
     }
 
@@ -114,27 +109,8 @@ class SqlMemoryStore(
         else queries.nodesWithoutVectors(space, limit.toLong()).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
     }
 
-    /** Whether every episode already in the bank has its source session recorded in the column (a bank made before it existed is filled once, a page at a time). */
-    private var sourcesReady = false
-
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = mutex.withLock {
-        ensureEpisodeSourcesUnlocked()
         queries.episodesBySource(sourceSessionId).awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) }
-    }
-
-    private suspend fun ensureEpisodeSourcesUnlocked() {
-        if (sourcesReady) return
-        var after = ""
-        while (true) {
-            val page = queries.episodesWithoutSource(after, TERM_PAGE.toLong()).awaitAsList()
-            if (page.isEmpty()) break
-            database.transaction {
-                page.forEach { row -> queries.setEpisodeSource(decodeRow(MemoryEpisode.serializer(), row.body).sourceSessionId, row.id) }
-            }
-            after = page.last().id
-            if (page.size < TERM_PAGE) break
-        }
-        sourcesReady = true
     }
 
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = mutex.withLock {
@@ -157,28 +133,6 @@ class SqlMemoryStore(
         ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
             queries.episodesByIds(chunk).awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) }
         }
-    }
-
-    /** Fills the word index for memories written before it existed: a page at a time, resuming where it stopped. */
-    private suspend fun ensureTermIndexUnlocked() {
-        if (termsReady) return
-        if (queries.metaValue(TERMS_COMPLETE).awaitAsOneOrNull() == "1") { termsReady = true; return }
-        var after = queries.metaValue(TERMS_CURSOR).awaitAsOneOrNull().orEmpty()
-        while (true) {
-            val page = queries.nodesAfterRow(after, TERM_PAGE.toLong()).awaitAsList()
-            if (page.isEmpty()) break
-            database.transaction {
-                page.forEach { row ->
-                    val node = decodeRow(MemoryNode.serializer(), row.body)
-                    if (node.kind.isClerkMemory) memoryIndexTerms(node).forEach { term -> queries.insertTerm(term, node.id.value) }
-                }
-                after = page.last().id
-                queries.setMeta(TERMS_CURSOR, after)
-            }
-            if (page.size < TERM_PAGE) break
-        }
-        queries.setMeta(TERMS_COMPLETE, "1")
-        termsReady = true
     }
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
@@ -317,6 +271,3 @@ internal fun memoryLoadLine(snapshot: MemorySnapshot, millis: Long): String =
 /** Vectors read back at a time, so a large bank is not held twice while it loads. */
 private const val VECTOR_PAGE = 1_000
 private const val ID_CHUNK = 500
-private const val TERM_PAGE = 500
-private const val TERMS_COMPLETE = "terms_complete"
-private const val TERMS_CURSOR = "terms_cursor_id"

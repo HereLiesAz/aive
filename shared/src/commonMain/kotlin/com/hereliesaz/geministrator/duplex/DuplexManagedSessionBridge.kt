@@ -131,8 +131,9 @@ class DuplexSessionObserver(
             is AgentEvent.PlanGenerated -> event.summary
             is AgentEvent.ArtifactProduced -> event.artifact.label
             is AgentEvent.Failed -> event.reason
-            // Thinking is intentionally not exported; approvals and usage are internal signals.
-            is AgentEvent.Thinking, is AgentEvent.PlanApproved, is AgentEvent.Completed,
+            // Thinking is intentionally not exported; approvals and usage are internal signals. An action's arguments and
+            // results are the agent's own (the peer already sees the progress line that announced it).
+            is AgentEvent.Thinking, is AgentEvent.ActionPerformed, is AgentEvent.PlanApproved, is AgentEvent.Completed,
             is AgentEvent.UsageReported -> null
         }?.takeIf { it.isNotBlank() } ?: return
         try {

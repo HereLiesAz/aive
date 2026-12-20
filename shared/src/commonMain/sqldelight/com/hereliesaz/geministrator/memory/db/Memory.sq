@@ -65,7 +65,7 @@ CREATE TABLE memory_vector (
 );
 
 -- The words of each clerk-made memory, so recall can start from a few words and reach the memories that hold them without reading the bank.
--- Filled as memories are written; a bank made before it existed is filled once, in pages (docs/architecture/BOUNDED_MEMORY.md).
+-- Filled as memories are written (docs/architecture/BOUNDED_MEMORY.md).
 CREATE TABLE memory_term (
     term TEXT NOT NULL,
     node_id TEXT NOT NULL,
@@ -104,12 +104,6 @@ SELECT body FROM memory_edge WHERE from_id = ? OR to_id = ? ORDER BY rowid LIMIT
 
 episodesBySource:
 SELECT body FROM memory_episode WHERE source_session_id = ? ORDER BY rowid;
-
-episodesWithoutSource:
-SELECT id, body FROM memory_episode WHERE source_session_id IS NULL AND id > ? ORDER BY id LIMIT ?;
-
-setEpisodeSource:
-UPDATE memory_episode SET source_session_id = ? WHERE id = ?;
 
 firstNodeId:
 SELECT id FROM memory_node ORDER BY rowid LIMIT 1;
@@ -185,9 +179,6 @@ INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?);
 
 termCandidates:
 SELECT node_id, COUNT(*) AS hits FROM memory_term WHERE term IN ? GROUP BY node_id ORDER BY hits DESC, node_id LIMIT ?;
-
-nodesAfterRow:
-SELECT id, body FROM memory_node WHERE id > ? ORDER BY id LIMIT ?;
 
 episodesByIds:
 SELECT body FROM memory_episode WHERE id IN ?;

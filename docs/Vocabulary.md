@@ -10,7 +10,7 @@ protocol fields do not follow it.
 | **Swarm** | workflow (`WorkflowDefinition`, `WorkflowRun` for one execution; `workflow` in code, files and persisted keys) | The saved plan: the queen, her creatures and the strands between them. In the world it is the hive on show; the swarm library, **New swarm**, the Store's Swarms tab and Schedules are not in the world. |
 | **Hive** | the goal (today `Project` and the objective; D17: the project becomes the hive and gains a goal) | What you want done: the breadcrumb's **Hive**, **Feed the hive**. A hive can have many runs, and a swarm can serve many hives. |
 | **Swarm** (one execution) | `WorkflowRun` (one execution of a swarm for a hive) | **Start**, **Continue**, **Stop**, the Work panel's list of past swarms. D3 (ruled): the noun for one execution is "swarm"; "run" is not a noun in user text. |
-| **Rest** / **Wake** | your pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the pill then reads **Rested · Wake**. D4 (ruled). The Nanny's freeze (Resume after her review), a paused consolidation and a spend stop are different things and keep their words. |
+| **Rest** / **Wake** | your pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the pill then reads **Rested · Wake**. D4 (ruled). The Nanny's freeze (Resume after her review) and a spend stop are different things and keep their words. |
 | **Orphan** | drifter (`A2aDrifters`, `DrifterTrouble`, `drifter-` role ids) | A remote A2A agent you can bring in and connect. No control for it in the world today. |
 | **Antagonist** | `AntagonistReview`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that reviews unasked and may plead to take over one role; its takeover ask is a card in Asks. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The pale water bears that walk the memory network and collect a finished creature's spores. |
@@ -48,7 +48,7 @@ breeding: "Where there are eggs hatching, that is breeding."
   only as a verb (execute or operate: "runs on this computer", "models that run here", "Run a cycle now", "Run tests"),
   in shell commands and version numbers, and in GitHub's own terms. Code identifiers and persisted keys keep `run`.
 - **D4:** your pause of a swarm is **Rest** and **Wake** ("Rest", "Rested · Wake"). Stop stays Stop. The
-  Nanny's freeze keeps Resume (it is her review, not your rest), and the tour's Pause, a paused consolidation
+  Nanny's freeze keeps Resume (it is her review, not your rest), and the tour's Pause
   and a spend stop are not this and keep their words.
 
 What the UI strings do today (audited, `values/*.xml`): no string says "breeding" (the hatching strings say hatched,

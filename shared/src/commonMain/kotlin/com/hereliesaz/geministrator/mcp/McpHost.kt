@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.mcp
 
 import io.ktor.client.HttpClient
+import com.hereliesaz.geministrator.providers.ActionGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,8 @@ data class McpToolOutcome(
      * Never given to a model unfenced.
      */
     val rawText: String = text,
+    /** What the keeper's consent rule did for this call: the fact the capture of the action records (`ActionRecord.gate`). */
+    val gate: ActionGate = ActionGate.None,
 )
 
 /** The tools one run may offer its model, and the way to call them under the run's consent. */
@@ -183,7 +186,7 @@ class McpHost(
         override suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome {
             val offer = byName[offerName]
                 ?: return McpToolOutcome(offerName, "", "", offerName, "No tool named $offerName was offered.", isError = true)
-            fun outcome(text: String, isError: Boolean, rawText: String = text) = McpToolOutcome(
+            fun outcome(text: String, isError: Boolean, rawText: String = text, gate: ActionGate = ActionGate.None) = McpToolOutcome(
                 offerName = offer.name,
                 serverId = offer.serverId,
                 serverName = offer.serverName,
@@ -191,22 +194,22 @@ class McpHost(
                 text = text,
                 isError = isError,
                 rawText = rawText,
+                gate = gate,
             )
             val server = _servers.value.firstOrNull { it.id == offer.serverId }
                 ?: return outcome("The MCP server ${offer.serverName} was removed.", isError = true)
-            if (!allowed(server, offer, arguments)) {
-                return outcome("The user did not allow tools from ${server.name} in this run. Continue without them.", isError = true)
-            }
+            val gate = allowed(server, offer, arguments)
+                ?: return outcome("The user did not allow tools from ${server.name} in this run. Continue without them.", isError = true)
             return try {
                 val result = client(server).callTool(offer.toolName, arguments, elicitorFor(server, offer.toolName))
                 val rendered = result.renderText()
-                outcome(fenceExternal(server, offer.toolName, rendered), result.isError, rawText = rendered)
+                outcome(fenceExternal(server, offer.toolName, rendered), result.isError, rawText = rendered, gate = gate)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 // Refusals, unanswerable input and ended tasks are about this call, not the connection.
                 if (failure !is McpRpcException && failure !is McpInputRequiredException && failure !is McpTaskException) dropClient(server.id)
-                outcome("The tool call failed: ${failure.message ?: failure::class.simpleName}", isError = true)
+                outcome("The tool call failed: ${failure.message ?: failure::class.simpleName}", isError = true, gate = gate)
             }
         }
 
@@ -229,9 +232,10 @@ class McpHost(
             }
         }
 
-        private suspend fun allowed(server: McpServerConfig, offer: McpToolOffer, arguments: JsonObject): Boolean {
-            if (server.alwaysAllowed) return true
-            if (!offer.destructive && mutex.withLock { runConsents[runKey]?.contains(server.id) == true }) return true
+        /** How the keeper's consent let this call through, or null when it did not (a refusal). */
+        private suspend fun allowed(server: McpServerConfig, offer: McpToolOffer, arguments: JsonObject): ActionGate? {
+            if (server.alwaysAllowed) return ActionGate.McpConsentAlways
+            if (!offer.destructive && mutex.withLock { runConsents[runKey]?.contains(server.id) == true }) return ActionGate.McpConsentRun
             val decision = consent.decide(
                 McpConsentRequest(
                     serverId = server.id,
@@ -243,17 +247,17 @@ class McpHost(
                 ),
             )
             when (decision) {
-                McpConsentDecision.Deny -> return false
+                McpConsentDecision.Deny -> return null
                 McpConsentDecision.AllowAlways -> setAlwaysAllowed(server.id, true)
                 McpConsentDecision.AllowForRun -> Unit
             }
             // A destructive-looking call is approved alone: nothing is remembered for the run.
-            if (offer.destructive) return true
+            if (offer.destructive) return ActionGate.McpConsentEach
             mutex.withLock {
                 runConsents.getOrPut(runKey) { mutableSetOf() } += server.id
                 while (runConsents.size > MAX_REMEMBERED_RUNS) runConsents.remove(runConsents.keys.first())
             }
-            return true
+            return if (decision == McpConsentDecision.AllowAlways) ActionGate.McpConsentAlways else ActionGate.McpConsentRun
         }
     }
 

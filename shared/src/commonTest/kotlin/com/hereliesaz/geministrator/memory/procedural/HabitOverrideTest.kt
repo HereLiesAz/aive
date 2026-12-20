@@ -139,7 +139,7 @@ class HabitOverrideTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 100L },
         )
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run -> controller.procedureTraceSink.record(use(run, 10L + index)) }
         val overrides = ProcedureDeliberationOutcome.Overrides
         assertFalse(controller.deliberateHabit("w3", old, overrides, "keeper", "Wrong stage."))
