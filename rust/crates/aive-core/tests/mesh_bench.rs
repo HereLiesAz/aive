@@ -89,3 +89,35 @@ fn mycelium_at_the_world_budget() {
         );
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn antagonist_per_creature() {
+    use aive_core::mesh::antagonist::{build, Body};
+    println!("one Antagonist (opaque), best of 5:");
+    println!("detail | vertices | MB    | ms");
+    for keep_every in [1, 2, 3] {
+        let mut best = f64::MAX;
+        let mut sink = VertexSink::new();
+        for _ in 0..5 {
+            sink = VertexSink::new();
+            let start = Instant::now();
+            build(
+                &Body {
+                    position: [1.0, 0.0, 2.0],
+                    radius: 0.6,
+                    seed: 1234,
+                    blur_scale: 1.0,
+                    keep_every,
+                },
+                &mut sink,
+            );
+            best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "{keep_every:6} | {:8} | {:5.2} | {best:.2}",
+            sink.vertex_count(),
+            (sink.float_count() * 4) as f64 / 1_048_576.0
+        );
+    }
+}

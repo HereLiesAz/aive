@@ -7,3 +7,5 @@ internal actual fun buildMyceliumNative(
     cinematic: Boolean,
     sink: (FloatArray, Int) -> Unit,
 ): Boolean = false
+
+internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean = false
