@@ -54,6 +54,26 @@ import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
+import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.events.WorkflowEvent
+import com.hereliesaz.geministrator.events.WorkflowEventSink
+import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
+import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
+import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
+import com.hereliesaz.geministrator.memory.procedural.ProcedureKind
+import com.hereliesaz.geministrator.memory.procedural.ProcedureMutation
+import com.hereliesaz.geministrator.memory.procedural.ProcedureParameter
+import com.hereliesaz.geministrator.memory.procedural.ProcedureParameterType
+import com.hereliesaz.geministrator.memory.procedural.ProcedureReference
+import com.hereliesaz.geministrator.memory.procedural.ProcedureSideEffect
+import com.hereliesaz.geministrator.memory.procedural.ProcedureStep
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
+import com.hereliesaz.geministrator.memory.procedural.nativeHabitObserver
+import com.hereliesaz.geministrator.memory.procedural.openNativeProcedureStore
+import com.hereliesaz.geministrator.workflow.HabitReplayObserver
 import com.hereliesaz.geministrator.memory.MemoryConsolidationPolicy
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
@@ -701,6 +721,113 @@ class NativeCoreParityTest {
         assertTrue(compared >= 4, "only $compared hits were compared")
         assertFailsWith<NativeCoreUnavailable> { recallBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, MemoryQuery("x")) }
         store.close()
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event. Not yet run: Gradle is
+    // not run for this change.
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    private fun procedureReceipt(workflow: String, run: String, at: Long) = ProcedureTrace(
+        workflowId = workflow, projectId = "project", taskRunId = "tr-$run", taskDefinitionId = "build", attempt = 1,
+        phase = ProcedureTracePhase.Reconcile, executorKind = "GitHubAction", outcome = ProcedureTraceOutcome.Completed,
+        recordedAtEpochMillis = at, operation = "github-action:ci.yml",
+    )
+
+    private fun procedureDefinition(workflow: String, version: Int) = ProcedureDefinition(
+        ref = ProcedureReference(workflow, "android.verify-build", version),
+        kind = ProcedureKind.Reflex,
+        summary = "Verify an Android build",
+        contentDigest = "sha256:" + "a".repeat(64),
+        sourceEpisodeIds = setOf(MemoryEpisodeId("episode-1")),
+        parameters = listOf(ProcedureParameter("module", ProcedureParameterType.Identifier)),
+        steps = listOf(ProcedureStep("build", "TestRunner", "gradle-test", ProcedureSideEffect.ReadOnly, mapOf("module" to "module"))),
+        verificationChecks = listOf("test-exit-zero"),
+        createdAtEpochMillis = 42,
+    )
+
+    /**
+     * The Rust-owned procedure bank in a file of its own, against [InMemoryProcedureStore] (the oracle: the SQL store runs the same
+     * invariants): the same commits give the same snapshots, the same refusals are refused, and a revision conflict is `false`.
+     */
+    @Test
+    fun theNativeProcedureStoreKeepsWhatTheKotlinStoreKeeps() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-procedures", ".db").apply { delete(); deleteOnExit() }
+        val native = assertNotNull(openNativeProcedureStore("root", file.absolutePath))
+        val oracle = InMemoryProcedureStore("root")
+        val definition = procedureDefinition("root", 1)
+        val first = ProcedureMutation(definitionsToAdd = listOf(definition), tracesToAdd = listOf(procedureReceipt("root", "a", 10)))
+        val second = ProcedureMutation(tracesToAdd = listOf(procedureReceipt("root", "b", 20)))
+        assertTrue(oracle.commit(0, first))
+        assertTrue(native.commit(0, first))
+        assertEquals(false, native.commit(0, second), "a stale revision is a conflict, not an error")
+        assertTrue(oracle.commit(1, second))
+        assertTrue(native.commit(1, second))
+        assertEquals(oracle.read(), native.read())
+        assertEquals(oracle.traceOperations(), native.traceOperations())
+        assertEquals(oracle.tracesFor("github-action:ci.yml"), native.tracesFor("github-action:ci.yml"))
+        assertTrue(native.tracesFor("nothing").isEmpty())
+        // What the oracle refuses, the native store refuses, and neither changes.
+        val refused = listOf(
+            ProcedureMutation(definitionsToAdd = listOf(procedureDefinition("other", 1))),
+            ProcedureMutation(definitionsToAdd = listOf(definition)),
+            ProcedureMutation(tracesToAdd = listOf(procedureReceipt("root", "a", 10))),
+            ProcedureMutation(),
+        )
+        for (bad in refused) {
+            assertFailsWith<IllegalArgumentException> { oracle.commit(2, bad) }
+            assertFailsWith<IllegalArgumentException> { native.commit(2, bad) }
+        }
+        assertEquals(oracle.read(), native.read())
+        // A file: reopened, it is what was committed.
+        assertEquals(oracle.read(), assertNotNull(openNativeProcedureStore("root", file.absolutePath)).read())
+    }
+
+    /**
+     * A keeper declining a habit's approval task, then approving it, read through [nativeHabitObserver] and through the Kotlin
+     * [HabitReplayObserver] (the oracle): the same receipt and the same replay ledger afterwards. The decline is read once per observer.
+     */
+    @Test
+    fun theNativeHabitObserverReadsAnEventAsTheKotlinReplayObserverDoes() = runBlocking {
+        NativeCore.require()
+        val project = Project(ProjectId("project"), "p", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
+        val gate = TaskDefinition(
+            TaskDefinitionId("gate"), "Approve: Habit: github-action:ci.yml", "Approve the habit", null, executor = TaskExecutor.HumanApproval(),
+        )
+        val definition = WorkflowDefinition(WorkflowDefinitionId("wf"), "wf", tasks = listOf(gate))
+        fun run(status: TaskRunStatus) = WorkflowRun(
+            id = WorkflowRunId("run-1"), projectId = project.id, workflowDefinitionId = definition.id, objective = "o",
+            status = WorkflowRunStatus.Running,
+            taskRuns = mapOf(gate.id to TaskRun(TaskRunId("tr-gate"), gate.id, status, assignedRoleId = null)),
+            createdAtEpochMillis = 1L, updatedAtEpochMillis = 5_000L,
+        )
+        val kotlinReceipts = mutableListOf<ProcedureTrace>()
+        var stored: String? = "{}"
+        val ledger = HabitReplayLedger({ stored }, { stored = it })
+        val events = object : WorkflowEventSink {
+            override suspend fun append(event: WorkflowEvent) = Unit
+        }
+        val kotlin = HabitReplayObserver({ ledger }, { true }, events, proposable = { false }, sink = { ProcedureTraceSink { kotlinReceipts += it } })
+        val native = assertNotNull(nativeHabitObserver())
+
+        val declined = run(TaskRunStatus.Failed)
+        kotlin.observe(project, definition, declined)
+        val first = native.observe(project, definition, declined, "{}", true) { false }
+        assertEquals(1, kotlinReceipts.size)
+        assertEquals(kotlinReceipts, first.replay)
+        kotlin.observe(project, definition, declined)
+        assertTrue(native.observe(project, definition, declined, "{}", true) { false }.replay.isEmpty(), "the decline was read twice")
+        assertEquals(1, kotlinReceipts.size)
+
+        val approved = run(TaskRunStatus.Completed)
+        kotlin.observe(project, definition, approved)
+        val after = native.observe(project, definition, approved, "{}", true) { false }
+        val nativeLedger = assertNotNull(after.ledger)
+        assertEquals(ledger.state.value, HabitReplayLedger({ nativeLedger }, {}).state.value)
+        assertTrue("github-action:ci.yml" in ledger.state.value.continuedUseOperations)
+        // Without a ledger replay learns nothing.
+        assertTrue(assertNotNull(nativeHabitObserver()).observe(project, definition, declined, null, true) { false }.replay.isEmpty())
     }
 
     /**
