@@ -131,6 +131,8 @@ class MemoryBanks(
         override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = withBank(key) { it.episodesBySource(sourceSessionId) }
         override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = withBank(key) { it.nodesInEpisode(episodeId, kinds) }
         override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = withBank(key) { it.supersededAmong(ids) }
+        override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = withBank(key) { it.edgesOfRelation(relation, minWeight) }
+        override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = withBank(key) { it.edgesOfRelationTouching(relation, ids) }
 
         // A leased bank is a database bank: it answers keyed reads from its indexes.
         override val supportsKeyedRecall: Boolean get() = true
@@ -250,6 +252,8 @@ class WorkflowBankStore(
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = delegate.episodesBySource(sourceSessionId)
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = delegate.nodesInEpisode(episodeId, kinds)
     override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = delegate.supersededAmong(ids)
+    override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = delegate.edgesOfRelation(relation, minWeight)
+    override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = delegate.edgesOfRelationTouching(relation, ids)
 
     override val supportsKeyedRecall: Boolean get() = delegate.supportsKeyedRecall
 

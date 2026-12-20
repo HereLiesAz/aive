@@ -104,6 +104,16 @@ class SqlMemoryStore(
         else queries.nodesInEpisode(episodeId.value, kinds.map { it.name }).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
     }
 
+    override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = mutex.withLock {
+        queries.edgesOfRelation(relation.name).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) }.filter { it.weight >= minWeight }
+    }
+
+    override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = mutex.withLock {
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
+            queries.edgesOfRelationTouching(relation.name, chunk, chunk).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) }
+        }.distinctBy { it.id }
+    }
+
     override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = mutex.withLock {
         ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMapTo(hashSetOf()) { chunk ->
             queries.supersededAmong(chunk).awaitAsList().map { MemoryNodeId(it) }
