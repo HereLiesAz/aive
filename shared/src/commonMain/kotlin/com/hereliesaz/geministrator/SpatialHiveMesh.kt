@@ -193,6 +193,13 @@ internal expect fun buildMyceliumNative(
 ): Boolean
 
 /**
+ * The Antagonist [body] built by the native core (`aive_core::mesh::antagonist`), opaque, in the order [SpatialMeshBuilder.antagonist] would
+ * have built it, handed to [sink] a chunk at a time like [buildMyceliumNative]. Throws [NativeCoreUnavailable] where the library cannot be
+ * loaded (no Kotlin fallback on Android or the desktop); returns false in the browser, where the caller builds it. [keepEvery] is the builder's detail.
+ */
+internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+
+/**
  * The far water's cells are many but of few shapes, so each shape is built once and drawn at every place it is wanted, instead of once
  * per cell (the cells were about two thirds of the world's 40 MB). The first [templateFloats] floats of the world's vertices are the shapes,
  * one after another at the origin and size 1, in a template's own units; [places] is four floats an instance (x, y, z and size, which is
@@ -550,6 +557,18 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
             val at = glassChunks.reserve(piece)
             floats.copyInto(glassChunks.array, at, from, from + piece)
+            from += piece
+        }
+    }
+
+    /** Adds [count] floats of [floats], whole vertices built elsewhere (the native core), to the opaque range, in pieces no larger than a first chunk. */
+    fun appendOpaque(floats: FloatArray, count: Int) {
+        require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
+        var from = 0
+        while (from < count) {
+            val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
+            val at = chunks.reserve(piece)
+            floats.copyInto(chunks.array, at, from, from + piece)
             from += piece
         }
     }
@@ -2206,7 +2225,11 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     fun organism(b: SpatialRenderBody) {
         opticalAnchor = b.position
         opticalMultiplier = spatialBlurScale(b.blurScale)
-        if (b.form == "Antagonist") { surfaceMaterial = SpatialMaterials.Membrane; antagonist(b); return }
+        if (b.form == "Antagonist") {
+            surfaceMaterial = SpatialMaterials.Membrane
+            if (!buildAntagonistNative(b, keepEvery) { floats, count -> appendOpaque(floats, count) }) antagonist(b)
+            return
+        }
         if (b.form == TARDIGRADE_FORM) { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b); return }
         if (b.form == SELECTION_MARKER_FORM) { marker(b); return }
         if (b.form == RELEASED_SPORE_FORM) { sporeBead(b, rgb(1.1f,.8f,.3f)); return }

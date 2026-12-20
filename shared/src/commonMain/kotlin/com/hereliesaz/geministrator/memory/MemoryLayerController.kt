@@ -378,6 +378,8 @@ class MemoryLayerController(
         val watcher: MemoryCueWatcher,
         val request: AgentTaskRequest?,
         val pending: MutableList<String> = mutableListOf(),
+        /** Cue clouds that workflow events drew for this session (with the memories each recalled), delivered with its next event. */
+        val eventClouds: MutableList<Pair<String, List<String>>> = mutableListOf(),
         /** The protocol is starting context: given once, not with every prompt or cue. */
         var protocolGiven: Boolean = false,
         /** What the agent is dwelling on and how deep injections go; this session only, never stored. */
@@ -1025,6 +1027,9 @@ class MemoryLayerController(
 
     private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
     private var lastHabitReviewNote: String? = null
+    private val lastProcedureReviewNotes = HashMap<String, String>()
+    private val semanticOffsets = HashMap<String, Int>()
+    private var lastSemanticSkip: String? = null
     private val recollectionLinkers = RecentlyUsedMap<String, MemoryRecollectionLinker>(MAX_CACHED_WORKFLOWS)
 
     /**
@@ -1062,6 +1067,47 @@ class MemoryLayerController(
                     if (note != null && note != lastHabitReviewNote) journal.record("habits", note)
                     lastHabitReviewNote = note
                     flagged.size
+                },
+                MemoryResponsibilityDefaults.PROCEDURE_REVIEW to { budget: Int ->
+                    // Facts only, journaled when they change; no habit is disabled, demoted, merged or deleted.
+                    var remaining = budget
+                    for (workflow in banks.known()) {
+                        if (remaining <= 0) break
+                        runCatchingCancellable {
+                            val (note, spent) = ProcedureReview.review(formedHabits(workflow), remaining)
+                            remaining -= spent
+                            if (note != null && lastProcedureReviewNotes[workflow] != note) journal.record("procedures", "$workflow: $note".take(500))
+                            if (note == null) lastProcedureReviewNotes.remove(workflow) else lastProcedureReviewNotes[workflow] = note
+                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.PROCEDURE_REVIEW}", "Reviewing $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
+                    }
+                    budget - remaining
+                },
+                MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR to { budget: Int ->
+                    // Add-only AssociatedWith edges; with no embedder installed the pass is skipped, and the journal says so once.
+                    val embedder = secondEmbedder() ?: installedSecondEmbedder()
+                    var remaining = budget
+                    for (workflow in banks.known()) {
+                        if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
+                        if (embedder != null && isEmptyBank(workflow)) continue
+                        runCatchingCancellable {
+                            when (val outcome = MemorySemanticSweep.run(layerFor(workflow).store, embedder, semanticOffsets[workflow] ?: 0, remaining, nowEpochMillis())) {
+                                is SemanticSweepOutcome.Skipped -> {
+                                    val note = "Skipped: ${outcome.reason}."
+                                    if (embedder == null) {
+                                        if (lastSemanticSkip != note) journal.record("responsibility:${MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR}", note)
+                                        lastSemanticSkip = note
+                                    }
+                                }
+                                is SemanticSweepOutcome.Swept -> {
+                                    lastSemanticSkip = null
+                                    semanticOffsets[workflow] = outcome.nextOffset
+                                    remaining -= outcome.examined
+                                }
+                            }
+                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR}", "Linking $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
+                        if (embedder == null) break
+                    }
+                    budget - remaining
                 },
                 MemoryResponsibilityDefaults.MEMORY_SORT to { _: Int ->
                     // Only when the keeper switched it on and the app wired a pass; the scheduler already waits out a working swarm (Awake).
@@ -1461,6 +1507,7 @@ class MemoryLayerController(
             reply: suspend (String) -> com.hereliesaz.geministrator.providers.ProviderActionResult,
         ) {
             onSessionEvent(handle, event)
+            deliverEventClouds(handle, reply)
             val text = when (event) {
                 is AgentEvent.Message -> event.content
                 is AgentEvent.PlanGenerated -> event.summary
@@ -1508,6 +1555,12 @@ class MemoryLayerController(
             runCatchingCancellable { keeperMessageListener?.invoke(handle, text, nowEpochMillis()) }
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onKeeperMessage(handle, text)
+            // What the keeper says is a cue to the engine too, as an event is: it may recall a macro (EventHabitCues).
+            runCatchingCancellable {
+                com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.onKeeperMessage(
+                    com.hereliesaz.geministrator.domain.WorkflowRunId(binding.workflow), text, nowEpochMillis(),
+                )
+            }
         }
 
         override suspend fun onSessionFinished(handle: ManagedSessionHandle, status: ManagedSessionStatus) {
@@ -1811,6 +1864,61 @@ class MemoryLayerController(
         }
     }
 
+    /**
+     * A workflow event, as a cue to the live agents of its run (the same cue read an agent's own words get, section 5 of the macro-capture
+     * design): its text counts as tokens consumed, so an event-heavy run refills the dial as an agent's own text does, and what the dial lets
+     * surface is kept for the session's next event, where it can be sent. Never blocks the append that told it; never fails.
+     */
+    internal suspend fun cueAgentsOfRun(event: com.hereliesaz.geministrator.events.WorkflowEvent) {
+        val text = EventCues.cueTextOf(event).takeIf(String::isNotBlank) ?: return
+        val workflow = event.workflowRunId.value
+        val targets = cueMutex.withLock {
+            cueSessions.entries.filter { (_, session) -> session.binding?.workflow == workflow }.map { it.key to it.value }
+        }
+        for ((agentId, session) in targets) {
+            val tokenCount = AttentionGatedRecall.approximateTokens(text, APPROXIMATE_CHARS_PER_TOKEN)
+            val gate = cueMutex.withLock {
+                if (cueSessions[agentId] !== session) null else attention.forAgent(agentId).also { it.consumeTokens(tokenCount) }
+            } ?: continue
+            cueMutex.withLock { session.dwell.consumeTokens(tokenCount) }
+            val recalled = mutableListOf<String>()
+            val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled) }.getOrNull() ?: continue
+            cueMutex.withLock {
+                if (cueSessions[agentId] === session) {
+                    session.eventClouds += cloud to recalled.toList()
+                    while (session.eventClouds.size > MAX_PENDING_RECALLS) session.eventClouds.removeAt(0)
+                }
+            }
+        }
+    }
+
+    /** Sends the cue clouds that events drew for [handle]'s session, banked once with the memories they recalled; one the provider cannot take now waits for its next prompt. */
+    private suspend fun deliverEventClouds(
+        handle: ManagedSessionHandle,
+        reply: suspend (String) -> com.hereliesaz.geministrator.providers.ProviderActionResult,
+    ) {
+        val session = managedCueSession(handle) ?: return
+        val due = cueMutex.withLock { session.eventClouds.toList().also { session.eventClouds.clear() } }
+        if (due.isEmpty()) return
+        val layer = layerFor(checkNotNull(session.binding).workflow)
+        for ((cloud, recalled) in due) {
+            if (cueMutex.withLock { cueSessions[handle.taskRunId.value] !== session }) return
+            runCatchingCancellable { layer.sessionObserver.noteIssued(cloud) }
+            runCatchingCancellable { layer.sessionObserver.noteRecollection(handle, cloud, recalled) }
+            val accepted = runCatchingCancellable { reply(cloud) }.getOrNull() is com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted
+            if (!accepted) cueMutex.withLock {
+                session.pending += cloud
+                while (session.pending.size > MAX_PENDING_RECALLS) session.pending.removeAt(0)
+            }
+        }
+    }
+
+    /** Workflow events waiting to cue agents: bounded, newest kept, read one at a time so a busy run cannot flood the memory index. */
+    private val eventQueue = kotlinx.coroutines.channels.Channel<com.hereliesaz.geministrator.events.WorkflowEvent>(
+        capacity = MAX_QUEUED_EVENT_CUES, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+    private var eventCueJob: kotlinx.coroutines.Job? = null
+
     /** The body at [address] for [workflowId]: from its own sidecar, its ancestors' or its project's, checked against its address. */
     suspend fun actionBody(workflowId: String, address: String): com.hereliesaz.geministrator.memory.procedural.ActionBody? {
         if (memoryBankKey(workflowId) == null) return null
@@ -1823,10 +1931,12 @@ class MemoryLayerController(
      * agent would (see [EventCues] and [com.hereliesaz.geministrator.workflow.EventHabitCues]). Only a habit that could be
      * proposed now is answered; what is added, and whether it asks for approval, is decided where it is added.
      */
-    suspend fun eventHabitRefs(event: com.hereliesaz.geministrator.events.WorkflowEvent): List<String> {
-        val workflow = event.workflowRunId.value
+    suspend fun eventHabitRefs(event: com.hereliesaz.geministrator.events.WorkflowEvent): List<String> =
+        habitRefsFor(event.workflowRunId.value, EventCues.cueTextOf(event))
+
+    /** The action habits of [workflow] whose cue words [text] says all of (an event's cue text, or a keeper's message); see [eventHabitRefs]. */
+    suspend fun habitRefsFor(workflow: String, text: String): List<String> {
         val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return emptyList()
-        val text = EventCues.cueTextOf(event)
         if (text.isBlank()) return emptyList()
         val catalog = procedureCatalog ?: return emptyList()
         return formedHabits(workflow).filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it.operation) }
@@ -2750,6 +2860,14 @@ class MemoryLayerController(
             }
         }
         MemoryRuntimeBridge.eventCueSink = { event -> eventHabitRefs(event) }
+        MemoryRuntimeBridge.textCueSink = { workflowId, text -> habitRefsFor(workflowId, text) }
+        MemoryRuntimeBridge.workflowEventCue = { event -> eventQueue.trySend(event) }
+        if (eventCueJob?.isActive != true) {
+            eventCueJob = scope.launch {
+                for (event in eventQueue) runCatchingCancellable { cueAgentsOfRun(event) }
+            }
+        }
+        MemoryRuntimeBridge.habitLaunchProposer = { workflowId, ref, idPrefix -> habitRefTask(workflowId, ref, idPrefix) }
         MemoryRuntimeBridge.habitRefProposer = { ref, idPrefix ->
             selectedWorkflow()?.let { habitRefTask(it, ref, idPrefix) }
                 ?: com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Memory is not attached to a workflow.")
@@ -2810,6 +2928,7 @@ class MemoryLayerController(
         /** Finer summaries and sources: how many more may come back once the agent has lingered. */
         const val DEEPER_EXTRA_SUMMARIES = 2
         const val MAX_PENDING_RECALLS = 8
+        const val MAX_QUEUED_EVENT_CUES = 32
         const val MAX_CLOUD_QUERY_WORDS = 12
         /** Other banks' recall tools kept ready; an index's weight is bounded by [recallIndexBudget], not by this count. */
         const val MAX_READ_ONLY_TOOLS = 64

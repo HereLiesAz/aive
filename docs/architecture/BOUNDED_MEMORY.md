@@ -23,7 +23,9 @@ The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md
 | Caches keyed on `snapshot ===` | rebuilt whenever a snapshot is re-read | **Built (fourth slice):** the only identity-keyed merge cache (`LineageMemoryStore`) is gone; recall keys on bank identity and revision |
 | Lexical and programmatic associators (`limit = Int.MAX_VALUE`) | not pairwise: they group memories by shared feature through an inverted index and chain each group, so one pass is linear in memories × features. The cost is that every revision change re-groups the whole bank | derive only from memories added since the associator's settled revision, joined to the existing groups through a persisted feature index |
 | Associators with `Int.MAX_VALUE` limits | compare every memory to every other | candidate sets from the keyword table and the vector index, top-K per memory |
-| `condensationClusters`, `episodeNodes`, `relatedNeighborhood` | scan all nodes and edges | per-pass window over unprocessed episodes plus their neighbourhood |
+| `episodeNodes` | scanned all nodes and edges | **Built (fifth slice):** `memory_node_episode` join table, `MemoryStore.nodesInEpisode` and `supersededAmong`; the stage reads the episode's own memories and the links that replace them |
+| `condensationClusters` | scanned all nodes and edges | **Built (fifth slice):** reads the `SimilarTo` link rows and, for the memories they join, their `Supersedes`, `CondensedFrom` and `Diverges` links, the memories and the episodes; same clusters as the whole-bank pass (`condensationClustersWhole`, the test's reference), not windowed by episode |
+| `relatedNeighborhood` | scans all nodes and edges | a keyed term index producing the same candidate set, or left whole (see "Derived answers" below) |
 | Memory Web | laid out every node (drawing was already capped by camera focus) | **Built:** the largest 6,000 nodes are laid out (`SPATIAL_MEMORY_NODE_LIMIT`); next, rank by the focus before layout |
 | Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads. **Built for** `nodeForHost`, hit provenance and `condensedFrom` (keyed: `nodesByIds`, `edgesTouching`, `episodesByIds`); the selected-bank publish reuses the layer's cached merge. **Fourth slice:** as-of recall composes the banks' own indexes and links (no merged lineage), `roleLessons` reads the lineage's episodes by key, the screen's snapshot is merged from the banks' shared copies and kept while no bank's revision moves, a lineage view's `revision`, queue, first memory and episode ids are keyed, and a commit through a lineage view reads only what the mutation names. **Still whole:** `markMergeContrasts` (a merge compares every claim of the married ancestries, once per merge), `bisociate` and the planner's pairs (an explicit action, one lineage at a time), the screen's own snapshot (it shows the lineage), export and restore |
 
@@ -117,10 +119,19 @@ Counts, whole-bank node reads of one SQLite bank over its lineage's recalls and 
 **Still not built**
 
 1. The consolidators' own passes read their bank whole (through the shared copy): windowing them is Order 2 and 4.
-2. A bank whose revision moves is indexed again whole (`BankRecall`); no incremental index update yet.
+2. A bank whose revision moves is advanced, not indexed again whole: `BankRecall.advanced` shares the old maps' rows and tokenizes only the new memories (`BankRecallAdvancedEqualityTest`). The lazily derived tables (links by end, hub groups, pair summaries, keyword tags, outline leaves) are still derived whole when first asked for after a change.
 3. `markMergeContrasts` compares every claim of the married ancestries on the merged view; it runs once per merge, and needs them all.
 4. The "generations reach" setting (a limit on how many ancestor generations a cache covers; default unlimited, never a limit on what is stored or deleted) is not built: it would change which banks recall reads when set, needs a generation depth in `MemoryLineage`, and the budget and the recently-used bound already keep RAM bounded without changing results.
 5. Not tried on a device.
+
+## Derived answers for the passes still to be keyed (overrulable defaults, 2026-12-20)
+
+The previous work stopped on three questions the owner's rulings answer; these are the answers, stated so they can be overruled:
+
+1. **`condensationClusters` is not scoped to the episode being processed**: it takes the largest `SimilarTo` component anywhere in the bank. Its results must not change, so it is not windowed by episode. It is read by key instead: the `SimilarTo`, `Supersedes`, `CondensedFrom` and `Diverges` edge rows (the `memory_edge_relation` index), and the nodes and episodes those edges touch, never the whole node table.
+2. **The stages need a node-by-episode lookup and `memory_node` had no episode column.** Added directly to the schema (no migration; no users) as the join table `memory_node_episode`, because a memory has a *set* of source episodes. Used by `episodeNodes` (built). `relatedNeighborhood` ranks across all candidates and `candidatesByTerms` uses a different term definition from `memoryTerms`, so neither changes results: candidates are read from a keyed term index only where it is proved (property tests against the whole-bank pass) to give the same candidate set; a pass it cannot be proved for stays whole, and the reason is written here.
+3. **Generations reach** (a setting, default 0 = unlimited) bounds only the RAM cache: the nearest N banks' indexes and snapshots are held under `RecallIndexBudget`; farther ancestors are indexed per call and let go, as as-of recall already does (`bankIndexForOneCall`), so results are identical. The similarity index covers the composed lineage; for banks beyond the reach their vectors are read per call from the store and re-scored exactly, keeping the ranking. No UI beyond the existing memory settings row pattern. Not built yet.
+4. The before/after counts of `MemoryIndexMeasurementTest` are recorded here once a PR's CI run prints them (not yet).
 
 ## Order
 

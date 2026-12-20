@@ -14,19 +14,47 @@ class PhysicalBank(val identity: Any, val store: MemoryStore)
  * add-only and its revision names exactly what it holds. What depends on other banks (which memories are superseded, which links join two
  * banks, the BM25 statistics over the whole lineage) is composed at query time by [MemoryRecallIndex], never stored here.
  */
-internal class BankRecall(val snapshot: MemorySnapshot, val identity: Any = Any()) {
+internal class BankRecall private constructor(val snapshot: MemorySnapshot, val identity: Any, prior: BankRecall?) {
+    constructor(snapshot: MemorySnapshot, identity: Any = Any()) : this(snapshot, identity, null)
+
     val revision: Long get() = snapshot.revision
 
-    val nodesById: Map<MemoryNodeId, MemoryNode> = snapshot.nodes.associateBy(MemoryNode::id)
-    val episodesById: Map<MemoryEpisodeId, MemoryEpisode> = snapshot.episodes.associateBy(MemoryEpisode::id)
+    // With a [prior] (this bank at an earlier revision, see [advanced]) the maps start from its and take only the rows added since: the bank is add-only.
+    val nodesById: Map<MemoryNodeId, MemoryNode> = if (prior == null) snapshot.nodes.associateBy(MemoryNode::id) else {
+        HashMap(prior.nodesById).also { map -> for (i in prior.snapshot.nodes.size until snapshot.nodes.size) snapshot.nodes[i].let { map[it.id] = it } }
+    }
+    val episodesById: Map<MemoryEpisodeId, MemoryEpisode> = if (prior == null) snapshot.episodes.associateBy(MemoryEpisode::id) else {
+        HashMap(prior.episodesById).also { map -> for (i in prior.snapshot.episodes.size until snapshot.episodes.size) snapshot.episodes[i].let { map[it.id] = it } }
+    }
 
     /** The memories this bank's own `Supersedes` links point at; a descendant's links are in the descendant's bank. */
-    val supersededTo: Set<MemoryNodeId> = snapshot.edges
-        .filter { it.relation == MemoryRelationKind.Supersedes }
-        .mapTo(hashSetOf()) { it.to }
+    val supersededTo: Set<MemoryNodeId> = if (prior == null) {
+        snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
+    } else {
+        HashSet(prior.supersededTo).also { set ->
+            for (i in prior.snapshot.edges.size until snapshot.edges.size) snapshot.edges[i].let { if (it.relation == MemoryRelationKind.Supersedes) set += it.to }
+        }
+    }
+
+    /**
+     * This bank's index at [next], a later read of the same bank, without tokenizing what is already indexed: the maps and the BM25 postings start
+     * from this one's and take only the added rows. Null when [next] is not this bank's snapshot plus rows (a restore replaced it): build it whole.
+     * Equal in every answer to `BankRecall(next)`; this one stays valid for the views that still read it.
+     */
+    fun advanced(next: MemorySnapshot): BankRecall? {
+        val old = snapshot
+        if (next === old) return this
+        if (next.nodes.size < old.nodes.size || next.edges.size < old.edges.size || next.episodes.size < old.episodes.size) return null
+        if (old.nodes.isNotEmpty() && next.nodes[old.nodes.size - 1].id != old.nodes.last().id) return null
+        if (old.edges.isNotEmpty() && next.edges[old.edges.size - 1].id != old.edges.last().id) return null
+        if (old.episodes.isNotEmpty() && next.episodes[old.episodes.size - 1].id != old.episodes.last().id) return null
+        return BankRecall(next, identity, this)
+    }
 
     @Volatile
-    private var prepared: MemoryBm25Index? = null
+    private var prepared: MemoryBm25Index? = prior?.let { before ->
+        before.bm25.advancedBy(snapshot.nodes.subList(before.snapshot.nodes.size, snapshot.nodes.size).filter { it.kind.isClerkMemory })
+    }
     private val onePass: MemoryBm25Index by lazy { MemoryBm25Index(clerkNodes()) }
 
     /** BM25 over every clerk-made memory of this bank (superseded ones too: a lineage view masks them at query time). */

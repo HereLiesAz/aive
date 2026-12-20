@@ -737,7 +737,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_advance_echo_balances(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_antagonist_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_mycelium_mesh(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_mycelium_mesh_between(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
@@ -786,7 +790,11 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_antagonist_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -915,13 +923,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_advance_echo_balances() and 0xFFFF) != 9984) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_mesh() and 0xFFFF) != 52772) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_antagonist_mesh() and 0xFFFF) != 22624) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_mesh() and 0xFFFF) != 16322) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_mesh_between() and 0xFFFF) != 35451) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes() and 0xFFFF) != 31765) {
+    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes() and 0xFFFF) != 38058) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes() and 0xFFFF) != 42053) {
@@ -1408,7 +1422,7 @@ public interface MeshChunksInterface {
     
     /**
      * The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
-     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only.
+     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
      */
     fun `beadBytes`(): kotlin.ByteArray
     
@@ -1543,7 +1557,7 @@ open class MeshChunks: Disposable, AutoCloseable, MeshChunksInterface
     
     /**
      * The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
-     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only.
+     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
      */override fun `beadBytes`(): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     callWithHandle {
@@ -2275,6 +2289,34 @@ public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>
 /**
  * @suppress
  */
+public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int> {
+        val len = buf.getInt()
+        return List<kotlin.Int>(len) {
+            FfiConverterInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Int>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Float>> {
     override fun read(buf: ByteBuffer): List<kotlin.Float> {
         val len = buf.getInt()
@@ -2444,10 +2486,33 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
     
 
         /**
-         * Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for every
-         * strand in one call: `points` is x, y, z for every point of every strand one after another, `point_counts` how many
-         * points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the builder's detail
-         * (1, 2 or 3); `cinematic` the quality's spacing.
+         * Builds the Antagonist (`aive_core::mesh::antagonist`, Kotlin `SpatialMeshBuilder.antagonist`) in one call: its position,
+         * radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory
+         * and are read a chunk at a time, like the mycelium's.
+         */
+    @Throws(FfiException::class) fun `buildAntagonistMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `seed`: kotlin.Int, `blurScale`: kotlin.Float, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_antagonist_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterInt.lower(`seed`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for strands whose
+         * points the caller already has, in one call: `points` is x, y, z for every point of every strand one after another,
+         * `point_counts` how many points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the
+         * builder's detail (1, 2 or 3); `cinematic` the quality's spacing.
          */
     @Throws(FfiException::class) fun `buildMyceliumMesh`(`points`: List<kotlin.Float>, `pointCounts`: List<kotlin.UInt>, `widths`: List<kotlin.Float>, `blurScales`: List<kotlin.Float>, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MeshChunks {
             return FfiConverterTypeMeshChunks.lift(
@@ -2457,6 +2522,28 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         
         FfiConverterSequenceFloat.lower(`points`),
         FfiConverterSequenceUInt.lower(`pointCounts`),
+        FfiConverterSequenceFloat.lower(`widths`),
+        FfiConverterSequenceFloat.lower(`blurScales`),
+        FfiConverterBoolean.lower(`cinematic`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The same mesh for strands that run between two spores, which is every strand of the memory network: `ends` is
+         * `from` then `to` (x, y, z each) for every strand, `seeds` Kotlin's `spatialSeed("hypha\u0000" + id)`. The strands' points
+         * are made here (`aive_core::mesh::hypha`, Kotlin `spatialHyphaPoints`) instead of being made in Kotlin and sent.
+         */
+    @Throws(FfiException::class) fun `buildMyceliumMeshBetween`(`ends`: List<kotlin.Float>, `seeds`: List<kotlin.Int>, `widths`: List<kotlin.Float>, `blurScales`: List<kotlin.Float>, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(
+    
+        
+        FfiConverterSequenceFloat.lower(`ends`),
+        FfiConverterSequenceInt.lower(`seeds`),
         FfiConverterSequenceFloat.lower(`widths`),
         FfiConverterSequenceFloat.lower(`blurScales`),
         FfiConverterBoolean.lower(`cinematic`),

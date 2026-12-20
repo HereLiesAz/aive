@@ -2,57 +2,35 @@
 //! thirteen points, `SPATIAL_MAX_ASSOCIATIONS`), and how big it is. Run in CI with
 //! `cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture`; it prints, it asserts only that the mesh is whole.
 
+use aive_core::mesh::hypha::hypha_points;
 use aive_core::mesh::mycelium::{build, Build, Strand};
 use aive_core::mesh::{VertexSink, VERTEX_FLOATS};
 use aive_core::DetRng;
 use std::time::Instant;
 
-fn strands_points(count: usize) -> Vec<Vec<[f32; 3]>> {
+fn ends(count: usize) -> Vec<([f32; 3], [f32; 3], i32)> {
     let mut rng = DetRng::new(7);
+    let at = |rng: &mut DetRng| {
+        [
+            rng.unit_f32() * 40.0 - 20.0,
+            rng.unit_f32() * 4.0 - 2.0,
+            rng.unit_f32() * 40.0 - 20.0,
+        ]
+    };
     (0..count)
-        .map(|_| {
-            let from = [
-                rng.unit_f32() * 40.0 - 20.0,
-                rng.unit_f32() * 4.0 - 2.0,
-                rng.unit_f32() * 40.0 - 20.0,
-            ];
-            let to = [
-                rng.unit_f32() * 40.0 - 20.0,
-                rng.unit_f32() * 4.0 - 2.0,
-                rng.unit_f32() * 40.0 - 20.0,
-            ];
-            (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    let bend = (std::f32::consts::PI * t).sin() * 0.4;
-                    [
-                        from[0] + (to[0] - from[0]) * t + bend,
-                        from[1] + (to[1] - from[1]) * t,
-                        from[2] + (to[2] - from[2]) * t - bend,
-                    ]
-                })
-                .collect()
-        })
+        .map(|i| (at(&mut rng), at(&mut rng), i as i32 * 7919))
         .collect()
 }
 
 #[test]
 #[ignore = "a bench: run with --ignored --nocapture"]
 fn mycelium_at_the_world_budget() {
-    let points = strands_points(3_000);
-    let strands: Vec<Strand<'_>> = points
-        .iter()
-        .map(|p| Strand {
-            points: p,
-            width: 0.03,
-            blur_scale: 1.0,
-        })
-        .collect();
+    let ends = ends(3_000);
     println!(
-        "mycelium of {} strands x 13 points, best of 5:",
-        strands.len()
+        "mycelium of {} strands between spores (13 points each, made here), best of 5:",
+        ends.len()
     );
-    println!("world        | vertices   | MB    | ms     | beads (instances)");
+    println!("world        | vertices   | MB    | ms (points and mesh) | beads (instances)");
     for (name, b) in [
         (
             "Lean crowd",
@@ -90,10 +68,22 @@ fn mycelium_at_the_world_budget() {
             let mut sink = VertexSink::new();
             let mut beads = Vec::new();
             let t0 = Instant::now();
+            let points: Vec<Vec<[f32; 3]>> = ends
+                .iter()
+                .map(|&(f, t, seed)| hypha_points(seed, f, t))
+                .collect();
+            let strands: Vec<Strand<'_>> = points
+                .iter()
+                .map(|p| Strand {
+                    points: p,
+                    width: 0.03,
+                    blur_scale: 1.0,
+                })
+                .collect();
             build(&strands, b, &mut sink, &mut beads);
-            bead_count = beads.len() / 4;
             best = best.min(t0.elapsed().as_secs_f64() * 1e3);
             vertices = sink.vertex_count();
+            bead_count = beads.len() / 4;
             assert_eq!(sink.float_count() % VERTEX_FLOATS, 0);
         }
         // Before, each bead was an octahedron of 24 vertices; now it is four floats, and one octahedron is held once.
@@ -104,6 +94,38 @@ fn mycelium_at_the_world_budget() {
             (vertices * VERTEX_FLOATS * 4) as f64 / 1e6,
             before as f64 / 1e6,
             after as f64 / 1e6
+        );
+    }
+}
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn antagonist_per_creature() {
+    use aive_core::mesh::antagonist::{build, Body};
+    println!("one Antagonist (opaque), best of 5:");
+    println!("detail | vertices | MB    | ms");
+    for keep_every in [1, 2, 3] {
+        let mut best = f64::MAX;
+        let mut sink = VertexSink::new();
+        for _ in 0..5 {
+            sink = VertexSink::new();
+            let start = Instant::now();
+            build(
+                &Body {
+                    position: [1.0, 0.0, 2.0],
+                    radius: 0.6,
+                    seed: 1234,
+                    blur_scale: 1.0,
+                    keep_every,
+                },
+                &mut sink,
+            );
+            best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "{keep_every:6} | {:8} | {:5.2} | {best:.2}",
+            sink.vertex_count(),
+            (sink.float_count() * 4) as f64 / 1_048_576.0
         );
     }
 }

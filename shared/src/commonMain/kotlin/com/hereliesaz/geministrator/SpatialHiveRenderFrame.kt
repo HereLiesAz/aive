@@ -28,7 +28,9 @@ internal data class SpatialRenderBody(
 
 @Serializable
 internal data class SpatialRenderCord(val points: List<SpatialPoint>, val width: Float, val kind: String,
-    val blurScale: Float = 1f, val startsAtTail: Boolean = false)
+    val blurScale: Float = 1f, val startsAtTail: Boolean = false,
+    /** What [points] are made of, when they are a strand between two spores (a memory association): the native core builds them from this and never reads [points]. */
+    val hypha: SpatialHypha? = null)
 
 @Serializable
 internal data class SpatialRenderFrame(
@@ -109,7 +111,7 @@ internal fun SpatialHiveScene.renderFrame(
                 },
                 startsAtTail = a != source.position,
             )
-        } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory") }
+        } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory", hypha = (it.points as? LazyHyphaPoints)?.hypha()) }
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
     return SpatialRenderFrame(bodies, spores, cords, moving, spatialSeed(workflowId), quality, focus)

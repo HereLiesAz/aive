@@ -99,6 +99,27 @@ class SqlMemoryStore(
             .take(limit).map { MemoryNodeId(it.key) }
     }
 
+    override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = mutex.withLock {
+        if (kinds.isEmpty()) emptyList()
+        else queries.nodesInEpisode(episodeId.value, kinds.map { it.name }).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) }
+    }
+
+    override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = mutex.withLock {
+        queries.edgesOfRelation(relation.name).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) }.filter { it.weight >= minWeight }
+    }
+
+    override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = mutex.withLock {
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
+            queries.edgesOfRelationTouching(relation.name, chunk, chunk).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) }
+        }.distinctBy { it.id }
+    }
+
+    override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = mutex.withLock {
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMapTo(hashSetOf()) { chunk ->
+            queries.supersededAmong(chunk).awaitAsList().map { MemoryNodeId(it) }
+        }
+    }
+
     override val supportsKeyedRecall: Boolean get() = true
 
     override suspend fun memoryCount(): Int = mutex.withLock { queries.clerkCount().awaitAsOne().toInt() }
@@ -277,6 +298,9 @@ class SqlMemoryStore(
         }
         mutation.nodesToAdd.filter { it.kind.isClerkMemory }.forEach { node ->
             memoryIndexTerms(node).forEach { term -> queries.insertTerm(term, node.id.value) }
+        }
+        mutation.nodesToAdd.forEach { node ->
+            node.sourceEpisodeIds.forEach { queries.insertNodeEpisode(it.value, node.id.value) }
         }
         mutation.nodesToAdd.forEach {
             queries.insertNode(

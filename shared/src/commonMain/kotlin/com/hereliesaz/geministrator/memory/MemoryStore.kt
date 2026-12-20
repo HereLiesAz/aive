@@ -64,6 +64,34 @@ interface MemoryStore {
     /** The episodes made by this source session (empty when none): the "already recorded" check, without scanning every episode. Default reads the snapshot. */
     suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = read().episodes.filter { it.sourceSessionId == sourceSessionId }
 
+    /**
+     * The memories of [kinds] that came from [episodeId] (it is one of their `sourceEpisodeIds`), oldest written first: what a stage working
+     * on one episode reads, without scanning every memory. Same default and override as [nodesByIds].
+     */
+    suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> =
+        read().nodes.filter { episodeId in it.sourceEpisodeIds && it.kind in kinds }
+
+    /**
+     * Every link of this [relation] with a weight of at least [minWeight], oldest first: the edge rows alone, read through the relation index, with
+     * no node read. Same default and override as [nodesByIds].
+     */
+    suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float = 0f): List<MemoryEdge> =
+        read().edges.filter { it.relation == relation && it.weight >= minWeight }
+
+    /** The links of this [relation] that start or end at any of [ids], in no particular order, each once. Same default and override as [nodesByIds]. */
+    suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> {
+        if (ids.isEmpty()) return emptyList()
+        val wanted = ids.toHashSet()
+        return read().edges.filter { it.relation == relation && (it.from in wanted || it.to in wanted) }
+    }
+
+    /** Of these memories, the ones a `Supersedes` link in this bank replaces. Same default and override as [nodesByIds]. */
+    suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {
+        if (ids.isEmpty()) return emptySet()
+        val wanted = ids.toHashSet()
+        return read().edges.asSequence().filter { it.relation == MemoryRelationKind.Supersedes && it.to in wanted }.mapTo(hashSetOf()) { it.to }
+    }
+
     /** The sections with these ids, unknown ids skipped. Same default and override as [nodesByIds]. */
     suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
         if (ids.isEmpty()) return emptyList()

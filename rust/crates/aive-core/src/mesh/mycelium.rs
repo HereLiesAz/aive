@@ -73,6 +73,7 @@ fn mycelium(c: &Strand<'_>, build: Build, sink: &mut VertexSink, beads: &mut Vec
     let pen = Pen {
         optical_multiplier: blur_scale(c.blur_scale),
         material: MYCELIUM,
+        anchor: None,
     };
     let gold = [0.6, 0.26, 0.03];
     let fuzz = [0.22, 0.08, 0.22];

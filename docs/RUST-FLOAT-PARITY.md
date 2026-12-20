@@ -15,6 +15,8 @@ Kotlin's `sin(Float)` is `Math.sin(x.toDouble()).toFloat()`. Rust's `f32::sin` i
 
 The fixture the Rust test reads is `rust/crates/aive-core/tests/data/jvm_trig_fixture.txt`, written by `scripts/gen-jvm-trig-fixture.java` from `StrictMath` (the same on every JVM, so the fixture does not depend on the machine that made it).
 
+Two more fixtures cover the other Kotlin numbers the mesh depends on. `tests/kotlin_random.rs` checks `KotlinRandom` (Kotlin's `Random(seed)`) against the first four `nextFloat()` of five seeds printed by `kotlin-stdlib` 2.4.21: bit-equal. `tests/data/jvm_hypha_fixture.txt` (from `scripts/gen-jvm-hypha-fixture.java`, a Java transcription of `spatialHyphaPoints` drawing from the real Kotlin `Random`) holds 400 strands, some degenerate; `hypha_points` agrees with every point within the tolerance below.
+
 ## The rule
 
 1. **Bit-for-bit equality with the JVM is not a goal, and could not be one**: the JVM does not agree with itself (`Math` against `StrictMath`).
