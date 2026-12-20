@@ -109,17 +109,16 @@ require(appVersionComponents.size == 4 && appVersionComponents.all { it.toIntOrN
 val publicMajor = appVersionComponents[0].toInt()
 val publicMinor = appVersionComponents[1].toInt()
 val buildNumber = appVersionComponents[3].toInt()
-require(publicMajor in 0..2 && publicMinor in 0..99) {
-    "Native package version encoding supports public MAJOR 0..2 and MINOR 0..99"
-}
-// The middle part is MAJOR * 100 + MINOR, and an installer field holds at most 255 (Windows MSI, macOS): 2.56 would encode as 256.
-require(publicMajor * 100 + publicMinor <= 255) {
-    "Native package version encoding supports MAJOR * 100 + MINOR up to 255 (2.55 at most): $publicMajor.$publicMinor is over it"
+// The middle part is MAJOR * 200 + MINOR: monotonic and never shared by two release lines (0.101 -> 101, 1.0 -> 200). An installer
+// field holds at most 255 (Windows MSI, macOS), so MAJOR 0 allows MINOR up to 199 and MAJOR 1 up to 55.
+val nativeMiddle = publicMajor * 200 + publicMinor
+require(publicMajor in 0..1 && publicMinor in 0..199 && nativeMiddle <= 255) {
+    "Native package version encoding is MAJOR * 200 + MINOR and must be at most 255 (0.199 or 1.55 at most): $publicMajor.$publicMinor does not fit"
 }
 require(buildNumber in 0..65535) {
     "Native package build component must fit package-manager limits (0..65535)"
 }
-val nativePackageVersion = "1.${publicMajor * 100 + publicMinor}.$buildNumber"
+val nativePackageVersion = "1.$nativeMiddle.$buildNumber"
 
 compose.desktop {
     application {

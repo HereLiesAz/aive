@@ -14,8 +14,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # Pull-request runs share a group per ref and a newer push cancels the older run. Every other run (a push to the default branch,
+  # a manual dispatch) gets a group of its own per commit, so no run is cancelled or replaced while pending and each merge
+  # commit finishes its own run.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -93,6 +96,19 @@ jobs:
           chmod +x gradlew
           ./gradlew test --continue --build-cache --no-daemon --stacktrace
 
+      # Informational, never gating: the Kotlin tests listed in .github/parity-oracle-tests.txt are the parity oracle for the Rust port and
+      # stay red on purpose until each is superseded and deleted with its Kotlin code (docs/CI.md). They run and report here, not in the gate.
+      - name: Kotlin parity-oracle tests (informational)
+        id: parity
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: ./gradlew :shared:desktopParityOracleTest --no-daemon --build-cache
+
+      - name: Summarize the parity-oracle tests
+        if: ${{ !cancelled() }}
+        run: |
+          echo "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -114,6 +130,8 @@ jobs:
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
+        with:
+          summary: "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}"
 
   # Launch smoke test: installs the GitHub-flavor debug APK on an x86_64 emulator, starts MainActivity,
   # and asserts the process is still alive after SMOKE_SECONDS. NON-BLOCKING: the job is

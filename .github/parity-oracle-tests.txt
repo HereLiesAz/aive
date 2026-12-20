@@ -1,0 +1,8 @@
+# Kotlin tests that stay red on purpose because the Kotlin code they pin is being ported to Rust (see docs/CI.md).
+# They are the parity oracle for the port: they keep running and keep being reported, but in the informational
+# "Kotlin parity-oracle tests" step, not in the gating test step. One entry per line, `Class` or `Class.method`
+# (simple class name, no package). Blank lines and lines starting with # are ignored.
+# Remove an entry when its test is superseded and deleted together with the Kotlin code it pins. Never add an entry to hide
+# a test that is red for any other reason.
+ActionFoldTest
+MemoryIndexMeasurementTest.countsWhatEachRecallBuildsHoldsAndReads
