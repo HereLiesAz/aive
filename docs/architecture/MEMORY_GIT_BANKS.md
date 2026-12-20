@@ -1,6 +1,6 @@
 # Memory banks in git: the owner's proposal
 
-Status: **design**, from the owner's messages of 2026-12-19. Nothing here is built. It is written for the owner to correct before any code, and it sits under [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md), which governs where the two disagree.
+Status: **design**, from the owner's messages of 2026-12-19. **Scope, corrected by the owner on 2026-12-20: git-committed banks, the workflow and the standalone process are for the LLM plugin specifically.** The app keeps its own in-process memory layer and is not divorced from it to become a client of the plugin; it takes up any of this only if it truly benefits the app. The app and the plugin should be able to use each other's results. Nothing here is built. It is written for the owner to correct before any code, and it sits under [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md), which governs where the two disagree.
 
 ## What the owner proposed
 
