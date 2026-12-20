@@ -24,6 +24,8 @@ import com.hereliesaz.geministrator.workflow.OPTIONAL_STEP_SKIPPED
 import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
 import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
+import com.hereliesaz.geministrator.workflow.deriveWorkflowStatus
+import com.hereliesaz.geministrator.workflow.deriveWorkflowStatusInKotlin
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.WebGroup
@@ -374,5 +376,36 @@ class NativeCoreParityTest {
         }
         assertEquals(800, cases)
         assertTrue(met > 0 && granted > 0 && unreachable > 0 && waiting > 0, "the cases must cover every settlement (met $met, granted $granted, unreachable $unreachable, waiting $waiting)")
+    }
+
+    @Test
+    fun theDerivedWorkflowStatusAgreesWithKotlinOnRandomRuns() {
+        val codes = listOf(null, null, OPTIONAL_STEP_SKIPPED, WorkflowRunFactory.CONDITION_NOT_MET, SPEND_CAP_STOP)
+        val seen = mutableSetOf<WorkflowRunStatus>()
+        for (seed in 1..1500) {
+            val rng = Random(seed)
+            val bias = rng.nextInt(4)
+            val taskRuns = (0 until rng.nextInt(0, 7)).associate { i ->
+                val id = TaskDefinitionId("t$i")
+                val status = when (bias) {
+                    0 -> if (rng.nextInt(2) == 0) TaskRunStatus.Completed else TaskRunStatus.Cancelled
+                    1 -> if (rng.nextInt(5) == 0) TaskRunStatus.Failed else TaskRunStatus.Completed
+                    else -> TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)]
+                }
+                id to TaskRun(
+                    id = TaskRunId("r$i"), taskDefinitionId = id, status = status, assignedRoleId = null,
+                    blockingReason = codes[rng.nextInt(codes.size)]?.let { BlockingReason(it, "m") },
+                )
+            }
+            val runStatus = if (seed % 3 == 0) WorkflowRunStatus.entries[rng.nextInt(WorkflowRunStatus.entries.size)] else WorkflowRunStatus.entries[rng.nextInt(3)]
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = runStatus, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val kotlin = deriveWorkflowStatusInKotlin(run)
+            assertEquals(kotlin, deriveWorkflowStatus(run), "Rust and Kotlin disagree for seed $seed: $run")
+            seen += kotlin
+        }
+        assertTrue(seen.size >= 5, "the cases must derive every status: $seen")
     }
 }

@@ -1,11 +1,12 @@
 //! The workflow engine's pure kernel across the boundary: the graph validator (`aive_core::workflow::graph`, Kotlin
 //! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
-//! (`aive_core::workflow::readiness`). One call carries a whole definition or run in and every answer out.
+//! (`aive_core::workflow::readiness`) and the run status derivation (`aive_core::workflow::status`). One call carries a whole definition or run in and every answer out.
 
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
 use aive_core::workflow::readiness::{
     self, Definition, RunState, RunStatus, RunTask, Settlement, Why,
 };
+use aive_core::workflow::status::{self, TaskFact, WorkflowStatus};
 
 /// What a task's condition waits on besides its dependencies (Kotlin `TaskCondition`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -353,6 +354,76 @@ pub fn settle_task_readiness(tasks: Vec<RunTaskFacts>) -> Vec<TaskSettlement> {
         .collect()
 }
 
+/// Kotlin `WorkflowRunStatus`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum WorkflowRunStatusKind {
+    /// `Created`.
+    Created,
+    /// `Running`.
+    Running,
+    /// `AwaitingHuman`.
+    AwaitingHuman,
+    /// `Completed`.
+    Completed,
+    /// `Failed`.
+    Failed,
+    /// `Cancelled`.
+    Cancelled,
+}
+
+/// What the status derivation reads of one task run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TaskStatusFact {
+    /// `TaskRun.status`.
+    pub status: TaskRunStatusKind,
+    /// `blockingReason.code == OPTIONAL_STEP_SKIPPED`.
+    pub optional_skipped: bool,
+}
+
+impl From<WorkflowRunStatusKind> for WorkflowStatus {
+    fn from(kind: WorkflowRunStatusKind) -> Self {
+        match kind {
+            WorkflowRunStatusKind::Created => Self::Created,
+            WorkflowRunStatusKind::Running => Self::Running,
+            WorkflowRunStatusKind::AwaitingHuman => Self::AwaitingHuman,
+            WorkflowRunStatusKind::Completed => Self::Completed,
+            WorkflowRunStatusKind::Failed => Self::Failed,
+            WorkflowRunStatusKind::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl From<WorkflowStatus> for WorkflowRunStatusKind {
+    fn from(status: WorkflowStatus) -> Self {
+        match status {
+            WorkflowStatus::Created => Self::Created,
+            WorkflowStatus::Running => Self::Running,
+            WorkflowStatus::AwaitingHuman => Self::AwaitingHuman,
+            WorkflowStatus::Completed => Self::Completed,
+            WorkflowStatus::Failed => Self::Failed,
+            WorkflowStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+/// What a run is, given what its tasks are (Kotlin `WorkflowEngine.deriveWorkflowStatus`): a run that ended stays as it
+/// is; an optional creature set aside for good counts as cancelled; otherwise all-cancelled, all-settled, anyone waiting
+/// on a person, any failure, else running. Pure.
+#[uniffi::export]
+pub fn derive_workflow_status(
+    current: WorkflowRunStatusKind,
+    tasks: Vec<TaskStatusFact>,
+) -> WorkflowRunStatusKind {
+    let facts: Vec<TaskFact> = tasks
+        .into_iter()
+        .map(|t| TaskFact {
+            status: t.status.into(),
+            optional_skipped: t.optional_skipped,
+        })
+        .collect();
+    status::derive(current.into(), &facts).into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,5 +505,40 @@ mod tests {
         assert_eq!(found[0].kind, SettlementKind::Met);
         assert!(!found[0].granted_approval_ancestor);
         assert_eq!(found[1].kind, SettlementKind::Waiting);
+    }
+
+    #[test]
+    fn a_run_of_settled_tasks_completes_and_a_person_outranks_a_failure() {
+        let fact = |status| TaskStatusFact {
+            status,
+            optional_skipped: false,
+        };
+        assert_eq!(
+            derive_workflow_status(
+                WorkflowRunStatusKind::Running,
+                vec![
+                    fact(TaskRunStatusKind::Completed),
+                    fact(TaskRunStatusKind::Cancelled)
+                ]
+            ),
+            WorkflowRunStatusKind::Completed
+        );
+        assert_eq!(
+            derive_workflow_status(
+                WorkflowRunStatusKind::Running,
+                vec![
+                    fact(TaskRunStatusKind::Failed),
+                    fact(TaskRunStatusKind::Escalated)
+                ]
+            ),
+            WorkflowRunStatusKind::AwaitingHuman
+        );
+        assert_eq!(
+            derive_workflow_status(
+                WorkflowRunStatusKind::Failed,
+                vec![fact(TaskRunStatusKind::Completed)]
+            ),
+            WorkflowRunStatusKind::Failed
+        );
     }
 }
