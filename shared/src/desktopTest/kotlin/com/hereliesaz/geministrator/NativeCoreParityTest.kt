@@ -82,6 +82,26 @@ import com.hereliesaz.geministrator.memory.procedural.describeHabitsNatively
 import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
 import com.hereliesaz.geministrator.memory.procedural.formSequencesNatively
 import com.hereliesaz.geministrator.memory.procedural.habitOfferTextNatively
+import com.hereliesaz.geministrator.memory.procedural.HabitCatalogue
+import com.hereliesaz.geministrator.memory.procedural.HabitInvokeCommand
+import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
+import com.hereliesaz.geministrator.memory.procedural.HabitStepReplay
+import com.hereliesaz.geministrator.memory.procedural.NativeLedgerOp
+import com.hereliesaz.geministrator.memory.procedural.ProcedureSideEffect
+import com.hereliesaz.geministrator.memory.procedural.ReplayContextItem
+import com.hereliesaz.geministrator.memory.procedural.ReplayDecision
+import com.hereliesaz.geministrator.memory.procedural.ReplayGeneralization
+import com.hereliesaz.geministrator.memory.procedural.ReplayGeneralizer
+import com.hereliesaz.geministrator.memory.procedural.ReplayInputs
+import com.hereliesaz.geministrator.memory.procedural.ReplayPermissions
+import com.hereliesaz.geministrator.memory.procedural.ReplayQuery
+import com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun
+import com.hereliesaz.geministrator.memory.procedural.applyReplayLedgerNatively
+import com.hereliesaz.geministrator.memory.procedural.decideReplayNatively
+import com.hereliesaz.geministrator.memory.procedural.eligibleHabitRefsNatively
+import com.hereliesaz.geministrator.memory.procedural.generalizeReplayNatively
+import com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively
+import com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
@@ -1552,5 +1572,133 @@ class NativeCoreParityTest {
         assertEquals("c-5", kotlinAgain.read().nodes.last().id.value, "Kotlin reads what Rust added to its file")
         kotlinAgain.close()
         strict.close()
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Slice 6, third step: replay templates, the ledger's edits, the planner and ledger-driven eligibility. Not yet run: Gradle is not run for
+    // this change.
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    private fun replayRun(n: Int, issue: String, at: Long = 1000L + n) = ReplaySourceRun(
+        workflowRunId = "w$n", taskRunId = "t$n", attempt = 1, roleId = "writer",
+        inputs = ReplayInputs(
+            objective = "Summarize ticket $issue for the weekly report",
+            context = listOf(ReplayContextItem("ticket", "id: $issue")),
+        ),
+        artifactKind = "text",
+        output = "Weekly report entry.\nTicket $issue was triaged by the on-call engineer, the fix was reviewed, and the customer was told on the " +
+            "same day what had changed and what to watch for next week.\nThanks for reading.",
+        promptTokens = 100, outputTokens = 60, atEpochMillis = at,
+    )
+
+    private val replayTickets = listOf(1 to "AB-1", 2 to "CD-22", 3 to "EF-333")
+
+    /** The same runs make the same template (or the same rejection) in Rust and in [ReplayGeneralizer]. */
+    @Test
+    fun theNativeGeneralizerMakesWhatTheKotlinGeneralizerMakes() {
+        NativeCore.require()
+        val runs = replayTickets.map { (n, issue) -> replayRun(n, issue) }
+        val kotlin = ReplayGeneralizer.generalize(runs, 3, 0.4)
+        assertTrue(kotlin is ReplayGeneralization.Made, "the runs should make a template: $kotlin")
+        assertEquals(kotlin, generalizeReplayNatively(runs, 3, 0.4))
+        assertEquals(ReplayGeneralizer.generalize(runs.take(2), 3, 0.4), generalizeReplayNatively(runs.take(2), 3, 0.4))
+        assertEquals(ReplayGeneralizer.generalize(runs, 3, 0.95), generalizeReplayNatively(runs, 3, 0.95))
+    }
+
+    /**
+     * The same edits through [HabitReplayLedger] and through the native ledger call leave the same state at every step: sources and the
+     * habit they make, a decline restarting the count, revoke and reinstate, a rollback (accepted or not), bounds that only narrow, a replay
+     * and a miss recorded, and the keeper's continued-use approval and its revocation. The ledger text stays the host's.
+     */
+    @Test
+    fun theNativeLedgerEditsAsTheKotlinLedgerDoes() {
+        NativeCore.require()
+        var kotlinText: String? = null
+        val kotlin = HabitReplayLedger({ kotlinText }, { kotlinText = it })
+        var nativeText: String? = null
+        fun step(label: String, op: NativeLedgerOp, run: () -> Boolean = { true }) {
+            val accepted = run()
+            val update = applyReplayLedgerNatively(nativeText, op)
+            update.ledger?.let { nativeText = it }
+            assertEquals(accepted, update.accepted, "accepted: $label")
+            assertEquals(kotlin.state.value, HabitReplayLedger({ nativeText }, {}).state.value, "state after $label")
+        }
+        for ((n, issue) in replayTickets) step("source $n", NativeLedgerOp.RecordSource(replayRun(n, issue))) { kotlin.recordSource(replayRun(n, issue)); true }
+        val id = kotlin.state.value.habits.single().id
+        step("seen", NativeLedgerOp.MarkSeen("t1")) { kotlin.markSeen("t1"); true }
+        step("replay", NativeLedgerOp.RecordReplay(id, 50)) { kotlin.recordReplay(id, 50); true }
+        step("miss", NativeLedgerOp.RecordMiss("proc:$id@1")) { kotlin.recordMiss("proc:$id@1"); true }
+        step("decline", NativeLedgerOp.Decline(id, "turned back", 5_000)) { kotlin.decline(id, "turned back", 5_000); true }
+        step("revoke", NativeLedgerOp.Revoke(id)) { kotlin.revoke(id); true }
+        step("reinstate", NativeLedgerOp.Reinstate(id)) { kotlin.reinstate(id); true }
+        step("rollback to nothing", NativeLedgerOp.Rollback(id, 7, 6_000)) { kotlin.rollback(id, 7, 6_000) }
+        val narrow = ReplayPermissions(ProcedureSideEffect.Reversible, emptySet())
+        val wide = ReplayPermissions(ProcedureSideEffect.Privileged, emptySet())
+        step("bound", NativeLedgerOp.Bound(id, narrow)) { kotlin.bound(id, narrow) }
+        step("bound wider", NativeLedgerOp.Bound(id, wide)) { kotlin.bound(id, wide) }
+        step("approve", NativeLedgerOp.ApproveContinuedUse("github-action:ci.yml")) { kotlin.approveContinuedUse("github-action:ci.yml"); true }
+        step("bound operation", NativeLedgerOp.BoundOperation("github-action:ci.yml", narrow)) { kotlin.boundOperation("github-action:ci.yml", narrow) }
+        step("bound operation wider", NativeLedgerOp.BoundOperation("github-action:ci.yml", wide)) { kotlin.boundOperation("github-action:ci.yml", wide) }
+        step("revoke approval", NativeLedgerOp.RevokeContinuedUse("github-action:ci.yml")) { kotlin.revokeContinuedUse("github-action:ci.yml"); true }
+        // An unreadable ledger is handed back and not overwritten unseen.
+        assertEquals("not json", applyReplayLedgerNatively("not json", NativeLedgerOp.MarkSeen("k")).unreadable)
+    }
+
+    /** The planner decides the same: replay, learning off, a named provider, a text turned back and not yet re-earned, another output kind. */
+    @Test
+    fun theNativePlannerDecidesAsTheKotlinPlannerDoes() {
+        NativeCore.require()
+        var text: String? = null
+        val ledger = HabitReplayLedger({ text }, { text = it })
+        for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
+        val id = ledger.state.value.habits.single().id
+        val inputs = replayRun(9, "GH-4444").inputs
+        fun query(constrained: Boolean = false, kinds: Set<String> = setOf("text")) = ReplayQuery("writer", inputs, kinds, constrained)
+        fun compare(label: String, query: ReplayQuery, allowed: Boolean = true): ReplayDecision {
+            val kotlin = HabitReplayPlanner(ledger) { allowed }.decide(query)
+            assertEquals(kotlin, decideReplayNatively(text, query, allowed), label)
+            return kotlin
+        }
+        assertTrue(compare("replays", query()) is ReplayDecision.Replay)
+        assertTrue(compare("learning off", query(), allowed = false) is ReplayDecision.NotApplicable)
+        assertTrue(compare("named provider", query(constrained = true)) is ReplayDecision.NotApplicable)
+        assertTrue(compare("another kind", query(kinds = setOf("image"))) is ReplayDecision.NotApplicable)
+        assertTrue(compare("another role", ReplayQuery("other", inputs, emptySet(), false)) is ReplayDecision.NotApplicable)
+        ledger.decline(id, "turned back", 5_000)
+        assertTrue(compare("declined", query()) is ReplayDecision.NotApplicable)
+        for (n in 10..12) ledger.recordSource(replayRun(n, "ZZ-$n", at = 6_000L + n))
+        assertTrue(compare("earned again", query()) is ReplayDecision.Replay)
+        ledger.revoke(id)
+        assertTrue(compare("revoked", query()) is ReplayDecision.NotApplicable)
+    }
+
+    /** Eligibility and the catalogue read the formed habits and the ledger the same way; a decline restarts the count. */
+    @Test
+    fun theNativeEligibilityAndCatalogueReadTheLedgerAsKotlinDoes() {
+        NativeCore.require()
+        val traces = mutableListOf<ProcedureTrace>()
+        for ((i, run) in listOf("a", "b", "c").withIndex()) {
+            traces += habitReceipt(run, 10L + i)
+            traces += judgement(run, 20L + i, ProcedureTraceVerification.Verified)
+        }
+        val ledger = HabitReplayLedger({ null }, {})
+        for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
+        var text: String? = null
+        val saved = HabitReplayLedger({ null }, { text = it })
+        for ((n, issue) in replayTickets) saved.recordSource(replayRun(n, issue))
+        fun compare(label: String, withLedger: HabitReplayLedger, stored: String?): List<String> {
+            val habits = HabitFormation.form(traces)
+            val want = habits.filter { HabitStepReplay.eligible(it, withLedger.state.value) }.map { "proc:${it.operation}@${it.version}" }
+            assertEquals(want, eligibleHabitRefsNatively(traces, stored), "eligible: $label")
+            assertEquals(HabitCatalogue.render(withLedger.state.value, habits), habitCatalogueNatively(traces, stored), "catalogue: $label")
+            return want
+        }
+        assertEquals(1, compare("approved", saved, text).size)
+        saved.boundOperation("github-action:ci.yml", ReplayPermissions(ProcedureSideEffect.Reversible, emptySet()))
+        assertEquals(0, compare("bounded", saved, text).size)
+        traces += judgement("c", 50, ProcedureTraceVerification.Rejected)
+        assertEquals(0, compare("declined", saved, text).size, "a decline restarts the count")
+        val commands = "hello\n/habit proc:github-action:ci.yml@2\n  /habit proc:x@1  \nnot /habit proc:y@1\n/habit proc:github-action:ci.yml@2"
+        assertEquals(HabitInvokeCommand.refsIn(commands), habitInvokeRefsNatively(commands))
     }
 }

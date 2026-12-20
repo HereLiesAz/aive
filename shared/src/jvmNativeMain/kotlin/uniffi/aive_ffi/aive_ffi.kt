@@ -809,6 +809,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habits_form(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_catalogue(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_decide(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_eligible_habits(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_generalize(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_invoke_refs(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_ledger_apply(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_spatial_lights(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
@@ -1117,6 +1129,18 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_catalogue(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_decide(`ledger`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,`allowed`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_eligible_habits(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_generalize(`runs`: RustBuffer.ByValue,`minRuns`: Int,`minSkeletonShare`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_invoke_refs(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_ledger_apply(`ledger`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_spatial_lights(`nowMillis`: Long,`bodies`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`uses`: RustBuffer.ByValue,`pulses`: RustBuffer.ByValue,`rates`: RustBuffer.ByValue,`phases`: RustBuffer.ByValue,`pulseRates`: RustBuffer.ByValue,`bursts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1353,6 +1377,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 42445) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_catalogue() and 0xFFFF) != 53376) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_decide() and 0xFFFF) != 6540) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_eligible_habits() and 0xFFFF) != 845) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_generalize() and 0xFFFF) != 17194) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_invoke_refs() and 0xFFFF) != 62096) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_ledger_apply() and 0xFFFF) != 22116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_spatial_lights() and 0xFFFF) != 22022) {
@@ -8827,6 +8869,258 @@ public object FfiConverterTypeRecallTermFrequency: FfiConverterRustBuffer<Recall
 
 
 /**
+ * The planner's answer (Kotlin `ReplayDecision`): a replay with the habit (its `ReplayHabit` JSON body) and the text, or why not.
+ */
+data class ReplayDecisionRecord (
+    var `replay`: kotlin.Boolean
+    , 
+    var `habit`: kotlin.String?
+    , 
+    var `text`: kotlin.String?
+    , 
+    var `reason`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayDecisionRecord: FfiConverterRustBuffer<ReplayDecisionRecord> {
+    override fun read(buf: ByteBuffer): ReplayDecisionRecord {
+        return ReplayDecisionRecord(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayDecisionRecord) = (
+            FfiConverterBoolean.allocationSize(value.`replay`) +
+            FfiConverterOptionalString.allocationSize(value.`habit`) +
+            FfiConverterOptionalString.allocationSize(value.`text`) +
+            FfiConverterOptionalString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: ReplayDecisionRecord, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`replay`, buf)
+            FfiConverterOptionalString.write(value.`habit`, buf)
+            FfiConverterOptionalString.write(value.`text`, buf)
+            FfiConverterOptionalString.write(value.`reason`, buf)
+    }
+}
+
+
+
+/**
+ * What the keeper can change about how a text habit forms (Kotlin `HabitFormationSettings`).
+ */
+data class ReplayFormationRecord (
+    var `minRuns`: kotlin.Int
+    , 
+    var `minSkeletonShare`: kotlin.Double
+    , 
+    var `runsPerClass`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayFormationRecord: FfiConverterRustBuffer<ReplayFormationRecord> {
+    override fun read(buf: ByteBuffer): ReplayFormationRecord {
+        return ReplayFormationRecord(
+            FfiConverterInt.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayFormationRecord) = (
+            FfiConverterInt.allocationSize(value.`minRuns`) +
+            FfiConverterDouble.allocationSize(value.`minSkeletonShare`) +
+            FfiConverterInt.allocationSize(value.`runsPerClass`)
+    )
+
+    override fun write(value: ReplayFormationRecord, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`minRuns`, buf)
+            FfiConverterDouble.write(value.`minSkeletonShare`, buf)
+            FfiConverterInt.write(value.`runsPerClass`, buf)
+    }
+}
+
+
+
+/**
+ * What generalizing a class's runs made (Kotlin `ReplayGeneralization`): a template as its JSON body, or the rejection.
+ */
+data class ReplayGeneralizationRecord (
+    var `template`: kotlin.String?
+    , 
+    /**
+     * The `ReplayRejectionReason` name when rejected.
+     */
+    var `reason`: kotlin.String?
+    , 
+    var `detail`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayGeneralizationRecord: FfiConverterRustBuffer<ReplayGeneralizationRecord> {
+    override fun read(buf: ByteBuffer): ReplayGeneralizationRecord {
+        return ReplayGeneralizationRecord(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayGeneralizationRecord) = (
+            FfiConverterOptionalString.allocationSize(value.`template`) +
+            FfiConverterOptionalString.allocationSize(value.`reason`) +
+            FfiConverterString.allocationSize(value.`detail`)
+    )
+
+    override fun write(value: ReplayGeneralizationRecord, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`template`, buf)
+            FfiConverterOptionalString.write(value.`reason`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+    }
+}
+
+
+
+/**
+ * What an edit did to the ledger.
+ */
+data class ReplayLedgerUpdate (
+    /**
+     * The ledger's new text, when the edit changed it.
+     */
+    var `ledger`: kotlin.String?
+    , 
+    /**
+     * The text of a ledger that could not be read: kept by the host, never overwritten unseen.
+     */
+    var `unreadable`: kotlin.String?
+    , 
+    /**
+     * False only for a rollback to a version not in history, or bounds that would widen: nothing changed then.
+     */
+    var `accepted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayLedgerUpdate: FfiConverterRustBuffer<ReplayLedgerUpdate> {
+    override fun read(buf: ByteBuffer): ReplayLedgerUpdate {
+        return ReplayLedgerUpdate(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayLedgerUpdate) = (
+            FfiConverterOptionalString.allocationSize(value.`ledger`) +
+            FfiConverterOptionalString.allocationSize(value.`unreadable`) +
+            FfiConverterBoolean.allocationSize(value.`accepted`)
+    )
+
+    override fun write(value: ReplayLedgerUpdate, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`ledger`, buf)
+            FfiConverterOptionalString.write(value.`unreadable`, buf)
+            FfiConverterBoolean.write(value.`accepted`, buf)
+    }
+}
+
+
+
+/**
+ * What the planner needs to know about one task about to start (Kotlin `ReplayQuery`); `inputs` is the `ReplayInputs` JSON body.
+ */
+data class ReplayQueryRecord (
+    var `roleId`: kotlin.String
+    , 
+    var `inputs`: kotlin.String
+    , 
+    var `requiredArtifactKinds`: List<kotlin.String>
+    , 
+    var `constrained`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayQueryRecord: FfiConverterRustBuffer<ReplayQueryRecord> {
+    override fun read(buf: ByteBuffer): ReplayQueryRecord {
+        return ReplayQueryRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayQueryRecord) = (
+            FfiConverterString.allocationSize(value.`roleId`) +
+            FfiConverterString.allocationSize(value.`inputs`) +
+            FfiConverterSequenceString.allocationSize(value.`requiredArtifactKinds`) +
+            FfiConverterBoolean.allocationSize(value.`constrained`)
+    )
+
+    override fun write(value: ReplayQueryRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`roleId`, buf)
+            FfiConverterString.write(value.`inputs`, buf)
+            FfiConverterSequenceString.write(value.`requiredArtifactKinds`, buf)
+            FfiConverterBoolean.write(value.`constrained`, buf)
+    }
+}
+
+
+
+/**
  * One role's Echo balance, in hundredths of a point.
  */
 data class RoleBalance (
@@ -10377,6 +10671,361 @@ public object FfiConverterTypeRecallResolution: FfiConverterRustBuffer<RecallRes
 
     override fun write(value: RecallResolution, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * One edit of the replay ledger (the `HabitReplayLedger` methods of Kotlin). Bodies are JSON: a `ReplaySourceRun`, or a
+ * `ReplayPermissions`.
+ */
+sealed class ReplayLedgerOp {
+    
+    data class MarkSeen(
+        val `key`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RecordSource(
+        val `run`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Revoke(
+        val `id`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Reinstate(
+        val `id`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Rollback(
+        val `id`: kotlin.String, 
+        val `toVersion`: kotlin.Int, 
+        val `atEpochMillis`: kotlin.Long) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Decline(
+        val `id`: kotlin.String, 
+        val `reason`: kotlin.String, 
+        val `atEpochMillis`: kotlin.Long) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Bound(
+        val `id`: kotlin.String, 
+        val `bounds`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RecordReplay(
+        val `id`: kotlin.String, 
+        val `tokensAvoided`: kotlin.Long) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RecordMiss(
+        val `reference`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class ApproveContinuedUse(
+        val `operation`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RevokeContinuedUse(
+        val `operation`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class BoundOperation(
+        val `operation`: kotlin.String, 
+        val `bounds`: kotlin.String) : ReplayLedgerOp()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedgerOp>{
+    override fun read(buf: ByteBuffer): ReplayLedgerOp {
+        return when(buf.getInt()) {
+            1 -> ReplayLedgerOp.MarkSeen(
+                FfiConverterString.read(buf),
+                )
+            2 -> ReplayLedgerOp.RecordSource(
+                FfiConverterString.read(buf),
+                )
+            3 -> ReplayLedgerOp.Revoke(
+                FfiConverterString.read(buf),
+                )
+            4 -> ReplayLedgerOp.Reinstate(
+                FfiConverterString.read(buf),
+                )
+            5 -> ReplayLedgerOp.Rollback(
+                FfiConverterString.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            6 -> ReplayLedgerOp.Decline(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            7 -> ReplayLedgerOp.Bound(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            8 -> ReplayLedgerOp.RecordReplay(
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            9 -> ReplayLedgerOp.RecordMiss(
+                FfiConverterString.read(buf),
+                )
+            10 -> ReplayLedgerOp.ApproveContinuedUse(
+                FfiConverterString.read(buf),
+                )
+            11 -> ReplayLedgerOp.RevokeContinuedUse(
+                FfiConverterString.read(buf),
+                )
+            12 -> ReplayLedgerOp.BoundOperation(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ReplayLedgerOp): ULong = when(value) {
+        is ReplayLedgerOp.MarkSeen -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`key`)
+            )
+        }
+        is ReplayLedgerOp.RecordSource -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`run`)
+            )
+        }
+        is ReplayLedgerOp.Revoke -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is ReplayLedgerOp.Reinstate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is ReplayLedgerOp.Rollback -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterInt.allocationSize(value.`toVersion`)
+                + FfiConverterLong.allocationSize(value.`atEpochMillis`)
+            )
+        }
+        is ReplayLedgerOp.Decline -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterString.allocationSize(value.`reason`)
+                + FfiConverterLong.allocationSize(value.`atEpochMillis`)
+            )
+        }
+        is ReplayLedgerOp.Bound -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterString.allocationSize(value.`bounds`)
+            )
+        }
+        is ReplayLedgerOp.RecordReplay -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterLong.allocationSize(value.`tokensAvoided`)
+            )
+        }
+        is ReplayLedgerOp.RecordMiss -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reference`)
+            )
+        }
+        is ReplayLedgerOp.ApproveContinuedUse -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`operation`)
+            )
+        }
+        is ReplayLedgerOp.RevokeContinuedUse -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`operation`)
+            )
+        }
+        is ReplayLedgerOp.BoundOperation -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`operation`)
+                + FfiConverterString.allocationSize(value.`bounds`)
+            )
+        }
+    }
+
+    override fun write(value: ReplayLedgerOp, buf: ByteBuffer) {
+        when(value) {
+            is ReplayLedgerOp.MarkSeen -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`key`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.RecordSource -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`run`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.Revoke -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.Reinstate -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.Rollback -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterInt.write(value.`toVersion`, buf)
+                FfiConverterLong.write(value.`atEpochMillis`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.Decline -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                FfiConverterLong.write(value.`atEpochMillis`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.Bound -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterString.write(value.`bounds`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.RecordReplay -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterLong.write(value.`tokensAvoided`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.RecordMiss -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`reference`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.ApproveContinuedUse -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`operation`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.RevokeContinuedUse -> {
+                buf.putInt(11)
+                FfiConverterString.write(value.`operation`, buf)
+                Unit
+            }
+            is ReplayLedgerOp.BoundOperation -> {
+                buf.putInt(12)
+                FfiConverterString.write(value.`operation`, buf)
+                FfiConverterString.write(value.`bounds`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -12981,6 +13630,110 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterInt.lower(`offerAtUses`),
         FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The compact catalogue of approved habits an agent is shown, or none: Kotlin `HabitCatalogue.render` over the ledger and the
+         * executor habits `traces` form.
+         */
+    @Throws(FfiException::class) fun `replayCatalogue`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_catalogue(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),
+        FfiConverterOptionalString.lower(`ledger`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a task may be answered by replay: Kotlin `HabitReplayPlanner.decide` over the ledger text. Asks for no approval.
+         */
+    @Throws(FfiException::class) fun `replayDecide`(`ledger`: kotlin.String?, `formation`: ReplayFormationRecord, `allowed`: kotlin.Boolean, `query`: ReplayQueryRecord): ReplayDecisionRecord {
+            return FfiConverterTypeReplayDecisionRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_decide(
+    
+        
+        FfiConverterOptionalString.lower(`ledger`),
+        FfiConverterTypeReplayFormationRecord.lower(`formation`),
+        FfiConverterBoolean.lower(`allowed`),
+        FfiConverterTypeReplayQueryRecord.lower(`query`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The executor habits `traces` form that the ledger lets a task propose, as `proc:<operation>@<version>` references, in the
+         * order the habits form: Kotlin `HabitStepReplay.eligible` over `HabitFormation.form`. A decline restarts the count it reads.
+         */
+    @Throws(FfiException::class) fun `replayEligibleHabits`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_eligible_habits(
+    
+        
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),
+        FfiConverterOptionalString.lower(`ledger`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The template the runs (the `ReplaySourceRun` JSON bodies, one class) make, or why not: Kotlin `ReplayGeneralizer.generalize`.
+         */
+    @Throws(FfiException::class) fun `replayGeneralize`(`runs`: List<kotlin.String>, `minRuns`: kotlin.Int, `minSkeletonShare`: kotlin.Double): ReplayGeneralizationRecord {
+            return FfiConverterTypeReplayGeneralizationRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_generalize(
+    
+        
+        FfiConverterSequenceString.lower(`runs`),
+        FfiConverterInt.lower(`minRuns`),
+        FfiConverterDouble.lower(`minSkeletonShare`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The distinct `/habit proc:<ref>` commands on a line of their own, at most three: Kotlin `HabitInvokeCommand.refsIn`.
+         */ fun `replayInvokeRefs`(`text`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_invoke_refs(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Applies one edit to the ledger text and returns the new text. The text is Kotlin's to persist.
+         */
+    @Throws(FfiException::class) fun `replayLedgerApply`(`ledger`: kotlin.String?, `op`: ReplayLedgerOp, `formation`: ReplayFormationRecord): ReplayLedgerUpdate {
+            return FfiConverterTypeReplayLedgerUpdate.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_ledger_apply(
+    
+        
+        FfiConverterOptionalString.lower(`ledger`),
+        FfiConverterTypeReplayLedgerOp.lower(`op`),
+        FfiConverterTypeReplayFormationRecord.lower(`formation`),_status)
 }
     )
     }
