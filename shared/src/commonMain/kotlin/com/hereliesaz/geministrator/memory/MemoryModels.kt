@@ -24,7 +24,7 @@ data class MemoryQueueId(val value: String)
 enum class MemorySourceKind {
     UserPrompt,
     Objective,
-    /** An agent's deliberation about a divergence ([MemoryTool.deliberate]). */
+    /** An agent's deliberation about a divergence, as an older release recorded it (read only; nothing writes one now). */
     Deliberation,
     Role,
     PromptContext,
@@ -519,9 +519,10 @@ data class MemoryRecallHit(
     /** Where the memory came from and how it reaches the reading workflow. Set by workflow-bank recall. */
     val provenance: MemoryHitProvenance? = null,
     /**
-     * Set when the hit is the current version of a resolved contrast: the deliberation that resolved
-     * it, the side not chosen (now history) and how often it has been recalled since. Recall returns
-     * such a memory as a single memory; this history fades from rendering as access grows.
+     * Set when the hit is the current version of a contrast resolved by a deliberation an older release
+     * absorbed: that deliberation, the side not chosen (now history) and how often it has been recalled
+     * since. Nothing writes one now (a contrast is folded by a bridge); recall still reads it, as a single
+     * memory.
      */
     val resolution: MemoryResolvedHistory? = null,
     /**
@@ -607,32 +608,4 @@ data class MemoryMutationBatch(
     val edgesToAdd: List<MemoryEdge> = emptyList(),
 ) {
     val size: Int get() = sectionsToAdd.size + nodesToAdd.size + edgesToAdd.size
-}
-
-/**
- * An agent's conscious conclusion about a divergence. [citedNodeIds] are the memories it considered
- * (at least one); [evidence] is free text naming anything else it weighed. Stored as its own episode
- * and a [MemoryNodeKind.Deliberation] node; it is not queued for consolidation, so it is never
- * condensed, and it never supersedes: the divergence marker and both sides stay.
- */
-@Serializable
-data class MemoryDeliberationRequest(
-    val sourceSessionId: String,
-    val conclusion: String,
-    val citedNodeIds: List<MemoryNodeId>,
-    val evidence: List<String> = emptyList(),
-    val scope: MemoryBankScope = MemoryBankScope(),
-    val deliberatedAtEpochMillis: Long,
-    /**
-     * The cited memory the deliberation judged correct, or null for "unresolved". Only a deliberation
-     * that names one lets consolidation absorb the contrast ([MemoryDeliberationAbsorber]).
-     */
-    val chosen: MemoryNodeId? = null,
-) {
-    init {
-        require(sourceSessionId.isNotBlank()) { "Deliberation source session must not be blank" }
-        require(conclusion.isNotBlank()) { "Deliberation conclusion must not be blank" }
-        require(citedNodeIds.isNotEmpty()) { "A deliberation must cite at least one memory" }
-        require(chosen == null || chosen in citedNodeIds) { "A deliberation can choose only a memory it cites" }
-    }
 }

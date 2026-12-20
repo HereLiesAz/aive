@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 
 /**
  * Workflow banks and lineage: continuation, merge, project access, provenance, migration,
- * deliberation-resolved consolidation, the size curve and time ranges.
+ * bridge-folded contrasts, the size curve and time ranges.
  */
 class MemoryLineageBanksTest {
     private inner class World {
@@ -229,6 +229,15 @@ class MemoryLineageBanksTest {
         assertEquals(listOf("a1"), w.banks.store("a").read().nodes.map { it.id.value })
     }
 
+    private suspend fun contrastingPair(w: World): LexicalMemoryTool {
+        w.memory.registerWorkflow("wf", "P")
+        w.write("wf", "c1" to "I chose Postgres for the database.", "c2" to "I chose MySQL for the database.")
+        val view = w.view("wf")
+        val snapshot = view.read()
+        view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c1"), 2L))
+        return LexicalMemoryTool(GraphMemoryTool(view, MemoryConsolidationQueue(view)))
+    }
+
     // ---- no deliberation command for agents ---------------------------------------------------
 
     @Test
@@ -255,57 +264,54 @@ class MemoryLineageBanksTest {
         assertTrue(w.view("wf").read().nodes.none { it.kind == MemoryNodeKind.Deliberation })
     }
 
-    // ---- contrasts resolved by deliberation, then absorbed --------------------------------------
+    // ---- contrasts folded by a bridge ------------------------------------------------------------------
 
-    private suspend fun contrastingPair(w: World): LexicalMemoryTool {
+    @Test
+    fun aContrastFoldedByABridgeIsOneCurrentMemoryOfTheConsolidatingWorkflowAndReopensOnNewContrast() = runBlocking<Unit> {
+        val w = World()
         w.memory.registerWorkflow("wf", "P")
-        w.write("wf", "c1" to "I chose Postgres for the database.", "c2" to "I chose MySQL for the database.")
+        val orders = "The billing service stores orders in Postgres. It runs in the staging cluster behind the gateway."
+        w.write("wf", "c1" to orders, at = 1L)
+        w.write("wf", "c2" to orders.replace("Postgres", "MySQL"), at = 2L)
+        // Later an agent noticed the two disagree, went and looked, and said so; that session was banked.
+        w.write("wf", "c3" to "The billing service stores orders in Postgres, not MySQL, and runs in the staging cluster.", at = 5L)
         val view = w.view("wf")
-        val snapshot = view.read()
-        view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c1"), 2L))
-        return LexicalMemoryTool(GraphMemoryTool(view, MemoryConsolidationQueue(view)))
-    }
-
-    @Test
-    fun anUnresolvedDeliberationAbsorbsNothing() = runBlocking<Unit> {
-        val w = World()
-        val tool = contrastingPair(w)
-        tool.deliberate(MemoryDeliberationRequest("s", "Unclear which.", listOf(MemoryNodeId("c1"), MemoryNodeId("c2")), deliberatedAtEpochMillis = 3L))
-        val layer = AgentMemoryLayer.create(w.view("wf"))
-        assertEquals(0, layer.absorbDeliberations(4L))
-        val hit = w.memory.recallFor("wf", "Postgres").single { it.node.id.value == "c1" }
-        assertEquals(listOf("c2"), hit.conflicts.map { it.id.value })
-    }
-
-    @Test
-    fun aResolvedContrastIsAbsorbedIntoOneCurrentMemoryWhoseHistoryFadesWithAccess() = runBlocking<Unit> {
-        val w = World()
-        val tool = contrastingPair(w)
-        val deliberation = tool.deliberate(
-            MemoryDeliberationRequest(
-                "s", "Postgres: the migration notes show MySQL was dropped.", listOf(MemoryNodeId("c1"), MemoryNodeId("c2")),
-                evidence = listOf("migration notes"), deliberatedAtEpochMillis = 3L, chosen = MemoryNodeId("c1"),
+        val banked = view.read()
+        assertTrue(
+            view.commit(
+                banked.revision,
+                MemoryStoreMutation(
+                    queueUpserts = listOf("c1", "c2", "c3").mapIndexed { index, id ->
+                        MemoryQueueEntry(MemoryQueueId("q-$id"), index + 1L, MemoryEpisodeId("e-$id"), stage = MemoryConsolidationStage.Condensation, createdAtEpochMillis = 1L)
+                    },
+                ),
             ),
         )
-        val view = w.view("wf")
-        assertEquals(1, AgentMemoryLayer.create(view).absorbDeliberations(4L))
+        val noClerk = object : MemoryManagerAgent {
+            override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("a bridge fold asks no clerk")
+        }
+        val consolidator = MemoryConsolidator(
+            view, noClerk,
+            MemoryConsolidationPolicy(maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2)),
+        )
+        // The contrast step marks c1 and c2 as it reaches them; the bridge is c3's own entry.
+        var passes = 0
+        while (consolidator.processNext(10L) !is MemoryConsolidationResult.Idle) assertTrue(++passes < 80, "consolidation did not finish")
 
-        val hits = w.memory.recallFor("wf", "database")
-        val current = hits.single()
-        assertEquals("resolved:${deliberation.id.value}", current.node.id.value)
-        assertTrue(current.conflicts.isEmpty(), "a resolved contrast is recalled as one memory")
-        val resolution = assertNotNull(current.resolution)
-        assertEquals(listOf("c2"), resolution.notChosen.map { it.id.value })
+        val current = w.memory.recallFor("wf", "billing orders").single()
+        assertTrue(current.node.id.value.startsWith("bridge:"))
+        assertTrue(current.conflicts.isEmpty(), "a folded contrast is recalled as one memory")
+        assertNull(current.resolution, "nothing here was resolved by a recorded deliberation")
         assertEquals("wf", current.node.metadata[PRODUCED_BY_WORKFLOW])
-        // History: the chosen and the not-chosen memories and the deliberation, all kept.
-        assertEquals(setOf("c1", "c2", deliberation.id.value), view.read().historyOf(current.node.id).map { it.id.value }.toSet())
+        // History: the two sides and the bridge, all kept.
+        assertEquals(setOf("c1", "c2", "c3"), view.read().historyOf(current.node.id).filter { it.kind == MemoryNodeKind.Context }.map { it.id.value }.toSet())
 
         // New contrasting evidence reopens it as a live divergence.
-        w.write("wf", "c3" to "I chose SQLite for the database.", at = 6L)
+        w.write("wf", "c4" to "The billing service stores orders in SQLite. It runs in the staging cluster behind the gateway.", at = 6L)
         val snapshot = view.read()
-        view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c3"), 7L))
-        val reopened = w.memory.recallFor("wf", "Postgres").single { it.node.id == current.node.id }
-        assertEquals(listOf("c3"), reopened.conflicts.map { it.id.value })
+        view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c4"), 7L))
+        val reopened = w.memory.recallFor("wf", "billing orders").single { it.node.id == current.node.id }
+        assertEquals(listOf("c4"), reopened.conflicts.map { it.id.value })
     }
 
     // ---- the size curve -----------------------------------------------------------------------------

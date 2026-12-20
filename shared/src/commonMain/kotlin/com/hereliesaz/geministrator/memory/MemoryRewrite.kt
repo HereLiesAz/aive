@@ -8,7 +8,7 @@ import kotlin.math.floor
  * A memory never grows, and it fades along an S-curve.
  *
  * Each current version records its memory's original size (characters of text) and its life
- * position: how many rewrites (condensation, absorption of a deliberation, any clerk's rewrite) it
+ * position: how many rewrites (condensation, a bridge fold, any clerk's rewrite) it
  * has gone through, possibly fractional after a combination. The size budget at life position n is
  * a logistic curve from the original size down to a floor:
  *
@@ -24,7 +24,7 @@ import kotlin.math.floor
  * budget(n + 1), strictly smaller than the previous version (at least one character) until the floor,
  * and never larger than it.
  *
- * **Memories combined** (a condensation of several, a deliberation absorbed, new information folded
+ * **Memories combined** (a condensation of several, a bridge fold, new information folded
  * in) re-base the curve. Contributors are folded in pairwise in order of arrival (record time): the
  * first is the current summary, each next one the new memory meeting it. With weights w (below):
  *
@@ -178,7 +178,7 @@ internal object MemoryRewrite {
      * Retention weight of each sentence of a rewrite of [predecessors]: the existing SalienceFilter
      * score ([MemorySalienceFeatures.score]; MEMORY_DETERMINISTIC_SEMANTICS.md, "Programmatic
      * sectioning and salience") applied to the sentence, with the deliberations citing the
-     * predecessors as the prompt terms, IDF over the predecessors' sentences, repeats counted across
+     * predecessors as the prompt terms (only banks an older release wrote hold any), IDF over the predecessors' sentences, repeats counted across
      * the predecessors, and the sentence's position in the predecessor that holds it. Nothing new is
      * defined here.
      */

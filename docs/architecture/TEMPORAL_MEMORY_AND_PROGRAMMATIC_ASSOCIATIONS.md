@@ -205,7 +205,7 @@ New replaceable evidence families should explicitly store `evidenceFamily` and `
 
 When several highly similar memories are mechanically condensed into a more general representation, their shared associations become more important, not less.
 
-The generalized memory is the new current version: every source is superseded (faded from default recall, kept in the store as history, reachable through `CondensedFrom`). Members that contrast (same frame, different filler) are never condensed together on similarity; a contrast is consolidated only by absorbing a deliberation that chose a side. The generalized memory inherits its sources' divergence markers and variant attestations, carries their time range and occurrence count, and is fitted to its size budget (`docs/Memory-layer.md`).
+The generalized memory is the new current version: every source is superseded (faded from default recall, kept in the store as history, reachable through `CondensedFrom`). Members that contrast (same frame, different filler) are never condensed together on similarity; a contrast is folded only by a later memory that says both sides (a bridge fold, written by the engine in that memory's own wording, with no side picked). The generalized memory inherits its sources' divergence markers and variant attestations, carries their time range and occurrence count, and is fitted to its size budget (`docs/Memory-layer.md`).
 
 The generalized memory therefore receives direct `AssociatedWith` support for external targets that were associated with **two or more** of the condensed source memories. Source-specific parallel evidence is first accumulated per source, then independent source contributions are accumulated again with the same saturating exponential rule.
 

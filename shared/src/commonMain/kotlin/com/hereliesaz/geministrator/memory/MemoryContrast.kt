@@ -117,6 +117,61 @@ internal object MemoryContrast {
         wordNet: WordNetLexicon? = MemoryLanguageResources.loadedOrNull()?.wordNet,
     ): Boolean = between(left, right, wordNet) != null
 
+    /**
+     * What a memory must say to **bridge** a contrast: the content words of its frame (at least half of
+     * them) and the content words of each side's filler, slot by slot. A bridge is a later memory that is
+     * about the same frame and states both fillers in any wording ("black, not blue", "was thought to be blue but is
+     * black", "maybe blue, maybe black"). Deciding that is a word check against what the contrast step
+     * already recorded; it never reads which filler is right.
+     */
+    internal data class BridgeTerms(val frame: Set<String>, val slots: List<Pair<Set<String>, Set<String>>>)
+
+    /**
+     * The terms a bridge of the contrast recorded as ([frameKey], [leftFiller], [rightFiller]) (the
+     * strings [Contrast] carries and the divergence marker stores) must state, or null when the contrast
+     * cannot be bridged by words: a slot that holds content on one side only (a polarity contrast such as
+     * "enabled" against "not enabled") has no filler word to look for.
+     */
+    internal fun bridgeTerms(frameKey: String, leftFiller: String, rightFiller: String): BridgeTerms? {
+        val frame = frameKey.split(' ').filter { it.isNotBlank() && it != "_" && isContentWord(it) }.toSet()
+        if (frame.isEmpty()) return null
+        val left = leftFiller.split(SLOT_SEPARATOR)
+        val right = rightFiller.split(SLOT_SEPARATOR)
+        if (left.size != right.size) return null
+        val slots = left.indices.map { fillerWords(left[it]) to fillerWords(right[it]) }
+        if (slots.isEmpty() || slots.any { (l, r) -> l.isEmpty() || r.isEmpty() }) return null
+        return BridgeTerms(frame, slots)
+    }
+
+    /** True when [text] is about the frame of [terms] and states the words of both of its fillers. */
+    internal fun bridges(terms: BridgeTerms, text: String): Boolean {
+        val words = wordsOf(text)
+        return aboutFrame(terms, words) && terms.slots.all { (l, r) -> words.containsAll(l) && words.containsAll(r) }
+    }
+
+    /** True when [text] is about the frame of [terms] and states at least one side of it (the filler of A or of B). */
+    internal fun statesSide(terms: BridgeTerms, text: String): Boolean {
+        val words = wordsOf(text)
+        return aboutFrame(terms, words) && terms.slots.any { (l, r) -> words.containsAll(l) || words.containsAll(r) }
+    }
+
+    /** About the frame: at least half of its content words, the same share the contrast step asks of the shared part. */
+    private fun aboutFrame(terms: BridgeTerms, words: Set<String>): Boolean = terms.frame.count { it in words } * 2 >= terms.frame.size
+
+    /** The normalized words of [text] (aliases folded), a quoted filler also by its own words. */
+    private fun wordsOf(text: String): Set<String> = buildSet {
+        tokens(text).forEach { token ->
+            add(token.norm)
+            if (' ' in token.norm) addAll(token.norm.split(' ').filter(String::isNotBlank))
+        }
+    }
+
+    private fun fillerWords(filler: String): Set<String> = filler.split(' ').filter { it.isNotBlank() && isContentWord(it) }.toSet()
+
+    private fun isContentWord(norm: String): Boolean = norm !in FUNCTION_WORDS && norm !in NEGATIONS
+
+    private const val SLOT_SEPARATOR = " | "
+
     /** True when any two of [texts] contrast. */
     fun anyContrast(texts: List<String>, wordNet: WordNetLexicon? = MemoryLanguageResources.loadedOrNull()?.wordNet): Boolean {
         for (i in texts.indices) for (j in i + 1 until texts.size) if (contrasts(texts[i], texts[j], wordNet)) return true
