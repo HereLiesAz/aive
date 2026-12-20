@@ -2,9 +2,12 @@
 //!
 //! * The install path runs on a synthetic archive: the SHA-256 gate, the marker, nested layouts, and an entry that would land outside the
 //!   directory.
-//! * The numerical test needs the real weights (the release asset, `ASSOCIATION_LINKER.download_url()`, installed under
-//!   `~/.aive/models/memory`) and an ONNX Runtime library (`ORT_DYLIB_PATH`). It SKIPS, with the reason printed, when either is absent: the
-//!   weights are not in the repository and the sandbox that wrote this could not download them.
+//! * The numerical tests need the real weights (the release asset, `ASSOCIATION_LINKER.download_url()`, installed under
+//!   `~/.aive/models/memory`) and an ONNX Runtime library (`ORT_DYLIB_PATH`, ONNX Runtime >= 1.31 for `ort` 2.0.0-rc.15). They SKIP, with
+//!   the reason printed, when either is absent: the weights are not in the repository. They have been run against the published asset
+//!   (SHA-256 verified) and ONNX Runtime 1.32.0; `fixtures/minilm_reference.json` holds vectors made by the model itself through the
+//!   Python `onnxruntime` and `tokenizers` (`fixtures/generator/GenerateMiniLmReference.py`), the same tokenizer.json, no truncation, mean
+//!   over the attention mask, L2: the contract of `DesktopEpoch8EmbeddingAdapter`.
 #![cfg(feature = "minilm")]
 
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
@@ -139,4 +142,62 @@ fn the_real_model_embeds_by_meaning() {
         dot(&v[0], &v[1]) > dot(&v[0], &v[2]),
         "meaning orders the pairs"
     );
+}
+
+#[test]
+fn the_real_model_matches_the_reference_vectors() {
+    let Some(root) = default_install_root() else {
+        eprintln!("SKIPPED: no home directory");
+        return;
+    };
+    if installed(&root).is_none() || std::env::var_os("ORT_DYLIB_PATH").is_none() {
+        eprintln!("SKIPPED: MiniLM is not installed or ORT_DYLIB_PATH is unset");
+        return;
+    }
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/minilm_reference.json")).unwrap();
+    let texts: Vec<String> = fixture["texts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap().to_string())
+        .collect();
+    let embedder = model_embedder(Some(&root), Arc::new(BuiltInTextEmbedder::new(384))).unwrap();
+    // The whole batch (padded to the longest text, as the fixture was made) and each text alone must agree with the reference.
+    let batch = embedder.embed(&texts);
+    assert!(embedder.using_model(), "the model did not answer");
+    for (i, expected) in fixture["vectors"].as_array().unwrap().iter().enumerate() {
+        let expected: Vec<f32> = expected
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap() as f32)
+            .collect();
+        let alone = embedder.embed(&texts[i..=i]);
+        for got in [&batch[i], &alone[0]] {
+            assert_eq!(got.len(), expected.len());
+            let cosine = dot(got, &expected);
+            assert!(cosine > 0.9999, "text {i}: cosine {cosine}");
+            let worst = got
+                .iter()
+                .zip(&expected)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(worst < 2e-3, "text {i}: max component difference {worst}");
+        }
+    }
+}
+#[test]
+fn two_models_in_one_process_share_the_runtime() {
+    let Some(root) = default_install_root() else {
+        return;
+    };
+    if installed(&root).is_none() || std::env::var_os("ORT_DYLIB_PATH").is_none() {
+        eprintln!("SKIPPED: MiniLM is not installed or ORT_DYLIB_PATH is unset");
+        return;
+    }
+    for _ in 0..2 {
+        let model = aive_memory::recall::minilm_ort::MiniLm::new(&root);
+        assert_eq!(model.embed(&["hi".to_string()]).unwrap()[0].len(), 384);
+    }
 }

@@ -30,7 +30,7 @@ The platform split is the one `docs/NATIVE-LIBRARIES.md` already uses: `commonMa
 
 - **No web build.** The browser build was removed (2026-12-20); no target runs the Kotlin rule except as the oracle.
 - **The oracle**: `GraphMemoryTool`, `SqlMemoryStore`, the consolidation passes and the habit code stay while Rust is unproven in CI, listed in `.github/parity-oracle-tests.txt`. They are deleted only when Rust has replaced them on every target that has one, and the owner says the oracle may go.
-- **Anything that needs a model**: the MiniLM embedder (ONNX Runtime from a downloaded catalog model; no weights in the repo) and the model-backed clerks. Default: they stay Kotlin and cross to Rust as already-computed vectors or text, so no ONNX dependency enters the Rust crates. The built-in hashing embedder is Rust.
+- **Anything that needs a model**: the MiniLM embedder (ONNX Runtime from a downloaded catalog model; no weights in the repo; the Rust `recall::minilm_ort` has been run against the real weights and matches the model's own vectors, see `aive-memory` `tests/minilm_install.rs`, which skips when the weights or `ORT_DYLIB_PATH` are absent; `ort` 2.0.0-rc.15 needs ONNX Runtime 1.31 or newer) and the model-backed clerks. Default: they stay Kotlin and cross to Rust as already-computed vectors or text, so no ONNX dependency enters the Rust crates. The built-in hashing embedder is Rust.
 - **UI, settings, the world**: unchanged. The memory screens read through the same Kotlin interfaces.
 
 ## Data ownership across the boundary
