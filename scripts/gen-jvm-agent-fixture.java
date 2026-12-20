@@ -2,6 +2,7 @@
 // Java with the same float operations (the double sin/cos/pow/exp rounded to float, as Kotlin's are), drawing `kotlin.random.Random(seed)` from the
 // real Kotlin standard library. Run with a mode (the jar is any kotlin-stdlib 2.x):
 //   java -cp kotlin-stdlib.jar scripts/gen-jvm-agent-fixture.java prims > rust/crates/aive-core/tests/data/jvm_prims_fixture.txt
+//   java -cp kotlin-stdlib.jar scripts/gen-jvm-agent-fixture.java agents > rust/crates/aive-core/tests/data/jvm_agents_fixture.txt
 // Inputs come from SplitMix64. Every number is the raw bits of an int or float, so the Rust test compares exactly what the JVM computed.
 //
 // prims: "R <seed>" then ints (the draws of Random(seed)); "M <6 floats> <factor> <mix t>" the colour helpers; "K <n> <perSegment>" a Catmull-Rom curve;
@@ -513,8 +514,798 @@ public class gen_jvm_agent_fixture {
         });
     }
 
+
+    // ---- the agents: Kotlin `agent` and `plumedAgent`, from the models up ----
+    static final M TISSUE = new M(.27f, .58f, 0f), ARMOUR = new M(.19f, .06f, 0f), PORE = new M(.42f, .18f, 0f), FIXED_HUE_HAIR = new M(.38f, 0f, 1.05f),
+        PLUMED_SKIN = new M(.86f, .08f, 0f), NEURON_SKIN = new M(.17f, .86f, 0f);
+    static float substrateNoise(int seed) { double x = Math.sin((double) seed * 999.0) * 43758.5453; return (float) (x - Math.floor(x)); }
+    static boolean sameP(P a, P b) { return b != null && Float.compare(a.x, b.x) == 0 && Float.compare(a.y, b.y) == 0 && Float.compare(a.z, b.z) == 0; }
+
+    static final class Genome { int bodySeed, arborSeed, tailSeed, pigment, accent; /* signals 0..3; accent -1 for none */ }
+    static final class Body { P position; float radius; int seed; float blurScale; Genome genome; boolean cinematic; }
+    static P signalTint(int s) { return s == 0 ? rgb(.88f, .26f, .10f) : s == 1 ? rgb(.24f, .35f, .86f) : s == 2 ? rgb(.10f, .67f, .59f) : rgb(.36f, .48f, .48f); }
+
+    // The models: 0 Pear, 1 Saucer, 2 Cluster, 3 TwinEye, 4 Eyestalk, 5 ManyEye, 6 Plumed, 7 Sail, 8 Fan.
+    static int modelFor(int seed) {
+        int slot = Integer.remainderUnsigned(seed, 32);
+        if (slot == 21) return 7;
+        if (slot == 22) return 8;
+        int legacy = slot % 16;
+        return legacy == 13 ? 4 : legacy == 14 ? 5 : legacy == 15 ? 6 : legacy % 4;
+    }
+    static final float[] BULB_TOP = {.79f, .35f, 1.68f, 2.05f, .60f, 1.33f, 0f, 1.39f, 1.08f};
+    static final float[] BULB_HEIGHT = {1.52f, .72f, 3.18f, 3.27f, 1.58f, 2.46f, 0f, 2.80f, 2.42f};
+    static final float TAIL_STUB = .14f;
+
+    static final class Tail {
+        float length, bendX, bendZ; int model;
+        P offset(float radius, float s) {
+            P shape;
+            switch (model) {
+                case 5: shape = new P(-.83f * ksin(2f * PI * s) - .52f * s, -length * s, .41f * ksin(PI * s)); break;
+                case 6: shape = new P(-.74f * s, -3.10f * s, .36f * s); break;
+                case 7: shape = new P(-1.90f * s + .40f * ksin(PI * s), -length * s, -.62f * ksin(PI * s)); break;
+                case 8: {
+                    float curl = coerce((s - .58f) / .42f, 0f, 1f);
+                    float turn = curl * PI * 1.85f;
+                    float hook = ksin(curl * PI * .81f);
+                    shape = new P(1.04f * s - .77f * ksin(s * PI * 1.4f) + .76f * hook * (kcos(turn) - 1f),
+                        -length * s + .70f * hook * ksin(turn), .62f * ksin(s * PI * 2.3f) * ksin(PI * s));
+                    break;
+                }
+                default: shape = new P(bendX * ksin(s * PI * 1.7f) * s * 1.6f, -length * s, bendZ * ksin(s * PI * 1.2f) * s * 1.2f);
+            }
+            return shape.times(radius);
+        }
+    }
+    static Tail neuronTail(Body b, int model) {
+        kotlin.random.Random rng = kotlin.random.RandomKt.Random(b.genome != null ? b.genome.tailSeed : b.seed);
+        int tailModel = b.genome != null ? modelFor(b.genome.tailSeed) : model;
+        boolean manyEyed = tailModel == 5;
+        Tail t = new Tail();
+        t.length = (manyEyed ? 3.25f : 2.4f) + 2.2f * rng.nextFloat();
+        t.bendX = (rng.nextFloat() - .5f) * 2.2f;
+        t.bendZ = (rng.nextFloat() - .5f) * 2f;
+        t.model = tailModel;
+        return t;
+    }
+    static P outgoingTissueOrigin(Body b) {
+        float r = b.radius * 1.5f;
+        Tail tail = neuronTail(b, 6);
+        if (tail.model == 6) return b.position.plus(new P(-.34f, -2.16f, .18f).times(r));
+        return b.position.plus(tail.offset(r, TAIL_STUB));
+    }
+    static boolean hasPores(int seed) { return substrateNoise(seed * 31 + 17) < .25f; }
+    static boolean hasHitchhikers(int seed) { return substrateNoise(seed * 37 + 29) < .3f; }
+
+    static final P[] AGENT_SKINS = {new P(.12f, .55f, .54f), new P(.14f, .34f, .66f), new P(.12f, .55f, .54f), new P(.14f, .34f, .66f), new P(.40f, .24f, .70f),
+        new P(.20f, .24f, .66f), new P(.12f, .60f, .38f), new P(.66f, .22f, .50f), new P(.10f, .50f, .78f)};
+    static final P[] AGENT_WARM = {new P(1f, .46f, .12f), new P(.96f, .20f, .12f), new P(.96f, .20f, .66f), new P(1f, .78f, .20f), new P(1f, .46f, .76f), new P(.50f, .95f, .30f)};
+    static final P[] AGENT_COOL = {new P(.18f, .90f, 1f), new P(.16f, .42f, 1f), new P(.62f, .32f, 1f)};
+    static float agentNoise(int seed, int k) { return substrateNoise(seed * 13 + k * 7 + 3); }
+    static int agentPick(int seed, int k, int size) { return (int) Math.max(0, Math.min(size - 1, (int) (agentNoise(seed, k) * size))); }
+    static P[] agentColors(int seed) { // skin, belly, pop, second, cool
+        P a = AGENT_SKINS[agentPick(seed, 1, AGENT_SKINS.length)], b = AGENT_SKINS[agentPick(seed, 2, AGENT_SKINS.length)];
+        P skin = glowing(a.plus(b.minus(a).times(.2f + .6f * agentNoise(seed, 3))), .85f + .45f * agentNoise(seed, 4));
+        int first = agentPick(seed, 5, AGENT_WARM.length);
+        int second = (first + 1 + agentPick(seed, 6, AGENT_WARM.length - 1)) % AGENT_WARM.length;
+        P pop = glowing(AGENT_WARM[first], 1.05f + .35f * agentNoise(seed, 7));
+        P belly = skin.plus(pop.minus(skin).times(.45f + .4f * agentNoise(seed, 8)));
+        return new P[]{skin, belly, pop, glowing(AGENT_WARM[second], 1.0f + .4f * agentNoise(seed, 9)), glowing(AGENT_COOL[agentPick(seed, 10, AGENT_COOL.length)], 1.0f + .3f * agentNoise(seed, 11))};
+    }
+    static M spatialSkin(float teal) { return new M(.17f, .86f, coerce(teal, 0f, 1f)); }
+
+    // The body's surface, for the functions that read it back (the builder's local functions in Kotlin).
+    static List<P> sSpine; static List<Float> sRadius; static int sBulbRings, sVariant; static boolean sManyEye; static float sPhase, sFace, sR; static P sC;
+    static float sculpt(int i, float angle) {
+        if (i > sBulbRings || sVariant == 1) return 1f;
+        float w = (float) i / sBulbRings;
+        float a = angle + sPhase;
+        float relief;
+        switch (sVariant) {
+            case 0: {
+                float seam = kpow(kcos(2f * (a + .24f * ksin(w * 14f))), 12f);
+                relief = .20f * kcos(a + w * 4f) - .21f * seam + .115f * ksin(8f * a + 1.6f * ksin(w * 19f)) * kcos(w * 22f + 2f * a);
+                break;
+            }
+            case 2: {
+                float lobes = .14f * kcos(a + w * 5f);
+                for (int lobe = 0; lobe < 6; lobe++) {
+                    float longitude = lobe * 2.39996f;
+                    float latitude = .29f + .087f * ((lobe * 5) % 6);
+                    float distance = (w - latitude) / .17f;
+                    float around = kpow(.5f + .5f * kcos(a - longitude), 9f);
+                    lobes += (.60f + .105f * (lobe % 3)) * around * kexp(-distance * distance);
+                }
+                relief = lobes;
+                break;
+            }
+            case 4: relief = .19f * kcos(a + w * 3f) + .088f * ksin(5f * a - w * 7f); break;
+            case 5: relief = .17f * kcos(2f * a + w * 5f) + .14f * ksin(3f * a - w * 9f) + .12f * kcos(a + w * 5f) + .036f * ksin(14f * a + w * 27f) * kcos(w * 59f); break;
+            case 7: relief = .17f * kcos(a + w * 4f) + .12f * ksin(3f * a - w * 7f); break;
+            case 8:
+                relief = .12f * kcos(2f * angle + w) + .28f * kcos(angle + w * 3f) + .19f * ksin(4f * a + w * 9f) + .13f * kcos(a * 8f - w * 17f)
+                    + .07f * ksin(a * 17f + w * 35f) * kcos(w * 41f)
+                    + .39f * kexp(-kpow((w - .38f) / .23f, 2f)) * kpow(Math.max(Math.max(kcos(angle - sFace - .83f), kcos(angle - sFace + .83f)), 0f), 12f)
+                    + .42f * kexp(-kpow((w - .24f) / .17f, 2f)) * kpow(Math.max(Math.max(kcos(angle - sFace - 1.70f), kcos(angle - sFace + 1.61f)), 0f), 8f);
+                break;
+            default: relief = .18f * kcos(a - w * 3.1f) + .11f * kcos(2f * a + w * 2.3f) - .055f * kpow(kcos(7f * (a + w * .42f)), 6f);
+        }
+        return 1f + relief * ksin(PI * w);
+    }
+    static P bulbOffset(int i) {
+        if (i > sBulbRings) return P.O;
+        float w = (float) i / sBulbRings;
+        if (sManyEye) return new P(-.48f * w * w * ksin(PI * w), 0f, .15f * ksin(2f * PI * w)).times(sR);
+        if (sVariant == 2) { float swell = ksin(PI * w); return new P(.31f * ksin(w * 7f + sPhase), 0f, .27f * kcos(w * 5f + sPhase)).times(sR * swell); }
+        if (sVariant == 8) return new P(.41f * ksin(w * 6f + .5f), 0f, .24f * ksin(4f * w)).times(sR * ksin(PI * w));
+        if (sVariant != 3) return P.O;
+        float crown = kpow(1f - w, 2.45f);
+        return new P(1.11f * crown, 0f, .47f * crown * kcos(sPhase)).times(sR);
+    }
+    static P surfacePoint(float angle, float w) {
+        float slot = coerce(w, 0f, 1f) * sBulbRings;
+        int i = (int) slot;
+        int next = Math.min(i + 1, sBulbRings);
+        float t = slot - i;
+        P radial = new P(kcos(angle), 0f, ksin(angle));
+        P a = sSpine.get(i).plus(bulbOffset(i)).plus(radial.times(sRadius.get(i) * sculpt(i, angle)));
+        P b = sSpine.get(next).plus(bulbOffset(next)).plus(radial.times(sRadius.get(next) * sculpt(next, angle)));
+        return mix(a, b, t);
+    }
+    static P outward(float angle, float w) {
+        P direction = new P(kcos(angle), 0f, ksin(angle));
+        float height = coerce(w, .025f, .975f);
+        P around = surfacePoint(angle + .014f, height).minus(surfacePoint(angle - .014f, height));
+        P along = surfacePoint(angle, height + .018f).minus(surfacePoint(angle, height - .018f));
+        P normal = around.cross(along).unit();
+        return normal.isOrigin() ? direction : dot(normal, direction) < 0f ? normal.times(-1f) : normal;
+    }
+    static void catchlight(P at, P d, float eyeRadius) {
+        P up = new P(0f, 1f, 0f);
+        P side = d.cross(up).unit(); if (side.isOrigin()) side = new P(1f, 0f, 0f);
+        sphere(at.plus(d.plus(up.times(.18f)).plus(side.times(.18f)).unit().times(eyeRadius * 1.035f)), eyeRadius * .067f, rgb(.85f, 1f, 1f), 6, CATCHLIGHT);
+    }
+    static kotlin.random.Random aRng;
+    static float aBulbTop, aBulbHeight;
+    static boolean aPlain;
+    static void portraitEye(float angle, float height, float eyeRadius, P tint, int irisColor, boolean turret) {
+        P at = surfacePoint(angle, height);
+        P radial = new P(kcos(angle), 0f, ksin(angle));
+        P normal = mix(radial, outward(angle, height), .38f);
+        P forward = new P(kcos(sFace), 0f, ksin(sFace));
+        final P d = (turret ? mix(normal, forward, .54f) : normal).unit();
+        int eyeSeed = aRng.nextInt();
+        int paletteSlot = irisColor >= 0 ? irisColor : aPlain ? 0 : eyeSeed & 3;
+        final float er = eyeRadius;
+        eye(at, d, eyeRadius, (eyeSeed & -4) | paletteSlot, tint, turret ? .55f : .90f, turret ? 1.21f : 1f, turret, p -> {
+            P local = p.minus(sC);
+            float w = coerce((aBulbTop - local.y) / aBulbHeight, 0f, 1f);
+            float slot = w * sBulbRings;
+            int ring = (int) slot;
+            P lean = mix(bulbOffset(ring), bulbOffset(Math.min(ring + 1, sBulbRings)), slot - ring);
+            P radialPoint = local.minus(lean);
+            float socketAngle = katan2(radialPoint.z, radialPoint.x);
+            return surfacePoint(socketAngle, w).minus(d.times(er * .06f));
+        });
+        catchlight(at.minus(d.times(eyeRadius * .16f)), d, eyeRadius);
+    }
+
+    static int sIndex(float u, int size) { return (int) Math.rint(u * (size - 1)); }
+
+    static P hairColor(kotlin.random.Random arbor, P pigment, P accent, P warm, P ember, P cyan) {
+        float pick = arbor.nextFloat();
+        P c;
+        if (pigment != null && pick < .2f) c = pigment;
+        else if (accent != null && pick < .4f) c = accent;
+        else if (pick < .6f) c = mix(warm, ember, arbor.nextFloat());
+        else if (pick < .8f) c = mix(cyan, rgb(.55f, .55f, .95f), arbor.nextFloat());
+        else c = mix(ember, cyan, arbor.nextFloat() * .5f);
+        return sameP(c, pigment) || sameP(c, accent) ? c : glowing(c, 1.25f);
+    }
+    static void hair(P root, P dir, float length, float curl, P wind, kotlin.random.Random rng, float width, P color) { filament(root, dir, length, curl, wind, rng, width, color, true, .6f, NEON_HAIR); }
+    static void hair(P root, P dir, float length, float curl, P wind, kotlin.random.Random rng, float width, P color, boolean fork, float dew) { filament(root, dir, length, curl, wind, rng, width, color, fork, dew, NEON_HAIR); }
+
+    static TO tubeOpts(M material, FP tintAt, F1 profile) { TO o = new TO(); o.material = material; o.tintAt = tintAt; if (profile != null) o.profile = profile; return o; }
+    static void poreDish(boolean lean, P mid, P up, float half, P dish, P lip, List<P> cornerPoints, List<P> cornerNormals) {
+        float lift = half * .35f, lipHeight = half * .14f;
+        List<S> corners = new ArrayList<>();
+        for (int k = 0; k < 6; k++) {
+            P p = cornerPoints.get(k), n = cornerNormals.get(k);
+            corners.add(new S(p.plus(up.times(lift + lipHeight)), n.plus(mid.minus(p).unit().times(.55f)).unit(), dish.times(1.25f)));
+        }
+        S floor = new S(mid.plus(up.times(lift)), up, dish.times(.7f));
+        if (lean()) {
+            for (int k = 0; k < 6; k++) triangle(corners.get(k), corners.get((k + 1) % 6), floor, dish, PORE);
+        } else {
+            List<S> inner = new ArrayList<>();
+            for (int k = 0; k < 6; k++) { P pp = cornerPoints.get(k); inner.add(new S(mix(pp, mid, .45f).plus(up.times(lift + lipHeight * .3f)), up.plus(mid.minus(pp).unit().times(.25f)).unit(), dish.times(.85f))); }
+            for (int k = 0; k < 6; k++) {
+                int n = (k + 1) % 6;
+                triangle(corners.get(k), corners.get(n), inner.get(n), dish, PORE);
+                triangle(corners.get(k), inner.get(n), inner.get(k), dish, PORE);
+                triangle(inner.get(k), inner.get(n), floor, dish, PORE);
+            }
+        }
+        List<P> rim = new ArrayList<>();
+        for (int k = 0; k <= 6; k++) rim.add(cornerPoints.get(k % 6).plus(up.times(lift + lipHeight * 1.1f)));
+        tube(rim, half * .11f, lip, lean() ? 3 : 4, tubeOpts(MEMBRANE, null, null));
+    }
+    static void hitchhiker(kotlin.random.Random riders, P at, P along, float radius, float unitLength, float l0, float l1, float w0, float w1) {
+        P shell = rgb(.05f, .20f, .22f), glint = rgb(.18f, .8f, .95f);
+        P ref = Math.abs(along.y) > .9f ? new P(1f, 0f, 0f) : new P(0f, 1f, 0f);
+        P s1 = along.cross(ref).unit(), s2 = along.cross(s1);
+        float angle = riders.nextFloat() * 2f * PI;
+        P out = s1.times(kcos(angle)).plus(s2.times(ksin(angle)));
+        float length = unitLength * (l0 + l1 * riders.nextFloat()), width = unitLength * (w0 + w1 * riders.nextFloat());
+        P base = at.plus(out.times(radius + width * .45f));
+        P heading = along.times(riders.nextBoolean() ? 1f : -1f).plus(out.times(.28f)).unit();
+        List<P> path = new ArrayList<>();
+        for (int k = 0; k <= 16; k++) { float t = k / 16f; path.add(base.plus(heading.times(length * t)).plus(out.times(width * .3f * ksin(PI * t)))); }
+        final int plates = 4 + riders.nextInt(0, 2);
+        F1 scallop = u -> kpow(ksin(PI * (.06f + .88f * u)), .55f) * (.7f + .3f * kpow(Math.abs(ksin(PI * plates * u)), .6f));
+        tube(path, width, shell, 6, tubeOpts(ARMOUR, u -> mix(shell.times(.7f), shell.times(1.5f), Math.abs(ksin(PI * plates * u))), scallop));
+        glassly(() -> tube(path, width * 1.25f, glint.times(.22f), 6, tubeOpts(VEIL, null, scallop)));
+        for (int k : new int[]{5, 11}) { List<P> leg = new ArrayList<>(); leg.add(path.get(k)); leg.add(at.plus(out.times(radius * .9f))); tube(leg, width * .2f, shell, 3, tubeOpts(ARMOUR, null, null)); }
+        sphere(path.get(path.size() - 1).plus(heading.times(width * .3f)), width * .45f, glowing(glint, 1.1f), 5, SPORE);
+    }
+
+    static void agent(Body b) {
+        kotlin.random.Random rng = kotlin.random.RandomKt.Random(b.genome != null ? b.genome.bodySeed : b.seed);
+        kotlin.random.Random arborRng = kotlin.random.RandomKt.Random(b.genome != null ? b.genome.arborSeed : b.seed);
+        P pigment = b.genome != null ? signalTint(b.genome.pigment) : null;
+        P accent = b.genome != null && b.genome.accent >= 0 ? signalTint(b.genome.accent) : null;
+        float r = b.radius * 1.5f; P c = b.position;
+        int model = modelFor(b.seed);
+        if (model == 6) { plumedAgent(b); return; }
+        int variant = model;
+        boolean hasCrookedEyestalk = model == 4, manyEye = model == 5, finned = model == 7 || model == 8;
+        float phase = (float) Integer.remainderUnsigned(b.seed, 628) / 100f;
+        P[] colors = agentColors(b.seed);
+        P skin = model == 7 ? rgb(.055f, .68f, .65f) : model == 8 ? rgb(.11f, .40f, .91f) : colors[0];
+        P warm = finned ? rgb(1f, .29f, .042f) : colors[2];
+        P ember = finned ? rgb(.95f, .082f, .32f) : colors[3];
+        P cyan = finned ? rgb(.062f, .84f, 1f) : colors[4];
+        P belly = variant == 2 || finned ? warm : colors[1];
+        float skinRoughness = model == 7 ? .158f : model == 8 ? .184f : .17f;
+        final M bodyMaterial = new M(skinRoughness, .86f, 0f);
+        float windDraw = rng.nextFloat();
+        float windAngle = (b.genome != null ? kotlin.random.RandomKt.Random(b.genome.arborSeed).nextFloat() : windDraw) * 2f * PI;
+        P wind = new P(kcos(windAngle), .25f, ksin(windAngle)).unit();
+        surfaceMaterial = MEMBRANE;
+
+        float bulbTop = r * BULB_TOP[model], bulbHeight = r * BULB_HEIGHT[model];
+        Tail tail = neuronTail(b, model);
+        int bulbRings = variant == 1 ? 16 : 34, stalkRings = 40;
+        List<P> spine = new ArrayList<>(); List<Float> radius = new ArrayList<>(); List<P> tint = new ArrayList<>(); List<M> skins = new ArrayList<>();
+        P stalkTeal = new P(.12f, .55f, .54f).plus(colors[4].minus(new P(.12f, .55f, .54f)).times(.2f));
+        P stalkFoot = new P(1f, .42f, .10f).plus(colors[3].minus(new P(1f, .42f, .10f)).times(.3f));
+        float bulbR = r * (variant == 0 ? 1.26f : variant == 1 ? 1.76f : variant == 2 ? 1.24f : variant == 4 ? 1.39f : variant == 5 ? 1.35f : variant == 7 ? .91f : variant == 8 ? 1.36f : 1.12f);
+        float neck = r * (finned ? .29f : .20f);
+        for (int i = 0; i <= bulbRings; i++) {
+            float w = (float) i / bulbRings;
+            spine.add(c.plus(new P(0f, bulbTop - bulbHeight * w, 0f)));
+            float dome = w < .5f ? ksqrt(Math.max(1f - ((.5f - w) / .5f) * ((.5f - w) / .5f), 0f)) : 1f;
+            float taper = w < .5f ? 1f : (1f - kpow(ease(.5f, 1f, w), variant == 1 ? .6f : .85f)) * (1f - neck / bulbR) + neck / bulbR;
+            float skirt;
+            switch (variant) {
+                case 0: skirt = kpow(Math.max(ksin(PI * w), 0f), .46f); break;
+                case 2: skirt = kpow(Math.max(ksin(PI * w), 0f), .67f) * (.94f + .07f * ksin(w * 8f + phase)); break;
+                case 3: skirt = kpow(Math.max(ksin(PI * kpow(w, 2.05f)), 0f), .79f); break;
+                case 4: skirt = kpow(Math.max(ksin(PI * w), 0f), 1.4f) * (1f - ease(.38f, 1f, w) * .62f); break;
+                case 5: skirt = kpow(Math.max(ksin(PI * w), 0f), .53f) * (1.03f + .09f * ksin(w * 7f)); break;
+                case 7: skirt = kpow(Math.max(ksin(PI * kpow(w, .77f)), 0f), .72f); break;
+                case 8: skirt = kpow(Math.max(ksin(PI * w), 0f), .72f) * (1.06f - .23f * w); break;
+                default: skirt = dome * taper;
+            }
+            float bulbRadius = bulbR * skirt * (1f + .04f * ksin(w * 9f + phase));
+            float funnel = variant == 1 ? bulbRadius : bulbRadius + neck * ease(.78f, 1f, w);
+            radius.add(Math.max(funnel, .02f * r));
+            float joined = ease(.9f, 1f, w);
+            tint.add(mix(mix(skin, belly, ease(.4f, 1f, w) * .9f), stalkTeal, joined));
+            skins.add(new M(skinRoughness, .86f, coerce(joined, 0f, 1f)));
+        }
+        for (int j = 1; j <= stalkRings; j++) {
+            float s = (float) j / stalkRings;
+            spine.add(c.plus(new P(0f, bulbTop - bulbHeight, 0f)).plus(tail.offset(r, s * TAIL_STUB)));
+            radius.add(neck * kpow(1f - s, 1.7f) * (1f + .3f * ksin(s * 11f + phase) * (1f - s)) + .012f * r);
+            tint.add(mix(stalkTeal, stalkFoot, ease(.12f, .85f, s)));
+            skins.add(new M(skinRoughness, .86f, coerce(1f - ease(.12f, .7f, s), 0f, 1f)));
+        }
+        float face = PI / 2f + (rng.nextFloat() - .5f) * (hasCrookedEyestalk || manyEye || finned ? .34f : 1.8f);
+        sSpine = spine; sRadius = radius; sBulbRings = bulbRings; sVariant = variant; sManyEye = manyEye; sPhase = phase; sFace = face; sR = r; sC = c;
+        aRng = rng; aBulbTop = bulbTop; aBulbHeight = bulbHeight; aPlain = hasCrookedEyestalk || manyEye || finned;
+        java.util.function.Consumer<Boolean> skinSurface = inner -> {
+            TO o = new TO();
+            o.material = inner ? TISSUE : NEURON_SKIN;
+            o.tintAt = u -> tint.get(sIndex(u, tint.size())).times(inner ? .24f : 1f);
+            o.follow = true;
+            o.radialShape = (ring, angle) -> sculpt(ring, PI / 2f - angle);
+            if (variant == 2 || variant == 3 || variant == 8 || manyEye) o.lateral = ring -> bulbOffset(ring);
+            if (!inner) o.materialAt = u -> skins.get(sIndex(u, skins.size()));
+            o.profile = u -> radius.get(sIndex(u, radius.size())) * (inner ? .70f : 1f);
+            tube(spine, 1f, skin, variant == 1 ? 22 : 54, o);
+        };
+        if (finned) {
+            skinSurface.accept(true);
+            glassly(() -> skinSurface.accept(false));
+            kotlin.random.Random organs = kotlin.random.RandomKt.Random(b.seed ^ 0x51A11);
+            P tissue = rgb(.82f, .19f, .34f);
+            M luminousTissue = new M(.27f, .58f, .76f);
+            for (int i = 0; i < 8; i++) {
+                float angle = i * PI / 4f + .3f * organs.nextFloat();
+                float height = .62f + .11f * organs.nextFloat();
+                P lo = interior(angle + .43f, .81f, .78f), hi = interior(angle - .35f, .34f, .83f), organ = interior(angle, height, .82f);
+                List<P> branch = catmullRom(java.util.Arrays.asList(lo, interior(angle + .24f, .68f, .86f), organ, interior(angle - .19f, .43f, .86f), hi), 5);
+                tube(branch, r * .051f, tissue, 7, tubeOpts(luminousTissue, null, t -> .48f + .52f * ksin(PI * t)));
+                P color = i % 3 == 0 ? rgb(1f, .38f, .052f) : mix(tissue, cyan, .42f);
+                sphere(organ, Math.min(r * .135f, organ.minus(interior(angle, height, 1f)).length() * .82f), color, 10, luminousTissue);
+            }
+        } else skinSurface.accept(false);
+        int[] swellings = finned ? new int[]{6, 14, 23, 29, 35} : manyEye ? new int[]{3, 8, 12, 18, 25, 31} : hasCrookedEyestalk ? new int[]{7, 14, 22} : new int[]{9, 19, 29};
+        for (int j : swellings) {
+            int i = bulbRings + j;
+            float swell = hasCrookedEyestalk || manyEye || finned ? radius.get(i) * 1.26f : radius.get(i) * 1.9f + .01f * r;
+            sphere(spine.get(i), swell, glowing(tint.get(i), 1.15f + .6f * (1f - (float) j / stalkRings)), 8, MEMBRANE);
+        }
+        boolean veiled = !hasCrookedEyestalk && !manyEye && !finned && (variant == 1 || Integer.remainderUnsigned(b.seed, 3) == 0);
+        if (veiled) {
+            P violet = mix(colors[3], cyan, .5f), aqua = mix(skin, cyan, .4f);
+            for (float k : new float[]{-1f, 1f}) {
+                float a = face + k * (PI / 2f + .25f * (rng.nextFloat() - .5f));
+                P root = surfacePoint(a, variant == 1 ? .5f : .4f);
+                P out = outward(a, .45f);
+                float vw = r * (.9f + .4f * rng.nextFloat()), vl = r * (1.0f + .5f * rng.nextFloat()), vp = rng.nextFloat() * 6f;
+                veil(root, new P(out.x, out.y * .3f + .15f, out.z).unit(), new P(0f, 1f, 0f), vw, vl, vp, violet, aqua);
+            }
+        }
+        if (model == 7) {
+            P front = new P(kcos(face), 0f, ksin(face));
+            P left = new P(-front.z, 0f, front.x);
+            float rear = face + PI;
+            P root = surfacePoint(rear, .38f).minus(outward(rear, .38f).times(r * .06f));
+            perforatedSail(root, left.times(.91f).minus(front.times(.56f)).plus(new P(0f, -.22f, 0f)), front, r * 1.56f, r * 3.13f);
+        } else if (model == 8) {
+            float[][] frillSpec = {{-1.61f, .23f}, {1.70f, .18f}};
+            P[] frillDir = {new P(.65f, .88f, .20f), new P(-.53f, 1f, .17f)};
+            for (int i = 0; i < 2; i++) {
+                float angle = frillSpec[i][0], height = frillSpec[i][1];
+                float size = r * (i == 0 ? .98f : .82f);
+                float reach = (i == 0 ? 1.52f : 1.28f) * r;
+                float at = face + angle;
+                P root = surfacePoint(at, height).minus(outward(at, height).times(size * .18f));
+                P rootTint = mix(skin, belly, ease(.4f, 1f, height));
+                trumpet(root, frillDir[i], reach, size, i * 1.96f + .49f, rootTint);
+            }
+            P root = surfacePoint(face, .53f);
+            P forward = new P(kcos(face), 0f, ksin(face));
+            P upv = new P(0f, 1f, 0f);
+            List<P> snout = catmullRom(java.util.Arrays.asList(root.minus(forward.times(r * .13f)),
+                root.plus(forward.times(.27f).minus(upv.times(.12f)).times(r)),
+                root.plus(forward.times(.60f).minus(upv.times(.22f)).times(r)),
+                root.plus(forward.times(.91f).minus(upv.times(.24f)).times(r))), 5);
+            float wall = r * .145f;
+            TO bo = tubeOpts(TISSUE, null, null); bo.thinnable = false;
+            List<List<S>> bore = tube(snout, wall * .70f, skin.times(.23f), 24, bo);
+            final P fskin = skin, fcyan = cyan;
+            glassly(() -> {
+                TO so = tubeOpts(bodyMaterial, t -> mix(fskin, fcyan, .24f * t), t -> 1f + .50f * (1f - ease(0f, .29f, t)));
+                so.follow = true;
+                List<List<S>> shell = tube(snout, wall, fskin, 24, so);
+                List<S> outside = shell.get(shell.size() - 1), inside = bore.get(bore.size() - 1);
+                P end = snout.get(snout.size() - 1).minus(snout.get(snout.size() - 2)).unit();
+                for (int j = 0; j < outside.size(); j++) {
+                    int next = (j + 1) % outside.size();
+                    S a = new S(outside.get(j).p, end), bb = new S(outside.get(next).p, end), cc = new S(inside.get(next).p, end), d = new S(inside.get(j).p, end);
+                    triangle(a, bb, cc, fskin, bodyMaterial);
+                    triangle(a, cc, d, fskin, bodyMaterial);
+                }
+            });
+        }
+        float[][] colonyEyes = manyEye ? new float[][]{{-.65f, .27f, .45f}, {.50f, .43f, .35f}, {.11f, .57f, .22f}, {-1.21f, .59f, .34f}, {1.08f, .27f, .25f}, {.61f, .70f, .22f},
+            {-.29f, .75f, .18f}, {1.75f, .52f, .33f}, {2.30f, .30f, .22f}, {2.98f, .58f, .32f}, {3.58f, .38f, .34f}, {4.37f, .55f, .23f}} : new float[0][];
+        switch (variant) {
+            case 3: portraitEye(face - .50f, .51f, r * .38f, skin, -1, false); portraitEye(face + .55f, .62f, r * .33f, skin, -1, false); break;
+            case 2:
+                portraitEye(face, .41f, r * .42f, warm, -1, false); portraitEye(face - .84f, .25f, r * .31f, skin, -1, false);
+                portraitEye(face - .90f, .69f, r * .29f, warm, -1, false); portraitEye(face + .93f, .57f, r * .37f, warm, -1, false);
+                portraitEye(face + 1.48f, .30f, r * .29f, skin, -1, false); portraitEye(face + 2.24f, .62f, r * .34f, warm, -1, false);
+                portraitEye(face + 3.10f, .38f, r * .32f, skin, -1, false); portraitEye(face + 4.17f, .57f, r * .31f, warm, -1, false);
+                break;
+            case 4: portraitEye(face + .32f, .27f, r * .39f, skin, -1, false); break;
+            case 5: for (float[] e : colonyEyes) portraitEye(face + e[0], e[1], r * e[2], mix(skin, belly, e[1]), -1, false); break;
+            case 7:
+                portraitEye(face - .20f, .43f, r * .66f, skin, -1, false); portraitEye(face + .74f, .29f, r * .26f, warm, -1, false);
+                portraitEye(face - 1.14f, .58f, r * .21f, skin, -1, false);
+                break;
+            case 8:
+                portraitEye(face - .83f, .38f, r * .77f, skin, 0, true); portraitEye(face + .83f, .38f, r * .70f, skin, 2, true);
+                portraitEye(face - 1.38f, .57f, r * .27f, skin, 3, false); portraitEye(face + 1.44f, .58f, r * .25f, skin, 1, false);
+                break;
+            default: portraitEye(face, .42f, r * (.38f + .10f * rng.nextFloat()), skin, -1, false);
+        }
+        if (hasCrookedEyestalk) {
+            P root = surfacePoint(face - .65f, .09f);
+            P front = new P(kcos(face), 0f, ksin(face));
+            P across = new P(front.z, 0f, -front.x);
+            P up = new P(0f, 1f, 0f);
+            List<P> curve = catmullRom(java.util.Arrays.asList(
+                root.minus(up.times(r * .07f)),
+                root.plus(across.times(.37f).plus(up.times(.69f)).times(r)),
+                root.plus(across.times(.63f).plus(up.times(1.40f)).plus(front.times(.08f)).times(r)),
+                root.plus(across.times(.12f).plus(up.times(1.75f)).plus(front.times(.15f)).times(r)),
+                root.plus(across.times(-.31f).plus(up.times(2.07f)).plus(front.times(.29f)).times(r)),
+                root.plus(across.times(-.34f).plus(up.times(2.58f)).plus(front.times(.47f)).times(r))), 5);
+            final P fskin = skin, fcyan = cyan;
+            TO co = tubeOpts(VEIL, t -> mix(fskin, fcyan, .26f * t), t -> 1f + .38f * kpow(ksin(t * 9f), 2f) - .49f * t);
+            co.follow = true;
+            tube(curve, r * .10f, skin, 14, co);
+            P gaze = front.plus(up.times(.17f)).minus(across.times(.19f)).unit();
+            float eyeRadius = r * .27f;
+            eye(curve.get(curve.size() - 1), gaze, eyeRadius, rng.nextInt() & -4, skin);
+            catchlight(curve.get(curve.size() - 1).plus(gaze.times(eyeRadius * .26f)), gaze, eyeRadius);
+        }
+        if (finned) {
+            P front = new P(kcos(face), 0f, ksin(face));
+            P up = new P(0f, 1f, 0f);
+            float[][] stalks = model == 7 ? new float[][]{{-.94f, 1.47f}, {1.31f, 1.00f}} : new float[0][];
+            for (float[] st : stalks) {
+                float angle = st[0], reach = st[1];
+                P across = new P(kcos(face + angle), 0f, ksin(face + angle));
+                P root = surfacePoint(face + angle, reach < .7f ? .39f : .17f);
+                List<P> path = catmullRom(java.util.Arrays.asList(root,
+                    root.plus(up.times(.32f * reach).plus(across.times(.14f)).times(r)),
+                    root.plus(up.times(.69f * reach).plus(across.times(.34f)).times(r)),
+                    root.plus(up.times(reach).plus(across.times(.26f)).plus(front.times(.19f)).times(r))), 5);
+                final P fskin = skin, fwarm = warm;
+                TO po = tubeOpts(bodyMaterial, t -> mix(fskin, fwarm, .44f * t), t -> 1f - .38f * t);
+                po.follow = true;
+                tube(path, r * .095f, skin, 12, po);
+                P gaze = front.plus(across.times(.3f)).plus(up.times(.22f)).unit();
+                float size = r * (reach < .7f ? .18f : .24f);
+                eye(path.get(path.size() - 1), gaze, size, rng.nextInt() & -4, skin);
+                catchlight(path.get(path.size() - 1).plus(gaze.times(size * .26f)), gaze, size);
+            }
+        }
+        int periscopes = variant == 2 || hasCrookedEyestalk || manyEye || finned ? 0 : rng.nextInt(0, 3);
+        for (int rep = 0; rep < periscopes; rep++) {
+            float a = face + PI * (.5f + rng.nextFloat());
+            P root = surfacePoint(a, .12f), up = new P(0f, 1f, 0f);
+            P out = new P(kcos(a), 0f, ksin(a));
+            List<P> path = new ArrayList<>();
+            for (int s = 0; s <= 10; s++) { float t = s / 10f; path.add(root.plus(up.times(r * 1.5f * t)).plus(out.times(r * .45f * ksin(t * PI * .9f))).plus(new P(0f, 0f, 0f))); }
+            tube(path, r * .075f, skin, 6, tubeOpts(MEMBRANE, null, u -> 1f - .45f * u));
+            P d = path.get(path.size() - 1).minus(path.get(path.size() - 2)).unit();
+            eye(path.get(path.size() - 1), d, r * .17f, rng.nextInt(), skin);
+        }
+        if (hasPores(b.seed) && !sparse()) {
+            kotlin.random.Random pores = kotlin.random.RandomKt.Random(b.seed ^ 0x70DE5);
+            List<Float> taken = new ArrayList<>();
+            if (variant == 3) { taken.add(face - .50f); taken.add(face + .55f); }
+            else if (variant == 2) { for (float o : new float[]{0f, -.84f, -.90f, .93f, 1.48f, 2.24f, 3.10f, 4.17f}) taken.add(face + o); }
+            else taken.add(face);
+            if (veiled) { taken.add(face - PI / 2f); taken.add(face + PI / 2f); }
+            float start = pores.nextFloat() * 2f * PI;
+            float a0 = face; float bestScore = 0f; boolean first = true;
+            for (int k = 0; k < 24; k++) {
+                float a = start + 2f * PI * k / 24f;
+                float gap = Float.POSITIVE_INFINITY;
+                for (float t : taken) gap = Math.min(gap, Math.abs(katan2(ksin(a - t), kcos(a - t))));
+                float turn = Math.abs(katan2(ksin(a - face), kcos(a - face)));
+                float score = Math.min(gap, .9f) - .1f * turn;
+                if (first || bestScore < score) { first = false; bestScore = score; a0 = a; }
+            }
+            float w0 = variant == 1 ? .32f : .58f + .1f * pores.nextFloat();
+            boolean lean = lean();
+            int rings = lean ? 1 : 2;
+            float pitch = r * (lean ? .15f : .115f);
+            float half = pitch * .5f * .94f;
+            P dish = mix(skin, belly, .4f).times(.95f);
+            P lip = mix(cyan, warm, .5f).times(.85f);
+            float[] sc = scaleAt(a0, w0, r);
+            float roundScale = sc[0], downScale = sc[1];
+            for (int q = -rings; q <= rings; q++) for (int row = -rings; row <= rings; row++) {
+                if (Math.abs(q + row) > rings) continue;
+                float cx = pitch * (q + row * .5f), cy = pitch * row * .866f;
+                float ca = a0 + cx / roundScale, cw = w0 + cy / downScale;
+                P mid = surfacePoint(ca, cw), up = outward(ca, cw);
+                float[] rd = scaleAt(ca, cw, r);
+                List<P> cp = new ArrayList<>(), cn = new ArrayList<>();
+                for (int k = 0; k < 6; k++) {
+                    float t = PI / 6f + PI / 3f * k;
+                    float ka = ca + half * kcos(t) / rd[0], kw = cw + half * ksin(t) / rd[1];
+                    cp.add(surfacePoint(ka, kw)); cn.add(outward(ka, kw));
+                }
+                poreDish(lean, mid, up, half, dish, lip, cp, cn);
+            }
+        }
+        if (hasHitchhikers(b.seed) && !lean()) {
+            kotlin.random.Random riders = kotlin.random.RandomKt.Random(b.seed ^ 0x417C4);
+            List<Integer> slots = new ArrayList<>();
+            for (int j = 5; j <= 30; j++) { boolean near = false; for (int k : new int[]{9, 19, 29}) if (Math.abs(k - j) < 3) near = true; if (!near) slots.add(j); }
+            int count = 2 + riders.nextInt(0, b.cinematic ? 4 : 3);
+            for (int rep = 0; rep < count; rep++) {
+                int i = bulbRings + slots.get(riders.nextInt(slots.size()));
+                P along = spine.get(i + 1).minus(spine.get(i - 1)).unit();
+                hitchhiker(riders, spine.get(i), along, radius.get(i), r, .25f, .10f, .04f, .015f);
+            }
+        }
+        if (variant != 1 && !hasCrookedEyestalk && !manyEye && !finned && rng.nextFloat() < .35f) {
+            List<P> horn = new ArrayList<>();
+            for (P p : new P[]{new P(0f, -r * .05f, 0f), new P(r * .12f, r * .55f, 0f), new P(r * .3f, r * 1.0f, 0f)}) horn.add(spine.get(0).plus(bulbOffset(0)).plus(p));
+            tube(horn, r * .13f, rgb(.78f, .42f, .74f), 7, tubeOpts(TISSUE, null, u -> 1f - .95f * u));
+        }
+
+        float hairWidth = r * .02f;
+        int arborModel = b.genome != null ? modelFor(b.genome.arborSeed) : model;
+        int crownHairs = arborModel == 1 ? 18 : arborModel == 4 ? 11 : arborModel == 5 ? 14 : arborModel == 6 ? 42 : 30;
+        int crownCount = hairs(crownHairs + arborRng.nextInt(0, 14));
+        for (int rep = 0; rep < crownCount; rep++) {
+            float a = arborRng.nextFloat() * 2f * PI;
+            P root = surfacePoint(a, .1f);
+            P dir = new P(kcos(a) * .5f, 1f, ksin(a) * .5f);
+            float length = r * (.6f + .6f * arborRng.nextFloat());
+            P color = hairColor(arborRng, pigment, accent, warm, ember, cyan);
+            hair(root, dir, length, .95f, wind, arborRng, hairWidth, color, true, hasCrookedEyestalk || manyEye ? .06f : .6f);
+        }
+        int plumeCount = hairs(12 + arborRng.nextInt(0, 8));
+        for (int rep = 0; rep < plumeCount; rep++) {
+            float a = face + PI + (arborRng.nextFloat() - .5f) * 1.6f; float w = .3f + .4f * arborRng.nextFloat();
+            P root = surfacePoint(a, w);
+            P dir = new P(kcos(a) * .7f, -.25f, ksin(a) * .7f);
+            float length = r * (1.2f + .9f * arborRng.nextFloat());
+            P color = hairColor(arborRng, pigment, accent, warm, ember, cyan);
+            hair(root, dir, length, .8f, wind, arborRng, hairWidth, color, true, manyEye ? .06f : .6f);
+        }
+        if (variant == 1) {
+            List<P> rim = new ArrayList<>();
+            for (int j = 0; j <= 96; j++) { float t = 2f * PI * j / 96f; rim.add(spine.get((int) (bulbRings * .5f)).plus(new P(kcos(t) * (bulbR * .99f), ksin(t * 9f) * r * .05f, ksin(t) * (bulbR * .99f)))); }
+            tube(rim, r * .07f, mix(skin, cyan, .55f), 6, tubeOpts(MEMBRANE, null, null));
+            for (int j = 0; j < 40; j++) {
+                if (j % keepEvery() != 0) continue;
+                float t = 2f * PI * j / 40f;
+                hair(rim.get(j * 2), new P(kcos(t), -.35f, ksin(t)), r * .32f, .3f, wind, arborRng, hairWidth * .8f, j % 2 == 0 ? (accent != null ? accent : cyan) : (pigment != null ? pigment : ember), false, .6f);
+            }
+        }
+        if (arborModel == 4) {
+            int n = hairs(260);
+            for (int rep = 0; rep < n; rep++) {
+                float angle = arborRng.nextFloat() * 2f * PI;
+                float height = .33f + .31f * arborRng.nextFloat();
+                P outwardDir = new P(kcos(angle), -.30f + .47f * arborRng.nextFloat(), ksin(angle));
+                float length = r * (.29f + .62f * arborRng.nextFloat());
+                P fringeTint = ksin(angle * 2f + phase) > .37f ? rgb(.025f, .82f, 1f) : kcos(angle * 2f + phase) < -.42f ? rgb(.66f, .04f, .94f) : height > .53f ? rgb(1f, .24f, .019f) : hairColor(arborRng, pigment, accent, warm, ember, cyan);
+                hair(surfacePoint(angle, height), outwardDir, length, .82f, wind, arborRng, r * .0085f, fringeTint, false, .025f);
+            }
+        }
+        if (manyEye || model == 8) {
+            kotlin.random.Random pores = kotlin.random.RandomKt.Random(b.seed);
+            int n = hairs(87);
+            for (int rep = 0; rep < n; rep++) {
+                float angle = face + pores.nextFloat() * 2f * PI;
+                float w = manyEye ? .23f + .53f * pores.nextFloat() : .57f + .38f * pores.nextFloat();
+                boolean skip = false;
+                for (float[] e : colonyEyes) if (Math.abs(w - e[1]) < .17f * e[2] + .02f && kcos(angle - face - e[0]) > .96f) { skip = true; break; }
+                if (skip) continue;
+                P normal = outward(angle, w);
+                float size = r * (.020f + .049f * pores.nextFloat());
+                P center = surfacePoint(angle, w).plus(normal.times(size * .20f));
+                P side = normal.cross(new P(0f, 1f, 0f)).unit();
+                P up = side.cross(normal);
+                List<P> rim = new ArrayList<>();
+                for (int i = 0; i < 13; i++) { float a = 2f * PI * i / 12f; rim.add(center.plus(side.times(kcos(a)).plus(up.times(ksin(a))).times(size))); }
+                tube(rim, size * .21f, mix(skin, belly, w), 4, tubeOpts(MEMBRANE, null, null));
+                for (int i = 0; i < rim.size() - 1; i++) triangle(new S(center, normal), new S(rim.get(i), normal), new S(rim.get(i + 1), normal), rgb(.049f, .012f, .022f), SOLID);
+            }
+        }
+        if (arborModel == 5) {
+            int n = hairs(405);
+            for (int it = 0; it < n; it++) {
+                float angle = arborRng.nextFloat() * 2f * PI;
+                float w = .12f + .76f * arborRng.nextFloat();
+                float spread = arborRng.nextFloat();
+                P direction = new P(kcos(angle), .85f - w * 1.5f, ksin(angle));
+                P blue = rgb(.055f, .29f, 1f), rust = rgb(1f, .19f, .025f);
+                P color = mix(blue, rust, ease(.40f, .76f, w + .18f * ksin(angle * 2f + phase)));
+                float length = r * (.21f + 1.18f * spread * spread);
+                hair(surfacePoint(angle, w), direction, length, 1.1f, wind, arborRng, r * .0075f, color, it % 5 == 0, .015f);
+            }
+        }
+        if (finned) {
+            for (int strand = 0; strand <= 1; strand++) {
+                List<P> wrap = new ArrayList<>();
+                for (int j = 1; j <= stalkRings; j++) {
+                    float t = (float) j / stalkRings;
+                    float turn = t * 13.5f + strand * PI;
+                    int i = bulbRings + j;
+                    float reach = (radius.get(i) * 1.36f + r * .06f * ksin(PI * t)) * (1f - ease(.78f, 1f, t));
+                    wrap.add(spine.get(i).plus(new P(kcos(turn), 0f, ksin(turn)).times(reach)));
+                }
+                final P cool = strand == 0 ? rgb(.13f, .73f, 1f) : rgb(.83f, .20f, .69f);
+                final P fwarm = warm;
+                tube(wrap, r * .034f, cool, 7, tubeOpts(VEIL, t -> mix(cool, fwarm, .24f + .18f * ksin(t * 11f)), t -> 1f - .92f * t));
+            }
+            for (int it = 0; it < 19; it++) {
+                int i = bulbRings + 2 + arborRng.nextInt(stalkRings - 4);
+                float angle = arborRng.nextFloat() * 2f * PI;
+                P direction = new P(kcos(angle), -.35f, ksin(angle));
+                P root = spine.get(i).plus(new P(direction.x, 0f, direction.z).times(radius.get(i)));
+                hair(root, direction, r * (.17f + .41f * arborRng.nextFloat()), .71f, wind, arborRng, r * .0058f, it % 3 == 0 ? cyan : warm, false, .34f);
+            }
+        }
+        if (arborModel == 7 || arborModel == 8) {
+            int n = hairs(145);
+            for (int it = 0; it < n; it++) {
+                float a = arborRng.nextFloat() * 2f * PI;
+                float h = .15f + .63f * arborRng.nextFloat();
+                P direction = new P(kcos(a), .64f - h, ksin(a));
+                P color = it % 3 == 0 ? rgb(.13f, .80f, 1f) : rgb(1f, .30f, .038f);
+                hair(surfacePoint(a, h), direction, r * (.23f + 1.49f * kpow(arborRng.nextFloat(), 1.42f)), .87f, wind, arborRng, r * .0068f, color, it % 6 == 0, .20f);
+            }
+        }
+        P tip = spine.get(spine.size() - 1);
+        int fuzz = manyEye || hasCrookedEyestalk || finned ? 0 : hairs(24);
+        for (int rep = 0; rep < fuzz; rep++) {
+            float a = arborRng.nextFloat() * 2f * PI;
+            hair(tip, new P(kcos(a) * .9f, -.5f, ksin(a) * .9f), r * (.9f + .6f * arborRng.nextFloat()), .5f, wind, arborRng, hairWidth,
+                glowing(mix(cyan, rgb(.30f, .42f, 1f), arborRng.nextFloat() * .8f), 1.2f));
+        }
+    }
+    static P interior(float angle, float w, float depth) {
+        int ring = Math.max(0, Math.min(sBulbRings, (int) (w * sBulbRings)));
+        return sSpine.get(ring).plus(bulbOffset(ring)).plus(new P(kcos(angle), 0f, ksin(angle)).times(sRadius.get(ring) * sculpt(ring, angle) * depth));
+    }
+    static float[] scaleAt(float a, float w, float r) {
+        float e = .01f;
+        float round = surfacePoint(a + e, w).minus(surfacePoint(a - e, w)).length() / (2f * e);
+        float down = surfacePoint(a, Math.min(w + e, 1f)).minus(surfacePoint(a, Math.max(w - e, 0f))).length() / (2f * e);
+        return new float[]{Math.max(round, .05f * r), Math.max(down, .05f * r)};
+    }
+
+    static void plumedAgent(Body b) {
+        float r = b.radius * 1.5f;
+        kotlin.random.Random rng = kotlin.random.RandomKt.Random(b.genome != null ? b.genome.arborSeed : b.seed);
+        java.util.function.Function<float[], P> at = v -> b.position.plus(new P(v[0], v[1], v[2]).times(r));
+        P mint = rgb(.31f, .83f, .62f), pink = rgb(1.06f, .65f, .79f), orange = rgb(1f, .39f, .014f);
+        P head = at.apply(new float[]{.43f, .15f, .16f});
+        Tail tail = neuronTail(b, 6);
+        List<P> tailPoints = new ArrayList<>();
+        if (tail.model == 6) { tailPoints.add(at.apply(new float[]{-.67f, -.54f, -.19f})); tailPoints.add(at.apply(new float[]{-.54f, -1.36f, -.04f})); tailPoints.add(at.apply(new float[]{-.34f, -2.16f, .18f})); }
+        else for (float k : new float[]{.16f, .43f, .72f}) tailPoints.add(b.position.plus(tail.offset(r, k * TAIL_STUB)));
+        List<P> knots = new ArrayList<>(java.util.Arrays.asList(at.apply(new float[]{1.37f, .24f, .44f}), head, at.apply(new float[]{-.25f, .06f, -.13f})));
+        knots.addAll(tailPoints);
+        if (tail.model != 6) knots.add(outgoingTissueOrigin(b));
+        final List<P> curve = catmullRom(knots, 12);
+        final int sides = 28;
+        int[][] lumpSpec = {{8, 14}, {13, 23}, {19, 10}, {25, 16}, {32, 3}, {38, 17}, {44, 24}, {50, 10}, {57, 15}, {63, 2}, {68, 19}};
+        int[][] lumps = new int[lumpSpec.length][2];
+        for (int i = 0; i < lumpSpec.length; i++) {
+            int scaled = Math.round(lumpSpec[i][0] * (curve.size() - 1) / 72f);
+            lumps[i][0] = Math.max(1, Math.min(curve.size() - 2, scaled)); lumps[i][1] = lumpSpec[i][1];
+        }
+        final float[][] relief = new float[curve.size()][sides];
+        for (int ring = 0; ring < curve.size(); ring++) for (int side = 0; side < sides; side++) {
+            float best = Float.NEGATIVE_INFINITY;
+            for (int[] lump : lumps) {
+                float axial = (ring - lump[0]) / 2.25f;
+                int gap = Math.abs(side - lump[1]);
+                float radial = Math.min(gap, sides - gap) / 3.15f;
+                best = Math.max(best, kexp(-(axial * axial + radial * radial)));
+            }
+            relief[ring][side] = best;
+        }
+        TO so = new TO();
+        so.material = PLUMED_SKIN; so.follow = true;
+        so.radialShape = (ring, angle) -> { int side = (int) Math.rint(angle * sides / (2f * PI)) % sides; return 1f + .59f * relief[ring][side] + .07f * ksin(3f * angle - ring * .36f); };
+        so.radialTint = (ring, side) -> mix(mint, pink, ease(.08f, .91f, relief[ring][side]));
+        so.profile = u -> .102f;
+        List<List<S>> skin = tube(curve, r, mint, sides, so);
+        P gaze = new P(.44f, .075f, .90f).unit();
+        P lens = at.apply(new float[]{1.22f, .22f, .42f});
+        float eyeRadius = r * .20f;
+        eye(lens, gaze, eyeRadius, b.seed & -4, mint);
+        sphere(lens.plus(gaze.times(eyeRadius * 1.255f)).plus(new P(0f, eyeRadius * .13f, 0f)), eyeRadius * .064f, rgb(.80f, .96f, 1f), 6, CATCHLIGHT);
+
+        P sweep = new P(-1f, .31f, -.16f).unit();
+        for (int it = 0; it < 166; it++) {
+            P root = curve.get(2 + rng.nextInt(5)).plus(new P(0f, .071f + rng.nextFloat() * .025f, (rng.nextFloat() - .5f) * .095f).times(r));
+            P direction = new P(-.65f - rng.nextFloat() * .82f, .42f + rng.nextFloat() * .56f, (rng.nextFloat() - .5f) * .69f);
+            float length = r * (.72f + 1.64f * rng.nextFloat());
+            P tint = mix(orange, rgb(1f, .15f, .019f), rng.nextFloat() * .60f);
+            filament(root, direction, length, .53f, sweep, rng, r * .0085f, tint, it % 9 == 0, 0f, FIXED_HUE_HAIR);
+        }
+        P hotPink = rgb(1f, .022f, .48f), tealHair = rgb(.01f, .91f, .74f);
+        for (int[] lump : lumps) {
+            int ring = lump[0], side = lump[1];
+            S sample = skin.get(ring).get(side);
+            P forward = curve.get(ring + 1).minus(curve.get(ring - 1)).unit();
+            for (int hair = -1; hair <= 1; hair++) {
+                P middle = sample.p.plus(sample.n.times(.11f).plus(forward.times(hair * .06f)).times(r));
+                P tip = middle.plus(sample.n.times(.11f).plus(forward.times(.07f + hair * .045f)).times(r));
+                P tint = rng.nextBoolean() ? hotPink : tealHair;
+                tube(java.util.Arrays.asList(sample.p, middle, tip), r * .0058f, tint, 3, tubeOpts(FIXED_HUE_HAIR, null, u -> 1f - u * .92f));
+            }
+        }
+        float tubeRadius = r * .102f;
+        if (hasPores(b.seed) && !sparse()) {
+            kotlin.random.Random pores = kotlin.random.RandomKt.Random(b.seed ^ 0x70DE5);
+            int ring0 = 16 + pores.nextInt(0, 40); int side0 = pores.nextInt(sides);
+            final P centre = curve.get(ring0);
+            final P axis = curve.get(ring0 + 1).minus(curve.get(ring0 - 1)).unit();
+            final S first = skin.get(ring0).get(side0);
+            P across = first.n.cross(axis).unit();
+            boolean lean = lean();
+            int rings = lean ? 1 : 2;
+            float pitch = tubeRadius * (lean ? 1.15f : .85f);
+            float half = pitch * .5f * .94f;
+            P dish = mix(mint, pink, .4f).times(.95f);
+            P lip = mix(mint, orange, .5f).times(.85f);
+            for (int q = -rings; q <= rings; q++) for (int row = -rings; row <= rings; row++) {
+                if (Math.abs(q + row) > rings) continue;
+                P flat = first.p.plus(axis.times(pitch * row * .866f)).plus(across.times(pitch * (q + row * .5f)));
+                P[] mu = onTube(flat, centre, axis, first.n, tubeRadius);
+                P mid = mu[0], up = mu[1];
+                List<P> cp = new ArrayList<>(), cn = new ArrayList<>();
+                for (int k = 0; k < 6; k++) {
+                    float t = PI / 6f + PI / 3f * k;
+                    P[] pn = onTube(mid.plus(axis.times(ksin(t)).plus(across.times(kcos(t))).times(half)), centre, axis, first.n, tubeRadius);
+                    cp.add(pn[0]); cn.add(pn[1]);
+                }
+                poreDish(lean, mid, up, half, dish, lip, cp, cn);
+            }
+        }
+        if (hasHitchhikers(b.seed) && !lean()) {
+            kotlin.random.Random riders = kotlin.random.RandomKt.Random(b.seed ^ 0x417C4);
+            int from = curve.size() / 2;
+            int count = 2 + riders.nextInt(0, b.cinematic ? 4 : 3);
+            for (int rep = 0; rep < count; rep++) {
+                int i = from + riders.nextInt(curve.size() - 4 - from);
+                P along = curve.get(i + 1).minus(curve.get(i - 1)).unit();
+                hitchhiker(riders, curve.get(i), along, tubeRadius, tubeRadius, 2.4f, 1.0f, .40f, .15f);
+            }
+        }
+    }
+    static P[] onTube(P q, P centre, P axis, P fallback, float tubeRadius) {
+        P v = q.minus(centre);
+        P radial = v.minus(axis.times(dot(v, axis))).unit();
+        if (radial.isOrigin()) radial = fallback;
+        return new P[]{centre.plus(axis.times(dot(v, axis))).plus(radial.times(tubeRadius)), radial};
+    }
+
+    static void agents() {
+        int[] slots = {0, 1, 2, 3, 13, 14, 15, 21, 22};
+        int cases = 9 * 8;
+        for (int n = 0; n < cases; n++) {
+            Body b = new Body();
+            int slot = slots[n % 9];
+            int k = (int) (next() >>> 40) - (1 << 23);
+            b.seed = slot + 32 * k;
+            b.position = pt(6f);
+            b.radius = .15f + Math.abs(rnd(.9f));
+            b.blurScale = 1f + Math.abs(rnd(1.5f));
+            b.cinematic = n % 5 == 4;
+            if (n % 3 == 1) {
+                Genome g = new Genome();
+                g.bodySeed = (int) next(); g.arborSeed = (int) next(); g.tailSeed = (int) next();
+                g.pigment = (int) (next() >>> 62); g.accent = n % 2 == 0 ? -1 : (int) (next() >>> 62);
+                b.genome = g;
+            }
+            detail = n / 9 % 3;
+            reset();
+            opticalAnchor = b.position; opticalMultiplier = b.blurScale;
+            surfaceMaterial = MEMBRANE; // organism() sets it before agent()
+            agent(b);
+            Genome g = b.genome;
+            System.out.println("G " + n + " " + detail + " " + b.seed + " " + (b.cinematic ? 1 : 0) + " " + (g == null ? 0 : 1) + " "
+                + (g == null ? "0 0 0 0 0" : g.bodySeed + " " + g.arborSeed + " " + g.tailSeed + " " + g.pigment + " " + g.accent));
+            System.out.println(line("I", b.position.x, b.position.y, b.position.z, b.radius, b.blurScale));
+            report("agent", n, 1499);
+        }
+    }
+
     // ---- reports ----
-    static void report(String name, int n) {
+    static void report(String name, int n) { report(name, n, 199); }
+    static void report(String name, int n, int step) {
         System.out.println("X " + name + " " + n + " " + opaque.size() + " " + glass.size());
         for (List<float[]> list : java.util.Arrays.asList(opaque, glass)) {
             double[] sum = new double[16], abs = new double[16];
@@ -523,8 +1314,8 @@ public class gen_jvm_agent_fixture {
             for (int k = 0; k < 16; k++) sb.append(' ').append(sum[k]).append(' ').append(abs[k]);
             System.out.println(sb);
         }
-        for (int i = 0; i < opaque.size(); i += 199) System.out.println(line("V " + i, opaque.get(i)));
-        for (int i = 0; i < glass.size(); i += 199) System.out.println(line("W " + i, glass.get(i)));
+        for (int i = 0; i < opaque.size(); i += step) System.out.println(line("V " + i, opaque.get(i)));
+        for (int i = 0; i < glass.size(); i += step) System.out.println(line("W " + i, glass.get(i)));
     }
 
     static void parts() {
@@ -599,7 +1390,8 @@ public class gen_jvm_agent_fixture {
         switch (mode) {
             case "prims": prims(); break;
             case "parts": parts(); break;
-            default: throw new IllegalArgumentException("mode: prims or parts");
+            case "agents": agents(); break;
+            default: throw new IllegalArgumentException("mode: prims, parts or agents");
         }
     }
 }

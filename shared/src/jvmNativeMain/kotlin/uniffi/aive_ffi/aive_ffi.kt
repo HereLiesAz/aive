@@ -745,6 +745,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_agent_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_marker_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_queen_mesh(
@@ -821,6 +823,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_mycelium_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_agent_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`hasGenome`: Byte,`bodySeed`: Int,`arborSeed`: Int,`tailSeed`: Int,`pigment`: Int,`accent`: Int,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_marker_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
@@ -969,6 +973,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_agent_mesh() and 0xFFFF) != 47212) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_marker_mesh() and 0xFFFF) != 33562) {
@@ -4006,6 +4013,38 @@ public object FfiConverterSequenceTypeTaskSettlement: FfiConverterRustBuffer<Lis
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds an agent (`aive_core::mesh::agent`, Kotlin `SpatialMeshBuilder.agent` and `plumedAgent`) in one call: its position, radius,
+         * seed and blur scale; its genome if it has one (`has_genome`, then the body, arbor and tail seeds, the pigment `0..=3` and the accent
+         * `0..=3` or `-1` for none; the ordinal of Kotlin's `SpatialCellSignal`); whether the world is built at Cinematic quality (more
+         * hitchhikers); and the body's detail (`keep_every`, 1 Full, 2 Reduced, 3 Sparse). The opaque vertices and the translucent ones (veils,
+         * the sail's and fan's glass, the hitchhikers' rims) come back as two meshes in native memory, read a chunk at a time.
+         */
+    @Throws(FfiException::class) fun `buildAgentMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `seed`: kotlin.Int, `blurScale`: kotlin.Float, `hasGenome`: kotlin.Boolean, `bodySeed`: kotlin.Int, `arborSeed`: kotlin.Int, `tailSeed`: kotlin.Int, `pigment`: kotlin.Int, `accent`: kotlin.Int, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): LayeredMesh {
+            return FfiConverterTypeLayeredMesh.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_agent_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterInt.lower(`seed`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterBoolean.lower(`hasGenome`),
+        FfiConverterInt.lower(`bodySeed`),
+        FfiConverterInt.lower(`arborSeed`),
+        FfiConverterInt.lower(`tailSeed`),
+        FfiConverterInt.lower(`pigment`),
+        FfiConverterInt.lower(`accent`),
+        FfiConverterBoolean.lower(`cinematic`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
 }
     )
     }
