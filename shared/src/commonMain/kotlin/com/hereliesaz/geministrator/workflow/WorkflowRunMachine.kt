@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /*
- * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slice 0): one machine per live run, fed inputs, answering with
+ * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 and 2): one machine per live run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`);
  * the Kotlin engine and coordinator stay as the oracle it is tested against. Nothing in the app's loop calls it yet: it
  * switches in at slice 8, and until then `NativeCoreParityTest` is its only caller.
@@ -19,6 +19,21 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 internal sealed interface RunInput {
     /** The clock. The machine never reads one. */
     data class Tick(val nowEpochMillis: Long) : RunInput
+
+    /** [taskId] was just marked Failed and its failure policy has not run: for what waits on it, it is still working. */
+    data class Undecided(val taskId: TaskDefinitionId) : RunInput
+
+    /** The failure policy has run for [taskId]. */
+    data class Decided(val taskId: TaskDefinitionId) : RunInput
+
+    /** A session was observed; [status] is Kotlin's mapping of the gateway's status. A change the transition table forbids is ignored, as `reconcile` does. */
+    data class Observed(val taskId: TaskDefinitionId, val status: TaskRunStatus) : RunInput
+
+    /** Answer to a `CheckRelease` effect: nothing vetoes, release the task. */
+    data class Release(val taskId: TaskDefinitionId) : RunInput
+
+    /** Answer to a `CheckRelease` effect: a veto. [cancel] is a policy denial (the task is Cancelled); otherwise it stays Blocked with [code] and [message]. */
+    data class Veto(val taskId: TaskDefinitionId, val code: String, val message: String, val cancel: Boolean) : RunInput
 }
 
 /** What changed on one task: only the fields that changed. */

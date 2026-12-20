@@ -71,12 +71,19 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                 inputs.map {
                     when (it) {
                         is RunInput.Tick -> RunStepInput.Tick(it.nowEpochMillis)
+                        is RunInput.Undecided -> RunStepInput.Undecided(it.taskId.value)
+                        is RunInput.Decided -> RunStepInput.Decided(it.taskId.value)
+                        is RunInput.Observed -> RunStepInput.Observed(it.taskId.value, nativeStatus(it.status))
+                        is RunInput.Release -> RunStepInput.Release(it.taskId.value)
+                        is RunInput.Veto -> RunStepInput.Veto(it.taskId.value, it.code, it.message, it.cancel)
                     }
                 },
             )
         } catch (refused: FfiException.Run) {
             val reason = refused.reason
-            if (reason.startsWith("Illegal task transition")) throw IllegalArgumentException(reason)
+            if (reason.startsWith("Illegal task transition") || reason.endsWith("is not in the run") || reason.endsWith("has no question pending")) {
+                throw IllegalArgumentException(reason)
+            }
             throw NativeCoreUnavailable("the native core refused the call: $reason", refused)
         }
         return RunStepResult(

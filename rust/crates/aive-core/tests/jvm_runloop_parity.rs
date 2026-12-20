@@ -90,6 +90,19 @@ fn input(text: &str) -> Input {
         'T' if f.len() == 1 => Input::Tick {
             now: text[1..].parse().unwrap(),
         },
+        'U' => Input::Undecided { task: f[1].into() },
+        'D' => Input::Decided { task: f[1].into() },
+        'S' => Input::Observed {
+            task: f[1].into(),
+            status: status(f[2]),
+        },
+        'R' => Input::Release { task: f[1].into() },
+        'V' => Input::Veto {
+            task: f[1].into(),
+            code: f[2].into(),
+            message: format!("veto {}", f[2]),
+            cancel: f[3] == "cancel",
+        },
         _ => panic!("bad input {text}"),
     }
 }
@@ -108,7 +121,8 @@ fn render(result: Result<StepOutput, RunError>) -> String {
         Err(RunError::IllegalTransition { from, to }) => {
             return format!("ERR:{}>{}", status_name(from), status_name(to))
         }
-        Err(other) => return format!("ERR:{other:?}"),
+        Err(RunError::UnknownTask(task)) => return format!("ERR:unknown:{task}"),
+        Err(RunError::NotPending(task)) => return format!("ERR:notpending:{task}"),
     };
     let deltas = out
         .deltas
@@ -188,6 +202,41 @@ fn an_opened_and_ticked_run_answers_nothing_and_snapshots_as_kotlin_does() {
     check("open", 400);
 }
 
+#[test]
+fn blocked_tasks_are_released_skipped_or_asked_about_as_kotlin_decides() {
+    check("settle", 1500);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let settle: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("settle "))
+        .collect();
+    let covered = |needle: &str| {
+        settle
+            .iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "s=Ready",
+        "s=Cancelled",
+        "c=CONDITION_NOT_MET",
+        "CheckRelease@",
+        "CheckReleaseGranted@",
+        "ERR:notpending",
+        "ERR:unknown",
+        "Completed;",
+        "Cancelled;",
+        "AwaitingHuman;",
+        "Failed;",
+    ] {
+        assert!(
+            covered(needle) >= 10,
+            "the settle cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+}
+
 /// Break tests: the harness must fail when the machine and the oracle differ, or it proves nothing.
 fn first(mode: &str) -> &'static str {
     include_str!("data/jvm_runloop_fixture.txt")
@@ -208,5 +257,17 @@ fn a_corrupted_snapshot_is_caught() {
 #[should_panic(expected = "steps of")]
 fn a_corrupted_step_answer_is_caught() {
     let line = first("open");
-    check_line(&line.replacen(" = -;", " = Failed;", 1));
+    check_line(&line.replacen(" = ", " = X", 1));
+}
+
+#[test]
+#[should_panic(expected = "steps of")]
+fn a_corrupted_settle_answer_is_caught() {
+    let line = first("settle");
+    check_line(
+        &line
+            .replacen(";-;-;1", ";-;-;0", 1)
+            .replacen("s=Ready", "s=Running", 1)
+            .replacen(" = ", " = X", 1),
+    );
 }
