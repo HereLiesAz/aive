@@ -163,6 +163,9 @@ object HabitFormation {
     /** How many of the newest uses make up a habit's recent outcomes. */
     const val RECENT = 3
 
+    /** Most used first, then by name: the order [form] returns habits in. */
+    internal val HABIT_ORDER: Comparator<FormedHabit> = compareByDescending<FormedHabit> { it.uses }.thenBy { it.operation }
+
     private data class UseKey(val workflowId: String, val taskRunId: String, val attempt: Int)
 
     private data class Use(
@@ -230,7 +233,7 @@ object HabitFormation {
                     usesOf = { usesByOperation[it].orEmpty() },
                 )
             }
-            .sortedWith(compareByDescending<FormedHabit> { it.uses }.thenBy { it.operation })
+            .sortedWith(HABIT_ORDER)
             .take(MAX_HABITS)
     }
 

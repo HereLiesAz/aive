@@ -25,6 +25,7 @@ import com.hereliesaz.geministrator.resources.bisociate_field
 import com.hereliesaz.geministrator.resources.bisociate_hint
 import com.hereliesaz.geministrator.resources.bisociate_lead
 import com.hereliesaz.geministrator.resources.bisociate_none
+import com.hereliesaz.geministrator.resources.bisociate_copy_prompt
 import com.hereliesaz.geministrator.resources.bisociate_hide_prompt
 import com.hereliesaz.geministrator.resources.bisociate_reach_near
 import com.hereliesaz.geministrator.resources.bisociate_show_prompt
@@ -61,6 +62,7 @@ internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     var lines by remember { mutableStateOf<List<String>?>(null) }
     var working by remember { mutableStateOf(false) }
     var shownPrompt by remember { mutableStateOf<String?>(null) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(BisociateSeed.revision) { if (BisociateSeed.revision > 0) { draft = BisociateSeed.text; lines = null; shownPrompt = null } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.bisociate_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
@@ -92,7 +94,12 @@ internal fun BisociatePanel(keeper: MemoryKeeperActions) {
                 val open = shownPrompt == line
                 HudAction(stringResource(if (open) Res.string.bisociate_hide_prompt else Res.string.bisociate_show_prompt),
                     { shownPrompt = if (open) null else line }, tag = "bisociate-prompt")
-                if (open) Text(BisociateAction.promptFor(line), style = deviceDim)
+                if (open) {
+                    val prompt = BisociateAction.promptFor(line)
+                    Text(prompt, style = deviceDim)
+                    HudAction(stringResource(Res.string.bisociate_copy_prompt),
+                        { clipboard.setText(androidx.compose.ui.text.AnnotatedString(prompt)) }, tag = "bisociate-copy")
+                }
             }
         }
     }
