@@ -8,12 +8,15 @@
 //! the Kotlin oracle to within the tolerance in `docs/RUST-FLOAT-PARITY.md` (the one place the two
 //! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
+pub mod agent;
+pub mod agent_body;
 pub mod antagonist;
 pub mod beads;
 pub mod builder;
 pub mod hypha;
 pub mod mycelium;
 pub mod parts;
+pub mod plumed;
 pub mod queen;
 pub mod sphere;
 pub mod tardigrade;
@@ -214,6 +217,24 @@ pub(crate) fn kmax(a: f32, b: f32) -> f32 {
         a
     } else {
         b
+    }
+}
+
+/// Kotlin `Float.coerceAtLeast(minimum)`: a NaN stays a NaN.
+pub fn at_least(x: f32, minimum: f32) -> f32 {
+    if x < minimum {
+        minimum
+    } else {
+        x
+    }
+}
+
+/// Kotlin `Float.coerceAtMost(maximum)`: a NaN stays a NaN.
+pub fn at_most(x: f32, maximum: f32) -> f32 {
+    if x > maximum {
+        maximum
+    } else {
+        x
     }
 }
 

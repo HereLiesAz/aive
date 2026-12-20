@@ -197,3 +197,53 @@ fn queen_per_creature() {
         );
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn agent_per_creature() {
+    use aive_core::mesh::agent::{build, Body};
+    use aive_core::mesh::Detail;
+    println!("one agent per model (opaque + translucent), best of 5:");
+    println!("model     | detail  | vertices | MB    | ms");
+    // A seed for each model: its slot in Kotlin's `SpatialNeuronModel.forSeed`.
+    for (name, seed) in [
+        ("Pear", 0),
+        ("Saucer", 1),
+        ("Cluster", 2),
+        ("TwinEye", 3),
+        ("Eyestalk", 13),
+        ("ManyEye", 14),
+        ("Plumed", 15),
+        ("Sail", 21),
+        ("Fan", 22),
+    ] {
+        for (label, detail) in [
+            ("Full", Detail::Full),
+            ("Reduced", Detail::Reduced),
+            ("Sparse", Detail::Sparse),
+        ] {
+            let mut best = f64::MAX;
+            let mut built = None;
+            for _ in 0..5 {
+                let start = Instant::now();
+                let b = build(&Body {
+                    position: [1.0, 0.0, 2.0],
+                    radius: 0.6,
+                    seed,
+                    blur_scale: 1.0,
+                    genome: None,
+                    detail,
+                    cinematic: false,
+                });
+                best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+                built = Some(b);
+            }
+            let b = built.unwrap();
+            println!(
+                "{name:<9} | {label:<7} | {:8} | {:5.2} | {best:.2}",
+                b.opaque.vertex_count() + b.glass.vertex_count(),
+                ((b.opaque.float_count() + b.glass.float_count()) * 4) as f64 / 1_048_576.0
+            );
+        }
+    }
+}
