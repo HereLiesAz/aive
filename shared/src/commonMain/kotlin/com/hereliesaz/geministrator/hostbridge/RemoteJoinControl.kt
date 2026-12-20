@@ -13,6 +13,10 @@ data class RemoteJoinState(
     val codeSecondsLeft: Long,
     /** The addresses allowed to connect, as the person wrote them. Empty means private networks only. */
     val allowlist: String,
+    /** The PKCS #12 file of a certificate the person supplies, as last used (or from the environment); empty means the app makes its own. */
+    val certificateFile: String,
+    /** The file that holds that certificate's password. The password itself is never typed into the app or kept by it. */
+    val certificatePasswordFile: String,
     /** The plain-words lines of what the listener did lately, newest first. */
     val recent: List<String>,
     /** Why it could not start or what is wrong, in plain words; null when all is well. */
@@ -33,8 +37,11 @@ interface RemoteJoinControl {
     /** Why [allowlist] cannot be used, in plain words, or null when it is fine. */
     fun allowlistProblem(allowlist: String): String?
 
-    /** Starts listening. [confirmedPublic] must be true when [allowsPublicAddresses]. Returns plain words. */
-    suspend fun start(allowlist: String, port: Int, confirmedPublic: Boolean): String
+    /**
+     * Starts listening. [confirmedPublic] must be true when [allowsPublicAddresses]. A non-blank [certificateFile] (with its
+     * [certificatePasswordFile]) is served instead of the certificate the app makes. Returns plain words.
+     */
+    suspend fun start(allowlist: String, port: Int, confirmedPublic: Boolean, certificateFile: String, certificatePasswordFile: String): String
 
     /** One tap: stops listening and closes every connection. Sessions that joined this way are removed too. */
     suspend fun stop(): String

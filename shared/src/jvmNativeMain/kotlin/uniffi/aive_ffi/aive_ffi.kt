@@ -753,6 +753,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_spore_bead_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_substrate_layout(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
@@ -841,6 +843,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_queen_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_spore_bead_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`red`: Float,`green`: Float,`blue`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_substrate_layout(`exclusions`: RustBuffer.ByValue,`launchSeed`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
@@ -1005,6 +1009,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_spore_bead_mesh() and 0xFFFF) != 37095) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_substrate_layout() and 0xFFFF) != 57317) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
@@ -4490,6 +4497,24 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         FfiConverterFloat.lower(`red`),
         FfiConverterFloat.lower(`green`),
         FfiConverterFloat.lower(`blue`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The near biosphere's layout (`aive_core::mesh::substrate`, Kotlin `substrateLayout`): the points to keep clear (`exclusions`, x, y, z
+         * each) and the launch seed in, [`substrate::CELL_FLOATS`] floats a cell out (id, x, y, z, size, hue; the id and hue as exact floats).
+         * A few dozen cells, so one list, not native memory read in chunks like a mesh.
+         */
+    @Throws(FfiException::class) fun `buildSubstrateLayout`(`exclusions`: List<kotlin.Float>, `launchSeed`: kotlin.Int): List<kotlin.Float> {
+            return FfiConverterSequenceFloat.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_substrate_layout(
+    
+        
+        FfiConverterSequenceFloat.lower(`exclusions`),
+        FfiConverterInt.lower(`launchSeed`),_status)
 }
     )
     }

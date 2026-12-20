@@ -26,7 +26,7 @@ pub mod creatures;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 13;
+pub const ABI_VERSION: u32 = 14;
 
 /// The ABI version this library was built with.
 #[uniffi::export]

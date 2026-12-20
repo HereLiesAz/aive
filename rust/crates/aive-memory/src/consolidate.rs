@@ -16,7 +16,6 @@ pub mod clerks;
 pub mod code_semantics;
 pub mod condense;
 pub mod contrast;
-pub mod json;
 pub mod kt;
 pub mod language;
 pub mod lexical;

@@ -38,6 +38,19 @@ object JoinCertificates {
         return JoinCertificate(context, fingerprint(cert), selfSigned)
     }
 
+    /**
+     * The person's own certificate: a PKCS #12 file and the file that holds its password. The password is read from that file each time,
+     * never typed into the app and never kept by it.
+     */
+    fun supplied(keystore: String, passwordFile: String): JoinCertificate {
+        if (passwordFile.isBlank()) throw IllegalStateException("Name the file that holds the certificate's password too")
+        val store = File(keystore.trim())
+        if (!store.isFile) throw IllegalStateException("There is no certificate file at ${keystore.trim().take(120)}")
+        val pass = File(passwordFile.trim())
+        if (!pass.isFile) throw IllegalStateException("There is no password file at ${passwordFile.trim().take(120)}")
+        return fromKeystore(store, pass.readText().trim().toCharArray(), selfSigned = false)
+    }
+
     /** Reuses the app's own certificate in [dir] while it has more than a month left, otherwise makes a new one with `keytool`. */
     fun selfSigned(dir: File, names: List<String> = localNames()): JoinCertificate {
         dir.mkdirs()

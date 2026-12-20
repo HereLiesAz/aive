@@ -12,6 +12,7 @@ import uniffi.aive_ffi.buildMycelium
 import uniffi.aive_ffi.buildMyceliumBetween
 import uniffi.aive_ffi.buildQueenMesh
 import uniffi.aive_ffi.buildSporeBeadMesh
+import uniffi.aive_ffi.buildSubstrateLayout
 import uniffi.aive_ffi.buildTardigradeMesh
 
 /** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
@@ -128,8 +129,8 @@ internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the library 'aive_ffi' refused an agent (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
-    drain(layers.opaque, opaque) {}
-    drain(layers.glass, glass) {}
+    drain(layers.opaque, opaque)
+    drain(layers.glass, glass)
     return true
 }
 
@@ -149,6 +150,23 @@ internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: Spatial
     val layers = buildSporeBeadMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, color.x, color.y, color.z)
     drain(layers.opaque, opaque)
     drain(layers.glass, glass)
+    return true
+}
+
+internal actual fun substrateLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, sink: (List<SubstrateCell>) -> Unit): Boolean {
+    NativeCore.require()
+    val flat = ArrayList<Float>(exclusions.size * 3)
+    for (p in exclusions) { flat.add(p.x); flat.add(p.y); flat.add(p.z) }
+    val floats = try {
+        buildSubstrateLayout(flat, launchSeed)
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the biosphere's layout (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    // Six floats a cell: id, x, y, z, size, hue (the id and the hue are small whole numbers, exact as floats).
+    sink(List(floats.size / 6) { i ->
+        val at = i * 6
+        SubstrateCell(floats[at].toInt(), SpatialPoint(floats[at + 1], floats[at + 2], floats[at + 3]), floats[at + 4], floats[at + 5].toInt())
+    })
     return true
 }
 

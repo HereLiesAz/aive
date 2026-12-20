@@ -247,3 +247,32 @@ fn agent_per_creature() {
         }
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn substrate_layout_per_world() {
+    use aive_core::mesh::substrate::layout;
+    println!("the near biosphere's layout (three zones, 68 cells at most), best of 5:");
+    println!("bodies kept clear of | cells | microseconds");
+    for bodies in [0_usize, 20, 200] {
+        let mut rng = DetRng::new(11);
+        let exclusions: Vec<[f32; 3]> = (0..bodies)
+            .map(|_| {
+                [
+                    rng.unit_f32() * 14.0 - 7.0,
+                    rng.unit_f32() * 4.0 - 2.0,
+                    rng.unit_f32() * 14.0 - 7.0,
+                ]
+            })
+            .collect();
+        let mut best = f64::MAX;
+        let mut cells = 0;
+        for seed in 0..5 {
+            let t0 = Instant::now();
+            cells = layout(&exclusions, 1 + seed).len();
+            best = best.min(t0.elapsed().as_secs_f64() * 1e6);
+        }
+        println!("{bodies:>20} | {cells:>5} | {best:>12.1}");
+        assert!(cells <= 68);
+    }
+}

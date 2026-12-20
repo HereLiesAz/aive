@@ -13,13 +13,12 @@
 //! Repeated actions of one frame (the operation, the sorted argument names, ok or error) whose arguments vary fold into one memory in
 //! which the varying arguments are **slots**: the skeleton text has `_` for a slot and no result, and the variant register keeps one
 //! `Variant` per value a slot took. The fold judges nothing and removes nothing. Between actions the only contrast is the same call
-//! with the same values that ran and failed ([`contrast`]). Argument values are `kotlinx.serialization` JSON elements ([`Json`]).
+//! with the same values that ran and failed ([`contrast`]). Argument values are `kotlinx.serialization` JSON elements ([`Jv`](crate::habits::json::Jv)).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::condense::{fold_batch, Batch};
 use super::contrast::{self, Contrast, Slot};
-use super::json::Json;
 use super::kt::{cmp_utf16, stable_hash, trim_end};
 use super::model::{Bank, Edge, Episode, Node, NodeKind, Policy, Relation};
 use super::variant::{attestation, derived_from_action, FILLER_KEY, FRAME_KEY, SUBJECT};
@@ -34,94 +33,12 @@ pub const SLOT: &str = "_";
 /// The register's slot names for the two header facts that can vary.
 pub const GATE: &str = "gate";
 pub const EFFECT: &str = "effect";
-const RESULT_LINE: &str = "RESULT";
 
-/// `ActionGate`: what the keeper's consent rule did for one action, a fact and never a verdict.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActionGate {
-    None,
-    McpConsentAlways,
-    McpConsentRun,
-    McpConsentEach,
-}
-
-impl ActionGate {
-    pub const ALL: [ActionGate; 4] = [
-        ActionGate::None,
-        ActionGate::McpConsentAlways,
-        ActionGate::McpConsentRun,
-        ActionGate::McpConsentEach,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            ActionGate::None => "None",
-            ActionGate::McpConsentAlways => "McpConsentAlways",
-            ActionGate::McpConsentRun => "McpConsentRun",
-            ActionGate::McpConsentEach => "McpConsentEach",
-        }
-    }
-}
-
-/// The fields of `ActionRecord` the banked text carries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ActionRecord {
-    pub operation: String,
-    /// The arguments as sent, in the order sent.
-    pub args: Vec<(String, Json)>,
-    pub result_text: String,
-    pub is_error: bool,
-    pub gate: ActionGate,
-    pub effect_hint: bool,
-}
-
-/// `ActionFrameText.Parsed`: an action read back from its banked text.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Parsed {
-    pub operation: String,
-    pub is_error: bool,
-    pub gate: ActionGate,
-    pub effect_hint: bool,
-    pub args: Vec<(String, Json)>,
-    pub result_text: String,
-}
-
-/// `[A-Za-z_][A-Za-z0-9_.-]*`, matched whole.
-fn is_bare_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
-}
-
-/// How an argument's name is written on its line (bare when it is a plain word).
-pub fn name_text(name: &str) -> String {
-    if is_bare_name(name) {
-        name.to_string()
-    } else {
-        Json::string(name).to_string()
-    }
-}
-
-/// `ActionFrameText.render`.
-pub fn render_record(action: &ActionRecord) -> String {
-    let mut out = format!(
-        "{MARKER} {} {} gate={} effect={}",
-        action.operation,
-        if action.is_error { "error" } else { "ok" },
-        action.gate.name(),
-        action.effect_hint
-    );
-    for (name, value) in &action.args {
-        out.push_str(&format!("\n {} = {value}", name_text(name)));
-    }
-    out.push('\n');
-    out.push_str(RESULT_LINE);
-    out.push('\n');
-    out.push_str(&action.result_text);
-    out
-}
+pub use crate::habits::action::frame_text::{
+    name_text, parse, render as render_record, split_argument, Parsed,
+};
+pub use crate::habits::action::{ActionGate, ActionRecord};
+use crate::habits::json::Jv;
 
 /// `\S+` of Java's `Pattern`: no ASCII white space.
 fn is_token(s: &str) -> bool {
@@ -152,80 +69,6 @@ fn header_of(line: &str) -> Option<(&str, bool, &str, &str)> {
     .then_some((operation, status == "error", gate, effect))
 }
 
-/// `ActionFrameText.splitArgument`: an argument line without its leading space split into the name and the text of its value.
-pub fn split_argument(line: &str) -> Option<(String, String)> {
-    let (name, name_end) = if line.starts_with('"') {
-        let chars: Vec<(usize, char)> = line.char_indices().collect();
-        let mut i = 1;
-        while i < chars.len() && chars[i].1 != '"' {
-            i += if chars[i].1 == '\\' { 2 } else { 1 };
-        }
-        if i >= chars.len() {
-            return None;
-        }
-        let end = chars[i].0 + 1;
-        let name = Json::parse(&line[..end]).ok()?.as_string()?.to_string();
-        (name, end)
-    } else {
-        let end = line.find(' ').filter(|&e| e > 0)?;
-        let name = &line[..end];
-        if !is_bare_name(name) {
-            return None;
-        }
-        (name.to_string(), end)
-    };
-    let value = line[name_end..].strip_prefix(" = ")?;
-    Some((name, value.to_string()))
-}
-
-/// `ActionFrameText.parse`: reads `text` as an action, or `None` when it is not exactly the canonical form.
-pub fn parse(text: &str) -> Option<Parsed> {
-    let header_end = text.find('\n').unwrap_or(text.len());
-    let (operation, is_error, gate, effect) = header_of(&text[..header_end])?;
-    let gate = ActionGate::ALL.into_iter().find(|g| g.name() == gate)?;
-    let effect_hint = match effect {
-        "true" => true,
-        "false" => false,
-        _ => return None,
-    };
-    let mut args: Vec<(String, Json)> = Vec::new();
-    let mut cursor = header_end;
-    loop {
-        // Each following line is an argument (starts with a space) or the RESULT line that ends them.
-        if cursor >= text.len() {
-            return None;
-        }
-        let line_start = cursor + 1;
-        let line_end = text[line_start..]
-            .find('\n')
-            .map_or(text.len(), |i| line_start + i);
-        let line = &text[line_start..line_end];
-        if line == RESULT_LINE {
-            let result = if line_end >= text.len() {
-                ""
-            } else {
-                &text[line_end + 1..]
-            };
-            return Some(Parsed {
-                operation: operation.to_string(),
-                is_error,
-                gate,
-                effect_hint,
-                args,
-                result_text: result.to_string(),
-            });
-        }
-        let line = line.strip_prefix(' ')?;
-        let (name, value) = split_argument(line)?;
-        let value = Json::parse(&value).ok()?;
-        if args.iter().any(|(n, _)| *n == name) {
-            return None;
-        }
-        args.push((name, value));
-        cursor = line_end;
-    }
-}
-
 /// An action as a memory states it. `args` holds each argument's value (`None` for an open slot), sorted by name; `gate` and `effect`
 /// are the header's facts, or [`SLOT`]. Two steps are equal when they state the same.
 #[derive(Debug, Clone, PartialEq)]
@@ -234,10 +77,10 @@ pub struct Step {
     pub is_error: bool,
     pub gate: String,
     pub effect: String,
-    pub args: Vec<(String, Option<Json>)>,
+    pub args: Vec<(String, Option<Jv>)>,
 }
 
-fn sorted(mut args: Vec<(String, Option<Json>)>) -> Vec<(String, Option<Json>)> {
+fn sorted(mut args: Vec<(String, Option<Jv>)>) -> Vec<(String, Option<Jv>)> {
     args.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
     args
 }
@@ -272,7 +115,7 @@ impl Step {
         out
     }
 
-    fn arg(&self, name: &str) -> Option<&Option<Json>> {
+    fn arg(&self, name: &str) -> Option<&Option<Jv>> {
         self.args.iter().find(|(n, _)| n == name).map(|(_, v)| v)
     }
 
@@ -281,7 +124,7 @@ impl Step {
         match name {
             GATE => (self.gate != SLOT).then(|| self.gate.clone()),
             EFFECT => (self.effect != SLOT).then(|| self.effect.clone()),
-            _ => self.arg(name)?.as_ref().map(Json::to_string),
+            _ => self.arg(name)?.as_ref().map(Jv::to_string),
         }
     }
 }
@@ -310,6 +153,8 @@ pub fn raw(action: &Parsed) -> Step {
         args: sorted(
             action
                 .args
+                .as_obj()
+                .unwrap_or(&[])
                 .iter()
                 .map(|(n, v)| (n.clone(), Some(v.clone())))
                 .collect(),
@@ -327,7 +172,7 @@ pub fn render(step: &Step) -> String {
         step.effect
     );
     for (name, value) in &step.args {
-        let shown = value.as_ref().map_or(SLOT.to_string(), Json::to_string);
+        let shown = value.as_ref().map_or(SLOT.to_string(), Jv::to_string);
         out.push_str(&format!("\n {} = {shown}", name_text(name)));
     }
     out
@@ -341,14 +186,14 @@ pub fn read_folded(text: &str) -> Option<Step> {
     let gate =
         (gate == SLOT || ActionGate::ALL.iter().any(|g| g.name() == gate)).then_some(gate)?;
     let effect = matches!(effect, SLOT | "true" | "false").then_some(effect)?;
-    let mut args: Vec<(String, Option<Json>)> = Vec::new();
+    let mut args: Vec<(String, Option<Jv>)> = Vec::new();
     for line in lines {
         let line = line.strip_prefix(' ')?;
         let (name, value) = split_argument(line)?;
         let element = if value == SLOT {
             None
         } else {
-            Some(Json::parse(&value).ok()?)
+            Some(Jv::parse(&value)?)
         };
         if args.iter().any(|(n, _)| *n == name) {
             return None;

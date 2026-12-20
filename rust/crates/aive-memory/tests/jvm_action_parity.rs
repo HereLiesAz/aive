@@ -1,7 +1,7 @@
 //! The action fold against the Kotlin one (`scripts/gen-jvm-memory-action-fixture.java`): `ActionFrameText` (render, parse), `ActionFold`
 //! (readFolded, fold, plan, stepsOf, contrast, register), `actionFolds` and the action `BridgeFold.batch` of the consolidation engine, and
 //! the contrast step with real action steps. The JSON elements in the fixture were made by the real `kotlinx.serialization` 1.13.0:
-//! `Json.parseToJsonElement`, `JsonElement.toString` and `equals` ran, they were not transcribed, so [`Json`] is held to them case by case.
+//! `Json.parseToJsonElement`, `JsonElement.toString` and `equals` ran, they were not transcribed, so [`Jv`] is held to them case by case.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -10,9 +10,9 @@ use aive_memory::consolidate::action::{
     ActionGate, ActionIndex, ActionRecord, Step,
 };
 use aive_memory::consolidate::condense::Batch;
-use aive_memory::consolidate::json::Json;
 use aive_memory::consolidate::model::{Bank, Edge, Episode, Node, NodeKind, Policy, Relation};
 use aive_memory::consolidate::variant::{merge_mutation_for, mutation_for};
+use aive_memory::habits::json::Jv;
 
 fn dec(h: &str) -> String {
     let hex = h.strip_prefix('h').expect("a hex string starts with h");
@@ -154,21 +154,19 @@ fn text_cases(lines: &mut std::str::Lines) -> (usize, usize, usize, usize) {
             "JEND" => break,
             "J" => {
                 let input = dec(w[1]);
-                let got = Json::parse(&input);
+                let got = Jv::parse(&input);
                 if w[2] == "ERR" {
-                    assert!(got.is_err(), "{input:?} is not JSON to kotlinx");
+                    assert!(got.is_none(), "{input:?} is not JSON to kotlinx");
                     json_err += 1;
                 } else {
-                    let value = got.unwrap_or_else(|_| panic!("{input:?} is JSON to kotlinx"));
+                    let value = got.unwrap_or_else(|| panic!("{input:?} is JSON to kotlinx"));
                     assert_eq!(value.to_string(), dec(w[3]), "{input:?} printed");
                     let shape = match &value {
-                        Json::Null => "n",
-                        Json::Lit {
-                            is_string: true, ..
-                        } => "s",
-                        Json::Lit { .. } => "l",
-                        Json::Array(_) => "a",
-                        Json::Object(_) => "o",
+                        Jv::Null => "n",
+                        Jv::Str(_) => "s",
+                        Jv::Lit(_) => "l",
+                        Jv::Arr(_) => "a",
+                        Jv::Obj(_) => "o",
                     };
                     assert_eq!(shape, w[4], "{input:?} shape");
                     json_ok += 1;
@@ -177,7 +175,7 @@ fn text_cases(lines: &mut std::str::Lines) -> (usize, usize, usize, usize) {
             }
             "JE" => {
                 let (a, b) = (dec(w[1]), dec(w[2]));
-                let (a, b) = (Json::parse(&a).unwrap(), Json::parse(&b).unwrap());
+                let (a, b) = (Jv::parse(&a).unwrap(), Jv::parse(&b).unwrap());
                 assert_eq!(a == b, w[3] == "1", "{a} == {b}");
             }
             other => panic!("unexpected {other}"),
@@ -189,30 +187,35 @@ fn text_cases(lines: &mut std::str::Lines) -> (usize, usize, usize, usize) {
             "PEND" => break,
             "RR" => {
                 let n: usize = w[5].parse().unwrap();
-                let record = ActionRecord {
-                    operation: dec(w[1]),
-                    args: (0..n)
-                        .map(|k| {
-                            (
-                                dec(w[6 + 2 * k]),
-                                Json::parse(&dec(w[7 + 2 * k])).expect("a printed value parses"),
-                            )
-                        })
-                        .collect(),
-                    result_text: dec(w[6 + 2 * n]),
-                    is_error: w[2] == "1",
-                    gate: ActionGate::ALL
+                let record = ActionRecord::new(
+                    &dec(w[1]),
+                    Jv::Obj(
+                        (0..n)
+                            .map(|k| {
+                                (
+                                    dec(w[6 + 2 * k]),
+                                    Jv::parse(&dec(w[7 + 2 * k])).expect("a printed value parses"),
+                                )
+                            })
+                            .collect(),
+                    ),
+                    &dec(w[6 + 2 * n]),
+                    w[2] == "1",
+                    ActionGate::ALL
                         .into_iter()
                         .find(|g| g.name() == w[3])
                         .unwrap(),
-                    effect_hint: w[4] == "1",
-                };
+                    w[4] == "1",
+                    0,
+                    0,
+                )
+                .unwrap();
                 let text = render_record(&record);
                 assert_eq!(text, dec(w[7 + 2 * n]), "render");
                 // what was banked reads back as the same action
                 let back = action::parse(&text).expect("a rendered action parses");
                 assert_eq!(back.operation, record.operation);
-                assert_eq!(back.args.len(), record.args.len());
+                assert_eq!(back.args, record.args);
             }
             "P" => {
                 let text = dec(w[1]);
@@ -228,12 +231,12 @@ fn text_cases(lines: &mut std::str::Lines) -> (usize, usize, usize, usize) {
                             p.is_error,
                             p.gate.name().to_string(),
                             p.effect_hint,
-                            p.args.len()
+                            p.args.as_obj().unwrap().len()
                         ),
                         (dec(w[2]), w[3] == "1", w[4].to_string(), w[5] == "1", n),
                         "{text:?}"
                     );
-                    for (k, (name, value)) in p.args.iter().enumerate() {
+                    for (k, (name, value)) in p.args.as_obj().unwrap().iter().enumerate() {
                         assert_eq!(
                             (name.clone(), value.to_string()),
                             (dec(w[7 + 2 * k]), dec(w[8 + 2 * k])),

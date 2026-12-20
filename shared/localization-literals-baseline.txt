@@ -5,9 +5,7 @@
 #   UPDATE_LOCALIZATION_BASELINE=1 ./gradlew :shared:desktopTest --tests '*LocalizationLiteralsTest'
 # Format: path relative to shared/src/commonMain/kotlin = count
 com/hereliesaz/geministrator/CreatureCard.kt=2
-com/hereliesaz/geministrator/SettingsMore.kt=7
 com/hereliesaz/geministrator/StoreSection.kt=2
-com/hereliesaz/geministrator/WorldPlaces.kt=3
 com/hereliesaz/geministrator/a2a/A2aProtocol.kt=2
 com/hereliesaz/geministrator/a2a/A2aServer.kt=1
 com/hereliesaz/geministrator/agentui/AgentUi.kt=2

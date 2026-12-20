@@ -109,6 +109,7 @@ import com.hereliesaz.geministrator.resources.more_your_sources_hives_roles_and
 import com.hereliesaz.geministrator.resources.more_export
 import com.hereliesaz.geministrator.resources.more_import
 import com.hereliesaz.geministrator.resources.more_allow_the_move
+import com.hereliesaz.geministrator.resources.more_pairing_moved
 import com.hereliesaz.geministrator.resources.more_add_my_own_endpoint
 import com.hereliesaz.geministrator.resources.more_my_own_endpoint
 import com.hereliesaz.geministrator.resources.more_a_model_you_run_or_reach_oll
@@ -580,6 +581,7 @@ internal fun SetupSection(setup: SetupActions) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberLoggedScope()
     val declinedWords = stringResource(Res.string.setup_memory_hosted_declined)
+    val pairingMovedWords = stringResource(Res.string.more_pairing_moved)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.more_your_sources_hives_roles_and), style = deviceDim)
         HudField(passphrase, { passphrase = it }, stringResource(Res.string.more_passphrase), stringResource(Res.string.more_passphrase_field), hidden = true)
@@ -602,7 +604,7 @@ internal fun SetupSection(setup: SetupActions) {
         }
         held?.let { change ->
             Text(stringResource(Res.string.more_import_relay, change.relayUrl), style = deviceDim)
-            HudAction(stringResource(Res.string.more_allow_the_move), { change.confirm(); held = null; said = "The pairing moved." }, tag = "setup-confirm-relay")
+            HudAction(stringResource(Res.string.more_allow_the_move), { change.confirm(); held = null; said = pairingMovedWords }, tag = "setup-confirm-relay")
         }
     }
 }

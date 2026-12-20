@@ -8,8 +8,8 @@
 //!   (`BinaryVectorIndex(keepFloats = false)`); the caller re-scores the shortlist exactly from the vectors the
 //!   bank saved ([`rescore_exact`]). Past [`QUANTIZED_LIMIT`].
 //!
-//! Kotlin's seeded HNSW graph (used past the limit only when the bank saves no vectors) is not ported:
-//! without saved vectors Rust keeps the exact index.
+//! Kotlin's seeded HNSW graph (used past the limit only when the bank saves no vectors) is
+//! [`super::hnsw::HnswIndex`].
 
 use crate::bank::codec::normalized;
 use std::collections::HashMap;
@@ -93,6 +93,14 @@ pub trait VectorIndex: Send {
         _n: usize,
         _filter: &dyn Fn(&str) -> bool,
     ) -> Option<Vec<String>> {
+        None
+    }
+    /// For a graph index: whether the dropped nodes have piled up past `max(minimum, size / 4)`. Others never.
+    fn needs_compaction(&self, _minimum: usize) -> bool {
+        false
+    }
+    /// For a graph index: a rebuild without its dropped nodes.
+    fn compacted(&self) -> Option<Box<dyn VectorIndex>> {
         None
     }
 }
@@ -356,9 +364,12 @@ pub fn new_index(
     } else if has_saved_vectors {
         Box::new(BinaryIndex::new(dimension))
     } else {
-        Box::new(FlatIndex::new(dimension))
+        Box::new(super::hnsw::HnswIndex::new(dimension))
     }
 }
+
+/// Dropped memories an HNSW index keeps before it is compacted (and a quarter of its size, whichever is more).
+pub const HNSW_COMPACT_MINIMUM: usize = 1_000;
 
 /// Re-scores a sign-bit shortlist by exact cosine from the saved vectors: a candidate whose vector
 /// cannot be fetched is dropped. Best first, `k` kept (a stable sort: ties keep shortlist order).
@@ -479,8 +490,10 @@ mod tests {
         assert!(new_index(4, QUANTIZED_LIMIT + 1, true)
             .shortlist(&[1.0, 0.0, 0.0, 0.0], 1, &|_| true)
             .is_some());
-        assert!(new_index(4, QUANTIZED_LIMIT + 1, false)
+        let graph = new_index(4, QUANTIZED_LIMIT + 1, false);
+        assert!(graph
             .shortlist(&[1.0, 0.0, 0.0, 0.0], 1, &|_| true)
             .is_none());
+        assert!(!graph.needs_compaction(HNSW_COMPACT_MINIMUM) && graph.compacted().is_some());
     }
 }
