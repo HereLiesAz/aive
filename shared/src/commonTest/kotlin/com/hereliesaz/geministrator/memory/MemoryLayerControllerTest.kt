@@ -67,6 +67,31 @@ class MemoryLayerControllerTest {
     }
 
     @Test
+    fun habitApprovalsAndTemplatesSurviveSwitchingMemoryAndHabitsOffAndOn() = runBlocking {
+        var stored: String? = null
+        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger({ stored }, { stored = it })
+        ledger.approveContinuedUse("deployment:staging")
+        ledger.recordSource(
+            com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun(
+                "w", "t", 1, "writer", com.hereliesaz.geministrator.memory.procedural.ReplayInputs("Write note", listOf("short")),
+                "Research", "Note", 10, 5, 1L,
+            ),
+        )
+        val before = ledger.state.value
+        MemoryRuntimeBridge.replayLedger = ledger
+        try {
+            val controller = controller()
+            controller.updateSettings { it.copy(enabled = false) }
+            controller.updateSettings { it.copy(enabled = true, proceduralTraceCaptureEnabled = false) }
+            controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true) }
+            assertEquals(before, ledger.state.value)
+            assertTrue(ledger.isContinuedUseApproved("deployment:staging"))
+        } finally {
+            MemoryRuntimeBridge.replayLedger = null
+        }
+    }
+
+    @Test
     fun aFailingClerkIsAskedAgainAfterAGrowingWaitThatHonoursRetryAfter() = runBlocking {
         val store = InMemoryMemoryStore()
         store.bank("a", "First episode that will fail sectioning.")

@@ -31,13 +31,13 @@ internal object MemoryHabitsPanelLogic {
     fun replayCandidates(habits: List<FormedHabit>): List<FormedHabit> =
         habits.filter { it.offered && it.verifiedUses >= HabitStepReplay.MIN_VERIFIED_USES && it.rejectedUses == 0 }
 
-    /** Whether the keeper has approved [habit]'s proposed steps to replay at its current version. */
-    fun stepsApproved(habit: FormedHabit, state: ReplayLedgerState): Boolean = HabitStepReplay.eligible(habit, state)
+    /** Whether the keeper has approved [habit]'s continued use: its reruns are then added without a fresh approval task. */
+    fun continuedUseApproved(habit: FormedHabit, state: ReplayLedgerState): Boolean = state.continuedUseApproved(habit.operation)
 
-    /** How many habits of either kind are approved to replay: text habits that are active and approved, plus approved executor habits. */
+    /** How many habits replay now: active text habits (no approval needed), plus effect habits whose continued use the keeper approved. */
     fun approvedCount(habits: List<FormedHabit>, state: ReplayLedgerState): Int {
-        val text = state.habits.count { it.approved && it.status == com.hereliesaz.geministrator.memory.procedural.ReplayStatus.Active }
-        val steps = habits.count { "${it.operation}@${it.version}" in state.approvedOperations }
+        val text = state.habits.count { it.status == com.hereliesaz.geministrator.memory.procedural.ReplayStatus.Active }
+        val steps = habits.count { state.continuedUseApproved(it.operation) }
         return text + steps
     }
 

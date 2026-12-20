@@ -36,6 +36,11 @@ import com.hereliesaz.geministrator.resources.habits_alternative_hint
 import com.hereliesaz.geministrator.resources.habits_alternative_label
 import com.hereliesaz.geministrator.resources.habits_alternative_operation_hint
 import com.hereliesaz.geministrator.resources.habits_alternative_operation_label
+import com.hereliesaz.geministrator.resources.habits_continued_approve
+import com.hereliesaz.geministrator.resources.habits_continued_off
+import com.hereliesaz.geministrator.resources.habits_continued_on
+import com.hereliesaz.geministrator.resources.habits_continued_revoke
+import com.hereliesaz.geministrator.resources.habits_replay_text_ready
 import com.hereliesaz.geministrator.resources.habits_approve
 import com.hereliesaz.geministrator.resources.habits_candidate_bad_name
 import com.hereliesaz.geministrator.resources.habits_candidate_name_hint
@@ -320,7 +325,7 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         val status = when {
             habit.status != ReplayStatus.Active -> stringResource(Res.string.habits_replay_set_aside, habit.reason ?: habit.status.name.lowercase())
             habit.approved -> stringResource(Res.string.habits_replay_approved)
-            else -> stringResource(Res.string.habits_replay_unapproved)
+            else -> stringResource(Res.string.habits_replay_text_ready)
         }
         Text(
             stringResource(
@@ -345,20 +350,20 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         if (life.canDemote) HudAction(stringResource(Res.string.habits_demote), { ledger.demote(habit.id, "the keeper sent it back to deliberation", Clock.System.now().toEpochMilliseconds()) }, tag = "habit-demote-${habit.id}")
     }
     candidates.forEach { habit ->
-        val on = MemoryHabitsPanelLogic.stepsApproved(habit, state)
+        val on = MemoryHabitsPanelLogic.continuedUseApproved(habit, state)
         val preview = (HabitInvocation.propose(habit, com.hereliesaz.geministrator.domain.TaskDefinitionId("preview")) as? HabitInvocation.Result.Proposed)
             ?.task?.objective ?: habit.operation
         Text(
             stringResource(
                 Res.string.habits_replay_step_line,
                 habit.operation, habit.version.toString(), preview,
-                stringResource(if (on) Res.string.habits_replay_approved else Res.string.habits_replay_unapproved),
+                stringResource(if (on) Res.string.habits_continued_on else Res.string.habits_continued_off),
             ),
             style = deviceDim,
         )
         HudAction(
-            stringResource(if (on) Res.string.habits_revoke else Res.string.habits_approve),
-            { if (on) ledger.revokeOperation(habit.operation, habit.version) else ledger.approveOperation(habit.operation, habit.version) },
+            stringResource(if (on) Res.string.habits_continued_revoke else Res.string.habits_continued_approve),
+            { if (on) ledger.revokeContinuedUse(habit.operation) else ledger.approveContinuedUse(habit.operation) },
             tag = "habit-replay-steps-${habit.operation}",
         )
     }
