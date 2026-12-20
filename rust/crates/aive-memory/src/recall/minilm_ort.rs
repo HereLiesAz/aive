@@ -22,6 +22,21 @@ use tokenizers::{EncodeOptions, Tokenizer};
 /// The model id the Association Linker's embeddings are filed under (`model:<id>`).
 pub const MODEL_ID: &str = "memory-layer-epoch8/association-embedding";
 
+/// ONNX Runtime allows one environment per process ("only one environment is allowed per process"), so every [`MiniLm`] shares this one.
+fn shared_environment() -> Result<ort::environment::Environment, String> {
+    static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
+    let mut slot = ENVIRONMENT.lock().unwrap_or_else(|p| p.into_inner());
+    if slot.is_none() {
+        *slot = Some(
+            ort::environment::init()
+                .with_name("aive-memory")
+                .build()
+                .map_err(|e| e.to_string())?,
+        );
+    }
+    Ok(slot.as_ref().expect("just made").clone())
+}
+
 struct Loaded {
     // Kept alive for as long as the session runs.
     _environment: ort::environment::Environment,
@@ -56,10 +71,7 @@ impl MiniLm {
             "The local model for the association embedding is not installed".to_string()
         })?;
         let tokenizer = tokenizers::from_file(&model.tokenizer_file).map_err(|e| e.to_string())?;
-        let environment = ort::environment::init()
-            .with_name("aive-memory")
-            .build()
-            .map_err(|e| e.to_string())?;
+        let environment = shared_environment()?;
         let session = Session::builder(&environment)
             .and_then(|mut b| b.commit_from_file(&model.model_file))
             .map_err(|e| e.to_string())?;
