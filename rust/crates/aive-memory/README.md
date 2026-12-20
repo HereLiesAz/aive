@@ -23,7 +23,7 @@ Seeds sort by score, salience, confidence (descending); ties stay in candidate o
 
 ## Not ported yet
 
-Not ported: the keyed subgraph recall (off by default in Kotlin), the generations reach (a bound on what is held, never on what is read), the MiniLM embedder (recall takes a `TextEmbedder`; the hashing one is built), and writing a missing pair summary at recall.
+Not ported: the keyed subgraph recall (off by default in Kotlin, never tried on a device; left unported on purpose), the generations reach (a bound on what is held, never on what is read), the MiniLM embedder (recall takes a `TextEmbedder`; the hashing one is built), and the summarizer chain's model and embedding-centroid engines. A missing pair summary is written at recall when `GraphRecall::with_summarizer` is given a `SummarizerChain` (`consolidate::pair_summary`, proven by `tests/jvm_pair_summary_parity.rs`).
 
 ## Test
 

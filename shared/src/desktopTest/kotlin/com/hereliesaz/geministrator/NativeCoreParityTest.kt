@@ -100,6 +100,32 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun theNativeDeepWaterAndBokehMatchTheKotlinOnes() {
+        // aive_core::mesh::substrate against substrateDeepLayoutInKotlin and substrateBokehInKotlin: the same cells and discs in the same order, within RUST-FLOAT-PARITY.md's tolerance.
+        val bodies = listOf(SpatialPoint(14f, 2f, 3f), SpatialPoint(-20f, 5f, 12f))
+        fun near(a: Float, b: Float) = kotlin.math.abs(a - b) <= 2e-5f * maxOf(kotlin.math.abs(b), 1f)
+        for (quality in SpatialQuality.entries) for (seed in listOf(0, 5, 65_536, -1, 123_456_789)) {
+            for (exclusions in listOf(emptyList(), bodies)) {
+                val kotlin = substrateDeepLayoutInKotlin(exclusions, seed, quality)
+                val rust = substrateDeepLayout(exclusions, seed, quality)
+                assertEquals(kotlin.size, rust.size, "deep cell count, seed $seed $quality")
+                for ((k, r) in kotlin.zip(rust)) {
+                    assertEquals(k.id, r.id)
+                    assertEquals(k.hue, r.hue)
+                    assertTrue(near(r.position.x, k.position.x) && near(r.position.y, k.position.y) && near(r.position.z, k.position.z) && near(r.size, k.size), "seed $seed cell ${k.id}: $r vs $k")
+                }
+            }
+            val discs = substrateBokehInKotlin(quality, seed)
+            val native = substrateBokeh(quality, seed)
+            assertEquals(discs.size, native.size, "disc count, seed $seed $quality")
+            for ((k, r) in discs.zip(native)) {
+                assertEquals(k.hue, r.hue)
+                assertTrue(near(r.position.x, k.position.x) && near(r.position.y, k.position.y) && near(r.position.z, k.position.z) && near(r.radius, k.radius) && near(r.glow, k.glow), "seed $seed disc: $r vs $k")
+            }
+        }
+    }
+
+    @Test
     fun theNativeTissueMatchesTheKotlinBuilder() {
         // aive_core::mesh::cords against SpatialMeshBuilder.cord, kind by kind and at each detail: the same vertex count, every float within RUST-FLOAT-PARITY.md's tolerance.
         val kinds = listOf("Neural", "Cord", "Dependency", "Transfer", "ConditionalFailure", "ConditionalAny", "Attacked", "Burrowed", "Unknown")

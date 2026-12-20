@@ -3,9 +3,9 @@
 //!
 //! Not ported (documented, not silently dropped): the keyed subgraph path (`subgraphRecall`, off by default
 //! in Kotlin; its BM25 statistics differ by design), the generations reach (a bound on what is *held*, never on
-//! what is read: this port holds one snapshot per bank under [`BankBudget`] and indexes every bank), the
-//! writing a missing pair summary at recall (Rust lists the link with
-//! `summary: None`), and workflow-bank `provenance`.
+//! what is read: this port holds one snapshot per bank under [`BankBudget`] and indexes every bank), and the
+//! workflow-bank `provenance`. A missing pair summary is written at recall when the recall is given a
+//! summarizer (`GraphRecall::with_summarizer`); without one the link is listed with `summary: None`.
 
 use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bank_recall::BankRecall;
@@ -16,7 +16,10 @@ use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
 use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
 use crate::bank::terms::memory_terms;
+use crate::consolidate::adapter;
 use crate::consolidate::language::WordNetLexicon;
+use crate::consolidate::pair_summary;
+use crate::consolidate::summary_chain::SummarizerChain;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -177,8 +180,8 @@ impl MemoryTagQuery {
 }
 
 /// A link delivered with a hit (it joins the hit and another delivered memory) and the summary of its two memories
-/// together. Kotlin writes a missing summary at recall (a counted violation); this port does not write at recall, so
-/// `summary` is `None` for a link consolidation has not summarized yet and the caller that owns consolidation fills it.
+/// together. With a summarizer the recall writes a missing summary (a counted violation); without one `summary` is `None`
+/// for a link consolidation has not summarized yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemoryPairSummary {
     pub edge_id: MemoryEdgeId,
@@ -247,6 +250,7 @@ pub struct GraphRecall {
     embedder: Option<Arc<dyn TextEmbedder>>,
     second_embedder: Option<Arc<dyn TextEmbedder>>,
     word_net: Option<Arc<dyn WordNetLexicon + Send + Sync>>,
+    summarizer: Option<Arc<SummarizerChain>>,
     view: Mutex<Option<Arc<RecallIndex>>>,
     semantic: Mutex<SemanticState>,
 }
@@ -296,6 +300,7 @@ impl GraphRecall {
             embedder: None,
             second_embedder: None,
             word_net: None,
+            summarizer: None,
             view: Mutex::new(None),
             semantic: Mutex::new(SemanticState::default()),
         }
@@ -317,6 +322,112 @@ impl GraphRecall {
     pub fn with_second_embedder(mut self, embedder: Arc<dyn TextEmbedder>) -> Self {
         self.second_embedder = Some(embedder);
         self
+    }
+
+    /// Gives recall a summarizer: a link recalled before consolidation wrote its pair summary gets one now (`MemoryPairSummaries.ensure`
+    /// into the own bank, counted as a violation on the chain's metrics), or, where the own bank cannot take it, one computed for this
+    /// recall only. Without one a link is listed with `summary: None`.
+    pub fn with_summarizer(mut self, chain: Arc<SummarizerChain>) -> Self {
+        self.summarizer = Some(chain);
+        self
+    }
+
+    /// Attaches to each hit the pair summary of every link between it and another delivered memory, and its place in its
+    /// episode's summary tree.
+    fn with_links(
+        &self,
+        index: &RecallIndex,
+        mut bundle: MemoryRecallBundle,
+    ) -> MemoryRecallBundle {
+        if bundle.hits.is_empty() {
+            return bundle;
+        }
+        let delivered: HashSet<MemoryNodeId> = bundle
+            .hits
+            .iter()
+            .flat_map(|h| {
+                std::iter::once(h.node.id.clone()).chain(h.conflicts.iter().map(|c| c.id.clone()))
+            })
+            .collect();
+        let links: Vec<Vec<Arc<MemoryEdge>>> = bundle
+            .hits
+            .iter()
+            .map(|hit| {
+                index
+                    .links_of(&hit.node.id)
+                    .into_iter()
+                    .filter(|e| delivered.contains(e.other(&hit.node.id)))
+                    .collect()
+            })
+            .collect();
+        let generated = self.missing_pair_summaries(index, &links);
+        for (hit, mine) in bundle.hits.iter_mut().zip(links) {
+            hit.pair_summaries = mine
+                .into_iter()
+                .map(|e| MemoryPairSummary {
+                    edge_id: e.id.clone(),
+                    relation: e.relation,
+                    partner: e.other(&hit.node.id).clone(),
+                    summary: index
+                        .pair_summary_of(&e.id)
+                        .or_else(|| generated.get(&e.id).cloned()),
+                })
+                .collect();
+            hit.outline = index.outline_for(&hit.node);
+        }
+        bundle
+    }
+
+    /// The pair summaries the delivered links lack: written to the own bank, else computed for this recall; a failure leaves the link
+    /// without one (Kotlin's `runCatchingCancellable`).
+    fn missing_pair_summaries(
+        &self,
+        index: &RecallIndex,
+        links: &[Vec<Arc<MemoryEdge>>],
+    ) -> HashMap<MemoryEdgeId, Arc<MemoryNode>> {
+        let mut generated = HashMap::new();
+        let Some(chain) = &self.summarizer else {
+            return generated;
+        };
+        let mut seen = HashSet::new();
+        let missing: Vec<Arc<MemoryEdge>> = links
+            .iter()
+            .flatten()
+            .filter(|e| seen.insert(e.id.clone()))
+            .filter(|e| index.pair_summary_of(&e.id).is_none())
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            return generated;
+        }
+        chain.count_violations(missing.len() as u64);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        let ids: HashSet<String> = missing.iter().map(|e| e.id.value.clone()).collect();
+        if let Ok(written) = pair_summary::ensure(&self.banks[0].store, &ids, now, chain) {
+            for (id, node) in written {
+                if let Ok(n) = adapter::bank_node(&node) {
+                    generated.insert(MemoryEdgeId::new(id), Arc::new(n));
+                }
+            }
+        }
+        let rest: Vec<&Arc<MemoryEdge>> = missing
+            .iter()
+            .filter(|e| !generated.contains_key(&e.id))
+            .collect();
+        if !rest.is_empty() {
+            let bank = adapter::bank_of(&index.merged_snapshot());
+            for edge in rest {
+                let edge = adapter::edge_of(edge);
+                if let Ok(node) = pair_summary::summary_for(&bank, &edge, now, chain) {
+                    if let Ok(n) = adapter::bank_node(&node) {
+                        generated.insert(MemoryEdgeId::new(edge.id), Arc::new(n));
+                    }
+                }
+            }
+        }
+        generated
     }
 
     /// Drops the held view and similarity index (derived caches); the next recall builds them again. Deletes no memory.
@@ -678,7 +789,7 @@ impl GraphRecall {
         merged.truncate((query.max_results * 4).max(24));
         let seeds = self.reranked(merged, &query.text);
         let bundle = recall_from_seeds(&index, query, &seeds, &active, &keywords, &semantic);
-        Ok(with_links(&index, bundle))
+        Ok(self.with_links(&index, bundle))
     }
 
     /// Tag-addressed GRIP.
@@ -718,7 +829,7 @@ impl GraphRecall {
             &HashMap::new(),
             &HashMap::new(),
         );
-        Ok(with_links(&index, bundle))
+        Ok(self.with_links(&index, bundle))
     }
 
     /// Explicitly descend or ascend from a known memory when tag cues are insufficient.
@@ -775,14 +886,15 @@ impl GraphRecall {
                 })
             })
             .collect();
-        Ok(with_links(
-            &index,
-            MemoryRecallBundle {
-                query: MemoryQuery::new(&node_id.value)?,
-                hits,
-            },
-        )
-        .hits)
+        Ok(self
+            .with_links(
+                &index,
+                MemoryRecallBundle {
+                    query: MemoryQuery::new(&node_id.value)?,
+                    hits,
+                },
+            )
+            .hits)
     }
 }
 
@@ -1070,36 +1182,6 @@ fn recall_from_seeds(
         query: query.clone(),
         hits,
     }
-}
-
-/// Attaches to each hit the pair summary of every link between it and another delivered memory, and its place in its
-/// episode's summary tree.
-fn with_links(index: &RecallIndex, mut bundle: MemoryRecallBundle) -> MemoryRecallBundle {
-    if bundle.hits.is_empty() {
-        return bundle;
-    }
-    let delivered: HashSet<MemoryNodeId> = bundle
-        .hits
-        .iter()
-        .flat_map(|h| {
-            std::iter::once(h.node.id.clone()).chain(h.conflicts.iter().map(|c| c.id.clone()))
-        })
-        .collect();
-    for hit in &mut bundle.hits {
-        hit.pair_summaries = index
-            .links_of(&hit.node.id)
-            .into_iter()
-            .filter(|e| delivered.contains(e.other(&hit.node.id)))
-            .map(|e| MemoryPairSummary {
-                edge_id: e.id.clone(),
-                relation: e.relation,
-                partner: e.other(&hit.node.id).clone(),
-                summary: index.pair_summary_of(&e.id),
-            })
-            .collect();
-        hit.outline = index.outline_for(&hit.node);
-    }
-    bundle
 }
 
 /// The strongest weighted path to each requested node kind up to `max_depth`: depth is bounded, so the

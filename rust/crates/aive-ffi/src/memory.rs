@@ -183,6 +183,12 @@ mod tests {
             ..Default::default()
         };
         assert!(store.commit(0, &m).unwrap());
+        // The version Kotlin's SQLDelight writes: no `.sqm` migrations exist, so the schema version is 1.
+        let c = rusqlite::Connection::open(&path).unwrap();
+        let v: i64 = c
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 1);
         path.to_string_lossy().into_owned()
     }
 
@@ -255,6 +261,27 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 10, "only {checked} cases ran");
+    }
+
+    #[test]
+    fn a_bank_of_another_schema_version_is_refused() {
+        // The recall-oracle fixture is from an older Kotlin jar (user_version 4; tests/fixtures/README.md), not a bank the current store writes.
+        let q = RecallQuery {
+            text: "gradle".into(),
+            resolution: RecallResolution::Tag,
+            max_results: 12,
+            include_conflicts: true,
+            project_id: None,
+            workflow_run_id: None,
+            workflow_definition_id: None,
+            task_run_id: None,
+            task_definition_id: None,
+            role_id: None,
+            expansion_terms: vec![],
+            valid_at_epoch_millis: None,
+        };
+        let old = format!("{FIXTURES}/recall-oracle/bank.db");
+        assert!(matches!(recall_bank(old, q), Err(FfiError::Memory { .. })));
     }
 
     #[test]

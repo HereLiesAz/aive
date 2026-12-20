@@ -233,6 +233,19 @@ internal fun deepField(launchSeed: Int = 0): DeepField {
  * seed; ids start past the near cells', and a pocket's body family is chosen through the id (the family is the id modulo four).
  */
 internal fun substrateDeepLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateCell> {
+    var made: List<SubstrateCell>? = null
+    if (substrateDeepLayoutNative(exclusions, launchSeed, quality) { made = it }) return checkNotNull(made)
+    return substrateDeepLayoutInKotlin(exclusions, launchSeed, quality)
+}
+
+/**
+ * The deep layout built by the native core (`aive_core::mesh::substrate::deep_layout`), handed to [sink] once. Returns true; throws
+ * [NativeCoreUnavailable] if the library cannot be loaded; the browser returns false and the caller lays the cells out itself.
+ */
+internal expect fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality, sink: (List<SubstrateCell>) -> Unit): Boolean
+
+/** The deep layout in Kotlin: the browser's, and the oracle the native one is held to (`jvm_substrate_deep_parity.rs`, `NativeCoreParityTest`). */
+internal fun substrateDeepLayoutInKotlin(exclusions: List<SpatialPoint>, launchSeed: Int = 0, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateCell> {
     val want = when (quality) { SpatialQuality.Cinematic -> 180; SpatialQuality.Lean -> 48; else -> 120 }
     val salt = launchSeed and 0xFFFF
     val field = deepField(launchSeed)
@@ -278,6 +291,19 @@ internal data class SubstrateBokeh(val position: SpatialPoint, val radius: Float
  * backgrounds. They gather in the same pockets as the cells (taking a pocket's own colours) and keep out of the same hollows.
  */
 internal fun substrateBokeh(quality: SpatialQuality = SpatialQuality.Balanced, launchSeed: Int = 0): List<SubstrateBokeh> {
+    var made: List<SubstrateBokeh>? = null
+    if (substrateBokehNative(quality, launchSeed) { made = it }) return checkNotNull(made)
+    return substrateBokehInKotlin(quality, launchSeed)
+}
+
+/**
+ * The bokeh built by the native core (`aive_core::mesh::substrate::bokeh`), handed to [sink] once. Returns true; throws
+ * [NativeCoreUnavailable] if the library cannot be loaded; the browser returns false and the caller lays the discs out itself.
+ */
+internal expect fun substrateBokehNative(quality: SpatialQuality, launchSeed: Int, sink: (List<SubstrateBokeh>) -> Unit): Boolean
+
+/** The bokeh in Kotlin: the browser's, and the oracle the native one is held to (`jvm_substrate_deep_parity.rs`, `NativeCoreParityTest`). */
+internal fun substrateBokehInKotlin(quality: SpatialQuality = SpatialQuality.Balanced, launchSeed: Int = 0): List<SubstrateBokeh> {
     val want = when (quality) { SpatialQuality.Cinematic -> 110; SpatialQuality.Lean -> 24; else -> 70 }
     val salt = launchSeed and 0xFFFF
     val field = deepField(launchSeed)
