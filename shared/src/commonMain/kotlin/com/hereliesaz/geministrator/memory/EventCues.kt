@@ -41,6 +41,27 @@ object EventCues {
         return (listOf(head) + leaves).filter { it.isNotBlank() }.joinToString("\n").take(MAX_CHARS)
     }
 
+    /**
+     * What [event] says, for filling a slot of a macro from it: its strings without the names the app made (any field whose name ends
+     * in `Id` or `Ids`, and the type tag), so a run's or a task's id is not mistaken for a thing the event states.
+     */
+    fun fillTextOf(event: WorkflowEvent): String {
+        val leaves = ArrayList<String>()
+        collectSaid(json.encodeToJsonElement(WorkflowEvent.serializer(), event), leaves)
+        return leaves.joinToString("\n").take(MAX_CHARS)
+    }
+
+    private fun collectSaid(element: JsonElement, out: MutableList<String>) {
+        when (element) {
+            is JsonObject -> element.entries.forEach { (key, value) ->
+                if (key != "type" && !key.endsWith("Id") && !key.endsWith("Ids")) collectSaid(value, out)
+            }
+            is JsonArray -> element.forEach { collectSaid(it, out) }
+            is JsonNull -> Unit
+            is JsonPrimitive -> if (element.isString && element.content.isNotBlank()) out += element.content
+        }
+    }
+
     /** The first string under a key named [name] in the event's serialised form (for example `taskDefinitionId`), or null. */
     fun stringOf(event: WorkflowEvent, name: String): String? =
         find(json.encodeToJsonElement(WorkflowEvent.serializer(), event), name)
