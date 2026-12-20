@@ -106,7 +106,7 @@ pub fn verb_lemmas() -> Vec<&'static str> {
 }
 
 // Generated from MemoryTechnicalLexicon.kt by the transcription; the parity test pins it to the Kotlin source.
-pub(crate) const ACRONYMS: &[(&str, &str)] = &[
+pub const ACRONYMS: &[(&str, &str)] = &[
     ("api", "application programming interface"),
     ("ci", "continuous integration"),
     ("cd", "continuous delivery"),
@@ -177,7 +177,7 @@ pub(crate) const ACRONYMS: &[(&str, &str)] = &[
     ("src", "source"),
     ("ws", "websocket"),
 ];
-pub(crate) const EXTENSIONS: &[(&str, &str)] = &[
+pub const EXTENSIONS: &[(&str, &str)] = &[
     ("kt", "kotlin"),
     ("kts", "kotlin script"),
     ("java", "java"),

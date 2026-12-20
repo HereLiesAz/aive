@@ -9,13 +9,16 @@
 //! `From` impl away.
 
 pub mod action;
+pub mod analyzer;
 pub mod claim;
 pub mod clerks;
+pub mod code_semantics;
 pub mod condense;
 pub mod contrast;
 pub mod json;
 pub mod kt;
 pub mod language;
+pub mod lexical;
 pub mod lexicon;
 pub mod minhash;
 pub mod model;
@@ -26,6 +29,7 @@ pub mod sentences;
 pub mod similarity;
 pub mod strength;
 pub mod synthesis;
+pub mod tagging;
 pub mod text_clerks;
 pub mod time;
 pub mod variant;
