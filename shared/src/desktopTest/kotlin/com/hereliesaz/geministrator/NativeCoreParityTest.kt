@@ -262,6 +262,38 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun theFailureClassifierAgreesWithKotlinOnEveryBranchAndOnRandomMixes() {
+        // The first Kotlin call of aive-runtime: classifyError crosses into aive_runtime::llm::errors::classify_error. Fragments cover each branch
+        // of the Kotlin rule (codes, words, the app's own sentences, digits glued to a code) and random joins of them test the branch order.
+        val fragments = listOf(
+            "", "   ", "HTTP 401 Unauthorized", "403 Forbidden", "402 Payment Required", "429 Too Many Requests", "400 Bad Request", "500", "502", "503", "504", "529",
+            "4290", "x400y", "ab400cd1", "1402", "invalid api key", "invalid_api_key", "incorrect api key", "insufficient_quota", "quota_exceeded", "retry in 3600 seconds",
+            "retry_after", "free token allowance", "resource_exhausted", "internal server error", "bad gateway", "service unavailable", "overloaded", "server error",
+            "did not contain assistant text", "invalid_request", "missing required parameter", "insufficient balance", "insufficient credit", "credit balance",
+            "out of credit", "requires credits", "add credits", "need credits", "billing", "billing_address", "authentication", "permission denied", "rate limit",
+            "rate-limit", "ratelimit", "quota", "timeout", "timed out", "deadline exceeded", "did not finish in time", "timed out and was stopped",
+            "Unable to resolve host \"api.openai.com\"", "unknownhost", "unknown host", "connection refused", "failed to connect", "network is unreachable",
+            "no address associated", "offline", "ConnectException", "connection reset", "no route to host", "unreachable", "no agent provider satisfies",
+            "only inside a linked repository", "runs against a linked", "cannot resume without its linked", "is not registered", "truncated at 4096 tokens",
+            "takes at most 500 characters", "maximum context length", "context_length_exceeded", "prompt is too long", "input is too long", "İstanbul KEY", "ÀÉÎ",
+            "\uD83D\uDE00 401 \uD83D\uDE00", "Project could not be loaded", "Task 14290 failed at step 4010",
+        )
+        for (fragment in fragments) {
+            assertEquals(classifyErrorInKotlin(fragment), classifyError(fragment), "Rust and Kotlin disagree for \"$fragment\"")
+        }
+        assertEquals(classifyErrorInKotlin(null), classifyError(null))
+        val seen = mutableSetOf<ErrorKind>()
+        for (seed in 1..3000) {
+            val rng = Random(seed)
+            val text = (0 until rng.nextInt(1, 5)).joinToString(if (rng.nextBoolean()) " " else ": ") { fragments[rng.nextInt(fragments.size)] }
+            val kotlin = classifyErrorInKotlin(text)
+            assertEquals(kotlin, classifyError(text), "Rust and Kotlin disagree for seed $seed: \"$text\"")
+            seen += kotlin
+        }
+        assertTrue(seen.size >= 10, "only ${seen.size} kinds seen: $seen")
+    }
+
+    @Test
     fun aMissingNativeCoreIsNamedForTheKeeper() {
         val message = NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)").message.orEmpty()
         assertEquals(ErrorKind.NativeCore, classifyError(message))

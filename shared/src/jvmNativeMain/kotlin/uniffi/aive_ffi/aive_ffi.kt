@@ -767,6 +767,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_recall_bank(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_classify_failure(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
@@ -867,6 +869,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_recall_bank(`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_classify_failure(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1050,6 +1054,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_recall_bank() and 0xFFFF) != 19527) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_classify_failure() and 0xFFFF) != 44301) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -4062,6 +4069,89 @@ public object FfiConverterTypeEchoKind: FfiConverterRustBuffer<EchoKind> {
 
 
 
+/**
+ * Coarse cause of a raw failure message, in Kotlin's `ErrorKind` order (without `NativeCore`, which Kotlin decides itself).
+ */
+
+enum class FailureKind {
+    
+    /**
+     * A key was refused.
+     */
+    KEY_REJECTED,
+    /**
+     * Balance spent.
+     */
+    OUT_OF_CREDIT,
+    /**
+     * Slow down.
+     */
+    RATE_LIMITED,
+    /**
+     * Could not reach the host.
+     */
+    OFFLINE,
+    /**
+     * Took too long.
+     */
+    TIMED_OUT,
+    /**
+     * Provider-side failure.
+     */
+    SERVER_ERROR,
+    /**
+     * Nothing connected can do the work.
+     */
+    NO_AGENT,
+    /**
+     * Reply cut off at the output limit.
+     */
+    OUTPUT_TOO_LONG,
+    /**
+     * Request longer than the source takes.
+     */
+    INPUT_TOO_LONG,
+    /**
+     * Malformed request.
+     */
+    BAD_REQUEST,
+    /**
+     * Address or client refused.
+     */
+    BLOCKED,
+    /**
+     * Anything else.
+     */
+    OTHER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureKind: FfiConverterRustBuffer<FailureKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FailureKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FailureKind) = 4UL
+
+    override fun write(value: FailureKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -5989,6 +6079,20 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         
         FfiConverterString.lower(`path`),
         FfiConverterTypeRecallQuery.lower(`query`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What a raw exception or HTTP error message means (Kotlin `classifyError`): a status or code outranks a word. Pure.
+         */ fun `classifyFailure`(`raw`: kotlin.String?): FailureKind {
+            return FfiConverterTypeFailureKind.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_classify_failure(
+    
+        
+        FfiConverterOptionalString.lower(`raw`),_status)
 }
     )
     }
