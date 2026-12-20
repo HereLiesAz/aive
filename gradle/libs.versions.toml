@@ -12,6 +12,7 @@ compose = "1.13.0"
 # JOGL GL3 desktop drawable; the main artifacts pull platform-native jars from Maven Central.
 jogamp = "2.6.0"
 android-compileSdk = "37"
+android-compileSdkMinor = "1"
 android-minSdk = "26"
 android-targetSdk = "37"
 androidx-activity = "1.13.1"

@@ -429,6 +429,14 @@ class CliAgentProviderTest {
     }
 
     @Test
+    fun aChangeToACiWorkflowFailsTheTaskAndKeepsNoBranch() = withRepo { root, tmp ->
+        val cli = FakeCli(edit = { dir -> File(dir, ".github/workflows").mkdirs(); File(dir, ".github/workflows/ci.yml").writeText("on: push\n") })
+        val failed = assertIs<AgentEvent.Failed>(events(provider(cli, tmp = tmp), request(root)).last())
+        assertTrue("CI or automation" in failed.reason && ".github/workflows/ci.yml" in failed.reason, failed.reason)
+        assertEquals("", git(root, "branch", "--list", "aive/cli-*"))
+    }
+
+    @Test
     fun gitControlFilesAreRecognisedWhateverTheirCaseOrDepth() {
         listOf(".gitattributes", ".GitAttributes", ".GITMODULES", "sub/.gitmodules", "a/b/.GitAttributes", ".git/config", ".GIT/hooks/x", "sub/.git/config", ".Git")
             .forEach { assertTrue(isGitControlPath(it), it) }

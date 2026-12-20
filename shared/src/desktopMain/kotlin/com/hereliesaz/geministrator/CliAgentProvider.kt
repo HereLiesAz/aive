@@ -227,6 +227,8 @@ internal class CliAgentProvider(
                 val changed = changedPaths(worktree)
                 changed.firstOrNull(::isGitControlPath)
                     ?.let { return@channelFlow fail("${spec.displayName} changed $it, which controls how Git behaves; the change was discarded.") }
+                changed.firstOrNull(com.hereliesaz.geministrator.workflow.RepositoryFileProposal::isAutomationPath)
+                    ?.let { return@channelFlow fail("${spec.displayName} changed $it, a CI or automation file that a workspace agent may not change; the change was discarded.") }
                 escapingSymlink(worktree, changed)?.let { return@channelFlow fail("${spec.displayName} made a symbolic link that points outside the worktree ($it); the change was discarded.") }
                 if (changed.isNotEmpty()) {
                     git(worktree, "add", "-A")

@@ -211,9 +211,11 @@ fun releaseKeystorePath(): String? {
 
 android {
     namespace = "com.hereliesaz.aive"
-    // Compose 1.13 requires API 37.1 (the AAR metadata check fails against 37.0).
+    // Compose 1.13 libraries require API 37.1; the catalog holds the major and the minor level.
     compileSdk {
-        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
     }
 
     buildFeatures {
