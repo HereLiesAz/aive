@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50597302694",
+  "attempt": "1",
+  "created_at": "2026-12-20T07:36:54Z",
+  "conclusion": "success",
+  "target_sha": "b738ebe18bd80c5cc200e126b5349bd7a92d8fbb",
+  "target_ref": "claude/memory-layer-design",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24445,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24445,
+        "sha": "fb4c2ea40ff233b14d19b017a23eca08e5924b5e"
+      }
+    ]
+  }
+}
