@@ -137,6 +137,44 @@ class HeadlessEngineTest {
         Unit
     }
 
+    @Test fun serveTicksSchedulesAndAStartedHiveStillWaitsAtItsApprovalGate(): Unit = runBlocking {
+        val directory = Files.createTempDirectory("aive-headless-schedule-").toFile()
+        try {
+            HeadlessEngine.open(directory, emptyMap()).use { engine ->
+                // Hosts are told about schedules here (the call answers instead of "unavailable").
+                assertTrue("schedules" in engine.hostBridge.schedulesList())
+                val hive = engine.controlHost.createHive(buildJsonObject {
+                    put("name", "Scheduled gate")
+                    put("creatures", buildJsonArray {
+                        add(buildJsonObject { put("id", "gate"); put("name", "Approve"); put("kind", "approval") })
+                    })
+                })
+                val hiveId = hive["id"]!!.jsonPrimitive.content
+                engine.scheduleStore.put(
+                    com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule(
+                        id = "s1", workflowId = hiveId, name = "Nightly", objective = "Check the gate",
+                        cadence = com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence.daily(3),
+                        createdAtEpochMillis = System.currentTimeMillis(), runNowRequested = true,
+                    ),
+                )
+                engine.startSchedules()
+                withTimeout(30_000) {
+                    while (engine.runtime.persistence.projects.all()
+                        .flatMap { engine.runtime.persistence.runs.byProject(it.id) }
+                        .none { it.taskRuns[TaskDefinitionId("gate")]?.status == TaskRunStatus.AwaitingApproval }
+                    ) delay(200)
+                }
+                // Nothing approved it: the ticker only starts what is due, as drawn.
+                assertTrue(engine.runtime.persistence.projects.all()
+                    .flatMap { engine.runtime.persistence.runs.byProject(it.id) }.none { it.status == WorkflowRunStatus.Completed })
+                engine.scheduleStore.remove("s1")
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+        Unit
+    }
+
     @Test fun clientDoesNotFallBackToTheGraphicalDesktopControlServer() {
         val directory = Files.createTempDirectory("aive-headless-discovery-").toFile()
         try {
