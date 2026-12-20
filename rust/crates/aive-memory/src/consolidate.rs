@@ -26,6 +26,7 @@ pub mod recollection;
 pub mod rewrite;
 pub mod salience;
 pub mod section;
+pub mod semantic;
 pub mod sentences;
 pub mod similarity;
 pub mod strength;
