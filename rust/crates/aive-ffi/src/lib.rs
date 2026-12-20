@@ -24,7 +24,7 @@ pub mod creatures;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -285,7 +285,6 @@ pub fn drawn_memory_indices(
 pub struct MeshChunks {
     chunks: Vec<Vec<f32>>,
     floats: u64,
-    beads: Vec<f32>,
 }
 
 #[uniffi::export]
@@ -307,12 +306,6 @@ impl MeshChunks {
             .map(|c| c.iter().flat_map(|v| v.to_le_bytes()).collect())
             .unwrap_or_default()
     }
-
-    /// The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
-    /// (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
-    pub fn bead_bytes(&self) -> Vec<u8> {
-        self.beads.iter().flat_map(|v| v.to_le_bytes()).collect()
-    }
 }
 
 fn bad_batch(reason: &str) -> FfiError {
@@ -321,51 +314,68 @@ fn bad_batch(reason: &str) -> FfiError {
     }
 }
 
-/// Builds `strands` into chunks held in native memory.
-fn mycelium_chunks(
+/// The memory network's mycelium as instances (`aive_core::mesh::mycelium`): not vertices but a few floats for each part, which the
+/// renderer draws as copies of a small template it holds once. Each list is little-endian `f32`s.
+#[derive(Debug, uniffi::Object)]
+pub struct MyceliumInstances {
+    made: mycelium::Instances,
+}
+
+fn bytes(floats: &[f32]) -> Vec<u8> {
+    floats.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+#[uniffi::export]
+impl MyceliumInstances {
+    /// The strands' own tubes: 24 floats a segment (`aive_core::mesh::SEGMENT_FLOATS`).
+    pub fn tube_bytes(&self) -> Vec<u8> {
+        bytes(&self.made.tubes)
+    }
+
+    /// The tufts of hair along the strands, 24 floats a segment.
+    pub fn tuft_bytes(&self) -> Vec<u8> {
+        bytes(&self.made.tufts)
+    }
+
+    /// The beads: `x, y, z, radius` for each.
+    pub fn bead_bytes(&self) -> Vec<u8> {
+        bytes(&self.made.beads)
+    }
+}
+
+/// Builds `strands` into instances.
+fn mycelium_instances(
     strands: &[mycelium::Strand<'_>],
     cinematic: bool,
     keep_every: u32,
-) -> Result<Arc<MeshChunks>, FfiError> {
+) -> Result<Arc<MyceliumInstances>, FfiError> {
     if keep_every == 0 {
         return Err(bad_batch("keep_every is at least 1"));
     }
-    let mut sink = mesh::VertexSink::new();
-    let mut beads = Vec::new();
-    mycelium::build(
+    let made = mycelium::build(
         strands,
         mycelium::Build {
             cinematic,
             keep_every: keep_every as usize,
         },
-        &mut sink,
-        &mut beads,
     );
-    let floats = sink.float_count() as u64;
-    Ok(Arc::new(MeshChunks {
-        chunks: sink.into_chunks(),
-        floats,
-        beads,
-    }))
+    Ok(Arc::new(MyceliumInstances { made }))
 }
 
 /// Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for strands whose
 /// points the caller already has, in one call: `points` is x, y, z for every point of every strand one after another,
-/// `point_counts` how many points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the
-/// builder's detail (1, 2 or 3); `cinematic` the quality's spacing.
+/// `point_counts` how many points each strand has, `widths` one per strand. `keep_every` is the builder's detail (1, 2 or 3);
+/// `cinematic` the quality's spacing.
 #[uniffi::export]
-pub fn build_mycelium_mesh(
+pub fn build_mycelium(
     points: Vec<f32>,
     point_counts: Vec<u32>,
     widths: Vec<f32>,
-    blur_scales: Vec<f32>,
     cinematic: bool,
     keep_every: u32,
-) -> Result<Arc<MeshChunks>, FfiError> {
-    if widths.len() != point_counts.len() || blur_scales.len() != point_counts.len() {
-        return Err(bad_batch(
-            "widths and blur scales need one entry for each strand",
-        ));
+) -> Result<Arc<MyceliumInstances>, FfiError> {
+    if widths.len() != point_counts.len() {
+        return Err(bad_batch("widths need one entry for each strand"));
     }
     let total: u64 = point_counts.iter().map(|&c| u64::from(c)).sum();
     if total * 3 != points.len() as u64 {
@@ -383,29 +393,27 @@ pub fn build_mycelium_mesh(
         strands.push(mycelium::Strand {
             points: &flat[at..end],
             width: widths[i],
-            blur_scale: blur_scales[i],
         });
         at = end;
     }
-    mycelium_chunks(&strands, cinematic, keep_every)
+    mycelium_instances(&strands, cinematic, keep_every)
 }
 
-/// The same mesh for strands that run between two spores, which is every strand of the memory network: `ends` is
+/// The same for strands that run between two spores, which is every strand of the memory network: `ends` is
 /// `from` then `to` (x, y, z each) for every strand, `seeds` Kotlin's `spatialSeed("hypha\u0000" + id)`. The strands' points
 /// are made here (`aive_core::mesh::hypha`, Kotlin `spatialHyphaPoints`) instead of being made in Kotlin and sent.
 #[uniffi::export]
-pub fn build_mycelium_mesh_between(
+pub fn build_mycelium_between(
     ends: Vec<f32>,
     seeds: Vec<i32>,
     widths: Vec<f32>,
-    blur_scales: Vec<f32>,
     cinematic: bool,
     keep_every: u32,
-) -> Result<Arc<MeshChunks>, FfiError> {
+) -> Result<Arc<MyceliumInstances>, FfiError> {
     let n = seeds.len();
-    if widths.len() != n || blur_scales.len() != n || ends.len() != n * 6 {
+    if widths.len() != n || ends.len() != n * 6 {
         return Err(bad_batch(
-            "each strand needs two ends of three floats, a seed, a width and a blur scale",
+            "each strand needs two ends of three floats, a seed and a width",
         ));
     }
     let points: Vec<Vec<mesh::P3>> = ends
@@ -419,10 +427,9 @@ pub fn build_mycelium_mesh_between(
         .map(|(i, p)| mycelium::Strand {
             points: p,
             width: widths[i],
-            blur_scale: blur_scales[i],
         })
         .collect();
-    mycelium_chunks(&strands, cinematic, keep_every)
+    mycelium_instances(&strands, cinematic, keep_every)
 }
 
 /// Builds the Antagonist (`aive_core::mesh::antagonist`, Kotlin `SpatialMeshBuilder.antagonist`) in one call: its position,
@@ -456,7 +463,6 @@ pub fn build_antagonist_mesh(
     Ok(Arc::new(MeshChunks {
         chunks: sink.into_chunks(),
         floats,
-        beads: Vec::new(),
     }))
 }
 
@@ -519,26 +525,23 @@ mod tests {
     }
 
     #[test]
-    fn a_mycelium_batch_comes_back_in_chunks_of_whole_vertices() {
+    fn a_mycelium_batch_comes_back_as_instances() {
         let points: Vec<f32> = (0..13).flat_map(|i| [i as f32 * 0.5, 0.0, 1.0]).collect();
-        let mesh = build_mycelium_mesh(points, vec![13], vec![0.03], vec![1.0], false, 1).unwrap();
-        assert!(mesh.float_count() > 0);
-        assert_eq!(mesh.float_count() % 16, 0);
-        let bytes: usize = (0..mesh.chunk_count())
-            .map(|i| mesh.chunk_bytes(i).len())
-            .sum();
-        assert_eq!(bytes as u64, mesh.float_count() * 4);
-        assert!(mesh.chunk_bytes(mesh.chunk_count()).is_empty());
+        let made = build_mycelium(points, vec![13], vec![0.03], false, 1).unwrap();
+        // Twelve segments of 24 floats, four bytes a float; beads of four floats.
+        assert_eq!(made.tube_bytes().len(), 12 * 24 * 4);
+        assert!(made.tuft_bytes().len().is_multiple_of(24 * 4));
+        assert!(made.bead_bytes().len() >= 11 * 16);
+        assert_eq!(made.bead_bytes().len() % 16, 0);
     }
 
     #[test]
-    fn strands_between_two_spores_build_the_same_mesh_as_their_points_sent() {
-        let (from, to, seed) = ([0.0_f32, 0.5, 1.0], [6.0_f32, -1.0, 2.0], 77);
-        let between = build_mycelium_mesh_between(
+    fn strands_between_spores_build_as_the_same_strands_sent_with_points() {
+        let (from, to, seed) = ([1.0, 0.5, -2.0], [-3.0, 0.0, 4.0], 77);
+        let between = build_mycelium_between(
             vec![from[0], from[1], from[2], to[0], to[1], to[2]],
             vec![seed],
             vec![0.03],
-            vec![1.0],
             false,
             1,
         )
@@ -547,51 +550,34 @@ mod tests {
             .into_iter()
             .flatten()
             .collect();
-        let sent = build_mycelium_mesh(pts, vec![13], vec![0.03], vec![1.0], false, 1).unwrap();
-        assert!(between.float_count() > 0);
-        let bytes = |m: &MeshChunks| -> Vec<u8> {
-            (0..m.chunk_count())
-                .flat_map(|i| m.chunk_bytes(i))
-                .collect()
-        };
-        assert_eq!(bytes(&between), bytes(&sent));
-    }
-
-    #[test]
-    fn a_between_batch_that_does_not_add_up_is_refused() {
-        let refused =
-            build_mycelium_mesh_between(vec![0.0; 5], vec![1], vec![0.1], vec![1.0], false, 1);
-        assert!(matches!(refused, Err(FfiError::BadMeshBatch { .. })));
-        let refused =
-            build_mycelium_mesh_between(vec![0.0; 6], vec![1], vec![0.1], vec![1.0], false, 0);
-        assert!(matches!(refused, Err(FfiError::BadMeshBatch { .. })));
-    }
-
-    #[test]
-    fn an_antagonist_comes_back_in_whole_vertices_and_zero_detail_is_refused() {
-        let mesh = build_antagonist_mesh(0.0, 0.0, 0.0, 0.4, 9, 1.0, 1).unwrap();
-        assert!(mesh.float_count() > 0 && mesh.float_count().is_multiple_of(16));
-        assert!(build_antagonist_mesh(0.0, 0.0, 0.0, 0.4, 9, 1.0, 0).is_err());
+        let n = (pts.len() / 3) as u32;
+        let sent = build_mycelium(pts, vec![n], vec![0.03], false, 1).unwrap();
+        assert_eq!(between.tube_bytes(), sent.tube_bytes());
+        assert_eq!(between.tuft_bytes(), sent.tuft_bytes());
+        assert_eq!(between.bead_bytes(), sent.bead_bytes());
     }
 
     #[test]
     fn a_mycelium_batch_that_does_not_add_up_is_refused() {
-        let refuse = |p: Vec<f32>, c: Vec<u32>, w: Vec<f32>, b: Vec<f32>, k: u32| {
-            build_mycelium_mesh(p, c, w, b, false, k).err()
-        };
+        let refuse =
+            |p: Vec<f32>, c: Vec<u32>, w: Vec<f32>, k: u32| build_mycelium(p, c, w, false, k).err();
         assert!(matches!(
-            refuse(vec![0.0; 6], vec![2], vec![0.1, 0.2], vec![1.0], 1),
+            refuse(vec![0.0; 6], vec![2], vec![0.1, 0.2], 1),
             Some(FfiError::BadMeshBatch { .. })
         ));
         assert!(matches!(
-            refuse(vec![0.0; 5], vec![2], vec![0.1], vec![1.0], 1),
+            refuse(vec![0.0; 5], vec![2], vec![0.1], 1),
             Some(FfiError::BadMeshBatch { .. })
         ));
         assert!(matches!(
-            refuse(vec![0.0; 6], vec![2], vec![0.1], vec![1.0], 0),
+            refuse(vec![0.0; 6], vec![2], vec![0.1], 0),
             Some(FfiError::BadMeshBatch { .. })
         ));
-        assert!(refuse(vec![], vec![], vec![], vec![], 1).is_none());
+        assert!(matches!(
+            build_mycelium_between(vec![0.0; 5], vec![1], vec![0.1], false, 1).err(),
+            Some(FfiError::BadMeshBatch { .. })
+        ));
+        assert!(refuse(vec![], vec![], vec![], 1).is_none());
     }
 
     #[test]

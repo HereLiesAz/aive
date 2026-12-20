@@ -119,6 +119,123 @@ impl<'a> Tube<'a> {
     }
 }
 
+/// One ring of a tube: where it is and the two directions its points run along (`right` and `up`, at right angles to the tube).
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    /// The ring's centre.
+    pub center: P3,
+    /// Direction of the ring's angle 0.
+    pub right: P3,
+    /// Direction of the ring's angle a quarter turn on.
+    pub up: P3,
+}
+
+/// The rings of Kotlin's `SpatialMeshBuilder.tube`: the points that are kept (when `thin`, every `keep_every`-th and the last once
+/// there are more than eight; finite ones, none a hair from the one before) with the frame carried along them. The centres are the
+/// points themselves; a lateral offset, if the tube has one, is added by the caller.
+pub(crate) fn ring_frames(points: &[P3], keep_every: usize, thin: bool) -> Vec<Frame> {
+    let last_source = points.len().saturating_sub(1);
+    let mut path: Vec<P3> = Vec::with_capacity(points.len());
+    for (i, &p) in points.iter().enumerate() {
+        if thin && points.len() > 8 && !(i % keep_every == 0 || i == last_source) {
+            continue;
+        }
+        if finite(p)
+            && path
+                .last()
+                .is_none_or(|&prev| length(sub(p, prev)) > 0.000_01)
+        {
+            path.push(p);
+        }
+    }
+    if path.len() < 2 {
+        return Vec::new();
+    }
+    let last = path.len() - 1;
+    let mut right = ORIGIN;
+    let mut frames = Vec::with_capacity(path.len());
+    for (i, &p) in path.iter().enumerate() {
+        let incoming = if i > 0 {
+            unit(sub(p, path[i - 1]))
+        } else {
+            ORIGIN
+        };
+        let outgoing = if i < last {
+            unit(sub(path[i + 1], p))
+        } else {
+            ORIGIN
+        };
+        let tangent_sum = unit(add(incoming, outgoing));
+        let tangent = if tangent_sum == ORIGIN {
+            outgoing
+        } else {
+            tangent_sum
+        };
+        let projected = unit(sub(right, scale(tangent, dot(right, tangent))));
+        right = if projected != ORIGIN {
+            projected
+        } else {
+            unit(cross(
+                tangent,
+                if tangent[1].abs() > 0.9 {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [0.0, 1.0, 0.0]
+                },
+            ))
+        };
+        frames.push(Frame {
+            center: p,
+            right,
+            up: cross(right, tangent),
+        });
+    }
+    frames
+}
+
+/// The rings of a decorative tube (see [`ring_frames`]), thinned when `keep_every` is more than one, with Kotlin's `p + Origin` on
+/// each centre.
+pub fn tube_frames(points: &[P3], keep_every: usize) -> Vec<Frame> {
+    let mut frames = ring_frames(points, keep_every, keep_every > 1);
+    for f in &mut frames {
+        f.center = add(f.center, ORIGIN);
+    }
+    frames
+}
+
+/// Floats in one tube segment, as an instance: the near ring's centre, radius, right and up, then the far ring's, each of the six a
+/// `vec4` (`SPATIAL_VERTEX_SHADER`'s `iSeg0` to `iSeg5`: the centre and radius, the right, the up, three floats and a spare).
+pub const SEGMENT_FLOATS: usize = 24;
+
+/// A decorative tube as segments: for each pair of neighbouring rings, [`SEGMENT_FLOATS`] floats pushed onto `out`. The renderer draws a
+/// three-sided prism template for each, each of its vertices at `centre + (right * cos a + up * sin a) * radius` of its ring, which is
+/// the vertex `Pen::tube` would have written, from a tenth of the memory. `profile` is the tube's radius along it (`0..1` along the path).
+pub fn tube_segments(
+    points: &[P3],
+    width: f32,
+    keep_every: usize,
+    profile: impl Fn(f32) -> f32,
+    out: &mut Vec<f32>,
+) {
+    if width <= 0.0 || !width.is_finite() {
+        return;
+    }
+    let frames = tube_frames(points, keep_every);
+    if frames.len() < 2 {
+        return;
+    }
+    let last = frames.len() - 1;
+    let radius = |i: usize| width * profile(i as f32 / last as f32) * 1.0;
+    for i in 1..frames.len() {
+        let (a, b) = (frames[i - 1], frames[i]);
+        for (frame, r) in [(a, radius(i - 1)), (b, radius(i))] {
+            out.extend_from_slice(&[frame.center[0], frame.center[1], frame.center[2], r]);
+            out.extend_from_slice(&[frame.right[0], frame.right[1], frame.right[2], 0.0]);
+            out.extend_from_slice(&[frame.up[0], frame.up[1], frame.up[2], 0.0]);
+        }
+    }
+}
+
 impl Pen {
     /// Builds `t` into `sink` and returns its rings (empty when there is no tube to build).
     ///
@@ -146,60 +263,16 @@ impl Pen {
         } else {
             t.sides
         };
-        let points = t.points;
-        let last_source = points.len().saturating_sub(1);
-        let mut path: Vec<P3> = Vec::with_capacity(points.len());
-        for (i, &p) in points.iter().enumerate() {
-            if thin && points.len() > 8 && !(i % keep_every == 0 || i == last_source) {
-                continue;
-            }
-            if finite(p)
-                && path
-                    .last()
-                    .is_none_or(|&prev| length(sub(p, prev)) > 0.000_01)
-            {
-                path.push(p);
-            }
-        }
-        if path.len() < 2 {
+        let frames = ring_frames(t.points, keep_every, thin);
+        if frames.len() < 2 {
             return Vec::new();
         }
-        let last = path.len() - 1;
-        let mut right = ORIGIN;
-        let mut samples: Vec<Vec<Sample>> = Vec::with_capacity(path.len());
-        for (i, &p) in path.iter().enumerate() {
-            let incoming = if i > 0 {
-                unit(sub(p, path[i - 1]))
-            } else {
-                ORIGIN
-            };
-            let outgoing = if i < last {
-                unit(sub(path[i + 1], p))
-            } else {
-                ORIGIN
-            };
-            let tangent_sum = unit(add(incoming, outgoing));
-            let tangent = if tangent_sum == ORIGIN {
-                outgoing
-            } else {
-                tangent_sum
-            };
-            let projected = unit(sub(right, scale(tangent, dot(right, tangent))));
-            right = if projected != ORIGIN {
-                projected
-            } else {
-                unit(cross(
-                    tangent,
-                    if tangent[1].abs() > 0.9 {
-                        [1.0, 0.0, 0.0]
-                    } else {
-                        [0.0, 1.0, 0.0]
-                    },
-                ))
-            };
-            let up = cross(right, tangent);
+        let last = frames.len() - 1;
+        let mut samples: Vec<Vec<Sample>> = Vec::with_capacity(frames.len());
+        for (i, frame) in frames.iter().enumerate() {
+            let (right, up) = (frame.right, frame.up);
             // Kotlin adds the lateral offset, or the origin: `p + Origin` turns a -0 into +0.
-            let center = add(p, t.lateral_offset.map_or(ORIGIN, |f| f(i)));
+            let center = add(frame.center, t.lateral_offset.map_or(ORIGIN, |f| f(i)));
             let u = i as f32 / last as f32;
             let mut ring = Vec::with_capacity(sides);
             for j in 0..sides {

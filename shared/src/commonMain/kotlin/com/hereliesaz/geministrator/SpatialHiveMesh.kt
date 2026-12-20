@@ -181,16 +181,56 @@ internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int, 
 
 /**
  * The memory network's mycelium for [cords] (all of kind `Memory`), built in one batch by the native core (`aive_core::mesh::mycelium`
- * through `rust/crates/aive-ffi`) and handed to [sink] a chunk at a time: the floats of a chunk are the first `count` of the array the sink
- * is given, whole vertices, translucent, in the order [SpatialMeshBuilder.cord] would have built them, and the array is reused for the next
- * chunk. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android or the
- * desktop. The browser has no native library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller builds the strands itself.
- * [keepEvery] is the builder's detail (1, 2 or 3) and [cinematic] the quality's spacing. The strands' beads are not vertices: [beads] is handed
- * every bead's place and radius, four floats each (x, y, z, radius), in the order the builder would have built them (see [SpatialMeshBuilder.beads]).
+ * through `rust/crates/aive-ffi`) as instances, not vertices (see [SpatialMycelium]), and handed to [sink] once. Returns true. If the native
+ * library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android or the desktop. The browser has no native
+ * library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller builds the strands itself. [keepEvery] is the builder's detail
+ * (1, 2 or 3) and [cinematic] the quality's spacing.
  */
-internal expect fun buildMyceliumNative(
-    cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (FloatArray, Int) -> Unit, beads: (FloatArray) -> Unit,
-): Boolean
+internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (SpatialMycelium) -> Unit): Boolean
+
+/**
+ * What the memory network's strands are, as instances of three small templates the renderer holds once ([SpatialInstances]): [tubes] and
+ * [tufts] are [SPATIAL_SEGMENT_FLOATS] floats a segment of a tube (the strand's own, and the fine hairs along it), [beads] four floats a bead
+ * (x, y, z, radius). Built as vertices these were about a hundred megabytes (110 to 169 at the world's budget); as instances, 5 to 9.
+ */
+internal class SpatialMycelium(val tubes: FloatArray, val tufts: FloatArray, val beads: FloatArray)
+
+/** Floats in a tube segment: two rings, each a centre and radius, a right and an up, as six `vec4`s (the shader's `iSeg0` to `iSeg5`). */
+internal const val SPATIAL_SEGMENT_FLOATS = 24
+
+/** Sides of the tube a segment is a piece of: the template is a three-sided prism. */
+internal const val SPATIAL_SEGMENT_SIDES = 3
+
+/**
+ * A decorative tube as segments, [SPATIAL_SEGMENT_FLOATS] floats for each pair of neighbouring rings pushed onto [out]: the same rings
+ * `SpatialMeshBuilder.tube` would build (the points it keeps, the frame it carries along them), as a centre, a radius
+ * (`width * profile(u)`), and the right and up its points run along. The shader puts each vertex of the prism template on its ring, at
+ * `centre + (right * cos a + up * sin a) * radius`, which is the vertex the tube would have had. Mirrored by `aive_core::mesh::tube_segments`.
+ */
+internal fun spatialTubeSegments(points: List<SpatialPoint>, width: Float, keepEvery: Int, out: FloatList, profile: (Float) -> Float = { 1f }) {
+    if (width <= 0f || !width.isFinite()) return
+    val thin = keepEvery > 1
+    val source = if (thin && points.size > 8) points.filterIndexed { i, _ -> i % keepEvery == 0 || i == points.lastIndex } else points
+    val path = ArrayList<SpatialPoint>(source.size)
+    for (p in source) if (p.finite() && (path.isEmpty() || (p - path.last()).length() > .00001f)) path += p
+    if (path.size < 2) return
+    val last = path.lastIndex
+    var right = SpatialPoint.Origin
+    // The previous ring's, kept to write a segment when the next is known.
+    var before: FloatArray? = null
+    for ((i, p) in path.withIndex()) {
+        val incoming = if (i > 0) (p - path[i - 1]).unit() else SpatialPoint.Origin
+        val outgoing = if (i < last) (path[i + 1] - p).unit() else SpatialPoint.Origin
+        val tangent = (incoming + outgoing).unit().takeUnless { it == SpatialPoint.Origin } ?: outgoing
+        val projected = (right - tangent * (right.x * tangent.x + right.y * tangent.y + right.z * tangent.z)).unit()
+        right = if (projected != SpatialPoint.Origin) projected else tangent.cross(
+            if (abs(tangent.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
+        val up = right.cross(tangent)
+        val ring = floatArrayOf(p.x, p.y, p.z, width * profile(i.toFloat() / last) * 1f, right.x, right.y, right.z, 0f, up.x, up.y, up.z, 0f)
+        before?.let { out.add(it); out.add(ring) }
+        before = ring
+    }
+}
 
 /**
  * The Antagonist [body] built by the native core (`aive_core::mesh::antagonist`), opaque, in the order [SpatialMeshBuilder.antagonist] would
@@ -228,11 +268,17 @@ internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, op
  * one after another at the origin and size 1, in a template's own units; [places] is four floats an instance (x, y, z and size, which is
  * its scale), grouped by shape in [table]'s order; [table] is three ints a shape: its first vertex, how many vertices it has, and how many
  * instances. The vertex shader puts each vertex at `vertex * size + place` ([SPATIAL_VERTEX_SHADER], attribute `iPlace`).
- * The shapes from [glassFrom] on are translucent (the mycelium's beads): a renderer draws them in the glass pass, after the opaque ones.
+ * The shapes from [glassFrom] on are translucent (the mycelium): a renderer draws them in the glass pass, after the opaque ones. Those from
+ * [segmentFrom] on are not placed by a point and a size but are tube segments ([SPATIAL_SEGMENT_FLOATS] floats an instance, [spatialTubeSegments]):
+ * their template is a prism whose vertices are (0 or 1 for the near or far ring, cos a, sin a), and the vertex shader, told so by `segmentMode`,
+ * puts each on its ring.
  */
-internal class SpatialInstances(val templateFloats: Int, val places: FloatArray, val table: IntArray, val glassFrom: Int = table.size / 3) {
+internal class SpatialInstances(
+    val templateFloats: Int, val places: FloatArray, val table: IntArray,
+    val glassFrom: Int = table.size / 3, val segmentFrom: Int = table.size / 3,
+) {
     val shapes: Int get() = table.size / 3
-    val instanceCount: Int get() = places.size / 4
+    val instanceCount: Int get() = (0 until shapes).sumOf { table[it * 3 + 2] }
 
     companion object { val None = SpatialInstances(0, FloatArray(0), IntArray(0)) }
 }
@@ -241,8 +287,9 @@ internal class SpatialInstances(val templateFloats: Int, val places: FloatArray,
 private class SpatialCellInstances(private val quality: SpatialQuality, crowded: Boolean) {
     private val shapes = SpatialMeshBuilder(quality, crowded).apply { beginCells() }
     private class Shape(val first: Int, val vertices: Int) { val places = ArrayList<Float>() }
+    private class Extra(val floats: FloatArray, val perInstance: Int, val template: (SpatialMeshBuilder) -> Unit)
     private val built = LinkedHashMap<String, Shape>()
-    private var beadPlaces = FloatArray(0)
+    private var mycelium: SpatialMycelium? = null
 
     private fun shape(key: String, build: SpatialMeshBuilder.() -> Unit): Shape = built.getOrPut(key) {
         val first = shapes.vertexCount()
@@ -277,32 +324,43 @@ private class SpatialCellInstances(private val quality: SpatialQuality, crowded:
         }
     }
 
-    /** The mycelium's beads (x, y, z, radius each): one octahedron, drawn translucent at every one. */
-    fun beads(places: FloatArray) { beadPlaces = places }
+    /** The mycelium's strands: a bead, a strand's tube and a tuft's tube, each one translucent shape (see [SpatialInstances]). */
+    fun mycelium(parts: SpatialMycelium) { mycelium = parts }
 
-    /** The shapes' vertices, and how they are placed. Empty when no cell and no bead was added. */
+    /** The shapes' vertices, and how they are placed. Empty when no cell and no part of the mycelium was added. */
     fun finish(): Pair<FloatArray, SpatialInstances> {
-        val beads = beadPlaces.size / 4
-        if (built.isEmpty() && beads == 0) return FloatArray(0) to SpatialInstances.None
-        // The bead's shape is the last, so every shape from it on is translucent.
-        val first = shapes.vertexCount()
-        if (beads > 0) shapes.beadTemplate()
+        val parts = mycelium
+        // The mycelium's shapes come last: the beads, then the strands' tubes, then the tufts'; each is built once, and placed by its own floats.
+        val extras = ArrayList<Extra>()
+        if (parts != null) {
+            if (parts.beads.isNotEmpty()) extras += Extra(parts.beads, 4) { it.beadTemplate() }
+            if (parts.tubes.isNotEmpty()) extras += Extra(parts.tubes, SPATIAL_SEGMENT_FLOATS) { it.segmentTemplate(MYCELIUM_GOLD) }
+            if (parts.tufts.isNotEmpty()) extras += Extra(parts.tufts, SPATIAL_SEGMENT_FLOATS) { it.segmentTemplate(MYCELIUM_FUZZ) }
+        }
+        if (built.isEmpty() && extras.isEmpty()) return FloatArray(0) to SpatialInstances.None
+        val extraFirst = IntArray(extras.size); val extraCount = IntArray(extras.size)
+        extras.forEachIndexed { i, extra ->
+            extraFirst[i] = shapes.vertexCount()
+            extra.template(shapes)
+            extraCount[i] = shapes.vertexCount() - extraFirst[i]
+        }
         val vertices = shapes.finish()
-        val count = built.size + if (beads > 0) 1 else 0
-        val places = FloatArray(built.values.sumOf { it.places.size } + beadPlaces.size)
-        val table = IntArray(count * 3)
+        val places = FloatArray(built.values.sumOf { it.places.size } + extras.sumOf { it.floats.size })
+        val table = IntArray((built.size + extras.size) * 3)
         var at = 0
         built.values.forEachIndexed { i, shape ->
             for (k in shape.places.indices) places[at + k] = shape.places[k]
             at += shape.places.size
             table[i * 3] = shape.first; table[i * 3 + 1] = shape.vertices; table[i * 3 + 2] = shape.places.size / 4
         }
-        if (beads > 0) {
-            beadPlaces.copyInto(places, at)
-            val i = built.size
-            table[i * 3] = first; table[i * 3 + 1] = vertices.size / SPATIAL_VERTEX_FLOATS - first; table[i * 3 + 2] = beads
+        extras.forEachIndexed { e, extra ->
+            extra.floats.copyInto(places, at)
+            at += extra.floats.size
+            val i = built.size + e
+            table[i * 3] = extraFirst[e]; table[i * 3 + 1] = extraCount[e]; table[i * 3 + 2] = extra.floats.size / extra.perInstance
         }
-        return vertices to SpatialInstances(vertices.size, places, table, built.size)
+        val segmentFrom = built.size + extras.count { it.perInstance == 4 }
+        return vertices to SpatialInstances(vertices.size, places, table, built.size, segmentFrom)
     }
 
     private companion object {
@@ -334,7 +392,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
             motes(seed)
         }
     }
-    cells.beads(builder.beads())
+    cells.mycelium(builder.myceliumParts())
     val (templates, instances) = cells.finish()
     // The shapes first, then the world's own opaque vertices, then the translucent last: a renderer draws the shapes once for each place.
     val vertices = builder.finish(templates)
@@ -362,17 +420,19 @@ internal fun SpatialRenderFrame.moverTriangles(): SpatialMoverMesh {
 
 private fun rgb(r: Float, g: Float, b: Float) = SpatialPoint(r,g,b)
 
-/** The mycelium's beads: the colour of the one octahedron every bead is an instance of. */
+/** The mycelium's colours: of the one octahedron every bead is an instance of, of a strand's tube segments and of a tuft's. */
 private val MYCELIUM_BEAD = rgb(.45f,.24f,.05f)
+private val MYCELIUM_GOLD = rgb(.6f,.26f,.03f)
+private val MYCELIUM_FUZZ = rgb(.22f,.08f,.22f)
 
-/** A growing list of floats, four to a bead: x, y, z, radius. */
-internal class BeadPlaces {
+/** A growing list of floats: the mycelium's instances, collected a part at a time. */
+internal class FloatList {
     private var array = FloatArray(0)
     private var size = 0
 
-    fun add(x: Float, y: Float, z: Float, radius: Float) {
+    fun add(a: Float, b: Float, c: Float, d: Float) {
         grow(4)
-        array[size++] = x; array[size++] = y; array[size++] = z; array[size++] = radius
+        array[size++] = a; array[size++] = b; array[size++] = c; array[size++] = d
     }
 
     fun add(floats: FloatArray) { grow(floats.size); floats.copyInto(array, size); size += floats.size }
@@ -532,18 +592,38 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     private fun hairs(count: Int): Int = if (sparse) (count + 2) / 3 else if (lean) (count * 2 + 2) / 3 else count
 
     private var chunks = FloatChunks()
-    private val beadPlaces = BeadPlaces()
+    private val beadPlaces = FloatList()
+    private val tubeSegments = FloatList()
+    private val tuftSegments = FloatList()
 
     /**
-     * The mycelium's beads built so far, four floats each: x, y, z and radius. A bead is not built as vertices: it is one small octahedron
-     * (the shape [beadTemplate] builds once, at the origin and size 1) drawn at every place, as the far water's cells are ([SpatialInstances]),
-     * so a world of three thousand strands holds a few tens of thousands of places instead of a million vertices. The place is
-     * `x, y, z`, the size the radius; the shader's `vertex * size + place` gives the octahedron [speck] would have built.
+     * The mycelium's strands built so far, as instances (see [SpatialMycelium]): a bead is one small octahedron ([beadTemplate]) drawn at a
+     * place and a radius, a tube is a three-sided prism ([segmentTemplate]) drawn once for each segment, put on its rings by the shader. Nothing
+     * of the mycelium is a vertex.
      */
-    fun beads(): FloatArray = beadPlaces.toArray()
+    fun myceliumParts() = SpatialMycelium(tubeSegments.toArray(), tuftSegments.toArray(), beadPlaces.toArray())
 
     /** The bead's octahedron at the origin, size 1: what an instance's place and radius turn into the bead [speck] builds there. */
     fun beadTemplate() = speck(SpatialPoint.Origin, 1f, MYCELIUM_BEAD)
+
+    /**
+     * The prism a tube segment is an instance of, in [color]: for each of [SPATIAL_SEGMENT_SIDES] sides, two triangles between the near ring (x 0)
+     * and the far (x 1), in the order `tube` writes them. A vertex is (ring, cos a, sin a) of its angle, not a place: the shader (`segmentMode`)
+     * turns it into `centre + (right * cos a + up * sin a) * radius` of that ring, and the normal into the direction in the parentheses.
+     */
+    fun segmentTemplate(color: SpatialPoint) {
+        fun corner(ring: Int, j: Int): Sample { val angle = 2f * pi * j / SPATIAL_SEGMENT_SIDES; return Sample(SpatialPoint(ring.toFloat(), cos(angle), sin(angle)), SpatialPoint.Origin) }
+        for (j in 0 until SPATIAL_SEGMENT_SIDES) {
+            val k = (j + 1) % SPATIAL_SEGMENT_SIDES
+            val a = corner(0, j); val b = corner(1, j); val c = corner(1, k); val d = corner(0, k)
+            triangle(a, b, c, color, SpatialMaterials.Mycelium); triangle(a, c, d, color, SpatialMaterials.Mycelium)
+        }
+    }
+
+    /** A decorative tube built as vertices, the way `tube` writes it: what [spatialTubeSegments] and [segmentTemplate] must reproduce. */
+    internal fun plainTube(points: List<SpatialPoint>, width: Float, color: SpatialPoint, profile: (Float) -> Float = { 1f }) {
+        tube(points, width, color, SPATIAL_SEGMENT_SIDES, SpatialMaterials.Mycelium, profile = profile)
+    }
 
     /** Translucent geometry (shells, haze, motes) is kept apart and joined after the opaque, so a surface can draw it last, glowing and unwritten to depth. */
     private var glassChunks = FloatChunks()
@@ -569,21 +649,6 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         return out
     }
 
-    /**
-     * Adds [count] floats of [floats], whole vertices already built elsewhere (the native core), to the translucent range, in pieces no
-     * larger than a first chunk so [FloatChunks.reserve] always has room.
-     */
-    fun appendGlass(floats: FloatArray, count: Int) {
-        require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
-        var from = 0
-        while (from < count) {
-            val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
-            val at = glassChunks.reserve(piece)
-            floats.copyInto(glassChunks.array, at, from, from + piece)
-            from += piece
-        }
-    }
-
     /** Adds [count] floats of [floats], whole vertices built elsewhere (the native core), to the opaque range, in pieces no larger than a first chunk. */
     fun appendOpaque(floats: FloatArray, count: Int) {
         require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
@@ -603,7 +668,9 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     fun memoryCords(cords: List<SpatialRenderCord>) {
         if (cords.isEmpty()) return
         require(cords.all { it.kind == "Memory" })
-        if (!buildMyceliumNative(cords, keepEvery, quality == SpatialQuality.Cinematic, { floats, count -> appendGlass(floats, count) }, { places -> beadPlaces.add(places) })) {
+        if (!buildMyceliumNative(cords, keepEvery, quality == SpatialQuality.Cinematic) { made ->
+                tubeSegments.add(made.tubes); tuftSegments.add(made.tufts); beadPlaces.add(made.beads)
+            }) {
             cords.forEach { cord(it) }
         }
     }
@@ -916,34 +983,31 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
      */
     private fun mycelium(c: SpatialRenderCord) {
         if (c.points.size < 2) return
-        val gold = rgb(.6f,.26f,.03f); val fuzz = rgb(.22f,.08f,.22f)
-        glassly {
-            tube(c.points, spatialMyceliumRadius(c.width), gold, 3, SpatialMaterials.Mycelium)
-            val cinematic = quality == SpatialQuality.Cinematic
-            val every = if (cinematic) .4f else .7f
-            val seed = (c.points.first().x * 977f + c.points.first().z * 131f).toInt()
-            // Beaded joints, where the hypha bends.
-            for (p in c.points.drop(1).dropLast(1)) beadPlaces.add(p.x, p.y, p.z, .012f + c.width * .1f)
-            var carried = (substrateNoise(seed) * every)
-            var count = 0
-            for ((a, b) in c.points.zipWithNext()) {
-                val span = (b - a).length()
-                var at = every - carried
-                while (at < span) {
-                    val k = at / span
-                    val n = (seed + (at * 100f).toInt())
-                    val here = a + (b - a) * k
-                    // A tuft of fine violet-pink hairs leaning off the strand, on every other stop.
-                    if (count++ % 6 == 0) {
-                        val d = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f).unit()
-                        tube(listOf(here, here + d * .07f + SpatialPoint(0f, .02f, 0f), here + d * .13f), c.width * .05f, fuzz, 3, SpatialMaterials.Mycelium) { 1f - it * .8f }
-                    } else if (substrateNoise(n + 4) > .93f) {
-                        beadPlaces.add(here.x, here.y, here.z, .008f + c.width * .07f)
-                    }
-                    at += every * (.6f + .8f * substrateNoise(n + 3))
+        spatialTubeSegments(c.points, spatialMyceliumRadius(c.width), keepEvery, tubeSegments)
+        val cinematic = quality == SpatialQuality.Cinematic
+        val every = if (cinematic) .4f else .7f
+        val seed = (c.points.first().x * 977f + c.points.first().z * 131f).toInt()
+        // Beaded joints, where the hypha bends.
+        for (p in c.points.drop(1).dropLast(1)) beadPlaces.add(p.x, p.y, p.z, .012f + c.width * .1f)
+        var carried = (substrateNoise(seed) * every)
+        var count = 0
+        for ((a, b) in c.points.zipWithNext()) {
+            val span = (b - a).length()
+            var at = every - carried
+            while (at < span) {
+                val k = at / span
+                val n = (seed + (at * 100f).toInt())
+                val here = a + (b - a) * k
+                // A tuft of fine violet-pink hairs leaning off the strand, on every other stop.
+                if (count++ % 6 == 0) {
+                    val d = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f).unit()
+                    spatialTubeSegments(listOf(here, here + d * .07f + SpatialPoint(0f, .02f, 0f), here + d * .13f), c.width * .05f, keepEvery, tuftSegments) { 1f - it * .8f }
+                } else if (substrateNoise(n + 4) > .93f) {
+                    beadPlaces.add(here.x, here.y, here.z, .008f + c.width * .07f)
                 }
-                carried = (carried + span) % every
+                at += every * (.6f + .8f * substrateNoise(n + 3))
             }
+            carried = (carried + span) % every
         }
     }
 
@@ -2432,6 +2496,10 @@ in vec3 p; in vec3 n; in vec3 c; in vec4 optical; in vec3 material;
 // An instance's place (xyz) and size (w): a shape built once at the origin and drawn at many places. Everything not instanced leaves this
 // attribute disabled, so it keeps the default (0,0,0,1) and the vertex is where it was built.
 in vec4 iPlace;
+// A tube segment (segmentMode 1): the near ring's centre and radius, right and up, then the far ring's. A vertex of its prism template is
+// (0 or 1 for the near or far ring, cos a, sin a) and goes where `centre + (right * cos a + up * sin a) * radius` puts it, with that direction as its normal.
+in vec4 iSeg0; in vec4 iSeg1; in vec4 iSeg2; in vec4 iSeg3; in vec4 iSeg4; in vec4 iSeg5;
+uniform float segmentMode;
 uniform vec3 eye,forward,right,up;
 uniform vec3 offset;
 uniform float aspect,motionPhase,tanHalf;
@@ -2440,6 +2508,14 @@ ${SPATIAL_MOTION_GLSL}
 void main(){
     vec3 pw=p*iPlace.w+iPlace.xyz;
     vec3 aw=optical.xyz*iPlace.w+iPlace.xyz;
+    vec3 nrm=n;
+    if(segmentMode>.5){
+        bool farRing=p.x>.5;
+        vec4 c0=farRing?iSeg3:iSeg0; vec3 r0=farRing?iSeg4.xyz:iSeg1.xyz; vec3 u0=farRing?iSeg5.xyz:iSeg2.xyz;
+        nrm=r0*p.y+u0*p.z;
+        pw=c0.xyz+nrm*c0.w;
+        aw=pw;
+    }
     vec3 moved=deformSpatial(pw,motionPhase)+offset;
     // Hair tips lag the body's sway: nothing at the root, most at the tip, in a rhythm of their own.
     if(motionPhase!=0.&&abs(material.x-${SPATIAL_HAIR_ROUGHNESS})<.002){
@@ -2448,7 +2524,7 @@ void main(){
     }
     vec3 d=moved-eye; float z=dot(d,forward);
     gl_Position=vec4(dot(d,right)/(tanHalf*aspect),dot(d,up)/tanHalf,1.0002*z-.20002,z);
-    normal=n; color=c; world=moved; rest=pw; materialResponse=material; anchorRest=aw;
+    normal=nrm; color=c; world=moved; rest=pw; materialResponse=material; anchorRest=aw;
 }"""
 
 internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es

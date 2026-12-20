@@ -20,7 +20,7 @@ pub mod tardigrade;
 pub mod tube;
 
 pub use builder::Builder;
-pub use tube::Tube;
+pub use tube::{tube_frames, tube_segments, Frame, Tube, SEGMENT_FLOATS};
 
 use std::f32::consts::PI;
 
