@@ -4,7 +4,7 @@ The Aive can be driven from other coding agents through its local MCP bridge ([M
 
 ## One source
 
-`tools/hosts/capabilities.json` is the only place the content is written. Each capability has a plain title, when to use it, the real `aive_*` tools, `aive` commands or `/v1` routes it uses, preconditions, safety notes and an example prompt. A capability with no grounding in code is marked `planned` and generates nothing. `python3 -I tools/hosts/generate.py` renders; `python3 -I tools/hosts/check.py` regenerates into a temp folder, fails if `plugins/` or `.claude-plugin/` differ, and validates (manifests parse, required fields, every tool name exists in `mcpBridge` `Tools.kt`, skill frontmatter, no bypass flags or key-shaped text). CI runs it in `multiplatform.yml`.
+`tools/hosts/capabilities.json` is the only place the content is written. Each capability has a plain title, when to use it, the real `aive_*` tools, `aive` commands or `/v1` routes it uses, preconditions, safety notes and an example prompt. A capability with no grounding in code is marked `planned` and generates nothing. `python3 -I tools/hosts/generate.py` renders; `python3 -I tools/hosts/check.py` regenerates into a temp folder, fails if `plugins/` or `.claude-plugin/` differ, and validates (manifests parse, required fields, every tool name exists in `mcpBridge` `Tools.kt`, skill frontmatter, no bypass flags or key-shaped text, every tool's method and path is a real control API route, every `aive <command>` and endpoint a skill names exists in the CLI or `ControlApi`). CI runs it in `multiplatform.yml`.
 
 ## What each host gets
 
