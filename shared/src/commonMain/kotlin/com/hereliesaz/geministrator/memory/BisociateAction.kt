@@ -40,6 +40,13 @@ object BisociateAction {
     fun plannerPairs(continued: List<MemorySnapshot>, everyBank: List<MemorySnapshot>, goal: String, reach: BisociationReach): List<String> =
         continued.ifEmpty { everyBank }.flatMap { BisociationSource.candidatesFor(it, goal, reach.pairs) }.distinct().take(reach.pairs)
 
+    /** [plannerPairs] reading one source at a time ([snapshotOf]) so no more than one snapshot is held. Same pairs, same order. */
+    suspend fun plannerPairsOf(sources: List<String>, goal: String, reach: BisociationReach, snapshotOf: suspend (String) -> MemorySnapshot): List<String> {
+        val found = LinkedHashSet<String>()
+        for (source in sources) found += BisociationSource.candidatesFor(snapshotOf(source), goal, reach.pairs)
+        return found.toList().take(reach.pairs)
+    }
+
     /** The engine's prompt for one pair line (`anchor × remote via hub`); a line it cannot parse is passed on as it is. */
     fun promptFor(line: String, mode: SynthesisMode = SynthesisMode.CREATIVE_WRITING): String =
         when (val parsed = PairLine.parse(line)) {
