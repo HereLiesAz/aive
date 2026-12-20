@@ -6,7 +6,7 @@
 //! (`w = confidence × (1 − (1 − salience)(1 − strength))`). Fitting a rewrite into its limit keeps sentences by retention weight; the
 //! sentences that do not fit become a separate new memory linked to the version (`detail:<id>`), never growth.
 //!
-//! The retention weight of a sentence is the salience filter's score; it is a parameter here (`weight`) until that filter is ported.
+//! The retention weight of a sentence is the salience filter's score ([`weigher`]); `fit` and `compress` take it as a parameter.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
@@ -15,6 +15,7 @@ use fancy_regex::Regex;
 
 use super::kt::{cmp_f64, cmp_utf16, len16, lowercase, memory_join, take, trim};
 use super::model::{Bank, Edge, Node, Relation};
+use super::salience;
 use super::sentences::{memory_sentences, WB, WS};
 use super::strength::{accumulate_association_evidence, is_associative_evidence};
 use super::time::{
@@ -185,6 +186,68 @@ static FUNCTION_WORDS: LazyLock<Regex> = LazyLock::new(|| {
 });
 static SPACES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"[{WS}]+")).expect("the whitespace pattern compiles"));
+
+/// `MemoryRewrite.weigher`: the retention weight of each sentence of a rewrite of `predecessors`: the salience filter's score applied to
+/// the sentence, with the deliberations citing the predecessors as the prompt terms (only banks an older release wrote hold any), IDF over
+/// the predecessors' sentences, repeats counted across the predecessors, and the sentence's position in the predecessor that holds it.
+/// A sentence that carries detail is kept ahead of one of equal salience that does not. The prompt terms are a Kotlin `HashSet`; here they
+/// are taken in first-seen order, which only matters to the last bit of the relevance when a deliberation names three or more distinct words.
+pub fn weigher<'a>(bank: &'a Bank, predecessors: &'a [String]) -> impl Fn(&str) -> f64 + 'a {
+    let by_id: HashMap<&str, &Node> = bank.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let preds: Vec<&Node> = predecessors
+        .iter()
+        .filter_map(|id| by_id.get(id.as_str()).copied())
+        .collect();
+    let cited: HashSet<&str> = predecessors.iter().map(String::as_str).collect();
+    let mut seen = HashSet::new();
+    let prompt_terms: Vec<String> = bank
+        .edges
+        .iter()
+        .filter(|e| e.relation == Relation::Deliberates && cited.contains(e.to.as_str()))
+        .filter_map(|e| by_id.get(e.from.as_str()))
+        .flat_map(|n| salience::terms(&n.text))
+        .filter(|t| seen.insert(t.clone()))
+        .collect();
+    let pred_sentences: Vec<Vec<String>> = preds
+        .iter()
+        .map(|n| {
+            memory_sentences(&n.text)
+                .iter()
+                .map(|s| normalize(s))
+                .collect()
+        })
+        .collect();
+    let flat: Vec<String> = pred_sentences.iter().flatten().cloned().collect();
+    let idf = salience::idf(&flat);
+    move |sentence: &str| {
+        let norm = normalize(sentence);
+        let holders: Vec<&Vec<String>> = pred_sentences
+            .iter()
+            .filter(|list| list.contains(&norm))
+            .collect();
+        let position = holders.first().map_or(1.0f32, |list| {
+            if list.len() > 1 {
+                list.iter().position(|s| *s == norm).unwrap() as f32 / (list.len() - 1) as f32
+            } else {
+                0.0
+            }
+        });
+        let salience = salience::score(
+            sentence,
+            None,
+            &prompt_terms,
+            &idf,
+            holders.len().saturating_sub(1),
+            position,
+        )
+        .score as f64;
+        if has_detail(sentence) {
+            salience + DETAIL_WEIGHT
+        } else {
+            salience
+        }
+    }
+}
 
 /// `MemoryRewrite.hasDetail`: a number, a quotation, a code name or a negation: the part that cannot be recovered by reading the rest.
 pub fn has_detail(text: &str) -> bool {

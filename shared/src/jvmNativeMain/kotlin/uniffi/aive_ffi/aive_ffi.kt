@@ -753,6 +753,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_validate_workflow_graph(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
@@ -828,6 +830,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_validate_workflow_graph(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_aive_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -977,6 +981,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_validate_workflow_graph() and 0xFFFF) != 15205) {
@@ -2070,6 +2077,69 @@ public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<Associat
 
 
 /**
+ * What the settling reads of a `TaskDefinition`.
+ */
+data class DefinitionFacts (
+    /**
+     * `TaskDefinition.dependsOn`.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * `TaskDefinition.condition`.
+     */
+    var `condition`: ConditionKind
+    , 
+    /**
+     * The task a non-`Always` condition names.
+     */
+    var `conditionTarget`: kotlin.String?
+    , 
+    /**
+     * `executor is TaskExecutor.HumanApproval`.
+     */
+    var `humanApproval`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDefinitionFacts: FfiConverterRustBuffer<DefinitionFacts> {
+    override fun read(buf: ByteBuffer): DefinitionFacts {
+        return DefinitionFacts(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeConditionKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DefinitionFacts) = (
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterTypeConditionKind.allocationSize(value.`condition`) +
+            FfiConverterOptionalString.allocationSize(value.`conditionTarget`) +
+            FfiConverterBoolean.allocationSize(value.`humanApproval`)
+    )
+
+    override fun write(value: DefinitionFacts, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterTypeConditionKind.write(value.`condition`, buf)
+            FfiConverterOptionalString.write(value.`conditionTarget`, buf)
+            FfiConverterBoolean.write(value.`humanApproval`, buf)
+    }
+}
+
+
+
+/**
  * Which spores and links to draw, as indices into the lists that were sent, in drawing order.
  */
 data class DrawnIndices (
@@ -2473,6 +2543,116 @@ public object FfiConverterTypeRoleBalance: FfiConverterRustBuffer<RoleBalance> {
 
 
 /**
+ * What the settling reads of a task's `TaskRun`.
+ */
+data class RunStateFacts (
+    /**
+     * `TaskRun.status`.
+     */
+    var `status`: TaskRunStatusKind
+    , 
+    /**
+     * `TaskRun.blockingReason.code`, reduced.
+     */
+    var `why`: BlockedBy
+    , 
+    /**
+     * The task is in `undecidedFailures`: just marked Failed, its failure policy not run yet.
+     */
+    var `undecidedFailure`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunStateFacts: FfiConverterRustBuffer<RunStateFacts> {
+    override fun read(buf: ByteBuffer): RunStateFacts {
+        return RunStateFacts(
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterTypeBlockedBy.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunStateFacts) = (
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterTypeBlockedBy.allocationSize(value.`why`) +
+            FfiConverterBoolean.allocationSize(value.`undecidedFailure`)
+    )
+
+    override fun write(value: RunStateFacts, buf: ByteBuffer) {
+            FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterTypeBlockedBy.write(value.`why`, buf)
+            FfiConverterBoolean.write(value.`undecidedFailure`, buf)
+    }
+}
+
+
+
+/**
+ * One task of a run: its `TaskRun` if the run has one, its definition if the workflow has one.
+ */
+data class RunTaskFacts (
+    /**
+     * The task's id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * The run's entry for it.
+     */
+    var `run`: RunStateFacts?
+    , 
+    /**
+     * The definition's entry for it.
+     */
+    var `definition`: DefinitionFacts?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunTaskFacts: FfiConverterRustBuffer<RunTaskFacts> {
+    override fun read(buf: ByteBuffer): RunTaskFacts {
+        return RunTaskFacts(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeRunStateFacts.read(buf),
+            FfiConverterOptionalTypeDefinitionFacts.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunTaskFacts) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterOptionalTypeRunStateFacts.allocationSize(value.`run`) +
+            FfiConverterOptionalTypeDefinitionFacts.allocationSize(value.`definition`)
+    )
+
+    override fun write(value: RunTaskFacts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterOptionalTypeRunStateFacts.write(value.`run`, buf)
+            FfiConverterOptionalTypeDefinitionFacts.write(value.`definition`, buf)
+    }
+}
+
+
+
+/**
  * One memory spore, flat: what the world needs to choose what to draw.
  */
 data class SporeRecord (
@@ -2651,6 +2831,116 @@ public object FfiConverterTypeTaskFacts: FfiConverterRustBuffer<TaskFacts> {
             FfiConverterSequenceTypeInputBindingRecord.write(value.`inputs`, buf)
     }
 }
+
+
+
+/**
+ * The settlement of one blocked task.
+ */
+data class TaskSettlement (
+    /**
+     * The task.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * What its dependencies say.
+     */
+    var `kind`: SettlementKind
+    , 
+    /**
+     * For [`SettlementKind::Met`]: a human-approval task upstream of it completed.
+     */
+    var `grantedApprovalAncestor`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskSettlement: FfiConverterRustBuffer<TaskSettlement> {
+    override fun read(buf: ByteBuffer): TaskSettlement {
+        return TaskSettlement(
+            FfiConverterString.read(buf),
+            FfiConverterTypeSettlementKind.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TaskSettlement) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeSettlementKind.allocationSize(value.`kind`) +
+            FfiConverterBoolean.allocationSize(value.`grantedApprovalAncestor`)
+    )
+
+    override fun write(value: TaskSettlement, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeSettlementKind.write(value.`kind`, buf)
+            FfiConverterBoolean.write(value.`grantedApprovalAncestor`, buf)
+    }
+}
+
+
+
+/**
+ * A task run's `blockingReason.code`, reduced to the codes the settling reads.
+ */
+
+enum class BlockedBy {
+    
+    /**
+     * No reason, or a code the settling does not read.
+     */
+    OTHER,
+    /**
+     * `EXECUTOR_INTEGRATION_UNAVAILABLE`, `ROLE_BUDGET_SPENT` or `SPEND_CAP_STOP`: only that breaker releases it.
+     */
+    HELD,
+    /**
+     * `CONDITION_NOT_MET`.
+     */
+    CONDITION_NOT_MET,
+    /**
+     * `APPROVAL_NOT_GRANTED`.
+     */
+    APPROVAL_NOT_GRANTED,
+    /**
+     * `OPTIONAL_STEP_SKIPPED`.
+     */
+    OPTIONAL_SKIPPED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBlockedBy: FfiConverterRustBuffer<BlockedBy> {
+    override fun read(buf: ByteBuffer) = try {
+        BlockedBy.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: BlockedBy) = 4UL
+
+    override fun write(value: BlockedBy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -2982,6 +3272,136 @@ public object FfiConverterTypePlacedWork: FfiConverterRustBuffer<PlacedWork> {
 
 
 
+/**
+ * What the dependencies say about one blocked task.
+ */
+
+enum class SettlementKind {
+    
+    /**
+     * Still waiting.
+     */
+    WAITING,
+    /**
+     * It may run.
+     */
+    MET,
+    /**
+     * It can never run: skip it.
+     */
+    UNREACHABLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettlementKind: FfiConverterRustBuffer<SettlementKind> {
+    override fun read(buf: ByteBuffer) = try {
+        SettlementKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SettlementKind) = 4UL
+
+    override fun write(value: SettlementKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Kotlin `TaskRunStatus`.
+ */
+
+enum class TaskRunStatusKind {
+    
+    /**
+     * `Created`.
+     */
+    CREATED,
+    /**
+     * `Blocked`.
+     */
+    BLOCKED,
+    /**
+     * `Ready`.
+     */
+    READY,
+    /**
+     * `Planning`.
+     */
+    PLANNING,
+    /**
+     * `AwaitingApproval`.
+     */
+    AWAITING_APPROVAL,
+    /**
+     * `Running`.
+     */
+    RUNNING,
+    /**
+     * `Verifying`.
+     */
+    VERIFYING,
+    /**
+     * `Retrying`.
+     */
+    RETRYING,
+    /**
+     * `Completed`.
+     */
+    COMPLETED,
+    /**
+     * `Failed`.
+     */
+    FAILED,
+    /**
+     * `Escalated`.
+     */
+    ESCALATED,
+    /**
+     * `Cancelled`.
+     */
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskRunStatusKind: FfiConverterRustBuffer<TaskRunStatusKind> {
+    override fun read(buf: ByteBuffer) = try {
+        TaskRunStatusKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: TaskRunStatusKind) = 4UL
+
+    override fun write(value: TaskRunStatusKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -3018,6 +3438,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDefinitionFacts: FfiConverterRustBuffer<DefinitionFacts?> {
+    override fun read(buf: ByteBuffer): DefinitionFacts? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDefinitionFacts.read(buf)
+    }
+
+    override fun allocationSize(value: DefinitionFacts?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDefinitionFacts.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DefinitionFacts?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDefinitionFacts.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointRecord?> {
     override fun read(buf: ByteBuffer): PointRecord? {
         if (buf.get().toInt() == 0) {
@@ -3040,6 +3492,38 @@ public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointR
         } else {
             buf.put(1)
             FfiConverterTypePointRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunStateFacts?> {
+    override fun read(buf: ByteBuffer): RunStateFacts? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRunStateFacts.read(buf)
+    }
+
+    override fun allocationSize(value: RunStateFacts?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRunStateFacts.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RunStateFacts?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRunStateFacts.write(value, buf)
         }
     }
 }
@@ -3302,6 +3786,34 @@ public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<R
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRunTaskFacts: FfiConverterRustBuffer<List<RunTaskFacts>> {
+    override fun read(buf: ByteBuffer): List<RunTaskFacts> {
+        val len = buf.getInt()
+        return List<RunTaskFacts>(len) {
+            FfiConverterTypeRunTaskFacts.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunTaskFacts>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunTaskFacts.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunTaskFacts>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunTaskFacts.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<SporeRecord>> {
     override fun read(buf: ByteBuffer): List<SporeRecord> {
         val len = buf.getInt()
@@ -3348,6 +3860,34 @@ public object FfiConverterSequenceTypeTaskFacts: FfiConverterRustBuffer<List<Tas
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskFacts.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTaskSettlement: FfiConverterRustBuffer<List<TaskSettlement>> {
+    override fun read(buf: ByteBuffer): List<TaskSettlement> {
+        val len = buf.getInt()
+        return List<TaskSettlement>(len) {
+            FfiConverterTypeTaskSettlement.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TaskSettlement>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTaskSettlement.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TaskSettlement>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTaskSettlement.write(it, buf)
         }
     }
 }
@@ -3556,6 +4096,23 @@ public object FfiConverterSequenceTypeTaskFacts: FfiConverterRustBuffer<List<Tas
         FfiConverterFloat.lower(`blurScale`),
         FfiConverterBoolean.lower(`collecting`),
         FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Settles every blocked task of a run against its dependencies: may it run, will it never run, or is it still waiting.
+         * One crossing per dispatch cycle, never per task. Pure. A task that is not blocked, is held by a spend breaker or an
+         * unavailable executor, or has no definition is absent from the answer (Kotlin leaves it as it is); the answer is in
+         * the order of `tasks`.
+         */ fun `settleTaskReadiness`(`tasks`: List<RunTaskFacts>): List<TaskSettlement> {
+            return FfiConverterSequenceTypeTaskSettlement.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_settle_task_readiness(
+    
+        
+        FfiConverterSequenceTypeRunTaskFacts.lower(`tasks`),_status)
 }
     )
     }

@@ -14,6 +14,7 @@ pub mod contrast;
 pub mod kt;
 pub mod model;
 pub mod rewrite;
+pub mod salience;
 pub mod sentences;
 pub mod strength;
 pub mod time;

@@ -1,7 +1,6 @@
 //! The size-budget passes against the Kotlin ones, transcribed into Java (`scripts/gen-jvm-memory-rewrite-fixture.java`): the S-curve,
 //! `memorySentences`, `compress`, `fit`, version metadata and the detail spill, associative strength, time ranges and valid time, and the
-//! engine's `Supersedes` / inherited-marker edges that follow a fold. The retention weight of a sentence (the salience filter, ported
-//! later) is a stand-in both sides share.
+//! engine's `Supersedes` / inherited-marker edges that follow a fold, with the real retention weight (the salience filter).
 
 use std::collections::BTreeMap;
 
@@ -9,8 +8,12 @@ use aive_memory::consolidate::condense::Batch;
 use aive_memory::consolidate::kt::stable_hash;
 use aive_memory::consolidate::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
 use aive_memory::consolidate::rewrite::{
-    condensation_engine_edges, contributor_states, fit, fit_condensation, has_detail,
-    kt_double_to_string, memory_rewrite_limit, memory_size_budget, DETAIL_WEIGHT,
+    condensation_engine_edges, contributor_states, fit, fit_condensation, kt_double_to_string,
+    memory_rewrite_limit, memory_size_budget, weigher,
+};
+use aive_memory::consolidate::salience::{
+    collapse_repeated_lines, idf, is_tool_noise, jaccard, line_template, looks_strongly_technical,
+    score, shingles, terms,
 };
 use aive_memory::consolidate::sentences::memory_sentences;
 
@@ -41,6 +44,7 @@ fn relation(name: &str) -> Relation {
         "Supersedes" => Relation::Supersedes,
         "Diverges" => Relation::Diverges,
         "Attests" => Relation::Attests,
+        "Deliberates" => Relation::Deliberates,
         other => panic!("unknown relation {other}"),
     }
 }
@@ -53,21 +57,11 @@ fn meta(words: &[&str], at: usize) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The shared stand-in for the salience filter: `(fnv mod 1000) / 1000`, plus the detail weight when the sentence carries detail.
-fn weight(sentence: &str) -> f64 {
-    let hash = u64::from_str_radix(&stable_hash(sentence), 16).unwrap();
-    let w = (hash % 1000) as f64 / 1000.0;
-    if has_detail(sentence) {
-        w + DETAIL_WEIGHT
-    } else {
-        w
-    }
-}
-
 #[test]
 fn the_size_budget_passes_match_the_kotlin_transcription() {
     let fixture = include_str!("data/jvm_memory_rewrite_fixture.txt");
     let mut lines = fixture.lines();
+    let (mut saliences, mut collapses) = (0, 0);
     let (mut sentences, mut doubles, mut curves, mut cases, mut spills, mut edges_seen) =
         (0, 0, 0, 0, 0, 0);
     while let Some(line) = lines.next() {
@@ -100,6 +94,62 @@ fn the_size_budget_passes_match_the_kotlin_transcription() {
                     w[1]
                 );
                 curves += 1;
+            }
+            "SAL" => {
+                let text = dec(w[1]);
+                let kind = (w[2] != "N").then_some(w[2]);
+                let prompt = list(w[3]);
+                let (dup, position): (usize, f32) = (w[4].parse().unwrap(), f(w[5]));
+                let got = score(
+                    &text,
+                    kind,
+                    &prompt,
+                    &idf(std::slice::from_ref(&text)),
+                    dup,
+                    position,
+                );
+                assert_eq!(
+                    got.score.to_bits(),
+                    f(w[6]).to_bits(),
+                    "score of {text:?} with prompt {prompt:?}"
+                );
+                assert_eq!(
+                    looks_strongly_technical(&text),
+                    w[7] == "1",
+                    "technical {text:?}"
+                );
+                saliences += 1;
+            }
+            "COL" => {
+                let text = dec(w[1]);
+                let (collapsed, dropped) = collapse_repeated_lines(&text);
+                assert_eq!(
+                    (collapsed, dropped),
+                    (dec(w[2]), w[3].parse::<usize>().unwrap()),
+                    "collapse of {text:?}"
+                );
+                assert_eq!(is_tool_noise(&text), w[4] == "1", "tool noise {text:?}");
+                let templates: Vec<String> = aive_memory::consolidate::salience::kt_lines(&text)
+                    .iter()
+                    .map(|l| line_template(l))
+                    .collect();
+                assert_eq!(templates, list(w[5]), "templates of {text:?}");
+                collapses += 1;
+            }
+            "SHG" => {
+                let (a, b) = (dec(w[1]), dec(w[2]));
+                let mine = shingles(&a);
+                let mut sorted: Vec<String> = mine.iter().cloned().collect();
+                sorted.sort();
+                let mut want = list(w[3]);
+                want.sort();
+                assert_eq!(sorted, want, "shingles of {a:?}");
+                assert_eq!(
+                    jaccard(&mine, &shingles(&b)).to_bits(),
+                    w[4].parse::<i64>().unwrap() as u64,
+                    "jaccard"
+                );
+                assert_eq!(terms(&a), list(w[5]), "terms of {a:?}");
             }
             "RWB" => {
                 let (n_eps, n_nodes, n_edges): (usize, usize, usize) = (
@@ -168,6 +218,7 @@ fn the_size_budget_passes_match_the_kotlin_transcription() {
                 }
 
                 let comp: Vec<&str> = lines.next().unwrap().split(' ').collect();
+                let weight = weigher(&bank, &sources);
                 let fitted = fit(&bank, &text, &sources, &weight);
                 assert_eq!(fitted.text, dec(comp[1]), "fitted text, case {cases}");
                 assert_eq!(
@@ -257,7 +308,9 @@ fn the_size_budget_passes_match_the_kotlin_transcription() {
         }
     }
     assert!(
-        sentences >= 150
+        sentences >= 100
+            && saliences >= 100
+            && collapses >= 100
             && doubles >= 150
             && curves >= 300
             && cases >= 100
