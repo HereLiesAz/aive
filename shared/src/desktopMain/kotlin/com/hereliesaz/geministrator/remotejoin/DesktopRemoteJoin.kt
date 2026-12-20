@@ -46,6 +46,8 @@ class DesktopRemoteJoin(
             pairingCode = if (s?.running == true) codes.current() else null,
             codeSecondsLeft = codes.secondsLeft(),
             allowlist = savedAllowlist(),
+            certificateFile = certificateFile(),
+            certificatePasswordFile = certificatePasswordFile(),
             recent = recentLines.takeLast(12).reversed(),
             problem = problem,
             connections = s?.connections ?: 0,
@@ -56,7 +58,7 @@ class DesktopRemoteJoin(
 
     override fun allowlistProblem(allowlist: String): String? = try { IpAllowlist.parse(allowlist); null } catch (e: IllegalArgumentException) { e.message ?: "That list of addresses cannot be read" }
 
-    override suspend fun start(allowlist: String, port: Int, confirmedPublic: Boolean): String {
+    override suspend fun start(allowlist: String, port: Int, confirmedPublic: Boolean, certificateFile: String, certificatePasswordFile: String): String {
         if (synchronized(this) { server?.running == true }) return "It is already on."
         allowlistProblem(allowlist)?.let { problem = it; return it }
         if (allowsPublicAddresses(allowlist) && !confirmedPublic) {
@@ -65,12 +67,8 @@ class DesktopRemoteJoin(
         if (port !in 1024..65535) return "Choose a port between 1024 and 65535."
         val list = IpAllowlist.parse(allowlist)
         val cert = try {
-            val keystore = env["AIVE_REMOTE_JOIN_KEYSTORE"]?.takeIf { it.isNotBlank() }
-            if (keystore != null) {
-                // The person's own certificate: its password is read from a file they name, never typed into the app or kept by it.
-                val passFile = env["AIVE_REMOTE_JOIN_KEYSTORE_PASSWORD_FILE"]?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("AIVE_REMOTE_JOIN_KEYSTORE is set but AIVE_REMOTE_JOIN_KEYSTORE_PASSWORD_FILE is not")
-                JoinCertificates.fromKeystore(File(keystore), File(passFile).readText().trim().toCharArray(), selfSigned = false)
-            } else JoinCertificates.selfSigned(dir)
+            // The person's own certificate, when a file is named here or in AIVE_REMOTE_JOIN_KEYSTORE; otherwise the app makes its own.
+            if (certificateFile.isNotBlank()) JoinCertificates.supplied(certificateFile, certificatePasswordFile) else JoinCertificates.selfSigned(dir)
         } catch (e: Exception) {
             problem = e.message ?: "The certificate could not be made"
             return problem.orEmpty()
@@ -82,7 +80,7 @@ class DesktopRemoteJoin(
             return problem.orEmpty()
         }
         synchronized(this) { server = s; handler = h; certificate = cert; problem = null }
-        runCatching { prefs.put("allowlist", allowlist.take(400)); prefs.putInt("port", bound) }
+        runCatching { prefs.put("allowlist", allowlist.take(400)); prefs.putInt("port", bound); prefs.put("keystore", certificateFile.trim().take(400)); prefs.put("keystorePasswordFile", certificatePasswordFile.trim().take(400)) }
         codes.issue()
         note("remote join was switched on from the Host desk (allowed: ${if (allowlist.isBlank()) "your own networks" else allowlist.take(120)})")
         return "On, port $bound. Give the other computer the pairing code and the fingerprint shown here."
@@ -118,6 +116,10 @@ class DesktopRemoteJoin(
             appendLine("  AIVE_REMOTE_PAIRING_CODE=<the code shown on this desk, set just before it joins>")
         }.trimEnd()
     }
+
+    /** The certificate file last used, or the environment's when none was saved. Paths only: the password is never kept. */
+    private fun certificateFile(): String = runCatching { prefs.get("keystore", "") }.getOrDefault("").ifBlank { env["AIVE_REMOTE_JOIN_KEYSTORE"].orEmpty() }
+    private fun certificatePasswordFile(): String = runCatching { prefs.get("keystorePasswordFile", "") }.getOrDefault("").ifBlank { env["AIVE_REMOTE_JOIN_KEYSTORE_PASSWORD_FILE"].orEmpty() }
 
     private fun savedPort(): Int = runCatching { prefs.getInt("port", DEFAULT_PORT) }.getOrDefault(DEFAULT_PORT)
     private fun savedAllowlist(): String = runCatching { prefs.get("allowlist", "") }.getOrDefault("")

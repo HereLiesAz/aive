@@ -30,6 +30,11 @@ import com.hereliesaz.geministrator.resources.rolekit_remove
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
+// Example values shown in the empty fields: addresses and paths, not words, so they are not translated.
+private const val EXAMPLE_PLUGIN_URL = "https://github.com/owner/repo.git"
+private const val EXAMPLE_PLUGIN_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+private const val EXAMPLE_PLUGIN_FOLDER = "plugins/my-plugin"
+
 /**
  * Settings › Local agents › Plugins from a git repository: the address, the full commit id and a folder; Look inside shows, in plain words,
  * what the plugin holds (hooks and servers are listed and never installed); nothing is copied until the listed files are answered yes.
@@ -49,9 +54,9 @@ internal fun PluginSourceSection() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.plugin_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.plugin_detail), style = deviceDim)
-        HudField(url, { url = it }, "https://github.com/owner/repo.git", stringResource(Res.string.plugin_address))
-        HudField(commit, { commit = it.trim() }, "0123456789abcdef0123456789abcdef01234567", stringResource(Res.string.plugin_commit))
-        HudField(folder, { folder = it }, "plugins/my-plugin", stringResource(Res.string.plugin_folder))
+        HudField(url, { url = it }, EXAMPLE_PLUGIN_URL, stringResource(Res.string.plugin_address))
+        HudField(commit, { commit = it.trim() }, EXAMPLE_PLUGIN_COMMIT, stringResource(Res.string.plugin_commit))
+        HudField(folder, { folder = it }, EXAMPLE_PLUGIN_FOLDER, stringResource(Res.string.plugin_folder))
         HudAction(stringResource(Res.string.plugin_look), {
             scope.launch { files = null; said = emptyList(); summary = host.inspect(url, commit, folder); files = host.preview() }
         }, tag = "plugin-look")

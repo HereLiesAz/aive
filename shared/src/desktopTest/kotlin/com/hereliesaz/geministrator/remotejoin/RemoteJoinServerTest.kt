@@ -276,4 +276,18 @@ class RemoteJoinServerTest {
         assertFailsWith<Exception> { JoinCertificates.fromKeystore(java.io.File(dir, "missing.p12"), password, false) }
         assertFailsWith<Exception> { JoinCertificates.fromKeystore(java.io.File(dir, "join.p12"), "wrong".toCharArray(), false) }
     }
+
+    @Test
+    fun aSuppliedCertificateNamedByPathIsLoadedAndAMissingFileOrPasswordFileSaysSo() {
+        val dir = Files.createTempDirectory("remote-join-supplied").toFile()
+        val own = try { JoinCertificates.selfSigned(dir) } catch (e: IllegalStateException) { return }
+        val store = java.io.File(dir, "join.p12").absolutePath
+        val pass = java.io.File(dir, "join.pass").absolutePath
+        val loaded = JoinCertificates.supplied(" $store ", " $pass ")
+        assertEquals(own.fingerprint, loaded.fingerprint)
+        assertFalse(loaded.selfSigned)
+        assertTrue(assertFailsWith<IllegalStateException> { JoinCertificates.supplied(store, "") }.message.orEmpty().contains("password"))
+        assertTrue(assertFailsWith<IllegalStateException> { JoinCertificates.supplied("$store.none", pass) }.message.orEmpty().contains("no certificate file"))
+        assertTrue(assertFailsWith<IllegalStateException> { JoinCertificates.supplied(store, "$pass.none") }.message.orEmpty().contains("no password file"))
+    }
 }

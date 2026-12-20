@@ -671,6 +671,21 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     }
 
     /**
+     * Adds [count] floats of [floats], whole vertices already built elsewhere (the native core), to the translucent range, in pieces no
+     * larger than a first chunk so [FloatChunks.reserve] always has room.
+     */
+    fun appendGlass(floats: FloatArray, count: Int) {
+        require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
+        var from = 0
+        while (from < count) {
+            val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
+            val at = glassChunks.reserve(piece)
+            floats.copyInto(glassChunks.array, at, from, from + piece)
+            from += piece
+        }
+    }
+
+    /**
      * The memory network's strands ([cords] must all be [SpatialRenderCord.kind] `Memory`), built all at once: by the native core where
      * there is one ([buildMyceliumNative], which throws [NativeCoreUnavailable] rather than fall back), in the browser by [cord] here.
      */

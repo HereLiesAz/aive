@@ -4,6 +4,9 @@
     <string name="remotejoin_detail">Off by default, and off again every time The Aive starts. When it is on, a program on another computer (Claude Code, Codex or Gemini, say) that has the one-time code below can ask to work as one of your roles. Only that, and you still answer each join here. Everything it sends is untrusted text. Traffic is encrypted, and the other computer checks the fingerprint below, so it knows it reached this one.</string>
     <string name="remotejoin_addresses">Addresses allowed to connect (empty: your own networks only)</string>
     <string name="remotejoin_addresses_hint">for example 192.168.1.20 or 10.0.0.0/24</string>
+    <string name="remotejoin_certificate">Certificate file you supply (PKCS #12; empty: The Aive makes its own)</string>
+    <string name="remotejoin_certificate_password">File that holds that certificate's password (the password itself is never typed here or kept)</string>
+    <string name="remotejoin_certificate_hint">a full path to the file</string>
     <string name="remotejoin_turn_on">Turn it on</string>
     <string name="remotejoin_confirm_on">I understand: let computers on those addresses reach this one</string>
     <string name="remotejoin_confirm_public">I understand this includes addresses outside my own networks</string>
