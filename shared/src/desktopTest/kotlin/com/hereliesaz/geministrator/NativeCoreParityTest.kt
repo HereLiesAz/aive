@@ -54,10 +54,14 @@ import com.hereliesaz.geministrator.memory.MemoryVectorEmbedder
 import com.hereliesaz.geministrator.memory.NativeBackedMemoryTool
 import com.hereliesaz.geministrator.memory.NativeRecallOptions
 import com.hereliesaz.geministrator.memory.readBankNatively
+import com.hereliesaz.geministrator.memory.readBankSinceNatively
+import com.hereliesaz.geministrator.memory.snapshotOfNativeRows
 import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
+import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
+import com.hereliesaz.geministrator.memory.SettingsMemoryStore
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
 import com.hereliesaz.geministrator.memory.StoredVector
 import com.hereliesaz.geministrator.memory.MemoryVectorStore
@@ -1387,8 +1391,8 @@ class NativeCoreParityTest {
 
     /**
      * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md. A bank file Kotlin wrote (the real [desktopSqlMemoryStore]) is read whole and incrementally by Rust
-     * through [SqlMemoryStore.read] and [SqlMemoryStore.readSince] and by the store's own driver ([SqlMemoryStore.readInKotlin]): the same snapshot, record
-     * for record, in every case: an empty bank, a bank that has not moved, one that has grown, and a snapshot of another bank (not a prefix, so read whole).
+     * ([readBankNatively], [readBankSinceNatively]) and by the store's own driver ([SqlMemoryStore.read], [SqlMemoryStore.readSince], the oracle): the same
+     * snapshot, record for record, in every case: an empty bank, a bank that has not moved, one that has grown, and a snapshot of another bank (not a prefix, so read whole).
      * Not yet run: Gradle is not run for this change.
      */
     @Test
@@ -1397,7 +1401,11 @@ class NativeCoreParityTest {
         fun bankFile() = java.io.File.createTempFile("aive-native-bank-read", ".db").apply { delete(); deleteOnExit() }
         val file = bankFile()
         val store = desktopSqlMemoryStore(file)
-        assertEquals(store.readInKotlin(), store.read(), "an empty bank")
+        val json = SettingsMemoryStore.defaultJson
+        fun rust(path: java.io.File, previous: MemorySnapshot? = null) = snapshotOfNativeRows(
+            json, checkNotNull(if (previous == null) readBankNatively(path.absolutePath) else readBankSinceNatively(path.absolutePath, previous)), previous,
+        )
+        assertEquals(store.read(), rust(file), "an empty bank")
         val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), "s", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
         fun node(prefix: String, i: Int) = MemoryNode(
             id = MemoryNodeId("$prefix-$i"), kind = MemoryNodeKind.Context, text = "memory number $i about the daemon and the cache",
@@ -1419,10 +1427,10 @@ class NativeCoreParityTest {
                 ),
             ),
         )
-        val first = store.read()
-        assertEquals(store.readInKotlin(), first, "a whole read")
+        val first = rust(file)
+        assertEquals(store.read(), first, "a whole read")
         assertEquals(30, first.nodes.size)
-        assertSame(first, store.readSince(first), "a bank that has not moved is the earlier read itself")
+        assertSame(first, rust(file, first), "a bank that has not moved is the earlier read itself")
         assertTrue(
             store.commit(
                 first.revision,
@@ -1433,9 +1441,9 @@ class NativeCoreParityTest {
                 ),
             ),
         )
-        val second = store.readSince(first)
-        assertEquals(store.readInKotlin(), second, "an incremental read")
-        assertEquals(store.readSinceInKotlin(first), second)
+        val second = rust(file, first)
+        assertEquals(store.read(), second, "an incremental read")
+        assertEquals(store.readSince(first), second)
         assertEquals(35, second.nodes.size)
         assertSame(first.nodes[0], second.nodes[0], "the records the earlier read holds are shared, not decoded again")
         assertEquals(MemoryQueueStatus.Complete, second.queue.single().status, "the queue changes in place and is read fresh")
@@ -1443,7 +1451,7 @@ class NativeCoreParityTest {
         val other = desktopSqlMemoryStore(bankFile())
         assertTrue(other.commit(0, MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = (0 until 10).map { node("o", it) })))
         val foreign = other.read()
-        assertEquals(store.readInKotlin(), store.readSince(foreign), "an earlier read of another bank")
+        assertEquals(store.read(), rust(file, foreign), "an earlier read of another bank")
         assertFailsWith<NativeCoreUnavailable> { readBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath) }
         store.close()
         other.close()

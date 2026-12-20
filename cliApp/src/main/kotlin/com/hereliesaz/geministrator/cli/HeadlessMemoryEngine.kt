@@ -5,7 +5,6 @@ import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
-import com.hereliesaz.geministrator.memory.InMemoryMemoryStore
 import com.hereliesaz.geministrator.memory.MemoryBanks
 import com.hereliesaz.geministrator.memory.MemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryLayerController
@@ -15,7 +14,7 @@ import com.hereliesaz.geministrator.memory.MemoryQueueStatus
 import com.hereliesaz.geministrator.memory.MemorySessionEnvelope
 import com.hereliesaz.geministrator.memory.MemorySessionPart
 import com.hereliesaz.geministrator.memory.SettingsMemoryBankRegistry
-import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
+import com.hereliesaz.geministrator.memory.desktopMemoryBank
 import com.hereliesaz.geministrator.memory.memoryBankFileStem
 import com.hereliesaz.geministrator.persistence.InMemorySettings
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
@@ -54,12 +53,22 @@ class HeadlessMemoryEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock: Pair<FileChannel, FileLock>? = if (readOnly) null else acquireLock(bankDir)
     private val index = FileSettings(File(bankDir, INDEX_FILE), readOnly)
+    private val scratchDir: File? by lazy { if (readOnly) java.nio.file.Files.createTempDirectory("aive-memory-readonly").toFile() else null }
+
+    /** A private copy of [file] (an empty bank's path when it has none) that a read-only engine's bank may open and write without touching [bankDir]. */
+    private fun scratchCopyOf(file: File): File {
+        val copy = File(checkNotNull(scratchDir), file.name)
+        if (file.isFile && !copy.exists()) file.copyTo(copy)
+        return copy
+    }
+
     val lineage = MemoryLineage(index)
     val banks = MemoryBanks(
         openBank = { workflowId ->
             val file = File(bankDir, memoryBankFileStem(workflowId) + ".db")
-            if (readOnly && !file.isFile) InMemoryMemoryStore(allowExternalReferences = true)
-            else desktopSqlMemoryStore(file, allowExternalReferences = true)
+            // Every bank is Rust's (docs/RUST-MEMORY-SWITCHOVER.md, slice 7). A read-only engine opens a scratch copy (or an empty scratch bank where there is
+            // no file), so nothing under [bankDir] is created or changed and recall still has a file to read.
+            desktopMemoryBank(if (readOnly) scratchCopyOf(file) else file, allowExternalReferences = true)
         },
         registry = SettingsMemoryBankRegistry(index),
     )
@@ -148,6 +157,7 @@ class HeadlessMemoryEngine(
 
     override fun close() {
         scope.cancel()
+        if (readOnly) scratchDir?.deleteRecursively()
         lock?.let { (channel, held) -> held.release(); channel.close() }
     }
 

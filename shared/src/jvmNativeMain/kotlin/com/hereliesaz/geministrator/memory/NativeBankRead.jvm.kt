@@ -7,8 +7,6 @@ import uniffi.aive_ffi.BankRows
 import uniffi.aive_ffi.bankRead
 import uniffi.aive_ffi.bankReadSince
 
-internal actual val nativeBankReadSupported: Boolean = true
-
 internal fun BankRows.toKotlin() = NativeBankRows(
     revision = revision,
     whole = whole,
