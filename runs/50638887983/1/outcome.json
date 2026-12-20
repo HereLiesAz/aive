@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50638887983",
+  "attempt": "1",
+  "created_at": "2026-12-20T14:41:27Z",
+  "conclusion": "cancelled",
+  "target_sha": "2266359486fcb3bb52ae79d41ecdccf720df0a8d",
+  "target_ref": "claude/rust-agent-prims",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24543,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24543,
+        "sha": "4b7d670e0fa7e2528de7d4b553fee29e20d87650"
+      }
+    ]
+  }
+}
