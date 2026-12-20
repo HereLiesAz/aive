@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.chat.ChatPostStep
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
@@ -54,12 +55,52 @@ class HabitLaunchingTest {
         val plan = launching(listOf(habit(operation, "McpAction")), needsApproval = false)
             .plan(HabitLaunch(run, "event:WorkflowCreated", ref, 1L), id)
         val ready = assertIs<HabitLaunching.Plan.Ready>(plan)
-        val step = ready.definition.tasks.single()
+        assertEquals(2, ready.definition.tasks.size)
+        val step = ready.definition.tasks.first()
         assertEquals(TaskExecutor.ExternalService(ActionHabits.SERVICE, address), step.executor)
         assertTrue(step.id.value.startsWith(EventHabitCues.HABIT_TASK_PREFIX))
         assertEquals(operation, ready.operation)
         assertTrue(step.dependsOn.isEmpty())
+        // Its text goes to the keeper's chat with no model call and no approval task: the owner's ruling for a text-only macro.
+        val post = ready.definition.tasks.last()
+        assertTrue(ChatPostStep.isPost(post))
+        assertEquals(setOf(step.id), post.dependsOn)
+        assertTrue(ready.definition.tasks.none { it.executor is TaskExecutor.HumanApproval })
+        assertEquals(emptyList(), WorkflowGraphValidator.validate(ready.definition))
     }
+
+    @Test
+    fun theExemptionIsNarrowAndEveryOtherPostStillNeedsItsApproval() {
+        val read = launchStep(address)
+        val replayPost = ChatPostStep.replayPostTask(TaskDefinitionId("p"), read.id)
+        fun def(vararg t: com.hereliesaz.geministrator.domain.TaskDefinition) = com.hereliesaz.geministrator.domain.WorkflowDefinition(
+            id = id, name = "n", tasks = t.toList(), testDesignPolicy = com.hereliesaz.geministrator.domain.TestDesignPolicy.None,
+        )
+        fun refused(d: com.hereliesaz.geministrator.domain.WorkflowDefinition) =
+            WorkflowGraphValidator.validate(d).any { it is WorkflowValidationError.MissingStepApproval }
+        assertEquals(false, refused(def(read, replayPost)))
+        // The ordinary post operation, after the same step, is refused without its approval.
+        val ordinary = replayPost.copy(executor = TaskExecutor.ExternalService(com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE, "post"))
+        assertTrue(refused(def(read, ordinary)))
+        // A replay post after a step that is not a habit's step (an agent's words, a tool) is refused.
+        val other = com.hereliesaz.geministrator.domain.TaskDefinition(TaskDefinitionId("w"), "W", "w", roleId = null, executor = TaskExecutor.TestRunner())
+        assertTrue(refused(def(other, replayPost.copy(dependsOn = setOf(other.id)))))
+        // A habit step whose id the launch did not make is not one.
+        assertTrue(refused(def(read.copy(id = TaskDefinitionId("x")), replayPost.copy(dependsOn = setOf(TaskDefinitionId("x"))))))
+        // A habit step behind a non-habit step upstream is refused too.
+        assertTrue(refused(def(other, read.copy(dependsOn = setOf(other.id)), replayPost)))
+        // The executor sends nothing for a post the exemption does not cover.
+        val sent = mutableListOf<String>()
+        val integration = com.hereliesaz.geministrator.chat.ChatPostExecutorIntegration { sent += it; 1 }
+        assertEquals(false, ChatPostStep.isReadReplayPost(def(other, replayPost.copy(dependsOn = setOf(other.id))), replayPost.copy(dependsOn = setOf(other.id))))
+        assertEquals(0, sent.size)
+        assertTrue(integration.supports(replayPost.executor!!))
+    }
+
+    private fun launchStep(address: String) = com.hereliesaz.geministrator.domain.TaskDefinition(
+        TaskDefinitionId("${EventHabitCues.HABIT_TASK_PREFIX}launch-x-1"), "Habit: ${ActionHabits.operationOf(address)}", "read", roleId = null,
+        executor = ActionHabits.executorOf(address),
+    )
 
     @Test
     fun aMacroWhoseUsesWereGatedWaitsForAPersonFirst(): Unit = runBlocking {
@@ -133,8 +174,9 @@ class HabitLaunchingTest {
     fun aMultiStepMacroThatOnlyReadsStartsAsItsChainWithNoApprovalTask(): Unit = runBlocking {
         val seq = HabitSequences.refOf(listOf(operation, second))
         val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(false).plan(HabitLaunch(run, "keeper", seq, 1L), id))
-        assertEquals(2, ready.definition.tasks.size)
-        val (first, then) = ready.definition.tasks
+        assertEquals(3, ready.definition.tasks.size)
+        val (first, then, post) = ready.definition.tasks
+        assertEquals(setOf(then.id), post.dependsOn, "the last step's text is what is posted")
         assertTrue(first.dependsOn.isEmpty())
         assertEquals(setOf(first.id), then.dependsOn, "in the observed order")
         assertEquals("$operation then $second", ready.operation)
