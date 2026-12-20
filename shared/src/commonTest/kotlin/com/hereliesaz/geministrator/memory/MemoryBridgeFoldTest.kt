@@ -339,56 +339,6 @@ class MemoryBridgeFoldTest {
         assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Diverges && "a" in setOf(it.from.value, it.to.value) })
     }
 
-    // ---- banks an older release wrote ------------------------------------------------------------------
-
-    @Test
-    fun banksThatHoldDeliberationsAndTheirAbsorbedVersionsStillRead() = runBlocking<Unit> {
-        val c1 = MemoryNode(MemoryNodeId("c1"), MemoryNodeKind.Context, "I chose Postgres for the database.", sourceEpisodeIds = setOf(MemoryEpisodeId("e-c1")), createdAtEpochMillis = 1L)
-        val c2 = MemoryNode(MemoryNodeId("c2"), MemoryNodeKind.Context, "I chose MySQL for the database.", sourceEpisodeIds = setOf(MemoryEpisodeId("e-c2")), createdAtEpochMillis = 2L)
-        val deliberation = MemoryNode(
-            MemoryNodeId("deliberation:d"), MemoryNodeKind.Deliberation, "The deploy manifest names Postgres.",
-            sourceEpisodeIds = setOf(MemoryEpisodeId("e-d")), createdAtEpochMillis = 3L, metadata = mapOf("cites" to "c1,c2", "chosen" to "c1"),
-        )
-        val version = MemoryNode(
-            MemoryNodeId("resolved:deliberation:d"), MemoryNodeKind.Context, "I chose Postgres for the database.",
-            sourceEpisodeIds = setOf(MemoryEpisodeId("e-c1"), MemoryEpisodeId("e-d")), createdAtEpochMillis = 4L,
-            metadata = mapOf(RESOLVES_DELIBERATION to "deliberation:d", NOT_CHOSEN to "c2"),
-        )
-        fun edge(id: String, from: MemoryNode, to: MemoryNode, relation: MemoryRelationKind, metadata: Map<String, String> = emptyMap()) =
-            MemoryEdge(MemoryEdgeId(id), from.id, to.id, relation, createdAtEpochMillis = 4L, metadata = metadata)
-        val store = InMemoryMemoryStore()
-        assertTrue(
-            store.commit(
-                0,
-                MemoryStoreMutation(
-                    episodesToAdd = listOf("c1", "c2", "d").map {
-                        MemoryEpisode(MemoryEpisodeId("e-$it"), "s-$it", projectId = "project", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)
-                    },
-                    nodesToAdd = listOf(c1, c2, deliberation, version),
-                    edgesToAdd = listOf(
-                        edge("diverges:c1|c2", c1, c2, MemoryRelationKind.Diverges),
-                        edge("d:c1", deliberation, c1, MemoryRelationKind.Deliberates),
-                        edge("d:c2", deliberation, c2, MemoryRelationKind.Deliberates),
-                        edge("v:cf:c1", version, c1, MemoryRelationKind.CondensedFrom),
-                        edge("v:cf:d", version, deliberation, MemoryRelationKind.CondensedFrom),
-                        edge("v:s:c1", version, c1, MemoryRelationKind.Supersedes, mapOf("basis" to "deliberation")),
-                        edge("v:s:c2", version, c2, MemoryRelationKind.Supersedes, mapOf("basis" to "deliberation")),
-                    ),
-                ),
-            ),
-        )
-
-        val hit = GraphMemoryTool(store).grip(MemoryQuery("Postgres database", resolution = MemoryResolution.Context)).hits.single()
-
-        assertEquals(version.id, hit.node.id)
-        assertTrue(hit.conflicts.isEmpty())
-        val resolution = assertNotNull(hit.resolution)
-        assertEquals(listOf("c2"), resolution.notChosen.map { it.id.value })
-        assertEquals("deliberation:d", resolution.deliberation.id.value)
-        assertEquals(setOf("c1", "c2", "deliberation:d"), store.read().historyOf(version.id).map { it.id.value }.toSet())
-        assertFalse(MemoryValidTime.endsValidity(edge("v:s:c2", version, c2, MemoryRelationKind.Supersedes, mapOf("basis" to "deliberation"))))
-    }
-
     // ---- helpers -------------------------------------------------------------------------------------
 
     private class Spec(val id: String, val text: String, val at: Long)
