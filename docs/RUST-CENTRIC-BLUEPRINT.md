@@ -176,7 +176,7 @@ Terminal flicker and SSH/mux latency usually come from rewriting unchanged bytes
 3. Move MCP bridge and tool-runner supervision into aive-runtime. Replace long-lived subprocess and stream orchestration in Kotlin/JVM with structured tokio task trees wired into aive-core's command/event loop.
 4. Expose aive-ffi via uniffi and switch androidApp and desktopApp to thin snapshot consumers. Keep Compose UI, Android permissions, and desktop windowing in Kotlin while deleting duplicated state-management logic from shared.
 
-   **Built so far (step 4, two slices):** the second is `drawn_memory_indices`, the world's choice of which memory spores and links to draw, one batch each way.
+   **Built so far (step 4, three slices):** the third is `build_mycelium_mesh`, the memory network's mesh (the largest part of the world's vertices) built in Rust (`aive_core::mesh`), read back a chunk at a time from native memory. The second is `drawn_memory_indices`, the world's choice of which memory spores and links to draw, one batch each way.
 
    **First slice:** `aive-ffi` exports Echo advancement and an ABI version through UniFFI, with generated Kotlin bindings, cargo-ndk builds for arm64-v8a and x86_64 and a host library for the desktop JVM; `EchoHistory.advance` calls it. **Not built:** the `RenderSnapshot` crossing (one object per tick), the apps as snapshot consumers, deleting state logic from `shared`, a wasm32 binding for the web. See [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
 

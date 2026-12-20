@@ -8,6 +8,8 @@ Regenerates into a temp dir and compares with the repository, then validates:
   - every skill has name and description, and its name matches its folder
   - no bypass flags, no key-shaped text, no tokens in MCP configs
   - no memory tool, memory skill or memory command anywhere (memory is not a tool)
+  - every tool's method and path is a real control API route (ControlApi.kt), and no tool is missing its route
+  - every `aive <command>` and every endpoint a capability names exists in the headless CLI or the control API
 """
 import filecmp
 import json
@@ -22,6 +24,8 @@ sys.path.insert(0, HERE)
 import generate  # noqa: E402
 
 TOOLS_KT = os.path.join(ROOT, "mcpBridge/src/main/kotlin/com/hereliesaz/geministrator/mcpbridge/Tools.kt")
+CONTROL_API_KT = os.path.join(ROOT, "shared/src/commonMain/kotlin/com/hereliesaz/geministrator/control/ControlApi.kt")
+CLI_DIR = os.path.join(ROOT, "cliApp/src/main/kotlin")
 errors = []
 
 
@@ -32,6 +36,65 @@ def err(m):
 def real_tools():
     src = open(TOOLS_KT, encoding="utf8").read()
     return set(re.findall(r'Tool\(\s*"(aive_[a-z_]+)"', src))
+
+
+def tool_routes():
+    """(name, METHOD, path) for every Tool(...) in Tools.kt: the constructor is name, description, method, path."""
+    src = open(TOOLS_KT, encoding="utf8").read()
+    return re.findall(r'Tool\(\s*"(aive_[a-z_]+)",\s*"(?:[^"\\]|\\.)*",\s*"(GET|POST|PUT|PATCH|DELETE)",\s*"(/[^"]*)"', src)
+
+
+def control_routes():
+    src = open(CONTROL_API_KT, encoding="utf8").read()
+    return set(re.findall(r'ControlRoute\(ControlMethod\.(GET|POST|PUT|PATCH|DELETE),\s*"(/[^"]*)"', src))
+
+
+def cli_source():
+    out = []
+    for d, _, fs in os.walk(CLI_DIR):
+        for f in fs:
+            if f.endswith(".kt"):
+                out.append(open(os.path.join(d, f), encoding="utf8").read())
+    return "\n".join(out)
+
+
+def check_grounding(cat):
+    """Every tool maps to a real route and every CLI command and endpoint a skill names exists (a skill must not teach a call that is not there)."""
+    tools, routes = tool_routes(), control_routes()
+    if len(tools) != len(real_tools()):
+        err("could not read every tool's method and path from Tools.kt (%d of %d)" % (len(tools), len(real_tools())))
+    if len(routes) < 20:
+        err("could not read the route table from ControlApi.kt (found %d)" % len(routes))
+    def shape(path):
+        return re.sub(r"\{[^}]*\}", "{}", path)
+
+    routes = {(m, shape(p)) for m, p in routes}
+    tools = [(n, m, shape(p)) for n, m, p in tools]
+    for name, method, path in tools:
+        if (method, path) not in routes:
+            err("tool %s maps to %s %s, which is not a control API route" % (name, method, path))
+    mapped = {(m, p) for _, m, p in tools}
+    # A route with no tool is allowed (some are for other callers); a session route without one would strand the session skills.
+    for m, p in sorted(r for r in routes if r[1].startswith("/sessions/")):
+        if (m, p) not in mapped:
+            err("session route %s %s has no bridge tool" % (m, p))
+    cli = cli_source()
+    api = open(CONTROL_API_KT, encoding="utf8").read()
+    for c in cat["capabilities"]:
+        for line in c.get("cli", []):
+            words = line.split()
+            if len(words) < 2 or words[0] != "aive":
+                continue
+            verb = words[1]
+            sub = words[2] if len(words) > 2 and re.fullmatch(r"[a-z]+", words[2]) else None
+            # `aive hives list` is `command("hives list", ...)`; `aive run` or `aive serve` is a quoted word in the CLI's own dispatch.
+            pattern = r'"%s %s"' % (verb, sub) if sub else r'"%s"' % verb
+            if not re.search(pattern, cli):
+                err("capability %s names `%s`, but the CLI has no such command (%s)" % (c["id"], line, pattern))
+        for ep in c.get("endpoints", []):
+            path = ep.split()[-1]
+            if path not in api:
+                err("capability %s names endpoint %s, which ControlApi does not serve" % (c["id"], ep))
 
 
 def files_under(base, subs):
@@ -83,6 +146,7 @@ def validate(files):
     if len(tools) < 20:
         err("could not read the tool list from Tools.kt (found %d)" % len(tools))
     cat = generate.load()
+    check_grounding(cat)
     for c in cat["capabilities"]:
         for t in c["tools"]:
             if t not in tools:

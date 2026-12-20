@@ -1,0 +1,9 @@
+package com.hereliesaz.geministrator
+
+// The browser cannot load a native library; the Rust crate has no wasm32 binding yet (docs/NATIVE-LIBRARIES.md): the caller builds the strands.
+internal actual fun buildMyceliumNative(
+    cords: List<SpatialRenderCord>,
+    keepEvery: Int,
+    cinematic: Boolean,
+    sink: (FloatArray, Int) -> Unit,
+): Boolean = false
