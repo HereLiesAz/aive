@@ -1950,8 +1950,60 @@ class MemoryLayerController(
                 val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
                 body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
             }
-            .map { "proc:${it.operation}@${it.version}" }
-        return (exact + slottedHabitRefs(workflow, habits, fillText, state)).distinct()
+            .map { it.operation to "proc:${it.operation}@${it.version}" }
+        // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
+        val chains = sequenceHabitRefs(workflow, habits, text, state)
+        val inChains = chains.flatMap { it.first }.toSet()
+        return (exact.filterNot { it.first in inChains }.map { it.second } + chains.map { it.second } +
+            slottedHabitRefs(workflow, habits, fillText, state)).distinct()
+    }
+
+    /**
+     * The sequences of action habits (several calls an agent made one after another, in the same order, in several runs: the observed order,
+     * never a claim that one caused the next) the event recalls: every step is eligible as a single habit is, and the event says every value
+     * of the first call, which is the cue the macro answers. Each is the operations of its steps and its reference (`seq:`).
+     */
+    private suspend fun sequenceHabitRefs(
+        workflow: String,
+        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+        text: String,
+        state: com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState,
+    ): List<Pair<List<String>, String>> {
+        val usable = habits.filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }.map { it.operation }.toSet()
+        val catalog = procedureCatalog ?: return emptyList()
+        return formedSequences(workflow)
+            .filter { sequence -> sequence.operations.all { it in usable } }
+            .filter { sequence ->
+                val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(sequence.operations.first()) ?: return@filter false
+                val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
+                body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
+            }
+            .map { it.operations to com.hereliesaz.geministrator.memory.procedural.HabitSequences.refOf(it.operations) }
+    }
+
+    /**
+     * The chained tasks a sequence reference proposes for [workflowId]: the formed sequence of exactly those operations, each step an
+     * eligible action habit, each approval showing its exact call. Refused otherwise, with the reason.
+     */
+    suspend fun habitSequenceTasks(
+        workflowId: String,
+        ref: String,
+        idPrefix: String,
+    ): com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult {
+        val refused = { why: String -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Refused(why) }
+        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return refused("Habit replay is off.")
+        val operations = com.hereliesaz.geministrator.memory.procedural.HabitSequences.operationsOf(ref) ?: return refused("That is not a sequence reference.")
+        if (operations.any { !com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) }) return refused("Only a sequence of an agent's own calls is replayed this way.")
+        val sequence = formedSequences(workflowId).firstOrNull { it.operations == operations } ?: return refused("No sequence of those steps has formed.")
+        val usable = formedHabits(workflowId).filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
+        val result = com.hereliesaz.geministrator.memory.procedural.HabitInvocation.proposeSequence(sequence, usable, idPrefix)
+        if (result !is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed) return result
+        return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed(
+            result.tasks.mapIndexed { index, task ->
+                val body = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operations[index])?.let { actionBody(workflowId, it) }
+                if (body == null) task else task.copy(objective = body.describe() + ". " + task.objective)
+            },
+        )
     }
 
     /** The exact bodies of [habits] from the sidecar, each with the habit that holds it. A body that is not there reads as none. */
@@ -2958,6 +3010,7 @@ class MemoryLayerController(
             }
         }
         MemoryRuntimeBridge.habitLaunchProposer = { workflowId, ref, idPrefix -> habitRefTask(workflowId, ref, idPrefix) }
+        MemoryRuntimeBridge.habitSequenceProposer = { workflowId, ref, idPrefix -> habitSequenceTasks(workflowId, ref, idPrefix) }
         MemoryRuntimeBridge.habitRefProposer = { ref, idPrefix ->
             selectedWorkflow()?.let { habitRefTask(it, ref, idPrefix) }
                 ?: com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Memory is not attached to a workflow.")
