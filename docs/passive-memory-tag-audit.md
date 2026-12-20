@@ -14,7 +14,7 @@ Searched for: provider `sendMessage`, `provider.start`, `draftPlanWithUsage`, `r
 | `...sendMemoryMessage` | memory's own text from the observer | none, by design (already the cue text; a second recall would loop) | intentional |
 | `...startSession` (`provider.start`) | entry for every new session | `withRecalledMemory(newSession = true)` | covered |
 | `...draftPlanWithUsage` | provider plan drafts | `withRecalledMemory()` | covered |
-| `...reconnect` | resumed session | observer `onSessionReconnected`; no new model text | roadmap: reconnect without request context still open |
+| `...reconnect` | resumed session | observer `onSessionReconnected`; no new model text. Both coordinator paths (`resume` and the mid-cycle `mergeHandles`) now reconnect with the rebuilt request, so the session's later messages carry cues (a session whose task or role is no longer defined is reconnected without context and gets none) | covered, except a session whose task or role is gone |
 | `DirectChatMemory.planner` / `reviewer` | launch and draft planners, companions, repair, plan review | scoped cue adapter | covered (`planAndDecide`, `draftSwarm`, `repairFailureEscalation`, Hall Monitor trial) |
 | `DirectChatMemory.voice` / `configuredVoice` | disputes, training, research facts, collective answer, peer advisory, Queen wording | scoped cue adapter | covered |
 | Tutorial planner / reviewer / writer | `TutorialLaunch` | scoped cue adapter | covered |

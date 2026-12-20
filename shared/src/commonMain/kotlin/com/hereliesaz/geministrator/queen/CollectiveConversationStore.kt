@@ -76,7 +76,7 @@ internal data class CollectiveConversation(
                 val clean = text.trim()
                 if (clean.isBlank()) return
                 add(MemoryBankRequest(
-                    sourceSessionId = "$id:turn:legacy:$index:$slot",
+                    sourceSessionId = "$id:turn:transcript:$index:$slot",
                     text = clean,
                     label = label.take(512),
                     sourceKind = kind,

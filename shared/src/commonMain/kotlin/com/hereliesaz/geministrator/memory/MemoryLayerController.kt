@@ -1978,7 +1978,7 @@ class MemoryLayerController(
             require(requests.map { it.sourceSessionId }.distinct().size == requests.size)
             require(requests.all { request ->
                 val scope = request.scope
-                request.sourceSessionId.startsWith("$conversationId:turn:legacy:") &&
+                request.sourceSessionId.startsWith("$conversationId:turn:transcript:") &&
                     scope == MemoryBankScope(workflowRunId = conversationId, roleId = scope.roleId) &&
                     request.occurredAtEpochMillis == null &&
                     when (request.sourceKind) {

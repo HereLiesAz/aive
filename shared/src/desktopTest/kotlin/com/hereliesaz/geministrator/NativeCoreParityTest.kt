@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.memory.WebGroup
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -156,5 +157,61 @@ class NativeCoreParityTest {
         val message = NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)").message.orEmpty()
         assertEquals(ErrorKind.NativeCore, classifyError(message))
         assertFailsWith<NativeCoreUnavailable> { throw NativeCoreUnavailable("x") }
+    }
+
+    private fun spore(id: String, weight: Float, x: Float, y: Float = 0f, z: Float = 0f) =
+        SpatialSpore(id, WebGroup.Phrase, "note", weight, SpatialPoint(x, y, z))
+
+    private fun link(id: String, from: String, to: String, weight: Float) =
+        SpatialAssociation(id, from, to, "near", weight, emptyList())
+
+    private fun sameDrawn(
+        spores: List<SpatialSpore>, links: List<SpatialAssociation>, focus: SpatialPoint?, maxSpores: Int, maxLinks: Int,
+    ) {
+        val kotlin = drawnMemoryInKotlin(spores, links, focus, maxSpores, maxLinks)
+        val rust = drawnMemory(spores, links, focus, maxSpores, maxLinks)
+        assertEquals(kotlin, rust, "Rust and Kotlin disagree for ${spores.size} spores, focus=$focus, budget=$maxSpores/$maxLinks")
+    }
+
+    @Test
+    fun drawnMemoryChoosesLikeKotlinAtTheEdges() {
+        val row = (0 until 10).map { spore("s$it", 1f + it, it.toFloat()) }
+        val origin = SpatialPoint(0f, 0f, 0f)
+        sameDrawn(emptyList(), emptyList(), origin, 5, 5)
+        sameDrawn(row, emptyList(), null, 4, 10)
+        sameDrawn(row, emptyList(), origin, 10, 10)
+        sameDrawn(row, emptyList(), origin, 5, 10)
+        sameDrawn(row, emptyList(), origin, 0, 0)
+        // Equal weights and equal distances: only the id decides, UTF-16 order included.
+        val tied = listOf("b", "a", "\uFF5E", "\uD83D\uDE00", "", "c").map { spore(it, 1f, 0f) }
+        sameDrawn(tied, emptyList(), SpatialPoint(2f, 0f, 0f), 3, 10)
+        sameDrawn(tied.reversed(), emptyList(), null, 3, 10)
+        // Weights Kotlin orders unusually: negative zero below zero, NaN above everything.
+        val odd = listOf(spore("z", 0f, 0f), spore("nz", -0f, 0f), spore("n", Float.NaN, 0f), spore("p", Float.POSITIVE_INFINITY, 0f))
+        sameDrawn(odd, emptyList(), null, 4, 10)
+        sameDrawn(odd, emptyList(), SpatialPoint(1f, 0f, 0f), 3, 10)
+    }
+
+    @Test
+    fun drawnMemoryAgreesWithKotlinOnRandomMemories() {
+        val glyphs = listOf("a", "b", "c", "\uFF5E", "\uD83D\uDE00", "x")
+        var cases = 0
+        for (seed in 1..400) {
+            val rng = Random(seed)
+            val n = rng.nextInt(0, 80)
+            val spores = List(n) { i ->
+                // Coarse weights and positions make ties common.
+                spore(glyphs.random(rng) + i, rng.nextInt(0, 6) / 2f, rng.nextInt(-3, 4).toFloat(), rng.nextInt(-2, 3).toFloat(), rng.nextInt(-2, 3).toFloat())
+            }
+            val links = List(rng.nextInt(0, 120)) { k ->
+                val from = if (n == 0) "none" else spores.random(rng).id
+                val to = if (n == 0 || rng.nextInt(10) == 0) "gone" else spores.random(rng).id
+                link(glyphs.random(rng) + k, from, to, rng.nextInt(0, 5) / 2f)
+            }
+            val focus = if (rng.nextBoolean()) null else SpatialPoint(rng.nextInt(-3, 4).toFloat(), 0f, 0f)
+            sameDrawn(spores, links, focus, rng.nextInt(0, 40), rng.nextInt(0, 60))
+            cases++
+        }
+        assertEquals(400, cases)
     }
 }
