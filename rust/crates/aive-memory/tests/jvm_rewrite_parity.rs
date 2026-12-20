@@ -115,6 +115,7 @@ fn the_size_budget_passes_match_the_kotlin_transcription() {
                         project_id: Some(dec(p[2])),
                         created_at: p[3].parse().unwrap(),
                         has_deliberation: p[4] == "1",
+                        ..Default::default()
                     });
                 }
                 for _ in 0..n_nodes {
