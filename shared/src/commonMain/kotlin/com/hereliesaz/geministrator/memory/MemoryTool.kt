@@ -145,7 +145,9 @@ class GraphMemoryTool(
     private suspend fun bankIndex(bank: PhysicalBank, revision: Long): BankRecall {
         suspend fun build(): BankRecall {
             val snapshot = bank.store.read()
-            return kotlinx.coroutines.withContext(indexDispatcher) { BankRecall.build(snapshot, bank.identity) }
+            // A bank that has only grown since an index of it that is still held is advanced from that one: only the new rows are tokenized.
+            val earlier = indexBudget?.latestBank(bank.identity) ?: cachedIndex?.parts?.firstOrNull { it.identity == bank.identity }
+            return kotlinx.coroutines.withContext(indexDispatcher) { earlier?.advanced(snapshot) ?: BankRecall.build(snapshot, bank.identity) }
                 .also { MemoryIndexProbe.onBuild?.invoke(snapshot, it) }
         }
         val budget = indexBudget ?: return cachedIndex?.parts?.firstOrNull { it.identity == bank.identity && it.revision == revision } ?: build()
@@ -1414,12 +1416,16 @@ internal class MemoryBm25Index private constructor(accumulated: Accumulator, nod
     }
 
     /** The tokenizing pass, one memory at a time, so it can be run whole or in yielding chunks ([build]) with the same result. */
-    private class Accumulator(size: Int) {
-        val fields = HashMap<MemoryNodeId, Fields>(size * 2)
-        val postings = HashMap<String, MutableList<MemoryNodeId>>()
-        var textTotal = 0L
-        var aliasTotal = 0L
-        var metaTotal = 0L
+    private class Accumulator(size: Int, from: MemoryBm25Index? = null) {
+        val fields: HashMap<MemoryNodeId, Fields> = if (from != null) HashMap(from.fields) else HashMap(size * 2)
+        val postings: HashMap<String, MutableList<MemoryNodeId>> = if (from != null) HashMap(from.postings) else HashMap()
+        var textTotal = from?.textTotal ?: 0L
+        var aliasTotal = from?.aliasTotal ?: 0L
+        var metaTotal = from?.metaTotal ?: 0L
+
+        /** Postings lists copied from [from]'s index: copied on first write, because the index they came from is still in use. */
+        private val shared = from != null
+        private val owned = HashSet<String>()
 
         fun add(node: MemoryNode) {
             val text = node.text.memoryTermCounts()
@@ -1429,14 +1435,22 @@ internal class MemoryBm25Index private constructor(accumulated: Accumulator, nod
             textTotal += text.values.sum()
             aliasTotal += aliases.values.sum()
             metaTotal += meta.values.sum()
-            (text.keys + aliases.keys + meta.keys).forEach { term -> postings.getOrPut(term) { mutableListOf() } += node.id }
+            (text.keys + aliases.keys + meta.keys).forEach { term ->
+                val list = if (!shared || term in owned) {
+                    postings.getOrPut(term) { mutableListOf() }
+                } else {
+                    owned += term
+                    ArrayList(postings[term].orEmpty()).also { postings[term] = it }
+                }
+                list += node.id
+            }
         }
     }
 
     constructor(nodes: List<MemoryNode>) : this(Accumulator(nodes.size).also { acc -> nodes.forEach(acc::add) }, nodes.size)
 
-    private val fields = accumulated.fields
-    private val postings = accumulated.postings
+    private val fields: Map<MemoryNodeId, Fields> = accumulated.fields
+    private val postings: Map<String, MutableList<MemoryNodeId>> = accumulated.postings
     private val documents = nodeCount.coerceAtLeast(1)
     internal val textTotal: Long = accumulated.textTotal
     internal val aliasTotal: Long = accumulated.aliasTotal
@@ -1444,6 +1458,17 @@ internal class MemoryBm25Index private constructor(accumulated: Accumulator, nod
     private val averageText = (accumulated.textTotal.toDouble() / documents).coerceAtLeast(1.0)
     private val averageAliases = (accumulated.aliasTotal.toDouble() / documents).coerceAtLeast(1.0)
     private val averageMeta = (accumulated.metaTotal.toDouble() / documents).coerceAtLeast(1.0)
+
+    /**
+     * This index plus [added] (memories new since it was built; ids it does not hold): only the new memories are tokenized, the rest is shared, so
+     * the result equals `MemoryBm25Index(old + added)` (BankRecall.advanced). This index stays valid and unchanged for whoever still reads it.
+     */
+    internal fun advancedBy(added: List<MemoryNode>): MemoryBm25Index {
+        if (added.isEmpty()) return this
+        val acc = Accumulator(added.size, this)
+        added.forEach(acc::add)
+        return MemoryBm25Index(acc, acc.fields.size)
+    }
 
     /** How many memories this index covers. */
     internal val documentCount: Int get() = fields.size
