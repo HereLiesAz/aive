@@ -359,7 +359,8 @@ dependencies {
     // LiteRT-LM small-task runtime; in both flavors, like ONNX Runtime.
     implementation(libs.litertlm.android)
     implementation(libs.commons.compress)
-    implementation(libs.djl.huggingface.tokenizers)
+    // DJL pulls the JNA jar too; the JNA AAR (shared) is the Android copy.
+    implementation(libs.djl.huggingface.tokenizers) { exclude(group = "net.java.dev.jna", module = "jna") }
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.ktor.client.mock)
 }
