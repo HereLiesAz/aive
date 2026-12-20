@@ -12,6 +12,7 @@ use super::bm25::{self, Bm25Scoring, Fields};
 use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
 use crate::bank::terms::{memory_terms, query_tokens, TAG_KEYWORDS};
+use crate::consolidate::language::{Pos, WordNetLexicon};
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -548,13 +549,14 @@ impl RecallIndex {
     }
 
     /// Keyword relevance per active node for `terms` and their adjacent pairs and triples (multi-word
-    /// lemmas), restricted to `scoped`. Words are tried as written; the base forms a loaded WordNet adds
-    /// (`keywordForms`) are not (no lexicon is ported).
+    /// lemmas), restricted to `scoped`. Each single word is also tried in its WordNet base forms (`keywordForms`)
+    /// when a lexicon is loaded.
     pub fn keyword_matches(
         &self,
         query_text: &str,
         terms: &[String],
         scoped: &dyn Fn(&MemoryNodeId) -> bool,
+        word_net: Option<&dyn WordNetLexicon>,
     ) -> HashMap<MemoryNodeId, f32> {
         if terms.is_empty() || self.keywords_empty() {
             return HashMap::new();
@@ -566,7 +568,13 @@ impl RecallIndex {
                 all.push(w.join(" "));
             }
         }
-        self.match_keywords(&all)
+        let mut tried: Vec<String> = Vec::with_capacity(all.len());
+        for term in all {
+            let forms = keyword_forms(&term, word_net);
+            tried.push(term);
+            tried.extend(forms);
+        }
+        self.match_keywords(&tried)
             .into_iter()
             .filter(|(id, _)| scoped(id))
             .map(|(id, w)| {
@@ -891,5 +899,17 @@ impl RecallGraph<'_> {
                 }
             })
             .collect()
+    }
+}
+
+/// `keywordForms`: the base forms a keyword is also tried in (single words only, and only when WordNet is loaded): the noun forms, then the verb forms.
+pub fn keyword_forms(term: &str, word_net: Option<&dyn WordNetLexicon>) -> Vec<String> {
+    match word_net {
+        Some(wn) if !term.contains(' ') => {
+            let mut forms = wn.base_forms(term, Pos::Noun);
+            forms.extend(wn.base_forms(term, Pos::Verb));
+            forms
+        }
+        _ => Vec::new(),
     }
 }
