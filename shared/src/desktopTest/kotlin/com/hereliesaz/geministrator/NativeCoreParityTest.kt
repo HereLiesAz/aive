@@ -121,6 +121,7 @@ import com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun
 import com.hereliesaz.geministrator.memory.procedural.applyReplayLedgerNatively
 import com.hereliesaz.geministrator.memory.procedural.decideReplayNatively
 import com.hereliesaz.geministrator.memory.procedural.eligibleHabitRefsNatively
+import com.hereliesaz.geministrator.memory.procedural.habitRefsRecallNatively
 import com.hereliesaz.geministrator.memory.procedural.generalizeReplayNatively
 import com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively
 import com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively
@@ -2359,5 +2360,40 @@ class NativeCoreParityTest {
         assertEquals(emptyList(), HabitSequences.form(traces), "no exact call repeated, so the plain rule forms nothing")
         assertEquals(emptyList(), formSlottedSequencesNatively(traces, emptyMap()))
         assertEquals(emptyList(), formSlottedSequencesNatively(traces.take(2), frames))
+    }
+
+    private fun recallBody(args: JsonObject, gate: ActionGate = ActionGate.None) =
+        ActionBody(operation = "mcp:srv/close_issue", args = args, gate = gate, effectHint = false)
+
+    private suspend fun recallReceipts(body: ActionBody, uses: Int, from: Long) = (0 until uses).map { u ->
+        com.hereliesaz.geministrator.memory.procedural.ActionHabits.receipt(
+            "wf", "p", "call-$from-$u", body.address(), failed = false, atEpochMillis = from + u, needsApproval = body.needsApproval,
+        )
+    }
+
+    /** The recall answers what Kotlin's rules answer for an exact call (eligible by the ledger, every cue word said) and fills a fold as `SlottedActionBody.fill` does. */
+    @Test
+    fun theNativeRecallAnswersWhatKotlinsRulesAnswer(): Unit = kotlinx.coroutines.runBlocking {
+        NativeCore.require()
+        val exact = recallBody(buildJsonObject { put("query", "flaky test") })
+        val traces = recallReceipts(exact, 3, 10)
+        val eligible = eligibleHabitRefsNatively(traces, "{}")
+        val said = "CI says the flaky test is back"
+        assertTrue(EventCues.matches(said, EventCues.cueWordsOf(exact)))
+        val found = habitRefsRecallNatively("wf", traces, listOf(exact), "{}", said, said)
+        assertEquals(eligible, found.refs, "an exact call: the eligible habit whose cue words the event says")
+        assertEquals(emptyList(), found.filled)
+        assertEquals(emptyList(), habitRefsRecallNatively("wf", traces, listOf(exact), "{}", "a different failure", "a different failure").refs)
+        assertEquals(emptyList(), habitRefsRecallNatively("wf", traces, listOf(exact), null, said, said).refs, "replay off answers nothing")
+        assertEquals(emptyList(), habitRefsRecallNatively("wf", traces.take(2), listOf(exact), "{}", said, said).refs, "two uses are not a habit")
+
+        val a = recallBody(buildJsonObject { put("issue", 101); put("repo", "acme/app") })
+        val b = recallBody(buildJsonObject { put("issue", 202); put("repo", "acme/app") })
+        val fold = checkNotNull(SlottedActionBody.derive(listOf(a, b)))
+        val event = "close issue 303 in acme/app"
+        val want = checkNotNull(fold.fill(event))
+        val folded = habitRefsRecallNatively("wf", recallReceipts(a, 3, 10) + recallReceipts(b, 3, 100), listOf(a, b), "{}", "close issue 303", event)
+        assertEquals(listOf(want), folded.filled, "the call the event fills is the Kotlin fold's")
+        assertTrue(folded.refs.any { it.contains(want.address()) })
     }
 }

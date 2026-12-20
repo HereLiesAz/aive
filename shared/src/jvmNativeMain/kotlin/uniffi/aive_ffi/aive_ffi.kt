@@ -837,6 +837,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_decisions_parse(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_refs_recall(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_catalogue(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_decide(
@@ -1205,6 +1207,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_decisions_parse(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_refs_recall(`workflowId`: RustBuffer.ByValue,`traces`: RustBuffer.ByValue,`bodies`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`fillText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_catalogue(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_decide(`ledger`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,`allowed`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1499,6 +1503,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_decisions_parse() and 0xFFFF) != 60417) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_refs_recall() and 0xFFFF) != 15468) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_replay_catalogue() and 0xFFFF) != 53376) {
@@ -7911,6 +7918,53 @@ public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitO
             FfiConverterInt.write(value.`usesSince`, buf)
             FfiConverterOptionalInt.write(value.`alternativeUses`, buf)
             FfiConverterBoolean.write(value.`retired`, buf)
+    }
+}
+
+
+
+/**
+ * What `habit_refs_for` answers: the references an event recalls, and the calls it filled, each as the sidecar artifact (`digest`,
+ * `source`) Kotlin writes to the workflow's own sidecar if it is not there (content-addressed, so the same call is kept once).
+ */
+data class HabitRefsRecord (
+    var `refs`: List<kotlin.String>
+    , 
+    var `filledDigests`: List<kotlin.String>
+    , 
+    var `filledSources`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitRefsRecord: FfiConverterRustBuffer<HabitRefsRecord> {
+    override fun read(buf: ByteBuffer): HabitRefsRecord {
+        return HabitRefsRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitRefsRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`refs`) +
+            FfiConverterSequenceString.allocationSize(value.`filledDigests`) +
+            FfiConverterSequenceString.allocationSize(value.`filledSources`)
+    )
+
+    override fun write(value: HabitRefsRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`refs`, buf)
+            FfiConverterSequenceString.write(value.`filledDigests`, buf)
+            FfiConverterSequenceString.write(value.`filledSources`, buf)
     }
 }
 
@@ -18766,6 +18820,33 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The references an event recalls for `workflow_id`: `aive_memory::habits::macros::habit_refs_for` over the receipts (`traces`, the
+         * JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
+         * its canonical form is read at its canonical address, so it never answers for another), and the replay ledger text (`None`: replay is
+         * off and nothing is answered). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
+         * Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
+         * keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
+         */
+    @Throws(FfiException::class) fun `habitRefsRecall`(`workflowId`: kotlin.String, `traces`: List<kotlin.String>, `bodies`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?, `text`: kotlin.String, `fillText`: kotlin.String): HabitRefsRecord {
+            return FfiConverterTypeHabitRefsRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_refs_recall(
+    
+        
+        FfiConverterString.lower(`workflowId`),
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterSequenceString.lower(`bodies`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),
+        FfiConverterOptionalString.lower(`ledger`),
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`fillText`),_status)
 }
     )
     }

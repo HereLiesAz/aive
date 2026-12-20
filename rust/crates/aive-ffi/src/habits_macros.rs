@@ -7,8 +7,12 @@
 //! the JSON text of Kotlin's `ActionBody`. Text-only macros post to chat with no model call and need no approval, and an effect macro
 //! needs approval through the existing gates: `needs_approval` only reports what the original call needed. Nothing is deleted.
 //!
-//! Not exported (stays Kotlin): the stateful event-cue matcher (`EventHabitCues`), the macro planner and the task builders
-//! (`MacroSource`, `add_proposed_tasks`, `plan_launch`), which read the app's stores and build workflow tasks.
+//! The macro planner's recall, `habit_refs_for` (`aive_memory::habits::macros`), is exported too: a [`MacroSource`] over the receipts,
+//! the sidecar bodies and the replay ledger Kotlin hands in, answering the references an event recalls (an exact call, a multi-step
+//! chain, a slotted chain or fold filled from the event) and the filled calls Kotlin writes to the sidecar.
+//!
+//! Not exported (stays Kotlin): the stateful event-cue matcher (`EventHabitCues`), the task builders (`add_proposed_tasks`,
+//! `plan_launch`), which read the app's stores and build workflow tasks.
 //!
 //! Oracles: Kotlin `HabitDecisions.parse`, `ActionBody`, `SlottedActionBody` and `EventCues`; `NativeCoreParityTest` keeps them equal.
 
@@ -19,8 +23,15 @@ use aive_memory::habits::action::{
 use aive_memory::habits::codex;
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
+use aive_memory::habits::formation::{executions, form, FormedHabit, HabitSettings};
 use aive_memory::habits::json::Jv;
+use aive_memory::habits::macros::{habit_refs_for, MacroSource};
+use aive_memory::habits::replay::ReplayLedgerState;
+use aive_memory::habits::sequences::{self, FormedSequence, SlottedSequence};
+use aive_memory::habits::store::ProcedureArtifact;
 use aive_memory::habits::trace::ProcedureDeliberationOutcome;
+use aive_memory::habits::trace::ProcedureTrace;
+use std::collections::HashMap;
 
 fn invalid(reason: impl std::fmt::Display) -> FfiError {
     FfiError::ProcedureInvalid {
@@ -200,6 +211,110 @@ pub fn action_fold(bodies: Vec<String>, event_text: String) -> Result<ActionFold
             })
             .collect(),
         filled: fold.fill(&event_text).map(|b| b.source()),
+    })
+}
+
+/// What `habit_refs_for` answers: the references an event recalls, and the calls it filled, each as the sidecar artifact (`digest`,
+/// `source`) Kotlin writes to the workflow's own sidecar if it is not there (content-addressed, so the same call is kept once).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct HabitRefsRecord {
+    pub refs: Vec<String>,
+    pub filled_digests: Vec<String>,
+    pub filled_sources: Vec<String>,
+}
+
+/// The macro maker's source over what Kotlin hands in: habits and sequences formed from the receipts, bodies keyed by their address.
+struct SidecarSource {
+    workflow: String,
+    habits: Vec<FormedHabit>,
+    sequences: Vec<FormedSequence>,
+    slotted: Vec<SlottedSequence>,
+    bodies: HashMap<String, ActionBody>,
+    filled: Vec<ProcedureArtifact>,
+}
+
+impl MacroSource for SidecarSource {
+    fn workflow_id(&self) -> String {
+        self.workflow.clone()
+    }
+    fn habits(&self) -> Vec<FormedHabit> {
+        self.habits.clone()
+    }
+    fn sequences(&self) -> Vec<FormedSequence> {
+        self.sequences.clone()
+    }
+    fn slotted_sequences(&self) -> Vec<SlottedSequence> {
+        self.slotted.clone()
+    }
+    fn body(&self, address: &str) -> Option<ActionBody> {
+        self.bodies.get(address).cloned()
+    }
+    fn store_body(&mut self, artifact: &ProcedureArtifact) {
+        if self.filled.iter().any(|a| a.digest == artifact.digest) {
+            return;
+        }
+        if let Some(b) = ActionBody::parse(&artifact.source) {
+            self.bodies.insert(artifact.digest.clone(), b);
+        }
+        self.filled.push(artifact.clone());
+    }
+}
+
+/// The references an event recalls for `workflow_id`: `aive_memory::habits::macros::habit_refs_for` over the receipts (`traces`, the
+/// JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
+/// its canonical form is read at its canonical address, so it never answers for another), and the replay ledger text (`None`: replay is
+/// off and nothing is answered). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
+/// Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
+/// keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
+#[uniffi::export]
+#[allow(clippy::too_many_arguments)]
+pub fn habit_refs_recall(
+    workflow_id: String,
+    traces: Vec<String>,
+    bodies: Vec<String>,
+    offer_at_uses: i32,
+    controlled_passes_to_consolidate: i32,
+    ledger: Option<String>,
+    text: String,
+    fill_text: String,
+) -> Result<HabitRefsRecord, FfiError> {
+    let settings = HabitSettings::new(
+        usize::try_from(offer_at_uses).unwrap_or(0),
+        usize::try_from(controlled_passes_to_consolidate).unwrap_or(0),
+    )
+    .map_err(invalid)?;
+    let traces: Vec<ProcedureTrace> = traces
+        .iter()
+        .map(|b| serde_json::from_str(b).map_err(invalid))
+        .collect::<Result<_, _>>()?;
+    let mut by_address = HashMap::new();
+    for source in &bodies {
+        let body = ActionBody::parse(source).ok_or_else(|| invalid("not an action body"))?;
+        if let Some(address) = body.address() {
+            by_address.insert(address, body);
+        }
+    }
+    let list = executions(&traces);
+    let frame_of = |operation: &str| {
+        aive_memory::habits::action::action_habits::address_of(operation)
+            .and_then(|a| by_address.get(a))
+            .map(aive_memory::habits::action::frame_of)
+    };
+    let mut src = SidecarSource {
+        workflow: workflow_id,
+        habits: form(&traces, settings),
+        sequences: sequences::form_from(&list, settings),
+        slotted: sequences::form_slotted(&list, &frame_of, settings),
+        bodies: by_address.clone(),
+        filled: Vec::new(),
+    };
+    let state: Option<ReplayLedgerState> =
+        ledger.map(|t| serde_json::from_str(&t).unwrap_or_default());
+    let refs = habit_refs_for(&mut src, state.as_ref(), &text, &fill_text);
+    Ok(HabitRefsRecord {
+        refs,
+        filled_digests: src.filled.iter().map(|a| a.digest.clone()).collect(),
+        filled_sources: src.filled.iter().map(|a| a.source.clone()).collect(),
     })
 }
 
@@ -431,5 +546,87 @@ mod tests {
         assert_eq!(codex_call_of_line(started), None);
         assert_eq!(codex_call_of_line("not json".into()), None);
         assert_eq!(codex_call_of_line(String::new()), None);
+    }
+    fn receipts(body_source: &str, uses: i64, from: i64) -> Vec<String> {
+        let body = ActionBody::parse(body_source).unwrap();
+        let address = body.address().unwrap();
+        (0..uses)
+            .map(|u| {
+                let r = aive_memory::habits::action::action_habits::receipt(
+                    "wf",
+                    "p",
+                    &format!("call-{from}-{u}"),
+                    &address,
+                    false,
+                    from + u,
+                    body.needs_approval(),
+                )
+                .unwrap();
+                serde_json::to_string(&r).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_event_recalls_an_exact_call_from_the_receipts_and_the_sidecar_bodies() {
+        let a = call(r#"{"query":"flaky test","limit":5}"#);
+        let found = habit_refs_recall(
+            "wf".into(),
+            receipts(&a, 3, 10),
+            vec![a.clone()],
+            3,
+            3,
+            Some("{}".into()),
+            "CI says the flaky test is back".into(),
+            "CI says the flaky test is back".into(),
+        )
+        .unwrap();
+        let address = ActionBody::parse(&a).unwrap().address().unwrap();
+        assert_eq!(found.refs.len(), 1, "{found:?}");
+        assert!(found.refs[0].contains(&address));
+        assert!(found.filled_digests.is_empty());
+        // Replay off (no ledger), a body the sidecar lost, and an event that does not say the cue answer nothing.
+        let off = |ledger: Option<String>, bodies: Vec<String>, text: &str| {
+            habit_refs_recall(
+                "wf".into(),
+                receipts(&a, 3, 10),
+                bodies,
+                3,
+                3,
+                ledger,
+                text.into(),
+                text.into(),
+            )
+            .unwrap()
+            .refs
+        };
+        assert!(off(None, vec![a.clone()], "the flaky test").is_empty());
+        assert!(off(Some("{}".into()), vec![], "the flaky test").is_empty());
+        assert!(off(Some("{}".into()), vec![a.clone()], "something else").is_empty());
+    }
+
+    #[test]
+    fn an_event_fills_a_slotted_fold_and_hands_back_the_call_for_the_sidecar() {
+        let x = call(r#"{"issue":101,"repo":"acme/app"}"#);
+        let y = call(r#"{"issue":202,"repo":"acme/app"}"#);
+        let mut traces = receipts(&x, 3, 10);
+        traces.extend(receipts(&y, 3, 100));
+        let found = habit_refs_recall(
+            "wf".into(),
+            traces,
+            vec![x, y],
+            3,
+            3,
+            Some("{}".into()),
+            "close issue 303".into(),
+            "close issue 303 in acme/app".into(),
+        )
+        .unwrap();
+        assert_eq!(found.filled_sources.len(), 1, "{found:?}");
+        assert!(found.filled_sources[0].contains("303"));
+        assert!(found
+            .refs
+            .iter()
+            .any(|r| r.contains(&found.filled_digests[0])));
     }
 }
