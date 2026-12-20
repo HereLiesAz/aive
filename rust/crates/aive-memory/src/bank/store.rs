@@ -110,6 +110,8 @@ impl SqlMemoryStore {
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
+        // Kotlin writes the same file: wait for its lock rather than fail the recall.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         Self::from_connection(conn, allow_external_references)
     }
 
