@@ -9,6 +9,7 @@
 //! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
 pub mod antagonist;
+pub mod beads;
 pub mod hypha;
 pub mod mycelium;
 pub mod queen;

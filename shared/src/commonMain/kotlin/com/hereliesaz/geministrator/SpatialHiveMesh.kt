@@ -206,6 +206,15 @@ internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
  */
 internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
+/** The selection marker [body] (three crossed rings) built by the native core; false in the browser, where the caller builds it. */
+internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+
+/**
+ * The spore bead [body] of [color] built by the native core (`aive_core::mesh::beads`), in the order [SpatialMeshBuilder.sporeBead] would have
+ * built it: the bead to [opaque], its halo to [glass]. Throws [NativeCoreUnavailable] where the library cannot be loaded; false in the browser.
+ */
+internal expect fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
+
 /**
  * The queen [body] built by the native core (`aive_core::mesh::queen`), in the order [SpatialMeshBuilder.queen] would have built it: the opaque
  * vertices to [opaque], the translucent ones to [glass], each a chunk at a time. Throws [NativeCoreUnavailable] where the library cannot be
@@ -2236,6 +2245,11 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         }
     }
 
+    /** [sporeBead] by the native core where there is one, else here. */
+    private fun sporeBeadOf(b: SpatialRenderBody, color: SpatialPoint) {
+        if (!buildSporeBeadNative(b, color, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) sporeBead(b, color)
+    }
+
     fun organism(b: SpatialRenderBody) {
         opticalAnchor = b.position
         opticalMultiplier = spatialBlurScale(b.blurScale)
@@ -2249,9 +2263,12 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             if (!buildTardigradeNative(b, b.state == ClerkState.Collecting.name, keepEvery) { floats, count -> appendOpaque(floats, count) }) tardigrade(b)
             return
         }
-        if (b.form == SELECTION_MARKER_FORM) { marker(b); return }
-        if (b.form == RELEASED_SPORE_FORM) { sporeBead(b, rgb(1.1f,.8f,.3f)); return }
-        if (b.form == BLUE_BEAD_FORM) { sporeBead(b, rgb(.3f,.55f,1.3f)); return }
+        if (b.form == SELECTION_MARKER_FORM) {
+            if (!buildMarkerNative(b, keepEvery) { floats, count -> appendOpaque(floats, count) }) marker(b)
+            return
+        }
+        if (b.form == RELEASED_SPORE_FORM) { sporeBeadOf(b, rgb(1.1f,.8f,.3f)); return }
+        if (b.form == BLUE_BEAD_FORM) { sporeBeadOf(b, rgb(.3f,.55f,1.3f)); return }
         if (b.marks.isNotEmpty()) marks(b)
         if (b.form == "Nucleus") {
             if (!buildQueenNative(b, keepEvery, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) queen(b)

@@ -1,9 +1,9 @@
 // Regenerates the fixtures of the small creature builders in rust/crates/aive-core/tests/data: Kotlin's `SpatialMeshBuilder.tardigrade` and
-// `queen` and the primitives it draws with (`tube`, `sphere`, SpatialHiveMesh.kt) transcribed into Java with the same float operations (the
+// `queen`, `marker` and `sporeBead` and the primitives it draws with (`tube`, `sphere`, SpatialHiveMesh.kt) transcribed into Java with the same float operations (the
 // double sin/cos rounded to float, as Kotlin's are), drawing `kotlin.random.Random(seed).nextFloat()` from the real Kotlin standard
 // library. Run with the builder's name (the jar is any kotlin-stdlib 2.x):
 //   java -cp kotlin-stdlib.jar scripts/gen-jvm-creature-fixtures.java tardigrade > rust/crates/aive-core/tests/data/jvm_tardigrade_fixture.txt
-// (likewise `queen`)
+// (likewise `queen`, `marker`, `spore`; a spore's colour alternates released and blue, its radius is a tenth of the printed one)
 // Lines: "<tag> <seed> <pos x y z bits> <radius bits> <blur bits> <flag> <keepEvery> <vertex count> <sampled count>", then one line
 // "V <index> <16 float bits>" for every STRIDEth vertex (a builder with a translucent part, `queen`, prints the opaque vertices, then the
 // translucent ones, after a header with both counts). Inputs come from SplitMix64, seed 3.
@@ -179,6 +179,25 @@ public class gen_jvm_creature_fixtures {
         }
     }
 
+    static void marker(float r) {
+        float[] yellow = p(.94f, .83f, .16f);
+        for (int axis = 0; axis < 3; axis++) {
+            List<float[]> ring = new ArrayList<>();
+            for (int i = 0; i < 33; i++) {
+                float a = 2f * PI * i / 32f;
+                ring.add(axis == 0 ? p(kcos(a) * r, ksin(a) * r, 0f) : axis == 1 ? p(kcos(a) * r, 0f, ksin(a) * r) : p(0f, kcos(a) * r, ksin(a) * r));
+            }
+            tube(ring, .022f, yellow, 5, ORGANELLE, t -> 1f);
+        }
+    }
+
+    static void sporeBead(float[] position, float r, float[] color) {
+        sphere(position, r, color, 9, ORGANELLE, null);
+        glass = true;
+        sphere(position, r * 2.4f, mul(color, .35f), 8, MEMBRANE, null);
+        glass = false;
+    }
+
     static void tardigrade(float[] c, float r, int seed, boolean collecting) {
         kotlin.random.Random rng = kotlin.random.RandomKt.Random(seed);
         float[] gel = p(.025f, .95f, .83f), face = p(.018f, 1.03f, .93f), paw = p(1.22f, .025f, .49f);
@@ -278,6 +297,12 @@ public class gen_jvm_creature_fixtures {
                 boolean collecting = n % 2 == 1;
                 tardigrade(pos, radius, seed, collecting);
                 emit("T", seed, pos, radius, blur, collecting ? 1 : 0, keeps[n], 211);
+            } else if (args[0].equals("marker")) {
+                marker(radius);
+                emit("M", seed, pos, radius, blur, 0, keeps[n], 17);
+            } else if (args[0].equals("spore")) {
+                sporeBead(pos, radius * .1f, n % 2 == 0 ? p(1.1f, .8f, .3f) : p(.3f, .55f, 1.3f));
+                emitLayered("S", seed, pos, radius, blur, keeps[n], 7);
             } else if (args[0].equals("queen")) {
                 queen(pos, radius, seed);
                 emitLayered("Q", seed, pos, radius, blur, keeps[n], 53);
