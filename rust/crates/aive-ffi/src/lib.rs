@@ -14,13 +14,15 @@
 
 use aive_core::hygiene::{self, EchoStep, EchoStepKind};
 use aive_core::memory_draw;
+use aive_core::mesh::{self, mycelium};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 uniffi::setup_scaffolding!();
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -77,6 +79,11 @@ pub enum FfiError {
     },
     /// More distinct roles than the boundary numbers.
     TooManyRoles,
+    /// A mesh batch whose lists do not describe the same strands.
+    BadMeshBatch {
+        /// What did not add up.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for FfiError {
@@ -86,6 +93,7 @@ impl std::fmt::Display for FfiError {
                 write!(f, "role {role:?} appears twice in the starting balances")
             }
             Self::TooManyRoles => f.write_str("more roles than the boundary can number"),
+            Self::BadMeshBatch { reason } => write!(f, "bad mesh batch: {reason}"),
         }
     }
 }
@@ -269,6 +277,89 @@ pub fn drawn_memory_indices(
     }
 }
 
+/// A built mesh, held in native memory and read out a chunk at a time: the world's mycelium is on the order of a
+/// hundred megabytes of vertices, which must not be one buffer on the Kotlin heap.
+#[derive(Debug, uniffi::Object)]
+pub struct MeshChunks {
+    chunks: Vec<Vec<f32>>,
+    floats: u64,
+}
+
+#[uniffi::export]
+impl MeshChunks {
+    /// How many floats the mesh has in all (sixteen a vertex).
+    pub fn float_count(&self) -> u64 {
+        self.floats
+    }
+
+    /// How many chunks it is in; each is whole vertices, at most 1,048,576 floats.
+    pub fn chunk_count(&self) -> u32 {
+        u32::try_from(self.chunks.len()).unwrap_or(u32::MAX)
+    }
+
+    /// One chunk's floats as little-endian bytes (four a float); empty past the last.
+    pub fn chunk_bytes(&self, index: u32) -> Vec<u8> {
+        self.chunks
+            .get(index as usize)
+            .map(|c| c.iter().flat_map(|v| v.to_le_bytes()).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for every
+/// strand in one call: `points` is x, y, z for every point of every strand one after another, `point_counts` how many
+/// points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the builder's detail
+/// (1, 2 or 3); `cinematic` the quality's spacing.
+#[uniffi::export]
+pub fn build_mycelium_mesh(
+    points: Vec<f32>,
+    point_counts: Vec<u32>,
+    widths: Vec<f32>,
+    blur_scales: Vec<f32>,
+    cinematic: bool,
+    keep_every: u32,
+) -> Result<Arc<MeshChunks>, FfiError> {
+    let bad = |reason: &str| FfiError::BadMeshBatch {
+        reason: reason.to_owned(),
+    };
+    if widths.len() != point_counts.len() || blur_scales.len() != point_counts.len() {
+        return Err(bad("widths and blur scales need one entry for each strand"));
+    }
+    if keep_every == 0 {
+        return Err(bad("keep_every is at least 1"));
+    }
+    let total: u64 = point_counts.iter().map(|&c| u64::from(c)).sum();
+    if total * 3 != points.len() as u64 {
+        return Err(bad("the point counts do not add up to the points sent"));
+    }
+    let flat: Vec<mesh::P3> = points.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    let mut strands = Vec::with_capacity(point_counts.len());
+    let mut at = 0usize;
+    for (i, &count) in point_counts.iter().enumerate() {
+        let end = at + count as usize;
+        strands.push(mycelium::Strand {
+            points: &flat[at..end],
+            width: widths[i],
+            blur_scale: blur_scales[i],
+        });
+        at = end;
+    }
+    let mut sink = mesh::VertexSink::new();
+    mycelium::build(
+        &strands,
+        mycelium::Build {
+            cinematic,
+            keep_every: keep_every as usize,
+        },
+        &mut sink,
+    );
+    let floats = sink.float_count() as u64;
+    Ok(Arc::new(MeshChunks {
+        chunks: sink.into_chunks(),
+        floats,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +416,39 @@ mod tests {
         let out = drawn_memory_indices(spores, links, None, 3, 10);
         assert_eq!(out.spores, vec![3, 2, 1]);
         assert_eq!(out.associations, vec![0]);
+    }
+
+    #[test]
+    fn a_mycelium_batch_comes_back_in_chunks_of_whole_vertices() {
+        let points: Vec<f32> = (0..13).flat_map(|i| [i as f32 * 0.5, 0.0, 1.0]).collect();
+        let mesh = build_mycelium_mesh(points, vec![13], vec![0.03], vec![1.0], false, 1).unwrap();
+        assert!(mesh.float_count() > 0);
+        assert_eq!(mesh.float_count() % 16, 0);
+        let bytes: usize = (0..mesh.chunk_count())
+            .map(|i| mesh.chunk_bytes(i).len())
+            .sum();
+        assert_eq!(bytes as u64, mesh.float_count() * 4);
+        assert!(mesh.chunk_bytes(mesh.chunk_count()).is_empty());
+    }
+
+    #[test]
+    fn a_mycelium_batch_that_does_not_add_up_is_refused() {
+        let refuse = |p: Vec<f32>, c: Vec<u32>, w: Vec<f32>, b: Vec<f32>, k: u32| {
+            build_mycelium_mesh(p, c, w, b, false, k).err()
+        };
+        assert!(matches!(
+            refuse(vec![0.0; 6], vec![2], vec![0.1, 0.2], vec![1.0], 1),
+            Some(FfiError::BadMeshBatch { .. })
+        ));
+        assert!(matches!(
+            refuse(vec![0.0; 5], vec![2], vec![0.1], vec![1.0], 1),
+            Some(FfiError::BadMeshBatch { .. })
+        ));
+        assert!(matches!(
+            refuse(vec![0.0; 6], vec![2], vec![0.1], vec![1.0], 0),
+            Some(FfiError::BadMeshBatch { .. })
+        ));
+        assert!(refuse(vec![], vec![], vec![], vec![], 1).is_none());
     }
 
     #[test]

@@ -180,6 +180,16 @@ internal fun SpatialRenderFrame.staticTriangles(): FloatArray = staticMesh().ver
 internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int, val instances: SpatialInstances = SpatialInstances.None)
 
 /**
+ * The memory network's mycelium for [cords] (all of kind `Memory`), built in one batch by the native core (`aive_core::mesh::mycelium`
+ * through `rust/crates/aive-ffi`) and handed to [sink] a chunk at a time: the floats of a chunk are the first `count` of the array the sink
+ * is given, whole vertices, translucent, in the order [SpatialMeshBuilder.cord] would have built them, and the array is reused for the next
+ * chunk. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android or the
+ * desktop. The browser has no native library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller builds the strands itself.
+ * [keepEvery] is the builder's detail (1, 2 or 3) and [cinematic] the quality's spacing.
+ */
+internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (FloatArray, Int) -> Unit): Boolean
+
+/**
  * The far water's cells are many but of few shapes, so each shape is built once and drawn at every place it is wanted, instead of once
  * per cell (the cells were about two thirds of the world's 40 MB). The first [templateFloats] floats of the world's vertices are the shapes,
  * one after another at the origin and size 1, in a template's own units; [places] is four floats an instance (x, y, z and size, which is
@@ -261,7 +271,11 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     val baseline = spatialBaselineDetail(quality, sparse)
     val cells = SpatialCellInstances(quality, sparse)
     val builder = SpatialMeshBuilder(quality, sparse).apply {
-        cords.forEach { cord -> cord(cord) }
+        // The memory network's strands are most of the world's vertices, and all translucent: they are built together (natively where there is a
+        // core), first of the translucent range as they always were; the rest of the cords are opaque and built in order. A strand built
+        // apart still leaves the builder as it was left, so what comes after reads the same state.
+        memoryCords(cords.filter { it.kind == "Memory" })
+        cords.forEach { c -> if (c.kind == "Memory") beginCord(c) else cord(c) }
         (bodies + spores).forEach { body -> detail = details[body.id] ?: baseline; organism(body) }
         substrateSeed?.let { seed ->
             val at = (bodies + spores).map { it.position }
@@ -436,14 +450,14 @@ internal fun agentStalkEnds(colors: AgentColors): Pair<SpatialPoint, SpatialPoin
     return (teal + (colors.cool - teal) * .2f) to (orange + (colors.second - orange) * .3f)
 }
 
-private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced, crowded: Boolean = false) {
+internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQuality.Balanced, crowded: Boolean = false) {
     /** How much of the body now being built is kept: set by the caller for each body ([spatialDetails]); the world's baseline until it is. */
     var detail: SpatialDetail = spatialBaselineDetail(quality, crowded)
     private val sparse: Boolean get() = detail == SpatialDetail.Sparse
     private val lean: Boolean get() = detail != SpatialDetail.Full
 
     /** How many of a decorative tube's points are kept: all, every second one in a Lean world, every third in a crowd. */
-    private val keepEvery: Int get() = if (sparse) 3 else if (lean) 2 else 1
+    internal val keepEvery: Int get() = if (sparse) 3 else if (lean) 2 else 1
 
     /** [count] hairs, or a share of them when the world is Lean (two thirds) or a crowd (a third). */
     private fun hairs(count: Int): Int = if (sparse) (count + 2) / 3 else if (lean) (count * 2 + 2) / 3 else count
@@ -471,6 +485,33 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         // What was built is let go before the caller holds the whole: the world is in memory once, not once as chunks and once as the array.
         chunks = FloatChunks(); glassChunks = FloatChunks()
         return out
+    }
+
+    /**
+     * Adds [count] floats of [floats], whole vertices already built elsewhere (the native core), to the translucent range, in pieces no
+     * larger than a first chunk so [FloatChunks.reserve] always has room.
+     */
+    fun appendGlass(floats: FloatArray, count: Int) {
+        require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
+        var from = 0
+        while (from < count) {
+            val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
+            val at = glassChunks.reserve(piece)
+            floats.copyInto(glassChunks.array, at, from, from + piece)
+            from += piece
+        }
+    }
+
+    /**
+     * The memory network's strands ([cords] must all be [SpatialRenderCord.kind] `Memory`), built all at once: by the native core where
+     * there is one ([buildMyceliumNative], which throws [NativeCoreUnavailable] rather than fall back), in the browser by [cord] here.
+     */
+    fun memoryCords(cords: List<SpatialRenderCord>) {
+        if (cords.isEmpty()) return
+        require(cords.all { it.kind == "Memory" })
+        if (!buildMyceliumNative(cords, keepEvery, quality == SpatialQuality.Cinematic) { floats, count -> appendGlass(floats, count) }) {
+            cords.forEach { cord(it) }
+        }
     }
 
     /** Builds [block] into the translucent range: added to what is behind, never written to depth. */
@@ -822,8 +863,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
         }
     }
 
-    /** Decorative tissue is sculpted independently of logical dependency and transfer overlays. */
-    fun cord(c: SpatialRenderCord) {
+    /**
+     * What a cord leaves the builder holding (its optics and material) before it adds a vertex. A strand built apart by [memoryCords]
+     * still sets it, so whatever is built next, a queen who reads the material, finds what it always did.
+     */
+    fun beginCord(c: SpatialRenderCord) {
         opticalAnchor = null
         opticalMultiplier = spatialBlurScale(c.blurScale)
         surfaceMaterial = when(c.kind) {
@@ -832,6 +876,11 @@ private class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQu
             "Attacked", "Burrowed" -> SpatialMaterials.Membrane
             else -> SpatialMaterials.Tissue
         }
+    }
+
+    /** Decorative tissue is sculpted independently of logical dependency and transfer overlays. */
+    fun cord(c: SpatialRenderCord) {
+        beginCord(c)
         if (c.kind == "Memory") {
             mycelium(c)
             return

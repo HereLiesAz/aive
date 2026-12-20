@@ -1,6 +1,6 @@
 # Native libraries: `aive-ffi` and how Kotlin calls Rust
 
-**Status: current.** Step 4 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md), second slice. Two batch functions cross the boundary today; the rest of the step (snapshot streaming, switching the apps to snapshot consumers) is not built. [`../rust/README.md`](../rust/README.md) has the crate map.
+**Status: current.** Step 4 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md), second slice. Three batch functions cross the boundary today; the rest of the step (snapshot streaming, switching the apps to snapshot consumers) is not built. [`../rust/README.md`](../rust/README.md) has the crate map.
 
 ## What crosses
 
@@ -10,6 +10,7 @@
 |---|---|
 | `advance_echo_balances(balances, steps)` | A whole run's Echo steps applied to the role balances in **one call**: `aive_core::hygiene::advance_echo`. Records and strings in, records out. |
 | `drawn_memory_indices(spores, associations, focus, max_spores, max_associations)` | The whole memory network in, **indices** out: which spores and links the 3D world draws (`aive_core::memory_draw::drawn_memory`, Kotlin `drawnMemory` in `SpatialMemoryDraw.kt`). It runs every time the world builds a render frame, over tens of thousands of notes (two sorts, a distance sort and a filter, with boxed comparators in Kotlin). One crossing in and out; Kotlin keeps its own objects and maps the indices back. |
+| `build_mycelium_mesh(points, point_counts, widths, blur_scales, cinematic, keep_every)` | The memory network's strands (up to 3,000 a world, all translucent) built in one call (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`), about 110 to 170 MB of vertices. The result is a `MeshChunks` object that **stays in native memory**; Kotlin reads it a 4 MB chunk at a time (`chunk_bytes`, little-endian floats) into the builder's translucent range and destroys it, so the vertices are never one buffer on the Java heap. Kotlin keeps `SpatialMeshBuilder.cord` as the oracle and for the browser; the parity rule is `RUST-FLOAT-PARITY.md`. |
 | `abi_version()` | Checked by Kotlin right after the library loads. |
 
 Kotlin's one call site is `EchoHistory.advance` (`shared/.../CreatureNeeds.kt`), through `applyEchoSteps` (`EchoBalances.kt`). It was chosen because it is pure, the blueprint (step 2) already moved its rules into `aive-core`, `docs/RUST-HYGIENE-RULES.md` names the Kotlin source line for line, and a run applies hundreds of steps in one go, so one crossing carries the whole batch. The Kotlin loop it replaced is kept as `applyEchoStepsInKotlin` (and `drawnMemoryInKotlin` for the second function) (the web build uses it, see below, and `NativeCoreParityTest` uses it as the oracle). `aive-runtime`'s MCP client is not the first crossing: it is async and process-bound.
@@ -21,6 +22,8 @@ On Android and the desktop JVM the Rust function is the only implementation. If 
 **The web build has no native library** (a browser cannot load one, and `aive-ffi` has no wasm32 binding; the blueprint lists that as optional and later). There `applyEchoSteps` is the Kotlin rule. That is a platform split, not a fallback, but it means two implementations exist until a wasm32 binding does; `NativeCoreParityTest` keeps them equal.
 
 The world is built in composition, so its call is caught where the frame is built (`renderFrameOrNativeFailure`): the world is not drawn, the named reason goes to the same notice as the Echo failure, and an empty memory never crosses.
+
+The mesh is built later, off the main thread (`rememberSpatialMesh`), so its call cannot be caught at the frame. It does not need to be: a strand to build exists only if the frame had associations, which exist only if `drawnMemory` crossed (and verified the library) when that frame was built. A library that loads for one call and then refuses the next batch (`FfiError::BadMeshBatch`) is a mismatch between Kotlin and Rust, and is thrown as `NativeCoreUnavailable` with that reason.
 
 ## Targets and loading
 
