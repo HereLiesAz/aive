@@ -4,7 +4,7 @@ A Cargo workspace that will own The Aive's simulation truth and terminal
 rendering, per [`docs/RUST-CENTRIC-BLUEPRINT.md`](../docs/RUST-CENTRIC-BLUEPRINT.md)
 and [`docs/FULL-UI-CLI.md`](../docs/FULL-UI-CLI.md). It sits beside the older
 standalone crates in `native/` (`bitcos`, `djl-tokenizer`), which are unchanged,
-and is **not** part of the Gradle build.
+and is **not** part of the Gradle build, except `aive-ffi`, which `shared` and `androidApp` build for Kotlin (`docs/NATIVE-LIBRARIES.md`).
 
 ## Crate map
 
@@ -14,10 +14,9 @@ and is **not** part of the Gradle build.
 | `aive-ascii` | 3D ASCII SDF renderer; depends only on `RenderSnapshot`. | forbidden |
 | `aive-runtime` | Executes `DomainEffect`s, feeds typed events back to the core. | forbidden |
 | `aive-cli` | Native CLI binary (`aive-cli`). | forbidden |
-| `aive-ffi` | The one boundary crate for Kotlin (UniFFI later). | allowed here only |
+| `aive-ffi` | The one boundary crate for Kotlin: UniFFI proc-macros, `cdylib` + `rlib`; exports Echo advancement and an ABI version (`docs/NATIVE-LIBRARIES.md`). | forbidden in its own code; UniFFI's generated glue carries the `unsafe` |
 
-`aive-core` modules: `arena`, `lifecycle`, `snapshot`, `ring`, `rng`, `hash`, `sim` (pure step), `synth` (seeded `hygiene_cascade` generator), `replay` (`.aive-replay.jsonl` write, read, verify, rewind, fork). `aive-runtime` has `mcp` (stdio MCP client and its JSON-RPC, command-line and bounded line-reader pieces), `llm` (streaming decoders and failure rules), `supervisor` (cancellable, process-group, bounded-output subprocess runs), `executor` (`EffectExecutor`, `WorkerExecutor`) and `runtime_loop` (`RuntimeLoop`, the single owner of `State`); design in `docs/RUST-RUNTIME-DESIGN.md`. The other crates are compiling stubs.
-`aive-core` and `aive-cli` have content (see `crates/aive-cli/README.md`); the others are compiling stubs.
+`aive-core` modules: `arena`, `lifecycle`, `snapshot`, `ring`, `rng`, `hash`, `sim` (pure step), `synth` (seeded `hygiene_cascade` generator), `replay` (`.aive-replay.jsonl` write, read, verify, rewind, fork). `aive-runtime` has `mcp` (stdio MCP client and its JSON-RPC, command-line and bounded line-reader pieces), `llm` (streaming decoders and failure rules), `supervisor` (cancellable, process-group, bounded-output subprocess runs), `executor` (`EffectExecutor`, `WorkerExecutor`) and `runtime_loop` (`RuntimeLoop`, the single owner of `State`); design in `docs/RUST-RUNTIME-DESIGN.md`. `aive-ffi` has one real export (`advance_echo_balances`) and is the only crate Gradle builds; the rest of `rust/` is still not part of the Gradle build.
 
 ## Build and test
 
@@ -28,7 +27,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same three commands (`.github/workflows/rust.yml`). `rust-toolchain.toml` pins `stable` with rustfmt, clippy and the `aarch64-linux-android` target; `rust-version` is 1.97, the stable the code is tested on (the owner prefers the latest stable that Android can handle).
+CI runs the same three commands plus a check that the committed Kotlin bindings of `aive-ffi` are current (`scripts/generate-ffi-bindings.sh --check`) and a `cargo ndk` link of it (`.github/workflows/rust.yml`). `rust-toolchain.toml` pins `stable` with rustfmt, clippy and the `aarch64-linux-android` and `x86_64-linux-android` targets; `rust-version` is 1.97, the stable the code is tested on (the owner prefers the latest stable that Android can handle).
 
 ## Termux / Android
 

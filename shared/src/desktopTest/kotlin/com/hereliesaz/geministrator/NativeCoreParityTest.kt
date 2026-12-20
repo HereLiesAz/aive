@@ -1,0 +1,160 @@
+package com.hereliesaz.geministrator
+
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * The Rust Echo rule (`aive_core::hygiene::advance_echo`, reached through rust/crates/aive-ffi) must answer exactly as the
+ * Kotlin rule it replaced on the JVM targets. [applyEchoStepsInKotlin] is that rule, unchanged, kept as the oracle. Each case
+ * is run through both and the whole result maps are compared.
+ */
+class NativeCoreParityTest {
+    private fun id(v: String) = RoleDefinitionId(v)
+    private fun step(
+        time: Long, a: String, b: String, role: String, delta: Int, kind: EchoStepKind, source: String? = null,
+    ) = EchoStep(time, a, b, id(role), delta, kind, source?.let(::id))
+
+    private fun same(balances: Map<RoleDefinitionId, Int>, steps: List<EchoStep>): Map<RoleDefinitionId, Int> {
+        val kotlin = applyEchoStepsInKotlin(balances, steps)
+        val rust = applyEchoSteps(balances, steps)
+        assertEquals(kotlin, rust, "Rust and Kotlin disagree for balances=$balances steps=$steps")
+        return rust
+    }
+
+    @Test
+    fun theNativeCoreLoadsAndReportsTheExpectedAbi() {
+        NativeCore.require()
+        assertEquals(NativeCore.EXPECTED_ABI_VERSION, uniffi.aive_ffi.abiVersion())
+    }
+
+    @Test
+    fun noStepsLeavesBalancesAlone() {
+        assertEquals(mapOf(id("a") to 7, id("b") to 0), same(mapOf(id("a") to 7, id("b") to 0), emptyList()))
+        assertEquals(emptyMap(), same(emptyMap(), emptyList()))
+    }
+
+    @Test
+    fun aSelfReadRaisesEchoAndAnUnseenRoleStartsAtZero() {
+        // EchoEffectsTest / CreatureNeedsTest: own-role reads give +60 (0.6 of a point).
+        val out = same(mapOf(id("engineer") to 1_000), listOf(step(2, "build", "plan", "engineer", 60, EchoStepKind.Read, "engineer")))
+        assertEquals(1_060, out.getValue(id("engineer")))
+        assertEquals(60, same(emptyMap(), listOf(step(2, "build", "plan", "qa", 60, EchoStepKind.Read, "qa"))).getValue(id("qa")))
+    }
+
+    @Test
+    fun balancesClampAtBothEnds() {
+        assertEquals(10_000, same(mapOf(id("r") to 9_990), listOf(step(1, "a", "b", "r", 60, EchoStepKind.Read))).getValue(id("r")))
+        assertEquals(0, same(mapOf(id("r") to 100), listOf(step(1, "a", "b", "r", -360, EchoStepKind.Read))).getValue(id("r")))
+    }
+
+    @Test
+    fun aFeveredCreatureIgnoresCriticismButNotAReadOrALaterSlip() {
+        val fevered = mapOf(id("r") to 6_000)
+        assertEquals(6_000, same(fevered, listOf(step(1, "a", "b", "r", -900, EchoStepKind.Criticism))).getValue(id("r")))
+        assertEquals(5_100, same(mapOf(id("r") to 5_999), listOf(step(1, "a", "b", "r", -899, EchoStepKind.Criticism))).getValue(id("r")))
+        assertEquals(4_000, same(fevered, listOf(step(1, "a", "b", "r", -2_000, EchoStepKind.Read))).getValue(id("r")))
+        // Criticism that arrives after a read has taken it below fevered does count.
+        val twice = same(fevered, listOf(
+            step(1, "a", "b", "r", -100, EchoStepKind.Read), step(2, "a", "b", "r", -900, EchoStepKind.Criticism),
+        ))
+        assertEquals(5_000, twice.getValue(id("r")))
+    }
+
+    @Test
+    fun aSepticProducerInfectsItsReaderOnlyOnAReadOfAnotherRole() {
+        val start = mapOf(id("septic") to 8_500, id("reader") to 100, id("healthy") to 8_499, id("r2") to 100)
+        val out = same(start, listOf(
+            step(1, "t", "s", "reader", 40, EchoStepKind.Read, "septic"),
+            step(2, "t", "s", "r2", 40, EchoStepKind.Read, "healthy"),
+            step(3, "t", "s", "septic", 60, EchoStepKind.Read, "septic"),
+            step(4, "t", "s", "reader", 40, EchoStepKind.Memory, "septic"),
+        ))
+        assertEquals(100 + 40 + 300 + 40, out.getValue(id("reader")))
+        assertEquals(140, out.getValue(id("r2")))
+        assertEquals(8_560, out.getValue(id("septic")))
+    }
+
+    @Test
+    fun stepsApplyInTimeThenKeyThenKindOrderWhateverOrderTheyArriveIn() {
+        val steps = listOf(
+            step(5, "b", "x", "r", -4_000, EchoStepKind.Read),
+            step(5, "a", "y", "r", -900, EchoStepKind.Criticism),
+            step(5, "a", "x", "r", -300, EchoStepKind.Memory),
+            step(5, "a", "x", "r", -200, EchoStepKind.Read),
+            step(1, "z", "z", "r", 30, EchoStepKind.Read),
+        )
+        val start = mapOf(id("r") to 6_100)
+        val forward = same(start, steps)
+        assertEquals(forward, same(start, steps.reversed()))
+        assertEquals(forward, same(start, steps.shuffled(Random(7))))
+    }
+
+    @Test
+    fun idsOrderByUtf16LikeKotlinNotByCodePoint() {
+        val wide = "\uFF5E"
+        val emoji = "\uD83D\uDE00"
+        val steps = listOf(
+            step(1, wide, "b", "r", -2_000, EchoStepKind.Read),
+            step(1, emoji, "b", "r", -900, EchoStepKind.Criticism),
+        )
+        // Kotlin orders the emoji (0xD83D...) before U+FF5E, so the criticism is ignored while fevered: 6500 - 2000.
+        assertEquals(4_500, same(mapOf(id("r") to 6_500), steps).getValue(id("r")))
+    }
+
+    @Test
+    fun negativeAndHugeTimesOrderAsSignedLongs() {
+        val steps = listOf(
+            step(Long.MAX_VALUE, "a", "b", "r", -2_000, EchoStepKind.Read),
+            step(Long.MIN_VALUE, "a", "b", "r", -900, EchoStepKind.Criticism),
+            step(0, "a", "b", "r", 10, EchoStepKind.Read),
+        )
+        same(mapOf(id("r") to 6_500), steps)
+    }
+
+    @Test
+    fun randomRunsAgreeWithKotlin() {
+        val roles = listOf("engineer", "qa", "antagonist", "ph\u00E9nix", "\uD83D\uDE00", "r5").map(::id)
+        val ids = listOf("t1", "t2", "task-10", "\uFF5E", "\uD83D\uDE00", "", "memory")
+        val deltas = listOf(60, 40, -360, -4 * (90 - 50), -15 * (90 - 10), 0, 300, -2_500, 2_500)
+        val kinds = EchoStepKind.entries
+        var cases = 0
+        var totalSteps = 0
+        for (seed in 1..1_500) {
+            val rng = Random(seed)
+            val start = roles.filter { rng.nextInt(3) > 0 }.associateWith { rng.nextInt(0, 10_001) }
+            val steps = List(rng.nextInt(0, 41)) {
+                step(
+                    time = rng.nextLong(-3, 6), a = ids.random(rng), b = ids.random(rng), role = roles.random(rng).value,
+                    delta = deltas.random(rng), kind = kinds.random(rng),
+                    source = if (rng.nextBoolean()) roles.random(rng).value else null,
+                )
+            }
+            same(start, steps)
+            cases++
+            totalSteps += steps.size
+        }
+        assertEquals(1_500, cases)
+        assertTrue(totalSteps > 20_000, "the fuzz must exercise a lot of steps, got $totalSteps")
+    }
+
+    @Test
+    fun theEchoHistoryTestsStillRunThroughTheNativeCall() {
+        // EchoEffectsTest and CreatureNeedsTest call EchoHistory.advance, which now crosses into Rust; they pass in the same run.
+        // Here: an advance over a settled-run-shaped batch matches the oracle.
+        val steps = (1..60).map { n ->
+            step(n.toLong(), "task-$n", "src", if (n % 2 == 0) "engineer" else "qa", if (n % 3 == 0) -15 * (90 - 40) else 60, EchoStepKind.entries[n % 3], "engineer")
+        }
+        same(mapOf(id("engineer") to 5_000, id("qa") to 100), steps)
+    }
+
+    @Test
+    fun aMissingNativeCoreIsNamedForTheKeeper() {
+        val message = NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)").message.orEmpty()
+        assertEquals(ErrorKind.NativeCore, classifyError(message))
+        assertFailsWith<NativeCoreUnavailable> { throw NativeCoreUnavailable("x") }
+    }
+}

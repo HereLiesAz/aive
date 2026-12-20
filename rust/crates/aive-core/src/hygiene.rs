@@ -172,12 +172,25 @@ pub struct EchoStep {
     pub source: Option<u32>,
 }
 
+/// Orders strings by UTF-16 code unit, as Kotlin's `String.compareTo` does. Rust's
+/// own `str` order is by code point; the two differ only when a supplementary
+/// character meets a character from U+E000 to U+FFFF.
+fn utf16_cmp(x: &str, y: &str) -> std::cmp::Ordering {
+    x.encode_utf16().cmp(y.encode_utf16())
+}
+
 /// Applies steps in `(time, a, b, kind)` order exactly as `EchoHistory.advance`
 /// does (`CreatureNeeds.kt:329-338`): a fevered role ignores criticism, a read of
 /// a septic producer adds contagion, and balances clamp to `0..=ECHO_MAX`.
 pub fn advance_echo(balances: &mut BTreeMap<u32, i32>, steps: &[EchoStep]) {
     let mut order: Vec<&EchoStep> = steps.iter().collect();
-    order.sort_by(|x, y| (x.time, &x.a, &x.b, x.kind).cmp(&(y.time, &y.a, &y.b, y.kind)));
+    order.sort_by(|x, y| {
+        x.time
+            .cmp(&y.time)
+            .then_with(|| utf16_cmp(&x.a, &y.a))
+            .then_with(|| utf16_cmp(&x.b, &y.b))
+            .then_with(|| x.kind.cmp(&y.kind))
+    });
     for step in order {
         let current = balances.get(&step.role).copied().unwrap_or(0);
         let delta =

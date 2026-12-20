@@ -11,6 +11,7 @@
     <string name="error_output_too_long">The plan was too long for the source's output limit. Try a shorter description, or a source with a larger limit.</string>
     <string name="error_input_too_long">This source cannot take a request this long. Use a source that takes longer requests, or shorten the task.</string>
     <string name="error_bad_request">The source did not accept this request. Retry, or switch to another source.</string>
+    <string name="error_native_core">The Aive's native core did not load, so this step cannot run. Reinstall The Aive; if you built it yourself, build the native library first (docs/NATIVE-LIBRARIES.md).</string>
     <string name="error_other">Something went wrong. Retry, or check your Sources.</string>
     <string name="confirm_cancel">Cancel</string>
     <string name="status_run_created">Created</string>

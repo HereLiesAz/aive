@@ -1,4 +1,5 @@
 @file:Suppress("UnusedImport")
+import aive.build.NativeCore
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -32,6 +33,49 @@ val generateAppVersion = tasks.register("generateAppVersion") {
 
 /** Browser memory database worker (SQLite in OPFS); see memory-worker/memory.worker.js. */
 val memoryWorkerPackage: File = layout.projectDirectory.dir("memory-worker").asFile
+
+// aive-ffi (rust/crates/aive-ffi): the host library Kotlin loads on the desktop JVM through JNA. Staged as a classpath resource
+// under JNA's own platform folder (linux-x86-64/libaive_ffi.so, ...), so desktop tests and the packaged app find it the same way.
+// -Paive.native=auto|require|skip decides what a missing `cargo` does (buildSrc NativeCore.kt, docs/NATIVE-LIBRARIES.md).
+val generatedAiveFfiHostDir = layout.buildDirectory.dir("generated/aive-ffi/host")
+val aiveNativeMode = NativeCore.mode(providers.gradleProperty("aive.native").orNull, NativeCore.Mode.AUTO)
+val buildAiveFfiHost = tasks.register<Exec>("buildAiveFfiHost") {
+    group = "build"
+    description = "Builds rust/crates/aive-ffi for this machine and stages it where JNA finds it."
+    val rustDir = rootProject.layout.projectDirectory.dir("rust")
+    val targetDir = System.getenv("CARGO_TARGET_DIR")?.let(::File) ?: rustDir.dir("target").asFile
+    val library = NativeCore.hostLibraryName()
+    val staged = generatedAiveFfiHostDir.map { it.file("${NativeCore.jnaResourcePrefix()}/$library") }
+    inputs.file(rustDir.file("Cargo.toml"))
+    inputs.file(rustDir.file("Cargo.lock"))
+    inputs.dir(rustDir.dir("crates"))
+    outputs.file(staged)
+    workingDir(rustDir.asFile)
+    commandLine("cargo", "build", "--release", "--locked", "-p", "aive-ffi")
+    onlyIf {
+        when {
+            aiveNativeMode == NativeCore.Mode.SKIP -> {
+                logger.warn("aive-ffi: -Paive.native=skip, the native core is NOT built; its Kotlin call sites will fail with 'Aive native core'.")
+                false
+            }
+            NativeCore.onPath("cargo") -> true
+            aiveNativeMode == NativeCore.Mode.REQUIRE -> throw GradleException(
+                "aive-ffi: -Paive.native=require, but 'cargo' is not on PATH. Install Rust (https://rustup.rs) or use -Paive.native=auto.",
+            )
+            else -> {
+                logger.warn("aive-ffi: 'cargo' is not on PATH, so the native core is NOT built and its Kotlin call sites will fail with 'Aive native core'. See docs/NATIVE-LIBRARIES.md.")
+                false
+            }
+        }
+    }
+    doLast {
+        val built = targetDir.resolve("release/$library")
+        check(built.isFile) { "aive-ffi: cargo finished but ${built.absolutePath} does not exist." }
+        val destination = staged.get().asFile
+        destination.parentFile.mkdirs()
+        built.copyTo(destination, overwrite = true)
+    }
+}
 
 kotlin {
     androidLibrary {
@@ -92,9 +136,15 @@ kotlin {
         // Both JVM targets use the same bounded archive reader; no platform-specific duplicate.
         getByName("androidMain").kotlin.srcDir("src/jvmArchiveMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmArchiveMain/kotlin")
+        // The UniFFI bindings of rust/crates/aive-ffi and their call sites: both JVM targets, never the web (docs/NATIVE-LIBRARIES.md).
+        getByName("androidMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
+        getByName("desktopMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
+        getByName("desktopMain").resources.srcDir(generatedAiveFfiHostDir)
         getByName("androidMain").dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.onnxruntime.android)
+            // JNA's Android AAR: the Java classes plus libjnidispatch.so for each ABI.
+            implementation(libs.jna.get().let { "${it.module}:${it.versionConstraint.requiredVersion}@aar" })
             implementation(libs.cryptography.provider.jdk.bc)
             // Overrides the provider's vulnerable transitive bcprov 1.83.
             implementation(libs.bouncycastle.bcprov)
@@ -110,6 +160,7 @@ kotlin {
             implementation(libs.sqldelight.sqlite.driver)
             // The MCP script sandbox (QuickJsScriptSandbox): QuickJS in WebAssembly on a pure-JVM runtime.
             implementation(libs.quickjs4j)
+            implementation(libs.jna)
             if (isMacHost) {
                 implementation(libs.onnxruntime)
             } else {
@@ -281,3 +332,17 @@ val desktopBoundedMemoryTest = tasks.register<org.gradle.api.tasks.testing.Test>
     testLogging { showStandardStreams = true }
 }
 tasks.matching { it.name == "desktopTest" }.configureEach { finalizedBy(desktopBoundedMemoryTest) }
+
+tasks.matching { it.name == "desktopProcessResources" || it.name == "desktopTest" || it.name == "desktopJar" }.configureEach {
+    dependsOn(buildAiveFfiHost)
+}
+
+// Rust against Kotlin on this JVM (NativeCoreBench.kt). Not part of any test run.
+tasks.register<JavaExec>("benchAiveFfi") {
+    group = "verification"
+    description = "Times the Rust Echo rule against the Kotlin one on the desktop JVM."
+    val desktopTest = tasks.named<org.gradle.api.tasks.testing.Test>("desktopTest")
+    dependsOn("desktopTestClasses", buildAiveFfiHost)
+    classpath = files(desktopTest.map { it.testClassesDirs }, desktopTest.map { it.classpath })
+    mainClass.set("com.hereliesaz.geministrator.NativeCoreBenchKt")
+}
