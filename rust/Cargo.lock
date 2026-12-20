@@ -51,6 +51,7 @@ version = "0.1.0"
 dependencies = [
  "aive-core",
  "aive-memory",
+ "aive-runtime",
  "rusqlite",
  "serde",
  "serde_json",

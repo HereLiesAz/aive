@@ -25,6 +25,7 @@ required-features = ["bindgen"]
 [dependencies]
 aive-core = { workspace = true }
 aive-memory = { path = "../aive-memory" }
+aive-runtime = { path = "../aive-runtime" }
 uniffi = { version = "0.33.0" }
 
 [lints]
