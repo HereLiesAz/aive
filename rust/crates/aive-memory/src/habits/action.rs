@@ -689,7 +689,25 @@ impl SlottedActionBody {
     /// The call `event_text` fills this fold into, or none when it does not recall the fold (it lacks a
     /// constant's words), a slot has no single candidate, or the filled call looks secret-bearing.
     pub fn fill(&self, event_text: &str) -> Option<ActionBody> {
-        if !cues_match(event_text, &self.cue_words) {
+        self.fill_with(event_text, true)
+    }
+
+    /// A call that has no slot: the fold of one call, which a later step of a slotted chain can be.
+    pub fn constant(body: &ActionBody) -> SlottedActionBody {
+        SlottedActionBody {
+            operation: body.operation.clone(),
+            gate: body.gate,
+            effect_hint: body.effect_hint,
+            cue_words: cue_words_of_args(&body.args),
+            constants: body.args.clone(),
+            slots: Vec::new(),
+        }
+    }
+
+    /// [`Self::fill`], with the constant words of the fold required of the event (`require_cues`) or not. A
+    /// chain asks for them of its first step only, as an exact chain does.
+    pub fn fill_with(&self, event_text: &str, require_cues: bool) -> Option<ActionBody> {
+        if require_cues && !cues_match(event_text, &self.cue_words) {
             return None;
         }
         let tokens = tokens_of(event_text);

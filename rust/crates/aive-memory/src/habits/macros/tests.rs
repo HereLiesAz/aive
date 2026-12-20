@@ -5,12 +5,14 @@ use super::*;
 use crate::habits::action::ActionGate;
 use crate::habits::formation::{self, HabitSettings};
 use crate::habits::json::Jv;
+use crate::habits::sequences;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 struct Src {
     habits: Vec<FormedHabit>,
     seqs: Vec<FormedSequence>,
+    slotted: Vec<crate::habits::sequences::SlottedSequence>,
     bodies: RefCell<HashMap<String, ActionBody>>,
 }
 
@@ -21,6 +23,10 @@ impl MacroSource for Src {
 
     fn habits(&self) -> Vec<FormedHabit> {
         self.habits.clone()
+    }
+
+    fn slotted_sequences(&self) -> Vec<crate::habits::sequences::SlottedSequence> {
+        self.slotted.clone()
     }
 
     fn sequences(&self) -> Vec<FormedSequence> {
@@ -72,6 +78,7 @@ fn source(bodies: &[ActionBody], uses: i64) -> Src {
     Src {
         habits: formation::form(&traces, HabitSettings::default()),
         seqs: vec![],
+        slotted: vec![],
         bodies: RefCell::new(map),
     }
 }
@@ -294,6 +301,7 @@ fn the_offer_text_joins_the_offers_and_the_keepers_catalogue() {
     let src = Src {
         habits: vec![h],
         seqs: vec![],
+        slotted: vec![],
         bodies: RefCell::default(),
     };
     let text =
@@ -534,4 +542,167 @@ fn recording_an_action_writes_its_body_and_one_use_and_is_idempotent() {
             .operation,
         "mcp:srv/search_issues"
     );
+}
+
+fn comment(args: &str, gate: ActionGate) -> ActionBody {
+    ActionBody {
+        operation: "mcp:srv/comment".into(),
+        args: Jv::parse(args).unwrap(),
+        gate,
+        effect_hint: false,
+    }
+}
+
+/// `runs` runs, each making the search and then the comment, with a different spec and issue each time.
+fn chained_source(runs: usize, comment_gate: ActionGate) -> Src {
+    let specs = ["LoginSpec", "CartSpec", "OrderSpec", "UserSpec"];
+    let mut traces = Vec::new();
+    let mut map = HashMap::new();
+    #[allow(clippy::needless_range_loop)]
+    for r in 0..runs {
+        let calls = [
+            body(
+                &format!(r#"{{"query":"flaky test","spec":"{}"}}"#, specs[r]),
+                ActionGate::None,
+            ),
+            comment(
+                &format!(r#"{{"text":"looking","issue":{}}}"#, 10 + r),
+                comment_gate,
+            ),
+        ];
+        for (i, b) in calls.iter().enumerate() {
+            let address = b.address().unwrap();
+            map.insert(address.clone(), b.clone());
+            traces.push(
+                action_habits::receipt(
+                    &format!("run-{r}"),
+                    "p",
+                    &format!("call-{r}-{i}"),
+                    &address,
+                    false,
+                    100 * r as i64 + 10 * i as i64 + 10,
+                    b.needs_approval(),
+                )
+                .unwrap(),
+            );
+        }
+    }
+    let frame_of = |operation: &str| {
+        let body = map.get(action_habits::address_of(operation)?)?;
+        Some(crate::habits::action::frame_of(body))
+    };
+    let slotted = sequences::form_slotted(
+        &formation::executions(&traces),
+        &frame_of,
+        HabitSettings::default(),
+    );
+    Src {
+        habits: formation::form(&traces, HabitSettings::default()),
+        seqs: sequences::form(&traces, HabitSettings::default()),
+        slotted,
+        bodies: RefCell::new(map),
+    }
+}
+
+const EVENT: &str = "flaky test in PaymentSpec, see issue 42";
+
+#[test]
+fn a_slotted_chain_is_filled_from_the_event_and_replays_as_a_chain() {
+    let mut src = chained_source(3, ActionGate::None);
+    assert!(src.seqs.is_empty(), "no exact call repeated");
+    assert_eq!(src.slotted.len(), 1);
+    let refs = habit_refs_for(&mut src, Some(&state()), EVENT, EVENT);
+    assert_eq!(refs.len(), 1, "{refs:?}");
+    let operations = sequences::operations_of(&refs[0]).expect("a chain reference");
+    assert_eq!(operations.len(), 2);
+    // Both filled calls are in the sidecar and say what the event said.
+    let first = body_of(&src, &operations[0]).unwrap();
+    let second = body_of(&src, &operations[1]).unwrap();
+    assert_eq!(first.args.get("spec"), Some(&Jv::Str("PaymentSpec".into())));
+    assert_eq!(second.args.get("issue"), Some(&Jv::Lit("42".into())));
+    assert_eq!(first.args.get("query"), Some(&Jv::Str("flaky test".into())));
+    let SequenceProposal::Proposed(tasks) =
+        habit_sequence_tasks(&src, Some(&state()), &refs[0], "t")
+    else {
+        panic!("the chain is proposed");
+    };
+    assert_eq!(tasks.len(), 2);
+    assert_eq!(tasks[1].depends_on, [tasks[0].id.clone()]);
+    assert!(tasks[0].objective.contains("PaymentSpec"));
+    let plan = plan_launch(&src, Some(&state()), &refs[0]).unwrap();
+    assert_eq!(plan.steps.len(), 2);
+    // The steps of the chain are not also proposed one by one.
+    assert!(refs.iter().all(|r| r.starts_with("seq:")));
+}
+
+#[test]
+fn a_slotted_chain_is_not_recalled_when_the_event_cannot_fill_it() {
+    let mut src = chained_source(3, ActionGate::None);
+    for text in [
+        // The first call's constant words are not said.
+        "a new failure in PaymentSpec, see issue 42",
+        // The spec has no single candidate.
+        "flaky test in PaymentSpec and RefundSpec, see issue 42",
+        // The number has no single candidate.
+        "flaky test in PaymentSpec, issues 42 and 43",
+        // Nothing to fill the number from.
+        "flaky test in PaymentSpec",
+    ] {
+        // (A fold of one frame may still be recalled by itself: it is a habit of its own.)
+        assert!(
+            habit_refs_for(&mut src, Some(&state()), text, text)
+                .iter()
+                .all(|r| !r.starts_with("seq:")),
+            "{text}"
+        );
+    }
+    assert!(habit_refs_for(&mut src, None, EVENT, EVENT).is_empty());
+    // Two runs are not a sequence, and not enough uses for a step to be eligible.
+    let mut two = chained_source(2, ActionGate::None);
+    assert!(two.slotted.is_empty());
+    assert!(habit_refs_for(&mut two, Some(&state()), EVENT, EVENT).is_empty());
+}
+
+#[test]
+fn a_filled_chain_keeps_the_gate_of_its_calls() {
+    let mut src = chained_source(3, ActionGate::McpConsentEach);
+    let refs = habit_refs_for(&mut src, Some(&state()), EVENT, EVENT);
+    let operations = sequences::operations_of(&refs[0]).unwrap();
+    assert_eq!(
+        action_habit_needs_approval(&src, &operations[0]),
+        Some(false)
+    );
+    assert_eq!(
+        action_habit_needs_approval(&src, &operations[1]),
+        Some(true)
+    );
+}
+
+#[test]
+fn a_chain_whose_calls_were_made_exactly_is_left_to_the_exact_chain() {
+    let a = body(
+        r#"{"query":"flaky test","spec":"LoginSpec"}"#,
+        ActionGate::None,
+    );
+    let b = comment(r#"{"text":"looking","issue":12}"#, ActionGate::None);
+    let mut src = source(&[a.clone(), b.clone()], 3);
+    src.seqs = vec![FormedSequence {
+        operations: [&a, &b]
+            .iter()
+            .map(|x| action_habits::operation_of(&x.address().unwrap()))
+            .collect(),
+        runs: 3,
+        clean_runs: 3,
+        last_seen_at_epoch_millis: 40,
+        offered: true,
+    }];
+    let refs = habit_refs_for(
+        &mut src,
+        Some(&state()),
+        "flaky test in LoginSpec",
+        "flaky test in LoginSpec",
+    );
+    assert_eq!(refs.len(), 1, "{refs:?}");
+    assert!(refs[0].starts_with("seq:"));
+    assert!(src.slotted.is_empty());
 }

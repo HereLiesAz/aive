@@ -17,7 +17,7 @@ use super::kotlin::group_by;
 use super::offers;
 use super::redactor::TaskExecutor;
 use super::replay::{self, catalogue, eligible, ReplayLedgerState};
-use super::sequences::{self, FormedSequence};
+use super::sequences::{self, FormedSequence, SlottedSequence};
 use super::store::{ProcedureArtifact, ProcedureMutation, SqlProcedureStore, StoreError};
 use std::collections::{BTreeMap, HashSet};
 
@@ -29,6 +29,9 @@ pub trait MacroSource {
     fn habits(&self) -> Vec<FormedHabit>;
     /// The sequences formed, as `MemoryLayerController.formedSequences` answers.
     fn sequences(&self) -> Vec<FormedSequence>;
+    /// The slotted sequences formed ([`sequences::form_slotted`] over the finished uses, a call's frame
+    /// being the frame of its body in the sidecar).
+    fn slotted_sequences(&self) -> Vec<SlottedSequence>;
     /// The body at `address` from the sidecar of the banks in reach, checked against its address, or none.
     fn body(&self, address: &str) -> Option<ActionBody>;
     /// Writes `artifact` to the workflow's own sidecar if it is not there (content-addressed, so the same
@@ -80,7 +83,10 @@ pub fn habit_refs_for(
         })
         .collect();
     // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
-    let chains = sequence_habit_refs(src, &habits, text, state);
+    let mut chains = sequence_habit_refs(src, &habits, text, state);
+    chains.extend(slotted_sequence_refs(
+        src, &habits, fill_text, state, &chains,
+    ));
     let in_chains: HashSet<&String> = chains.iter().flat_map(|c| c.0.iter()).collect();
     let mut refs: Vec<String> = exact
         .iter()
@@ -88,7 +94,16 @@ pub fn habit_refs_for(
         .map(|e| e.1.clone())
         .collect();
     refs.extend(chains.iter().map(|c| c.1.clone()));
-    refs.extend(slotted_habit_refs(src, &habits, fill_text, state));
+    // The calls a slotted chain filled run as that chain, so they are not also added one by one.
+    let chained: HashSet<String> = chains
+        .iter()
+        .flat_map(|c| c.0.iter().map(|o| format!("proc:{o}@1")))
+        .collect();
+    refs.extend(
+        slotted_habit_refs(src, &habits, fill_text, state)
+            .into_iter()
+            .filter(|r| !chained.contains(r)),
+    );
     let mut seen = HashSet::new();
     refs.retain(|r| seen.insert(r.clone()));
     refs
@@ -121,6 +136,154 @@ fn sequence_habit_refs(
             (s.operations, reference)
         })
         .collect()
+}
+
+/// One step of a slotted sequence: the fold of the calls of its frame, and the habits that hold them.
+struct SlottedStep {
+    fold: SlottedActionBody,
+    members: Vec<FormedHabit>,
+}
+
+/// The steps of `sequence`, or none when a frame has no call in the sidecar, a step cannot be filled from
+/// an event (see [`SlottedActionBody`]), or the steps together have two slots of one kind: the event could
+/// not say which value goes where, so a chain has at most one slot of each kind (a default, overrulable).
+fn slotted_steps(
+    src: &dyn MacroSource,
+    habits: &[FormedHabit],
+    sequence: &SlottedSequence,
+) -> Option<Vec<SlottedStep>> {
+    let bodies = bodies_of(src, habits);
+    let mut kinds = HashSet::new();
+    let mut steps = Vec::new();
+    for frame in &sequence.frames {
+        let group: Vec<&(FormedHabit, ActionBody)> = bodies
+            .iter()
+            .filter(|(_, b)| super::action::frame_of(b) == *frame)
+            .collect();
+        let first = group.first()?;
+        let all: Vec<ActionBody> = group.iter().map(|g| g.1.clone()).collect();
+        let fold = if group.iter().all(|g| g.1.args == first.1.args) {
+            SlottedActionBody::constant(&first.1)
+        } else {
+            SlottedActionBody::derive(&all)?
+        };
+        if fold.slots.iter().any(|s| !kinds.insert(s.kind)) {
+            return None;
+        }
+        steps.push(SlottedStep {
+            fold,
+            members: group.iter().map(|g| g.0.clone()).collect(),
+        });
+    }
+    Some(steps)
+}
+
+/// The slotted sequences `text` recalls and fills: each step's call is filled from the event (the event
+/// says every constant word of the first call, as for an exact chain), every filled call is written to the
+/// sidecar as an ordinary body, and the reference is the exact chain of those calls (`seq:`), which
+/// [`habit_sequence_tasks`] resolves to the fold. A step is eligible as any habit is, the fold's uses
+/// added up; a chain whose calls were already made exactly is left to the exact chain.
+fn slotted_sequence_refs(
+    src: &mut dyn MacroSource,
+    habits: &[FormedHabit],
+    text: &str,
+    state: &ReplayLedgerState,
+    taken: &[(Vec<String>, String)],
+) -> Vec<(Vec<String>, String)> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let exact = src.sequences();
+    let mut out = Vec::new();
+    let mut to_store = Vec::new();
+    for sequence in src.slotted_sequences() {
+        let Some(steps) = slotted_steps(src, habits, &sequence) else {
+            continue;
+        };
+        let mut artifacts = Vec::new();
+        let mut operations = Vec::new();
+        let mut usable = true;
+        for (index, step) in steps.iter().enumerate() {
+            let Some(filled) = step.fold.fill_with(text, index == 0) else {
+                usable = false;
+                break;
+            };
+            let Ok(artifact) = ProcedureArtifact::from_source(&src.workflow_id(), &filled.source())
+            else {
+                usable = false;
+                break;
+            };
+            let operation = action_habits::operation_of(&artifact.digest);
+            let habit = habits
+                .iter()
+                .find(|h| h.operation == operation)
+                .cloned()
+                .unwrap_or_else(|| action_habits::aggregate(&step.members, &operation));
+            if !eligible(&habit, state) {
+                usable = false;
+                break;
+            }
+            artifacts.push(artifact);
+            operations.push(operation);
+        }
+        if !usable || exact.iter().any(|s| s.operations == operations) {
+            continue;
+        }
+        let reference = sequences::ref_of(&operations);
+        if taken.iter().any(|t| t.1 == reference)
+            || out.iter().any(|o: &(_, String)| o.1 == reference)
+        {
+            continue;
+        }
+        to_store.extend(artifacts);
+        out.push((operations, reference));
+    }
+    for a in &to_store {
+        src.store_body(a);
+    }
+    out
+}
+
+/// The sequence, and the habits behind its steps, that a `seq:` reference of calls a slotted sequence
+/// filled stands for, or none when no slotted sequence has those calls' frames in that order.
+fn slotted_chain(
+    src: &dyn MacroSource,
+    operations: &[String],
+    habits: &[FormedHabit],
+) -> Option<(FormedSequence, Vec<FormedHabit>)> {
+    let frames: Vec<String> = operations
+        .iter()
+        .map(|o| {
+            let body = src.body(action_habits::address_of(o)?)?;
+            Some(super::action::frame_of(&body))
+        })
+        .collect::<Option<_>>()?;
+    let formed = src
+        .slotted_sequences()
+        .into_iter()
+        .find(|s| s.frames == frames)?;
+    let mut stands = habits.to_vec();
+    for operation in operations {
+        if !stands.iter().any(|h| h.operation == *operation) {
+            let stand = slotted_stand_in(
+                src,
+                action_habits::address_of(operation)?,
+                operation,
+                habits,
+            )?;
+            stands.push(stand);
+        }
+    }
+    Some((
+        FormedSequence {
+            operations: operations.to_vec(),
+            runs: formed.runs,
+            clean_runs: formed.clean_runs,
+            last_seen_at_epoch_millis: formed.last_seen_at_epoch_millis,
+            offered: true,
+        },
+        stands,
+    ))
 }
 
 /// The exact bodies of `habits` from the sidecar, each with the habit that holds it. A body that is not
@@ -339,18 +502,19 @@ pub fn habit_sequence_tasks(
     if operations.iter().any(|o| !action_habits::is_action(o)) {
         return refused("Only a sequence of an agent's own calls is replayed this way.");
     }
-    let Some(sequence) = src
+    let all_habits = src.habits();
+    let (sequence, habits) = match src
         .sequences()
         .into_iter()
         .find(|s| s.operations == operations)
-    else {
-        return refused("No sequence of those steps has formed.");
+    {
+        Some(sequence) => (sequence, all_habits),
+        None => match slotted_chain(src, &operations, &all_habits) {
+            Some(chain) => chain,
+            None => return refused("No sequence of those steps has formed."),
+        },
     };
-    let usable: Vec<FormedHabit> = src
-        .habits()
-        .into_iter()
-        .filter(|h| eligible(h, state))
-        .collect();
+    let usable: Vec<FormedHabit> = habits.into_iter().filter(|h| eligible(h, state)).collect();
     match propose_sequence(&sequence, &usable, id_prefix) {
         SequenceProposal::Proposed(tasks) => SequenceProposal::Proposed(
             tasks
