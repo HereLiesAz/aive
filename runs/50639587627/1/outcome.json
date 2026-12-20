@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50639587627",
+  "attempt": "1",
+  "created_at": "2026-12-20T14:48:08Z",
+  "conclusion": "cancelled",
+  "target_sha": "2ed9c2db4381c7fd4eac645bcc32616e88abad9e",
+  "target_ref": "claude/rust-small-tardigrade",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24629,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24629,
+        "sha": "d99d5c7c23a4648a90c8ec1fad1b0fdc81027b4b"
+      }
+    ]
+  }
+}
