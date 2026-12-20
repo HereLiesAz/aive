@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import com.hereliesaz.geministrator.orchestration.MemoryResolution as QueryResolution
 
@@ -664,6 +665,16 @@ class MemoryControllerCuePipelineTest {
         voice().answer("capacitor")
         assertEquals("capacitor", seen.last())
     }
+    /**
+     * A match carries the time of its newest episode (the transactive directory's recency tie-break), so every match must be dated;
+     * the date is the episode's own clock, not what these tests assert, so it is cleared before the identity and count are compared.
+     */
+    private fun List<CollectiveExpertiseMatch>.withEpisodeDatesRemoved(): List<CollectiveExpertiseMatch> =
+        map { match ->
+            assertNotNull(match.lastEpisodeAtEpochMillis, "a match is dated by its newest episode")
+            match.copy(lastEpisodeAtEpochMillis = null)
+        }
+
     @Test
     fun managedDirectoryRequiresMatchingAttributedAgentMessageInExactProjectAndRun() = runBlocking {
         val store = InMemoryMemoryStore()
@@ -690,7 +701,7 @@ class MemoryControllerCuePipelineTest {
         controller.drain()
         val provider = controller.promptContextProvider
         assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
-            provider.managedExpertise("project", "run", "Check keystore"))
+            provider.managedExpertise("project", "run", "Check keystore").withEpisodeDatesRemoved())
         assertTrue(provider.managedExpertise("other", "run", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "other", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "run", "turnip orchard").isEmpty())
@@ -735,7 +746,7 @@ class MemoryControllerCuePipelineTest {
         capture(privateBank, privateId)
         controller.drain()
         val provider = controller.promptContextProvider
-        suspend fun lookup() = provider.collectiveExpertise(listOf(destination), "Check keystore")
+        suspend fun lookup() = provider.collectiveExpertise(listOf(destination), "Check keystore").withEpisodeDatesRemoved()
         assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
             CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
         controller.updateSettings { it.copy(enabled = false) }
