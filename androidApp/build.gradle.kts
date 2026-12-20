@@ -245,7 +245,6 @@ android {
         jniLibs.srcDir(generatedAndroidBitcosJniDir.get().asFile)
         jniLibs.srcDir(generatedAndroidAiveFfiJniDir.get().asFile)
         jniLibs.srcDir(generatedAndroidDjlTokenizerJniDir.get().asFile)
-        jniLibs.srcDir(generatedAndroidProotJniDir.get().asFile)
     }
 
     // Release signing (GitHub APK in multiplatform.yml, Play bundle in the central android-play-release
@@ -307,6 +306,12 @@ android {
         }
     }
 
+    // proot is packaged in the GitHub flavor only. The Play build has no Linux runtime (CLI_RUNTIME_AVAILABLE is false there): Google Play forbids
+    // downloading executable code after install.
+    sourceSets.getByName("github").apply {
+        jniLibs.srcDir(generatedAndroidProotJniDir.get().asFile)
+    }
+
     packaging {
         // DJL's tokenizer jar bundles desktop natives (~55 MB); Android loads libdjl_tokenizer.so.
         resources.excludes += "native/lib/**"
@@ -324,7 +329,9 @@ android {
 tasks.matching { task ->
     task.name.startsWith("merge") && task.name.endsWith("JniLibFolders")
 }.configureEach {
-    dependsOn(buildAndroidBitcosNative, buildAndroidAiveFfiNative, buildAndroidDjlTokenizerNative, fetchAndroidProotRuntime)
+    dependsOn(buildAndroidBitcosNative, buildAndroidAiveFfiNative, buildAndroidDjlTokenizerNative)
+    // Only the GitHub flavor packages proot (see the github source set above).
+    if (name.contains("Github")) dependsOn(fetchAndroidProotRuntime)
 }
 
 dependencies {

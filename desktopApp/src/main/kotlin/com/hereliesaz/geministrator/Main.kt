@@ -446,6 +446,14 @@ fun main() {
                         .withIntegration(filmAssemble)
                         // Sends to the keeper's own paired chat, so it runs only on this computer, behind its approval step.
                         .withIntegration(com.hereliesaz.geministrator.chat.ChatPostExecutorIntegration { text -> chatBots.postToKeeper(text) })
+                        // Replays a habit made of an agent's own MCP call, with no model call, through the MCP host's own consent.
+                        .withIntegration(
+                            com.hereliesaz.geministrator.workflow.McpActionExecutorIntegration(
+                                source = { mcpHost },
+                                body = { workflowId, address -> com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.actionBodyReader?.invoke(workflowId, address) },
+                                attempts = com.hereliesaz.geministrator.workflow.McpActionAttemptJournal.durable(),
+                            ),
+                        )
                 }
                 val uiScope = rememberCoroutineScope()
                 var localPlannerStatus by remember {
