@@ -1,0 +1,11 @@
+[package]
+name = "aive-rules"
+description = "The Aive Rust workspace: the pure failure rules (classify, failover, cooldown, backoff, Retry-After), with no dependencies"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
