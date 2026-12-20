@@ -33,4 +33,21 @@ class SpatialInstancesTest {
         assertEquals(instances.templateFloats, end * SPATIAL_VERTEX_FLOATS)
         assertTrue(mesh.vertices.size >= instances.templateFloats)
     }
+
+    @Test
+    fun theMemoryNetworksBeadsAreInstancesOfOneOctahedronDrawnTranslucent() {
+        val rng = kotlin.random.Random(9)
+        fun at() = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
+        val cords = List(300) { SpatialRenderCord(spatialHyphaPoints("m$it", at(), at()), .015f + .032f * rng.nextFloat(), "Memory") }
+        val mesh = SpatialRenderFrame(emptyList(), emptyList(), cords, quality = SpatialQuality.Lean).staticMesh()
+        val instances = mesh.instances
+        assertEquals(1, instances.shapes, "the bead is the only shape")
+        assertEquals(0, instances.glassFrom, "and it is translucent")
+        assertEquals(24 * SPATIAL_VERTEX_FLOATS, instances.templateFloats, "one octahedron, held once")
+        assertTrue(instances.instanceCount >= 300, "at least a bead on every strand")
+        val after = (mesh.vertices.size + instances.places.size) * 4 / 1_000_000.0
+        val before = (mesh.vertices.size + instances.instanceCount * 24 * SPATIAL_VERTEX_FLOATS) * 4 / 1_000_000.0
+        println("MYCELIUMSIZE 300 strands, Lean: $before MB as vertices, $after MB with the beads instanced")
+        assertTrue(after < before * .75, "$after MB against $before MB")
+    }
 }

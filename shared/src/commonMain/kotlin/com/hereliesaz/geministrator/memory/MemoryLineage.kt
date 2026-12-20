@@ -423,13 +423,30 @@ class LineageMemoryStore(
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> =
         banks().flatMap { it.nodesInEpisode(episodeId, kinds) }.distinctBy { it.id }
 
+    override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> =
+        banks().flatMap { it.relatedCandidates(terms, ids) }.distinctBy { it.id }
+
     override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> =
         banks().flatMapTo(hashSetOf()) { it.supersededAmong(ids) }
 
     /** The own bank's alone, as [ownSnapshot] is: what [ShortTermView] answers from. */
     suspend fun ownNodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = own.nodesInEpisode(episodeId, kinds)
 
+    suspend fun ownRelatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = own.relatedCandidates(terms, ids)
+
     suspend fun ownSupersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = own.supersededAmong(ids)
+
+    suspend fun ownEdgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = own.edgesOfRelation(relation, minWeight)
+
+    suspend fun ownEdgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> =
+        own.edgesOfRelationTouching(relation, ids)
+
+    // The merged lineage's edges are the own bank's, then each ancestor's, each once.
+    override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> =
+        banks().flatMap { it.edgesOfRelation(relation, minWeight) }.distinctBy { it.id }
+
+    override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> =
+        banks().flatMap { it.edgesOfRelationTouching(relation, ids) }.distinctBy { it.id }
 
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
         val found = LinkedHashMap<MemorySectionId, MemorySection>()

@@ -142,4 +142,12 @@ class ActionHabitTest {
         assertTrue(ActionHabits.needsApproval(gated))
         assertTrue(ActionHabits.needsApproval(habitOf(ActionHabits.operationOf(address))))
     }
+
+    @Test
+    fun aCliAgentsOwnToolCallIsBankedAsAnActionButMakesNoBodyBecauseTheExecutorCanOnlyReplayAnMcpCall() {
+        val cli = action().copy(operation = ActionRecord.cliOperationOf("claude-code", "Grep"))
+        assertEquals("cli:claude-code/Grep", cli.operation)
+        assertNull(ActionBody.of(cli))
+        assertNotNull(ActionBody.of(action()))
+    }
 }

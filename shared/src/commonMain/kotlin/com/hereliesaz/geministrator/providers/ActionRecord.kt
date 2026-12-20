@@ -58,6 +58,13 @@ data class ActionRecord(
         fun operationOf(serverId: String, toolName: String): String =
             "mcp:" + serverId.sanitizedForOperation() + "/" + toolName.sanitizedForOperation()
 
+        /** The operation for [toolName] of the CLI agent [agentId] (`cli:<agent>/<tool>`): its own tool, not one the app's MCP host carried out. */
+        fun cliOperationOf(agentId: String, toolName: String): String =
+            "cli:" + agentId.sanitizedForOperation() + "/" + toolName.sanitizedForOperation()
+
+        /** True when the app's MCP host carried the action out, which is the only kind its executor can carry out again. */
+        fun isMcp(operation: String): Boolean = operation.startsWith("mcp:")
+
         private fun String.sanitizedForOperation(): String =
             map { if (it.code < 128 && (it.isLetterOrDigit() || it in "._:/-")) it else '_' }.joinToString("").ifEmpty { "_" }
     }

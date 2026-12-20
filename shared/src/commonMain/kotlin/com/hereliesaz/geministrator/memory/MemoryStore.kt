@@ -54,6 +54,18 @@ interface MemoryStore {
             .take(limit).map { it.first.id }.toList()
     }
 
+    /**
+     * The clerk-made memories that hold at least one of [terms] among their indexed words ([memoryIndexTerms]) or are one of [ids], every one (no
+     * limit, no ranking), in the order the bank wrote them: the candidates a neighbourhood search ranks, without scanning the bank. The index words are
+     * a superset of a memory's text words, so a caller that wants text words filters the answer by them. Same default and override as [nodesByIds].
+     */
+    suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> {
+        if (terms.isEmpty() && ids.isEmpty()) return emptyList()
+        val wantedTerms = terms.toHashSet()
+        val wantedIds = ids.toHashSet()
+        return read().nodes.filter { node -> node.kind.isClerkMemory && (node.id in wantedIds || memoryIndexTerms(node).any { it in wantedTerms }) }
+    }
+
     /** The episodes with these ids (their provenance), unknown ids skipped. Same default and override as [nodesByIds]. */
     suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> {
         if (ids.isEmpty()) return emptyList()
@@ -70,6 +82,20 @@ interface MemoryStore {
      */
     suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> =
         read().nodes.filter { episodeId in it.sourceEpisodeIds && it.kind in kinds }
+
+    /**
+     * Every link of this [relation] with a weight of at least [minWeight], oldest first: the edge rows alone, read through the relation index, with
+     * no node read. Same default and override as [nodesByIds].
+     */
+    suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float = 0f): List<MemoryEdge> =
+        read().edges.filter { it.relation == relation && it.weight >= minWeight }
+
+    /** The links of this [relation] that start or end at any of [ids], in no particular order, each once. Same default and override as [nodesByIds]. */
+    suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> {
+        if (ids.isEmpty()) return emptyList()
+        val wanted = ids.toHashSet()
+        return read().edges.filter { it.relation == relation && (it.from in wanted || it.to in wanted) }
+    }
 
     /** Of these memories, the ones a `Supersedes` link in this bank replaces. Same default and override as [nodesByIds]. */
     suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {

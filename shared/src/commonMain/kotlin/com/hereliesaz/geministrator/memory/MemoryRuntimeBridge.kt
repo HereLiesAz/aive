@@ -178,6 +178,12 @@ object MemoryRuntimeBridge {
      */
     var habitLaunchProposer: (suspend (workflowId: String, ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
 
+    /**
+     * The chained tasks the sequence reference [ref] (`seq:<op>><op>...`) proposes for the lineage of [workflowId], or why not. For an event's
+     * recall of a multi-step macro ([com.hereliesaz.geministrator.workflow.HabitLaunching], [com.hereliesaz.geministrator.workflow.HabitLiveFiring]).
+     */
+    var habitSequenceProposer: (suspend (workflowId: String, ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult)? = null
+
     /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
     var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
     /**
@@ -191,6 +197,18 @@ object MemoryRuntimeBridge {
      * of the action habits the event's cue recalls; never affects the run. Null does nothing.
      */
     var eventCueSink: (suspend (com.hereliesaz.geministrator.events.WorkflowEvent) -> List<String>)? = null
+
+    /**
+     * The same read for text that is no event: a message the keeper sent to an agent of [workflowId]. Answers the action habits its words recall.
+     * Null does nothing.
+     */
+    var textCueSink: (suspend (workflowId: String, text: String) -> List<String>)? = null
+
+    /**
+     * Told of every workflow event as it is appended, so the live agents of its run can be cued by it as they are by what they and the
+     * keeper say ([EventCues]). Hands the event on and returns at once: it never delays the append. Null does nothing.
+     */
+    var workflowEventCue: ((com.hereliesaz.geministrator.events.WorkflowEvent) -> Unit)? = null
 
     /**
      * `memory-node:<id>` to the roles that wrote it, for the memory bank of one workflow run (Echo reads who wrote
@@ -216,9 +234,12 @@ object MemoryRuntimeBridge {
         habitStepProposer = null
         habitRefProposer = null
         habitLaunchProposer = null
+        habitSequenceProposer = null
         actionBodyReader = null
         actionHabitNeedsApproval = null
         eventCueSink = null
+        textCueSink = null
+        workflowEventCue = null
         habitLearningOn = { false }
         habitFormationSettings = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings() }
         updateHabitFormation = {}
