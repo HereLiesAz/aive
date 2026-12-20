@@ -238,7 +238,7 @@ class MemorySummaryTreeTest {
             assertTrue(pair.text.startsWith(MemoryPairSummaries.DIVERGENCE_HEADER), pair.text)
             assertTrue("Postgres" in pair.text && "MySQL" in pair.text, pair.text)
             assertFalse(MemoryPairSummaries.JUDGING.containsMatchIn(pair.text.lowercase()), pair.text)
-            assertFalse(pair.metadata.keys.any { it == DELIBERATION_CHOSEN })
+            assertFalse(pair.metadata.keys.any { it == "chosen" })
             assertFalse(pair.metadata[SUMMARIZER].orEmpty().contains(MemorySummarizerChain.ENGINE_MODEL))
             assertTrue(pair.text.length < a.text.length + b.text.length)
         }

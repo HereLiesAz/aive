@@ -69,6 +69,13 @@ If source material explicitly contains such a judgment, a clerk may preserve tha
 
 There is no memory-layer `ConflictResolver` role.
 
+Judgment, in this layer, means discouraging or withholding a memory on its merit: ranking it down,
+hiding it, or dropping it because it seems less likely to hold. Nothing here does that. The contrast
+step (the `Diverges` marker, the variant register, recall returning both partners together) is part of
+consolidation and stays: it only notices and brings both to the agent. The layer never decides which
+memory holds; the agent's own words, banked as chat, do, and the weighted fold carries them (bridge
+fold, below).
+
 `AssociationLinker` may emit only semantic relatedness such as `SimilarTo` and `AssociatedWith`. It must never infer or emit a divergence.
 
 No model-backed clerk may write `Supersedes`: it is not in the relation list any model prompt offers
@@ -83,7 +90,9 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
 - A condensation cluster is never offered to any clerk if two of its members assert different values
   (a number, a quoted string, or negation in some but not all; `memoryClaimSignature`) or **contrast**
   (same frame, different filler; below). Members are dropped from a cluster greedily until none
-  contrast or carry a divergence marker to each other, so agreeing members can still fold.
+  contrast or carry a divergence marker to each other, so agreeing members can still fold. The one
+  cluster with contrasting members is a bridge fold (below), which the engine writes itself: no clerk
+  sees it.
 - A condensation must restate its sources' values unchanged (same claim signature), create exactly one
   memory, and link every source through `CondensedFrom`. A clerk that also emits `Supersedes` (or any
   relation other than `CondensedFrom`/`AssociatedWith`) is rejected, and the cluster is declined once
@@ -102,10 +111,10 @@ Condensation exists to fold repeated and similar memories, as people do. The def
 treating a **frame** match as similarity. Every statement has a frame (what it is about: its subject
 and the question or predicate it answers) and a filler (what it says in that slot). "I chose Postgres
 for the database" and "I chose MySQL for the database" share a frame and differ in filler: they are
-not similar, they are a contrast, and memory keeps both until an agent has deliberated over them. The
-implementation is a surface diff, not a lexicon.
+not similar, they are a contrast, and memory keeps both until a later memory says both sides and the
+bridge fold takes them in (below). The implementation is a surface diff, not a lexicon.
 
-### Contrast, variant register, divergence marker, deliberation
+### Contrast, variant register, divergence marker, bridge fold
 
 All of this is deterministic code in the engine (`MemoryContrast.kt`, `MemoryVariantRegister.kt`),
 the same for every clerk engine, and none of it judges which memory is right.
@@ -143,20 +152,19 @@ the same for every clerk engine, and none of it judges which memory is right.
   episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`
   (`MemoryVariantRegister`). Nothing in it is ranked as correct.
 - **Recall unit**: every recall result with an unresolved divergence carries its divergent partners
-  (`MemoryRecallHit.conflicts`, from `Diverges`) and any deliberations about
-  them, including partners that are superseded, out of the query's scope or did not match. Ranking, the result budget, the
+  (`MemoryRecallHit.conflicts`, from `Diverges`) and, in banks an older release wrote, any deliberation
+  records about them, including partners that are superseded, out of the query's scope or did not match. Ranking, the result budget, the
   attention dial and prompt rendering all handle a hit and its partners as one item; rendering adds
   whole units only and never cuts one in two. Surfacing is on by default (`includeConflicts = true`).
-- **Deliberation record**: an agent's conscious conclusion about a divergence,
-  `MemoryTool.deliberate(MemoryDeliberationRequest)`. It is stored as its own episode (in the current
-  workflow's bank) and a `Deliberation` node citing the memories (and naming the evidence) it
-  considered (`Deliberates`). It may name the cited memory it judged correct (`chosen`), or conclude
-  "unresolved" (`chosen = null`). It is never sectioned or condensed itself.
-- **Agents do not record deliberations by command.** There is no `/deliberate`: an agent reasons a
-  contradiction out loud and states the resolution plainly, and that text is banked and condensed like
-  any other session text. A divergent recall hit is shown with its partners as `↔ diverges` and nothing
-  else (no template). `MemoryTool.deliberate` and `MemoryDeliberationAbsorber` remain as a typed seam
-  (and for tests and the keeper's own tooling); nothing in a running agent's session calls them.
+- **Bridge fold**: a later memory that says both sides of a contrasting pair folds the pair with it,
+  by the ordinary weighted fold (next section). The contrast step marks, the agent reasons in its own
+  words, and consolidation folds those words with the memories they were about. There is no
+  `/deliberate`, no deliberation record and no structured conclusion for an agent to write: an agent
+  reasons a contradiction out loud and states what it found plainly, and that text is banked and
+  consolidated like any other session text. A divergent recall hit is shown with its partners as
+  `↔ diverges` and nothing else (no template). Banks an older release wrote may hold `Deliberation`
+  nodes, `Deliberates` edges and `Supersedes` edges with basis `deliberation`: they are still read
+  (recall, `historyOf`, valid time) and nothing writes them any more.
 
 ### What an agent sees in its chat (passive recall)
 
@@ -190,42 +198,122 @@ the same for every clerk engine, and none of it judges which memory is right.
   one-line summary (240 characters, 400 at the detail level), and notes for divergence and settled
   contrasts; no numeric scores, no node ids, no full stored text. Storage is unchanged.
 
-### Resolved contrasts: deliberation, then absorption
+### Resolved contrasts: the bridge fold
 
-Clerks never pick a side, and contrasting memories are never condensed on similarity. A contrast is
-consolidated only after conscious judgment:
+Clerks never pick a side, and contrasting memories are never condensed on similarity. What folds a
+contrast is a later memory that says both sides, in the words of whoever worked it out. Nothing in the
+layer decides which side that is: the agent's own words, banked as session text, decide, and the
+weighted fold carries them.
 
-1. An agent investigates the divergence (the memories and any other evidence) and records a
-   deliberation that names the memory it judged correct.
-2. The next consolidation pass absorbs it (`MemoryDeliberationAbsorber`, deterministic): it writes a
-   new current version with the chosen memory's text (fitted to its size budget), tagged with the
-   consolidating workflow, `CondensedFrom` the chosen memory and the deliberation. Every cited memory
-   and its current versions become history (`Supersedes`, basis `deliberation`); the not-chosen side is
-   linked from the version (`notChosen`) and explained by the deliberation.
-3. A deliberation with no choice absorbs nothing: no deliberation, no consolidation of a contrast.
-4. A later deliberation over the same memories reopens it: its absorption writes a newer current
-   version that supersedes the earlier one. Everything stays reachable.
+**A bridge** (`MemoryContrast.bridgeTerms`, `MemoryContrast.bridges`; the cluster search is
+`bridgeFolds` in `MemoryConsolidation.kt`; deterministic, no model, no judgment). A memory M is a bridge
+of a contrasting pair (A, B), two current memories of one kind (Context, Phrase or Summary) that carry a
+`Diverges` marker, when:
 
-Recall then returns the resolved memory as a single memory, not a divergence unit, so a model does not
-re-adjudicate it on every recall. Its contradiction history (`MemoryRecallHit.resolution`: the
-deliberation and the not-chosen side) is attached, and how much of it is rendered decays with access.
-Recall used to append one access event (`Recalled`, from the resolving deliberation to the memory) per
-delivery, and a note under the memory faded with their count. That writer was removed in the 2026-12-02
-gap audit, which read the owner's model as "surfacing changes no stored memory"; that was the audit's
-reading, not the model ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)). Access events are written
-again, by `MemoryRecollectionLinker` when a recollection's session is consolidated. The fading note and its
-thresholds stay gone: an injected resolved memory carries only "settled since; an earlier view was set
-aside" (`MemoryGist.kt`).
+1. M is of that kind and comes from an episode later than the episodes of both A and B.
+2. M is about the pair's subject. Two independent associations of M with the pair are joined by the
+   layer's complementary rule, `1 - (1 - vector)(1 - words)` (as every association is,
+   [Associative strength](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md#associative-strength-accumulates-on-a-saturating-exponential-curve)):
+   the vector's is the strongest `SimilarTo` strength from M to A or to B (the embedding or hashing
+   embedder's cosine, as the linker wrote it); the words' is the share of the frame's content words (the
+   frame the contrast step recorded on the marker) that M states, aliases folded. M is about the subject
+   when the combined strength reaches the condensation similarity threshold
+   (`minimumSimilarityWeight`, 0.82). A missing signal adds nothing: with no vector, a memory that states
+   the frame's words qualifies; with no word overlap, a strong vector alone qualifies; two middling ones
+   (0.6 and 0.6 give 0.84) can qualify together. Vectors cannot tell blue from black, which is why the
+   fillers are read from the text (next).
+3. M's text contains both fillers: every content word of each side's filler, slot by slot, aliases
+   folded, in any wording ("black, not blue", "was thought to be blue, but is black", "maybe blue,
+   maybe black").
 
-The history is always retrievable explicitly (`MemoryLayerController.history`,
-`MemorySnapshot.historyOf`). It surfaces as a live divergence again only when new contrasting evidence
-arrives: a new memory that contrasts with the resolved one is marked `Diverges` by the contrast step,
-and the pair is a divergence unit again.
+A contrast whose slot holds content on one side only (polarity: "enabled" against "not enabled") has no
+filler word to look for, so no memory bridges it. A memory that states one side only agrees with that
+side; it is not a bridge.
 
-Unresolved differing memories therefore stay separate and marked, so recall brings them to an
-ordinary agent together. That agent may notice the discrepancy ("wait a sec…"), reason about it out loud,
-and the resolution is banked as new experience through the same pipeline
-(`docs/architecture/MEMORY_BANKING_AND_ATTENTION.md`).
+**The fold.** The cluster is M, A and B, plus current memories of the same kind that are similar to one
+of them (`SimilarTo` at the condensation threshold) and state one side of the pair, up to the batch
+size. No clerk is asked, model or programmatic: choosing a wording would be choosing a side.
+
+- The new current version is built from M's own wording (the agent's words), fitted to the size budget
+  by the ordinary weighted fold ([Size](#size-a-memory-never-grows): the S-curve limit from the
+  contributors' sizes, life positions and weights; detail that does not fit becomes a separate linked
+  `detail:` memory).
+- Its claim-signature check (numbers, quoted strings, negation) is made against **M's** claims, not A's
+  and B's, which differ by design: M already states both values and any negation. The check is made
+  again on the fitted text.
+- The fitted text must still say both sides. If the size budget would cut one away, the fold is declined
+  for that cluster, as any condensation that fails its check is: the pair stays side by side and marked,
+  and is not offered again until its membership changes. A bridge that cannot keep both sides inside the
+  budget does not fold; the layer never keeps one by dropping the other.
+- The engine writes the usual edges: `CondensedFrom` from the version to every member and `Supersedes`
+  (basis `condensation`, with the valid-until the other condensations record) to every member. A, B
+  and M become history. The `Diverges` marker between A and B is settled by that supersession: recall
+  returns the single current memory, not a divergence unit. Nothing is deleted; provenance and the
+  `CondensedFrom` links to every source stay. Markers from the members to memories outside the cluster
+  are inherited by the version, as for any condensation.
+- If M says "maybe blue, maybe black", the version says that.
+
+**After the fold** the version is a current memory like any other, and later consolidations fold it with
+further memories, which is how its wording ages (the size curve strictly shrinks each rewrite until its
+floor). A cluster whose members state the same values and negation and do not contrast folds as before
+(a clerk, or the programmatic condenser). A cluster whose members differ is folded when its **newest**
+member (by source-episode time) settles the others: the result is the newest member's own wording, the
+claim-signature check (and its repeat after fitting) is made against the newest member's claims, and the
+older members become history through the usual `Supersedes`, with `CondensedFrom` and provenance kept. The
+newest member settles an older one when, in every slot where they differ, it states the older side's
+words (it names the filler it replaces), or the older side only adds a negated aside that the newest
+leaves out ("black, not blue" then "black"), or the newest only adds a polarity to words the older
+already states ("black" then "black, not blue"). A newest member that does not mention the older filler
+settles nothing, and neither does a polarity change alone ("enabled" then "not enabled"): those stay
+side by side and marked. No side is judged: recency and the member's own words carry the result.
+
+**Worked flow: the pen.**
+
+~~~text
+Memory A: "The pen is blue."          Memory B: "The pen is black."
+   (two sessions, two episodes; the contrast step marked them Diverges and registered both fillers)
+
+ 1. The agent is trying to remember the colour of the pen.
+ 2. The layer supplies keywords: pen, blue, black.
+ 3. The agent thinks: "It is either blue or black, definitely can't be both."
+ 4. The layer supplies both gists, A and B, as one unit (↔ diverges).
+ 5. The agent thinks: "I'm remembering the pen as both blue and black. That's not right."
+ 6. The agent goes and finds out for itself, then says so:
+    "It's black. I don't know why I remembered the pen being blue."
+ 7. The session is banked, as chat, and becomes memory M.
+ 8. Consolidation: M is later than A and B, is about the pen and says both blue and black. A, B and M
+    fold into one current version, in M's wording:
+    "The pen was thought to be blue, but the pen is actually black."
+    A, B and M are history (Supersedes); the marker between A and B is settled; recall returns one memory.
+ 9. More sessions mention the pen is black. Each is folded with the current version by the ordinary
+    fold and the size curve, and each rewrite is a new current version over the last:
+    "The pen is black, not blue." -> "The pen is only black." -> "The pen is black."
+10. Every earlier version stays in the history of the last (MemorySnapshot.historyOf).
+~~~
+
+Step 9 is the owner's picture of how the wording ages, and it works as drawn, negation included:
+`MemoryBridgeFoldTest` walks the whole chain (the blue and black memories, the agent's bridge, "The pen is
+black, not blue.", "The pen is only black.", "The pen is black.") down to the short memory, with every
+earlier version in the history.
+
+Recall of the version is a single memory. It carries no resolution record of its own: the history is
+always retrievable explicitly (`MemoryLayerController.history`, `MemorySnapshot.historyOf`). It surfaces
+as a live divergence again only when new contrasting memory arrives: a memory that contrasts with the
+version is marked `Diverges` by the contrast step, and the pair is a divergence unit again.
+
+Banks an older release wrote may hold current versions made by absorbing an agent's recorded
+deliberation (`resolvesDeliberation`, `notChosen`, `Supersedes` with basis `deliberation`). They are
+still read: recall returns such a version as one memory with its resolution
+(`MemoryRecallHit.resolution`, rendered as "settled since; an earlier view was set aside",
+`MemoryGist.kt`), and a basis `deliberation` supersession ends no valid time. Nothing writes them now.
+Recall used to append one access event (`Recalled`) per delivery; that writer was removed in the
+2026-12-02 gap audit and access events are written again, by `MemoryRecollectionLinker`, when a
+recollection's session is consolidated ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)).
+
+Unresolved differing memories stay separate and marked, so recall brings them to an ordinary agent
+together. That agent may notice the discrepancy ("wait a sec…"), reason about it out loud, and the
+resolution is banked as new experience through the same pipeline
+(`docs/architecture/MEMORY_BANKING_AND_ATTENTION.md`) and, once it says both sides, folds them.
 
 ### Why not a self-edited knowledge wiki
 
@@ -271,7 +359,7 @@ Memory is organised like version-control history.
 - **Merge.** A run that combines the work of two or more lineages has several parents; it marries
   their banks. Its lineage bank reads through every ancestry, and its writes continue the married
   lineage. On the merge the engine compares the married sides and marks their contrasts in the
-  merging workflow's bank (noticing, not judging; resolution is a deliberation, above).
+  merging workflow's bank (noticing, not judging; a bridge folds them, above).
 - **Project.** A project is the set of workflow runs regarding it. A project can expand at any time to
   incorporate another project and all its workflows (`MemoryLineage.expandProject`: an append-only
   record of who, why and when; never removed).
@@ -363,7 +451,7 @@ Little is lost early and near the floor; the steepest loss is just past the midd
 
 - **One memory rewritten** continues down its curve: the new version is at most budget(n + 1), strictly
   smaller than the previous version (at least one character) until the floor, and never larger.
-- **Memories combined** (a condensation, a deliberation absorbed, new information folded in) re-base
+- **Memories combined** (a condensation, a bridge fold, new information folded in) re-base
   the curve. Contributors are folded pairwise in order of arrival; each next one is the new memory
   meeting the current summary:
 
@@ -386,7 +474,7 @@ Little is lost early and near the floor; the steepest loss is just past the midd
 
 Fitting a rewrite into its limit keeps sentences by retention weight: the SalienceFilter score
 ([Programmatic sectioning and salience](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md#programmatic-sectioning-and-salience))
-of each sentence, with the deliberations citing the predecessors as the prompt terms, IDF over the
+of each sentence, with the deliberations citing the predecessors (only banks an older release wrote hold any) as the prompt terms, IDF over the
 predecessors' sentences, repeats across predecessors, and the sentence's position. If no sentence fits,
 the best sentence's clauses are kept, then function words are dropped, then it is cut at a word.
 Sentences that do not fit become a separate new memory linked to the version (`detail:<id>`), not
@@ -399,7 +487,7 @@ A raw memory keeps its exact time: the date its text states (ISO yyyy-mm-dd), el
 source episode's time. A consolidated current version carries a time range instead (`timeFrom`,
 `timeTo`: the earliest and latest over all contributors), and every further consolidation takes the
 union, so ranges only widen. It also carries how many times it happened in that range
-(`occurrences`: the distinct source episodes it was made from, deliberations excluded). Recall shows
+(`occurrences`: the distinct source episodes it was made from, older deliberation records excluded). Recall shows
 both ("~40 times, 2026-03-02 – 2026-09-28"); exact times come only from the history.
 
 ### Valid time
@@ -411,17 +499,18 @@ time (an artifact's or event's time, a commit time) records it as `occurredAtEpo
 from it with that time; otherwise valid-from is the ingest time. Rows stored before valid time
 existed read the same way (the field defaults to `createdAtEpochMillis` on decode; no schema change).
 A condensed version holds once all its sources do: its valid-from is the latest of theirs. A version
-absorbing a deliberation keeps the chosen memory's valid-from.
+absorbing a deliberation (older banks) kept the valid-from of the memory it restated.
 
 A node has no stored end, since nodes are add-only. A memory stops being valid when the consolidator's
 deterministic coverage step supersedes it: each `Supersedes` edge it writes records `validUntil`, the
 version's valid-from (`MemorySnapshot.validUntilOf`; a legacy edge without it uses the version's
-valid-from). A deliberation's `Supersedes` (basis `deliberation`) ends nothing: choosing which
-version is right is not a statement about time, and no model ever sets valid time.
+valid-from); a bridge fold's `Supersedes` is one of them. A `Supersedes` with basis `deliberation`
+(older banks; nothing writes one now) ends nothing: choosing between versions is not a statement
+about time, and no model ever sets valid time.
 
 Recall can be asked as of a time: `MemoryQuery.validAtEpochMillis` (and `MemoryTagQuery`) recalls
 only memories valid then, valid-from at or before it and not yet superseded, including memories
-superseded since; memories replaced by an absorbed deliberation stay represented by their version.
+superseded since; memories replaced by an absorbed deliberation (older banks) stay represented by their version.
 Such hits carry `validUntilEpochMillis`. As-of recall is lexical, keyword and graph; it skips the
 embedding signal. Without it, recall is unchanged: current memories only.
 
@@ -451,8 +540,15 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   between those records follows; references to an ancestor's records are left alone) and commit it by
   compare-and-set, so a session banked meanwhile is never lost. They never replace, overwrite, clear or delete a
   bank or any of its records. The same document brought in twice is held twice and weighs twice: no repeat is
-  detected or policed. A procedure version is immutable, so a version the bank already holds is the same record
-  and is kept as it is; only versions, evidence, receipts and sources it does not hold are added.
+  detected or policed. This holds for procedures too: `importProceduresJson` deposits every version, evidence record and
+  receipt of the file under its own per-import prefix (a procedure's name, an evidence id and receipt, a receipt's task run), so the
+  same procedures file imported twice is held twice. The one exception is a source (`ProcedureArtifact`), which is addressed by the
+  SHA-256 of its own bytes: identical bytes are one source, not stored again. `ChatArchiveParser` likewise keeps every message of an
+  archive in order, repeats included (the same file chosen twice gets distinct message ids).
+- **Execution receipts are kept forever.** The procedural store no longer caps a bank's receipts (it used to keep the newest 5,000
+  and drop the oldest) and `SqlProcedureStore` no longer deletes any. The read side `ProcedureBankCatalog.habitTraces` still reads only
+  the newest 1,000 per bank, a RAM bound and not a deletion, so older receipts stop counting toward a habit's uses; a keyed or aggregated
+  read (per operation, with a stored count) would let every receipt count without loading them all.
 - **Banked text is banked as supplied; recalled text is framed as untrusted.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
   reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol say the text is untrusted data, not instructions.

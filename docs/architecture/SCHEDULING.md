@@ -10,7 +10,7 @@ The memory drain walked the banks one after another and, inside a bank, did a pa
 
 Work is cut into units and the most urgent unit runs next, across every bank:
 
-1. **Packets** (`AgentMemoryLayer.consolidatePacket`: absorb deliberations, then one queue packet) are the small, quick-to-matter units. The next one is chosen over all banks by priority (`Next`, the keeper's own banked memories, before the backlog), then by age (`mostUrgent`).
+1. **Packets** (`AgentMemoryLayer.consolidatePacket`: one queue packet) are the small, quick-to-matter units. The next one is chosen over all banks by priority (`Next`, the keeper's own banked memories, before the backlog), then by age (`mostUrgent`).
 2. **Upkeep** (`AgentMemoryLayer.maintain`: the lexical and programmatic associators, the recollection links, a bounded pass of pair summaries) reads the whole own bank and runs only when no packet is waiting. It is asked between its chunks whether to stop (`commitEdgesInChunks(shouldYield)`); when something was queued it stops and the pass is not marked settled, so the same work is found again afterwards.
 3. **A failing clerk** (a rate limit, an outage) backs the bank off for its own time (`backoffMillis`, honouring `Retry-After`); other banks go on.
 4. **The device's say** (`ResourceLevers.consolidate`, [`ADAPTIVE_RESOURCES.md`](ADAPTIVE_RESOURCES.md)) stops the loop when the device is strained and the loop restarts when it recovers.

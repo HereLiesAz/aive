@@ -60,26 +60,26 @@ class ProcedureControllerLifecycleTest {
             artifactsToAdd = listOf(artifact),
         )))
         val exported = controller.exportProceduresJson()
-        // Importing what is already held changes nothing: the same immutable version is the same record.
+        // Importing what is already held adds it again beside it: the same file twice is held twice, nothing replaced.
         controller.importProceduresJson(exported)
-        assertEquals(listOf(def), procedures.own("workflow").read().definitions)
-        assertEquals(1, procedures.own("workflow").read().artifacts.size)
+        val afterOne = procedures.own("workflow").read().definitions
+        assertEquals(2, afterOne.size)
+        assertEquals(def, afterOne.first())
+        controller.importProceduresJson(exported)
+        val afterTwo = procedures.own("workflow").read()
+        assertEquals(3, afterTwo.definitions.size)
+        assertEquals(def, afterTwo.definitions.first())
+        assertEquals(3, afterTwo.definitions.map { it.ref.name }.toSet().size)
+        assertEquals(1, afterTwo.artifacts.size) // identical source bytes are one source
 
         // A procedure the bank gained since the export is not replaced away by importing the older file.
         val later = ProcedureArtifact.fromSource("workflow", "a later script")
         val laterDef = def.copy(ref = ProcedureReference("workflow", "check-lint", 1), summary = "Check lint", contentDigest = later.digest)
-        assertTrue(procedures.own("workflow").commit(1, ProcedureMutation(definitionsToAdd = listOf(laterDef), artifactsToAdd = listOf(later))))
+        assertTrue(procedures.own("workflow").commit(afterTwo.revision, ProcedureMutation(definitionsToAdd = listOf(laterDef), artifactsToAdd = listOf(later))))
         controller.importProceduresJson(exported)
-        assertEquals(setOf(def.ref, laterDef.ref), procedures.own("workflow").read().definitions.map { it.ref }.toSet())
-
-        // A file with a procedure the bank does not hold adds it beside the others.
-        val third = ProcedureArtifact.fromSource("workflow", "a third script")
-        val thirdDef = def.copy(ref = ProcedureReference("workflow", "check-docs", 1), summary = "Check docs", contentDigest = third.digest)
-        controller.importProceduresJson(
-            ProcedureArchives.export("workflow", ProcedureSnapshot(definitions = listOf(thirdDef), artifacts = listOf(third))),
-        )
-        assertEquals(setOf(def.ref, laterDef.ref, thirdDef.ref), procedures.own("workflow").read().definitions.map { it.ref }.toSet())
-        assertEquals(3, procedures.own("workflow").read().artifacts.size)
+        val names = procedures.own("workflow").read().definitions.map { it.ref.name }
+        assertEquals(5, names.size)
+        assertTrue("check-lint" in names && "check-build" in names)
         // The contextual episode it came from is held as well.
         assertEquals(source, episodes.read().episodes.single().id)
         assertFailsWith<IllegalArgumentException> { controller.importProceduresJson("not an archive") }

@@ -12,9 +12,10 @@ const val MEMORY_VALID_UNTIL: String = "validUntil"
  * of its valid time is read from the deterministic `Supersedes` edges into it, at the superseding
  * version's valid-from (recorded on the edge as [MEMORY_VALID_UNTIL]).
  *
- * Only coverage supersession (condensation, and any edge without a basis) ends validity. A
- * deliberation's choice ([MemoryDeliberationAbsorber], basis `deliberation`) judges which version is
- * right, not when a fact stopped holding, so it ends nothing; nothing here decides truth.
+ * Only coverage supersession (condensation, bridge folds included, and any edge without a basis) ends
+ * validity. A `Supersedes` edge with basis `deliberation` is read from banks an older release wrote
+ * (a deliberation absorbed): it judged which version is right, not when a fact stopped holding, so it
+ * ends nothing. Nothing writes one any more; nothing here decides truth.
  */
 internal object MemoryValidTime {
     private const val DELIBERATION_BASIS = "deliberation"

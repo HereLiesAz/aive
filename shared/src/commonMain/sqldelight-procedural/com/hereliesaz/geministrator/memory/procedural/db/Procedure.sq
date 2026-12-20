@@ -50,9 +50,6 @@ INSERT INTO procedure_evidence (id, procedure_ref, receipt_id, body) VALUES (?, 
 insertTrace:
 INSERT INTO procedure_trace (receipt_key, body) VALUES (?, ?);
 
-deleteTrace:
-DELETE FROM procedure_trace WHERE receipt_key = ?;
-
 allArtifacts:
 SELECT body FROM procedure_artifact ORDER BY rowid;
 

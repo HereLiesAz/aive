@@ -117,6 +117,104 @@ internal object MemoryContrast {
         wordNet: WordNetLexicon? = MemoryLanguageResources.loadedOrNull()?.wordNet,
     ): Boolean = between(left, right, wordNet) != null
 
+    /**
+     * What a memory must say to **bridge** a contrast: the content words of its frame (at least half of
+     * them) and the content words of each side's filler, slot by slot. A bridge is a later memory that is
+     * about the same frame and states both fillers in any wording ("black, not blue", "was thought to be blue but is
+     * black", "maybe blue, maybe black"). Deciding that is a word check against what the contrast step
+     * already recorded; it never reads which filler is right.
+     */
+    internal data class BridgeTerms(val frame: Set<String>, val slots: List<Pair<Set<String>, Set<String>>>)
+
+    /**
+     * The terms a bridge of the contrast recorded as ([frameKey], [leftFiller], [rightFiller]) (the
+     * strings [Contrast] carries and the divergence marker stores) must state, or null when the contrast
+     * cannot be bridged by words: a slot that holds content on one side only (a polarity contrast such as
+     * "enabled" against "not enabled") has no filler word to look for.
+     */
+    internal fun bridgeTerms(frameKey: String, leftFiller: String, rightFiller: String): BridgeTerms? {
+        val frame = frameKey.split(' ').filter { it.isNotBlank() && it != "_" && isContentWord(it) }.toSet()
+        if (frame.isEmpty()) return null
+        val left = leftFiller.split(SLOT_SEPARATOR)
+        val right = rightFiller.split(SLOT_SEPARATOR)
+        if (left.size != right.size) return null
+        val slots = left.indices.map { fillerWords(left[it]) to fillerWords(right[it]) }
+        if (slots.isEmpty() || slots.any { (l, r) -> l.isEmpty() || r.isEmpty() }) return null
+        return BridgeTerms(frame, slots)
+    }
+
+    /** True when [text] is about the frame of [terms] and states the words of both of its fillers. */
+    internal fun bridges(terms: BridgeTerms, text: String): Boolean {
+        val words = wordsOf(text)
+        return aboutFrame(terms, words) && terms.slots.all { (l, r) -> words.containsAll(l) && words.containsAll(r) }
+    }
+
+    /** True when [text] is about the frame of [terms] and states at least one side of it (the filler of A or of B). */
+    internal fun statesSide(terms: BridgeTerms, text: String): Boolean {
+        val words = wordsOf(text)
+        return aboutFrame(terms, words) && terms.slots.any { (l, r) -> words.containsAll(l) || words.containsAll(r) }
+    }
+
+    /** About the frame: at least half of its content words, the same share the contrast step asks of the shared part. */
+    private fun aboutFrame(terms: BridgeTerms, words: Set<String>): Boolean = terms.frame.count { it in words } * 2 >= terms.frame.size
+
+    /**
+     * True when the newer memory [newer] settles its contrast with [older]: the newest wording carries the
+     * result, so the older one folds into it (and becomes history). Every contrasting slot must be one of
+     *
+     * - both sides hold content and [newer] also states the older side's words (it names the filler it
+     *   replaces, as a bridge does);
+     * - only the older side holds content and it is negated ("black, not blue"): [newer] restates what is
+     *   left;
+     * - only the newer side holds content and the older memory already states those words elsewhere:
+     *   [newer] adds a polarity to a filler the older one named ("black" then "black, not blue").
+     *
+     * A newer memory that does not mention the older filler settles nothing: the pair stays side by side,
+     * and a polarity change alone ("enabled" then "not enabled") settles nothing either. Memories without a
+     * contrast are not settled here (they agree and fold by the ordinary rule).
+     */
+    internal fun settles(older: String, newer: String, wordNet: WordNetLexicon? = MemoryLanguageResources.loadedOrNull()?.wordNet): Boolean {
+        val contrast = between(older, newer, wordNet) ?: return false
+        val newerWords = wordsOf(newer)
+        val olderWords = wordsOf(older)
+        return contrast.slots.all { slot ->
+            val left = slot.left.filter(::isContentWord)
+            val right = slot.right.filter(::isContentWord)
+            when {
+                left.isNotEmpty() && right.isNotEmpty() -> newerWords.containsAll(left)
+                left.isNotEmpty() -> slot.left.any { it in NEGATIONS } && slot.right.none { it in NEGATIONS }
+                right.isNotEmpty() -> olderWords.containsAll(right)
+                else -> false
+            }
+        }
+    }
+
+    /** True when [text] states every content word of both fillers (the filler half of [bridges]; subject is judged separately). */
+    internal fun statesFillers(terms: BridgeTerms, text: String): Boolean {
+        val words = wordsOf(text)
+        return terms.slots.all { (l, r) -> words.containsAll(l) && words.containsAll(r) }
+    }
+
+    /** The share (0..1) of the frame's content words that [text] states: the word half of 'about the subject'. */
+    internal fun frameShare(terms: BridgeTerms, text: String): Double {
+        val words = wordsOf(text)
+        return terms.frame.count { it in words }.toDouble() / terms.frame.size
+    }
+
+    /** The normalized words of [text] (aliases folded), a quoted filler also by its own words. */
+    private fun wordsOf(text: String): Set<String> = buildSet {
+        tokens(text).forEach { token ->
+            add(token.norm)
+            if (' ' in token.norm) addAll(token.norm.split(' ').filter(String::isNotBlank))
+        }
+    }
+
+    private fun fillerWords(filler: String): Set<String> = filler.split(' ').filter { it.isNotBlank() && isContentWord(it) }.toSet()
+
+    private fun isContentWord(norm: String): Boolean = norm !in FUNCTION_WORDS && norm !in NEGATIONS
+
+    private const val SLOT_SEPARATOR = " | "
+
     /** True when any two of [texts] contrast. */
     fun anyContrast(texts: List<String>, wordNet: WordNetLexicon? = MemoryLanguageResources.loadedOrNull()?.wordNet): Boolean {
         for (i in texts.indices) for (j in i + 1 until texts.size) if (contrasts(texts[i], texts[j], wordNet)) return true
