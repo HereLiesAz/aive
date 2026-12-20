@@ -29,6 +29,8 @@ It is triggered by your own thinking, what you say in chat, and incoming convers
 
 If you want the session so far to be remembered before it ends, `/remindme` on a line of its own sends it to memory now. That is all it does, and it does not answer back.
 
+A host plugin (Claude Code, Codex, Gemini, Antigravity over the MCP bridge) is only a conduit and gets no memory command either: there is no tool to search memory, read a note or propose one, no control-API route for it, and no memory skill in the generated plugins (docs/MCP.md, "Memory is not a tool"). The memory layer is a separate process from any agent or session and supplies cues by itself.
+
 ---
 
 ## How it works (maintainers)

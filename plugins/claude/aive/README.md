@@ -1,6 +1,6 @@
 # The Aive for Claude Code
 
-A Claude Code plugin: an MCP server (`aive`, the local bridge) and 12 skills. Generated; do not edit by hand.
+A Claude Code plugin: an MCP server (`aive`, the local bridge) and 11 skills. Generated; do not edit by hand.
 
 ## The bridge
 
@@ -26,7 +26,6 @@ Or try it without installing: `claude --plugin-dir plugins/claude/aive`. Check w
 - `aive-ask-collective`: Ask the collective (one model)
 - `aive-headless-engine`: Run The Aive without the desktop app
 - `aive-work-as-a-role`: Work as a role for The Aive
-- `aive-memory`: Search The Aive's memory; propose a note
 - `aive-schedules`: Look at schedules; propose one
 - `aive-store-packages`: Look at Store packages; ask the person to look
 - `aive-repositories`: Look at linked repositories; propose a plan

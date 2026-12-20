@@ -17,7 +17,7 @@ class KeeperDeskTest {
         """{"attached":true,"declineAfterSeconds":600,
         "requests":[
           {"id":"r1","kind":"a session joining as a role","title":"Claude Code wants to work as Reviewer","origin":"Claude Code","lines":["A program calls itself Claude Code.","If you allow it, it is handed only the steps assigned to that role."]},
-          {"id":"r2","kind":"a note for The Aive's memory","title":"Codex wants to add a note to memory","origin":"Codex","lines":["Codex asked to add this note."]}
+          {"id":"r2","kind":"a Store package","title":"Codex asked about a package","origin":"Codex","lines":["Codex asked about a package."]}
         ],
         "sessions":[{"id":"s1","label":"Gemini","role":"Researcher","state":"active","tasksTaken":2,"resultsSent":1,"kit":"Written: .gemini/x.md"},{"id":"s2","label":"Waiting one","role":"Reviewer","state":"waiting_for_you","tasksTaken":0,"resultsSent":0}],
         "approvals":{"gates":[{"gateId":"g","runId":"run-1","creatureId":"c-9","kind":"Approval","status":"Pending","reason":"Deploy to staging"}]},
@@ -126,7 +126,7 @@ class KeeperDeskTest {
         assertTrue("Asked of you" in text && "Waiting for your approval" in text && "Working with you now" in text)
         assertTrue("> Claude Code wants to work as Reviewer" in text)
         assertTrue("If you allow it, it is handed only the steps" in text, "the selected item shows its words")
-        assertFalse("Codex asked to add this note" in text, "only the selected item is opened")
+        assertFalse("Codex asked about a package." in text, "only the selected item is opened")
         assertTrue("declined after 600 seconds" in text)
         assertTrue(text.lines().all { it.length <= 80 }, "wrapped to the width")
         assertTrue(DeskRender.render(DeskState(), 60).contains("Nothing is waiting for you."))
