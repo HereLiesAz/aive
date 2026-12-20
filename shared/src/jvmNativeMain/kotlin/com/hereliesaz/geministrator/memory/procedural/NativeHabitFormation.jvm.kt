@@ -6,7 +6,9 @@ import uniffi.aive_ffi.FormedSequenceRecord
 import uniffi.aive_ffi.HabitContrastRecord
 import uniffi.aive_ffi.habitDescriptions
 import uniffi.aive_ffi.habitOfferText
+import uniffi.aive_ffi.OperationFrame
 import uniffi.aive_ffi.habitSequencesForm
+import uniffi.aive_ffi.habitSlottedSequencesForm
 import uniffi.aive_ffi.habitsForm
 
 /** The JSON the receipts are stored with: the codec [SqlProcedureStore] writes with, which Rust's receipt bodies are proved equal to. */
@@ -88,6 +90,19 @@ internal actual fun formHabitsNatively(traces: List<ProcedureTrace>, settings: H
 
 internal actual fun formSequencesNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedSequence> = native {
     habitSequencesForm(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate).map { it.sequence() }
+}
+
+internal actual fun formSlottedSequencesNatively(
+    traces: List<ProcedureTrace>,
+    frames: Map<String, String>,
+    settings: HabitSettings,
+): List<FormedSlottedSequence> = native {
+    habitSlottedSequencesForm(
+        bodiesOf(traces),
+        frames.map { (operation, frame) -> OperationFrame(operation, frame) },
+        settings.offerAtUses,
+        settings.controlledPassesToConsolidate,
+    ).map { FormedSlottedSequence(it.frames, it.runs, it.cleanRuns, it.lastSeenAt) }
 }
 
 internal actual fun habitOfferTextNatively(

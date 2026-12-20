@@ -16,6 +16,7 @@ use crate::FfiError;
 use aive_memory::habits::action::{
     ActionBody, ActionGate, ActionRecord, SlotKind, SlottedActionBody,
 };
+use aive_memory::habits::codex;
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
 use aive_memory::habits::json::Jv;
@@ -39,6 +40,29 @@ pub struct HabitDecisionRecord {
     pub text: String,
     pub alternative: Option<String>,
     pub alternative_operation: Option<String>,
+}
+
+/// A finished tool call of a CLI agent, read from one line of its output (Kotlin `CliEvent.Action`): the tool, its input exactly as sent
+/// (a JSON object), its answer cut at 20,000 characters, and whether it failed.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CodexCallRecord {
+    pub tool: String,
+    pub args: String,
+    pub result: String,
+    pub is_error: bool,
+}
+
+/// The call one line of `codex exec --json` reports, or none (a line that is not a finished call, a call that only started or was declined, a
+/// line that is not JSON): `aive_memory::habits::codex::call_of_line`. The item shape is Codex's documented event stream, an overrulable default
+/// stated in that module; nothing here fails.
+#[uniffi::export]
+pub fn codex_call_of_line(line: String) -> Option<CodexCallRecord> {
+    codex::call_of_line(&line).map(|c| CodexCallRecord {
+        tool: c.tool,
+        args: c.args.to_string(),
+        result: c.result,
+        is_error: c.is_error,
+    })
 }
 
 /// The decisions in `text`, at most three; a line that does not parse is ignored, never guessed at: Kotlin `HabitDecisions.parse`.
@@ -391,5 +415,21 @@ mod tests {
         .unwrap();
         assert_eq!(text, "chat message\nhello there");
         assert_eq!(event_cue_text(None, r#"{"n":1}"#.into()).unwrap(), "");
+    }
+
+    #[test]
+    fn a_finished_codex_call_is_read_and_anything_else_is_none() {
+        let shell = r#"{"type":"item.completed","item":{"type":"command_execution","command":"ls -la","aggregated_output":"a\nb","exit_code":0,"status":"completed"}}"#;
+        let call = codex_call_of_line(shell.into()).unwrap();
+        assert_eq!(call.tool, "shell");
+        assert_eq!(call.args, r#"{"command":"ls -la"}"#);
+        assert_eq!(call.result, "a\nb");
+        assert!(!call.is_error);
+        let failed = shell.replace("\"exit_code\":0", "\"exit_code\":2");
+        assert!(codex_call_of_line(failed).unwrap().is_error);
+        let started = shell.replace("item.completed", "item.started");
+        assert_eq!(codex_call_of_line(started), None);
+        assert_eq!(codex_call_of_line("not json".into()), None);
+        assert_eq!(codex_call_of_line(String::new()), None);
     }
 }

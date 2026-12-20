@@ -16,6 +16,24 @@ internal expect fun formHabitsNatively(traces: List<ProcedureTrace>, settings: H
 /** The sequences [traces] repeat in ([HabitSequences.form]). */
 internal expect fun formSequencesNatively(traces: List<ProcedureTrace>, settings: HabitSettings = HabitSettings()): List<FormedSequence>
 
+/**
+ * A multi-step macro whose steps are frames, not exact calls (a tool and its argument names): the same [frames] in the same order in several [runs],
+ * whatever the arguments were, at least one step taking more than one exact call. A chain of exactly repeated calls is a [FormedSequence]. The observed
+ * order only; nothing says one step caused the next.
+ */
+internal data class FormedSlottedSequence(val frames: List<String>, val runs: Int, val cleanRuns: Int, val lastSeenAtEpochMillis: Long)
+
+/**
+ * The slotted sequences [traces] repeat in, given the frame of each action operation ([frames], each from the body in the sidecar,
+ * [SlottedActionBody.frameOf]); an operation with no frame is a call whose body is not known, and no window holding it is formed. New capability: no
+ * Kotlin rule forms these, so there is no oracle (the Rust tests and `NativeCoreParityTest` pin it).
+ */
+internal expect fun formSlottedSequencesNatively(
+    traces: List<ProcedureTrace>,
+    frames: Map<String, String>,
+    settings: HabitSettings = HabitSettings(),
+): List<FormedSlottedSequence>
+
 /** The `Habits` block text an offer would write, which is absent when there is nothing to offer. */
 internal data class NativeOfferText(val text: String?)
 

@@ -36,7 +36,14 @@ sealed interface CliEvent {
  * Reads a CLI's output one line at a time. Tolerant by design: a line it does not recognise is plain
  * progress, a line that is not JSON in a JSON format is plain progress, and nothing here throws.
  */
-class CliOutputReader(private val format: CliOutputFormat) {
+class CliOutputReader(
+    private val format: CliOutputFormat,
+    /**
+     * Read Codex's finished tool calls as [CliEvent.Action]s with the native core (`codex_call_of_line`), as a Claude Code call is. Off, a Codex call is
+     * progress only, which is what the unit tests of this reader (no native library) see; the app's providers turn it on, and a missing library then throws.
+     */
+    private val nativeCodexActions: Boolean = false,
+) {
     private val plain = StringBuilder()
     private var lastAgentMessage: String? = null
     private var final: CliEvent.Final? = null
@@ -54,7 +61,9 @@ class CliOutputReader(private val format: CliOutputFormat) {
                 listOf(CliEvent.Progress(text))
             }
             CliOutputFormat.ClaudeStreamJson -> json(text)?.let(::claude) ?: listOf(CliEvent.Progress(text))
-            CliOutputFormat.CodexJsonl -> json(text)?.let(::codex) ?: listOf(CliEvent.Progress(text))
+            CliOutputFormat.CodexJsonl -> json(text)?.let { o ->
+                codex(o) + (if (nativeCodexActions) codexCallOfLineNatively(text)?.let { listOf(CliEvent.Action(it.tool, it.input, it.result, it.isError)) } else null).orEmpty()
+            } ?: listOf(CliEvent.Progress(text))
         }
     }
 

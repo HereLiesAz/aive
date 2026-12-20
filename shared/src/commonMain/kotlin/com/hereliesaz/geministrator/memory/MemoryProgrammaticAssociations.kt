@@ -32,15 +32,23 @@ class MemoryProgrammaticAssociator(
     suspend fun refresh(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): Int {
         if (store.revision() == settledRevision) return 0
         cache.trim()
-        var total = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
-            snapshot.programmaticAssociationCandidates(nowEpochMillis, Int.MAX_VALUE, cache)
-        }
+        // A bank with a file is associated in Rust (rust/crates/aive-ffi assoc_web.rs); a store with none, which only tests build, runs the Kotlin rules, the oracle.
+        val path = store.physicalBanks().firstOrNull()?.store?.bankFilePath
+        suspend fun commitPass(overlapOnly: Boolean): Int =
+            if (path != null) {
+                store.commitNativeEdgesInChunks(maxEdgesPerRefresh, shouldYield) {
+                    associateProgrammaticallyNatively(path, nowEpochMillis, Int.MAX_VALUE, overlapOnly)
+                }
+            } else {
+                store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
+                    snapshot.programmaticAssociationCandidates(nowEpochMillis, Int.MAX_VALUE, cache, overlapOnly = overlapOnly)
+                }
+            }
+        var total = commitPass(overlapOnly = false)
         if (total > 0) {
             while (true) {
                 if (shouldYield()) return total
-                val added = store.commitEdgesInChunks(maxEdgesPerRefresh, shouldYield) { snapshot ->
-                    snapshot.programmaticAssociationCandidates(nowEpochMillis, Int.MAX_VALUE, cache, overlapOnly = true)
-                }
+                val added = commitPass(overlapOnly = true)
                 if (added == 0) break
                 total += added
             }
@@ -92,6 +100,31 @@ internal suspend fun MemoryStore.commitEdgesInChunks(
         var added = 0
         for (chunk in edges.chunked(chunkSize)) {
             // Smaller work is waiting: stop between chunks; the rest is found again, as a fresh pass would find it.
+            if (added > 0 && shouldYield()) return added
+            if (!commit(revision, MemoryStoreMutation(edgesToAdd = chunk))) break
+            revision += 1
+            added += chunk.size
+        }
+        if (added > 0) return added
+    }
+}
+
+/**
+ * [commitEdgesInChunks] for candidates made without the snapshot (Rust reads the bank's file itself): the store's revision is read first and the
+ * edges are made from the file after it, so a bank that moved in between is at a later revision than the commit expects and the commit is refused
+ * (a stale revision), then computed again. A pass is therefore never committed over a bank it did not read.
+ */
+internal suspend fun MemoryStore.commitNativeEdgesInChunks(
+    chunkSize: Int,
+    shouldYield: () -> Boolean = { false },
+    candidates: () -> List<MemoryEdge>,
+): Int {
+    while (true) {
+        var revision = revision()
+        val edges = candidates()
+        if (edges.isEmpty()) return 0
+        var added = 0
+        for (chunk in edges.chunked(chunkSize)) {
             if (added > 0 && shouldYield()) return added
             if (!commit(revision, MemoryStoreMutation(edgesToAdd = chunk))) break
             revision += 1

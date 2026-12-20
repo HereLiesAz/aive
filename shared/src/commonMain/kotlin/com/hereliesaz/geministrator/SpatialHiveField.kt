@@ -42,7 +42,7 @@ import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryWeb
-import com.hereliesaz.geministrator.memory.MemoryWebLayout
+import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -113,7 +113,7 @@ internal fun SpatialHiveField(
                     val finished = source.cachedMycelialLayout(run.id.value, prepared)
                         ?: prepared.takeIf { it.nodes.isNotEmpty() }?.let { memoryWeb ->
                             // None close enough: compute it here and keep it, so the next hive finds one.
-                            MemoryWebLayout.layout(memoryWeb, iterations = spatialLayoutIterations(memoryWeb.nodes.size))
+                            webLayoutNatively(memoryWeb, iterations = spatialLayoutIterations(memoryWeb.nodes.size))
                                 .also { source.saveMycelialLayout(run.id.value, it) }
                         }
                     SpatialMemoryRead(
@@ -123,6 +123,10 @@ internal fun SpatialHiveField(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (unavailable: NativeCoreUnavailable) {
+                // The layout is Rust's: name the reason to the keeper, the network is not drawn some other way.
+                onNativeCoreUnavailable(unavailable.message.orEmpty())
+                value = null
             } catch (failure: Exception) {
                 // The world is drawn without its memory network, and until now nothing said why.
                 appLog("Memory web", "The memory network could not be read for this hive: ${failure::class.simpleName}: ${failure.message}".take(300))

@@ -7,6 +7,7 @@ import kotlin.concurrent.Volatile
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.providers.AgentEvent
+import com.hereliesaz.geministrator.SPATIAL_MEMORY_NODE_LIMIT
 import com.hereliesaz.geministrator.spatialLayoutIterations
 import com.hereliesaz.geministrator.spatialMemoryGraph
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceReader
@@ -543,13 +544,12 @@ class MemoryLayerController(
     private suspend fun buildMycelium(meshed: MutableSet<String>): Boolean {
         for (workflow in banks.known()) {
             if (workflow in meshed || isEmptyBank(workflow)) continue
-            val source = runCatchingCancellable { webSourceForRun(workflow) }.getOrNull() ?: continue
-            val prepared = spatialMemoryGraph(MemoryWeb.graph(source))
+            val prepared = runCatchingCancellable { spatialWebFor(workflow) }.getOrNull() ?: continue
             if (prepared.nodes.isEmpty()) continue
             val vectors = runCatchingCancellable { lineageStore(workflow).vectors }.getOrNull() ?: continue
             if (runCatchingCancellable { MycelialLayoutCache.approximate(vectors, prepared) }.getOrNull() != null) continue
             meshed += workflow
-            val layout = MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
+            val layout = webLayoutNatively(prepared, iterations = spatialLayoutIterations(prepared.nodes.size))
             runCatchingCancellable { MycelialLayoutCache.save(vectors, layout) }
             return true
         }
@@ -559,10 +559,27 @@ class MemoryLayerController(
     /** Read the named run's own and inherited bank without changing the Keeper's selected bank. */
     suspend fun webSourceForRun(workflow: String): MemoryWebSource {
         if (workflow !in banks.known()) return MemoryWebSource(MemorySnapshot())
+        val (habits, sequences, procedures) = webParts(workflow)
+        return MemoryWebSource(lineageSnapshot(workflow), habits, sequences, procedures)
+    }
+
+    private suspend fun webParts(workflow: String): Triple<List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>, List<com.hereliesaz.geministrator.memory.procedural.FormedSequence>, List<com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition>> {
         val habits = runCatchingCancellable { formedHabits(workflow) }.getOrDefault(emptyList())
         val sequences = runCatchingCancellable { formedSequences(workflow) }.getOrDefault(emptyList())
         val procedures = runCatchingCancellable { procedureCatalog?.visible(workflow).orEmpty().map { it.definition } }.getOrDefault(emptyList())
-        return MemoryWebSource(lineageSnapshot(workflow), habits, sequences, procedures)
+        return Triple(habits, sequences, procedures)
+    }
+
+    /**
+     * The graph the spatial world draws for [workflow] (`spatialMemoryGraph(MemoryWeb.graph(source))`): the largest [SPATIAL_MEMORY_NODE_LIMIT] nodes and the
+     * edges among them. Rust builds it from the lineage's files without building the rest (`web_graph`); a lineage with a bank that has no file, which only tests
+     * build, is built by Kotlin, the oracle.
+     */
+    private suspend fun spatialWebFor(workflow: String): WebGraph {
+        val paths = lineageStore(workflow).physicalBanks().map { it.store.bankFilePath }
+        if (paths.isEmpty() || paths.any { it == null }) return spatialMemoryGraph(MemoryWeb.graph(webSourceForRun(workflow)))
+        val (habits, sequences, procedures) = webParts(workflow)
+        return webGraphNatively(paths.filterNotNull().distinct(), habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT)
     }
 
     /**
@@ -2157,6 +2174,28 @@ class MemoryLayerController(
         }
         val catalog = procedureCatalog ?: return emptyList()
         return formSequencesNatively(catalog.habitTraces(workflowId), habitSettings)
+    }
+
+    /**
+     * The multi-step macros [workflowId] has seen repeat whose steps are the same calls of one frame (a tool and its argument names) whatever the arguments
+     * were: the sequences [formedSequences] cannot see, since no exact call repeated. Formed by the native core from the same receipts, each action
+     * habit's frame read from its body in the sidecar. Empty while memory or procedural capture is off.
+     */
+    internal suspend fun formedSlottedSequences(
+        workflowId: String,
+        habitSettings: com.hereliesaz.geministrator.memory.procedural.HabitSettings =
+            com.hereliesaz.geministrator.memory.procedural.HabitSettings(),
+    ): List<com.hereliesaz.geministrator.memory.procedural.FormedSlottedSequence> {
+        if (memoryBankKey(workflowId) == null) return emptyList()
+        val catalog = procedureCatalog ?: return emptyList()
+        val traces = catalog.habitTraces(workflowId)
+        val frames = traces.mapNotNull { it.operation }.distinct().mapNotNull { operation ->
+            val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation) ?: return@mapNotNull null
+            val body = catalog.habitArtifact(workflowId, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
+                ?: return@mapNotNull null
+            operation to com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(body)
+        }.toMap()
+        return com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively(traces, frames, habitSettings)
     }
 
     val promptContextProvider: MemoryPromptContextProvider = object : MemoryPromptContextProvider {

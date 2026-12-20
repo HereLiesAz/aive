@@ -139,8 +139,8 @@ The previous work stopped on three questions the owner's rulings answer; these a
 ## Order
 
 1. Revision token and incremental derived indexes (replaces `snapshot ===`). **Token built (fourth slice); incremental index update not.**
-2. Bounded associator candidates. **Built in Rust (not yet called by the app):** `aive_memory::consolidate::{lexical_assoc, programmatic_assoc}` keep a keyed index of light records and read only a focus's groups, with a per-memory bound; Java-driven parity with the Kotlin passes. The Kotlin associators still regroup the bank until the app calls these.
-3. Memory Web top-K before layout. **Built in Rust (not yet called by the app):** `aive_memory::web::graph(source, Some(limit))` reads every item's id and size, keeps the largest, and builds only those and the edges among them; `web_layout::layout` is the force layout, bit equal to Kotlin on the fixture. A limited web's titles are unique among its own nodes.
+2. Bounded associator candidates. **Built in Rust and called by the app** (`associate_lexical`, `associate_programmatic`): `aive_memory::consolidate::{lexical_assoc, programmatic_assoc}` keep a keyed index of light records and read only a focus's groups, with a per-memory bound; Java-driven parity with the Kotlin passes. The Kotlin associators remain the oracle and run for a store with no file.
+3. Memory Web top-K before layout. **Built in Rust and called by sleep's spatial graph and every layout** (`web_graph`, `web_layout`): `aive_memory::web::graph(source, Some(limit))` reads every item's id and size, keeps the largest, and builds only those and the edges among them; `web_layout::layout` is the force layout, bit equal to Kotlin on the fixture. A limited web's titles are unique among its own nodes.
 4. Indexed `SqlMemoryStore` reads behind the new methods; `loadUnlocked` kept for export and restore. **The store's copy is gone and `readSince` is built; the passes that still want the whole bank are the rest of this step.**
 5. Lineage reads through the same methods.
 
