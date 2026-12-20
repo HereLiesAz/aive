@@ -87,7 +87,9 @@ Ports `runBoundedProcess` / `CliProcess`:
 
 An `EffectExecutor` trait and a `RuntimeLoop` that owns `State`, drains the inbox each tick, calls `advance`, dispatches effects, and stops on its token. Tests use a fake executor, a fake clock (`tokio::time::pause`) and the scripted `hygiene_cascade` inputs.
 
-### 3.3 MCP client over stdio (later)
+### 3.3 MCP client over stdio (built; Kotlin still the behavior of record)
+
+`aive-runtime::mcp`: `McpStdioClient` ports `McpStdioTransport` (request ids to waiting callers, write lock, bounded stderr tail quoted in the stop message, reader stop fails waiters and refuses later calls, ping answered and other server requests declined with -32601, dropped call sends `notifications/cancelled`, oversized line stops the server, close kills the tree). `LineReader` ports `StdioLineReader` (8,000,000-byte line cap), `jsonrpc` ports `McpJsonRpc` framing and `command` ports `McpCommandLine`. Each ported Kotlin test is mirrored by a Rust test of the same name and inputs. Not ported: `ChildProcessEnvironment.allowed` (the caller passes the allowlist), the HTTP transport, and the graceful destroy-then-force step (one group kill). Nothing in Kotlin calls it yet: that needs `aive-ffi` (blueprint step 4). Original design:
 
 A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map to `oneshot` senders in a map owned by the reader task; when the reader stops, every waiter is failed and later calls are refused, exactly as in `McpStdioTransport`. Tool results become `Event`s.
 

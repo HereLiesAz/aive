@@ -7,25 +7,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hereliesaz.geministrator.memory.ConsolidateNowState
 import com.hereliesaz.geministrator.memory.MemoryElapsedUnit
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.mempanel_queue_banked
 import com.hereliesaz.geministrator.resources.mempanel_queue_discard
 import com.hereliesaz.geministrator.resources.mempanel_queue_discard_note
-import com.hereliesaz.geministrator.resources.mempanel_queue_now
-import com.hereliesaz.geministrator.resources.mempanel_queue_now_off
-import com.hereliesaz.geministrator.resources.mempanel_queue_now_paused
-import com.hereliesaz.geministrator.resources.mempanel_queue_now_started
-import com.hereliesaz.geministrator.resources.mempanel_queue_now_working
 import com.hereliesaz.geministrator.resources.mempanel_queue_parked_none
 import com.hereliesaz.geministrator.resources.mempanel_queue_parked_row
 import com.hereliesaz.geministrator.resources.mempanel_queue_parked_row_plain
@@ -42,11 +34,10 @@ import com.hereliesaz.geministrator.resources.mempanel_queue_waiting
 import com.hereliesaz.geministrator.resources.mempanel_queue_working
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: the consolidation queue (docs/Memory-layer.md). The activity line, Consolidate now, and the entries parked after
+ * Settings > Memory: the consolidation queue (docs/Memory-layer.md). The activity line and the entries parked after
  * failing their attempts, each with retry and stop, and retry all. The controller does the work; the pure pieces are MemoryQueueLogic.kt.
  */
 
@@ -59,7 +50,6 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
     val activity by controller.activity.collectAsState()
     val snapshot by controller.snapshot.collectAsState()
-    var said by remember { mutableStateOf<StringResource?>(null) }
     val parked = parkedRows(snapshot)
 
     fun work(block: suspend () -> Unit) {
@@ -69,7 +59,7 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                said = null
+                // A failed retry or discard leaves the entry parked; the list shows it again.
             }
         }
     }
@@ -91,16 +81,6 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
             style = deviceDim,
         )
         if (activity.banked > 0) Text(stringResource(Res.string.mempanel_queue_banked, activity.banked), style = deviceDim)
-
-        HudAction(stringResource(Res.string.mempanel_queue_now), {
-            said = when (controller.consolidateNow()) {
-                ConsolidateNowState.Ready -> Res.string.mempanel_queue_now_started
-                ConsolidateNowState.Working -> Res.string.mempanel_queue_now_working
-                ConsolidateNowState.Paused -> Res.string.mempanel_queue_now_paused
-                ConsolidateNowState.Off -> Res.string.mempanel_queue_now_off
-            }
-        }, tag = "memory-consolidate-now")
-        said?.let { Text(stringResource(it), style = deviceDim) }
 
         if (parked.isEmpty()) {
             Text(stringResource(Res.string.mempanel_queue_parked_none), style = deviceDim)

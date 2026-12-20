@@ -90,7 +90,7 @@ class MemoryControllerCuePipelineTest {
             nowEpochMillis = { 1000L },
         )
         val first = controller()
-        first.updateSettings { it.copy(consolidationPaused = true) }
+        first.drainHeld = true
         first.registerWorkflow(run, "project")
         val capture = DirectChatMemory(listOf(run), first.promptContextProvider, captureWorkflowId = run)
         val prompt = "Host-generated prompt; do not bank as Keeper speech"
@@ -126,7 +126,7 @@ class MemoryControllerCuePipelineTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         controller.registerWorkflow(run, "project")
         val capture = DirectChatMemory(listOf(run), controller.promptContextProvider, captureWorkflowId = run)
         val long = "BEGIN " + "reply ".repeat(20_000) + "FINISH" // 120,000+ characters
@@ -147,7 +147,7 @@ class MemoryControllerCuePipelineTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         controller.registerWorkflow(run, "project")
         val memory = DirectChatMemory(listOf(run), controller.promptContextProvider, captureWorkflowId = run)
         val packet = OrchestrationPacket("Host-only objective", availableAgents = emptyList(),
@@ -193,7 +193,7 @@ class MemoryControllerCuePipelineTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val memory = DirectChatMemory(emptyList(), controller.promptContextProvider, captureStandalone = true)
         val packet = OrchestrationPacket("Host-only objective", availableAgents = emptyList(), instruction = "Plan")
         val plan = OrchestrationPlan(emptyList(), blockers = listOf("Missing capacitor"))
@@ -215,29 +215,6 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun directReplyCaptureRespectsDisabledMemory() = runBlocking {
-        val run = "direct-run"
-        val store = InMemoryMemoryStore()
-        val settings = MapSettings()
-        val controller = MemoryLayerController(
-            banks = MemoryBanks.inMemory(mapOf(run to store)),
-            settingsStore = MemoryLayerSettingsStore(settings),
-            engineProvider = object : MemoryEngineProvider {},
-            scope = CoroutineScope(Dispatchers.Unconfined),
-            nowEpochMillis = { 1000L },
-        )
-        controller.updateSettings { it.copy(consolidationPaused = true, enabled = false) }
-        val capture = DirectChatMemory(listOf(run), controller.promptContextProvider, captureWorkflowId = run)
-        val voice = capture.voice(QueenModel { "An actual reply" }, "reviewer")
-        voice.answer("Question")
-        controller.updateSettings { it.copy(enabled = true) }
-        capture.flushReplies()
-        assertTrue(store.read().episodes.isEmpty())
-        voice.answer("Second question")
-        assertEquals(1, SettingsMemoryCaptureJournal(settings).pending().size)
-    }
-
-    @Test
     fun collectiveRepliesAreIndependentlyBankedAndScopedToTheirConversation() = runBlocking {
         val conversation = "collective:one"
         val bank = InMemoryMemoryStore()
@@ -250,7 +227,7 @@ class MemoryControllerCuePipelineTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
             conversation, "Which route?", { 1000L }, controller.promptContextProvider)
         val first = com.hereliesaz.geministrator.queen.CollectiveVoice("reviewer",
@@ -280,11 +257,6 @@ class MemoryControllerCuePipelineTest {
         assertTrue(other.read().episodes.isEmpty())
         assertEquals(setOf(conversation, "collective:other"), banks.known().toSet())
 
-        controller.updateSettings { it.copy(enabled = false) }
-        val disabled = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
-            conversation, "Do not bank", { 1001L }, controller.promptContextProvider)
-        disabled.record(first, "Not retained")
-        disabled.flush()
         assertEquals(6, bank.read().episodes.size)
     }
 
@@ -298,7 +270,7 @@ class MemoryControllerCuePipelineTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
             conversation, "Question", { 1000L }, controller.promptContextProvider)
         var firstCalls = 0
@@ -332,7 +304,7 @@ class MemoryControllerCuePipelineTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
             conversation, "Earlier question", { 1000L }, controller.promptContextProvider,
             keeperAuthoredQuestion = false)
@@ -361,7 +333,7 @@ class MemoryControllerCuePipelineTest {
             nowEpochMillis = { 1000L },
         )
         val first = controller()
-        first.updateSettings { it.copy(consolidationPaused = true) }
+        first.drainHeld = true
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
             conversation, "Which route?", { 1000L }, first.promptContextProvider)
         val reviewer = com.hereliesaz.geministrator.queen.CollectiveVoice("reviewer",
@@ -401,7 +373,7 @@ class MemoryControllerCuePipelineTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val history = com.hereliesaz.geministrator.queen.CollectiveConversationStore(settings) { 100L }
         val id = history.create().id
         history.append(id, "Which route?", com.hereliesaz.geministrator.queen.CollectiveAnswer(
@@ -414,10 +386,6 @@ class MemoryControllerCuePipelineTest {
         val requests = requireNotNull(history.get(id)).historicalMemoryRequests(1000L)
         val provider = controller.promptContextProvider
         assertTrue(banks.known().isEmpty(), "Reading the transcript must not bank it")
-        controller.updateSettings { it.copy(enabled = false) }
-        assertEquals(null, provider.importCollectiveHistory(id, requests))
-        assertTrue(banks.known().isEmpty())
-        controller.updateSettings { it.copy(enabled = true) }
         assertEquals(5, provider.importCollectiveHistory(id, requests))
         val episodes = banks.store(id).read().episodes
         assertEquals(5, episodes.size)
@@ -662,9 +630,6 @@ class MemoryControllerCuePipelineTest {
         val otherProject = provider.recallFor(prompt("reader-2", "zirconium"), plan).blocks
         assertTrue(otherProject.any { it.label == "Memory" && "#zirconium" in it.content })
         assertEquals(before, older.read(), "Recall must not write to a shared source")
-        controller.updateSettings { it.copy(enabled = false) }
-        voice().answer("capacitor")
-        assertEquals("capacitor", seen.last())
     }
     /**
      * A match carries the time of its newest episode (the transactive directory's recency tie-break), so every match must be dated;
@@ -709,10 +674,6 @@ class MemoryControllerCuePipelineTest {
         val episode = store.read().episodes.single()
         assertTrue(episode.chunks.any { it.label == "Agent message; managed specialist=$identity" })
         assertTrue(episode.chunks.none { "b".repeat(64) in it.label })
-        controller.updateSettings { it.copy(enabled = false) }
-        assertTrue(provider.managedExpertise("project", "run", "Check keystore").isEmpty())
-        controller.updateSettings { it.copy(enabled = true) }
-        // Switching memory back on brings the expertise back: nothing was forgotten while it was off.
         assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
             provider.managedExpertise("project", "run", "Check keystore").withEpisodeDatesRemoved())
     }
@@ -750,10 +711,6 @@ class MemoryControllerCuePipelineTest {
         suspend fun lookup() = provider.collectiveExpertise(listOf(destination), "Check keystore").withEpisodeDatesRemoved()
         assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
             CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
-        controller.updateSettings { it.copy(enabled = false) }
-        assertTrue(lookup().isEmpty())
-        controller.updateSettings { it.copy(enabled = true) }
-        // Switching memory back on brings every attributed episode back: nothing was forgotten while it was off.
         assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
             CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
         assertTrue(bank.read().episodes.any { it.roleId == "reviewer" })
@@ -789,14 +746,10 @@ class MemoryControllerCuePipelineTest {
         assertTrue("#keystore" in prompts.last() && "CI secrets" !in prompts.last())
         ask("Check turnip orchard")
         assertTrue("#turnip" in prompts.last() && "#keystore" !in prompts.last())
-        controller.updateSettings { it.copy(enabled = false) }
-        ask("Check keystore")
-        assertEquals("Check keystore", prompts.last())
-        assertTrue(sourceController.settings.value.enabled)
     }
 
     @Test
-    fun directModelsReceiveCollectiveTagsNotPassagesAndRespectDisabledMemory() = runBlocking {
+    fun directModelsReceiveCollectiveTagsNotPassagesAnd() = runBlocking {
         val (controller, _) = keystoreController()
         val provider = controller.promptContextProvider
         val memory = DirectChatMemory(listOf("wf-keys"), provider)
@@ -836,9 +789,6 @@ class MemoryControllerCuePipelineTest {
         assertTrue("CI secrets" !in queenPrompt)
         assertTrue("#keystore" in provider.directChatTags(listOf("unrelated-run"), "unknown-role", "Check keystore"))
         assertTrue("#keystore" in provider.directChatTags(emptyList(), "unknown-role", "Check keystore"))
-        controller.updateSettings { it.copy(enabled = false) }
-        queen.answer("Check keystore")
-        assertEquals("Check keystore", queenPrompt)
     }
     @Test
     fun tutorialVoicesParticipateEvenWithoutWorkflowContext() = runBlocking {
@@ -881,11 +831,9 @@ class MemoryControllerCuePipelineTest {
         assertTrue("#keystore" in provider.openDirectChat(listOf("wf-keys"), "planner").tags(question))
         a.observeReply("other context ".repeat(20_000))
         assertTrue("#keystore" in a.tags(question))
-        controller.updateSettings { it.copy(enabled = false) }
-        assertTrue(b.tags(question).isEmpty())
     }
     @Test
-    fun managedAttentionResumesOnlyExactProviderSessionAndClearsWithMemory() = runBlocking {
+    fun managedAttentionResumesOnlyExactProviderSession() = runBlocking {
         val (_, bank) = keystoreController()
         val settings = MapSettings()
         fun recreate() = MemoryLayerController(
@@ -915,10 +863,6 @@ class MemoryControllerCuePipelineTest {
         val another = recreate()
         another.observer.onSessionReconnected(replacement, req)
         assertEquals(question, another.observer.annotateUserMessage(replacement, question))
-        another.updateSettings { it.copy(enabled = false) }
-        assertEquals(question, another.observer.annotateUserMessage(replacement, question))
-        another.updateSettings { it.copy(enabled = true) }
-        assertTrue("#keystore" in another.observer.annotateUserMessage(replacement, question))
     }
 
     @Test
@@ -1007,12 +951,6 @@ class MemoryControllerCuePipelineTest {
         now += 7 * 24 * 60 * 60 * 1000L
         val expired = recreate()
         DirectChatMemory(listOf("wf-keys"), expired.promptContextProvider)
-            .voice(model, "planner", "wording:wf-keys", "primary").answer(question)
-        assertTrue(prompts.last().contains("#keystore"))
-        expired.updateSettings { it.copy(enabled = false) }
-        expired.updateSettings { it.copy(enabled = true) }
-        val reset = recreate()
-        DirectChatMemory(listOf("wf-keys"), reset.promptContextProvider)
             .voice(model, "planner", "wording:wf-keys", "primary").answer(question)
         assertTrue(prompts.last().contains("#keystore"))
     }

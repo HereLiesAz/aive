@@ -67,7 +67,7 @@ Do **not** infer runnable procedures from arbitrary chat, prompts, model thinkin
 
 Use the existing `MemorySessionObserver` to retain the contextual narrative. Add a separate `ProceduralTraceObserver` around `TaskExecutorIntegration.dispatch/reconcile`, executor results, and explicit provider-tool receipts where supported. `AgentEvent.ArtifactProduced` is supplemental evidence; it is **not** a reliable stand-in for all tool calls or successful verification. Do not claim full provider-tool capture where the provider does not expose structured tool events. **Built (first slice):** the one provider path that does expose them, the MCP tool loop of the text providers, emits `AgentEvent.ActionPerformed` and memory banks it whole as an `Action` part (HABITS_AS_MEMORY.md section 2); this is memory's own capture and is not the opt-in redacted receipt, which stays what feeds `HabitFormation`.
 
-Capture is off whenever memory is disabled, subject to privacy, opt-in and data limits. Receipts are kept forever (no cap, no deletion); only the habit read of them is bounded to the newest 1,000 per bank. Secrets, tokens, personal data, stdout with credentials, and unbounded artifacts must not enter macro definitions. Derive only allowed parameter schemas from redacted structured invocations.
+Capture is always on (there is no switch for memory or for habit learning), subject to privacy and data limits. Receipts are kept forever (no cap, no deletion); only the habit read of them is bounded to the newest 1,000 per bank. Secrets, tokens, personal data, stdout with credentials, and unbounded artifacts must not enter macro definitions. Derive only allowed parameter schemas from redacted structured invocations.
 
 ## 4. Storage and provenance
 

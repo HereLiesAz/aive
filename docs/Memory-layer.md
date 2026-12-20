@@ -562,7 +562,7 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   physical reads avoid duplicating ancestral records, not excluding them. Association and attention
   bound delivery. Procedural execution and habit admission remain governed separately.
   Recall cost at large bank counts remains to be verified.
-- **Unreadable memory settings fail safe.** Stored settings that cannot be decoded leave memory off, are not
+- **Unreadable memory settings are not overwritten.** The layer is always on, so stored settings that cannot be decoded run as the defaults meanwhile; they are not
   overwritten, and are copied to `aive.memory.layer-settings.v1.unreadable` before the keeper's first change.
 
 ## Memory flow
@@ -688,8 +688,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings › Memory** (`SettingsMemory.kt`) has two switches, **Remember** (`enabled`) and **Pause
-  consolidation** (`consolidationPaused`; a change rebuilds the layer), and the keeper's controls over what
+- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on (the old `enabled` and `proceduralTraceCaptureEnabled` settings were removed and a stored value is ignored). It has the keeper's controls over what
   is held: **Export as notes** (`MemoryWebExport`) and **Export as one
   file** (JSON), and a passphrase-sealed **Back up now** and **Restore from a
   file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
@@ -707,7 +706,7 @@ The web has no model manager, so it offers no on-device engine.
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 
-- The queue: retry, discard, retry all, consolidate now, and the activity line (`SettingsMemoryQueue.kt`).
+- The queue: retry, discard, retry all, and the activity line (`SettingsMemoryQueue.kt`).
 - Banks: choosing a bank, the banks that cannot be read, the lineage log, and widening a neighborhood (`selectBank`, `expandProject`; `SettingsMemoryBanks.kt`).
 - Inspection: a memory's history, links and summary levels, and the summarizer's cost (`history`, `MemoryInspection`, `MemorySummaryMetrics`; `SettingsMemoryInspect.kt`).
 - JSON import of one bank (`importJson`; `SettingsMemoryImport.kt`).
@@ -729,9 +728,7 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Not for AssociationLinker (embeddings) |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
-programmatically and the reason is reported. Settings also carry `enabled` (off: nothing banked or
-recalled, stored memory kept), `consolidationPaused` (banking continues, consolidation waits) and the
-consolidation `policy`. Changes apply between packets.
+programmatically and the reason is reported. Settings carry the consolidation `policy`. There is no pause and no "consolidate now": the layer consolidates by itself; an old stored `consolidationPaused` is ignored. Changes apply between packets.
 
 ### Storage
 

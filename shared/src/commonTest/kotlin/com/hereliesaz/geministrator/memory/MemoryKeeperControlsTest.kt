@@ -50,7 +50,7 @@ class MemoryKeeperControlsTest {
     @Test
     fun theWholeExportComesBackAsNewRecordsBesideWhatIsHeld() = runBlocking {
         val f = fixture()
-        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.drainHeld = true
         f.seed()
         val before = listOf(f.a.read(), f.b.read())
         val exported = f.controller.exportEverythingJson()
@@ -69,7 +69,7 @@ class MemoryKeeperControlsTest {
     @Test
     fun theSameDocumentRestoredTwiceIsHeldThreeTimesAndNothingIsDeduplicated() = runBlocking {
         val f = fixture()
-        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.drainHeld = true
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
         val exported = f.controller.exportEverythingJson()
         f.controller.restoreEverythingJson(exported)
@@ -81,7 +81,7 @@ class MemoryKeeperControlsTest {
     @Test
     fun aRestoreOnlyAddsToTheSwarmsItNames() = runBlocking {
         val f = fixture()
-        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.drainHeld = true
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
         val whole = MemoryBackupPayloadJson.decodePayload(f.controller.exportEverythingJson())
         val onlyB = MemoryBackupPayloadJson.encodePayload(whole.copy(banks = whole.banks.filterKeys { it == "wf-b" }))
@@ -96,7 +96,7 @@ class MemoryKeeperControlsTest {
     @Test
     fun anImportedGraphKeepsItsLinksBetweenItsOwnNewRecords() = runBlocking {
         val f = fixture()
-        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.drainHeld = true
         val episode = MemoryEpisode(MemoryEpisodeId("e1"), "s1", workflowRunId = "wf-a", userPrompt = "Cache moved", chunks = emptyList(), createdAtEpochMillis = 7L)
         val section = MemorySection(MemorySectionId("sec1"), episode.id, emptySet(), 0, "Cache moved")
         val n1 = MemoryNode(MemoryNodeId("n1"), MemoryNodeKind.Context, "The cache moved.", sourceEpisodeIds = setOf(episode.id), sourceSectionIds = setOf(section.id), createdAtEpochMillis = 7L)
@@ -123,7 +123,7 @@ class MemoryKeeperControlsTest {
     @Test
     fun importingASwarmExportTwiceAddsTwiceAndLeavesTheHeldRecordsAlone() = runBlocking {
         val f = fixture()
-        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.drainHeld = true
         f.controller.selectBank("wf-a")
         f.a.session("wf-a", "a1", "Held already", 1_000L)
         val held = f.a.read()
@@ -141,7 +141,7 @@ class MemoryKeeperControlsTest {
     @Test
     fun aDocumentThatDoesNotHoldTogetherWritesNothing() = runBlocking {
         val f = fixture()
-        f.controller.updateSettings { it.copy(consolidationPaused = true) }
+        f.controller.drainHeld = true
         f.a.session("wf-a", "a1", "Kept", 1_000L)
         val ghost = MemoryNode(
             MemoryNodeId("n1"), MemoryNodeKind.Context, "Cites an episode the document does not hold.",
