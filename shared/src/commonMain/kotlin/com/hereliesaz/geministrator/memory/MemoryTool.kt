@@ -117,21 +117,38 @@ class GraphMemoryTool(
     internal var indexDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
 
     private suspend fun index(validAtEpochMillis: Long? = null): MemoryRecallIndex {
-        val snapshot = store.read()
-        // As of a time: memories valid then, superseded ones included. Built per call and lexical only
+        // As of a time: memories valid then, superseded ones included. Built per call from the whole lineage and lexical only
         // (the vector cache follows current memories).
-        if (validAtEpochMillis != null) return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot, validAtEpochMillis) }
+        if (validAtEpochMillis != null) {
+            val snapshot = store.read()
+            return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot, validAtEpochMillis) }
+        }
+        // Current memories: one index per PHYSICAL bank, shared by every lineage view and reader of it (docs/architecture/BOUNDED_MEMORY.md),
+        // found fresh by the banks' revisions (one cheap read each), never by reading the banks whole.
+        val banks = store.physicalBanks()
+        val revisions = banks.map { it.store.revision() }
         val index = indexLock.withLock {
-            cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return@withLock it }
-            kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot).also { it.prepare() } }.also { index ->
-                index.semantic = embedder?.let { semanticIndex(it, index.active, index.activeIds) }
+            cachedIndex?.takeIf { it.isFor(banks, revisions) }?.let { return@withLock it }
+            val parts = banks.mapIndexed { i, bank -> bankIndex(bank, revisions[i]) }
+            kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(parts).also { it.prepare() } }.also { index ->
+                index.semantic = embedder?.let { semanticIndex(it, index.activeList(), index::isActive) }
                 cachedIndex = index
-                MemoryIndexProbe.onBuild?.invoke(snapshot, index)
             }
         }
         // Counted after the lock is let go, and the tools it pushes out are dropped here too, so no two tools ever wait on each other.
-        indexBudget?.touch(this, snapshot, snapshot.nodes.size)?.forEach { it.dropIndexes() }
+        indexBudget?.touch(this, index.parts)?.forEach { it.dropIndexes() }
         return index
+    }
+
+    /** [bank]'s index at [revision]: the one another tool already holds when there is one, else built here (and handed to the budget so the next tool finds it). */
+    private suspend fun bankIndex(bank: PhysicalBank, revision: Long): BankRecall {
+        suspend fun build(): BankRecall {
+            val snapshot = bank.store.read()
+            return kotlinx.coroutines.withContext(indexDispatcher) { BankRecall.build(snapshot, bank.identity) }
+                .also { MemoryIndexProbe.onBuild?.invoke(snapshot, it) }
+        }
+        val budget = indexBudget ?: return cachedIndex?.parts?.firstOrNull { it.identity == bank.identity && it.revision == revision } ?: build()
+        return budget.sharedBank(bank.identity, revision) { build() }
     }
 
     /** Drops this tool's recall index and similarity index (derived caches); the next recall builds them again. Deletes no memory. */
@@ -242,7 +259,7 @@ class GraphMemoryTool(
         return MemoryRecallIndex(snapshot).also { it.semantic = similar }
     }
 
-    private suspend fun semanticIndex(embedder: TextEmbedder, active: List<MemoryNode>, activeIds: Set<MemoryNodeId>, retried: Boolean = false): VectorIndex {
+    private suspend fun semanticIndex(embedder: TextEmbedder, active: List<MemoryNode>, isActive: (MemoryNodeId) -> Boolean, retried: Boolean = false): VectorIndex {
         if (vectorSpace != embedder.space || semantic?.dimension != embedder.dimension) {
             semantic = null
             indexedText.clear()
@@ -253,7 +270,7 @@ class GraphMemoryTool(
         // A fresh index starts from the vectors the bank saved last time, so a restart embeds only what is new.
         if (created) loadSavedVectors(embedder, index, active)
         // Superseded memories leave the index; only current ones are searched.
-        val gone = indexedText.keys.filter { it !in activeIds }
+        val gone = indexedText.keys.filter { !isActive(it) }
         gone.forEach { id -> index.remove(id.value); indexedText.remove(id) }
         val stale = active.filter { indexedText[it.id] != it.text.hashCode() }
         if (stale.isNotEmpty()) {
@@ -263,7 +280,7 @@ class GraphMemoryTool(
                 semantic = null
                 indexedText.clear()
                 vectorSpace = embedder.space
-                return semanticIndex(embedder, active, activeIds, retried = true)
+                return semanticIndex(embedder, active, isActive, retried = true)
             }
             stale.forEachIndexed { i, node ->
                 index.upsert(node.id.value, embedded[i])
@@ -282,7 +299,7 @@ class GraphMemoryTool(
             index is QuantizedVectorIndex && active.size > QUANTIZED_LIMIT -> {
                 semantic = null
                 indexedText.clear()
-                return semanticIndex(embedder, active, activeIds, retried)
+                return semanticIndex(embedder, active, isActive, retried)
             }
             index is HnswVectorIndex && index.deletedCount > maxOf(HNSW_COMPACT_MINIMUM, index.size / 4) -> index.compact()
             else -> index
@@ -368,7 +385,7 @@ class GraphMemoryTool(
     }
 
     /** Active memories at least [SEMANTIC_MIN_SIMILARITY] similar to the query, by similarity. */
-    private suspend fun semanticMatches(index: MemoryRecallIndex, query: MemoryQuery, active: List<MemoryNode>): Map<MemoryNodeId, Float> {
+    private suspend fun semanticMatches(index: MemoryRecallIndex, query: MemoryQuery, active: ActiveScope): Map<MemoryNodeId, Float> {
         val semantic = index.semantic ?: return emptyMap()
         val embedder = embedder ?: return emptyMap()
         if (query.text.isBlank()) return emptyMap()
@@ -378,9 +395,8 @@ class GraphMemoryTool(
             cachedIndex = null
             return emptyMap()
         }
-        val allowed = if (active === index.active) index.activeIds else active.mapTo(hashSetOf()) { it.id }
         // The index is updated in place by the next snapshot's build, so a search waits for any build in progress.
-        return semanticHits(semantic, embedder.space, queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in allowed }
+        return semanticHits(semantic, embedder.space, queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in active }
             .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
             .associate { MemoryNodeId(it.id) to it.score }
     }
@@ -395,8 +411,8 @@ class GraphMemoryTool(
         }
         val index = index()
         val lower = term.lowercase()
-        val text = index.bm25.frequency(lower)
-        return text.copy(memories = max(text.memories, index.keywords.memoryCount(lower)))
+        val text = index.bm25Frequency(lower)
+        return text.copy(memories = max(text.memories, index.keywordMemoryCount(lower)))
     }
 
     override suspend fun grip(query: MemoryQuery): MemoryRecallBundle {
@@ -407,13 +423,14 @@ class GraphMemoryTool(
         val queryLower = query.text.trim().lowercase()
         val weights = queryTermWeights(query)
         // Only nodes sharing a term (BM25F postings), plus exact-phrase matches, are scored.
-        val candidates = index.bm25.candidates(weights.keys, index.activeIds)
-        val scoredSeeds = active
+        val candidates = index.bm25Candidates(weights.keys)
+        val scoring = index.bm25Scoring()
+        val scoredSeeds = active.nodes
             .asSequence()
             .filter { it.id in candidates || queryLower.length > 2 && index.lowerText(it).contains(queryLower) }
             .mapNotNull { node ->
                 // Relevance only; scope, salience, confidence and recency order hits by rank later.
-                val lexical = lexicalScore(weights, queryLower, node, index)
+                val lexical = lexicalScore(weights, queryLower, node, index, scoring)
                 if (lexical <= 0f) null else node to lexical
             }
             .toList()
@@ -424,11 +441,11 @@ class GraphMemoryTool(
         val lexicalById = scoredSeeds.associate { it.first.id to it.second }
         val merged = scoredSeeds.map { (node, score) -> node to max(score, keywords[node.id] ?: 0f) } +
             keywords.filterKeys { it !in lexicalById }.entries.sortedBy { it.key.value }
-                .mapNotNull { (id, score) -> index.nodesById[id]?.let { it to score } } +
+                .mapNotNull { (id, score) -> index.node(id)?.let { it to score } } +
             // Meaning without a shared word: a seed whose relevance is its similarity, scaled down
             // so a lexical match of the same strength still ranks first.
             semantic.filterKeys { it !in lexicalById && it !in keywords }.entries.sortedBy { it.key.value }
-                .mapNotNull { (id, similarity) -> index.nodesById[id]?.let { it to similarity * SEMANTIC_RELEVANCE } }
+                .mapNotNull { (id, similarity) -> index.node(id)?.let { it to similarity * SEMANTIC_RELEVANCE } }
         val seeds = reranked(
             merged.sortedWith(memorySeedComparator()).take(max(query.maxResults * 4, 24)),
             query.text,
@@ -457,7 +474,7 @@ class GraphMemoryTool(
             runCatchingCancellable { generated += MemoryPairSummaries.ensure(store, missing, now, summarizer) }
             missing.filter { it.id !in generated }.forEach { edge ->
                 // Not writable here (e.g. a read-only bank): still shown, computed for this recall.
-                runCatchingCancellable { generated[edge.id] = MemoryPairSummaries.summaryFor(index.snapshot, edge, now, summarizer) }
+                runCatchingCancellable { generated[edge.id] = MemoryPairSummaries.summaryFor(index.mergedSnapshot(), edge, now, summarizer) }
             }
         }
         return hits.map { hit ->
@@ -478,7 +495,7 @@ class GraphMemoryTool(
 
         val requestedPhrases = query.tags.map { it.trim().lowercase() }.filter(String::isNotEmpty)
         val requestedTerms = query.tags.flatMap(String::memoryTerms).toSet()
-        val scoredSeeds = active
+        val scoredSeeds = active.nodes
             .asSequence()
             .filter { it.kind in semanticCueKinds }
             .mapNotNull { node ->
@@ -500,14 +517,13 @@ class GraphMemoryTool(
     ): List<MemoryRecallHit> {
         require(maxResults > 0)
         val index = index()
-        val nodesById = index.nodesById
-        require(nodeId in nodesById) { "Memory node ${nodeId.value} was not found" }
+        require(index.node(nodeId) != null) { "Memory node ${nodeId.value} was not found" }
         val paths = projectToKinds(
             start = nodeId,
             targetKinds = resolution.nodeKinds(),
-            nodesById = nodesById,
-            graph = index.graph,
-            activeIds = index.activeIds,
+            node = index::node,
+            graph = index.graph(),
+            isActive = index::isActive,
             maxDepth = 6,
         )
         val hits = paths.entries
@@ -518,13 +534,13 @@ class GraphMemoryTool(
             )
             .take(maxResults)
             .mapNotNull { (id, path) ->
-                nodesById[id]?.let { node ->
+                index.node(id)?.let { node ->
                     MemoryRecallHit(
                         node = node,
                         score = path.score,
                         conflicts = if (includeConflicts) index.conflictsFor(id) else emptyList(),
                         deliberations = if (includeConflicts) index.deliberationsFor(id) else emptyList(),
-                        validUntilEpochMillis = index.validUntil[id],
+                        validUntilEpochMillis = index.validUntilOf(id),
                     )
                 }
             }
@@ -542,171 +558,416 @@ private val semanticCueKinds = setOf(
     MemoryNodeKind.Category,
 )
 
+/** The memories a query may recall: [nodes] in the lineage's order, and, when a hard scope narrowed them, exactly those ids; otherwise every active memory. */
+private class ActiveScope(val nodes: List<MemoryNode>, private val scopedIds: Set<MemoryNodeId>?, private val index: MemoryRecallIndex) {
+    fun isEmpty(): Boolean = nodes.isEmpty()
+    operator fun contains(id: MemoryNodeId): Boolean = scopedIds?.contains(id) ?: index.isActive(id)
+}
+
+/** A memory's traversal neighbours (links joined pairwise) and the hubs it belongs to (links that carry a group), as the walk reads them. */
+private class Adjacent(val direct: List<Neighbor>, val hubs: List<MemoryHub>)
+
 /**
- * Everything GRIP derives from one snapshot: lookups, the superseded set, traversal adjacency, and
- * each node's lexical terms. Node text is immutable, so none of it changes until the next commit.
+ * What GRIP reads over a lineage: the physical banks' own indexes ([BankRecall], built once per bank and shared), composed at query time. Nothing
+ * here is a copy of a bank. A memory is found in the first bank that holds it (a lineage's own bank first, as in the merged view); a memory is
+ * superseded when a link in ANY bank says so; BM25's document counts, averages and word frequencies are the banks' sums less the memories masked
+ * (superseded, or shadowed by an earlier bank's copy), so a score equals the one a single index over the merged lineage gives; a memory's links are
+ * the links of every bank that touches it, in lineage order. Built from one snapshot ([MemoryRecallIndex] of a snapshot) it is a lineage of one bank.
  */
 private class MemoryRecallIndex(
-    val snapshot: MemorySnapshot,
+    val parts: List<BankRecall>,
     /** As of this time ([MemoryQuery.validAtEpochMillis]); null for current memories. */
-    validAtEpochMillis: Long? = null,
+    private val validAtEpochMillis: Long? = null,
+    /** The whole lineage as one snapshot: only an as-of recall needs it. */
+    private val asOfSnapshot: MemorySnapshot? = null,
 ) {
-    /** Similarity search over [active], when the tool has an embedder. */
+    constructor(snapshot: MemorySnapshot, validAtEpochMillis: Long? = null) : this(listOf(BankRecall(snapshot)), validAtEpochMillis, snapshot)
+
+    /** Similarity search over the active memories, when the tool has an embedder. */
     var semantic: VectorIndex? = null
-    val nodesById: Map<MemoryNodeId, MemoryNode> = snapshot.nodes.associateBy(MemoryNode::id)
-    val episodesById: Map<MemoryEpisodeId, MemoryEpisode> = snapshot.episodes.associateBy(MemoryEpisode::id)
-    private val superseded: Set<MemoryNodeId> = snapshot.edges
-        .filter { it.relation == MemoryRelationKind.Supersedes }
-        .mapTo(hashSetOf()) { it.to }
-    /**
-     * Recallable memories: clerk-made and not superseded, or, as of a time, clerk-made and valid then
-     * ([MemoryValidTime.validAt]). Register and deliberation records surface only with a divergence unit.
-     */
-    val active: List<MemoryNode> = if (validAtEpochMillis == null) {
-        snapshot.nodes.filter { it.kind.isClerkMemory && it.id !in superseded }
-    } else {
-        MemoryValidTime.validAt(snapshot, validAtEpochMillis).filter { it.kind.isClerkMemory }
+
+    /** Works out what a view over several banks needs before its first recall, where the index is built and not on the caller's thread. */
+    fun prepare() {
+        if (asOfNodes != null) return
+        bm25Totals
+        if (parts.size > 1) shadowedEdges
     }
 
-    /** When each superseded memory stopped being valid ([MemoryValidTime]). */
-    val validUntil: Map<MemoryNodeId, Long> by lazy { MemoryValidTime.validUntilByNode(snapshot) }
-    val activeIds: Set<MemoryNodeId> = active.mapTo(hashSetOf(), MemoryNode::id)
-    val graph: MemoryRecallGraph by lazy { snapshot.recallGraph() }
-    /** Set by [prepare] when the index is built where it can yield; otherwise the first scoring builds it in one pass. */
-    private var preparedBm25: MemoryBm25Index? = null
-    val bm25: MemoryBm25Index get() = preparedBm25 ?: MemoryBm25Index(active).also { preparedBm25 = it }
+    /** Whether this view reads exactly these banks at exactly these revisions. */
+    fun isFor(banks: List<PhysicalBank>, revisions: List<Long>): Boolean =
+        validAtEpochMillis == null && parts.size == banks.size && parts.indices.all { parts[it].identity == banks[it].identity && parts[it].revision == revisions[it] }
 
-    /** Tokenizes the recallable memories in yielding chunks, so a large bank's first recall does not hold its thread for the whole pass. */
-    suspend fun prepare() { if (preparedBm25 == null) preparedBm25 = MemoryBm25Index.build(active) }
-    private val terms = hashMapOf<MemoryNodeId, Set<String>>()
-    private val lowerTexts = hashMapOf<MemoryNodeId, String>()
-    private val conflicts: Map<MemoryNodeId, List<MemoryNodeId>> by lazy {
-        buildMap<MemoryNodeId, MutableList<MemoryNodeId>> {
-            snapshot.edges
-                .filter { it.relation == MemoryRelationKind.Diverges }
-                .forEach { edge ->
-                    getOrPut(edge.from) { mutableListOf() } += edge.to
-                    getOrPut(edge.to) { mutableListOf() } += edge.from
-                }
+    // ---- lookups: the first bank that holds a record answers, as the merged lineage's distinct-by-id did -------------------------
+
+    fun node(id: MemoryNodeId): MemoryNode? {
+        for (part in parts) part.nodesById[id]?.let { return it }
+        return null
+    }
+
+    fun episode(id: MemoryEpisodeId): MemoryEpisode? {
+        for (part in parts) part.episodesById[id]?.let { return it }
+        return null
+    }
+
+    /** Per bank: its memories that an earlier bank already holds (normally none). */
+    private val shadowedNodes: List<Set<MemoryNodeId>> by lazy {
+        parts.mapIndexed { j, part ->
+            if (j == 0) emptySet() else part.nodesById.keys.filterTo(HashSet()) { id -> (0 until j).any { parts[it].nodesById.containsKey(id) } }
         }
     }
-    private val deliberationsCiting: Map<MemoryNodeId, List<MemoryNodeId>> by lazy {
-        snapshot.edges.filter { it.relation == MemoryRelationKind.Deliberates }.groupBy({ it.to }, { it.from })
+
+    /** Per bank: its links that an earlier bank already holds (normally none). */
+    private val shadowedEdges: List<Set<MemoryEdgeId>> by lazy {
+        parts.mapIndexed { j, part ->
+            if (j == 0) emptySet() else part.edgeIds.filterTo(HashSet()) { id -> (0 until j).any { parts[it].edgeIds.contains(id) } }
+        }
     }
 
-    private val links: Map<MemoryNodeId, List<MemoryEdge>> by lazy {
-        snapshot.edges.filter { MemoryPairSummaries.covers(it, nodesById) }
-            .flatMap { listOf(it.from to it, it.to to it) }
-            .groupBy({ it.first }, { it.second })
+    // ---- which memories are recallable ------------------------------------------------------------------------------------------
+
+    private fun isSuperseded(id: MemoryNodeId): Boolean {
+        for (part in parts) if (id in part.supersededTo) return true
+        return false
     }
-    private val pairSummaries: Map<String, MemoryNode> by lazy {
-        snapshot.nodes.filter { it.kind == MemoryNodeKind.PairSummary }.mapNotNull { node -> node.metadata[PAIR_OF]?.let { it to node } }.toMap()
+
+    /** The memories valid at the as-of time, superseded ones included while they still held. */
+    private val asOfNodes: List<MemoryNode>? =
+        validAtEpochMillis?.let { MemoryValidTime.validAt(requireNotNull(asOfSnapshot), it).filter { node -> node.kind.isClerkMemory } }
+    private val asOfIds: Set<MemoryNodeId>? = asOfNodes?.mapTo(HashSet()) { it.id }
+
+    /** Recallable: clerk-made and not superseded, or, as of a time, clerk-made and valid then ([MemoryValidTime.validAt]). Registers and deliberations surface only with a divergence unit. */
+    fun isActive(id: MemoryNodeId): Boolean {
+        asOfIds?.let { return id in it }
+        val node = node(id) ?: return false
+        return node.kind.isClerkMemory && !isSuperseded(id)
     }
-    private val outlineParent: Map<MemoryNodeId, MemoryNodeId> by lazy {
-        snapshot.edges.filter { it.relation == MemoryRelationKind.Outlines }.associate { it.to to it.from }
+
+    private fun isActiveIn(part: Int, id: MemoryNodeId): Boolean = id !in shadowedNodes[part] && isActive(id)
+
+    /** Every recallable memory, own bank first. Made when asked and not kept: it is a list of references, but it is per recall, not per view. */
+    fun activeList(): List<MemoryNode> {
+        asOfNodes?.let { return it }
+        val out = ArrayList<MemoryNode>()
+        parts.forEachIndexed { j, part ->
+            val shadowed = shadowedNodes[j]
+            part.snapshot.nodes.forEach { node -> if (node.kind.isClerkMemory && node.id !in shadowed && !isSuperseded(node.id)) out += node }
+        }
+        return out
     }
-    private val outlineLeafBySection: Map<MemorySectionId, MemoryNode> by lazy {
-        snapshot.nodes.filter { it.kind == MemoryNodeKind.Outline && it.metadata[OUTLINE_LEAF] == "true" }
-            .sortedBy { it.id.value }
-            .flatMap { leaf -> leaf.sourceSectionIds.map { it to leaf } }
-            .distinctBy { it.first }
-            .toMap()
+
+    fun activeNodes(query: MemoryQuery): ActiveScope {
+        val all = activeList()
+        if (!query.hasHardScopeConstraints()) return ActiveScope(all, null, this)
+        val scoped = all.filter { node ->
+            node.sourceEpisodeIds.isNotEmpty() &&
+                node.sourceEpisodeIds.any { episodeId -> episode(episodeId)?.let(query::matchesHardScope) == true }
+        }
+        return ActiveScope(scoped, scoped.mapTo(HashSet()) { it.id }, this)
     }
+
+    // ---- BM25 over the lineage's recallable memories, from the banks' own postings ------------------------------------------------
+
+    private class Bm25Totals(val activeCount: Int, val textTotal: Long, val aliasTotal: Long, val metaTotal: Long, val masked: List<MemoryBm25Index.Fields>)
+
+    private val bm25Totals: Bm25Totals by lazy {
+        var documents = 0
+        var text = 0L
+        var aliases = 0L
+        var meta = 0L
+        val masked = ArrayList<MemoryBm25Index.Fields>()
+        parts.forEachIndexed { j, part ->
+            val index = part.bm25
+            documents += index.documentCount
+            text += index.textTotal
+            aliases += index.aliasTotal
+            meta += index.metaTotal
+            part.snapshot.nodes.forEach { node ->
+                if (!node.kind.isClerkMemory || isActiveIn(j, node.id)) return@forEach
+                index.fields(node.id)?.let { fields ->
+                    masked += fields
+                    documents--
+                    text -= fields.textTokens
+                    aliases -= fields.aliasTokens
+                    meta -= fields.metaTokens
+                }
+            }
+        }
+        Bm25Totals(documents, text, aliases, meta, masked)
+    }
+
+    private fun documentFrequency(term: String): Int {
+        var df = 0
+        for (part in parts) df += part.bm25.postingCount(term)
+        return df - bm25Totals.masked.count { it.contains(term) }
+    }
+
+    /** The statistics a score is measured against: the recallable memories of the whole lineage, as one index over them would hold. */
+    fun bm25Scoring(): Bm25Scoring {
+        val totals = bm25Totals
+        val documents = totals.activeCount.coerceAtLeast(1)
+        return Bm25Scoring(
+            documents,
+            (totals.textTotal.toDouble() / documents).coerceAtLeast(1.0),
+            (totals.aliasTotal.toDouble() / documents).coerceAtLeast(1.0),
+            (totals.metaTotal.toDouble() / documents).coerceAtLeast(1.0),
+            this::documentFrequency,
+        )
+    }
+
+    fun bm25Frequency(term: String): MemoryTermFrequency = MemoryTermFrequency(documentFrequency(term), bm25Totals.activeCount)
+
+    /** The recallable memories that hold any of [terms]. */
+    fun bm25Candidates(terms: Collection<String>): Set<MemoryNodeId> {
+        val out = HashSet<MemoryNodeId>()
+        parts.forEachIndexed { j, part ->
+            terms.forEach { term -> part.bm25.postingIds(term).forEach { id -> if (isActiveIn(j, id)) out += id } }
+        }
+        return out
+    }
+
+    fun bm25Score(scoring: Bm25Scoring, id: MemoryNodeId, weights: Map<String, Double>): Float {
+        for (part in parts) part.bm25.fields(id)?.let { return MemoryBm25Index.score(it, weights, scoring) }
+        return 0f
+    }
+
+    // ---- links, read from every bank that touches a memory, in lineage order -----------------------------------------------------
+
+    /** Every link at [id] in the lineage: each bank's, own bank first, a link an earlier bank holds once. */
+    fun edgesAt(id: MemoryNodeId): List<MemoryEdge> {
+        if (parts.size == 1) return parts[0].edgesAt[id].orEmpty()
+        return parts.flatMapIndexed { j, part -> part.edgesAt[id].orEmpty().filter { it.id !in shadowedEdges[j] } }
+    }
+
+    private fun partnersOf(id: MemoryNodeId): List<MemoryNodeId> =
+        edgesAt(id).filter { it.relation == MemoryRelationKind.Diverges }.map { if (it.from == id) it.to else it.from }
+
+    private fun deliberationsCiting(id: MemoryNodeId): List<MemoryNodeId> =
+        edgesAt(id).filter { it.relation == MemoryRelationKind.Deliberates && it.to == id }.map { it.from }
 
     /** Links between two memories that carry a pair summary, by endpoint. */
-    fun linksOf(nodeId: MemoryNodeId): List<MemoryEdge> = links[nodeId].orEmpty()
+    fun linksOf(nodeId: MemoryNodeId): List<MemoryEdge> = edgesAt(nodeId).filter { MemoryPairSummaries.covers(it, this::node) }
 
-    fun pairSummaryOf(edgeId: MemoryEdgeId): MemoryNode? = pairSummaries[edgeId.value]
+    fun pairSummaryOf(edgeId: MemoryEdgeId): MemoryNode? {
+        for (j in parts.indices.reversed()) parts[j].pairSummaries[edgeId.value]?.takeIf { it.id !in shadowedNodes[j] }?.let { return it }
+        return null
+    }
+
+    private fun outlineParentOf(id: MemoryNodeId): MemoryNodeId? =
+        edgesAt(id).lastOrNull { it.relation == MemoryRelationKind.Outlines && it.to == id }?.from
+
+    private fun outlineLeafOf(section: MemorySectionId): MemoryNode? =
+        parts.indices.mapNotNull { j -> parts[j].outlineLeafBySection[section]?.takeIf { it.id !in shadowedNodes[j] } }.minByOrNull { it.id.value }
 
     /**
      * The summary-tree levels above [node], root first: from the leaf paragraph of its first source
      * section up to the root, the leaf itself excluded; or just its episode's root.
      */
-    fun outlineFor(node: MemoryNode): List<MemoryNode> {
-        val leaf = node.sourceSectionIds.firstNotNullOfOrNull(outlineLeafBySection::get)
+    fun outlineFor(memory: MemoryNode): List<MemoryNode> {
+        val leaf = memory.sourceSectionIds.firstNotNullOfOrNull(this::outlineLeafOf)
         if (leaf != null) {
             val path = mutableListOf<MemoryNode>()
-            var at = outlineParent[leaf.id]
+            var at = outlineParentOf(leaf.id)
             while (at != null && path.size < MAX_OUTLINE_DEPTH) {
-                nodesById[at]?.let(path::add)
-                at = outlineParent[at]
+                node(at)?.let(path::add)
+                at = outlineParentOf(at)
             }
             return path.reversed()
         }
-        val root = node.sourceEpisodeIds.singleOrNull()?.let { nodesById[MemorySummaryTree.rootId(it)] } ?: return emptyList()
+        val root = memory.sourceEpisodeIds.singleOrNull()?.let { node(MemorySummaryTree.rootId(it)) } ?: return emptyList()
         return if (root.metadata[OUTLINE_LEAF] == "true") emptyList() else listOf(root)
     }
 
-    fun terms(node: MemoryNode): Set<String> = terms.getOrPut(node.id) {
+    fun terms(node: MemoryNode): Set<String> =
         (node.text.memoryTerms() + node.metadata.filterKeys { it != TAG_KEYWORDS }.values.flatMap(String::memoryTerms)).toSet()
+
+    /** Not kept: a copy of every memory's text, lowercased, per view, was the largest thing the old index held next to the postings. */
+    fun lowerText(node: MemoryNode): String = node.text.trim().lowercase()
+
+    // ---- tag keywords ------------------------------------------------------------------------------------------------------------
+
+    private val keywordsEmpty: Boolean by lazy { parts.indices.none { j -> parts[j].keywordTagIds.any { isActiveIn(j, it) } } }
+
+    private fun indexedFrom(tag: MemoryNodeId): List<MemoryNodeId> = parts.flatMap { it.indexedBy[tag].orEmpty() }.filter { isActive(it) }
+
+    /** Best keyword weight per tag and per indexed memory for [terms] (each also tried in its WordNet base forms when WordNet is loaded). */
+    private fun matchKeywords(terms: Collection<String>, wordNet: WordNetLexicon?): Map<MemoryNodeId, Float> {
+        val out = HashMap<MemoryNodeId, Float>()
+        terms.flatMap { term -> listOf(term) + keywordForms(term, wordNet) }.distinct().forEach { term ->
+            parts.forEachIndexed { j, part ->
+                part.keywordTags(term)?.forEach { (tag, weight) ->
+                    if (!isActiveIn(j, tag)) return@forEach
+                    if (weight > (out[tag] ?: 0f)) out[tag] = weight
+                    indexedFrom(tag).forEach { memory -> if (weight > (out[memory] ?: 0f)) out[memory] = weight }
+                }
+            }
+        }
+        return out
     }
 
-    val keywords: MemoryKeywordIndex by lazy { MemoryKeywordIndex(snapshot, activeIds) }
+    /** Memories (tags and what they index) whose keywords hold [term]; the frequency filter reads it. */
+    fun keywordMemoryCount(term: String): Int {
+        val ids = HashSet<MemoryNodeId>()
+        parts.forEachIndexed { j, part ->
+            part.keywordTags(term)?.keys?.forEach { tag ->
+                if (!isActiveIn(j, tag)) return@forEach
+                ids += tag
+                indexedFrom(tag).forEach { ids += it }
+            }
+        }
+        return ids.size
+    }
 
     /**
      * Keyword relevance ([MemoryTagKeywords.relevance]) per active node for [terms] and their adjacent
      * pairs and triples (multi-word lemmas), restricted to [scoped].
      */
-    fun keywordMatches(query: MemoryQuery, terms: Collection<String>, scoped: List<MemoryNode>): Map<MemoryNodeId, Float> {
-        if (terms.isEmpty() || keywords.isEmpty) return emptyMap()
+    fun keywordMatches(query: MemoryQuery, terms: Collection<String>, scoped: ActiveScope): Map<MemoryNodeId, Float> {
+        if (terms.isEmpty() || keywordsEmpty) return emptyMap()
         val tokens = query.text.lowercase().split(QUERY_TOKEN_BREAK).filter(String::isNotEmpty)
         val phrases = (2..3).flatMap { n -> tokens.windowed(n).map { it.joinToString(" ") } }
         val wordNet = MemoryLanguageResources.loadedOrNull()?.wordNet
-        val scopedIds = if (scoped === active) activeIds else scoped.mapTo(hashSetOf(), MemoryNode::id)
-        return keywords.match(terms + phrases, wordNet)
-            .filterKeys { it in scopedIds }
+        return matchKeywords(terms + phrases, wordNet)
+            .filterKeys { it in scoped }
             .mapValues { MemoryTagKeywords.relevance(it.value) }
     }
 
-    fun lowerText(node: MemoryNode): String = lowerTexts.getOrPut(node.id) { node.text.trim().lowercase() }
-
-    fun activeNodes(query: MemoryQuery): List<MemoryNode> {
-        if (!query.hasHardScopeConstraints()) return active
-        return active.filter { node ->
-            node.sourceEpisodeIds.isNotEmpty() &&
-                node.sourceEpisodeIds.any { episodeId -> episodesById[episodeId]?.let(query::matchesHardScope) == true }
-        }
-    }
+    // ---- divergences, deliberations, resolution, valid time ----------------------------------------------------------------------
 
     /**
      * Every divergent partner of [nodeId], including partners that are superseded, out of scope or
      * did not match: a marked pair is one unit, so recall never shows one side alone.
      */
     fun conflictsFor(nodeId: MemoryNodeId): List<MemoryNode> =
-        conflicts[nodeId].orEmpty()
+        partnersOf(nodeId)
             .asSequence()
-            .mapNotNull(nodesById::get)
+            .mapNotNull(this::node)
             .distinctBy(MemoryNode::id)
             .toList()
 
     /** The resolved-contrast history of a current version written by an older release (a deliberation absorbed), with its access count. */
-    fun resolutionFor(node: MemoryNode): MemoryResolvedHistory? {
-        val deliberation = node.metadata[RESOLVES_DELIBERATION]?.let { nodesById[MemoryNodeId(it)] } ?: return null
-        val notChosen = node.metadata[NOT_CHOSEN].orEmpty().split(',').filter(String::isNotBlank).mapNotNull { nodesById[MemoryNodeId(it)] }
-        val accessCount = snapshot.edges.count { it.relation == MemoryRelationKind.Recalled && it.to == node.id }
+    fun resolutionFor(memory: MemoryNode): MemoryResolvedHistory? {
+        val deliberation = memory.metadata[RESOLVES_DELIBERATION]?.let { node(MemoryNodeId(it)) } ?: return null
+        val notChosen = memory.metadata[NOT_CHOSEN].orEmpty().split(',').filter(String::isNotBlank).mapNotNull { node(MemoryNodeId(it)) }
+        val accessCount = edgesAt(memory.id).filter { it.relation == MemoryRelationKind.Recalled && it.to == memory.id }.distinctBy { it.id }.size
         return MemoryResolvedHistory(deliberation, notChosen, accessCount)
     }
 
     /** Deliberations citing [nodeId] or any of its divergent partners ("has deliberations"). */
     fun deliberationsFor(nodeId: MemoryNodeId): List<MemoryNode> =
-        (listOf(nodeId) + conflicts[nodeId].orEmpty())
-            .flatMap { deliberationsCiting[it].orEmpty() }
+        (listOf(nodeId) + partnersOf(nodeId))
+            .flatMap { deliberationsCiting(it) }
             .distinct()
-            .mapNotNull(nodesById::get)
+            .mapNotNull(this::node)
             .sortedBy(MemoryNode::createdAtEpochMillis)
+
+    /** When [id] stopped being valid ([MemoryValidTime]): the earliest end among the links that supersede it by coverage, or null while it holds. */
+    fun validUntilOf(id: MemoryNodeId): Long? {
+        val target = node(id) ?: return null
+        var until: Long? = null
+        for (edge in edgesAt(id)) {
+            if (edge.to != id || !MemoryValidTime.endsValidity(edge)) continue
+            val end = edge.metadata[MEMORY_VALID_UNTIL]?.toLongOrNull() ?: node(edge.from)?.validFromEpochMillis ?: edge.createdAtEpochMillis
+            // Never before it began: an interval is at worst empty.
+            val clamped = maxOf(end, target.validFromEpochMillis)
+            until = until?.let { minOf(it, clamped) } ?: clamped
+        }
+        return until
+    }
+
+    // ---- traversal graph ---------------------------------------------------------------------------------------------------------
+
+    /** The summary-tree and pair-summary nodes: views, not memories to walk through. */
+    private fun isView(id: MemoryNodeId): Boolean {
+        val kind = node(id)?.kind
+        return kind == MemoryNodeKind.Outline || kind == MemoryNodeKind.PairSummary
+    }
+
+    /** Hub keys in the order the merged lineage's links first named them. */
+    private val groupRank: Map<String, Int> by lazy {
+        val rank = LinkedHashMap<String, Int>()
+        parts.forEachIndexed { j, part ->
+            val shadowed = shadowedEdges[j]
+            part.groupEdges.forEach { edge ->
+                if (edge.id in shadowed || isView(edge.from) || isView(edge.to)) return@forEach
+                rank.getOrPut(BankRecall.groupKeyOf(edge)) { rank.size }
+            }
+        }
+        rank
+    }
+
+    /** Each hub is made once, when a walk first reaches it, from every bank's links of that key. */
+    private val hubs: Map<String, Lazy<MemoryHub?>> by lazy { groupRank.keys.associateWith { key -> lazy { buildHub(key) } } }
+
+    private fun buildHub(key: String): MemoryHub? {
+        val groupEdges = ArrayList<MemoryEdge>()
+        parts.forEachIndexed { j, part ->
+            val shadowed = shadowedEdges[j]
+            part.groupEdgesByKey[key]?.forEach { edge -> if (edge.id !in shadowed && !isView(edge.from) && !isView(edge.to)) groupEdges += edge }
+        }
+        val members = groupEdges.flatMap { listOf(it.from, it.to) }.distinct()
+            .sortedWith(compareBy<MemoryNodeId> { node(it)?.createdAtEpochMillis ?: 0L }.thenBy { it.value })
+        if (members.size < 2) return null
+        // The newest edge's weight stands for the group (rebucketing rewrites weights).
+        val newest = groupEdges.maxWith(compareBy<MemoryEdge> { it.createdAtEpochMillis }.thenBy { it.id.value })
+        return MemoryHub(members, newest.weight.coerceIn(0f, 1f), hubFamily(newest))
+    }
+
+    /**
+     * Traversal adjacency of [id]. Pairwise links between the same pair are accumulated only when they are independent evidence (correlated
+     * re-representations contribute once through the canonical evidence-family policy). Links that record a feature `group` are membership of
+     * that group's hub instead.
+     */
+    fun adjacentOf(id: MemoryNodeId): Adjacent {
+        val evidence = LinkedHashMap<MemoryNodeId, MutableList<MemoryEdge>>()
+        val keys = LinkedHashSet<String>()
+        for (edge in edgesAt(id)) {
+            if (!edge.relation.isRecallTraversable()) continue
+            if (isView(edge.from) || isView(edge.to)) continue
+            val group = edge.metadata[EDGE_GROUP]?.takeIf(String::isNotBlank)
+            if (group != null) {
+                keys += BankRecall.groupKeyOf(edge)
+                continue
+            }
+            evidence.getOrPut(if (edge.from == id) edge.to else edge.from) { mutableListOf() } += edge
+        }
+        val direct = evidence.entries.mapNotNull { (target, edges) ->
+            val strength = accumulateAssociationEvidence(edges)
+            if (strength <= 0f) null else Neighbor(target, strength)
+        }
+        val hubList = keys.sortedBy { groupRank[it] ?: Int.MAX_VALUE }.mapNotNull { hubs[it]?.value }.filter { id in it.positions }
+        return Adjacent(direct, hubList)
+    }
+
+    /** A walker over the lineage's links; it remembers each memory's adjacency for the length of one recall. */
+    fun graph(): MemoryRecallGraph = MemoryRecallGraph(this)
+
+    /** The whole lineage as one snapshot: what a pair summary written for a missing one is computed from. Made when asked and not kept. */
+    fun mergedSnapshot(): MemorySnapshot {
+        if (parts.size == 1) return parts[0].snapshot
+        val snapshots = parts.map { it.snapshot }
+        return MemorySnapshot(
+            revision = snapshots.first().revision,
+            episodes = snapshots.flatMap { it.episodes }.distinctBy { it.id },
+            sections = snapshots.flatMap { it.sections }.distinctBy { it.id },
+            nodes = snapshots.flatMap { it.nodes }.distinctBy { it.id },
+            edges = snapshots.flatMap { it.edges }.distinctBy { it.id },
+            queue = snapshots.first().queue,
+            declinedCondensations = snapshots.flatMap { it.declinedCondensations }.distinct(),
+        )
+    }
 }
 
 private fun MemoryRecallIndex.recallFromSeeds(
     query: MemoryQuery,
     scoredSeeds: List<Pair<MemoryNode, Float>>,
-    scopedActive: List<MemoryNode>,
+    scopedActive: ActiveScope,
     keywords: Map<MemoryNodeId, Float> = emptyMap(),
     semantic: Map<MemoryNodeId, Float> = emptyMap(),
 ): MemoryRecallBundle {
     if (scoredSeeds.isEmpty()) return MemoryRecallBundle(query, emptyList())
 
     val targetKinds = query.resolution.nodeKinds()
-    val activeIds = if (scopedActive === active) this.activeIds else scopedActive.mapTo(hashSetOf()) { it.id }
+    val walk = graph()
     val projected = linkedMapOf<MemoryNodeId, Float>()
 
     scoredSeeds.forEach { (seed, score) ->
@@ -722,8 +983,8 @@ private fun MemoryRecallIndex.recallFromSeeds(
     scoredSeeds.forEach { (seed, score) -> frontier[seed.id] = max(frontier[seed.id] ?: 0f, score) }
     for (depth in 0..MAX_RECALL_DEPTH) {
         frontier.forEach { (id, value) ->
-            val node = nodesById[id]
-            if (id in activeIds && node?.kind in targetKinds) {
+            val node = node(id)
+            if (id in scopedActive && node?.kind in targetKinds) {
                 val candidate = value * weightedTraversalScore(1f, depth)
                 if (candidate > (bestPath[id] ?: 0f)) bestPath[id] = candidate
             }
@@ -731,8 +992,8 @@ private fun MemoryRecallIndex.recallFromSeeds(
         if (depth == MAX_RECALL_DEPTH) break
         val next = linkedMapOf<MemoryNodeId, Float>()
         frontier.forEach { (id, value) ->
-            val fan = fanDamping(graph.links(id))
-            graph.neighbors(id).forEach { neighbor ->
+            val fan = fanDamping(walk.links(id))
+            walk.neighbors(id).forEach { neighbor ->
                 val carried = value * neighbor.weight * fan
                 if (carried > 0f && carried > (next[neighbor.id] ?: 0f)) next[neighbor.id] = carried
             }
@@ -743,7 +1004,7 @@ private fun MemoryRecallIndex.recallFromSeeds(
         projected[nodeId] = max(projected[nodeId] ?: 0f, pathScore)
     }
 
-    val hits = fusedOrder(query, projected.entries.mapNotNull { (nodeId, score) -> nodesById[nodeId]?.let { it to score } }, keywords, semantic)
+    val hits = fusedOrder(query, projected.entries.mapNotNull { (nodeId, score) -> node(nodeId)?.let { it to score } }, keywords, semantic)
         .take(query.maxResults)
         .map { (node, score) ->
             MemoryRecallHit(
@@ -752,7 +1013,7 @@ private fun MemoryRecallIndex.recallFromSeeds(
                 conflicts = if (query.includeConflicts) conflictsFor(node.id) else emptyList(),
                 deliberations = if (query.includeConflicts) deliberationsFor(node.id) else emptyList(),
                 resolution = resolutionFor(node),
-                validUntilEpochMillis = validUntil[node.id],
+                validUntilEpochMillis = validUntilOf(node.id),
             )
         }
 
@@ -774,9 +1035,10 @@ private fun MemoryRecallIndex.fusedOrder(
     semantic: Map<MemoryNodeId, Float> = emptyMap(),
 ): List<Pair<MemoryNode, Float>> {
     if (candidates.size <= 1) return candidates
+    val episodeOf = this::episode
     val signals = buildList<Pair<Double, (Pair<MemoryNode, Float>) -> Double>> {
         add(FUSION_RELEVANCE to { it.second.toDouble() })
-        if (query.hasAffinityConstraints()) add(FUSION_SCOPE to { scopeAffinity(query, it.first, episodesById).toDouble() })
+        if (query.hasAffinityConstraints()) add(FUSION_SCOPE to { scopeAffinity(query, it.first, episodeOf).toDouble() })
         add(FUSION_SALIENCE to { it.first.salience.toDouble() })
         add(FUSION_CONFIDENCE to { it.first.confidence.toDouble() })
         add(FUSION_RECENCY to { it.first.createdAtEpochMillis.toDouble() })
@@ -893,25 +1155,27 @@ private class MemoryHub(val members: List<MemoryNodeId>, val weight: Float, val 
 }
 
 /**
- * Traversal adjacency for GRIP. Pairwise edges are accumulated per pair as before. Edges that
- * record a feature `group` are read as membership of that group instead of as a chain: every member
+ * Traversal adjacency for GRIP, read from the lineage's links as a walk reaches each memory ([MemoryRecallIndex.adjacentOf]) and remembered for
+ * the length of one recall. Edges that record a feature `group` are read as membership of that group instead of as a chain: every member
  * reaches the others through one hub (the nearest [HUB_WINDOW] on each side, in time order), damped
  * by the hub's size, so a shared session or time bucket links its members in one step rather than
  * along a chain that grows with the group. A hub counts as one link for the walker's own fan.
  */
-private class MemoryRecallGraph(
-    private val direct: Map<MemoryNodeId, List<Neighbor>>,
-    private val hubsOf: Map<MemoryNodeId, List<MemoryHub>>,
-) {
-    fun links(id: MemoryNodeId): Int = direct[id].orEmpty().size + hubsOf[id].orEmpty().size
+private class MemoryRecallGraph(private val index: MemoryRecallIndex) {
+    private val adjacency = HashMap<MemoryNodeId, Adjacent>()
 
-    /** Computed per call (no shared cache), so concurrent recalls never race on it. */
+    private fun adjacent(id: MemoryNodeId): Adjacent = adjacency.getOrPut(id) { index.adjacentOf(id) }
+
+    fun links(id: MemoryNodeId): Int = adjacent(id).let { it.direct.size + it.hubs.size }
+
+    /** Computed per call (no shared cache between recalls), so concurrent recalls never race on it. */
     fun neighbors(id: MemoryNodeId): List<Neighbor> {
-        val hubs = hubsOf[id].orEmpty()
-        if (hubs.isEmpty()) return direct[id].orEmpty()
+        val adjacent = adjacent(id)
+        val hubs = adjacent.hubs
+        if (hubs.isEmpty()) return adjacent.direct
         val independent = LinkedHashMap<MemoryNodeId, MutableList<Float>>()
         val families = LinkedHashMap<MemoryNodeId, LinkedHashMap<String, Float>>()
-        direct[id].orEmpty().forEach { independent.getOrPut(it.id) { mutableListOf() } += it.weight }
+        adjacent.direct.forEach { independent.getOrPut(it.id) { mutableListOf() } += it.weight }
         hubs.forEach { hub ->
             val at = hub.positions.getValue(id)
             val weight = hub.weight * fanDamping(hub.members.size - 1)
@@ -934,54 +1198,6 @@ private class MemoryRecallGraph(
 }
 
 private const val HUB_WINDOW = 32
-
-/**
- * Parallel graph facts between the same pair are accumulated only when they are independent
- * evidence. Correlated re-representations such as temporal rebucketing contribute once through the
- * canonical evidence-family policy before GRIP starts path traversal. Grouped edges become hubs.
- */
-private fun MemorySnapshot.recallGraph(): MemoryRecallGraph {
-    val evidenceBySource = linkedMapOf<MemoryNodeId, LinkedHashMap<MemoryNodeId, MutableList<MemoryEdge>>>()
-    val groups = linkedMapOf<String, MutableList<MemoryEdge>>()
-
-    fun add(from: MemoryNodeId, to: MemoryNodeId, edge: MemoryEdge) {
-        val byTarget = evidenceBySource.getOrPut(from) { linkedMapOf() }
-        byTarget.getOrPut(to) { mutableListOf() } += edge
-    }
-
-    // Summary-tree and pair-summary nodes are views, not memories to walk through.
-    val views = nodes.filter { it.kind == MemoryNodeKind.Outline || it.kind == MemoryNodeKind.PairSummary }.mapTo(hashSetOf()) { it.id }
-    edges.forEach { edge ->
-        if (!edge.relation.isRecallTraversable()) return@forEach
-        if (edge.from in views || edge.to in views) return@forEach
-        val group = edge.metadata[EDGE_GROUP]?.takeIf(String::isNotBlank)
-        if (group != null) {
-            groups.getOrPut("${edge.metadata["basis"].orEmpty()}|$group") { mutableListOf() } += edge
-            return@forEach
-        }
-        add(edge.from, edge.to, edge)
-        add(edge.to, edge.from, edge)
-    }
-
-    val direct = evidenceBySource.mapValues { (_, byTarget) ->
-        byTarget.entries.mapNotNull { (target, evidence) ->
-            val strength = accumulateAssociationEvidence(evidence)
-            if (strength <= 0f) null else Neighbor(target, strength)
-        }
-    }
-    val created = nodes.associate { it.id to it.createdAtEpochMillis }
-    val hubsOf = HashMap<MemoryNodeId, MutableList<MemoryHub>>()
-    groups.values.forEach { groupEdges ->
-        val members = groupEdges.flatMap { listOf(it.from, it.to) }.distinct()
-            .sortedWith(compareBy<MemoryNodeId> { created[it] ?: 0L }.thenBy { it.value })
-        if (members.size < 2) return@forEach
-        // The newest edge's weight stands for the group (rebucketing rewrites weights).
-        val newest = groupEdges.maxWith(compareBy<MemoryEdge> { it.createdAtEpochMillis }.thenBy { it.id.value })
-        val hub = MemoryHub(members, newest.weight.coerceIn(0f, 1f), hubFamily(newest))
-        members.forEach { hubsOf.getOrPut(it) { mutableListOf() } += hub }
-    }
-    return MemoryRecallGraph(direct, hubsOf)
-}
 
 /** Correlated hubs (nested scopes; time buckets) count once per pair, like their chain edges did. */
 private fun hubFamily(edge: MemoryEdge): String? {
@@ -1012,13 +1228,13 @@ private fun MemoryQuery.hasAffinityConstraints(): Boolean =
 private fun scopeAffinity(
     query: MemoryQuery,
     node: MemoryNode,
-    episodesById: Map<MemoryEpisodeId, MemoryEpisode>,
+    episode: (MemoryEpisodeId) -> MemoryEpisode?,
 ): Float {
     if (!query.hasAffinityConstraints()) return 0f
 
     return node.sourceEpisodeIds
         .asSequence()
-        .mapNotNull(episodesById::get)
+        .mapNotNull(episode)
         .filter(query::matchesHardScope)
         .maxOfOrNull { episode ->
             var score = 0f
@@ -1060,9 +1276,9 @@ private data class TraversalPath(
 private fun projectToKinds(
     start: MemoryNodeId,
     targetKinds: Set<MemoryNodeKind>,
-    nodesById: Map<MemoryNodeId, MemoryNode>,
+    node: (MemoryNodeId) -> MemoryNode?,
     graph: MemoryRecallGraph,
-    activeIds: Set<MemoryNodeId>,
+    isActive: (MemoryNodeId) -> Boolean,
     maxDepth: Int,
 ): Map<MemoryNodeId, TraversalPath> {
     val result = linkedMapOf<MemoryNodeId, TraversalPath>()
@@ -1071,8 +1287,7 @@ private fun projectToKinds(
 
     while (frontier.isNotEmpty() && depth <= maxDepth) {
         frontier.forEach { (id, edgeStrength) ->
-            val node = nodesById[id]
-            if (id in activeIds && node?.kind in targetKinds) {
+            if (isActive(id) && node(id)?.kind in targetKinds) {
                 val candidate = TraversalPath(depth, edgeStrength)
                 val existing = result[id]
                 if (existing == null || candidate.score > existing.score) {
@@ -1102,7 +1317,7 @@ private fun projectToKinds(
     return result
 }
 
-private fun MemoryRelationKind.isRecallTraversable(): Boolean = when (this) {
+internal fun MemoryRelationKind.isRecallTraversable(): Boolean = when (this) {
     MemoryRelationKind.Indexes,
     MemoryRelationKind.Composes,
     MemoryRelationKind.Summarizes,
@@ -1135,8 +1350,9 @@ private fun lexicalScore(
     queryLower: String,
     node: MemoryNode,
     index: MemoryRecallIndex,
+    scoring: Bm25Scoring,
 ): Float {
-    val bm25 = index.bm25.score(node.id, weights)
+    val bm25 = index.bm25Score(scoring, node.id, weights)
     val exactBonus = if (queryLower.isNotEmpty() && index.lowerText(node).contains(queryLower)) 0.2f else 0f
     if (bm25 <= 0f && exactBonus <= 0f) return 0f
     return bm25 * 0.8f + exactBonus
@@ -1169,7 +1385,15 @@ private const val FAN_FREE_LINKS = 8
  * possible score, so 1.0 means every query term saturated.
  */
 internal class MemoryBm25Index private constructor(accumulated: Accumulator, nodeCount: Int) {
-    private class Fields(val text: Map<String, Int>, val aliases: Map<String, Int>, val meta: Map<String, Int>)
+    /** One memory's term counts per field, and how long each field is (the token counts BM25's length normalisation reads). */
+    internal class Fields(val text: Map<String, Int>, val aliases: Map<String, Int>, val meta: Map<String, Int>) {
+        val textTokens: Int = text.values.sum()
+        val aliasTokens: Int = aliases.values.sum()
+        val metaTokens: Int = meta.values.sum()
+
+        /** Whether the memory holds [term] in any field (the postings list it under that term). */
+        fun contains(term: String): Boolean = term in text || term in aliases || term in meta
+    }
 
     /** The tokenizing pass, one memory at a time, so it can be run whole or in yielding chunks ([build]) with the same result. */
     private class Accumulator(size: Int) {
@@ -1196,9 +1420,22 @@ internal class MemoryBm25Index private constructor(accumulated: Accumulator, nod
     private val fields = accumulated.fields
     private val postings = accumulated.postings
     private val documents = nodeCount.coerceAtLeast(1)
+    internal val textTotal: Long = accumulated.textTotal
+    internal val aliasTotal: Long = accumulated.aliasTotal
+    internal val metaTotal: Long = accumulated.metaTotal
     private val averageText = (accumulated.textTotal.toDouble() / documents).coerceAtLeast(1.0)
     private val averageAliases = (accumulated.aliasTotal.toDouble() / documents).coerceAtLeast(1.0)
     private val averageMeta = (accumulated.metaTotal.toDouble() / documents).coerceAtLeast(1.0)
+
+    /** How many memories this index covers. */
+    internal val documentCount: Int get() = fields.size
+
+    internal fun fields(id: MemoryNodeId): Fields? = fields[id]
+
+    /** How many memories hold [term]. */
+    internal fun postingCount(term: String): Int = postings[term]?.size ?: 0
+
+    internal fun postingIds(term: String): List<MemoryNodeId> = postings[term].orEmpty()
 
     fun candidates(terms: Collection<String>, allowed: Set<MemoryNodeId>): Set<MemoryNodeId> =
         terms.flatMapTo(HashSet()) { postings[it].orEmpty() }.filterTo(HashSet()) { it in allowed }
@@ -1210,26 +1447,29 @@ internal class MemoryBm25Index private constructor(accumulated: Accumulator, nod
         return kotlin.math.ln(1.0 + (documents - df + 0.5) / (df + 0.5))
     }
 
-    fun score(id: MemoryNodeId, weights: Map<String, Double>): Float {
-        val node = fields[id] ?: return 0f
-        var score = 0.0
-        var best = 0.0
-        val textLength = node.text.values.sum().toDouble()
-        val aliasLength = node.aliases.values.sum().toDouble()
-        val metaLength = node.meta.values.sum().toDouble()
-        weights.forEach { (term, weight) ->
-            val idf = idf(term)
-            best += weight * idf * (K1 + 1)
-            val tf = 1.0 * (node.text[term] ?: 0) / (1 - 0.75 + 0.75 * textLength / averageText) +
-                0.8 * (node.aliases[term] ?: 0) / (1 - 0.3 + 0.3 * aliasLength / averageAliases) +
-                0.3 * (node.meta[term] ?: 0) / (1 - 0.5 + 0.5 * metaLength / averageMeta)
-            if (tf > 0) score += weight * idf * tf * (K1 + 1) / (K1 + tf)
-        }
-        return if (best <= 0.0) 0f else (score / best).toFloat().coerceIn(0f, 1f)
-    }
+    fun score(id: MemoryNodeId, weights: Map<String, Double>): Float =
+        score(fields[id] ?: return 0f, weights, Bm25Scoring(documents, averageText, averageAliases, averageMeta) { postings[it]?.size ?: 0 })
 
     companion object {
         const val K1 = 1.2
+
+        /** One memory's BM25F score against [scoring]'s statistics, whether they are one index's or a lineage's banks' summed. */
+        fun score(node: Fields, weights: Map<String, Double>, scoring: Bm25Scoring): Float {
+            var score = 0.0
+            var best = 0.0
+            val textLength = node.textTokens.toDouble()
+            val aliasLength = node.aliasTokens.toDouble()
+            val metaLength = node.metaTokens.toDouble()
+            weights.forEach { (term, weight) ->
+                val idf = scoring.idf(term)
+                best += weight * idf * (K1 + 1)
+                val tf = 1.0 * (node.text[term] ?: 0) / (1 - 0.75 + 0.75 * textLength / scoring.averageText) +
+                    0.8 * (node.aliases[term] ?: 0) / (1 - 0.3 + 0.3 * aliasLength / scoring.averageAliases) +
+                    0.3 * (node.meta[term] ?: 0) / (1 - 0.5 + 0.5 * metaLength / scoring.averageMeta)
+                if (tf > 0) score += weight * idf * tf * (K1 + 1) / (K1 + tf)
+            }
+            return if (best <= 0.0) 0f else (score / best).toFloat().coerceIn(0f, 1f)
+        }
 
         /** Memories tokenized between yields: a large bank's index is built without holding its thread for the whole pass. */
         const val BUILD_CHUNK = 200
@@ -1250,6 +1490,25 @@ internal class MemoryBm25Index private constructor(accumulated: Accumulator, nod
             TAG_ALIASES, TAG_KEYWORDS, "sourceEpisodeIds", "sourceSectionIds", "representative", "appendedFrom", "salience",
             "confidence", "collapsedRepeatedLines", "nearDuplicatesDropped", "summaryMethod", "taxonomy",
         )
+    }
+}
+
+/**
+ * The statistics a BM25 score is measured against: how many memories the index covers, the average length of each field, and, per word, how many
+ * memories hold it. One index's own, or a lineage's banks' summed (less what is masked), so the same arithmetic scores both.
+ */
+internal class Bm25Scoring(
+    val documents: Int,
+    val averageText: Double,
+    val averageAliases: Double,
+    val averageMeta: Double,
+    private val documentFrequency: (String) -> Int,
+) {
+    private val idfs = HashMap<String, Double>()
+
+    fun idf(term: String): Double = idfs.getOrPut(term) {
+        val df = documentFrequency(term)
+        kotlin.math.ln(1.0 + (documents - df + 0.5) / (df + 0.5))
     }
 }
 

@@ -109,6 +109,13 @@ interface MemoryStore {
 
     /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */
     val vectors: MemoryVectorStore? get() = null
+
+    /**
+     * The physical banks this store reads, own bank first: one for a bank, the workflow's own and every ancestor's for a lineage view. Recall builds
+     * its index once per physical bank and shares it between every view that reads the bank (docs/architecture/BOUNDED_MEMORY.md), so a wrapper
+     * must hand on its inner store's banks, and a bank must have one [PhysicalBank.identity] however it is reached.
+     */
+    suspend fun physicalBanks(): List<PhysicalBank> = listOf(PhysicalBank(this, this))
 }
 
 /**

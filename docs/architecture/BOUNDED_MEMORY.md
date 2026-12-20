@@ -81,15 +81,24 @@ How to read it. Without a budget the old four-tool cap's thrashing is gone (192 
 - Keyed reads instead of merging the lineage: `nodeForHost` (`nodesByIds`), hit provenance (`episodesByIds`, and only for a hit that does not say which workflow made it), `condensedFrom` (`edgesTouching`, `nodesByIds`).
 - The selected-bank publish reuses the layer's cached lineage merge instead of merging every ancestor again each time.
 
-**Not built (the order to do it in)**
+**Built in the second slice (draft PR; measured by CI, not locally)**
 
-1. **One index per physical bank, composed at query time.** The lineage view's index is one `MemoryRecallIndex` over the merged snapshot, so BM25's rarity, the supersession set (an edge in a descendant can supersede an ancestor's memory) and the pair-summary links are global to it. Sharing a per-bank index needs per-bank postings and counts that are summed at query time, and a supersession mask over the ancestors, with results proven equal to the merged index. It is the change that removes the duplication, and the largest.
-2. A recall still takes one whole-snapshot read per bank of its lineage (the index's freshness check, `GraphMemoryTool.index`): a cheap per-bank revision stamp would replace it. The selected-bank publish still reads every bank for the summaries (`summaryOf`, `BankStamp`) and the whole lineage for the UI's `snapshot`.
-3. `triggersFor` rebuilds the keyword table from the whole lineage when an ancestor adds a node: a table per bank, composed at query time.
-4. `SqlMemoryStore.loadUnlocked` still caches the whole bank snapshot, and `summaryOf` reads every bank fully.
-5. `LineageMemoryStore.vectors` is the workflow's own bank, so an ancestor's memories get their vector saved again in each descendant's `memory_vector`. That is storage, not RAM, so it was left; routing each vector to the bank that owns the memory would write into an ancestor's bank.
-6. The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) are unbounded in the number of workflows.
-7. Not tried on a device. The heap figures above are one desktop run.
+- **One recall index per physical bank** (`BankRecall`, keyed by the bank's identity and revision, held once by `RecallIndexBudget` and shared by every lineage view and read-only reader). A lineage view (`MemoryRecallIndex`) holds no copy of a bank: it composes at query time. Memories and episodes are found in the first bank that holds them; a memory is superseded when a link in any bank says so; BM25 document counts, field-length totals and per-word frequencies are the banks' sums less the masked memories (superseded, or shadowed by an earlier bank's copy), scored by the same arithmetic as before (`Bm25Scoring`); links, divergences, deliberations, pair summaries, summary trees, hubs, keyword tags and valid-until are read from each bank's own tables in lineage order. The per-view copy of every memory's lowercased text is gone (it is computed per recall).
+- Proof: `MemoryComposedRecallEqualityTest` compares every view of randomised multi-bank chains (all node kinds, cross-bank supersession and divergence, hub groups, deliberations, summary trees, pair summaries, records and links held by two banks) with one index over the merged lineage: hits and scores for free-text, tag, expand, scoped and as-of queries, and word frequencies; each bank is built once. `MemoryIndexMeasurementTest` keeps the recall checksum (-1218827189) and now asserts one build per bank, one instance alive per bank, and no whole-bank read beyond the one that builds each index.
+- Freshness is one `revision()` read per bank, not a whole-snapshot read. Publish summaries (`summarize`) read the revision, the episode-id column, only the episodes added since the last summary, the unfinished queue entries and the first node id; the selected lineage's UI snapshot is reused while no bank's revision has moved.
+- Keyword triggers: one table per physical bank, rebuilt only when that bank changes, composed at query time (`ComposedKeywordTriggers`), the read-only path included.
+
+Expected counts (8-bank chain + 8 lone banks, 1,500 each, no budget): builds 23 -> 16, bank-units indexed 51 -> 16, peak bank-units alive 51 -> 16, instances covering one chain bank 2..8 -> 1, whole-bank reads over the 16 recalls 262 -> 16, selected-bank publish x3 72 -> at most 8. These are the test's assertions; the numbers were not run locally (the owner's rule: CI builds and tests), so the table above still shows the first slice's measurements.
+
+**Still not built**
+
+1. The similarity (vector) index is still one per tool: an approximate index (HNSW, quantized, sign-bit) over a merged lineage and a composition of per-bank ones would not rank identically, and saving each vector in its owner's bank writes into an ancestor's bank. Needs a decision before it can be done without changing results.
+2. As-of recall, `history`, `roleLessons`, `webSource`, `bisociate` and the UI snapshot still merge or read the lineage whole.
+3. `SqlMemoryStore.loadUnlocked` still caches a whole bank snapshot, and a bank index still holds its snapshot.
+4. Per-bank edge tables (`edgesAt`) are built per bank, but a bank whose revision moves is indexed again whole; no incremental update yet.
+5. The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) are unbounded in the number of workflows.
+6. `LineageMemoryStore.vectors` writes an ancestor's memory's vector into each descendant (storage only).
+7. Not tried on a device.
 
 ## Order
 
