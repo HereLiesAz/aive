@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::action::ActionIndex;
 use super::condense::Batch;
-use super::contrast;
+use super::contrast::{self, ContrastLexicon};
 use super::kt::{cmp_utf16, is_not_blank, stable_hash};
 use super::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
 
@@ -155,14 +155,20 @@ fn claims_of(bank: &Bank) -> Vec<&Node> {
 }
 
 /// `MemoryVariantRegister.mutationFor`: the contrast step for the memories of one finished episode.
-pub fn mutation_for(bank: &Bank, episode_id: &str, now: i64, actions: &ActionIndex) -> Batch {
+pub fn mutation_for(
+    bank: &Bank,
+    episode_id: &str,
+    now: i64,
+    actions: &ActionIndex,
+    lexicon: Option<&dyn ContrastLexicon>,
+) -> Batch {
     let claims = claims_of(bank);
     let own: Vec<&Node> = claims
         .iter()
         .copied()
         .filter(|n| n.source_episode_ids.iter().any(|e| e == episode_id))
         .collect();
-    contrast_mutation(bank, &claims, &own, now, actions, &|_, _| true)
+    contrast_mutation(bank, &claims, &own, now, actions, lexicon, &|_, _| true)
 }
 
 /// `MemoryVariantRegister.mergeMutationFor`: the contrast step for a merge. `sides` are the memory ids each married lineage holds (a
@@ -172,6 +178,7 @@ pub fn merge_mutation_for(
     sides: &[HashSet<String>],
     now: i64,
     actions: &ActionIndex,
+    lexicon: Option<&dyn ContrastLexicon>,
 ) -> Batch {
     if sides.len() < 2 {
         return Batch::default();
@@ -187,7 +194,7 @@ pub fn merge_mutation_for(
         .copied()
         .filter(|n| members.contains(n.id.as_str()))
         .collect();
-    contrast_mutation(bank, &claims, &own, now, actions, &|a, b| {
+    contrast_mutation(bank, &claims, &own, now, actions, lexicon, &|a, b| {
         apart(&a.id, &b.id)
     })
 }
@@ -198,6 +205,7 @@ fn contrast_mutation(
     own: &[&Node],
     now: i64,
     actions: &ActionIndex,
+    lexicon: Option<&dyn ContrastLexicon>,
     comparable: &dyn Fn(&Node, &Node) -> bool,
 ) -> Batch {
     if own.is_empty() {
@@ -273,7 +281,7 @@ fn contrast_mutation(
                 {
                     None
                 }
-                None => contrast::between(&left.text, &right.text, None),
+                None => contrast::between(&left.text, &right.text, lexicon),
             };
             let Some(c) = found else { continue };
             let frame_id = format!("frame:{}", stable_hash(&c.frame_key));

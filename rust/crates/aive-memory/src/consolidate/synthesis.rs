@@ -768,10 +768,13 @@ pub fn condense(items: &[CondenseItem<'_>]) -> Condensed {
 
 /// `condensationWouldAdjudicate`: true when the members disagree on a value (a number, a quoted string, or negation present in
 /// some but not all) or any two contrast (WordNet not loaded). Choosing a representative would then choose a claim.
-pub fn condensation_would_adjudicate(texts: &[&str]) -> bool {
+pub fn condensation_would_adjudicate(
+    texts: &[&str],
+    lexicon: Option<&dyn super::contrast::ContrastLexicon>,
+) -> bool {
     let signatures: Vec<_> = texts.iter().map(|t| claim_signature(t)).collect();
     signatures
         .first()
         .is_some_and(|first| signatures.iter().any(|s| s != first))
-        || super::contrast::any_contrast(texts, None)
+        || super::contrast::any_contrast(texts, lexicon)
 }

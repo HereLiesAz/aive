@@ -265,7 +265,7 @@ fn run(case: &str, input: &str, expected: &str) -> Result<(), String> {
             let result = match w[1] {
                 "SummarySynthesizer" => summarize_packet(&packet, now),
                 "CategoryClassifier" => classify_packet(&packet, now),
-                "CondensationRewriter" => condense_packet(&packet, now),
+                "CondensationRewriter" => condense_packet(&packet, now, None),
                 other => panic!("unknown role {other}"),
             };
             match result {

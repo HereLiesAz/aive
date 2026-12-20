@@ -164,7 +164,7 @@ fn pair_case(chain: &SummarizerChain, input: &str) -> String {
         edges,
     };
     let edge = bank.edges.iter().find(|e| e.id == w[3]).unwrap().clone();
-    match summary_for(&bank, &edge, w[4].parse().unwrap(), chain) {
+    match summary_for(&bank, &edge, w[4].parse().unwrap(), chain, None) {
         Err(message) => format!("E{}", hex(&message)),
         Ok(node) => {
             let mut md = node.metadata.clone();

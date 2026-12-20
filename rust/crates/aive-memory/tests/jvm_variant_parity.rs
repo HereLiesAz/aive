@@ -158,7 +158,7 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
             let head: Vec<&str> = lines.next().unwrap().split(' ').collect();
             assert_eq!((head[0], dec(head[1])), ("MUT", episode.clone()));
             let now: i64 = head[2].parse().unwrap();
-            let got = mutation_for(&bank, episode, now, &actions);
+            let got = mutation_for(&bank, episode, now, &actions, None);
             check(
                 &got,
                 &head[3..],
@@ -171,7 +171,7 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
             let mut again = bank.clone();
             again.nodes.extend(got.nodes.clone());
             again.edges.extend(got.edges.clone());
-            let second = mutation_for(&again, episode, now, &actions);
+            let second = mutation_for(&again, episode, now, &actions, None);
             assert_eq!(
                 (second.nodes.len(), second.edges.len()),
                 (twice[1].parse().unwrap(), twice[2].parse().unwrap()),
@@ -185,7 +185,7 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
             let sides: Vec<HashSet<String>> = (0..k)
                 .map(|i| list(head[3 + i]).into_iter().collect())
                 .collect();
-            let got = merge_mutation_for(&bank, &sides, now, &actions);
+            let got = merge_mutation_for(&bank, &sides, now, &actions, None);
             check(
                 &got,
                 &head[3 + k..],

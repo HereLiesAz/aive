@@ -9,6 +9,7 @@ import uniffi.aive_ffi.ConsolidationBatch
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.FoldKind
 import uniffi.aive_ffi.consolidateClerk
+import uniffi.aive_ffi.consolidateCondensationClusters
 import uniffi.aive_ffi.consolidateCondensationPlans
 import uniffi.aive_ffi.consolidateContrast
 import uniffi.aive_ffi.consolidateFitCondensation
@@ -94,6 +95,15 @@ internal actual fun consolidateCondensationPlansNatively(
             batch = it.batch.toKotlin(),
         )
     }
+}
+
+internal actual fun consolidateCondensationClustersNatively(
+    bankPath: String,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    projectId: String?,
+    newestSettles: Boolean,
+): List<List<MemoryNodeId>>? = refusing {
+    consolidateCondensationClusters(bankPath, protectedEpisodeIds.map { it.value }, projectId, newestSettles).map { ids -> ids.map(::MemoryNodeId) }
 }
 
 internal actual fun consolidateFitCondensationNatively(bankPath: String, sourceIds: List<MemoryNodeId>, batch: MemoryMutationBatch): MemoryMutationBatch? = refusing {
