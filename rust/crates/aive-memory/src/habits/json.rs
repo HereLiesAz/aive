@@ -135,6 +135,15 @@ impl fmt::Display for Jv {
     }
 }
 
+/// A Kotlin `String` is UTF-16 and may hold a lone surrogate (`"\\ud83d"`, `"\\ud800\\u0041"`). It cannot be a Rust
+/// `String`; wherever Kotlin writes it as UTF-8 (the hash of an action's body, the bank) the encoder writes `?`, so that
+/// is what a lone surrogate becomes here.
+fn utf16_to_text(units: &[u16]) -> String {
+    char::decode_utf16(units.iter().copied())
+        .map(|r| r.unwrap_or('?'))
+        .collect()
+}
+
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
@@ -173,14 +182,24 @@ impl Parser<'_> {
     }
 
     /// A value that is not a string, object or array: kotlinx reads the run of characters up to the next
-    /// structural character, whitespace or control character as one literal, whatever it says (`1.`, `abc`).
+    /// structural character, backslash, whitespace or control character as one literal, whatever it says (`1.`, `abc`).
     /// `null` is the null; every other literal keeps its text.
     fn number(&mut self) -> Option<Jv> {
         let start = self.i;
         while let Some(&b) = self.s.get(self.i) {
             if matches!(
                 b,
-                b'"' | b',' | b':' | b'[' | b']' | b'{' | b'}' | b' ' | b'\t' | b'\n' | b'\r'
+                b'"' | b','
+                    | b':'
+                    | b'['
+                    | b']'
+                    | b'{'
+                    | b'}'
+                    | b'\\'
+                    | b' '
+                    | b'\t'
+                    | b'\n'
+                    | b'\r'
             ) || b < 0x20
             {
                 break;
@@ -205,7 +224,7 @@ impl Parser<'_> {
             let b = *self.s.get(self.i)?;
             self.i += 1;
             match b {
-                b'"' => return String::from_utf16(&units).ok(),
+                b'"' => return Some(utf16_to_text(&units)),
                 b'\\' => {
                     let e = *self.s.get(self.i)?;
                     self.i += 1;
@@ -219,15 +238,18 @@ impl Parser<'_> {
                         b'r' => 13,
                         b't' => 9,
                         b'u' => {
-                            let hex = std::str::from_utf8(self.s.get(self.i..self.i + 4)?).ok()?;
+                            let hex = self.s.get(self.i..self.i + 4)?;
+                            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                                return None;
+                            }
                             self.i += 4;
-                            u16::from_str_radix(hex, 16).ok()?
+                            u16::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?
                         }
                         _ => return None,
                     };
                     units.push(unit);
                 }
-                b if b < 0x20 => return None,
+                // kotlinx takes a raw control character (tab, newline, U+0001) inside a string as it is.
                 b if b < 0x80 => units.push(b as u16),
                 _ => {
                     // A multi-byte UTF-8 sequence: decode it whole.
@@ -316,7 +338,21 @@ mod tests {
         assert!(Jv::parse("{a:1}").is_none());
         // kotlinx does not check that a bare literal is a number.
         assert_eq!(Jv::parse("1."), Some(Jv::Lit("1.".into())));
+        assert!(Jv::parse("[a\\b]").is_none());
         assert_eq!(Jv::parse("[abc, null]").unwrap().to_string(), "[abc,null]");
+    }
+
+    #[test]
+    fn a_string_takes_raw_control_characters_and_lone_surrogates_as_kotlinx_does() {
+        assert_eq!(
+            Jv::parse("\"a\tb\nc\u{1}d\""),
+            Some(Jv::Str("a\tb\nc\u{1}d".into()))
+        );
+        assert_eq!(Jv::parse(r#""\ud83d""#), Some(Jv::Str("?".into())));
+        assert_eq!(Jv::parse(r#""\uD800\u0041""#), Some(Jv::Str("?A".into())));
+        assert_eq!(Jv::parse(r#""\ud83d\ude00""#), Some(Jv::Str("😀".into())));
+        assert_eq!(Jv::parse(r#""\ude00""#), Some(Jv::Str("?".into())));
+        assert!(Jv::parse(r#""\u+123""#).is_none());
     }
 
     #[test]

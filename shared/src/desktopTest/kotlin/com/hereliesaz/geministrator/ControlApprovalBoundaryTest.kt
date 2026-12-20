@@ -90,7 +90,8 @@ class ControlApprovalBoundaryTest {
         val tools = File("../mcpBridge/src/main/kotlin/com/hereliesaz/geministrator/mcpbridge/Tools.kt").readText()
         assertTrue("/desk" !in tools, "the bridge has no tool for a desk route")
         val verbs = Regex("approve|reject|resolve|decide|release|lift|grant|allow|answer|activate|revoke|remove|decline|turnAway", RegexOption.IGNORE_CASE)
+        // approveCreature, listApprovals and removeCreature are the named exceptions: the first two are the approvals surface itself, and removeCreature edits a hive's authoring (like deleteHive), it decides nothing.
         val hostMembers = com.hereliesaz.geministrator.control.ControlHost::class.java.methods.map { it.name.removePrefix("access$").substringBefore('$') }.toSet()
-        assertTrue("getDeskBridge" in hostMembers && hostMembers.none { it != "approveCreature" && it != "listApprovals" && verbs.containsMatchIn(it) }, "ControlHost members: $hostMembers")
+        assertTrue("getDeskBridge" in hostMembers && hostMembers.none { it != "approveCreature" && it != "listApprovals" && it != "removeCreature" && verbs.containsMatchIn(it) }, "ControlHost members: $hostMembers")
     }
 }

@@ -64,9 +64,9 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.AnchorsAdvisory -> Res.string.queen_say_anchors_advisory
         QueenVoice.UpdatePlay -> Res.string.queen_say_update_play
         QueenVoice.UpdateGithub -> Res.string.queen_say_update_github
-        QueenVoice.UpdateBlockedByPlay -> Res.string.queen_say_update_blocked
-        QueenVoice.UpdateCheckFailed -> Res.string.queen_say_update_failed
-        QueenVoice.WebGoogleSignInBlocked -> Res.string.queen_say_web_google_signin_blocked
+        QueenVoice.UpdateBlockedByPlay -> Res.string.queen_say_update_blocked_by_play
+        QueenVoice.UpdateCheckFailed -> Res.string.queen_say_update_check_failed
+        QueenVoice.WebGoogleSignInBlocked -> Res.string.queen_say_web_google_sign_in_blocked
         QueenVoice.HiveRested -> Res.string.queen_say_hive_rested
         QueenVoice.HiveBlocked -> Res.string.queen_say_hive_blocked
         QueenVoice.HiveStopped -> Res.string.queen_say_hive_stopped

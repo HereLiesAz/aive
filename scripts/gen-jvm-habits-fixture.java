@@ -489,6 +489,9 @@ public class gen_jvm_habits_fixture {
         String[] docs = {
             "{\"b\":1.50,\"a\":[true,null,\"x\\n\\u0001\\u007f\\u00e9\\\"\\\\/\"],\"c\":{\"z\":1e3,\"y\":-0,\"x\":\"日本 ✓\"}}", "[]", "{}", "\"s\"", "123", "{\"a\":1,\"a\":2}", "{\"b\":\"\\ud83d\\ude00\",\"a\":\"\\t\\b\\f\\r\"}",
             "{ \"spaced\" : [ 1 , 2 ] }", "{\"k\":1} x", "{\"k\":", "01", "1.", "{\"query\":\"flaky test\",\"limit\":5}", "{\"q\":\"a\\u2028b\\u0085c\"}",
+            // Raw control characters inside a string, lone and mispaired surrogate escapes, a short or non-hex \\u escape: kotlinx takes the first two kinds and rejects the last.
+            "\"a\tb\"", "{\"q\":\"line1\nline2\"}", "[\"\u0001\"]", "\"\\ud83d\"", "{\"k\":\"x\\ud83dy\"}", "\"\\uD800\\u0041\"", "\"\\ude00\"", "\"\\ud83d\\ud83d\\ude00\"",
+            "{\"\\ud800\":1}", "\"\\u+123\"", "\"\\u12\"", "\"\\x\"", "[a\\b]", "\"\u007f\u0000\"",
         };
         for (String d : docs) {
             String out;

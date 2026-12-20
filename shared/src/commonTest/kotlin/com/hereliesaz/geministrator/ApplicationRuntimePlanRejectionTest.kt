@@ -128,7 +128,11 @@ class ApplicationRuntimePlanRejectionTest {
             objective = "Negotiate a revision",
             repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
         )
-        withTimeout(12_000L) { while (runtime.state.value !is ApplicationRuntimeState.Live) delay(25L) }
+        // The run takes steps once it has started (Running, or AwaitingHuman while a step waits for the keeper), not while it is only Created.
+        withTimeout(12_000L) {
+            while ((runtime.state.value as? ApplicationRuntimeState.Live)?.presentation?.run?.status
+                ?.let { it == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Running || it == com.hereliesaz.geministrator.domain.WorkflowRunStatus.AwaitingHuman } != true) delay(25L)
+        }
         return runtime
     }
 
@@ -140,7 +144,9 @@ class ApplicationRuntimePlanRejectionTest {
             val added = TaskDefinitionId("added-by-negotiation")
             val result = runtime.negotiateRunRevision { base, hash, _ ->
                 val last = base.tasks.last()
-                val step = last.copy(
+                // A step added to a swarm is done by a creature (RunAmend refuses any other executor), so it is made from a creature's step.
+                val creatureStep = base.tasks.last { it.executor is com.hereliesaz.geministrator.domain.TaskExecutor.RoleAgent }
+                val step = creatureStep.copy(
                     id = added, name = "Added", dependsOn = setOf(last.id), contract = null,
                     approvalPolicy = com.hereliesaz.geministrator.domain.ApprovalPolicy.None,
                     verificationPolicy = com.hereliesaz.geministrator.domain.VerificationPolicy.None,
