@@ -10,7 +10,9 @@ import com.hereliesaz.geministrator.vector.HnswVectorIndex
 import com.hereliesaz.geministrator.vector.QuantizedVectorIndex
 import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.VectorHit
+import com.hereliesaz.geministrator.vector.TopK
 import com.hereliesaz.geministrator.vector.VectorIndex
+import com.hereliesaz.geministrator.vector.dot
 import com.hereliesaz.geministrator.vector.normalized
 import com.hereliesaz.geministrator.vector.space
 import kotlin.math.max
@@ -89,7 +91,15 @@ class GraphMemoryTool(
      * built again by the next recall (it is a derived cache).
      */
     private val indexBudget: RecallIndexBudget? = null,
+    /**
+     * Generations reach (docs/architecture/BOUNDED_MEMORY.md): how many of the lineage's nearest banks (the workflow's own first) this tool holds
+     * indexes and a similarity index for; 0 holds them all. It bounds only the RAM cache, never what recall reads: a farther bank is indexed for
+     * the call and let go, and its vectors are read from the store and scored exactly, so every recall returns what an unlimited reach returns.
+     */
+    private val generationsReach: Int = 0,
 ) : MemoryTool {
+    init { require(generationsReach >= 0) { "A generations reach cannot be negative" } }
+
     private val keyed: Boolean get() = subgraphRecall && store.supportsKeyedRecall
     /** Rebuilt only when the store hands out a different snapshot; recall between commits reuses it. */
     private var cachedIndex: MemoryRecallIndex? = null
@@ -128,17 +138,31 @@ class GraphMemoryTool(
         // found fresh by the banks' revisions (one cheap read each), never by reading the banks whole.
         val banks = store.physicalBanks()
         val revisions = banks.map { it.store.revision() }
-        val index = indexLock.withLock {
-            cachedIndex?.takeIf { it.isFor(banks, revisions) }?.let { return@withLock it }
-            val parts = banks.mapIndexed { i, bank -> bankIndex(bank, revisions[i]) }
+        // Only the nearest banks are held; the others are indexed for this call (see [generationsReach]).
+        val nearCount = if (generationsReach in 1 until banks.size) generationsReach else banks.size
+        val nearBanks = banks.take(nearCount)
+        val nearRevisions = revisions.take(nearCount)
+        val near = indexLock.withLock {
+            cachedIndex?.takeIf { it.isFor(nearBanks, nearRevisions) }?.let { return@withLock it }
+            val parts = nearBanks.mapIndexed { i, bank -> bankIndex(bank, nearRevisions[i]) }
             kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(parts).also { it.prepare() } }.also { index ->
                 index.semantic = embedder?.let { semanticIndex(it, index.activeList(), index::isActive) }
                 cachedIndex = index
             }
         }
         // Counted after the lock is let go, and the tools it pushes out are dropped here too, so no two tools ever wait on each other.
-        indexBudget?.touch(this, index.parts)?.forEach { it.dropIndexes() }
-        return index
+        indexBudget?.touch(this, near.parts)?.forEach { it.dropIndexes() }
+        if (nearCount == banks.size) return near
+        val far = (nearCount until banks.size).map { bankIndexForOneCall(banks[it], revisions[it]) }
+        // The far banks' decoded copies are not kept for the next call (a bank a held view reads stays).
+        indexBudget?.letGo((nearCount until banks.size).map { banks[it].identity })
+        return kotlinx.coroutines.withContext(indexDispatcher) {
+            MemoryRecallIndex(near.parts + far).also {
+                it.prepare()
+                it.semantic = near.semantic
+                it.farStart = nearCount
+            }
+        }
     }
 
     /** [bank]'s index at [revision]: the one another tool already holds when there is one, else built here (and handed to the budget so the next tool finds it). */
@@ -408,9 +432,46 @@ class GraphMemoryTool(
             return emptyMap()
         }
         // The index is updated in place by the next snapshot's build, so a search waits for any build in progress.
-        return semanticHits(semantic, embedder.space, queryVector, max(query.maxResults * 4, 24)) { MemoryNodeId(it) in active }
-            .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
-            .associate { MemoryNodeId(it.id) to it.score }
+        val k = max(query.maxResults * 4, 24)
+        val near = semanticHits(semantic, embedder.space, queryVector, k) { MemoryNodeId(it) in active }
+        // The banks beyond the generations reach have no index here: their memories are scored exactly from the vectors read from the store.
+        val hits = if (index.farStart >= index.parts.size) near else {
+            val top = TopK(k)
+            near.forEach { top.offer(it.id, it.score) }
+            farSemanticHits(index.farActive(active), embedder, queryVector, k).forEach { top.offer(it.id, it.score) }
+            top.result()
+        }
+        return hits.filter { it.score >= SEMANTIC_MIN_SIMILARITY }.associate { MemoryNodeId(it.id) to it.score }
+    }
+
+    /**
+     * The [k] nearest of [farActive] (the active memories of the banks beyond the generations reach) by exact cosine, scored as the similarity index
+     * scores its vectors. Each is read from the lineage bank's saved vectors (only one made for the memory's current text counts), or embedded and saved
+     * now, a chunk at a time so nothing is held past the call.
+     */
+    private suspend fun farSemanticHits(farActive: List<MemoryNode>, embedder: TextEmbedder, queryVector: FloatArray, k: Int): List<VectorHit> {
+        val unit = normalized(queryVector)
+        val top = TopK(k)
+        for (chunk in farActive.chunked(FAR_VECTOR_CHUNK)) {
+            val saved = runCatchingCancellable { store.vectors?.fetchHashed(embedder.space, chunk.map { it.id.value }) }.getOrNull().orEmpty()
+            val vectors = arrayOfNulls<FloatArray>(chunk.size)
+            val missing = ArrayList<Int>()
+            chunk.forEachIndexed { i, node ->
+                val held = saved[node.id.value]
+                if (held != null && held.textHash == node.text.hashCode() && held.vector.size == embedder.dimension) vectors[i] = held.vector else missing += i
+            }
+            if (missing.isNotEmpty()) {
+                val embedded = embedder.embed(missing.map { chunk[it].text })
+                if (embedded.size == missing.size && vectorSpace == embedder.space) {
+                    missing.forEachIndexed { j, i -> vectors[i] = embedded[j] }
+                    saveVectors(embedder.space, missing.mapIndexed { j, i -> StoredVector(chunk[i].id.value, chunk[i].text.hashCode(), embedded[j]) })
+                }
+            }
+            chunk.forEachIndexed { i, node ->
+                vectors[i]?.takeIf { it.size == unit.size }?.let { top.offer(node.id.value, dot(unit, normalized(it))) }
+            }
+        }
+        return top.result()
     }
 
     override suspend fun bank(request: MemoryBankRequest): MemoryQueueEntry = queue.enqueueBank(request)
@@ -593,8 +654,21 @@ private class MemoryRecallIndex(
 ) {
     constructor(snapshot: MemorySnapshot, validAtEpochMillis: Long? = null) : this(listOf(BankRecall(snapshot)), validAtEpochMillis)
 
-    /** Similarity search over the active memories, when the tool has an embedder. */
+    /** Similarity search over the active memories, when the tool has an embedder. With a generations reach it covers the banks before [farStart] only. */
     var semantic: VectorIndex? = null
+
+    /** The first bank that [semantic] does not cover (beyond the generations reach); [parts]'s size when it covers every bank. */
+    var farStart: Int = parts.size
+
+    /** The recallable memories of the banks from [farStart] on that [scope] holds, in lineage order: what [semantic] cannot search. */
+    fun farActive(scope: ActiveScope): List<MemoryNode> {
+        val out = ArrayList<MemoryNode>()
+        for (j in farStart until parts.size) {
+            val shadowed = shadowedNodes[j]
+            parts[j].snapshot.nodes.forEach { node -> if (node.kind.isClerkMemory && node.id !in shadowed && node.id in scope) out += node }
+        }
+        return out
+    }
 
     /** Works out what a view over several banks needs before its first recall, where the index is built and not on the caller's thread. */
     fun prepare() {
@@ -1113,6 +1187,9 @@ internal const val SUBGRAPH_EMBED_BATCH = 256
 
 /** How many sign-bit candidates are fetched and re-scored for each hit wanted. */
 internal const val BINARY_RERANK_FACTOR = 10
+
+/** How many far-bank memories' vectors are read (or made) at a time when recall scores banks beyond the generations reach. */
+internal const val FAR_VECTOR_CHUNK = 256
 
 /** Dropped memories an HNSW index keeps before it is compacted (and a quarter of its size, whichever is more). */
 internal const val HNSW_COMPACT_MINIMUM = 1_000

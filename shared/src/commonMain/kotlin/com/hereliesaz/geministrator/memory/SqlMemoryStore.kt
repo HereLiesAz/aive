@@ -58,6 +58,16 @@ class SqlMemoryStore(
             return found
         }
 
+        override suspend fun fetchHashed(space: String, nodeIds: Collection<String>): Map<String, StoredVector> {
+            val found = HashMap<String, StoredVector>()
+            nodeIds.distinct().chunked(ID_CHUNK).forEach { chunk ->
+                queries.vectorsByIds(space, chunk).awaitAsList().forEach { row ->
+                    runCatching { VectorCodec.decode(row.bytes) }.getOrNull()?.let { found[row.node_id] = StoredVector(row.node_id, row.text_hash.toInt(), it) }
+                }
+            }
+            return found
+        }
+
         override suspend fun save(space: String, vectors: List<StoredVector>) {
             if (vectors.isEmpty()) return
             database.transaction {
@@ -97,6 +107,18 @@ class SqlMemoryStore(
             .groupBy({ it.first }, { it.second }).mapValues { (_, hits) -> hits.sum() }.entries
             .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
             .take(limit).map { MemoryNodeId(it.key) }
+    }
+
+    override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = mutex.withLock {
+        // Each row comes with its place in the bank (its rowid: rows are never deleted, so it is the order they were written), so the answer is in bank order.
+        val byPlace = HashMap<Long, MemoryNode>()
+        terms.distinct().chunked(ID_CHUNK).forEach { chunk ->
+            queries.nodesHoldingTerms(chunk).awaitAsList().forEach { row -> byPlace[row.place] = decodeRow(MemoryNode.serializer(), row.body) }
+        }
+        ids.map { it.value }.distinct().chunked(ID_CHUNK).forEach { chunk ->
+            queries.nodesWithPlace(chunk).awaitAsList().forEach { row -> byPlace[row.place] = decodeRow(MemoryNode.serializer(), row.body) }
+        }
+        byPlace.entries.sortedBy { it.key }.map { it.value }.filter { it.kind.isClerkMemory }
     }
 
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = mutex.withLock {

@@ -216,6 +216,14 @@ INSERT OR REPLACE INTO memory_meta(key, value) VALUES (?, ?);
 insertTerm:
 INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?);
 
+-- Every memory holding any of these words, with its place in the bank (rowid: rows are never deleted, so it is the write order).
+nodesHoldingTerms:
+SELECT memory_node.rowid AS place, memory_node.body AS body FROM memory_node
+WHERE memory_node.id IN (SELECT node_id FROM memory_term WHERE term IN ?);
+
+nodesWithPlace:
+SELECT memory_node.rowid AS place, memory_node.body AS body FROM memory_node WHERE memory_node.id IN ?;
+
 termCandidates:
 SELECT node_id, COUNT(*) AS hits FROM memory_term WHERE term IN ? GROUP BY node_id ORDER BY hits DESC, node_id LIMIT ?;
 

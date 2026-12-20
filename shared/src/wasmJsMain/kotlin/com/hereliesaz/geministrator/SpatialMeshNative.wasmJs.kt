@@ -6,6 +6,15 @@ internal actual fun buildMyceliumNative(
     keepEvery: Int,
     cinematic: Boolean,
     sink: (FloatArray, Int) -> Unit,
+    beads: (FloatArray) -> Unit,
 ): Boolean = false
 
 internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean = false
+
+internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean = false
+
+internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean = false
+
+internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean = false
+
+internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean = false

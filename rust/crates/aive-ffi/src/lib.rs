@@ -20,9 +20,11 @@ use std::sync::Arc;
 
 uniffi::setup_scaffolding!();
 
+pub mod creatures;
+
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -283,6 +285,7 @@ pub fn drawn_memory_indices(
 pub struct MeshChunks {
     chunks: Vec<Vec<f32>>,
     floats: u64,
+    beads: Vec<f32>,
 }
 
 #[uniffi::export]
@@ -304,6 +307,12 @@ impl MeshChunks {
             .map(|c| c.iter().flat_map(|v| v.to_le_bytes()).collect())
             .unwrap_or_default()
     }
+
+    /// The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
+    /// (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
+    pub fn bead_bytes(&self) -> Vec<u8> {
+        self.beads.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
 }
 
 fn bad_batch(reason: &str) -> FfiError {
@@ -322,6 +331,7 @@ fn mycelium_chunks(
         return Err(bad_batch("keep_every is at least 1"));
     }
     let mut sink = mesh::VertexSink::new();
+    let mut beads = Vec::new();
     mycelium::build(
         strands,
         mycelium::Build {
@@ -329,11 +339,13 @@ fn mycelium_chunks(
             keep_every: keep_every as usize,
         },
         &mut sink,
+        &mut beads,
     );
     let floats = sink.float_count() as u64;
     Ok(Arc::new(MeshChunks {
         chunks: sink.into_chunks(),
         floats,
+        beads,
     }))
 }
 
@@ -444,6 +456,7 @@ pub fn build_antagonist_mesh(
     Ok(Arc::new(MeshChunks {
         chunks: sink.into_chunks(),
         floats,
+        beads: Vec::new(),
     }))
 }
 

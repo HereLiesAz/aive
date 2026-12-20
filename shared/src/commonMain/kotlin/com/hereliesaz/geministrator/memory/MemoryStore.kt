@@ -54,6 +54,18 @@ interface MemoryStore {
             .take(limit).map { it.first.id }.toList()
     }
 
+    /**
+     * The clerk-made memories that hold at least one of [terms] among their indexed words ([memoryIndexTerms]) or are one of [ids], every one (no
+     * limit, no ranking), in the order the bank wrote them: the candidates a neighbourhood search ranks, without scanning the bank. The index words are
+     * a superset of a memory's text words, so a caller that wants text words filters the answer by them. Same default and override as [nodesByIds].
+     */
+    suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> {
+        if (terms.isEmpty() && ids.isEmpty()) return emptyList()
+        val wantedTerms = terms.toHashSet()
+        val wantedIds = ids.toHashSet()
+        return read().nodes.filter { node -> node.kind.isClerkMemory && (node.id in wantedIds || memoryIndexTerms(node).any { it in wantedTerms }) }
+    }
+
     /** The episodes with these ids (their provenance), unknown ids skipped. Same default and override as [nodesByIds]. */
     suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> {
         if (ids.isEmpty()) return emptyList()

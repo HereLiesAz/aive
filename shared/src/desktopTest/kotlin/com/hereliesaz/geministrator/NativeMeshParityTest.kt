@@ -15,11 +15,19 @@ import kotlin.test.assertTrue
 class NativeMeshParityTest {
     private companion object { const val TOLERANCE = 2e-5f }
 
-    private fun kotlinMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): FloatArray =
-        SpatialMeshBuilder(quality, crowded).apply { cords.forEach { cord(it) } }.finish()
+    /** The vertices and the beads (x, y, z, radius each: instances of one octahedron, see [SpatialMeshBuilder.beads]) one builder made. */
+    private class Built(val vertices: FloatArray, val beads: FloatArray)
 
-    private fun nativeMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): FloatArray =
-        SpatialMeshBuilder(quality, crowded).apply { memoryCords(cords) }.finish()
+    private fun kotlinMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): Built =
+        SpatialMeshBuilder(quality, crowded).let { b -> cords.forEach { b.cord(it) }; Built(b.finish(), b.beads()) }
+
+    private fun nativeMesh(cords: List<SpatialRenderCord>, quality: SpatialQuality, crowded: Boolean): Built =
+        SpatialMeshBuilder(quality, crowded).let { b -> b.memoryCords(cords); Built(b.finish(), b.beads()) }
+
+    private fun same(expected: Built, actual: Built, what: String) {
+        same(expected.vertices, actual.vertices, "$what, vertices")
+        same(expected.beads, actual.beads, "$what, beads")
+    }
 
     private fun same(expected: FloatArray, actual: FloatArray, what: String) {
         assertEquals(expected.size, actual.size, "$what: Kotlin and Rust built different numbers of floats")
@@ -125,7 +133,7 @@ class NativeMeshParityTest {
 
     @Test
     fun noStrandsBuildNothing() {
-        assertEquals(0, nativeMesh(emptyList(), SpatialQuality.Balanced, false).size)
+        nativeMesh(emptyList(), SpatialQuality.Balanced, false).let { assertEquals(0, it.vertices.size); assertEquals(0, it.beads.size) }
     }
 
     @Test
@@ -135,8 +143,13 @@ class NativeMeshParityTest {
         for (quality in SpatialQuality.entries) {
             val frame = SpatialRenderFrame(emptyList(), emptyList(), cords, quality = quality)
             val mesh = frame.staticMesh()
-            same(kotlinMesh(cords, quality, false), mesh.vertices, "staticMesh, $quality")
-            assertEquals(mesh.vertices.size, mesh.glassFloats, "all of a memory network is translucent")
+            // The world's vertices lead with the shapes it instances (here the bead's octahedron), then the strands, all translucent.
+            val templates = mesh.instances.templateFloats
+            val expected = kotlinMesh(cords, quality, false)
+            same(expected.vertices, mesh.vertices.copyOfRange(templates, mesh.vertices.size), "staticMesh, $quality")
+            same(expected.beads, mesh.instances.places, "staticMesh beads, $quality")
+            assertEquals(mesh.vertices.size - templates, mesh.glassFloats, "all of a memory network is translucent")
+            assertEquals(mesh.instances.shapes - 1, mesh.instances.glassFrom, "the beads are the one translucent shape, last")
         }
     }
 
@@ -146,5 +159,28 @@ class NativeMeshParityTest {
         val rng = Random(5)
         val cords = List(300) { strand("b$it", rng) }
         same(kotlinMesh(cords, SpatialQuality.Balanced, false), nativeMesh(cords, SpatialQuality.Balanced, false), "300 strands")
+    }
+
+    @Test
+    fun aBeadIsItsTemplateAtItsPlaceAndRadius() {
+        // The renderer draws a bead as the octahedron built at the origin with radius 1, put at `vertex * radius + place` (SPATIAL_VERTEX_SHADER):
+        // the vertices of the speck the builder used to build there agree with that to the parity tolerance (docs/RUST-FLOAT-PARITY.md).
+        val tint = SpatialPoint(.45f, .24f, .05f)
+        val template = SpatialMeshBuilder().apply { beadTemplate() }.finish()
+        assertEquals(24 * SPATIAL_VERTEX_FLOATS, template.size, "an octahedron is eight triangles")
+        val rng = Random(21)
+        repeat(50) {
+            val at = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
+            val radius = .008f + rng.nextFloat() * .02f
+            val built = SpatialMeshBuilder().apply { speck(at, radius, tint) }.finish()
+            val where = floatArrayOf(at.x, at.y, at.z)
+            val placed = template.copyOf()
+            for (v in 0 until 24) for (k in 0..2) {
+                val o = v * SPATIAL_VERTEX_FLOATS
+                placed[o + k] = template[o + k] * radius + where[k]
+                placed[o + 9 + k] = template[o + 9 + k] * radius + where[k]
+            }
+            same(built, placed, "bead at $at radius $radius")
+        }
     }
 }

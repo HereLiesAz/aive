@@ -37,6 +37,12 @@ data class MemoryStageEngine(
 data class MemoryLayerSettings(
     /** Recall starts from entry points (similar vectors, shared words) and reads their neighbourhood by key, instead of indexing the whole bank (docs/architecture/BOUNDED_MEMORY.md). Off by default. */
     val subgraphRecall: Boolean = false,
+    /**
+     * How many of a workflow's nearest banks (its own first, then its ancestors) recall keeps indexed in memory; 0 keeps them all. It bounds RAM only:
+     * recall still reads every retained bank, the farther ones are indexed for the call and let go, and nothing is stored differently or deleted
+     * (docs/architecture/BOUNDED_MEMORY.md). The default is no limit.
+     */
+    val generationsReach: Int = 0,
     /** Idle creatures weight memories from their own role's view only (MemorySortPlanner). Off until the keeper switches it on; it spends tokens under the spend gate. */
     val creaturesSortMemory: Boolean = false,
     /** How a text habit forms: the minimum of accepted runs, the skeleton share and the runs a template is built from. Defaults are the long-standing rules. */
@@ -52,6 +58,9 @@ data class MemoryLayerSettings(
     }
 
     companion object {
+        /** The reach the memory settings switch applies when it limits recall's RAM to the nearest banks ([generationsReach]; 0 is no limit). */
+        const val LIMITED_GENERATIONS_REACH: Int = 4
+
         /** Association is embedding similarity; there is no hosted text path for it. */
         fun supportedEngines(role: MemoryMicroAgentRole): Set<MemoryEngineKind> =
             if (role == MemoryMicroAgentRole.AssociationLinker) {

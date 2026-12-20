@@ -188,6 +188,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
     private var placeAttribute = -1
     private var templateVertices = 0
     private var shapeTable = IntArray(0)
+    private var glassFrom = 0
     private var vao = 0
     private var count = 0
     private var aspect = 1f
@@ -285,6 +286,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 }
                 templateVertices=current.instances.templateFloats/SPATIAL_VERTEX_FLOATS
                 shapeTable=current.instances.table
+                glassFrom=current.instances.glassFrom
                 count=(current.world.size+current.movers.size)/SPATIAL_VERTEX_FLOATS
                 worldVertices=current.world.size/SPATIAL_VERTEX_FLOATS
                 glassVertices=current.glassFloats/SPATIAL_VERTEX_FLOATS
@@ -326,21 +328,7 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
         if (placeAttribute>=0) { GLES30.glDisableVertexAttribArray(placeAttribute); GLES30.glVertexAttrib4f(placeAttribute,0f,0f,0f,1f) }
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,templateVertices,worldVertices-glassVertices-templateVertices)
-        if (placeAttribute>=0 && shapeTable.isNotEmpty()) {
-            // Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own.
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,instanceBuffer)
-            GLES30.glEnableVertexAttribArray(placeAttribute); GLES30.glVertexAttribDivisor(placeAttribute,1)
-            var base=0
-            for (k in 0 until shapeTable.size/3) {
-                val n=shapeTable[k*3+2]
-                GLES30.glVertexAttribPointer(placeAttribute,4,GLES30.GL_FLOAT,false,16,base*16)
-                GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,shapeTable[k*3],shapeTable[k*3+1],n)
-                base+=n
-            }
-            GLES30.glVertexAttribDivisor(placeAttribute,0); GLES30.glDisableVertexAttribArray(placeAttribute)
-            GLES30.glVertexAttrib4f(placeAttribute,0f,0f,0f,1f)
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
-        }
+        drawShapes(glass=false)
         // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones (SpatialMoverMesh).
         val movers=moverCounts.size/2
         var first=worldVertices
@@ -351,11 +339,12 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         }
         GLES30.glUniform3f(offsetUniform,0f,0f,0f)
         val moverGlass=(movers until moverCounts.size).sumOf { moverCounts[it] }
-        if (glassVertices>0 || moverGlass>0) {
+        if (glassVertices>0 || moverGlass>0 || glassFrom<shapeTable.size/3) {
             // The translucent last: added to what is behind, depth-tested but never written.
             GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFuncSeparate(GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ONE,GLES30.GL_ZERO); GLES30.glDepthMask(false)
             GLES30.glUniform1f(uniforms[6],SPATIAL_GLASS_GAIN)
             if (glassVertices>0) GLES30.glDrawArrays(GLES30.GL_TRIANGLES,worldVertices-glassVertices,glassVertices)
+            drawShapes(glass=true)
             for (i in movers until moverCounts.size) {
                 val n=moverCounts[i]; val at=offsets.getOrNull(i-movers)
                 if (at!=null && n>0) { GLES30.glUniform3f(offsetUniform,at.x,at.y,at.z); GLES30.glDrawArrays(GLES30.GL_TRIANGLES,first,n) }
@@ -365,6 +354,28 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
             GLES30.glUniform1f(uniforms[6],0f); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND)
         }
         pass?.finish(params.focusDepth,params.lensPx,params.maxRadiusPx,view.tanHalf)
+    }
+
+    /**
+     * Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own. The shapes
+     * before [glassFrom] are opaque and the rest translucent (the mycelium's beads), each drawn in its own pass.
+     */
+    private fun drawShapes(glass: Boolean) {
+        if (placeAttribute<0 || shapeTable.isEmpty()) return
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,instanceBuffer)
+        GLES30.glEnableVertexAttribArray(placeAttribute); GLES30.glVertexAttribDivisor(placeAttribute,1)
+        var base=0
+        for (k in 0 until shapeTable.size/3) {
+            val n=shapeTable[k*3+2]
+            if ((k>=glassFrom)==glass && n>0) {
+                GLES30.glVertexAttribPointer(placeAttribute,4,GLES30.GL_FLOAT,false,16,base*16)
+                GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,shapeTable[k*3],shapeTable[k*3+1],n)
+            }
+            base+=n
+        }
+        GLES30.glVertexAttribDivisor(placeAttribute,0); GLES30.glDisableVertexAttribArray(placeAttribute)
+        GLES30.glVertexAttrib4f(placeAttribute,0f,0f,0f,1f)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
     }
 }
 
