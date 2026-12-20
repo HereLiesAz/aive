@@ -67,7 +67,8 @@ must trust that proxy's certificate authority. In the browser the `[live]` lines
 test report's system-out (`providers/llm/build/test-results/<task>/`), not on the console.
 
 On an Android device or emulator the settings are instrumentation runner arguments. No CORS applies
-there, so Kilo should be usable; no device run has been recorded yet:
+there, so Kilo should be usable. CI can run this on an emulator: dispatch *Android CI* (`android-ci.yml`) and read the
+`android-live-acceptance` job (non-blocking, added 2026-12-20, not run yet). No device run has been recorded yet:
 
 ~~~
 ./gradlew :providers:llm:connectedAndroidDeviceTest \

@@ -53,6 +53,11 @@ class GitHubRestActionsClientTest {
                         headers = headersOf(HttpHeaders.ContentType, "application/json"),
                     )
                 }
+                HttpMethod.Get -> respond(
+                    content = """{"id":42,"status":"queued","path":".github/workflows/ci.yml","workflow_id":7}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
                 else -> error("Unexpected request: ${request.method} ${request.url}")
             }
         }
@@ -72,12 +77,39 @@ class GitHubRestActionsClientTest {
 
         assertEquals("42", run.id)
         assertEquals(GitHubWorkflowRunStatus.Queued, run.status)
-        assertEquals(1, requests.size)
-        val dispatch = requests.single()
+        assertEquals(2, requests.size)
+        assertEquals("/repos/HereLiesAz/aive/actions/runs/42", requests.last().url.encodedPath)
+        val dispatch = requests.first()
         assertEquals(HttpMethod.Post, dispatch.method)
         assertEquals("/repos/HereLiesAz/aive/actions/workflows/ci.yml/dispatches", dispatch.url.encodedPath)
         assertEquals("Bearer token-123", dispatch.headers[HttpHeaders.Authorization])
         assertEquals("2026-03-10", dispatch.headers["X-GitHub-Api-Version"])
+    }
+
+    private fun dispatchClientAnswering(runBody: String) = GitHubRestActionsClient(
+        httpClient = trackedClient(
+            MockEngine { request ->
+                val body = if (request.method == HttpMethod.Post) """{"workflow_run_id":42}""" else runBody
+                respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            },
+        ),
+        tokenProvider = GitHubTokenProvider { "token-123" },
+        baseUrl = "https://api.github.test",
+    )
+
+    private fun dispatchRequest(workflow: String) =
+        GitHubWorkflowDispatchRequest(RepositoryRef("HereLiesAz", "aive", "main"), workflow, "main")
+
+    @Test
+    fun aDispatchedRunOfAnotherWorkflowIsRefused() = runBlocking {
+        val wrongFile = dispatchClientAnswering("""{"id":42,"status":"queued","path":".github/workflows/release.yml@refs/heads/main","workflow_id":9}""")
+        assertTrue("other than ci.yml" in assertFailsWith<IllegalArgumentException> { wrongFile.dispatch(dispatchRequest("ci.yml")) }.message.orEmpty())
+        val noPath = dispatchClientAnswering("""{"id":42,"status":"queued"}""")
+        assertFailsWith<IllegalArgumentException> { noPath.dispatch(dispatchRequest("ci.yml")) }
+        val byId = dispatchClientAnswering("""{"id":42,"status":"queued","path":".github/workflows/ci.yml","workflow_id":7}""")
+        assertEquals("42", byId.dispatch(dispatchRequest("7")).id)
+        assertFailsWith<IllegalArgumentException> { byId.dispatch(dispatchRequest("8")) }
+        assertEquals("42", byId.dispatch(dispatchRequest(".github/workflows/ci.yml")).id)
     }
 
     @Test

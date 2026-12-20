@@ -91,7 +91,7 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 - The `ref` used for dispatch comes from the executor definition or the repository default branch, not from user-provided free text at runtime.
 
 **Remaining gaps**
-- No verification that the returned `workflow_run_id` belongs to the expected workflow file. A race between dispatches of different workflows on the same repository could assign the wrong run.
+- (Closed 2026-12-20, not compiled or run.) `dispatch()` reads the returned run and refuses it unless its `path` (or `workflow_id`, for a numeric workflow) is the workflow that was dispatched.
 - No signature verification of downloaded artifacts.
 
 ### GitHub Actions script runner and role scripts
@@ -157,7 +157,7 @@ A linked LLM provider receives a bounded tree (up to 700 paths) and selected fil
 - The credential is scoped to `gitlab.com`.
 
 **Remaining gaps**
-- CI configuration files such as `.gitlab-ci.yml` are not blocked. A generated change to them runs in the project's CI when the branch is pushed.
+- (Closed 2026-12-20, not compiled or run.) The local Git workspace agent's diff, a CLI agent's working tree (desktop and the Android runtime script) and file proposals refuse CI and automation paths (`RepositoryFileProposal.isAutomationPath`). A joined session's change may touch one only when the plan a person approved names the path (`ChangeSubmission.checkPath`).
 
 ### Local Git workspace agent (desktop)
 
@@ -765,7 +765,7 @@ Before enabling any broader communication, enforce and test authenticated specia
 
 ## Open Items
 
-The open items (prompt-injection scanning of artifacts, signed run bundles, dispatch verification, response hashing, distributed-compute hardening, CI files in change sets, nested approvals, web credential protection, trace-export headers) are listed in [the roadmap](roadmap.md#security-open-items), the one list of open work.
+The open items (prompt-injection scanning of artifacts, signed run bundles, dispatch verification, response hashing, distributed-compute hardening, nested approvals, web credential protection) are listed in [the roadmap](roadmap.md#security-open-items), the one list of open work.
 
 ### Accepted risks
 

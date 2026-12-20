@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.providers.cli
 
+import com.hereliesaz.geministrator.workflow.RepositoryFileProposal
+
 /** POSIX shell quoting, pure. A quoted word is one literal word to `sh` and `bash`, whatever it holds. */
 object PosixShell {
     /** [text] as one single-quoted word: `'` becomes `'\''`, and a NUL (which no shell can hold) is dropped. */
@@ -178,6 +180,7 @@ object CliRunScript {
         assign("ALLOWCFG", if (request.allowProjectConfig) "1" else "0")
         assign("TOKENHOST", tokenHost)
         assign("MSG", request.commitSubject.lineSequence().firstOrNull().orEmpty().filter { !it.isISOControl() }.trim().take(72).ifBlank { "Aive CLI agent" })
+        assign("AUTOPAT", RepositoryFileProposal.automationPathPattern())
         assign("PROVID", spec.id)
         assign("DNAME", spec.displayName)
         assign("HINT", hint)
@@ -313,6 +316,7 @@ if [ -n "§REPOURL" ]; then
     HIT="§("§{G[@]}" -C "§TREE" ls-files | tr 'A-Z' 'a-z' | sed 's|^|/|' | grep -F "§{GP[@]}" | head -n 1)"
     [ -z "§HIT" ] || fin refused "This repository tracks §DNAME project settings (§HIT), which can make it run commands, so it was not started."
   fi
+  if printf '%s\n' "§CH" | grep -qiE "§AUTOPAT"; then fin failed "§DNAME changed a CI or automation file; the change was discarded."; fi
   LK="§(badlink)"
   [ -z "§LK" ] || fin refused "This repository tracks a symbolic link that points outside the checkout (§LK), so §DNAME was not started."
 else
