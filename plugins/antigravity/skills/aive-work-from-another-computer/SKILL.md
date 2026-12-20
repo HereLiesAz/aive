@@ -19,6 +19,7 @@ The user wants this session, running on a different computer from The Aive, to w
 - `aive_session_next_task`
 - `aive_session_submit_result`
 - `aive_session_submit_change`
+- `aive_session_read_file`
 - `aive_session_leave`
 
 ## Before you start

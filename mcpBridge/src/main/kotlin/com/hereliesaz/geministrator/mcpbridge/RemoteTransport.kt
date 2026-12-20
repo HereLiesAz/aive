@@ -65,7 +65,7 @@ class RemoteControlTransport(
         return when {
             method == "GET" && path == "/roles" -> "/remote/v1/roles" to withCode(JsonObject(emptyMap()))
             method == "POST" && path == "/sessions/join" -> "/remote/v1/join" to withCode(obj)
-            method == "POST" && Regex("^/sessions/[^/]+/(status|next-task|results|changes|leave)$").matches(path) -> "/remote/v1$path" to (body ?: "{}")
+            method == "POST" && Regex("^/sessions/[^/]+/(status|next-task|results|changes|read-file|leave)$").matches(path) -> "/remote/v1$path" to (body ?: "{}")
             else -> null
         }
     }
