@@ -150,7 +150,8 @@ kotlin {
             implementation(libs.bouncycastle.bcprov)
             implementation(libs.sqldelight.android.driver)
             // Local Git on Android: imported repositories are read and changed through JGit.
-            implementation(libs.jgit)
+            // JGit pulls the JNA jar; the JNA AAR is already the Android copy (duplicate classes otherwise).
+            implementation(libs.jgit) { exclude(group = "net.java.dev.jna", module = "jna") }
         }
 
         getByName("desktopMain").dependencies {

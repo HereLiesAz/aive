@@ -329,7 +329,8 @@ tasks.matching { task ->
 
 dependencies {
     implementation(projects.shared)
-    implementation(libs.jgit)
+    // JGit pulls the JNA jar; the JNA AAR is already the Android copy (duplicate classes otherwise).
+    implementation(libs.jgit) { exclude(group = "net.java.dev.jna", module = "jna") }
     implementation(projects.providers.llm)
     implementation(libs.androidx.activity.compose)
     implementation(libs.play.billing.ktx)
