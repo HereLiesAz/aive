@@ -58,7 +58,7 @@ internal class MemorySemanticAssociator(
         }
         if (edges.isEmpty()) return 0
         repeat(3) {
-            val revision = store.read().revision
+            val revision = store.revision()
             if (store.commit(revision, MemoryStoreMutation(edgesToAdd = edges.values.toList()))) return edges.size
         }
         return 0

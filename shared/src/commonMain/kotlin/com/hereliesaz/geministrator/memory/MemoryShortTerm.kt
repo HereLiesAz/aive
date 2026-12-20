@@ -10,6 +10,11 @@ internal class ShortTermView(private val lineage: LineageMemoryStore) : MemorySt
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = lineage.commit(expectedRevision, mutation)
 
+    /** The revision and the queue are the workflow's own in the lineage view too, so neither reads a bank. */
+    override suspend fun revision(): Long = lineage.revision()
+
+    override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = lineage.queueEntries(status)
+
     override val vectors: MemoryVectorStore? get() = lineage.vectors
 
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = lineage.nodesByIds(ids)

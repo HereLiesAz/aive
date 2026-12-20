@@ -16,11 +16,13 @@ import kotlin.time.TimeSource
  * The memory graph in SQLite (SQLDelight), one row per record.
  *
  * Every commit is one transaction that inserts only the mutation's rows and bumps the revision, so
- * persistence costs the size of the change. The decoded snapshot and ID index stay in memory for the
- * snapshot-based consolidator and GRIP; the database is the source of truth on open.
+ * persistence costs the size of the change. The store holds no decoded copy of the bank: [read] decodes it
+ * from the database, [readSince] decodes only the rows added since an earlier read, and whoever wants to keep
+ * a bank in memory (recall's per-bank index, the bank snapshot held under [RecallIndexBudget]) holds it once,
+ * under one budget (docs/architecture/BOUNDED_MEMORY.md).
  *
  * The schema must already exist on [driver] (platform factories create it). One instance per
- * database per process: the cache assumes nothing else writes those tables.
+ * database per process: the store's mutex is what keeps a revision read and the rows read after it consistent.
  */
 class SqlMemoryStore(
     private val driver: SqlDriver,
@@ -31,8 +33,6 @@ class SqlMemoryStore(
     private val database = MemoryDatabase(driver)
     private val queries = database.memoryQueries
     private val mutex = Mutex()
-    private var cached: MemorySnapshot? = null
-    private var ids: MemoryIdIndex? = null
 
     override val vectors: MemoryVectorStore = object : MemoryVectorStore {
         override suspend fun load(space: String, action: (String, Int, FloatArray) -> Unit) {
@@ -70,6 +70,14 @@ class SqlMemoryStore(
     override fun close() = driver.close()
 
     override suspend fun read(): MemorySnapshot = mutex.withLock { loadUnlocked() }
+
+    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = mutex.withLock {
+        val revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L
+        // Add-only: the same revision is the same bank (a queue change is a commit too), so what was read then is what is here.
+        if (revision == previous.revision) return@withLock previous
+        if (revision < previous.revision) return@withLock loadUnlocked()
+        tailUnlocked(previous, revision) ?: loadUnlocked()
+    }
 
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = mutex.withLock {
         // SQLite caps the variables of one statement: ask in chunks.
@@ -125,16 +133,18 @@ class SqlMemoryStore(
 
     override suspend fun firstNodeId(): MemoryNodeId? = mutex.withLock { queries.firstNodeId().awaitAsOneOrNull()?.let { MemoryNodeId(it) } }
 
-    override suspend fun revision(): Long = mutex.withLock { cached?.revision ?: (queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L) }
+    override suspend fun revision(): Long = mutex.withLock { queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L }
 
     override suspend fun episodeIds(): List<MemoryEpisodeId> = mutex.withLock { queries.allEpisodeIds().awaitAsList().map { MemoryEpisodeId(it) } }
 
+    /**
+     * Rows are never deleted and a plain insert takes the next rowid, so the episode at position [counted] (1-based) has rowid [counted]: the
+     * ids after it are a rowid range, read in the time of the new rows. Null when that row is not [last] (the bank no longer starts as it did).
+     */
     override suspend fun episodeIdsAfter(counted: Int, last: MemoryEpisodeId?): List<MemoryEpisodeId>? = mutex.withLock {
-        if (counted > 0) {
-            val atPosition = queries.episodeIdAtPosition((counted - 1).toLong()).awaitAsOneOrNull() ?: return@withLock null
-            if (atPosition != last?.value) return@withLock null
-        }
-        queries.episodeIdsFromPosition(counted.toLong()).awaitAsList().map { MemoryEpisodeId(it) }
+        if (counted < 0) return@withLock null
+        if (counted > 0 && queries.episodeIdAtRowid(counted.toLong()).awaitAsOneOrNull() != last?.value) return@withLock null
+        queries.episodeIdsAfterRowid(counted.toLong()).awaitAsList().map { MemoryEpisodeId(it) }
     }
 
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = mutex.withLock {
@@ -144,22 +154,12 @@ class SqlMemoryStore(
     }
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
-        mutex.withLock {
-            // One validation path, loaded or not: the revision row and the rows the mutation names (commitByKeyUnlocked).
-            if (!commitByKeyUnlocked(expectedRevision, mutation)) return@withLock false
-            // A bank held in memory follows the commit incrementally; if that ever disagrees with the keyed verdict it is dropped and reloaded.
-            val held = cached
-            val heldIds = ids
-            if (held != null && heldIds != null) {
-                cached = try { held.applyMutation(mutation, heldIds) } catch (failure: Exception) { ids = null; null }
-            }
-            true
-        }
+        // The revision row and the rows the mutation names (commitByKeyUnlocked): the bank is never loaded for a commit.
+        mutex.withLock { commitByKeyUnlocked(expectedRevision, mutation) }
 
     /**
-     * A commit, on a bank held in memory or not: it reads the revision and only the rows the mutation names
-     * (by key), runs the same validation ([applyMutation]) over that slice, and writes. A bank not held
-     * in memory stays unloaded (the next [read] loads it fresh); one that is held is advanced by [commit].
+     * A commit: it reads the revision and only the rows the mutation names (by key), runs the same validation
+     * ([applyMutation]) over that slice, and writes. The bank is not loaded by it.
      */
     private suspend fun commitByKeyUnlocked(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean {
         val revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L
@@ -213,7 +213,6 @@ class SqlMemoryStore(
         }
 
     private suspend fun loadUnlocked(): MemorySnapshot {
-        cached?.let { return it }
         val started = TimeSource.Monotonic.markNow()
         val snapshot = try {
             MemorySnapshot(
@@ -231,11 +230,42 @@ class SqlMemoryStore(
         } catch (failure: Exception) {
             throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired.", failure)
         }
-        cached = snapshot
-        ids = MemoryIdIndex(snapshot, allowExternalReferences)
         // What a bank holds is the first thing to know when memory runs short: logged once per load (to logcat on Android, as the world's build lines are).
         println(memoryLoadLine(snapshot, started.elapsedNow().inWholeMilliseconds))
         return snapshot
+    }
+
+    /**
+     * [previous] advanced to [revision] by the rows written since: each add-only table's rows after the count [previous] holds (a rowid range; the
+     * last row [previous] holds must still be where it was, else null and the caller reads the bank whole), and the queue and declined clusters,
+     * which change in place, read fresh. Every record [previous] holds is shared, not decoded again.
+     */
+    private suspend fun tailUnlocked(previous: MemorySnapshot, revision: Long): MemorySnapshot? {
+        try {
+            val episodes = previous.episodes.size.toLong()
+            val sections = previous.sections.size.toLong()
+            val nodes = previous.nodes.size.toLong()
+            val edges = previous.edges.size.toLong()
+            if (episodes > 0 && queries.episodeIdAtRowid(episodes).awaitAsOneOrNull() != previous.episodes.last().id.value) return null
+            if (sections > 0 && queries.sectionIdAtRowid(sections).awaitAsOneOrNull() != previous.sections.last().id.value) return null
+            if (nodes > 0 && queries.nodeIdAtRowid(nodes).awaitAsOneOrNull() != previous.nodes.last().id.value) return null
+            if (edges > 0 && queries.edgeIdAtRowid(edges).awaitAsOneOrNull() != previous.edges.last().id.value) return null
+            return MemorySnapshot(
+                revision = revision,
+                episodes = previous.episodes + queries.episodesAfterRowid(episodes).awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) },
+                sections = previous.sections + queries.sectionsAfterRowid(sections).awaitAsList().map { json.decodeFromString(MemorySection.serializer(), it) },
+                nodes = previous.nodes + queries.nodesAfterRowid(nodes).awaitAsList().map { decodeRow(MemoryNode.serializer(), it) },
+                edges = previous.edges + queries.edgesAfterRowid(edges).awaitAsList().map { decodeRow(MemoryEdge.serializer(), it) },
+                queue = queries.allQueue().awaitAsList().map { json.decodeFromString(MemoryQueueEntry.serializer(), it) },
+                declinedCondensations = queries.allDeclined().awaitAsList(),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (corrupt: MemoryStoreCorruptionException) {
+            throw corrupt
+        } catch (failure: Exception) {
+            throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired.", failure)
+        }
     }
 
     private suspend fun writeMutation(mutation: MemoryStoreMutation) {
