@@ -23,7 +23,26 @@ class ChatArchiveTest {
         assertEquals(1700000000000L, records.first().occurredAt)
         assertEquals(1700000000000L, records[2].occurredAt)
         assertTrue(records.all { "speaker=" in it.label && "unverified" !in it.label })
-        assertEquals(4, ChatArchiveParser.parse(listOf(chatgpt, claude, chatgpt)).size)
+        // The same file chosen twice is two documents: every message of both is kept, each with its own id.
+        val repeated = ChatArchiveParser.parse(listOf(chatgpt, claude, chatgpt))
+        assertEquals(6, repeated.size)
+        assertEquals(6, repeated.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun aMessageRepeatedInsideOneArchiveIsKeptEveryTime() = runBlocking {
+        val line = """{"role":"user","content":"Same words again."}"""
+        val document = ChatArchiveDocument("history.jsonl", "$line\n$line\n$line")
+        assertEquals(listOf("Same words again.", "Same words again.", "Same words again."), ChatArchiveParser.parse(listOf(document)).map { it.text })
+        val banks = MemoryBanks.inMemory()
+        val controller = MemoryLayerController(
+            banks = banks, settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
+        )
+        controller.updateSettings { it.copy(consolidationPaused = true) }
+        assertEquals(ChatArchiveImportResult(6), controller.importChatArchives(listOf(document, document)))
+        assertEquals(6, banks.store(banks.known().single()).read().episodes.size)
     }
 
     @Test

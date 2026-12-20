@@ -13,7 +13,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceReader
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.ProcedureBankCatalog
 import com.hereliesaz.geministrator.memory.procedural.ProcedureMutation
-import com.hereliesaz.geministrator.memory.procedural.newTo
+import com.hereliesaz.geministrator.memory.procedural.addedWith
 import com.hereliesaz.geministrator.memory.procedural.ProcedureArchives
 import com.hereliesaz.geministrator.memory.procedural.ProcedurePattern
 import com.hereliesaz.geministrator.memory.procedural.ProcedureOperationDescriptor
@@ -1283,8 +1283,10 @@ class MemoryLayerController(
     }
 
     /**
-     * A deliberate, validated, non-executable procedure import. It only adds: a procedure version, evidence, receipt or source the bank
-     * already holds is the same record and is kept as it is; nothing held is replaced or removed. No cross-project re-homing.
+     * A deliberate, validated, non-executable procedure import. It only adds: every procedure version, evidence record and receipt is
+     * deposited as a new record under this import's own id prefix, so the same document imported twice is held twice; nothing held is
+     * replaced or removed. (A source is addressed by the digest of its bytes, so identical bytes are not stored a second time.)
+     * No cross-project re-homing.
      */
     suspend fun importProceduresJson(serialized: String) {
         drainMutex.withLock {
@@ -1295,9 +1297,10 @@ class MemoryLayerController(
             }.toSet()
             val imported = ProcedureArchives.decode(serialized, workflow, sources)
             val own = catalog.own(workflow)
+            val prefix = importPrefix().replace(":", "").lowercase().let { "i" + it.removePrefix("imp-") + "." }
             while (true) {
                 val current = own.read()
-                val additions = imported.newTo(current)
+                val additions = imported.addedWith(prefix, current)
                 if (additions == ProcedureMutation()) break
                 if (own.commit(current.revision, additions)) break
             }
