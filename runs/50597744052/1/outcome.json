@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50597744052",
+  "attempt": "1",
+  "created_at": "2026-12-20T07:42:02Z",
+  "conclusion": "success",
+  "target_sha": "fe8f76b779a958cb199a11016828e2aea1cf9082",
+  "target_ref": "claude/fix-six-memory-tests",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24466,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24466,
+        "sha": "6d876db7e28d5fc6bbf666362deee0bbcfd2e632"
+      }
+    ]
+  }
+}
