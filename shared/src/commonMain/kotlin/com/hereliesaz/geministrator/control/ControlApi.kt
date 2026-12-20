@@ -65,9 +65,6 @@ class ControlApi(
             ControlRoute(ControlMethod.GET, "/sources", "list_sources"),
             ControlRoute(ControlMethod.GET, "/agents", "list_agents"),
             // Two-way tie-in for provider hosts (docs/MCP.md): every member of [HostBridge]; none of them decides anything.
-            ControlRoute(ControlMethod.GET, "/memory/search", "memory_search"),
-            ControlRoute(ControlMethod.GET, "/memory/notes/{id}", "memory_read"),
-            ControlRoute(ControlMethod.POST, "/memory/proposals", "memory_propose", mutating = true),
             ControlRoute(ControlMethod.GET, "/schedules", "schedules_list"),
             ControlRoute(ControlMethod.POST, "/schedules/proposals", "schedule_propose", mutating = true),
             ControlRoute(ControlMethod.GET, "/packages", "packages_list"),
@@ -276,9 +273,6 @@ class ControlApi(
             "get_settings" -> host.settings()
             "list_sources" -> host.listSources()
             "list_agents" -> host.listAgents()
-            "memory_search" -> host.hostBridge.memorySearch(query["query"]?.trim().orEmpty().ifEmpty { invalid("query is required") }, limit(10).coerceAtMost(25))
-            "memory_read" -> host.hostBridge.memoryRead(p.getValue("id"))
-            "memory_propose" -> host.hostBridge.memoryPropose(obj())
             "schedules_list" -> host.hostBridge.schedulesList()
             "schedule_propose" -> host.hostBridge.scheduleProposal(obj())
             "packages_list" -> host.hostBridge.packagesList(query["query"].orEmpty())

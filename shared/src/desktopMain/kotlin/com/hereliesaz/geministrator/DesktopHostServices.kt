@@ -7,7 +7,6 @@ import com.hereliesaz.geministrator.hostbridge.HostBridgeLinks
 import com.hereliesaz.geministrator.hostbridge.HostKitFile
 import com.hereliesaz.geministrator.hostbridge.HostServices
 import com.hereliesaz.geministrator.hostbridge.RuntimeHostServices
-import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.providers.cli.KitFile
 import com.hereliesaz.geministrator.providers.cli.KitFileKind
 import com.hereliesaz.geministrator.providers.cli.RoleKit
@@ -23,13 +22,12 @@ import java.util.Base64
 
 /**
  * Builds the two-way tie-in for the desktop app and `aive serve` (docs/MCP.md, "Two-way tie-in"): the engine, wired to this computer's
- * memory layer, schedule store, linked repositories (read-only `git`), and the role kit of a role. The control API reaches it only
+ * schedule store, linked repositories (read-only `git`), and the role kit of a role. The control API reaches it only
  * through [HostBridgeEngine]; the person answers its requests on the Host desk in Settings.
  */
 object DesktopHostServices {
     fun create(
         runtime: () -> ApplicationRuntime?,
-        memory: MemoryLayerController?,
         /** The schedule store; null where nothing ticks schedules (the headless engine has no ticker), so hosts are told Schedules is not available. */
         schedules: WorkflowScheduleStore?,
         dataDir: File = File(System.getProperty("user.home"), ".aive/host-bridge"),
@@ -55,31 +53,8 @@ object DesktopHostServices {
             else listOf(KitFile("aive-${RoleKit.slugOf(role)}.md", RoleKit.body(role, mayEdit = false), KitFileKind.Whole))
         }
 
-        // Each is a declared suspend function type, so the lambda is a suspend lambda; they are offered only where a memory layer exists.
-        val searchMemory: suspend (String, Int) -> List<JsonObject> = { q, limit ->
-            checkNotNull(memory).recallForHost(q, limit).map { hit ->
-                buildJsonObject {
-                    put("id", hit.node.id.value)
-                    put("kind", hit.node.kind.name)
-                    put("text", hit.node.text)
-                    put("score", hit.score.toDouble())
-                }
-            }
-        }
-        val readMemory: suspend (String) -> JsonObject? = { id ->
-            checkNotNull(memory).nodeForHost(id)?.let { node ->
-                buildJsonObject { put("id", node.id.value); put("kind", node.kind.name); put("text", node.text); put("recordedAt", node.createdAtEpochMillis) }
-            }
-        }
-        val bankMemory: suspend (String, String, String) -> Boolean = { text, title, source ->
-            checkNotNull(memory).bankKeeperMemory(text, title, suggestMechanisms = false, source = source) != null
-        }
-
         val services = HostServices(
             roles = RuntimeHostServices.roles(runtime),
-            memorySearch = searchMemory.takeIf { memory != null },
-            memoryRead = readMemory.takeIf { memory != null },
-            bankMemory = bankMemory.takeIf { memory != null },
             schedules = schedules?.let { RuntimeHostServices.schedules(it) },
             hiveExists = RuntimeHostServices.hiveExists(runtime),
             applySchedule = schedules?.let { RuntimeHostServices.applySchedule(it, { System.currentTimeMillis() }, { token(9) }) },

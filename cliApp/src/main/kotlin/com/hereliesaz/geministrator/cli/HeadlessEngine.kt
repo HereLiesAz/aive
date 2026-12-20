@@ -111,7 +111,6 @@ class HeadlessEngine private constructor(
                 val gateRef = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.hostbridge.KeeperDeskGate?>(null)
                 val bridge = com.hereliesaz.geministrator.DesktopHostServices.create(
                     runtime = runtimeRef::get,
-                    memory = null,
                     schedules = null,
                     dataDir = File(directory, "host-bridge"),
                     deskPresent = { gateRef.get()?.attached() == true },
