@@ -21,6 +21,10 @@ pub mod embedder;
 pub mod engine;
 pub mod hnsw;
 pub mod index;
+pub mod minilm;
+#[cfg(feature = "minilm")]
+pub mod minilm_ort;
+pub mod model_embedder;
 pub mod vectors;
 
 pub use engine::*;

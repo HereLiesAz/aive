@@ -48,6 +48,10 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: The MiniLM embedder (ort, tokenizers; ONNX Runtime is loaded at run time, so no runtime is needed here)
+        run: |
+          cargo clippy -p aive-memory --all-targets --features minilm -- -D warnings
+          cargo test -p aive-memory --features minilm
       - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist, one memory clerk, one queen, one agent of each model)
         run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
       - name: Bench (prints; the workflow graph validator at 100, 1,000 and 5,000 tasks)
@@ -56,7 +60,7 @@ jobs:
         # The generated Kotlin lives in shared/src/jvmNativeMain; a changed Rust signature must come with its regenerated bindings.
         run: ../scripts/generate-ffi-bindings.sh --check
       - name: No OpenSSL or native-tls (rustls only)
-        run: '! cargo tree --workspace -e normal | grep -E "(^|[^a-z])(openssl|openssl-sys|native-tls) v[0-9]"'
+        run: '! cargo tree --workspace -e normal --all-features | grep -E "(^|[^a-z])(openssl|openssl-sys|native-tls) v[0-9]"'
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
