@@ -1,0 +1,580 @@
+//! Ported from `ProcedureStoreTest`, `SqlProcedureStoreTest` and `HabitKeyedReadEqualityTest`.
+
+use super::*;
+use crate::habits::formation::{self, HabitSettings};
+use crate::habits::testkit::*;
+use crate::habits::trace::*;
+
+fn definition(workflow: &str, version: u32, kind: ProcedureKind) -> ProcedureDefinition {
+    let first = ProcedureStep {
+        id: "build".into(),
+        executor_kind: "TestRunner".into(),
+        operation_id: "gradle-test".into(),
+        side_effect: ProcedureSideEffect::ReadOnly,
+        parameter_bindings: [("module".to_string(), "module".to_string())].into(),
+        depends_on: vec![],
+    };
+    let steps = if kind == ProcedureKind::Reflex {
+        vec![first]
+    } else {
+        vec![
+            first,
+            ProcedureStep {
+                id: "check".into(),
+                executor_kind: "TestRunner".into(),
+                operation_id: "inspect-test-result".into(),
+                side_effect: ProcedureSideEffect::ReadOnly,
+                parameter_bindings: BTreeMap::new(),
+                depends_on: vec!["build".into()],
+            },
+        ]
+    };
+    ProcedureDefinition {
+        reference: ProcedureReference {
+            workflow_id: workflow.into(),
+            name: "android.verify-build".into(),
+            version,
+        },
+        kind,
+        summary: "Verify an Android build".into(),
+        content_digest: format!("sha256:{}", "a".repeat(64)),
+        source_episode_ids: vec![EpisodeId {
+            value: "episode-1".into(),
+        }],
+        parameters: vec![ProcedureParameter {
+            name: "module".into(),
+            kind: ProcedureParameterType::Identifier,
+            required: true,
+            max_length: 256,
+        }],
+        steps,
+        preconditions: vec![],
+        verification_checks: vec!["test-exit-zero".into()],
+        created_at_epoch_millis: 42,
+    }
+}
+
+fn evidence(reference: &ProcedureReference, id: &str) -> ProcedureEvidence {
+    ProcedureEvidence {
+        id: id.into(),
+        procedure: reference.clone(),
+        source_episode_id: EpisodeId {
+            value: "episode-1".into(),
+        },
+        task_run_id: "run-1".into(),
+        receipt_id: id.into(),
+        outcome: ProcedureEvidenceOutcome::Verified,
+        recorded_at_epoch_millis: 43,
+    }
+}
+
+fn defs(d: ProcedureDefinition) -> ProcedureMutation {
+    ProcedureMutation {
+        definitions_to_add: vec![d],
+        ..Default::default()
+    }
+}
+
+fn evs(e: ProcedureEvidence) -> ProcedureMutation {
+    ProcedureMutation {
+        evidence_to_add: vec![e],
+        ..Default::default()
+    }
+}
+
+fn trs(t: Vec<ProcedureTrace>) -> ProcedureMutation {
+    ProcedureMutation {
+        traces_to_add: t,
+        ..Default::default()
+    }
+}
+
+fn mem(workflow: &str) -> InMemoryProcedureStore {
+    InMemoryProcedureStore::new(workflow, ProcedureSnapshot::default()).unwrap()
+}
+
+#[test]
+fn candidate_definitions_stay_data_even_with_claimed_verification() {
+    let mut store = mem("root");
+    let def = definition("root", 1, ProcedureKind::Reflex);
+    assert!(store.commit(0, &defs(def.clone())).unwrap());
+    assert!(store
+        .commit(1, &evs(evidence(&def.reference, "receipt-1")))
+        .unwrap());
+    assert_eq!(
+        store.read().evidence[0].outcome,
+        ProcedureEvidenceOutcome::Verified
+    );
+    assert_eq!(store.read().revision, 2);
+}
+
+#[test]
+fn stale_revision_and_duplicates_never_overwrite_history() {
+    let mut store = mem("root");
+    let first = definition("root", 1, ProcedureKind::Reflex);
+    assert!(store.commit(0, &defs(first.clone())).unwrap());
+    assert!(!store
+        .commit(0, &defs(definition("root", 2, ProcedureKind::Reflex)))
+        .unwrap());
+    assert!(store.commit(1, &defs(first.clone())).is_err());
+    assert_eq!(store.read().revision, 1);
+    assert!(store
+        .commit(1, &defs(definition("root", 2, ProcedureKind::Reflex)))
+        .unwrap());
+    assert_eq!(
+        store
+            .read()
+            .definitions
+            .iter()
+            .map(|d| d.reference.version)
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
+}
+
+#[test]
+fn cross_bank_and_orphan_evidence_are_rejected_before_commit() {
+    let (mut root, mut child) = (mem("root"), mem("child"));
+    let def = definition("root", 1, ProcedureKind::Reflex);
+    assert!(child.commit(0, &defs(def.clone())).is_err());
+    assert!(root
+        .commit(0, &evs(evidence(&def.reference, "receipt-1")))
+        .is_err());
+    assert_eq!((root.read().revision, child.read().revision), (0, 0));
+    assert!(root.commit(0, &defs(def)).unwrap());
+    let foreign = ProcedureReference {
+        workflow_id: "child".into(),
+        name: "other".into(),
+        version: 1,
+    };
+    assert!(root
+        .commit(1, &evs(evidence(&foreign, "receipt-9")))
+        .is_err());
+    assert_eq!(root.read().revision, 1);
+}
+
+#[test]
+fn a_duplicate_receipt_is_rejected_even_with_another_evidence_id() {
+    let mut store = mem("root");
+    let def = definition("root", 1, ProcedureKind::Reflex);
+    assert!(store.commit(0, &defs(def.clone())).unwrap());
+    assert!(store
+        .commit(1, &evs(evidence(&def.reference, "receipt-1")))
+        .unwrap());
+    let mut again = evidence(&def.reference, "receipt-1");
+    again.id = "another-report".into();
+    assert!(store.commit(2, &evs(again)).is_err());
+    assert_eq!(store.read().evidence.len(), 1);
+}
+
+#[test]
+fn rejects_invalid_digest_cycles_and_reflex_with_multiple_steps() {
+    let valid = definition("root", 1, ProcedureKind::Reflex);
+    assert!(ProcedureDefinition {
+        content_digest: "sha256:untrusted".into(),
+        ..valid.clone()
+    }
+    .validate()
+    .is_err());
+    let mut two = valid.clone();
+    two.steps.push(ProcedureStep {
+        id: "second".into(),
+        ..valid.steps[0].clone()
+    });
+    assert!(two.validate().is_err());
+    let habit = definition("root", 1, ProcedureKind::Habit);
+    assert_eq!(habit.steps.len(), 2);
+    let mut reversed = habit.clone();
+    reversed.steps.reverse();
+    assert!(reversed.validate().is_err());
+    let mut cyclic = habit.clone();
+    cyclic
+        .steps
+        .iter_mut()
+        .for_each(|s| s.depends_on = vec!["check".into()]);
+    assert!(cyclic.validate().is_err());
+    assert!(habit.validate().is_ok());
+}
+
+fn trace_of(workflow: &str, run: &str, at: i64) -> ProcedureTrace {
+    with(
+        ProcedureTrace::new(
+            workflow,
+            "project",
+            run,
+            "definition",
+            ProcedureTracePhase::Reconcile,
+            "TestRunner",
+            ProcedureTraceOutcome::Completed,
+            at,
+        ),
+        |t| t.artifact_count = 1,
+    )
+}
+
+#[test]
+fn redacted_receipts_use_stable_keys_and_reject_cross_workflow_and_duplicates() {
+    let mut store = mem("root");
+    let t = trace_of("root", "task", 10);
+    assert!(store.commit(0, &trs(vec![t.clone()])).unwrap());
+    assert!(store
+        .commit(
+            1,
+            &trs(vec![with(t.clone(), |x| x.recorded_at_epoch_millis = 20)])
+        )
+        .is_err());
+    assert!(store
+        .commit(1, &trs(vec![with(t, |x| x.workflow_id = "foreign".into())]))
+        .is_err());
+    assert_eq!((store.read().traces.len(), store.read().revision), (1, 1));
+    assert_eq!(
+        InMemoryProcedureStore::new("root", store.read())
+            .unwrap()
+            .read(),
+        store.read()
+    );
+}
+
+fn sql(workflow: &str, path: &std::path::Path) -> SqlProcedureStore {
+    SqlProcedureStore::open(workflow, Connection::open(path).unwrap()).unwrap()
+}
+
+fn dir() -> (std::path::PathBuf, std::path::PathBuf) {
+    let mut p = std::env::temp_dir();
+    p.push(
+        format!(
+            "aive-memory-store-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        )
+        .replace(['(', ')', ' '], "_"),
+    );
+    std::fs::create_dir_all(&p).unwrap();
+    let file = p.join(format!("bank-{}.db", rand_suffix()));
+    (p, file)
+}
+
+fn rand_suffix() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+}
+
+#[test]
+fn candidate_evidence_and_structured_trace_survive_a_real_database_reopen() {
+    let (_, file) = dir();
+    let mut first = sql("root", &file);
+    let def = definition("root", 1, ProcedureKind::Reflex);
+    assert!(first.commit(0, &defs(def.clone())).unwrap());
+    let both = ProcedureMutation {
+        evidence_to_add: vec![evidence(&def.reference, "receipt-1")],
+        traces_to_add: vec![trace_of("root", "task-1", 12)],
+        ..Default::default()
+    };
+    assert!(first.commit(1, &both).unwrap());
+    let reopened = sql("root", &file);
+    assert_eq!(first.read().unwrap(), reopened.read().unwrap());
+    assert_eq!(
+        (
+            reopened.read().unwrap().revision,
+            reopened.read().unwrap().traces.len()
+        ),
+        (2, 1)
+    );
+}
+
+#[test]
+fn a_stale_writer_and_duplicate_receipts_are_rejected_without_partial_writes() {
+    let (_, file) = dir();
+    let (mut first, mut second) = (sql("root", &file), sql("root", &file));
+    assert!(first
+        .commit(0, &defs(definition("root", 1, ProcedureKind::Reflex)))
+        .unwrap());
+    let t = trace_of("root", "task-1", 12);
+    assert!(!second.commit(0, &trs(vec![t.clone()])).unwrap());
+    assert!(second.commit(1, &trs(vec![t.clone()])).unwrap());
+    let both = ProcedureMutation {
+        definitions_to_add: vec![definition("root", 2, ProcedureKind::Reflex)],
+        traces_to_add: vec![t],
+        ..Default::default()
+    };
+    assert!(first.commit(2, &both).is_err());
+    assert_eq!(sql("root", &file).read().unwrap().revision, 2);
+    let now = first.read().unwrap();
+    assert_eq!((now.definitions.len(), now.traces.len()), (1, 1));
+}
+
+#[test]
+fn a_malformed_persisted_candidate_fails_closed_on_reopen() {
+    let (_, file) = dir();
+    let mut store = sql("root", &file);
+    assert!(store
+        .commit(0, &defs(definition("root", 1, ProcedureKind::Reflex)))
+        .unwrap());
+    Connection::open(&file)
+        .unwrap()
+        .execute("UPDATE procedure_definition SET body = '{'", [])
+        .unwrap();
+    assert!(sql("root", &file).read().is_err());
+}
+
+#[test]
+fn keyed_trace_reads_refuse_a_foreign_workflow_receipt_and_a_mismatched_operation() {
+    for (corruption, operation) in [
+        ("UPDATE procedure_trace SET body = replace(body, '\"workflowId\":\"root\"', '\"workflowId\":\"other\"')", "shell:x"),
+        ("UPDATE procedure_trace SET operation = 'shell:other'", "shell:other"),
+    ] {
+        let (_, file) = dir();
+        let mut store = sql("root", &file);
+        let t = with(trace_of("root", "task-1", 12), |t| t.operation = Some("shell:x".into()));
+        assert!(store.commit(0, &trs(vec![t])).unwrap());
+        assert_eq!(store.trace_operations().unwrap(), [("shell:x".to_string(), 1)].into());
+        assert_eq!(store.traces_for("shell:x").unwrap().len(), 1);
+        Connection::open(&file).unwrap().execute(corruption, []).unwrap();
+        assert!(sql("root", &file).traces_for(operation).is_err(), "{corruption}");
+    }
+}
+
+#[test]
+fn a_source_artifact_persists_across_reopen_and_is_never_removed() {
+    let (_, file) = dir();
+    let mut store = sql("root", &file);
+    let source = ProcedureArtifact::from_source("root", "console.log('tested')").unwrap();
+    let def = ProcedureDefinition {
+        content_digest: source.digest.clone(),
+        ..definition("root", 1, ProcedureKind::Reflex)
+    };
+    let m = ProcedureMutation {
+        definitions_to_add: vec![def.clone()],
+        artifacts_to_add: vec![source.clone()],
+        traces_to_add: vec![trace_of("root", "task-1", 12)],
+        ..Default::default()
+    };
+    assert!(store.commit(0, &m).unwrap());
+    let reopened = sql("root", &file).read().unwrap();
+    assert_eq!(
+        (
+            reopened.artifacts,
+            reopened.definitions,
+            reopened.traces.len(),
+            reopened.revision
+        ),
+        (vec![source.clone()], vec![def], 1, 1)
+    );
+    assert_eq!(
+        sql("root", &file).artifact(&source.digest).unwrap(),
+        Some(source.clone())
+    );
+    // A tampered artifact is refused by the same checks that guard every write.
+    let tampered = ProcedureArtifact {
+        source: "tampered".into(),
+        ..source
+    };
+    let bad = ProcedureMutation {
+        artifacts_to_add: vec![ProcedureArtifact {
+            digest: format!("sha256:{}", "b".repeat(64)),
+            ..tampered
+        }],
+        ..Default::default()
+    };
+    assert!(store.commit(1, &bad).is_err());
+}
+
+#[test]
+fn an_invalid_trace_is_not_recorded_and_does_not_bump_the_revision() {
+    let (_, file) = dir();
+    let mut store = sql("root", &file);
+    assert!(store
+        .commit(0, &trs(vec![trace_of("foreign", "task-1", 12)]))
+        .is_err());
+    assert_eq!(sql("root", &file).read().unwrap().revision, 0);
+    assert!(store.read().unwrap().traces.is_empty());
+}
+
+#[test]
+fn every_receipt_is_kept_forever_past_any_former_cap() {
+    let (_, file) = dir();
+    let mut store = sql("root", &file);
+    let receipt_n = |n: i64| with(trace_of("root", &format!("run-{n}"), n), |_| {});
+    assert!(store
+        .commit(0, &trs((1..=5_000).map(receipt_n).collect()))
+        .unwrap());
+    assert!(store
+        .commit(1, &trs((5_001..=5_003).map(receipt_n).collect()))
+        .unwrap());
+    let all = sql("root", &file).read().unwrap().traces;
+    assert_eq!(all.len(), 5_003);
+    assert_eq!(
+        (all[0].task_run_id.as_str(), all[5_002].task_run_id.as_str()),
+        ("run-1", "run-5003")
+    );
+}
+
+/// A small deterministic generator (splitmix64), standing in for `kotlin.random.Random(seed)`.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+const OPS: [&str; 4] = [
+    "github-action:ci.yml",
+    "deployment:production",
+    "repository:merge",
+    "service:slack",
+];
+
+fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> Vec<ProcedureTrace> {
+    let mut out = Vec::new();
+    let mut at = start;
+    for i in 0..count {
+        at += 1 + rng.below(5) as i64;
+        let op = OPS[rng.below(OPS.len() as u64) as usize];
+        let run = format!("tr-{workflow}-{i}");
+        let failed_run = rng.below(4) == 0;
+        let base = |phase, outcome, when: i64, run: &str| {
+            with(
+                ProcedureTrace::new(workflow, "p", run, "t", phase, "Exec", outcome, when),
+                |t| t.operation = Some(op.into()),
+            )
+        };
+        let mut exec = base(
+            ProcedureTracePhase::Reconcile,
+            if failed_run {
+                ProcedureTraceOutcome::Failed
+            } else {
+                ProcedureTraceOutcome::Completed
+            },
+            at,
+            &run,
+        );
+        if rng.below(2) == 0 {
+            exec.slots = vec![ProcedureTraceSlot::new(
+                "n",
+                ProcedureParameterType::Integer,
+                &rng.below(3).to_string(),
+            )
+            .unwrap()];
+        }
+        out.push(exec);
+        if rng.below(3) == 0 {
+            let mut v = base(
+                ProcedureTracePhase::Verification,
+                ProcedureTraceOutcome::Completed,
+                at + 1,
+                &run,
+            );
+            v.verification = if rng.below(2) == 0 {
+                ProcedureTraceVerification::Verified
+            } else {
+                ProcedureTraceVerification::Rejected
+            };
+            out.push(v);
+        }
+        if rng.below(25) == 0 {
+            let idx = OPS.iter().position(|o| *o == op).unwrap();
+            let mut d = base(
+                ProcedureTracePhase::Deliberation,
+                ProcedureTraceOutcome::Completed,
+                at + 2,
+                &format!("d-{run}"),
+            );
+            d.deliberation = Some(
+                ProcedureTraceDeliberation::new(
+                    ProcedureDeliberationOutcome::Overrides,
+                    "keeper",
+                    "because",
+                    Some("use another"),
+                    Some(OPS[(idx + 1) % OPS.len()]),
+                )
+                .unwrap(),
+            );
+            out.push(d);
+        }
+    }
+    out
+}
+
+#[test]
+fn keyed_reads_equal_forming_from_every_receipt() {
+    for seed in 0..5u64 {
+        let mut rng = Rng(seed);
+        let mut root = SqlProcedureStore::open_in_memory("root").unwrap();
+        let mut child = SqlProcedureStore::open_in_memory("child").unwrap();
+        let root_traces = random_receipts(&mut rng, "root", 1_300, 0);
+        let child_traces = random_receipts(&mut rng, "child", 400, 100_000);
+        assert!(root.commit(0, &trs(root_traces.clone())).unwrap());
+        assert!(child.commit(0, &trs(child_traces.clone())).unwrap());
+        let all: Vec<ProcedureTrace> = [root_traces, child_traces].concat();
+        let reach = HabitReach {
+            banks: vec![&child, &root],
+        };
+        let named = all.iter().filter(|t| t.operation.is_some()).count();
+        assert_eq!(reach.operations().values().sum::<usize>(), named);
+        let order = |h: &[formation::FormedHabit]| h.to_vec();
+        assert_eq!(
+            order(&reach.formed_habits(HabitSettings::default())),
+            formation::form(&all, HabitSettings::default())
+        );
+        assert_eq!(
+            reach.habit_entries(None, 40),
+            crate::habits::log::entries(&all, None, 40)
+        );
+        assert_eq!(
+            reach.habit_entries(Some(OPS[0]), 15),
+            crate::habits::log::entries(&all, Some(OPS[0]), 15)
+        );
+        assert_eq!(
+            reach.sequences(HabitSettings::default()),
+            crate::habits::sequences::form(&all, HabitSettings::default())
+        );
+    }
+}
+
+#[test]
+fn the_attempt_journal_never_lets_one_attempt_begin_twice_and_survives_a_reopen() {
+    let mut mem = InMemoryAttemptJournal::default();
+    assert!(mem.begin("tr#1"));
+    assert!(!mem.begin("tr#1"));
+    let (_, file) = dir();
+    let mut first = SqlAttemptJournal::open(Connection::open(&file).unwrap()).unwrap();
+    assert!(first.begin("tr#1"));
+    assert!(first.begin("tr#2"));
+    assert!(!first.begin("tr#1"));
+    drop(first);
+    let mut reopened = SqlAttemptJournal::open(Connection::open(&file).unwrap()).unwrap();
+    assert!(!reopened.begin("tr#1"));
+    assert!(!reopened.begin("tr#2"));
+    assert!(reopened.begin("tr#3"));
+}
+
+#[test]
+fn the_sidecar_is_found_by_digest_across_the_banks_in_reach_and_only_when_it_matches_its_address() {
+    let (mut root, child) = (
+        SqlProcedureStore::open_in_memory("root").unwrap(),
+        SqlProcedureStore::open_in_memory("child").unwrap(),
+    );
+    let artifact = ProcedureArtifact::from_source("root", "the body").unwrap();
+    let m = ProcedureMutation {
+        artifacts_to_add: vec![artifact.clone()],
+        ..Default::default()
+    };
+    assert!(root.commit(0, &m).unwrap());
+    let reach = HabitReach {
+        banks: vec![&child, &root],
+    };
+    assert_eq!(reach.artifact(&artifact.digest), Some(artifact));
+    assert_eq!(reach.artifact(&format!("sha256:{}", "0".repeat(64))), None);
+    let _ = (CI, receipt("a", 1, CI));
+}
