@@ -15,8 +15,8 @@
 
 use crate::FfiError;
 use aive_memory::habits::formation::{
-    form, FormedHabit, HabitContrast, HabitEnvironment, HabitFlags, HabitOverride, HabitSettings,
-    HabitSlot, HabitSlotValue,
+    executions, form, FormedHabit, HabitContrast, HabitEnvironment, HabitFlags, HabitOverride,
+    HabitSettings, HabitSlot, HabitSlotValue,
 };
 use aive_memory::habits::offers;
 use aive_memory::habits::sequences::{self, FormedSequence};
@@ -284,6 +284,51 @@ pub fn habit_sequences_form(
         .collect())
 }
 
+/// What a call is a call of: the frame of the body its operation names (Kotlin `SlottedActionBody.frameOf`: the tool and the argument names). Kotlin
+/// reads the body from the sidecar; an operation with no entry is a call whose body is not known.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct OperationFrame {
+    pub operation: String,
+    pub frame: String,
+}
+
+/// A multi-step macro whose steps are frames, not exact calls: the same frames in the same order in several runs, whatever the arguments
+/// were, at least one step taking more than one exact call (`aive_memory::habits::sequences::SlottedSequence`). A chain of exactly repeated
+/// calls is a [`FormedSequenceRecord`]. The observed order only; nothing says one step caused the next.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SlottedSequenceRecord {
+    pub frames: Vec<String>,
+    pub runs: i32,
+    pub clean_runs: i32,
+    pub last_seen_at: i64,
+}
+
+/// The slotted sequences `traces` repeat in, given the frame of each action operation (`habit_sequences_form`'s receipts, the same thresholds).
+/// No Kotlin counterpart exists: this is new capability, tested in Rust and by `NativeCoreParityTest` against the plain sequence rule.
+#[uniffi::export]
+pub fn habit_slotted_sequences_form(
+    traces: Vec<String>,
+    frames: Vec<OperationFrame>,
+    offer_at_uses: i32,
+    controlled_passes_to_consolidate: i32,
+) -> Result<Vec<SlottedSequenceRecord>, FfiError> {
+    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
+    let by_operation: std::collections::HashMap<String, String> =
+        frames.into_iter().map(|f| (f.operation, f.frame)).collect();
+    let list = executions(&traces_of(&traces)?);
+    Ok(
+        sequences::form_slotted(&list, &|op| by_operation.get(op).cloned(), settings)
+            .into_iter()
+            .map(|s| SlottedSequenceRecord {
+                frames: s.frames,
+                runs: count(s.runs),
+                clean_runs: count(s.clean_runs),
+                last_seen_at: s.last_seen_at_epoch_millis,
+            })
+            .collect(),
+    )
+}
+
 /// The `Habits` block for a task whose objective is `objective`: the offered habits that match it, then the offered sequences,
 /// or `None` when there is nothing to offer. Kotlin `HabitOffers.offerText` over `HabitFormation.form` and `HabitSequences.form`
 /// of the same receipts. The text states facts and never tells the reader what to do.
@@ -460,6 +505,46 @@ mod tests {
         assert_eq!(seqs.len(), 1);
         assert_eq!(seqs[0].operations, vec![CI, "github-action:deploy.yml"]);
         assert_eq!(seqs[0].runs, 3);
+    }
+
+    #[test]
+    fn calls_of_one_frame_in_one_order_form_a_slotted_sequence() {
+        let mut traces = Vec::new();
+        let mut frames = Vec::new();
+        for (i, run) in ["r1", "r2", "r3"].into_iter().enumerate() {
+            let at = (i as i64) * 100;
+            let mut a = receipt(run, at + 1);
+            a.task_run_id = format!("{run}-a");
+            a.operation = Some(format!("mcp:search/find@{i}"));
+            let mut b = receipt(run, at + 2);
+            b.task_run_id = format!("{run}-b");
+            b.operation = Some(format!("mcp:issues/open@{i}"));
+            frames.push(OperationFrame {
+                operation: format!("mcp:search/find@{i}"),
+                frame: "find".into(),
+            });
+            frames.push(OperationFrame {
+                operation: format!("mcp:issues/open@{i}"),
+                frame: "open".into(),
+            });
+            traces.push(a);
+            traces.push(b);
+        }
+        let slotted = habit_slotted_sequences_form(bodies(&traces), frames.clone(), 3, 3).unwrap();
+        assert_eq!(slotted.len(), 1, "{slotted:?}");
+        assert_eq!(slotted[0].frames, vec!["find", "open"]);
+        assert_eq!(slotted[0].runs, 3);
+        // No exact call repeated, so the plain rule forms nothing.
+        assert!(habit_sequences_form(bodies(&traces), 3, 3)
+            .unwrap()
+            .is_empty());
+        // An operation whose body is not known stands for no frame: no window holding it is formed.
+        let unknown = habit_slotted_sequences_form(bodies(&traces), vec![], 3, 3).unwrap();
+        assert!(unknown.is_empty());
+        assert!(matches!(
+            habit_slotted_sequences_form(vec![], frames, 0, 3),
+            Err(FfiError::ProcedureInvalid { .. })
+        ));
     }
 
     #[test]

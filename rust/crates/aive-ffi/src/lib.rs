@@ -18,6 +18,7 @@ use aive_core::mesh::{self, hypha, mycelium};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+pub mod assoc_web;
 pub mod bank;
 pub mod consolidate;
 pub mod habits;
