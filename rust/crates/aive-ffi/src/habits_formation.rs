@@ -264,7 +264,10 @@ pub fn habits_form(
     controlled_passes_to_consolidate: i32,
 ) -> Result<Vec<FormedHabitRecord>, FfiError> {
     let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
-    form(&traces_of(&traces)?, settings).iter().map(habit).collect()
+    form(&traces_of(&traces)?, settings)
+        .iter()
+        .map(habit)
+        .collect()
 }
 
 /// The sequences `traces` repeat in, Kotlin `HabitSequences.form`.
@@ -399,7 +402,10 @@ mod tests {
         let after = habits_form(bodies(&traces), 3, 3).unwrap();
         let h = &after[0];
         assert_eq!(h.verified_uses, 0, "the count restarted");
-        assert_eq!(h.verified_uses_before_decline, 2, "what was approved stays as history");
+        assert_eq!(
+            h.verified_uses_before_decline, 2,
+            "what was approved stays as history"
+        );
         assert_eq!(h.rejected_uses, 1);
         assert_eq!(h.last_decline_at_epoch_millis, Some(50));
         assert_eq!(h.strength, "Low", "a decline never disqualifies for good");
@@ -417,13 +423,17 @@ mod tests {
             .unwrap()
             .expect("a matching offered habit is offered");
         assert!(text.contains(CI), "{text}");
-        assert!(habit_offer_text(bodies(&three_uses()), 3, 3, "paint a fence".into(), 100)
-            .unwrap()
-            .is_none());
+        assert!(
+            habit_offer_text(bodies(&three_uses()), 3, 3, "paint a fence".into(), 100)
+                .unwrap()
+                .is_none()
+        );
         // Still forming: never offered.
-        assert!(habit_offer_text(bodies(&three_uses()[..2]), 3, 3, "run the ci".into(), 100)
-            .unwrap()
-            .is_none());
+        assert!(
+            habit_offer_text(bodies(&three_uses()[..2]), 3, 3, "run the ci".into(), 100)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -473,7 +483,10 @@ mod tests {
     #[test]
     fn the_parity_history_forms_what_the_kotlin_test_assumes() {
         let mut traces = Vec::new();
-        for (i, branch) in ["main", "main", "dev", "main", "release"].iter().enumerate() {
+        for (i, branch) in ["main", "main", "dev", "main", "release"]
+            .iter()
+            .enumerate()
+        {
             let mut t = receipt(&format!("r{i}"), 10 * (i as i64 + 1));
             if i == 2 {
                 t.outcome = ProcedureTraceOutcome::Failed;
@@ -513,14 +526,20 @@ mod tests {
         assert_eq!(ci.keeper_declines, 1);
         assert_eq!(ci.verified_uses, 0);
         assert_eq!(ci.verified_uses_before_decline, 2);
-        let offered = ["run the ci checks", "deploy to production", "lint and package it", "paint a fence", ""]
-            .iter()
-            .filter(|o| {
-                habit_offer_text(bodies(&traces), 3, 3, o.to_string(), 10_000)
-                    .unwrap()
-                    .is_some()
-            })
-            .count();
+        let offered = [
+            "run the ci checks",
+            "deploy to production",
+            "lint and package it",
+            "paint a fence",
+            "",
+        ]
+        .iter()
+        .filter(|o| {
+            habit_offer_text(bodies(&traces), 3, 3, o.to_string(), 10_000)
+                .unwrap()
+                .is_some()
+        })
+        .count();
         assert!(offered >= 2, "{offered}");
     }
 }
