@@ -18,6 +18,7 @@ use aive_core::mesh::{self, hypha, mycelium};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+pub mod habits;
 pub mod memory;
 pub mod runtime;
 pub mod workflow;
@@ -29,7 +30,7 @@ pub mod frame;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 19;
+pub const ABI_VERSION: u32 = 20;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -96,6 +97,12 @@ pub enum FfiError {
         /// What went wrong, from `aive-memory`.
         reason: String,
     },
+    /// A write to a procedure bank that breaks one of its invariants (a foreign workflow, a duplicate, a dangling reference, an
+    /// invalid receipt): Kotlin's `IllegalArgumentException`, not a native core that is unavailable.
+    ProcedureInvalid {
+        /// The invariant, as the store words it.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for FfiError {
@@ -107,6 +114,7 @@ impl std::fmt::Display for FfiError {
             Self::TooManyRoles => f.write_str("more roles than the boundary can number"),
             Self::BadMeshBatch { reason } => write!(f, "bad mesh batch: {reason}"),
             Self::Memory { reason } => write!(f, "memory bank: {reason}"),
+            Self::ProcedureInvalid { reason } => f.write_str(reason),
         }
     }
 }

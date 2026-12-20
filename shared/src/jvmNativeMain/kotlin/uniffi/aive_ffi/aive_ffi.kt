@@ -708,6 +708,28 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfaceHabitRefProposerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`reference`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "proposable")
+internal open class UniffiVTableCallbackInterfaceHabitRefProposer(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `proposable`: UniffiCallbackInterfaceHabitRefProposerMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `proposable`: UniffiCallbackInterfaceHabitRefProposerMethod0? = null,
+    ): UniffiVTableCallbackInterfaceHabitRefProposer(`uniffiFree`,`uniffiClone`,`proposable`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceHabitRefProposer) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `proposable` = other.`proposable`
+    }
+
+}
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
@@ -795,6 +817,24 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_habitrefproposer_proposable(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativehabitobservers_observe_event(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_artifact(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_commit(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_read(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_trace_operations(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_constructor_nativeprocedurestore_open(
+    ): Int
     external fun ffi_aive_ffi_uniffi_contract_version(
     ): Int
 
@@ -812,6 +852,7 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "aive_ffi"))
         uniffiEnsureInitialized()
+        uniffiCallbackInterfaceHabitRefProposer.register(this)
         
     }
 
@@ -835,6 +876,38 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_method_myceliuminstances_tube_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_myceliuminstances_tuft_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_clone_habitrefproposer(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_habitrefproposer(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_init_callback_vtable_habitrefproposer(`vtable`: UniffiVTableCallbackInterfaceHabitRefProposer,
+    ): Unit
+    external fun uniffi_aive_ffi_fn_method_habitrefproposer_proposable(`ptr`: Long,`reference`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_clone_nativehabitobservers(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativehabitobservers(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_constructor_nativehabitobservers_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativehabitobservers_observe_event(`ptr`: Long,`event`: RustBuffer.ByValue,`ledger`: RustBuffer.ByValue,`replayAllowed`: Byte,`formation`: RustBuffer.ByValue,`proposer`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_clone_nativeprocedurestore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativeprocedurestore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_constructor_nativeprocedurestore_open(`workflowId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_artifact(`ptr`: Long,`digest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_commit(`ptr`: Long,`expectedRevision`: Long,`mutation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_read(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_trace_operations(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_traces_for(`ptr`: Long,`operation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
@@ -1098,6 +1171,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes() and 0xFFFF) != 6967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_habitrefproposer_proposable() and 0xFFFF) != 30061) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativehabitobservers_observe_event() and 0xFFFF) != 33277) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_artifact() and 0xFFFF) != 15700) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_commit() and 0xFFFF) != 18235) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_read() and 0xFFFF) != 48778) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_trace_operations() and 0xFFFF) != 56092) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for() and 0xFFFF) != 22730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new() and 0xFFFF) != 11542) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_constructor_nativeprocedurestore_open() and 0xFFFF) != 28275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
 }
 
 /**
@@ -1189,7 +1289,38 @@ object UniffiWithHandle
  *
  * @suppress
  * */
-object NoHandle
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
 /**
  * The cleaner interface for Object finalization code to run.
  * This is the entry point to any implementation that we're using.
@@ -1373,6 +1504,29 @@ public object FfiConverterFloat: FfiConverter<Float, Float> {
 /**
  * @suppress
  */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1466,6 +1620,337 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
     override fun write(value: ByteArray, buf: ByteBuffer) {
         buf.putInt(value.size)
         buf.put(value)
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Asks the host whether an effect-habit reference names a habit that can be proposed now (formed, with three approved uses
+ * since its last decline). Kotlin implements it over `MemoryRuntimeBridge.habitRefProposer`.
+ */
+public interface HabitRefProposer {
+    
+    /**
+     * Whether `reference` can be proposed now.
+     */
+    fun `proposable`(`reference`: kotlin.String): kotlin.Boolean
+    
+    companion object
+}
+
+/**
+ * Asks the host whether an effect-habit reference names a habit that can be proposed now (formed, with three approved uses
+ * since its last decline). Kotlin implements it over `MemoryRuntimeBridge.habitRefProposer`.
+ */
+open class HabitRefProposerImpl: Disposable, AutoCloseable, HabitRefProposer
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_habitrefproposer(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_habitrefproposer(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Whether `reference` can be proposed now.
+     */override fun `proposable`(`reference`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_habitrefproposer_proposable(
+        it,
+        
+        FfiConverterString.lower(`reference`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceHabitRefProposer {
+    internal object `proposable`: UniffiCallbackInterfaceHabitRefProposerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`reference`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeHabitRefProposer.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`proposable`(
+                    FfiConverterString.lift(`reference`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeHabitRefProposer.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeHabitRefProposer.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceHabitRefProposer.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `proposable`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_aive_ffi_fn_init_callback_vtable_habitrefproposer(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitRefProposer: FfiConverter<HabitRefProposer, Long> {
+    internal val handleMap = UniffiHandleMap<HabitRefProposer>()
+
+    override fun lower(value: HabitRefProposer): Long {
+        if (value is HabitRefProposerImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): HabitRefProposer {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return HabitRefProposerImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): HabitRefProposer {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: HabitRefProposer) = 8UL
+
+    override fun write(value: HabitRefProposer, buf: ByteBuffer) {
+        buf.putLong(lower(value))
     }
 }
 
@@ -2098,6 +2583,686 @@ public object FfiConverterTypeMyceliumInstances: FfiConverter<MyceliumInstances,
     override fun allocationSize(value: MyceliumInstances) = 8UL
 
     override fun write(value: MyceliumInstances, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The four workflow observers, which each read an outcome once per process.
+ */
+public interface NativeHabitObserversInterface {
+    
+    /**
+     * One workflow event through all four observers, in order (verification, decision, flag, replay).
+     *
+     * `ledger` is the replay ledger's stored text (`None` when there is none, which turns replay learning off, as a host
+     * with no ledger does) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
+     * for how a text habit forms (the defaults when `None`). The ledger's new text comes back in
+     * [`HabitObservation::ledger`] when the event changed it, for the host to persist.
+     */
+    fun `observeEvent`(`event`: ObservedEvent, `ledger`: kotlin.String?, `replayAllowed`: kotlin.Boolean, `formation`: ObservedFormation?, `proposer`: HabitRefProposer): HabitObservation
+    
+    companion object
+}
+
+/**
+ * The four workflow observers, which each read an outcome once per process.
+ */
+open class NativeHabitObservers: Disposable, AutoCloseable, NativeHabitObserversInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * Observers that have read nothing yet.
+     */
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_constructor_nativehabitobservers_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativehabitobservers(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativehabitobservers(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * One workflow event through all four observers, in order (verification, decision, flag, replay).
+     *
+     * `ledger` is the replay ledger's stored text (`None` when there is none, which turns replay learning off, as a host
+     * with no ledger does) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
+     * for how a text habit forms (the defaults when `None`). The ledger's new text comes back in
+     * [`HabitObservation::ledger`] when the event changed it, for the host to persist.
+     */
+    @Throws(FfiException::class)override fun `observeEvent`(`event`: ObservedEvent, `ledger`: kotlin.String?, `replayAllowed`: kotlin.Boolean, `formation`: ObservedFormation?, `proposer`: HabitRefProposer): HabitObservation {
+            return FfiConverterTypeHabitObservation.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativehabitobservers_observe_event(
+        it,
+        
+        FfiConverterTypeObservedEvent.lower(`event`),
+        FfiConverterOptionalString.lower(`ledger`),
+        FfiConverterBoolean.lower(`replayAllowed`),
+        FfiConverterOptionalTypeObservedFormation.lower(`formation`),
+        FfiConverterTypeHabitRefProposer.lower(`proposer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeHabitObservers: FfiConverter<NativeHabitObservers, Long> {
+    override fun lower(value: NativeHabitObservers): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeHabitObservers {
+        return NativeHabitObservers(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeHabitObservers {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeHabitObservers) = 8UL
+
+    override fun write(value: NativeHabitObservers, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The native procedure store of one workflow bank (Kotlin `ProcedureStore`).
+ */
+public interface NativeProcedureStoreInterface {
+    
+    /**
+     * The artifact with `digest` (its source, checked against its own content), if the bank holds it.
+     */
+    fun `artifact`(`digest`: kotlin.String): kotlin.String?
+    
+    /**
+     * `false` on a revision conflict. An invalid or cross-bank write is [`FfiError::ProcedureInvalid`] and changes nothing.
+     */
+    fun `commit`(`expectedRevision`: kotlin.Long, `mutation`: ProcedureMutationRecord): kotlin.Boolean
+    
+    /**
+     * The whole bank. A stored row that is invalid, foreign or dangling makes the bank unreadable (an error), never partly trusted.
+     */
+    fun `read`(): ProcedureSnapshotRecord
+    
+    /**
+     * Every named operation the bank holds receipts for, with how many, from the index.
+     */
+    fun `traceOperations`(): List<OperationCount>
+    
+    /**
+     * Every receipt stored for `operation`, oldest first; nothing is capped.
+     */
+    fun `tracesFor`(`operation`: kotlin.String): List<kotlin.String>
+    
+    companion object
+}
+
+/**
+ * The native procedure store of one workflow bank (Kotlin `ProcedureStore`).
+ */
+open class NativeProcedureStore: Disposable, AutoCloseable, NativeProcedureStoreInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativeprocedurestore(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativeprocedurestore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * The artifact with `digest` (its source, checked against its own content), if the bank holds it.
+     */
+    @Throws(FfiException::class)override fun `artifact`(`digest`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeprocedurestore_artifact(
+        it,
+        
+        FfiConverterString.lower(`digest`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * `false` on a revision conflict. An invalid or cross-bank write is [`FfiError::ProcedureInvalid`] and changes nothing.
+     */
+    @Throws(FfiException::class)override fun `commit`(`expectedRevision`: kotlin.Long, `mutation`: ProcedureMutationRecord): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeprocedurestore_commit(
+        it,
+        
+        FfiConverterLong.lower(`expectedRevision`),
+        FfiConverterTypeProcedureMutationRecord.lower(`mutation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The whole bank. A stored row that is invalid, foreign or dangling makes the bank unreadable (an error), never partly trusted.
+     */
+    @Throws(FfiException::class)override fun `read`(): ProcedureSnapshotRecord {
+            return FfiConverterTypeProcedureSnapshotRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeprocedurestore_read(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every named operation the bank holds receipts for, with how many, from the index.
+     */
+    @Throws(FfiException::class)override fun `traceOperations`(): List<OperationCount> {
+            return FfiConverterSequenceTypeOperationCount.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeprocedurestore_trace_operations(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every receipt stored for `operation`, oldest first; nothing is capped.
+     */
+    @Throws(FfiException::class)override fun `tracesFor`(`operation`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeprocedurestore_traces_for(
+        it,
+        
+        FfiConverterString.lower(`operation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Opens (creating, with the schema, if need be) the bank of `workflow_id` in the SQLite file at `path`. Another process
+     * holding the file's write lock is waited for a few seconds. A blank workflow id is refused.
+     */
+    @Throws(FfiException::class) fun `open`(`workflowId`: kotlin.String, `path`: kotlin.String): NativeProcedureStore {
+            return FfiConverterTypeNativeProcedureStore.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_constructor_nativeprocedurestore_open(
+    
+        
+        FfiConverterString.lower(`workflowId`),
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeProcedureStore: FfiConverter<NativeProcedureStore, Long> {
+    override fun lower(value: NativeProcedureStore): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeProcedureStore {
+        return NativeProcedureStore(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeProcedureStore {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeProcedureStore) = 8UL
+
+    override fun write(value: NativeProcedureStore, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -3091,6 +4256,101 @@ public object FfiConverterTypeGraphFinding: FfiConverterRustBuffer<GraphFinding>
 
 
 /**
+ * What one event made the observers do. Receipts are `ProcedureTrace` bodies for the host's opt-in sink.
+ */
+data class HabitObservation (
+    /**
+     * Verification receipts.
+     */
+    var `verification`: List<kotlin.String>
+    , 
+    /**
+     * Deliberation receipts (a model's decision about a habit).
+     */
+    var `decision`: List<kotlin.String>
+    , 
+    /**
+     * Flag receipts.
+     */
+    var `flag`: List<kotlin.String>
+    , 
+    /**
+     * Receipts the replay observer wrote (a keeper's decline, a replay's verification).
+     */
+    var `replay`: List<kotlin.String>
+    , 
+    /**
+     * The notes for the run's story.
+     */
+    var `notes`: List<ObservedPolicyNote>
+    , 
+    /**
+     * Executor-habit choices not yet handed on; each is returned once.
+     */
+    var `choices`: List<ObservedHabitChoice>
+    , 
+    /**
+     * The ledger's text after the event, when it changed (the host persists it).
+     */
+    var `ledger`: kotlin.String?
+    , 
+    /**
+     * The ledger's text when it could not be read: kept by the host, never overwritten unseen.
+     */
+    var `unreadableLedger`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObservation> {
+    override fun read(buf: ByteBuffer): HabitObservation {
+        return HabitObservation(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeObservedPolicyNote.read(buf),
+            FfiConverterSequenceTypeObservedHabitChoice.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitObservation) = (
+            FfiConverterSequenceString.allocationSize(value.`verification`) +
+            FfiConverterSequenceString.allocationSize(value.`decision`) +
+            FfiConverterSequenceString.allocationSize(value.`flag`) +
+            FfiConverterSequenceString.allocationSize(value.`replay`) +
+            FfiConverterSequenceTypeObservedPolicyNote.allocationSize(value.`notes`) +
+            FfiConverterSequenceTypeObservedHabitChoice.allocationSize(value.`choices`) +
+            FfiConverterOptionalString.allocationSize(value.`ledger`) +
+            FfiConverterOptionalString.allocationSize(value.`unreadableLedger`)
+    )
+
+    override fun write(value: HabitObservation, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`verification`, buf)
+            FfiConverterSequenceString.write(value.`decision`, buf)
+            FfiConverterSequenceString.write(value.`flag`, buf)
+            FfiConverterSequenceString.write(value.`replay`, buf)
+            FfiConverterSequenceTypeObservedPolicyNote.write(value.`notes`, buf)
+            FfiConverterSequenceTypeObservedHabitChoice.write(value.`choices`, buf)
+            FfiConverterOptionalString.write(value.`ledger`, buf)
+            FfiConverterOptionalString.write(value.`unreadableLedger`, buf)
+    }
+}
+
+
+
+/**
  * One input a step takes: its port and the task it is bound to, or none for a literal.
  */
 data class InputBindingRecord (
@@ -3195,6 +4455,807 @@ public object FfiConverterTypeLayeredMesh: FfiConverterRustBuffer<LayeredMesh> {
 
 
 /**
+ * An artifact of a task run (`ArtifactRef`, what the observers read).
+ */
+data class ObservedArtifact (
+    /**
+     * `kind.name`.
+     */
+    var `kind`: kotlin.String
+    , 
+    /**
+     * The label.
+     */
+    var `label`: kotlin.String
+    , 
+    /**
+     * The text content, if it has any.
+     */
+    var `textContent`: kotlin.String?
+    , 
+    /**
+     * The metadata (provenance, verdict).
+     */
+    var `metadata`: Map<kotlin.String, kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedArtifact: FfiConverterRustBuffer<ObservedArtifact> {
+    override fun read(buf: ByteBuffer): ObservedArtifact {
+        return ObservedArtifact(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterMapStringString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedArtifact) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterOptionalString.allocationSize(value.`textContent`) +
+            FfiConverterMapStringString.allocationSize(value.`metadata`)
+    )
+
+    override fun write(value: ObservedArtifact, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterOptionalString.write(value.`textContent`, buf)
+            FfiConverterMapStringString.write(value.`metadata`, buf)
+    }
+}
+
+
+
+/**
+ * One workflow event: the project, the definition and the run as the observers read them.
+ */
+data class ObservedEvent (
+    /**
+     * The project's id.
+     */
+    var `projectId`: kotlin.String
+    , 
+    /**
+     * The repository's owner, if it has one.
+     */
+    var `repositoryOwner`: kotlin.String?
+    , 
+    /**
+     * The repository's name, if it has one.
+     */
+    var `repositoryName`: kotlin.String?
+    , 
+    /**
+     * The definition's tasks, in order.
+     */
+    var `tasks`: List<ObservedTask>
+    , 
+    /**
+     * `payloadRedactionPolicy.redactObjective`.
+     */
+    var `redactObjective`: kotlin.Boolean
+    , 
+    /**
+     * `payloadRedactionPolicy.excludedArtifactKinds`, by name.
+     */
+    var `excludedArtifactKinds`: List<kotlin.String>
+    , 
+    /**
+     * The run's id.
+     */
+    var `runId`: kotlin.String
+    , 
+    /**
+     * When the run last changed.
+     */
+    var `updatedAtEpochMillis`: kotlin.Long
+    , 
+    /**
+     * `objectiveProvenance.isUntrusted()`.
+     */
+    var `objectiveUntrusted`: kotlin.Boolean
+    , 
+    /**
+     * The run's task runs, in its order.
+     */
+    var `taskRuns`: List<ObservedTaskRun>
+    , 
+    /**
+     * `roleSnapshot`'s role ids.
+     */
+    var `roles`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedEvent: FfiConverterRustBuffer<ObservedEvent> {
+    override fun read(buf: ByteBuffer): ObservedEvent {
+        return ObservedEvent(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeObservedTask.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeObservedTaskRun.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedEvent) = (
+            FfiConverterString.allocationSize(value.`projectId`) +
+            FfiConverterOptionalString.allocationSize(value.`repositoryOwner`) +
+            FfiConverterOptionalString.allocationSize(value.`repositoryName`) +
+            FfiConverterSequenceTypeObservedTask.allocationSize(value.`tasks`) +
+            FfiConverterBoolean.allocationSize(value.`redactObjective`) +
+            FfiConverterSequenceString.allocationSize(value.`excludedArtifactKinds`) +
+            FfiConverterString.allocationSize(value.`runId`) +
+            FfiConverterLong.allocationSize(value.`updatedAtEpochMillis`) +
+            FfiConverterBoolean.allocationSize(value.`objectiveUntrusted`) +
+            FfiConverterSequenceTypeObservedTaskRun.allocationSize(value.`taskRuns`) +
+            FfiConverterSequenceString.allocationSize(value.`roles`)
+    )
+
+    override fun write(value: ObservedEvent, buf: ByteBuffer) {
+            FfiConverterString.write(value.`projectId`, buf)
+            FfiConverterOptionalString.write(value.`repositoryOwner`, buf)
+            FfiConverterOptionalString.write(value.`repositoryName`, buf)
+            FfiConverterSequenceTypeObservedTask.write(value.`tasks`, buf)
+            FfiConverterBoolean.write(value.`redactObjective`, buf)
+            FfiConverterSequenceString.write(value.`excludedArtifactKinds`, buf)
+            FfiConverterString.write(value.`runId`, buf)
+            FfiConverterLong.write(value.`updatedAtEpochMillis`, buf)
+            FfiConverterBoolean.write(value.`objectiveUntrusted`, buf)
+            FfiConverterSequenceTypeObservedTaskRun.write(value.`taskRuns`, buf)
+            FfiConverterSequenceString.write(value.`roles`, buf)
+    }
+}
+
+
+
+/**
+ * A task's executor (`TaskExecutor`), flat: `kind` names the variant (`RoleAgent`, `GitHubAction`, `Script`, `TestRunner`,
+ * `Deployment`, `RepositoryOperation`, `HumanApproval`, `ExternalService`, `NestedWorkflow`) and the fields it reads are set.
+ * `placed` is a `Distributed` placement wrapped around it (one level: a placement changes where, never what).
+ */
+data class ObservedExecutor (
+    /**
+     * The variant's name.
+     */
+    var `kind`: kotlin.String
+    , 
+    /**
+     * Wrapped in a `Distributed` placement.
+     */
+    var `placed`: kotlin.Boolean
+    , 
+    /**
+     * `RoleAgent`.
+     */
+    var `roleId`: kotlin.String?
+    , 
+    /**
+     * `GitHubAction`.
+     */
+    var `workflow`: kotlin.String?
+    , 
+    /**
+     * `GitHubAction`.
+     */
+    var `gitRef`: kotlin.String?
+    , 
+    /**
+     * `GitHubAction`.
+     */
+    var `contextInput`: kotlin.String?
+    , 
+    /**
+     * `GitHubAction`.
+     */
+    var `inputs`: Map<kotlin.String, kotlin.String>
+    , 
+    /**
+     * `Script`.
+     */
+    var `language`: kotlin.String?
+    , 
+    /**
+     * `Deployment`.
+     */
+    var `environment`: kotlin.String?
+    , 
+    /**
+     * `RepositoryOperation`, `ExternalService`.
+     */
+    var `operation`: kotlin.String?
+    , 
+    /**
+     * `ExternalService`.
+     */
+    var `service`: kotlin.String?
+    , 
+    /**
+     * `NestedWorkflow`.
+     */
+    var `workflowDefinitionId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor> {
+    override fun read(buf: ByteBuffer): ObservedExecutor {
+        return ObservedExecutor(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedExecutor) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterBoolean.allocationSize(value.`placed`) +
+            FfiConverterOptionalString.allocationSize(value.`roleId`) +
+            FfiConverterOptionalString.allocationSize(value.`workflow`) +
+            FfiConverterOptionalString.allocationSize(value.`gitRef`) +
+            FfiConverterOptionalString.allocationSize(value.`contextInput`) +
+            FfiConverterMapStringString.allocationSize(value.`inputs`) +
+            FfiConverterOptionalString.allocationSize(value.`language`) +
+            FfiConverterOptionalString.allocationSize(value.`environment`) +
+            FfiConverterOptionalString.allocationSize(value.`operation`) +
+            FfiConverterOptionalString.allocationSize(value.`service`) +
+            FfiConverterOptionalString.allocationSize(value.`workflowDefinitionId`)
+    )
+
+    override fun write(value: ObservedExecutor, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterBoolean.write(value.`placed`, buf)
+            FfiConverterOptionalString.write(value.`roleId`, buf)
+            FfiConverterOptionalString.write(value.`workflow`, buf)
+            FfiConverterOptionalString.write(value.`gitRef`, buf)
+            FfiConverterOptionalString.write(value.`contextInput`, buf)
+            FfiConverterMapStringString.write(value.`inputs`, buf)
+            FfiConverterOptionalString.write(value.`language`, buf)
+            FfiConverterOptionalString.write(value.`environment`, buf)
+            FfiConverterOptionalString.write(value.`operation`, buf)
+            FfiConverterOptionalString.write(value.`service`, buf)
+            FfiConverterOptionalString.write(value.`workflowDefinitionId`, buf)
+    }
+}
+
+
+
+/**
+ * What the keeper's habit settings say about how a text habit forms (`HabitFormationSettings`).
+ */
+data class ObservedFormation (
+    /**
+     * At least this many accepted runs of one class.
+     */
+    var `minRuns`: kotlin.UInt
+    , 
+    /**
+     * A skeleton of at least this share of the average output.
+     */
+    var `minSkeletonShare`: kotlin.Double
+    , 
+    /**
+     * A template is built from the newest this many runs of a class.
+     */
+    var `runsPerClass`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedFormation: FfiConverterRustBuffer<ObservedFormation> {
+    override fun read(buf: ByteBuffer): ObservedFormation {
+        return ObservedFormation(
+            FfiConverterUInt.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedFormation) = (
+            FfiConverterUInt.allocationSize(value.`minRuns`) +
+            FfiConverterDouble.allocationSize(value.`minSkeletonShare`) +
+            FfiConverterUInt.allocationSize(value.`runsPerClass`)
+    )
+
+    override fun write(value: ObservedFormation, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`minRuns`, buf)
+            FfiConverterDouble.write(value.`minSkeletonShare`, buf)
+            FfiConverterUInt.write(value.`runsPerClass`, buf)
+    }
+}
+
+
+
+/**
+ * An approved executor habit an agent chose, from a task that has finished.
+ */
+data class ObservedHabitChoice (
+    /**
+     * The run.
+     */
+    var `runId`: kotlin.String
+    , 
+    /**
+     * The task.
+     */
+    var `taskId`: kotlin.String
+    , 
+    /**
+     * The agent's role.
+     */
+    var `roleId`: kotlin.String
+    , 
+    /**
+     * The habit's reference.
+     */
+    var `reference`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedHabitChoice: FfiConverterRustBuffer<ObservedHabitChoice> {
+    override fun read(buf: ByteBuffer): ObservedHabitChoice {
+        return ObservedHabitChoice(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedHabitChoice) = (
+            FfiConverterString.allocationSize(value.`runId`) +
+            FfiConverterString.allocationSize(value.`taskId`) +
+            FfiConverterString.allocationSize(value.`roleId`) +
+            FfiConverterString.allocationSize(value.`reference`)
+    )
+
+    override fun write(value: ObservedHabitChoice, buf: ByteBuffer) {
+            FfiConverterString.write(value.`runId`, buf)
+            FfiConverterString.write(value.`taskId`, buf)
+            FfiConverterString.write(value.`roleId`, buf)
+            FfiConverterString.write(value.`reference`, buf)
+    }
+}
+
+
+
+/**
+ * One `PolicyDecisionRecorded` the replay observer writes to the run's story.
+ */
+data class ObservedPolicyNote (
+    /**
+     * The workflow run.
+     */
+    var `workflowRunId`: kotlin.String
+    , 
+    /**
+     * The task definition.
+     */
+    var `taskDefinitionId`: kotlin.String
+    , 
+    /**
+     * `PolicyEffect.Allow` (true) or `Deny`.
+     */
+    var `allow`: kotlin.Boolean
+    , 
+    /**
+     * The decision's code.
+     */
+    var `code`: kotlin.String
+    , 
+    /**
+     * The agent's role.
+     */
+    var `subjectId`: kotlin.String
+    , 
+    /**
+     * The habit's reference.
+     */
+    var `resourceId`: kotlin.String
+    , 
+    /**
+     * The reason.
+     */
+    var `reason`: kotlin.String
+    , 
+    /**
+     * When.
+     */
+    var `occurredAtEpochMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedPolicyNote: FfiConverterRustBuffer<ObservedPolicyNote> {
+    override fun read(buf: ByteBuffer): ObservedPolicyNote {
+        return ObservedPolicyNote(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedPolicyNote) = (
+            FfiConverterString.allocationSize(value.`workflowRunId`) +
+            FfiConverterString.allocationSize(value.`taskDefinitionId`) +
+            FfiConverterBoolean.allocationSize(value.`allow`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`subjectId`) +
+            FfiConverterString.allocationSize(value.`resourceId`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterLong.allocationSize(value.`occurredAtEpochMillis`)
+    )
+
+    override fun write(value: ObservedPolicyNote, buf: ByteBuffer) {
+            FfiConverterString.write(value.`workflowRunId`, buf)
+            FfiConverterString.write(value.`taskDefinitionId`, buf)
+            FfiConverterBoolean.write(value.`allow`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`subjectId`, buf)
+            FfiConverterString.write(value.`resourceId`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterLong.write(value.`occurredAtEpochMillis`, buf)
+    }
+}
+
+
+
+/**
+ * A task of the definition (`TaskDefinition`, what the observers read).
+ */
+data class ObservedTask (
+    /**
+     * The task id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * Its name.
+     */
+    var `name`: kotlin.String
+    , 
+    /**
+     * Its objective.
+     */
+    var `objective`: kotlin.String
+    , 
+    /**
+     * Its acceptance criteria.
+     */
+    var `acceptanceCriteria`: List<kotlin.String>
+    , 
+    /**
+     * The tasks it depends on.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * Whether it holds its output.
+     */
+    var `holdOutput`: kotlin.Boolean
+    , 
+    /**
+     * `ArtifactKind.Verification in requiredArtifacts`.
+     */
+    var `requiresVerification`: kotlin.Boolean
+    , 
+    /**
+     * Its executor, if it names one.
+     */
+    var `executor`: ObservedExecutor?
+    , 
+    /**
+     * Its role.
+     */
+    var `roleId`: kotlin.String?
+    , 
+    /**
+     * `contract?.effects?.anyEffectful() == true`.
+     */
+    var `effectful`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedTask: FfiConverterRustBuffer<ObservedTask> {
+    override fun read(buf: ByteBuffer): ObservedTask {
+        return ObservedTask(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeObservedExecutor.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedTask) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`objective`) +
+            FfiConverterSequenceString.allocationSize(value.`acceptanceCriteria`) +
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterBoolean.allocationSize(value.`holdOutput`) +
+            FfiConverterBoolean.allocationSize(value.`requiresVerification`) +
+            FfiConverterOptionalTypeObservedExecutor.allocationSize(value.`executor`) +
+            FfiConverterOptionalString.allocationSize(value.`roleId`) +
+            FfiConverterBoolean.allocationSize(value.`effectful`)
+    )
+
+    override fun write(value: ObservedTask, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`objective`, buf)
+            FfiConverterSequenceString.write(value.`acceptanceCriteria`, buf)
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterBoolean.write(value.`holdOutput`, buf)
+            FfiConverterBoolean.write(value.`requiresVerification`, buf)
+            FfiConverterOptionalTypeObservedExecutor.write(value.`executor`, buf)
+            FfiConverterOptionalString.write(value.`roleId`, buf)
+            FfiConverterBoolean.write(value.`effectful`, buf)
+    }
+}
+
+
+
+/**
+ * A task run (`TaskRun`, what the observers read).
+ */
+data class ObservedTaskRun (
+    /**
+     * The task run id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * Its task's id.
+     */
+    var `taskId`: kotlin.String
+    , 
+    /**
+     * Its status.
+     */
+    var `status`: ObservedStatus
+    , 
+    /**
+     * The attempt.
+     */
+    var `attempt`: kotlin.Int
+    , 
+    /**
+     * The executor the run used, if it differs from the task's.
+     */
+    var `executor`: ObservedExecutor?
+    , 
+    /**
+     * The role assigned.
+     */
+    var `assignedRoleId`: kotlin.String?
+    , 
+    /**
+     * The provider assigned.
+     */
+    var `assignedProviderId`: kotlin.String?
+    , 
+    /**
+     * `lastFailure != null`.
+     */
+    var `failedLast`: kotlin.Boolean
+    , 
+    /**
+     * Prompt tokens, if known.
+     */
+    var `inputTokens`: kotlin.Long?
+    , 
+    /**
+     * Output tokens, if known.
+     */
+    var `outputTokens`: kotlin.Long?
+    , 
+    /**
+     * What it produced.
+     */
+    var `artifacts`: List<ObservedArtifact>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedTaskRun: FfiConverterRustBuffer<ObservedTaskRun> {
+    override fun read(buf: ByteBuffer): ObservedTaskRun {
+        return ObservedTaskRun(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeObservedStatus.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalTypeObservedExecutor.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterSequenceTypeObservedArtifact.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ObservedTaskRun) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`taskId`) +
+            FfiConverterTypeObservedStatus.allocationSize(value.`status`) +
+            FfiConverterInt.allocationSize(value.`attempt`) +
+            FfiConverterOptionalTypeObservedExecutor.allocationSize(value.`executor`) +
+            FfiConverterOptionalString.allocationSize(value.`assignedRoleId`) +
+            FfiConverterOptionalString.allocationSize(value.`assignedProviderId`) +
+            FfiConverterBoolean.allocationSize(value.`failedLast`) +
+            FfiConverterOptionalLong.allocationSize(value.`inputTokens`) +
+            FfiConverterOptionalLong.allocationSize(value.`outputTokens`) +
+            FfiConverterSequenceTypeObservedArtifact.allocationSize(value.`artifacts`)
+    )
+
+    override fun write(value: ObservedTaskRun, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`taskId`, buf)
+            FfiConverterTypeObservedStatus.write(value.`status`, buf)
+            FfiConverterInt.write(value.`attempt`, buf)
+            FfiConverterOptionalTypeObservedExecutor.write(value.`executor`, buf)
+            FfiConverterOptionalString.write(value.`assignedRoleId`, buf)
+            FfiConverterOptionalString.write(value.`assignedProviderId`, buf)
+            FfiConverterBoolean.write(value.`failedLast`, buf)
+            FfiConverterOptionalLong.write(value.`inputTokens`, buf)
+            FfiConverterOptionalLong.write(value.`outputTokens`, buf)
+            FfiConverterSequenceTypeObservedArtifact.write(value.`artifacts`, buf)
+    }
+}
+
+
+
+/**
+ * How many receipts a bank holds for one named operation.
+ */
+data class OperationCount (
+    /**
+     * The operation's name.
+     */
+    var `operation`: kotlin.String
+    , 
+    /**
+     * The receipts stored for it.
+     */
+    var `receipts`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOperationCount: FfiConverterRustBuffer<OperationCount> {
+    override fun read(buf: ByteBuffer): OperationCount {
+        return OperationCount(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OperationCount) = (
+            FfiConverterString.allocationSize(value.`operation`) +
+            FfiConverterUInt.allocationSize(value.`receipts`)
+    )
+
+    override fun write(value: OperationCount, buf: ByteBuffer) {
+            FfiConverterString.write(value.`operation`, buf)
+            FfiConverterUInt.write(value.`receipts`, buf)
+    }
+}
+
+
+
+/**
  * A point in the world.
  */
 data class PointRecord (
@@ -3244,6 +5305,140 @@ public object FfiConverterTypePointRecord: FfiConverterRustBuffer<PointRecord> {
             FfiConverterFloat.write(value.`x`, buf)
             FfiConverterFloat.write(value.`y`, buf)
             FfiConverterFloat.write(value.`z`, buf)
+    }
+}
+
+
+
+/**
+ * What one commit adds (Kotlin `ProcedureMutation`), as JSON bodies.
+ */
+data class ProcedureMutationRecord (
+    /**
+     * `ProcedureDefinition` bodies.
+     */
+    var `definitions`: List<kotlin.String>
+    , 
+    /**
+     * `ProcedureEvidence` bodies.
+     */
+    var `evidence`: List<kotlin.String>
+    , 
+    /**
+     * `ProcedureTrace` bodies.
+     */
+    var `traces`: List<kotlin.String>
+    , 
+    /**
+     * `ProcedureArtifact` bodies.
+     */
+    var `artifacts`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProcedureMutationRecord: FfiConverterRustBuffer<ProcedureMutationRecord> {
+    override fun read(buf: ByteBuffer): ProcedureMutationRecord {
+        return ProcedureMutationRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProcedureMutationRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`definitions`) +
+            FfiConverterSequenceString.allocationSize(value.`evidence`) +
+            FfiConverterSequenceString.allocationSize(value.`traces`) +
+            FfiConverterSequenceString.allocationSize(value.`artifacts`)
+    )
+
+    override fun write(value: ProcedureMutationRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`definitions`, buf)
+            FfiConverterSequenceString.write(value.`evidence`, buf)
+            FfiConverterSequenceString.write(value.`traces`, buf)
+            FfiConverterSequenceString.write(value.`artifacts`, buf)
+    }
+}
+
+
+
+/**
+ * What a procedure bank holds (Kotlin `ProcedureSnapshot`), each record as the JSON body the file stores.
+ */
+data class ProcedureSnapshotRecord (
+    /**
+     * The bank's revision.
+     */
+    var `revision`: kotlin.Long
+    , 
+    /**
+     * `ProcedureDefinition` bodies.
+     */
+    var `definitions`: List<kotlin.String>
+    , 
+    /**
+     * `ProcedureEvidence` bodies.
+     */
+    var `evidence`: List<kotlin.String>
+    , 
+    /**
+     * `ProcedureTrace` bodies, oldest first.
+     */
+    var `traces`: List<kotlin.String>
+    , 
+    /**
+     * `ProcedureArtifact` bodies.
+     */
+    var `artifacts`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProcedureSnapshotRecord: FfiConverterRustBuffer<ProcedureSnapshotRecord> {
+    override fun read(buf: ByteBuffer): ProcedureSnapshotRecord {
+        return ProcedureSnapshotRecord(
+            FfiConverterLong.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProcedureSnapshotRecord) = (
+            FfiConverterLong.allocationSize(value.`revision`) +
+            FfiConverterSequenceString.allocationSize(value.`definitions`) +
+            FfiConverterSequenceString.allocationSize(value.`evidence`) +
+            FfiConverterSequenceString.allocationSize(value.`traces`) +
+            FfiConverterSequenceString.allocationSize(value.`artifacts`)
+    )
+
+    override fun write(value: ProcedureSnapshotRecord, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`revision`, buf)
+            FfiConverterSequenceString.write(value.`definitions`, buf)
+            FfiConverterSequenceString.write(value.`evidence`, buf)
+            FfiConverterSequenceString.write(value.`traces`, buf)
+            FfiConverterSequenceString.write(value.`artifacts`, buf)
     }
 }
 
@@ -4210,6 +6405,21 @@ sealed class FfiException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    /**
+     * A write to a procedure bank that breaks one of its invariants (a foreign workflow, a duplicate, a dangling reference, an
+     * invalid receipt): Kotlin's `IllegalArgumentException`, not a native core that is unavailable.
+     */
+    class ProcedureInvalid(
+        
+        /**
+         * The invariant, as the store words it.
+         */
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
 
     
 
@@ -4239,6 +6449,9 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             4 -> FfiException.Memory(
                 FfiConverterString.read(buf),
                 )
+            5 -> FfiException.ProcedureInvalid(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -4264,6 +6477,11 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is FfiException.ProcedureInvalid -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
         }
     }
 
@@ -4285,6 +6503,11 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             }
             is FfiException.Memory -> {
                 buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.ProcedureInvalid -> {
+                buf.putInt(5)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -4464,6 +6687,89 @@ public object FfiConverterTypeGraphFindingKind: FfiConverterRustBuffer<GraphFind
     override fun allocationSize(value: GraphFindingKind) = 4UL
 
     override fun write(value: GraphFindingKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * A task run's status (`TaskRunStatus`).
+ */
+
+enum class ObservedStatus {
+    
+    /**
+     * `Created`.
+     */
+    CREATED,
+    /**
+     * `Blocked`.
+     */
+    BLOCKED,
+    /**
+     * `Ready`.
+     */
+    READY,
+    /**
+     * `Planning`.
+     */
+    PLANNING,
+    /**
+     * `AwaitingApproval`.
+     */
+    AWAITING_APPROVAL,
+    /**
+     * `Running`.
+     */
+    RUNNING,
+    /**
+     * `Verifying`.
+     */
+    VERIFYING,
+    /**
+     * `Retrying`.
+     */
+    RETRYING,
+    /**
+     * `Completed`.
+     */
+    COMPLETED,
+    /**
+     * `Failed`.
+     */
+    FAILED,
+    /**
+     * `Escalated`.
+     */
+    ESCALATED,
+    /**
+     * `Cancelled`.
+     */
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeObservedStatus: FfiConverterRustBuffer<ObservedStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        ObservedStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ObservedStatus) = 4UL
+
+    override fun write(value: ObservedStatus, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -4917,6 +7223,70 @@ public object FfiConverterOptionalTypeFrameTetherRecord: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeFrameTetherRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor?> {
+    override fun read(buf: ByteBuffer): ObservedExecutor? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeObservedExecutor.read(buf)
+    }
+
+    override fun allocationSize(value: ObservedExecutor?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeObservedExecutor.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ObservedExecutor?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeObservedExecutor.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeObservedFormation: FfiConverterRustBuffer<ObservedFormation?> {
+    override fun read(buf: ByteBuffer): ObservedFormation? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeObservedFormation.read(buf)
+    }
+
+    override fun allocationSize(value: ObservedFormation?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeObservedFormation.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ObservedFormation?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeObservedFormation.write(value, buf)
         }
     }
 }
@@ -5503,6 +7873,174 @@ public object FfiConverterSequenceTypeInputBindingRecord: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeObservedArtifact: FfiConverterRustBuffer<List<ObservedArtifact>> {
+    override fun read(buf: ByteBuffer): List<ObservedArtifact> {
+        val len = buf.getInt()
+        return List<ObservedArtifact>(len) {
+            FfiConverterTypeObservedArtifact.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ObservedArtifact>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeObservedArtifact.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ObservedArtifact>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeObservedArtifact.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeObservedHabitChoice: FfiConverterRustBuffer<List<ObservedHabitChoice>> {
+    override fun read(buf: ByteBuffer): List<ObservedHabitChoice> {
+        val len = buf.getInt()
+        return List<ObservedHabitChoice>(len) {
+            FfiConverterTypeObservedHabitChoice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ObservedHabitChoice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeObservedHabitChoice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ObservedHabitChoice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeObservedHabitChoice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeObservedPolicyNote: FfiConverterRustBuffer<List<ObservedPolicyNote>> {
+    override fun read(buf: ByteBuffer): List<ObservedPolicyNote> {
+        val len = buf.getInt()
+        return List<ObservedPolicyNote>(len) {
+            FfiConverterTypeObservedPolicyNote.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ObservedPolicyNote>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeObservedPolicyNote.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ObservedPolicyNote>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeObservedPolicyNote.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeObservedTask: FfiConverterRustBuffer<List<ObservedTask>> {
+    override fun read(buf: ByteBuffer): List<ObservedTask> {
+        val len = buf.getInt()
+        return List<ObservedTask>(len) {
+            FfiConverterTypeObservedTask.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ObservedTask>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeObservedTask.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ObservedTask>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeObservedTask.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeObservedTaskRun: FfiConverterRustBuffer<List<ObservedTaskRun>> {
+    override fun read(buf: ByteBuffer): List<ObservedTaskRun> {
+        val len = buf.getInt()
+        return List<ObservedTaskRun>(len) {
+            FfiConverterTypeObservedTaskRun.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ObservedTaskRun>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeObservedTaskRun.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ObservedTaskRun>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeObservedTaskRun.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeOperationCount: FfiConverterRustBuffer<List<OperationCount>> {
+    override fun read(buf: ByteBuffer): List<OperationCount> {
+        val len = buf.getInt()
+        return List<OperationCount>(len) {
+            FfiConverterTypeOperationCount.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<OperationCount>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeOperationCount.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<OperationCount>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeOperationCount.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRecallHit: FfiConverterRustBuffer<List<RecallHit>> {
     override fun read(buf: ByteBuffer): List<RecallHit> {
         val len = buf.getInt()
@@ -5717,6 +8255,45 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskRunStatusKind.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterString.write(v, buf)
         }
     }
 }

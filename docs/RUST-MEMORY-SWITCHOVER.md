@@ -1,6 +1,6 @@
 # Switching the memory layer over to Rust
 
-**Status: design.** Slice 1 (read-only recall over a bank file) is built beside this document; everything after it is a plan. Every default below is stated so the owner can overrule it; none needs an answer to proceed.
+**Status: design, slices 1 and 6 built.** Slice 1 (read-only recall over a bank file) and slice 6 (the native procedure store and the observer call, below) are built; the rest is a plan, and slices 2 to 4 are in other hands. Every default below is stated so the owner can overrule it; none needs an answer to proceed.
 
 ## The ruling this follows
 
@@ -54,7 +54,7 @@ Each row is one export family. Names are the plan; the first row is slice 1.
 | `bank_open(path)`, `bank_commit(handle, expected_revision, mutation)`, `bank_revision`, keyed reads, `bank_vectors_load/save`, `bank_close` | The Rust-owned store. `commit` takes the mutation records and answers whether the revision matched. | 4 |
 | `memory_banks_*` (`register_workflow`, `parents_of`, `project_workflows`, the registry) | Lineage and the bank registry. | 4 |
 | `consolidate_step(handle, pass, options)` | One consolidation pass family per call (sectioning and tags, condensation, contrast and variants, associations, recollection, the size-budget and action folds); Rust reads the bank, Kotlin supplies any model output it asks for as a second call. | 5 |
-| `habit_*` (`record_trace`, `fold`, `offers`, `replay_template`, `decide`, `observe_event`) over a native procedure store | The habit and macro-maker logic. | 6 |
+| `NativeProcedureStore` (`open`, `read`, `trace_operations`, `traces_for`, `artifact`, `commit`) and `NativeHabitObservers::observe_event` (`aive-ffi/src/habits.rs`) | The native procedure store (one workflow bank per object, in the file Kotlin chose) and one call per workflow event through the verification, decision, flag and replay observers. The rest of the habit logic (`fold`, `offers`, `replay_template`, `decide`) has no export yet: it reads what the store and the observers already hand over. | 6 (built) |
 
 The ABI version is bumped in every slice that changes an export; bindings are regenerated last with `scripts/generate-ffi-bindings.sh`.
 
@@ -67,7 +67,7 @@ Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` ca
 3. **Whole-bank reads** for the Memory Web, inspection and export.
 4. **The Rust-owned store and lineage**: Kotlin stops opening the bank on native targets. This is the slice that needs a migration-free cut (no backwards compatibility: the file format is unchanged, so there is nothing to migrate).
 5. **Consolidation** in the order the Rust passes were built.
-6. **Habits and the macro maker**, with the workflow observers called once per workflow event.
+6. **Habits and the macro maker** (built for the store and the observers): `NativeProcedureStore` owns a workflow's procedure bank outright, since a procedure bank is a file of its own that Kotlin shares no connection to (the rule is the one slice 4 gives the memory banks: a file opened here is not opened by `SqlProcedureStore` at the same time); `observe_event` is one call per workflow event and records nothing: it returns the receipts for the host's opt-in sink, the story notes, the executor-habit choices and the replay ledger's new text. The app's `MemoryLayerController` is not yet handed either, as slice 1's recall is not yet handed to it. Not exported yet: the formation, offers, replay-template and decision logic as calls of their own, the macro maker, and the model-backed caution clerk (stays Kotlin; the flag observer runs without it).
 7. **Delete what is superseded and replaced**, per target, only after the Rust path has run green in CI.
 
 ## Defaults the owner may overrule
@@ -77,3 +77,6 @@ Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` ca
 - Recall results return ids, kind, text and scores, not the whole node graph.
 - The web keeps the Kotlin layer; no wasm32 binding is planned for this work.
 - Keyed subgraph recall (`subgraphRecall`, off in Kotlin, never tried on a device) is not ported; the Rust recall reads the bank through the budgeted snapshot. The pair summary Kotlin writes at recall when consolidation has not yet is not written by Rust recall (a recall does not write); the consolidation caller fills it.
+- Slice 6: the procedure store is Rust-owned from the first call rather than waiting for slice 4, because its file is separate from the memory bank and nothing in Kotlin shares a connection to it. Kotlin must not open a file the native store has open.
+- Slice 6: the observers' replay ledger stays Kotlin's to persist: its text goes in and the new text comes out, so the keeper's settings and the `Settings` store are untouched. The effect-habit question (is a reference proposable now) is asked back through the foreign trait `HabitRefProposer`, the one Rust-to-Kotlin callback this work has, because the answer reads Kotlin's formed habits.
+- Slice 6: a `Distributed` placement is carried as a flag on the executor it wraps (one level, as `Distributed` itself allows); an invalid write to a procedure bank is `FfiError::ProcedureInvalid` (Kotlin's `IllegalArgumentException`), everything else the same `NativeCoreUnavailable` as every native call.
