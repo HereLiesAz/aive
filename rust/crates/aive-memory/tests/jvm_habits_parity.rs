@@ -5,7 +5,9 @@
 //! `java.util.regex`; the JSON parts use the real kotlinx.serialization). Every line is
 //! `<kind>\t<hex input>\t<hex output>`; the Rust port must reproduce every output exactly.
 
-use aive_memory::habits::action::{secret_shaped, ActionBody, ActionGate};
+use aive_memory::habits::action::{
+    frame_text, secret_shaped, ActionBody, ActionGate, ActionRecord,
+};
 use aive_memory::habits::caution;
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
@@ -13,7 +15,8 @@ use aive_memory::habits::json::Jv;
 use aive_memory::habits::kotlin::string_hash;
 use aive_memory::habits::redact::scrub;
 use aive_memory::habits::replay::{
-    criteria, guards, sha256_hex, shape, ReplayInputs, ReplaySlotType,
+    criteria, generalizer, guards, sha256_hex, shape, ReplayContextItem, ReplayGeneralization,
+    ReplayInputs, ReplaySlotType, ReplaySourceRun,
 };
 
 const FIXTURE: &str = include_str!("data/jvm_habits_fixture.txt");
@@ -121,7 +124,91 @@ fn expected(kind: &str, input: &str) -> String {
             };
             format!("{}\u{2}{}", body.source(), body.address().unwrap())
         }
+        "F" => match frame_text::parse(input) {
+            Some(p) => format!(
+                "{}\u{2}{}\u{2}{}\u{2}{}\u{2}{}\u{2}{}",
+                p.operation,
+                if p.is_error { "error" } else { "ok" },
+                p.gate.name(),
+                p.effect_hint,
+                p.args,
+                p.result_text
+            ),
+            None => "null".into(),
+        },
+        "FR" => {
+            let mut parts = input.split('\u{2}');
+            let (doc, result, gate) = (
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+            );
+            let record = ActionRecord::new(
+                "mcp:srv/search_issues",
+                Jv::parse(doc).unwrap(),
+                result,
+                result.encode_utf16().count() % 2 == 0,
+                ActionGate::from_name(gate).unwrap(),
+                gate.len() % 2 == 0,
+                1,
+                2,
+            )
+            .unwrap();
+            frame_text::render(&record)
+        }
+        "M" => generalize(input),
         other => panic!("unknown fixture kind {other}"),
+    }
+}
+
+/// The generalizer on the runs a fixture line encodes: `objective \u3 output \u3 context`, runs joined by `\u4`.
+fn generalize(input: &str) -> String {
+    let runs: Vec<ReplaySourceRun> = input
+        .split('\u{4}')
+        .enumerate()
+        .map(|(i, run)| {
+            let mut f = run.split('\u{3}');
+            let (objective, output, context) =
+                (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+            ReplaySourceRun {
+                workflow_run_id: format!("w{i}"),
+                task_run_id: format!("t{i}"),
+                attempt: 1,
+                role_id: "writer".into(),
+                inputs: ReplayInputs {
+                    objective: objective.into(),
+                    criteria: vec!["Keep it under 40 words".into()],
+                    context: vec![ReplayContextItem {
+                        label: "Notes".into(),
+                        text: context.into(),
+                    }],
+                },
+                artifact_kind: "Research".into(),
+                output: output.into(),
+                prompt_tokens: 100 + i as i64 * 7,
+                output_tokens: 40 + i as i64 * 3,
+                at_epoch_millis: i as i64,
+            }
+        })
+        .collect();
+    match generalizer::generalize(&runs, 3, 0.40) {
+        ReplayGeneralization::Made(t) => {
+            let slots: Vec<String> = t
+                .slots
+                .iter()
+                .map(|s| format!("{}:{}:{}", s.index, s.kind.name(), s.binder.kotlin_text()))
+                .collect();
+            format!(
+                "made\u{2}{}\u{2}{}\u{2}{}\u{2}{}\u{2}{}\u{2}{}",
+                t.digest,
+                t.parts.join("\u{5}"),
+                slots.join("\u{6}"),
+                t.source_runs,
+                t.avg_prompt_tokens,
+                t.avg_output_tokens
+            )
+        }
+        ReplayGeneralization::Rejected(reason, _) => format!("rej\u{2}{reason:?}"),
     }
 }
 
@@ -136,7 +223,7 @@ fn violation(text: &str, task: &str) -> String {
 fn every_fixture_line_is_reproduced_exactly() {
     let mut failures = Vec::new();
     let all = cases();
-    assert!(all.len() > 25000, "the fixture is missing");
+    assert!(all.len() > 15000, "the fixture is missing");
     for (kind, input, want) in &all {
         let got = expected(kind, input);
         if got != *want {

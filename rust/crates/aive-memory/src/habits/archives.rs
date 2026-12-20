@@ -1,0 +1,192 @@
+//! A single workflow's explicit procedure export and import (`ProcedureArchives.kt`). Import is an explicit
+//! keeper operation, never an MCP side effect. Referential, cryptographic and lineage provenance checks
+//! happen before any storage mutation; an import adds what it carries beside what the bank holds and
+//! removes or replaces nothing.
+
+use super::kotlin::{len_utf16, take_utf16};
+use super::store::{
+    validate_snapshot, EpisodeId, ProcedureEvidence, ProcedureMutation, ProcedureReference,
+    ProcedureSnapshot,
+};
+use super::trace::ProcedureTrace;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+
+const MAX_ARCHIVE_CHARS: usize = 4_000_000;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProcedureArchive {
+    #[serde(default = "one")]
+    format_version: i32,
+    workflow_id: String,
+    snapshot: ProcedureSnapshot,
+}
+
+fn one() -> i32 {
+    1
+}
+
+/// The archive text of `snapshot`, for `workflow_id`'s own records only.
+pub fn export(workflow_id: &str, snapshot: &ProcedureSnapshot) -> Result<String, String> {
+    if !snapshot
+        .definitions
+        .iter()
+        .all(|d| d.reference.workflow_id == workflow_id)
+        || !snapshot.traces.iter().all(|t| t.workflow_id == workflow_id)
+        || !snapshot
+            .artifacts
+            .iter()
+            .all(|a| a.workflow_id == workflow_id)
+    {
+        return Err("An archive holds one workflow's records".into());
+    }
+    serde_json::to_string(&ProcedureArchive {
+        format_version: 1,
+        workflow_id: workflow_id.into(),
+        snapshot: snapshot.clone(),
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Reads an archive for `destination_workflow_id`, refusing anything that is not exactly what it says it is.
+pub fn decode(
+    serialized: &str,
+    destination_workflow_id: &str,
+    available_source_episodes: &HashSet<String>,
+) -> Result<ProcedureSnapshot, String> {
+    if len_utf16(serialized) > MAX_ARCHIVE_CHARS {
+        return Err("Procedure archive exceeds size limit".into());
+    }
+    let archive: ProcedureArchive = serde_json::from_str(serialized).map_err(|e| e.to_string())?;
+    if archive.format_version != 1 {
+        return Err("Unsupported procedural memory archive".into());
+    }
+    if archive.workflow_id != destination_workflow_id {
+        return Err("Cross-workflow procedure import is not permitted".into());
+    }
+    let imported = archive.snapshot;
+    // Duplicate identities, referential integrity and workflow isolation.
+    validate_snapshot(destination_workflow_id, &imported)?;
+    for a in &imported.artifacts {
+        a.verify()?;
+    }
+    if !imported.definitions.iter().all(|d| {
+        d.source_episode_ids
+            .iter()
+            .all(|e| available_source_episodes.contains(&e.value))
+    }) {
+        return Err("Imported procedure cites a missing or non-lineage episode".into());
+    }
+    if !imported
+        .evidence
+        .iter()
+        .all(|e| available_source_episodes.contains(&e.source_episode_id.value))
+    {
+        return Err("Imported procedure evidence cites a missing episode".into());
+    }
+    let digests: HashSet<&str> = imported
+        .artifacts
+        .iter()
+        .map(|a| a.digest.as_str())
+        .collect();
+    if !imported
+        .definitions
+        .iter()
+        .all(|d| digests.contains(d.content_digest.as_str()))
+    {
+        return Err(
+            "Every imported procedure requires its original content-addressed source".into(),
+        );
+    }
+    Ok(imported)
+}
+
+fn take_last_utf16(text: &str, n: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let from = units.len().saturating_sub(n);
+    String::from_utf16_lossy(&units[from..])
+}
+
+/// What importing `incoming` deposits into `held`: EVERY procedure version, evidence record and receipt it
+/// carries, as new records beside what the bank holds, under ids made new by `prefix` (a procedure's name,
+/// an evidence id and receipt, a trace's task run), so the same document imported twice is held twice and
+/// weighs that way. Nothing held is replaced or removed. The one exception is a source (artifact): it is
+/// addressed by the SHA-256 of its own bytes, so a source the bank already holds byte for byte is the same
+/// record and is not repeated.
+pub fn added_with(
+    incoming: &ProcedureSnapshot,
+    prefix: &str,
+    held: &ProcedureSnapshot,
+) -> ProcedureMutation {
+    let renamed = |r: &ProcedureReference| ProcedureReference {
+        workflow_id: r.workflow_id.clone(),
+        name: format!(
+            "{prefix}{}",
+            take_utf16(&r.name, 128usize.saturating_sub(len_utf16(prefix)))
+        ),
+        version: r.version,
+    };
+    let refs: Vec<(ProcedureReference, ProcedureReference)> = incoming
+        .definitions
+        .iter()
+        .map(|d| (d.reference.clone(), renamed(&d.reference)))
+        .collect();
+    let find = |r: &ProcedureReference| {
+        refs.iter()
+            .find(|(old, _)| old == r)
+            .map(|(_, new)| new.clone())
+    };
+    let mut receipts: BTreeMap<String, ProcedureTrace> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for t in &incoming.traces {
+        let key = t.receipt_key();
+        let mut copy = t.clone();
+        copy.task_run_id = take_last_utf16(&format!("{prefix}{}", t.task_run_id), 256);
+        if receipts.insert(key.clone(), copy).is_none() {
+            order.push(key);
+        }
+    }
+    let held_digests: HashSet<&str> = held.artifacts.iter().map(|a| a.digest.as_str()).collect();
+    ProcedureMutation {
+        definitions_to_add: incoming
+            .definitions
+            .iter()
+            .map(|d| {
+                let mut copy = d.clone();
+                copy.reference = find(&d.reference).expect("a definition's own reference");
+                copy
+            })
+            .collect(),
+        evidence_to_add: incoming
+            .evidence
+            .iter()
+            .filter_map(|e| {
+                let procedure = find(&e.procedure)?;
+                Some(ProcedureEvidence {
+                    id: take_last_utf16(&format!("{prefix}{}", e.id), 128),
+                    procedure,
+                    receipt_id: receipts
+                        .get(&e.receipt_id)
+                        .map_or_else(|| e.receipt_id.clone(), ProcedureTrace::receipt_key),
+                    source_episode_id: EpisodeId {
+                        value: e.source_episode_id.value.clone(),
+                    },
+                    task_run_id: e.task_run_id.clone(),
+                    outcome: e.outcome,
+                    recorded_at_epoch_millis: e.recorded_at_epoch_millis,
+                })
+            })
+            .collect(),
+        traces_to_add: order.iter().map(|k| receipts[k].clone()).collect(),
+        artifacts_to_add: incoming
+            .artifacts
+            .iter()
+            .filter(|a| !held_digests.contains(a.digest.as_str()))
+            .cloned()
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

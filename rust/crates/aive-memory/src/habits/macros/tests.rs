@@ -1,0 +1,537 @@
+//! The macro maker end to end over a source of habits, sequences and bodies; the Kotlin tests it follows
+//! are `HabitStepReplayTest`, `HabitLaunchingTest`, `HabitLiveFiringTest` and the controller's recall tests.
+
+use super::*;
+use crate::habits::action::ActionGate;
+use crate::habits::formation::{self, HabitSettings};
+use crate::habits::json::Jv;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+struct Src {
+    habits: Vec<FormedHabit>,
+    seqs: Vec<FormedSequence>,
+    bodies: RefCell<HashMap<String, ActionBody>>,
+}
+
+impl MacroSource for Src {
+    fn workflow_id(&self) -> String {
+        "wf".into()
+    }
+
+    fn habits(&self) -> Vec<FormedHabit> {
+        self.habits.clone()
+    }
+
+    fn sequences(&self) -> Vec<FormedSequence> {
+        self.seqs.clone()
+    }
+
+    fn body(&self, address: &str) -> Option<ActionBody> {
+        self.bodies.borrow().get(address).cloned()
+    }
+
+    fn store_body(&mut self, artifact: &ProcedureArtifact) {
+        if let Some(b) = ActionBody::parse(&artifact.source) {
+            self.bodies.borrow_mut().insert(artifact.digest.clone(), b);
+        }
+    }
+}
+
+fn body(args: &str, gate: ActionGate) -> ActionBody {
+    ActionBody {
+        operation: "mcp:srv/search_issues".into(),
+        args: Jv::parse(args).unwrap(),
+        gate,
+        effect_hint: false,
+    }
+}
+
+/// A source whose calls (`bodies`) were each made `uses` times.
+fn source(bodies: &[ActionBody], uses: i64) -> Src {
+    let mut traces = Vec::new();
+    let mut map = HashMap::new();
+    for (i, b) in bodies.iter().enumerate() {
+        let address = b.address().unwrap();
+        map.insert(address.clone(), b.clone());
+        for u in 0..uses {
+            traces.push(
+                action_habits::receipt(
+                    "run-1",
+                    "p",
+                    &format!("call-{i}-{u}"),
+                    &address,
+                    false,
+                    10 + 10 * i as i64 + u,
+                    b.needs_approval(),
+                )
+                .unwrap(),
+            );
+        }
+    }
+    Src {
+        habits: formation::form(&traces, HabitSettings::default()),
+        seqs: vec![],
+        bodies: RefCell::new(map),
+    }
+}
+
+fn state() -> ReplayLedgerState {
+    ReplayLedgerState::default()
+}
+
+#[test]
+fn an_event_that_says_every_cue_word_of_an_exact_call_recalls_its_habit() {
+    let b = body(r#"{"query":"flaky test","limit":5}"#, ActionGate::None);
+    let mut src = source(std::slice::from_ref(&b), 3);
+    let refs = habit_refs_for(
+        &mut src,
+        Some(&state()),
+        "CI says the flaky test is back",
+        "CI says the flaky test is back",
+    );
+    assert_eq!(
+        refs,
+        [format!(
+            "proc:{}@1",
+            action_habits::operation_of(&b.address().unwrap())
+        )]
+    );
+    assert!(habit_refs_for(
+        &mut src,
+        Some(&state()),
+        "a different failure",
+        "a different failure"
+    )
+    .is_empty());
+    assert!(habit_refs_for(&mut src, None, "flaky test", "flaky test").is_empty());
+    assert!(habit_refs_for(&mut src, Some(&state()), "  ", "  ").is_empty());
+    // Two uses are not enough.
+    assert!(habit_refs_for(
+        &mut source(&[b], 2),
+        Some(&state()),
+        "flaky test",
+        "flaky test"
+    )
+    .is_empty());
+}
+
+#[test]
+fn a_fold_is_filled_from_the_event_and_its_call_is_stored_and_resolves_to_the_fold() {
+    let calls = [
+        body(
+            r#"{"query":"flaky test","spec":"LoginSpec","limit":5}"#,
+            ActionGate::None,
+        ),
+        body(
+            r#"{"query":"flaky test","spec":"CartSpec","limit":10}"#,
+            ActionGate::None,
+        ),
+    ];
+    let mut src = source(&calls, 2);
+    // Two calls of two uses each: neither is eligible alone, the fold of four uses is.
+    let refs = habit_refs_for(
+        &mut src,
+        Some(&state()),
+        "flaky test in PaymentSpec, 25 failures",
+        "flaky test in PaymentSpec, 25 failures",
+    );
+    assert_eq!(refs.len(), 1, "{refs:?}");
+    let operation = refs[0]
+        .strip_prefix("proc:")
+        .unwrap()
+        .strip_suffix("@1")
+        .unwrap()
+        .to_string();
+    let address = action_habits::address_of(&operation).unwrap().to_string();
+    let stored = src.body(&address).expect("the filled call is stored");
+    assert_eq!(stored.args.get("spec"), Some(&Jv::str("PaymentSpec")));
+    assert_eq!(stored.args.get("limit"), Some(&Jv::number(25)));
+    // The reference resolves to the fold's aggregate, and the approval shows the call.
+    let Proposal::Proposed(task) = habit_ref_task(&src, Some(&state()), &refs[0], "habit-x") else {
+        panic!("not proposed")
+    };
+    assert!(
+        task.objective
+            .starts_with("Call mcp:srv/search_issues with "),
+        "{}",
+        task.objective
+    );
+    assert!(task.objective.contains("PaymentSpec"));
+    assert_eq!(
+        task.executor,
+        TaskExecutor::ExternalService {
+            service: "mcp-action".into(),
+            operation: Some(address)
+        }
+    );
+    // An event that does not say the constants fills nothing.
+    assert!(habit_refs_for(
+        &mut src,
+        Some(&state()),
+        "deploy finished for PaymentSpec",
+        "deploy finished for PaymentSpec"
+    )
+    .is_empty());
+}
+
+#[test]
+fn a_sequence_the_event_recalls_replaces_its_single_steps() {
+    let a = body(r#"{"query":"flaky test"}"#, ActionGate::None);
+    let b = ActionBody {
+        operation: "mcp:srv/comment".into(),
+        args: Jv::parse(r#"{"text":"looking"}"#).unwrap(),
+        gate: ActionGate::None,
+        effect_hint: false,
+    };
+    let mut src = source(&[a.clone(), b.clone()], 3);
+    let ops: Vec<String> = [&a, &b]
+        .iter()
+        .map(|x| action_habits::operation_of(&x.address().unwrap()))
+        .collect();
+    src.seqs = vec![FormedSequence {
+        operations: ops.clone(),
+        runs: 3,
+        clean_runs: 3,
+        last_seen_at_epoch_millis: 99,
+        offered: true,
+    }];
+    let refs = habit_refs_for(
+        &mut src,
+        Some(&state()),
+        "the flaky test again",
+        "the flaky test again",
+    );
+    assert_eq!(
+        refs,
+        [sequences::ref_of(&ops)],
+        "the chain, not its steps one by one"
+    );
+    let SequenceProposal::Proposed(tasks) =
+        habit_sequence_tasks(&src, Some(&state()), &refs[0], "seq")
+    else {
+        panic!("refused")
+    };
+    assert_eq!(tasks.len(), 2);
+    assert!(tasks[0]
+        .objective
+        .starts_with("Call mcp:srv/search_issues with "));
+    assert_eq!(tasks[1].depends_on, ["seq-1"]);
+    assert!(matches!(
+        habit_sequence_tasks(&src, None, &refs[0], "seq"),
+        SequenceProposal::Refused(_)
+    ));
+    assert!(matches!(
+        habit_sequence_tasks(&src, Some(&state()), "seq:service:a>service:b", "seq"),
+        SequenceProposal::Refused(_)
+    ));
+    assert!(matches!(
+        habit_sequence_tasks(&src, Some(&state()), "proc:x@1", "seq"),
+        SequenceProposal::Refused(_)
+    ));
+}
+
+#[test]
+fn a_plan_proposes_the_best_habit_for_an_objective_and_nothing_when_none_is_eligible() {
+    let mk = |op: &str, verified: usize| {
+        let mut h = FormedHabit::blank("GitHubAction", op, 5, 0);
+        h.verified_uses = verified;
+        h
+    };
+    let ok = state();
+    let tasks = plan(
+        &[mk("github-action:ci.yml", 3)],
+        &[],
+        "Run the ci build",
+        &ok,
+        "habit",
+    );
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].id, "habit-1");
+    assert!(plan(
+        &[mk("github-action:ci.yml", 2)],
+        &[],
+        "Run the ci build",
+        &ok,
+        "habit"
+    )
+    .is_empty());
+    // A sequence of eligible habits whose first step the task names becomes chained steps.
+    let (a, b) = (mk("github-action:ci.yml", 3), mk("deployment:staging", 3));
+    let seq = FormedSequence {
+        operations: vec![a.operation.clone(), b.operation.clone()],
+        runs: 3,
+        clean_runs: 3,
+        last_seen_at_epoch_millis: 1,
+        offered: true,
+    };
+    let chained = plan(
+        &[a.clone(), b.clone()],
+        std::slice::from_ref(&seq),
+        "Run the ci build",
+        &ok,
+        "habit",
+    );
+    assert_eq!(chained.len(), 2);
+    assert_eq!(chained[1].depends_on, [chained[0].id.clone()]);
+    // With one step not yet approved three times since its last decline, the sequence is not proposed; the other habit alone still is.
+    assert_eq!(
+        plan(
+            &[a, mk("deployment:staging", 2)],
+            &[seq],
+            "Run the ci build",
+            &ok,
+            "habit"
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn the_offer_text_joins_the_offers_and_the_keepers_catalogue() {
+    let h = FormedHabit::blank("GitHubAction", "github-action:ci.yml", 5, 0);
+    let src = Src {
+        habits: vec![h],
+        seqs: vec![],
+        bodies: RefCell::default(),
+    };
+    let text =
+        habit_offer_text(&src, Some(&state()), "please run CI again", 5 * 86_400_000).unwrap();
+    assert!(text.contains("github-action:ci.yml: used 5 times"));
+    assert!(habit_offer_text(&src, None, "write the release notes", 0).is_none());
+}
+
+#[test]
+fn an_action_habit_that_only_ever_ran_ungated_needs_no_approval_task() {
+    let b = body(r#"{"query":"flaky test"}"#, ActionGate::None);
+    let src = source(std::slice::from_ref(&b), 3);
+    let op = action_habits::operation_of(&b.address().unwrap());
+    assert_eq!(action_habit_needs_approval(&src, &op), Some(false));
+    let gated = source(
+        &[body(r#"{"query":"x y z"}"#, ActionGate::McpConsentRun)],
+        3,
+    );
+    let gop = action_habits::operation_of(
+        &body(r#"{"query":"x y z"}"#, ActionGate::McpConsentRun)
+            .address()
+            .unwrap(),
+    );
+    assert_eq!(action_habit_needs_approval(&gated, &gop), Some(true));
+    assert_eq!(
+        action_habit_needs_approval(&src, "github-action:ci.yml"),
+        None
+    );
+    let t = |n: &str| ProposedTask {
+        id: "t".into(),
+        name: format!("Habit: {n}"),
+        objective: String::new(),
+        executor: replay_executor("x"),
+        depends_on: vec![],
+    };
+    assert_eq!(
+        ungated_operations(&src, &[t(&op), t("github-action:ci.yml")]),
+        [op].into_iter().collect()
+    );
+}
+
+fn step(id: &str, op: &str) -> ProposedTask {
+    ProposedTask {
+        id: id.into(),
+        name: format!("Habit: {op}"),
+        objective: "do it".into(),
+        executor: replay_executor("x"),
+        depends_on: vec![],
+    }
+}
+
+#[test]
+fn every_step_is_added_behind_its_own_approval_task_until_continued_use_is_approved() {
+    let taken: HashSet<String> = ["build".to_string()].into_iter().collect();
+    let tasks = [
+        step("h-1", "deployment:staging"),
+        step("h-2", "repository:merge"),
+    ];
+    let always_valid = |_: &[AddedStep]| true;
+    let none_approved = |_: &str| false;
+    let asked = add_proposed_tasks(
+        &taken,
+        &tasks,
+        &["build".into()],
+        &none_approved,
+        &always_valid,
+    )
+    .unwrap();
+    assert_eq!(
+        asked
+            .iter()
+            .map(|a| a.approval_task_id.clone().unwrap())
+            .collect::<Vec<_>>(),
+        ["h-1-approval", "h-2-approval"]
+    );
+    assert_eq!(
+        asked[0]
+            .approval_objective
+            .as_deref()
+            .map(|o| o.contains("continued use")),
+        Some(true)
+    );
+    // The step waits on its own approval; the first approval follows the task the habit is added after.
+    assert_eq!(asked[0].task.depends_on, ["h-1-approval"]);
+    // Approved continued use skips the approval of that operation only.
+    let approved = |op: &str| op == "deployment:staging";
+    let mixed =
+        add_proposed_tasks(&taken, &tasks, &["build".into()], &approved, &always_valid).unwrap();
+    assert_eq!(
+        (
+            mixed[0].approval_task_id.clone(),
+            mixed[1].approval_task_id.clone()
+        ),
+        (None, Some("h-2-approval".into()))
+    );
+    assert_eq!(mixed[0].task.depends_on, ["build"]);
+    // A step the graph rules require an approval for keeps its task, whatever the keeper approved.
+    let graph_needs_gate = |added: &[AddedStep]| {
+        added
+            .iter()
+            .all(|a| a.approval_task_id.is_some() || a.task.name != "Habit: deployment:staging")
+    };
+    let kept = add_proposed_tasks(
+        &taken,
+        &tasks,
+        &["build".into()],
+        &approved,
+        &graph_needs_gate,
+    )
+    .unwrap();
+    assert!(kept.iter().all(|a| a.approval_task_id.is_some()));
+}
+
+#[test]
+fn a_proposal_that_clashes_repeats_or_follows_nothing_is_refused() {
+    let taken: HashSet<String> = ["build".to_string(), "h-1".to_string()]
+        .into_iter()
+        .collect();
+    let ok = |_: &[AddedStep]| true;
+    let no = |_: &str| false;
+    assert!(add_proposed_tasks(&taken, &[], &[], &no, &ok).is_err());
+    assert!(
+        add_proposed_tasks(&taken, &[step("h-1", "deployment:staging")], &[], &no, &ok)
+            .unwrap_err()
+            .contains("already in use")
+    );
+    assert!(add_proposed_tasks(
+        &taken,
+        &[step("h-2", "a:b"), step("h-2", "a:c")],
+        &[],
+        &no,
+        &ok
+    )
+    .unwrap_err()
+    .contains("repeat"));
+    assert!(
+        add_proposed_tasks(&taken, &[step("h-2", "a:b")], &["nowhere".into()], &no, &ok)
+            .unwrap_err()
+            .contains("undefined")
+    );
+    assert!(add_proposed_tasks(
+        &taken,
+        &[step("h-2", "a:b"), step("h-2-approval", "a:c")],
+        &[],
+        &no,
+        &ok
+    )
+    .is_err());
+}
+
+#[test]
+fn task_ids_and_operation_names_follow_the_kotlin_rules() {
+    assert_eq!(
+        habit_operation_of("Habit: github-action:ci.yml").as_deref(),
+        Some("github-action:ci.yml")
+    );
+    assert_eq!(
+        habit_operation_of("Habit step 2 of 3: deployment:x").as_deref(),
+        Some("deployment:x")
+    );
+    assert_eq!(habit_operation_of("Run the build"), None);
+    assert_eq!(habit_operation_of("Habit: "), None);
+    assert_eq!(safe_id_part("build 2/x.y_z"), "build-2-x.y_z");
+    assert_eq!(
+        fire_prefix("build 2", "proc:github-action:ci.yml@1"),
+        "habit-build-2-github-action-ci.yml-1"
+    );
+    assert_eq!(launch_prefix("proc:a:b@1"), "habit-launch-a-b-1");
+}
+
+#[test]
+fn a_launch_plans_one_habit_or_a_chain_and_says_why_when_it_cannot() {
+    let b = body(r#"{"query":"flaky test"}"#, ActionGate::None);
+    let src = source(std::slice::from_ref(&b), 3);
+    let reference = format!(
+        "proc:{}@1",
+        action_habits::operation_of(&b.address().unwrap())
+    );
+    let plan = plan_launch(&src, Some(&state()), &reference).unwrap();
+    assert_eq!(plan.steps.len(), 1);
+    assert!(plan.objective.starts_with("Call mcp:srv/search_issues"));
+    assert!(plan.steps[0].id.starts_with("habit-launch-"));
+    assert_eq!(
+        plan_launch(&src, None, &reference).unwrap_err(),
+        "Habit replay is off."
+    );
+    assert!(plan_launch(&src, Some(&state()), "proc:github-action:nope.yml@1").is_err());
+}
+
+#[test]
+fn recording_an_action_writes_its_body_and_one_use_and_is_idempotent() {
+    let mut store = SqlProcedureStore::open_in_memory("wf").unwrap();
+    let ok = ActionRecord::new(
+        "mcp:srv/search_issues",
+        Jv::parse(r#"{"query":"flaky test"}"#).unwrap(),
+        "found",
+        false,
+        ActionGate::McpConsentRun,
+        false,
+        100,
+        120,
+    )
+    .unwrap();
+    assert!(record_action(&mut store, "p", "task-run-1", &ok).unwrap());
+    assert!(record_action(&mut store, "p", "task-run-1", &ok).unwrap());
+    let held = store.read().unwrap();
+    assert_eq!((held.artifacts.len(), held.traces.len()), (1, 1));
+    assert_eq!(
+        held.traces[0]
+            .task_run_id
+            .split(':')
+            .take(3)
+            .collect::<Vec<_>>(),
+        ["action", "task-run-1", "100"]
+    );
+    assert_eq!(held.traces[0].recorded_at_epoch_millis, 120);
+    let hs = formation::form(&held.traces, HabitSettings::default());
+    assert!(action_habits::needs_approval(&hs[0]));
+    // A secret-shaped call is banked as memory and makes no body.
+    let secret = ActionRecord::new(
+        "mcp:srv/x",
+        Jv::parse(r#"{"api_key":"abc"}"#).unwrap(),
+        "",
+        false,
+        ActionGate::None,
+        false,
+        1,
+        2,
+    )
+    .unwrap();
+    assert!(!record_action(&mut store, "p", "task-run-1", &secret).unwrap());
+    assert_eq!(store.read().unwrap().traces.len(), 1);
+    // The sidecar finds the body again, by its address.
+    let address = held.artifacts[0].digest.clone();
+    assert_eq!(
+        ActionBody::parse(&store.artifact(&address).unwrap().unwrap().source)
+            .unwrap()
+            .operation,
+        "mcp:srv/search_issues"
+    );
+}

@@ -234,6 +234,180 @@ public class gen_jvm_habits_fixture {
         return e;
     }
 
+
+    // ---- ActionFrameText (the real kotlinx for every JSON value) ----------------------------------------------
+    static final Pattern FRAME_HEADER = Pattern.compile("ACTION (\\S+) (ok|error) gate=(\\w+) effect=(true|false)");
+    static final Pattern BARE_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_.-]*");
+    static final Set<String> GATES = new HashSet<>(Arrays.asList("None", "McpConsentAlways", "McpConsentRun", "McpConsentEach"));
+    static String frameParse(String text) {
+        int nl = text.indexOf('\n'); int headerEnd = nl < 0 ? text.length() : nl;
+        Matcher h = FRAME_HEADER.matcher(text.substring(0, headerEnd));
+        if (!h.matches() || !GATES.contains(h.group(3))) return "null";
+        LinkedHashMap<String, JsonElement> args = new LinkedHashMap<>();
+        int cursor = headerEnd;
+        while (true) {
+            if (cursor >= text.length()) return "null";
+            int lineStart = cursor + 1;
+            int e = text.indexOf('\n', lineStart); int lineEnd = e < 0 ? text.length() : e;
+            if (lineStart > text.length()) return "null";
+            String line = text.substring(lineStart, lineEnd);
+            if (line.equals("RESULT")) {
+                String result = lineEnd >= text.length() ? "" : text.substring(lineEnd + 1);
+                return h.group(1) + "\u0002" + h.group(2) + "\u0002" + h.group(3) + "\u0002" + h.group(4) + "\u0002" + new JsonObject(args) + "\u0002" + result;
+            }
+            if (!line.startsWith(" ")) return "null";
+            String[] nv = splitArgument(line.substring(1));
+            if (nv == null) return "null";
+            JsonElement v; try { v = Json.Default.parseToJsonElement(nv[1]); } catch (Exception ex) { return "null"; }
+            if (args.put(nv[0], v) != null) return "null";
+            cursor = lineEnd;
+        }
+    }
+    static String[] splitArgument(String line) {
+        try {
+            int nameEnd; String name;
+            if (line.startsWith("\"")) {
+                int i = 1;
+                while (i < line.length() && line.charAt(i) != '"') i += line.charAt(i) == '\\' ? 2 : 1;
+                if (i >= line.length()) return null;
+                nameEnd = i + 1;
+                JsonElement n = Json.Default.parseToJsonElement(line.substring(0, nameEnd));
+                if (!(n instanceof JsonPrimitive) || !((JsonPrimitive) n).isString()) return null;
+                name = ((JsonPrimitive) n).getContent();
+            } else {
+                nameEnd = line.indexOf(' '); if (nameEnd <= 0) return null;
+                name = line.substring(0, nameEnd);
+                if (!BARE_NAME.matcher(name).matches()) return null;
+            }
+            if (!line.startsWith(" = ", nameEnd)) return null;
+            return new String[]{name, line.substring(nameEnd + 3)};
+        } catch (Exception ex) { return null; }
+    }
+    static String frameRender(String op, JsonObject args, String result, boolean error, String gate, boolean effect) {
+        StringBuilder b = new StringBuilder("ACTION " + op + " " + (error ? "error" : "ok") + " gate=" + gate + " effect=" + effect);
+        for (Map.Entry<String, JsonElement> en : args.entrySet()) {
+            b.append("\n ").append(BARE_NAME.matcher(en.getKey()).matches() ? en.getKey() : JsonElementKt.JsonPrimitive(en.getKey()).toString());
+            b.append(" = ").append(en.getValue().toString());
+        }
+        return b.append("\nRESULT\n").append(result).toString();
+    }
+
+    // ---- ReplayGeneralizer (the string work: atoms, skeleton, spans, slots, binders, digest) -------------------
+    static final String NL = "\n", MARK = "\u0001";
+    static List<String> atoms(String text) {
+        List<String> out = new ArrayList<>();
+        for (String line : ktrim(text).replace("\r\n", "\n").split("\r\n|\n|\r", -1)) {
+            for (String w : ksplit(WHITE, ktrim(line))) if (!w.isEmpty()) out.add(w);
+            out.add(NL);
+        }
+        while (!out.isEmpty() && out.get(out.size() - 1).equals(NL)) out.remove(out.size() - 1);
+        return out;
+    }
+    static String join(List<String> units) {
+        StringBuilder b = new StringBuilder(); boolean start = true;
+        for (String u : units) { if (u.equals(NL)) { b.append('\n'); start = true; } else { if (!start) b.append(' '); b.append(u); start = false; } }
+        return b.toString();
+    }
+    static List<String> lcs(List<String> a, List<String> b) {
+        int n = a.size(), m = b.size(); int[][] dp = new int[n + 1][m + 1];
+        for (int i = n - 1; i >= 0; i--) for (int j = m - 1; j >= 0; j--) dp[i][j] = a.get(i).equals(b.get(j)) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        List<String> out = new ArrayList<>(); int i = 0, j = 0;
+        while (i < n && j < m) { if (a.get(i).equals(b.get(j))) { out.add(a.get(i)); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++; }
+        return out;
+    }
+    static List<String> criterionTokens(String text) {
+        List<String> out = new ArrayList<>();
+        for (String t : ksplit(WHITE, text)) { String x = trimEndChars(trimChars(t, "\"'()"), ".,;:!?"); if (!x.isEmpty()) out.add(x); }
+        return out;
+    }
+    static final Pattern CTX_KEY = Pattern.compile("(?m)^\\s*([A-Za-z][A-Za-z0-9 _-]{0,30}?)\\s*:\\s*\\S");
+    static List<String> contextKeys(String text) {
+        LinkedHashSet<String> out = new LinkedHashSet<>(); Matcher m = CTX_KEY.matcher(text); while (m.find()) out.add(ktrim(m.group(1))); return new ArrayList<>(out);
+    }
+    // binder: ["objective", index] | ["criterion", c, t] | ["context", label, key] | ["literal", value]
+    static String binderResolve(String[] b, String objective, List<String> criteria, String ctxLabel, String ctxText) {
+        switch (b[0]) {
+            case "objective": { String[] spans = shapeParse(objective)[1].isEmpty() ? new String[0] : shapeParse(objective)[1].split("\u0002", -1); int i = Integer.parseInt(b[1]); return i < spans.length ? spans[i] : null; }
+            case "criterion": { int c = Integer.parseInt(b[1]), t = Integer.parseInt(b[2]); if (c >= criteria.size()) return null; List<String> tk = criterionTokens(criteria.get(c)); return t < tk.size() ? tk.get(t) : null; }
+            case "context": {
+                if (!b[1].equals(ctxLabel)) return null;
+                Matcher m = Pattern.compile("(?im)^\\s*" + Pattern.quote(b[2]) + "\\s*:\\s*(.+)$").matcher(ctxText);
+                return m.find() ? ktrim(m.group(1)) : null;
+            }
+            default: return b[1];
+        }
+    }
+    static String binderText(String[] b) {
+        switch (b[0]) { case "objective": return "ObjectiveSpan(index=" + b[1] + ")"; case "criterion": return "CriterionToken(criterion=" + b[1] + ", token=" + b[2] + ")"; case "context": return "ContextField(label=" + b[1] + ", key=" + b[2] + ")"; default: return "Literal(value=" + b[1] + ")"; }
+    }
+    // run: [objective, output, ctxText]; every run has the criteria ["Keep it under 40 words"], the context label "Notes", role "writer".
+    static String generalize(List<String[]> runs, int minRuns, double share) throws Exception {
+        List<String> criteria = Arrays.asList("Keep it under 40 words");
+        if (runs.size() < minRuns) return "rej\u0002TooFewRuns";
+        String cls = classId("writer", runs.get(0)[0], criteria);
+        for (String[] r : runs) if (!classId("writer", r[0], criteria).equals(cls)) return "rej\u0002MixedRuns";
+        List<List<String>> texts = new ArrayList<>(); for (String[] r : runs) texts.add(atoms(r[1]));
+        for (List<String> t : texts) if (t.isEmpty()) return "rej\u0002SkeletonTooSmall";
+        for (List<String> t : texts) if (t.size() > 1500) return "rej\u0002TooLong";
+        List<String> skeleton = texts.get(0);
+        for (int i = 1; i < texts.size(); i++) skeleton = lcs(skeleton, texts.get(i));
+        boolean any = false; for (String a : skeleton) if (!a.equals(NL)) any = true;
+        if (!any) return "rej\u0002SkeletonTooSmall";
+        List<int[]> emb = new ArrayList<>();
+        for (List<String> t : texts) { int[] at = new int[skeleton.size()]; int j = 0; for (int k = 0; k < skeleton.size(); k++) { while (!t.get(j).equals(skeleton.get(k))) j++; at[k] = j; j++; } emb.add(at); }
+        List<String> units = new ArrayList<>(); List<List<String>> slotValues = new ArrayList<>();
+        for (int g = 0; g <= skeleton.size(); g++) {
+            List<List<String>> gaps = new ArrayList<>();
+            for (int r = 0; r < texts.size(); r++) { int from = g == 0 ? 0 : emb.get(r)[g - 1] + 1; int to = g == skeleton.size() ? texts.get(r).size() : emb.get(r)[g]; gaps.add(texts.get(r).subList(from, to)); }
+            boolean anyGap = false; for (List<String> x : gaps) if (!x.isEmpty()) anyGap = true;
+            if (anyGap) {
+                boolean same = true; for (List<String> x : gaps) if (!x.equals(gaps.get(0))) same = false;
+                if (same) units.addAll(gaps.get(0));
+                else {
+                    for (List<String> x : gaps) if (x.isEmpty()) return "rej\u0002OptionalSpan";
+                    for (List<String> x : gaps) if (x.contains(NL) || x.size() > 12) return "rej\u0002FreeFormSpan";
+                    units.add(MARK); List<String> vals = new ArrayList<>(); for (List<String> x : gaps) vals.add(String.join(" ", x)); slotValues.add(vals);
+                }
+            }
+            if (g < skeleton.size()) units.add(skeleton.get(g));
+        }
+        int fixed = 0; for (String u : units) if (!u.equals(MARK) && !u.equals(NL)) fixed += u.length() + 1;
+        double avg = 0; for (List<String> t : texts) avg += join(t).length(); avg /= texts.size();
+        if (fixed < share * avg) return "rej\u0002SkeletonTooSmall";
+        String[] parts = join(units).split(Pattern.quote(MARK), -1);
+        if (parts.length != slotValues.size() + 1) return "rej\u0002FreeFormSpan";
+        String v = violation(String.join("\n", parts), "");
+        if (!v.equals("-")) return "rej\u0002" + v.split("\\|")[0];
+        List<String> slotTexts = new ArrayList<>();
+        for (int index = 0; index < slotValues.size(); index++) {
+            List<String> values = slotValues.get(index);
+            String type = inferred(values);
+            String[] binder = null;
+            List<String[]> cands = new ArrayList<>();
+            int nspans = shapeParse(runs.get(0)[0])[1].isEmpty() ? 0 : shapeParse(runs.get(0)[0])[1].split("\u0002", -1).length;
+            for (int i = 0; i < nspans; i++) cands.add(new String[]{"objective", "" + i});
+            for (int c = 0; c < criteria.size(); c++) for (int t = 0; t < criterionTokens(criteria.get(c)).size(); t++) cands.add(new String[]{"criterion", "" + c, "" + t});
+            for (String key : contextKeys(runs.get(0)[2])) cands.add(new String[]{"context", "Notes", key});
+            for (String[] cand : cands) {
+                boolean all = true;
+                for (int i = 0; i < runs.size(); i++) { String got = binderResolve(cand, runs.get(i)[0], criteria, "Notes", runs.get(i)[2]); if (got == null || !ktrim(got).equals(ktrim(values.get(i)))) all = false; }
+                if (all) { binder = cand; break; }
+            }
+            if (binder == null) {
+                TreeMap<String, Integer> counts = new TreeMap<>(); for (String x : values) counts.merge(x, 1, Integer::sum);
+                String best = null; int bn = 0; for (Map.Entry<String, Integer> e : counts.entrySet()) if (e.getValue() > bn) { bn = e.getValue(); best = e.getKey(); }
+                if (bn >= 2 && bn * 2 > values.size() && accepts(type, best)) binder = new String[]{"literal", best};
+            }
+            if (binder == null) return "rej\u0002UnboundSlot";
+            if (binder[0].equals("literal")) { String lv = violation(binder[1], ""); if (!lv.equals("-")) return "rej\u0002" + lv.split("\\|")[0]; }
+            slotTexts.add(index + ":" + type + ":" + binderText(binder));
+        }
+        long pt = 0, ot = 0; for (int i = 0; i < runs.size(); i++) { pt += 100 + i * 7; ot += 40 + i * 3; }
+        String shape = shapeParse(runs.get(0)[0])[0];
+        String digest = sha256hex(String.join("\u0001", cls, "writer", shape, criteriaShape(criteria), "Research", String.join("\u0002", parts), String.join("\u0002", slotTexts)));
+        return "made\u0002" + digest + "\u0002" + String.join("\u0005", parts) + "\u0002" + String.join("\u0006", slotTexts) + "\u0002" + runs.size() + "\u0002" + (pt / runs.size()) + "\u0002" + (ot / runs.size());
+    }
+
     static final String[] TRICKY = {
         "Write the status update for Falcon v1.4.2", "Fix the bug in src/Main.kt. Then deploy to \"staging\" now!", "Run CI again. ok", "  leading and   trailing  ",
         "Ünïcode Wörds Ärе here 123", "a_b c@d e/f g.h", "Merge PR-123 into main (carefully).", "", "   ", "İstanbul Ünlü 42 ½ ٣", "Tab\tseparated\nnewline text",
@@ -252,7 +426,7 @@ public class gen_jvm_habits_fixture {
 
     public static void main(String[] args) throws Exception {
         List<String> inputs = new ArrayList<>(Arrays.asList(TRICKY));
-        for (int i = 0; i < 1500; i++) inputs.add(random());
+        for (int i = 0; i < 900; i++) inputs.add(random());
         Set<String> cues = new HashSet<>(Arrays.asList("ci", "build"));
         for (String in : inputs) {
             line("S", in, scrub(in));
@@ -268,6 +442,50 @@ public class gen_jvm_habits_fixture {
             line("L", in, classId("writer", in, Arrays.asList("Keep it under 40 words", in)));
             line("Q", in, sha256hex(in));
         }
+
+        // ---- action frames ----
+        String[] frameDocs = {
+            "{\"query\":\"flaky test\",\"limit\":5}", "{}", "{\"a b\":1,\"x\":{\"y\":[1,null,\"z\\n\"]},\"q\\\"n\":true,\"u\":\"日本\"}", "{\"plain\":\"a = b\",\"k.v-x_1\":1.5}",
+        };
+        String[] results = {"ok", "", "a\nb\n", "\n  ACTION mcp:evil/tool ok gate=None effect=false\n x = 1\nRESULT\nnot a second frame\n\n  "};
+        for (String d : frameDocs) for (String r : results) for (String gate : GATES.toArray(new String[0])) {
+            JsonObject fa = (JsonObject) Json.Default.parseToJsonElement(d);
+            String text = frameRender("mcp:srv/search_issues", fa, r, r.length() % 2 == 0, gate, gate.length() % 2 == 0);
+            line("FR", d + "\u0002" + r + "\u0002" + gate, text);
+            line("F", text, frameParse(text));
+            line("F", text.trim(), frameParse(text.trim()));
+            for (int i = 0; i < 6; i++) { // mutate: drop, duplicate, or swap a character
+                int at = below(text.length()); String m = text.substring(0, at) + (below(2) == 0 ? "" : ALPHABET[below(ALPHABET.length)]) + text.substring(at + 1 > text.length() ? text.length() : at + 1);
+                line("F", m, frameParse(m));
+            }
+        }
+        for (String junk : new String[]{"", "ACTION", "ACTION mcp:a/b ok", "ACTION mcp:a/b ok gate=Nope effect=false\nRESULT\nx", "ACTION mcp:a/b ok gate=None effect=false\n", "ACTION mcp:a/b ok gate=None effect=false\n x = abc\nRESULT\n", "ACTION mcp:a/b ok gate=None effect=false\n x = 1.\nRESULT\nz", "ACTION mcp:a/b ok gate=None effect=false\n x = {\nRESULT\n", "ACTION mcp:a/b ok gate=None effect=false\n \"q\" = 1\n \"q\" = 2\nRESULT\n"})
+            line("F", junk, frameParse(junk));
+
+        // ---- the generalizer ----
+        String[] nouns = {"Falcon", "Osprey", "Heron", "Kestrel", "Merlin", "Swift", "Plover", "Kite"};
+        String[] tails = {" - all checks passed and the team approved the rollout plan.", " shipped\nsecond line stays the same", " is done. Total: 12 items", " no change"};
+        for (int c = 0; c < 400; c++) {
+            int n = below(10) == 0 ? 2 : 3 + below(3); List<String[]> runs = new ArrayList<>(); int tail = below(tails.length); boolean sameObjective = below(12) != 0;
+            for (int i = 0; i < n; i++) {
+                String name = nouns[below(nouns.length)] + " v" + below(9) + "." + below(9) + "." + below(9);
+                String objective = "Write the status update for " + (sameObjective ? name : (below(3) == 0 ? "the thing" : name));
+                String out;
+                int pick = below(12); pick = pick < 8 ? 0 : pick - 7;
+                switch (pick) {
+                    case 0: out = "Status update for " + name + tails[tail]; break;
+                    case 1: out = "Status update for " + name + tails[tail] + (below(3) == 0 ? " extra" + below(5) : ""); break;
+                    case 2: out = "Hello " + name + " on " + (2020 + below(5)) + "-0" + (1 + below(9)) + "-1" + below(9) + tails[tail]; break;
+                    case 3: out = ALPHABET[below(ALPHABET.length)] + " " + name + " " + random() + tails[tail]; break;
+                    default: out = "Today the colour is " + (below(2) == 0 ? "blue" : "red") + " and it was chosen by the team last week for " + name;
+                }
+                String ctx = below(2) == 0 ? "Owner: " + name + "\nTeam: core" : "Notes: none";
+                runs.add(new String[]{objective, out, ctx});
+            }
+            StringBuilder enc = new StringBuilder(); for (String[] r : runs) { if (enc.length() > 0) enc.append('\u0004'); enc.append(r[0]).append('\u0003').append(r[1]).append('\u0003').append(r[2]); }
+            line("M", enc.toString(), generalize(runs, 3, 0.40));
+        }
+
         String[] docs = {
             "{\"b\":1.50,\"a\":[true,null,\"x\\n\\u0001\\u007f\\u00e9\\\"\\\\/\"],\"c\":{\"z\":1e3,\"y\":-0,\"x\":\"日本 ✓\"}}", "[]", "{}", "\"s\"", "123", "{\"a\":1,\"a\":2}", "{\"b\":\"\\ud83d\\ude00\",\"a\":\"\\t\\b\\f\\r\"}",
             "{ \"spaced\" : [ 1 , 2 ] }", "{\"k\":1} x", "{\"k\":", "01", "1.", "{\"query\":\"flaky test\",\"limit\":5}", "{\"q\":\"a\\u2028b\\u0085c\"}",
