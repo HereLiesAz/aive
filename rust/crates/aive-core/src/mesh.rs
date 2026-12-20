@@ -9,11 +9,14 @@
 //! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
 pub mod antagonist;
+pub mod beads;
 pub mod builder;
 pub mod hypha;
 pub mod mycelium;
 pub mod parts;
+pub mod queen;
 pub mod sphere;
+pub mod tardigrade;
 pub mod tube;
 
 pub use builder::Builder;

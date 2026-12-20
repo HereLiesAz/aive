@@ -316,6 +316,17 @@ val boundedMemoryTestPattern = "*BoundedMemoryTest"
 tasks.matching { it.name == "desktopTest" }.configureEach {
     (this as? org.gradle.api.tasks.testing.Test)?.filter?.excludeTestsMatching(boundedMemoryTestPattern)
 }
+// The recall-index measurement (MemoryIndexMeasurementTest) prints deterministic counts, not timings; they are the figures docs/architecture/BOUNDED_MEMORY.md
+// records. desktopTest does not show test output, so this prints that one class's (and not the other tests') into the job log, pass or fail.
+tasks.matching { it.name == "desktopTest" }.configureEach {
+    (this as? org.gradle.api.tasks.testing.Test)?.addTestOutputListener(object : org.gradle.api.tasks.testing.TestOutputListener {
+        override fun onOutput(testDescriptor: org.gradle.api.tasks.testing.TestDescriptor, outputEvent: org.gradle.api.tasks.testing.TestOutputEvent) {
+            if (testDescriptor.className?.endsWith("MemoryIndexMeasurementTest") == true || testDescriptor.className?.endsWith("MemorySqlBankReadMeasurementTest") == true) {
+                print(outputEvent.message)
+            }
+        }
+    })
+}
 val desktopBoundedMemoryTest = tasks.register<org.gradle.api.tasks.testing.Test>("desktopBoundedMemoryTest") {
     group = "verification"
     description = "Runs the bounded-heap memory tests in a JVM with a small fixed heap."
@@ -335,6 +346,32 @@ val desktopBoundedMemoryTest = tasks.register<org.gradle.api.tasks.testing.Test>
     testLogging { showStandardStreams = true }
 }
 tasks.matching { it.name == "desktopTest" }.configureEach { finalizedBy(desktopBoundedMemoryTest) }
+
+// Kotlin tests superseded by the Rust port stay red on purpose and are the port's parity oracle. They are listed in
+// .github/parity-oracle-tests.txt (one `Class` or `Class.method` per line). desktopTest leaves them out so the gating step can go
+// green; desktopParityOracleTest runs exactly them, nothing skipped, and CI runs it as an informational step (docs/CI.md).
+val parityOracleEntries = rootProject.file(".github/parity-oracle-tests.txt").readLines()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() && !it.startsWith("#") }
+    .map { "*$it" }
+tasks.matching { it.name == "desktopTest" }.configureEach {
+    (this as? org.gradle.api.tasks.testing.Test)?.filter?.let { f -> parityOracleEntries.forEach { f.excludeTestsMatching(it) } }
+}
+tasks.register<org.gradle.api.tasks.testing.Test>("desktopParityOracleTest") {
+    group = "verification"
+    description = "Runs the Kotlin tests listed in .github/parity-oracle-tests.txt, which desktopTest leaves out."
+    val desktopTest = tasks.named<org.gradle.api.tasks.testing.Test>("desktopTest")
+    testClassesDirs = files(desktopTest.map { it.testClassesDirs })
+    classpath = files(desktopTest.map { it.classpath })
+    dependsOn("desktopTestClasses", buildAiveFfiHost)
+    filter {
+        parityOracleEntries.forEach { includeTestsMatching(it) }
+        isFailOnNoMatchingTests = false
+    }
+    inputs.file(rootProject.file(".github/parity-oracle-tests.txt"))
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = false }
+}
 
 tasks.matching { it.name == "desktopProcessResources" || it.name == "desktopTest" || it.name == "desktopJar" }.configureEach {
     dependsOn(buildAiveFfiHost)

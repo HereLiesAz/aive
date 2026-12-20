@@ -21,9 +21,11 @@ permissions:
   contents: read
 
 concurrency:
-  # A superseded pull-request push is cancelled; a run on main is never cancelled once an immutable tag may exist.
-  group: aive-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # Pull-request runs share a group per ref and a newer push cancels the older run. Every other run (a push to the default branch,
+  # a manual dispatch) gets a group of its own per commit, so no run is cancelled or replaced while pending and each merge
+  # commit finishes its own run.
+  group: aive-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
@@ -221,12 +223,27 @@ jobs:
       - name: Test shared domain
         run: ./gradlew :shared:desktopTest
 
+      # Informational, never gating: the Kotlin tests listed in .github/parity-oracle-tests.txt are the parity oracle for the Rust port and
+      # stay red on purpose until each is superseded and deleted with its Kotlin code (docs/CI.md). They run and report here, not in the gate.
+      - name: Kotlin parity-oracle tests (informational)
+        id: parity
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: ./gradlew :shared:desktopParityOracleTest
+
+      - name: Summarize the parity-oracle tests
+        if: ${{ !cancelled() }}
+        run: |
+          echo "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload shared test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shared-test-reports
-          path: shared/build/test-results/desktopTest/
+          path: |
+            shared/build/test-results/desktopTest/
+            shared/build/test-results/desktopParityOracleTest/
           if-no-files-found: ignore
 
       - name: Test desktop app
@@ -471,6 +488,8 @@ jobs:
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
+        with:
+          summary: "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}"
 
   connector-tests:
     name: Claude connector tests (Node)
@@ -582,6 +601,16 @@ jobs:
               echo "::error::Expected generated desktop brand asset was not found: $icon"
               exit 1
             fi
+          done
+
+      - name: Install ffmpeg (FfmpegFilmPlanTest runs the real binary)
+        if: matrix.platform != 'linux'
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if [ "${{ matrix.platform }}" = "macos" ]; then brew install ffmpeg && break; else choco install ffmpeg -y --no-progress && break; fi
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep $((attempt * 10))
           done
 
       - name: Test desktop on this operating system

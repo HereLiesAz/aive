@@ -667,7 +667,7 @@ class MemoryConsolidator(
             remainingItems > 0
         ) {
             if (neighborhoodTerms.size > MAX_CACHED_TERMS) neighborhoodTerms.clear()
-            snapshot.relatedNeighborhood(
+            store.relatedNeighborhoodKeyed(
                 episodeId = entry.episodeId,
                 needles = selected,
                 maxItems = remainingItems,
@@ -1261,7 +1261,11 @@ private const val MAX_CACHED_TERMS = 200_000
 
 private class Neighbour(val node: MemoryNode, val sameKind: Boolean, val overlap: Int, val similarity: Float)
 
-private fun MemorySnapshot.relatedNeighborhood(
+/**
+ * The neighbourhood of a packet over the whole bank: the reference [relatedNeighborhoodKeyed] is proved equal to (a clerk-made memory from another
+ * episode, not superseded, that shares a word with the packet or is near it in meaning).
+ */
+internal fun MemorySnapshot.relatedNeighborhood(
     episodeId: MemoryEpisodeId,
     needles: List<MemoryWorkItem>,
     maxItems: Int,
@@ -1271,17 +1275,53 @@ private fun MemorySnapshot.relatedNeighborhood(
 ): List<MemoryWorkItem> {
     val terms = needles.flatMap { it.text.memoryTerms() }.toSet()
     if ((terms.isEmpty() && similarity.isEmpty()) || maxItems <= 0 || maxChars <= 0) return emptyList()
+    val superseded = edges
+        .filter { it.relation == MemoryRelationKind.Supersedes }
+        .mapTo(hashSetOf()) { it.to }
+    return neighborhoodOf(nodes.filter { it.kind.isClerkMemory }, superseded::contains, terms, episodeId, needles, maxItems, maxChars, termsOf, similarity)
+}
+
+/**
+ * [relatedNeighborhood] read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
+ * (`memory_term`, a superset of a memory's text words) or are in [similarity], in bank order, and which of them are superseded is asked of the store;
+ * the same ranking then runs over them. A memory outside that list shares no text word with the packet and has no similarity, so the whole-bank pass
+ * drops it too: the answer is equal, which `MemoryRelatedNeighborhoodKeyedEqualityTest` proves on random banks.
+ */
+internal suspend fun MemoryStore.relatedNeighborhoodKeyed(
+    episodeId: MemoryEpisodeId,
+    needles: List<MemoryWorkItem>,
+    maxItems: Int,
+    maxChars: Int,
+    termsOf: (MemoryNode) -> Set<String> = { it.text.memoryTerms().toSet() },
+    similarity: Map<MemoryNodeId, Float> = emptyMap(),
+): List<MemoryWorkItem> {
+    val terms = needles.flatMap { it.text.memoryTerms() }.toSet()
+    if ((terms.isEmpty() && similarity.isEmpty()) || maxItems <= 0 || maxChars <= 0) return emptyList()
+    val found = relatedCandidates(terms, similarity.keys)
+    val superseded = supersededAmong(found.map { it.id })
+    return neighborhoodOf(found, superseded::contains, terms, episodeId, needles, maxItems, maxChars, termsOf, similarity)
+}
+
+/** The ranking both reads share: [clerkNodes] are clerk-made, in bank order (ties keep that order). */
+private fun neighborhoodOf(
+    clerkNodes: List<MemoryNode>,
+    isSuperseded: (MemoryNodeId) -> Boolean,
+    terms: Set<String>,
+    episodeId: MemoryEpisodeId,
+    needles: List<MemoryWorkItem>,
+    maxItems: Int,
+    maxChars: Int,
+    termsOf: (MemoryNode) -> Set<String>,
+    similarity: Map<MemoryNodeId, Float>,
+): List<MemoryWorkItem> {
     // Same-kind memories come first: the programmatic linker links only those, and only they can
     // later condense together. Other kinds fill the remaining slots for linkers that relate across
     // kinds (embeddings). A superseded memory is already represented by its condensation.
     val kinds = needles.mapTo(hashSetOf()) { it.kind }
-    val superseded = edges
-        .filter { it.relation == MemoryRelationKind.Supersedes }
-        .mapTo(hashSetOf()) { it.to }
     var chars = 0
-    val candidates = nodes
+    val candidates = clerkNodes
         .asSequence()
-        .filter { it.kind.isClerkMemory && episodeId !in it.sourceEpisodeIds && it.id !in superseded }
+        .filter { episodeId !in it.sourceEpisodeIds && !isSuperseded(it.id) }
         .map { node ->
             val candidateTerms = termsOf(node)
             Neighbour(node, "node:${node.kind.name}" in kinds, terms.count { it in candidateTerms }, similarity[node.id] ?: 0f)
