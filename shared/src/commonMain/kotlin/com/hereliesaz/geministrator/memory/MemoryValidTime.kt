@@ -12,21 +12,11 @@ const val MEMORY_VALID_UNTIL: String = "validUntil"
  * of its valid time is read from the deterministic `Supersedes` edges into it, at the superseding
  * version's valid-from (recorded on the edge as [MEMORY_VALID_UNTIL]).
  *
- * Only coverage supersession (condensation, bridge folds included, and any edge without a basis) ends
- * validity. A `Supersedes` edge with basis `deliberation` is read from banks an older release wrote
- * (a deliberation absorbed): it judged which version is right, not when a fact stopped holding, so it
- * ends nothing. Nothing writes one any more; nothing here decides truth.
+ * Every `Supersedes` edge (condensation, bridge folds included) ends validity. Nothing here decides truth.
  */
 internal object MemoryValidTime {
-    private const val DELIBERATION_BASIS = "deliberation"
-
-    /** True for a `Supersedes` edge that ends its target's valid time. */
-    fun endsValidity(edge: MemoryEdge): Boolean =
-        edge.relation == MemoryRelationKind.Supersedes && edge.metadata["basis"] != DELIBERATION_BASIS
-
-    /** True for a `Supersedes` edge written by absorbing a deliberation. */
-    fun replacesByDeliberation(edge: MemoryEdge): Boolean =
-        edge.relation == MemoryRelationKind.Supersedes && edge.metadata["basis"] == DELIBERATION_BASIS
+    /** True for a `Supersedes` edge: it ends its target's valid time. */
+    fun endsValidity(edge: MemoryEdge): Boolean = edge.relation == MemoryRelationKind.Supersedes
 
     /** The latest time [node]'s source episodes carry, or null when none carries one. */
     fun sourceTime(episodesById: Map<MemoryEpisodeId, MemoryEpisode>, node: MemoryNode): Long? =
@@ -72,14 +62,11 @@ internal object MemoryValidTime {
         node.validFromEpochMillis <= atEpochMillis && (validUntil == null || atEpochMillis < validUntil)
 
     /**
-     * The memories valid at [atEpochMillis], superseded ones included while they still held. Memories
-     * replaced by an absorbed deliberation stay out, as in default recall: their current version
-     * (valid from the chosen memory's valid-from) stands for them and carries their history.
+     * The memories valid at [atEpochMillis], superseded ones included while they still held.
      */
     fun validAt(snapshot: MemorySnapshot, atEpochMillis: Long): List<MemoryNode> {
         val until = validUntilByNode(snapshot)
-        val replaced = snapshot.edges.filter(::replacesByDeliberation).mapTo(hashSetOf()) { it.to }
-        return snapshot.nodes.filter { it.id !in replaced && isValidAt(it, until[it.id], atEpochMillis) }
+        return snapshot.nodes.filter { isValidAt(it, until[it.id], atEpochMillis) }
     }
 }
 

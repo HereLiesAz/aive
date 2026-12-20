@@ -178,7 +178,7 @@ class MemoryLayerController(
     private suspend fun isEmptyBank(bank: String): Boolean =
         lineage.ancestorsOf(bank).isEmpty() && summaryOf(bank)?.hasNodes == false
 
-    private val bankSummaries = HashMap<String, BankSummary>()
+    private val bankSummaries = RecentlyUsedMap<String, BankSummary>(MAX_CACHED_WORKFLOWS)
     private val summaryMutex = Mutex()
 
     private fun markBank(bank: String, readable: Boolean) {
@@ -226,15 +226,19 @@ class MemoryLayerController(
      */
     private suspend fun summarize(store: MemoryStore, stamp: Pair<Long, Long>, previous: BankSummary?): BankSummary {
         val revision = store.revision()
-        val ids = store.episodeIds()
+        // Only the ids after the ones already counted are read (a tail, not the whole column); null says the bank no longer starts as it did.
         val counted = previous?.usage?.episodes ?: 0
-        val reuse = previous != null && counted <= ids.size && (counted == 0 || ids[counted - 1] == previous.lastEpisodeId)
+        val tail = if (previous == null) null else store.episodeIdsAfter(counted, previous.lastEpisodeId)
+        val reuse = tail != null
+        val newIds = tail ?: store.episodeIdsAfter(0, null).orEmpty()
         var characters = if (reuse) previous!!.usage.characters else 0L
-        ids.drop(if (reuse) counted else 0).chunked(SUMMARY_EPISODES_PER_READ).forEach { chunk ->
+        newIds.chunked(SUMMARY_EPISODES_PER_READ).forEach { chunk ->
             store.episodesByIds(chunk).forEach { characters += it.rawCharacters() }
         }
+        val totalEpisodes = (if (reuse) counted else 0) + newIds.size
+        val lastId = newIds.lastOrNull() ?: if (reuse) previous!!.lastEpisodeId else null
         val hasWork = MemoryQueueStatus.entries.any { it != MemoryQueueStatus.Complete && store.queueEntries(it).isNotEmpty() }
-        return BankSummary(stamp.first to revision, MemoryRawUsage(characters, ids.size), hasWork, store.firstNodeId() != null, ids.lastOrNull())
+        return BankSummary(stamp.first to revision, MemoryRawUsage(characters, totalEpisodes), hasWork, store.firstNodeId() != null, lastId)
     }
 
     private val mutableKnownBanks = MutableStateFlow<List<String>>(emptyList())
@@ -260,7 +264,7 @@ class MemoryLayerController(
     val journal: LogJournal = LogJournal()
 
     /** One memory layer per workflow, over its lineage bank; rebuilt after a settings change. */
-    private val layers = HashMap<String, AgentMemoryLayer>()
+    private val layers = RecentlyUsedMap<String, AgentMemoryLayer>(MAX_CACHED_WORKFLOWS)
     private val layersMutex = Mutex()
 
     /** How many memories the recall indexes held now cover, and how many times one was dropped to stay in budget (tests and diagnostics). */
@@ -273,6 +277,7 @@ class MemoryLayerController(
     private suspend fun layerFor(workflowId: String): AgentMemoryLayer {
         val store = lineageStore(workflowId)
         return layersMutex.withLock {
+            lineageViews[workflowId] // keeps the view as recently used as its layer, so they leave together
             layers.getOrPut(workflowId) {
                 // Every commit through the layer reaches its keyword trigger table at once.
                 val triggers = keywordTriggers.getOrPut(workflowId) { MemoryKeywordTriggers() }
@@ -284,12 +289,12 @@ class MemoryLayerController(
     }
 
     /** Each workflow layer's lineage view (its own bank plus its ancestors', read through), kept so its merge is reused between reads. */
-    private val lineageViews = HashMap<String, LineageMemoryStore>()
+    private val lineageViews = RecentlyUsedMap<String, LineageMemoryStore>(MAX_CACHED_WORKFLOWS)
 
     /** [workflowId]'s whole lineage as one snapshot: what recall and provenance read, not what consolidation works on. */
     private suspend fun lineageSnapshot(workflowId: String): MemorySnapshot {
         layerFor(workflowId)
-        val view = layersMutex.withLock { lineageViews.getValue(workflowId) }
+        val view = layersMutex.withLock { lineageViews[workflowId] } ?: lineageStore(workflowId)
         return view.read()
     }
 
@@ -297,7 +302,7 @@ class MemoryLayerController(
      * Each physical bank's cue trigger table (keyword -> tags), held ready for [cueCloud]: one per bank, however many workflows read it, rebuilt only
      * when that bank changes. A workflow's table is its lineage's banks' tables read together ([ComposedKeywordTriggers]).
      */
-    private val keywordTriggers = HashMap<String, MemoryKeywordTriggers>()
+    private val keywordTriggers = RecentlyUsedMap<String, MemoryKeywordTriggers>(MAX_CACHED_WORKFLOWS)
 
     /** [bank]'s own trigger table, current with the bank: one revision read, and the bank is read whole only if it changed. */
     private suspend fun triggerTable(bank: String): MemoryKeywordTriggers {
@@ -398,7 +403,7 @@ class MemoryLayerController(
     private val cueMutex = Mutex()
 
     /** Explicit history of a memory in [workflowId]'s lineage: what it replaced and was condensed from. */
-    suspend fun history(workflowId: String, nodeId: MemoryNodeId): List<MemoryNode> = lineageStore(workflowId).read().historyOf(nodeId)
+    suspend fun history(workflowId: String, nodeId: MemoryNodeId): List<MemoryNode> = lineageStore(workflowId).historyOfKeyed(nodeId)
 
     private val cueSessions = mutableMapOf<String, CueSession>()
 
@@ -535,7 +540,7 @@ class MemoryLayerController(
         val habits = runCatchingCancellable { formedHabits(workflow) }.getOrDefault(emptyList())
         val sequences = runCatchingCancellable { formedSequences(workflow) }.getOrDefault(emptyList())
         val procedures = runCatchingCancellable { procedureCatalog?.visible(workflow).orEmpty().map { it.definition } }.getOrDefault(emptyList())
-        return MemoryWebSource(lineageStore(workflow).read(), habits, sequences, procedures)
+        return MemoryWebSource(lineageSnapshot(workflow), habits, sequences, procedures)
     }
 
     /**
@@ -996,7 +1001,7 @@ class MemoryLayerController(
 
     private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
     private var lastHabitReviewNote: String? = null
-    private val recollectionLinkers = HashMap<String, MemoryRecollectionLinker>()
+    private val recollectionLinkers = RecentlyUsedMap<String, MemoryRecollectionLinker>(MAX_CACHED_WORKFLOWS)
 
     /**
      * Set by the app: runs one idle pass of creatures weighting memories ([MemorySortPlanner]) with the queen's model, given the paged
@@ -1973,7 +1978,7 @@ class MemoryLayerController(
             require(requests.map { it.sourceSessionId }.distinct().size == requests.size)
             require(requests.all { request ->
                 val scope = request.scope
-                request.sourceSessionId.startsWith("$conversationId:turn:legacy:") &&
+                request.sourceSessionId.startsWith("$conversationId:turn:transcript:") &&
                     scope == MemoryBankScope(workflowRunId = conversationId, roleId = scope.roleId) &&
                     request.occurredAtEpochMillis == null &&
                     when (request.sourceKind) {
@@ -2637,11 +2642,11 @@ class MemoryLayerController(
             if (runId in banks.known()) com.hereliesaz.geministrator.memoryAuthorsOf(lineageStore(runId).read()) else emptyMap()
         }
         MemoryRuntimeBridge.bisociationCandidates = { goal, runIds ->
-            val known = banks.known().toSet()
-            val continued = runIds.filter { it in known }.map { lineageStore(it).read() }
+            val known = banks.known()
+            val continued = runIds.filter { it in known }
             // A goal that continues no run reads every bank, as the Bisociate action does; the reach is the keeper's setting.
-            val everyBank = if (continued.isEmpty()) known.map { lineageStore(it).read() } else emptyList()
-            BisociateAction.plannerPairs(continued, everyBank, goal, BisociationReachStore.device.reach)
+            // One lineage is read and let go at a time, never every bank's snapshot held together.
+            BisociateAction.plannerPairsOf(continued.ifEmpty { known }, goal, BisociationReachStore.device.reach) { lineageStore(it).read() }
         }
         MemoryRuntimeBridge.habitLearningOn = { true }
         MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }
@@ -2681,7 +2686,7 @@ class MemoryLayerController(
                 // and, when none of its banks has a new revision since the last publish (one cheap read each), the snapshot published then is still
                 // the lineage, so no bank is read at all.
                 selectedMetrics = MemorySummaryMetricsView.of(layerFor(selected).summaryMetrics)
-                val view = layersMutex.withLock { lineageViews.getValue(selected) }
+                val view = layersMutex.withLock { lineageViews[selected] } ?: lineageStore(selected)
                 val stamps = view.physicalBanks().map { it.identity to it.store.revision() }
                 val last = published
                 selectedSnapshot = if (last != null && last.workflow == selected && last.stamps == stamps) last.snapshot else lineageSnapshot(selected)
@@ -2700,6 +2705,9 @@ class MemoryLayerController(
     }
 
     private companion object {
+        /** Workflows whose layer, lineage view, trigger table, linker and summary are kept; the least recently used go (all are rebuilt on demand). */
+        const val MAX_CACHED_WORKFLOWS = 64
+
         /** Episodes read by key per query when a bank's raw usage is counted. */
         const val SUMMARY_EPISODES_PER_READ = 200
         const val MAX_TRIGGERS_PER_THOUGHT = 3

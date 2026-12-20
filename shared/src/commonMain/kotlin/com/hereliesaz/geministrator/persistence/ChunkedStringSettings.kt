@@ -53,7 +53,7 @@ internal class ChunkedStringSettings(
             delegate.putString(chunkKey(key, generation, index), chunk)
         }
         delegate.putString(manifestKey(key), "$generation:${chunks.size}")
-        delegate.remove(key) // A plain value left from when this key was small is superseded by the chunks.
+        delegate.remove(key) // A plain small value is superseded by the chunks.
 
         previous?.let { old ->
             repeat(old.chunkCount) { index ->
@@ -70,7 +70,8 @@ internal class ChunkedStringSettings(
     private fun readLocked(key: String): String? {
         if (!chunks(key)) return delegate.getStringOrNull(key)
 
-        val manifest = readManifest(key) ?: return delegate.getStringOrNull(key)
+        // A plain value is the current form only when small values are kept plain ([onlyWhenLarge]); otherwise every write is chunked.
+        val manifest = readManifest(key) ?: return if (onlyWhenLarge) delegate.getStringOrNull(key) else null
         return buildString {
             repeat(manifest.chunkCount) { index ->
                 val chunk = delegate.getStringOrNull(chunkKey(key, manifest.generation, index))
@@ -100,7 +101,7 @@ internal class ChunkedStringSettings(
 
     override fun hasKey(key: String): Boolean =
         if (chunks(key)) {
-            delegate.hasKey(manifestKey(key)) || delegate.hasKey(key)
+            delegate.hasKey(manifestKey(key)) || (onlyWhenLarge && delegate.hasKey(key))
         } else {
             delegate.hasKey(key)
         }
