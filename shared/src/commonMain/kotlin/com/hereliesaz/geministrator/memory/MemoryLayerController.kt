@@ -1025,6 +1025,9 @@ class MemoryLayerController(
 
     private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
     private var lastHabitReviewNote: String? = null
+    private val lastProcedureReviewNotes = HashMap<String, String>()
+    private val semanticOffsets = HashMap<String, Int>()
+    private var lastSemanticSkip: String? = null
     private val recollectionLinkers = RecentlyUsedMap<String, MemoryRecollectionLinker>(MAX_CACHED_WORKFLOWS)
 
     /**
@@ -1062,6 +1065,47 @@ class MemoryLayerController(
                     if (note != null && note != lastHabitReviewNote) journal.record("habits", note)
                     lastHabitReviewNote = note
                     flagged.size
+                },
+                MemoryResponsibilityDefaults.PROCEDURE_REVIEW to { budget: Int ->
+                    // Facts only, journaled when they change; no habit is disabled, demoted, merged or deleted.
+                    var remaining = budget
+                    for (workflow in banks.known()) {
+                        if (remaining <= 0) break
+                        runCatchingCancellable {
+                            val (note, spent) = ProcedureReview.review(formedHabits(workflow), remaining)
+                            remaining -= spent
+                            if (note != null && lastProcedureReviewNotes[workflow] != note) journal.record("procedures", "$workflow: $note".take(500))
+                            if (note == null) lastProcedureReviewNotes.remove(workflow) else lastProcedureReviewNotes[workflow] = note
+                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.PROCEDURE_REVIEW}", "Reviewing $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
+                    }
+                    budget - remaining
+                },
+                MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR to { budget: Int ->
+                    // Add-only AssociatedWith edges; with no embedder installed the pass is skipped, and the journal says so once.
+                    val embedder = secondEmbedder() ?: installedSecondEmbedder()
+                    var remaining = budget
+                    for (workflow in banks.known()) {
+                        if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
+                        if (embedder != null && isEmptyBank(workflow)) continue
+                        runCatchingCancellable {
+                            when (val outcome = MemorySemanticSweep.run(layerFor(workflow).store, embedder, semanticOffsets[workflow] ?: 0, remaining, nowEpochMillis())) {
+                                is SemanticSweepOutcome.Skipped -> {
+                                    val note = "Skipped: ${outcome.reason}."
+                                    if (embedder == null) {
+                                        if (lastSemanticSkip != note) journal.record("responsibility:${MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR}", note)
+                                        lastSemanticSkip = note
+                                    }
+                                }
+                                is SemanticSweepOutcome.Swept -> {
+                                    lastSemanticSkip = null
+                                    semanticOffsets[workflow] = outcome.nextOffset
+                                    remaining -= outcome.examined
+                                }
+                            }
+                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR}", "Linking $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
+                        if (embedder == null) break
+                    }
+                    budget - remaining
                 },
                 MemoryResponsibilityDefaults.MEMORY_SORT to { _: Int ->
                     // Only when the keeper switched it on and the app wired a pass; the scheduler already waits out a working swarm (Awake).
