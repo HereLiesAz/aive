@@ -1,10 +1,32 @@
 # aive-memory
 
-Rust port of the Aive memory layer. The Kotlin code under `shared/.../memory/` and its tests remain the parity oracle until this crate replaces them.
+Rust port of the Aive memory layer. The Kotlin code under `shared/.../memory/` and its tests remain the parity oracle until this crate replaces them (owner ruling, 2026-12-20).
 
 | Module | Role |
 |---|---|
-| `bank` | bank format (SQLite, JSON bodies, vector bytes) and store, lineage |
-| `recall` | BM25, tag and vector recall per bank, binary vector index |
+| `bank` | bank format (SQLite, JSON bodies, vector bytes), the store and its keyed reads, lineage (heredity), `memory-index.json`, the per-bank snapshot budget |
+| `recall` | BM25F, tag and vector recall composed per bank with supersession, the fusion, the graph walk, the similarity indexes |
 | `consolidate` | consolidation passes: contrast, claim signature, condensation clusters, bridge fold (more to follow); pure functions, parity-tested against the Kotlin ones |
 | `habits` | habits and macros |
+
+## Bank format
+
+`bank::store::SCHEMA` is `Memory.sq` verbatim (a test compares them). A bank is a SQLite file whose rows carry their record as JSON in `body`: ids are objects `{"value":…}`, sets are arrays, defaults are always written, unknown fields are ignored. Vector blobs are a tag byte (1 float32, 3 int8) then little-endian components; `text_hash` is Java's `String.hashCode()`; bank files are `w-<fnv hash>-<readable>.db` next to `memory-index.json`.
+
+## Bounded RAM
+
+A store holds no copy of its bank. `BankBudget` holds one decoded snapshot per bank, advances it by the rows added since (records shared by `Arc`), and drops the least recently used past its limit; a dropped snapshot deletes nothing and changes no result. Recall composes one `BankRecall` per physical bank at query time and never merges a lineage.
+
+## Recall order (deterministic)
+
+Seeds sort by score, salience, confidence (descending); ties stay in candidate order (own bank first, then rowid order), which is what Kotlin's stable sorts give. The final ranking ends in the memory id in UTF-16 order, so it is total. No hash-map iteration order reaches a result.
+
+## Not ported yet
+
+The keyed subgraph recall (off by default in Kotlin), the generations reach (a bound on what is held, never on what is read), WordNet base forms in keyword matching, the built-in hashing and MiniLM embedders (recall takes a `TextEmbedder`), HNSW (past 250,000 memories Rust uses sign bits plus the exact re-score when the bank saves vectors, else the exact index), and writing a missing pair summary at recall.
+
+## Test
+
+```sh
+cd rust && cargo fmt --check && cargo clippy -p aive-memory --all-targets -- -D warnings && cargo test -p aive-memory
+```

@@ -17,3 +17,17 @@ bank, by `shared/src/desktopTest/.../RustBankFixtureTest.kt` over `rust-bank/mem
 Regenerate this fixture from the current source when a Gradle run is available.
 
 `rust-bank/memory.db` is written by this crate (`AIVE_WRITE_FIXTURE=1 cargo test -p aive-memory --test rust_fixture`).
+
+`recall-oracle/` is the recall oracle. `generator/GenerateRecallOracle.java` builds a deterministic 94-memory corpus (contexts,
+noun and verb tags with aliases and keywords, phrases, categories, summaries that supersede contexts, similar and associated links
+with hub groups and correlated-evidence families, a divergent pair, three episodes in two projects) in a bank with the real Kotlin
+`SqlMemoryStore`, runs the real Kotlin `GraphMemoryTool` over a copy (`grip`, tag `grip`, `expand`, `termFrequency`, as-of queries,
+a scoped query, query expansion, and a toy 8-dimension embedder), and writes every hit, score, conflict, linked pair and valid-until to
+`expected.json`. `tests/recall_parity.rs` replays the same cases through the Rust recall: ids and order identical, scores bit-identical
+(289 of 289 at the time of writing; the test allows 1e-6 and reports the exact count). The jar is the older build described above;
+its recall is the code the later perf changes (#1671 to #1715) claim to leave result-preserving, so a difference found after a
+regeneration from current source is a Kotlin or a Rust bug to investigate, not noise. The corpus has no summary-tree outlines
+(covered by `recall_lineage.rs`) and no `Deliberation`s.
+
+    javac -cp "$LIB/*" -d out generator/GenerateRecallOracle.java
+    java -cp "out:$LIB/*" GenerateRecallOracle tests/fixtures/recall-oracle/bank.db tests/fixtures/recall-oracle/expected.json

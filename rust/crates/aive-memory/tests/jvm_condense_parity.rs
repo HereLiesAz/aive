@@ -210,6 +210,8 @@ fn the_condensation_passes_match_the_kotlin_transcription() {
                         id: dec(p[1]),
                         project_id: (p[2] != "N").then(|| dec(p[2])),
                         created_at: p[3].parse().unwrap(),
+                        has_deliberation: false,
+                        ..Default::default()
                     });
                 }
                 for _ in 0..n_nodes {
