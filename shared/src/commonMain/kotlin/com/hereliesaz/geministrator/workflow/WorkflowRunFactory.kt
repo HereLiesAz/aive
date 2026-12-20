@@ -132,65 +132,17 @@ object WorkflowRunFactory {
         onPolicyDecision: ((PolicyRequest, PolicyDecision) -> Unit)? = null,
     ): WorkflowRun {
         val definitionsById = definition.tasks.associateBy { it.id }
-        val outcomes = if (undecidedFailures.isEmpty()) {
-            run.taskRuns
-        } else {
-            run.taskRuns.mapValues { (id, taskRun) ->
-                if (id in undecidedFailures && taskRun.status == TaskRunStatus.Failed) {
-                    taskRun.copy(status = TaskRunStatus.Running)
-                } else {
-                    taskRun
-                }
-            }
-        }
+        // Which blocked tasks their dependencies release, skip or leave waiting: on Android and the desktop one call
+        // into Rust, in the browser the Kotlin rule (settleInKotlin), which the Rust port is tested against.
+        val settlements = settleDependencies(definition, run, undecidedFailures)
         val refreshed = run.taskRuns.mapValues { (taskId, taskRun) ->
             if (taskRun.status != TaskRunStatus.Blocked) return@mapValues taskRun
-            if (taskRun.blockingReason?.code == EXECUTOR_INTEGRATION_UNAVAILABLE) return@mapValues taskRun
-            // Held by a spend circuit breaker, not by its dependencies: only that breaker releases it.
-            if (taskRun.blockingReason?.code == ROLE_BUDGET_SPENT) return@mapValues taskRun
-            if (taskRun.blockingReason?.code == SPEND_CAP_STOP) return@mapValues taskRun
-
             val task = definitionsById[taskId] ?: return@mapValues taskRun
-            val dependencyRuns = task.dependsOn.mapNotNull(outcomes::get)
-            val allTerminal = dependencyRuns.size == task.dependsOn.size &&
-                dependencyRuns.all { it.status.isTerminal() }
+            // Held by something other than its dependencies (an unavailable executor, a spend circuit breaker): not settled here.
+            val settlement = settlements[taskId] ?: return@mapValues taskRun
+            val conditionMet = settlement.met
+            val conditionUnreachable = settlement.unreachable
 
-            // A dependency skipped because its own condition was not met is a branch that was not
-            // taken, not a failure: an Always join after it proceeds on the branches that did run.
-            val allCompletedOrSkipped = allTerminal &&
-                dependencyRuns.all { it.status == TaskRunStatus.Completed || it.isSkippedBranch() }
-            // An optional step that was set aside counts as settled for what waits on it: the join goes on without it.
-            val anyCompleted = dependencyRuns.isEmpty() ||
-                dependencyRuns.any { it.status == TaskRunStatus.Completed || it.isSkippedOptional() }
-
-            val conditionTargetRun = when (val c = task.condition) {
-                is TaskCondition.Always -> null
-                is TaskCondition.OnAnyOutcome -> outcomes[c.ofTask]
-                is TaskCondition.OnFailure -> outcomes[c.ofTask]
-            }
-            // A condition reference is a real scheduling edge even when it is not duplicated in
-            // dependsOn. Do not decide the branch until both explicit dependencies and the
-            // condition target have reached terminal state.
-            val conditionSettled = allTerminal &&
-                (conditionTargetRun == null || conditionTargetRun.status.isTerminal())
-            val conditionMet: Boolean = when (task.condition) {
-                is TaskCondition.Always -> allCompletedOrSkipped && anyCompleted
-                is TaskCondition.OnAnyOutcome -> conditionSettled && conditionTargetRun != null
-                is TaskCondition.OnFailure -> conditionSettled && conditionTargetRun != null &&
-                    conditionTargetRun.isFailureOutcome()
-            }
-
-            // Always-conditioned tasks stay Blocked when a dep fails rather than being cancelled:
-            // the happy-path semantics let the workflow continue via failure handlers without
-            // prematurely cancelling tasks that haven't had a chance to run yet. Once every
-            // dependency is Completed or Cancelled, though, nothing can unblock them, so a join
-            // that no completed branch reaches is skipped instead of waiting forever.
-            val conditionUnreachable = if (task.condition is TaskCondition.Always) {
-                allTerminal && !conditionMet &&
-                    dependencyRuns.all { it.status == TaskRunStatus.Completed || it.status == TaskRunStatus.Cancelled || it.isSkippedOptional() }
-            } else {
-                conditionSettled && !conditionMet
-            }
             // A repository mutation runs only after a person approved it. The validator demands an
             // approval ancestor, but a skipped or cancelled approval also settles as "terminal", so
             // the policy decision point checks that one was actually granted before releasing it.
@@ -203,7 +155,7 @@ object WorkflowRunFactory {
                     context = PolicyContext(
                         workflowRunId = run.id,
                         taskDefinitionId = taskId,
-                        approval = if (hasGrantedApprovalAncestor(taskId, definitionsById, run)) {
+                        approval = if (settlement.grantedApprovalAncestor) {
                             ApprovalEvidence.Granted
                         } else {
                             ApprovalEvidence.None
@@ -219,7 +171,7 @@ object WorkflowRunFactory {
             // A step that declares an effect runs only with a person's approval: its plan gate, or an
             // approval step before it that was actually granted (invariant 15).
             val stepDenial = if (conditionMet && task.isEffectfulStep()) {
-                val granted = hasGrantedApprovalAncestor(taskId, definitionsById, run)
+                val granted = settlement.grantedApprovalAncestor
                 val request = PolicyRequest(
                     subject = PolicySubject.System,
                     action = PolicyAction.CallTool(
@@ -289,6 +241,87 @@ object WorkflowRunFactory {
             taskRuns = refreshed,
             updatedAtEpochMillis = nowEpochMillis,
         )
+    }
+
+    /**
+     * The dependency half of [refreshReadiness], in Kotlin: for every blocked task that its dependencies can still move,
+     * whether its condition is met, can never be met, or is still waiting. A task that is not blocked, is held by an
+     * unavailable executor or a spend breaker, or has no definition has no entry. This is the browser's rule and the
+     * oracle `NativeCoreParityTest` tests the Rust port against (`aive_core::workflow::readiness`).
+     */
+    internal fun settleInKotlin(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        undecidedFailures: Set<TaskDefinitionId>,
+    ): Map<TaskDefinitionId, DependencySettlement> {
+        val definitionsById = definition.tasks.associateBy { it.id }
+        val outcomes = if (undecidedFailures.isEmpty()) {
+            run.taskRuns
+        } else {
+            run.taskRuns.mapValues { (id, taskRun) ->
+                if (id in undecidedFailures && taskRun.status == TaskRunStatus.Failed) {
+                    taskRun.copy(status = TaskRunStatus.Running)
+                } else {
+                    taskRun
+                }
+            }
+        }
+        val settled = LinkedHashMap<TaskDefinitionId, DependencySettlement>()
+        for ((taskId, taskRun) in run.taskRuns) {
+            if (taskRun.status != TaskRunStatus.Blocked) continue
+            if (taskRun.blockingReason?.code == EXECUTOR_INTEGRATION_UNAVAILABLE) continue
+            // Held by a spend circuit breaker, not by its dependencies: only that breaker releases it.
+            if (taskRun.blockingReason?.code == ROLE_BUDGET_SPENT) continue
+            if (taskRun.blockingReason?.code == SPEND_CAP_STOP) continue
+
+            val task = definitionsById[taskId] ?: continue
+            val dependencyRuns = task.dependsOn.mapNotNull(outcomes::get)
+            val allTerminal = dependencyRuns.size == task.dependsOn.size &&
+                dependencyRuns.all { it.status.isTerminal() }
+
+            // A dependency skipped because its own condition was not met is a branch that was not
+            // taken, not a failure: an Always join after it proceeds on the branches that did run.
+            val allCompletedOrSkipped = allTerminal &&
+                dependencyRuns.all { it.status == TaskRunStatus.Completed || it.isSkippedBranch() }
+            // An optional step that was set aside counts as settled for what waits on it: the join goes on without it.
+            val anyCompleted = dependencyRuns.isEmpty() ||
+                dependencyRuns.any { it.status == TaskRunStatus.Completed || it.isSkippedOptional() }
+
+            val conditionTargetRun = when (val c = task.condition) {
+                is TaskCondition.Always -> null
+                is TaskCondition.OnAnyOutcome -> outcomes[c.ofTask]
+                is TaskCondition.OnFailure -> outcomes[c.ofTask]
+            }
+            // A condition reference is a real scheduling edge even when it is not duplicated in
+            // dependsOn. Do not decide the branch until both explicit dependencies and the
+            // condition target have reached terminal state.
+            val conditionSettled = allTerminal &&
+                (conditionTargetRun == null || conditionTargetRun.status.isTerminal())
+            val conditionMet: Boolean = when (task.condition) {
+                is TaskCondition.Always -> allCompletedOrSkipped && anyCompleted
+                is TaskCondition.OnAnyOutcome -> conditionSettled && conditionTargetRun != null
+                is TaskCondition.OnFailure -> conditionSettled && conditionTargetRun != null &&
+                    conditionTargetRun.isFailureOutcome()
+            }
+
+            // Always-conditioned tasks stay Blocked when a dep fails rather than being cancelled:
+            // the happy-path semantics let the workflow continue via failure handlers without
+            // prematurely cancelling tasks that haven't had a chance to run yet. Once every
+            // dependency is Completed or Cancelled, though, nothing can unblock them, so a join
+            // that no completed branch reaches is skipped instead of waiting forever.
+            val conditionUnreachable = if (task.condition is TaskCondition.Always) {
+                allTerminal && !conditionMet &&
+                    dependencyRuns.all { it.status == TaskRunStatus.Completed || it.status == TaskRunStatus.Cancelled || it.isSkippedOptional() }
+            } else {
+                conditionSettled && !conditionMet
+            }
+            settled[taskId] = DependencySettlement(
+                met = conditionMet,
+                unreachable = conditionUnreachable,
+                grantedApprovalAncestor = conditionMet && hasGrantedApprovalAncestor(taskId, definitionsById, run),
+            )
+        }
+        return settled
     }
 
     /** Whether a human-approval task upstream of [taskId] (through dependsOn) completed, i.e. was approved. */

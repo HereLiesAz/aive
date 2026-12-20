@@ -76,17 +76,25 @@ pub struct Definition {
     pub human_approval: bool,
 }
 
-/// One task run, with its definition if the workflow still has one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RunTask {
-    /// The task's id (the key of `WorkflowRun.taskRuns`).
-    pub id: String,
+/// A task run's state, as far as settling reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunState {
     /// `TaskRun.status`.
     pub status: RunStatus,
     /// `TaskRun.blockingReason.code`, reduced.
     pub why: Why,
     /// In `undecidedFailures`: just marked Failed, failure policy not run yet, so for what waits on it it is still working.
     pub undecided_failure: bool,
+}
+
+/// One task of a run: its run, if the run has one, and its definition, if the workflow still has one. Kotlin reads the two
+/// through different maps (`WorkflowRun.taskRuns`, the definition's tasks by id), so either may be missing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunTask {
+    /// The task's id.
+    pub id: String,
+    /// The run, `None` when the run has no such task.
+    pub run: Option<RunState>,
     /// The definition, `None` when the definition has no such task.
     pub definition: Option<Definition>,
 }
@@ -105,39 +113,45 @@ pub enum Settlement {
     Unreachable,
 }
 
-/// The settlement of every blocked task that a dependency edge can still move, in `tasks` order. A task that is not
-/// blocked, is held for another reason, or has no definition has no entry in the answer (Kotlin leaves it as it is).
+/// The settlement of every blocked task that a dependency edge can still move, in `tasks` order, as `(index into tasks,
+/// settlement)`. A task that is not blocked, is held for another reason, or has no definition has no entry in the answer
+/// (Kotlin leaves it as it is).
 pub fn settle(tasks: &[RunTask]) -> Vec<(usize, Settlement)> {
-    // `undecidedFailures`: a Failed task still deciding counts as Running for what waits on it.
-    let outcome = |t: &RunTask| {
-        if t.undecided_failure && t.status == RunStatus::Failed {
+    // What a dependency or condition target looks like to what waits on it: `undecidedFailures`, a Failed task still
+    // deciding, counts as Running.
+    let outcome = |s: &RunState| {
+        if s.undecided_failure && s.status == RunStatus::Failed {
             RunStatus::Running
         } else {
-            t.status
+            s.status
         }
     };
-    let by_id: HashMap<&str, &RunTask> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+    let by_id: HashMap<&str, &RunState> = tasks
+        .iter()
+        .filter_map(|t| t.run.as_ref().map(|r| (t.id.as_str(), r)))
+        .collect();
     let skipped_optional =
-        |t: &RunTask| outcome(t) == RunStatus::Failed && t.why == Why::OptionalSkipped;
-    let skipped_branch = |t: &RunTask| {
-        (outcome(t) == RunStatus::Cancelled && t.why == Why::ConditionNotMet) || skipped_optional(t)
+        |s: &RunState| outcome(s) == RunStatus::Failed && s.why == Why::OptionalSkipped;
+    let skipped_branch = |s: &RunState| {
+        (outcome(s) == RunStatus::Cancelled && s.why == Why::ConditionNotMet) || skipped_optional(s)
     };
-    let failure_outcome = |t: &RunTask| match outcome(t) {
+    let failure_outcome = |s: &RunState| match outcome(s) {
         RunStatus::Failed | RunStatus::Escalated => true,
-        RunStatus::Cancelled => !matches!(t.why, Why::ConditionNotMet | Why::ApprovalNotGranted),
+        RunStatus::Cancelled => !matches!(s.why, Why::ConditionNotMet | Why::ApprovalNotGranted),
         _ => false,
     };
 
     let mut found: Vec<(usize, Settlement)> = Vec::new();
     let mut gated: Option<HashSet<&str>> = None;
     for (at, task) in tasks.iter().enumerate() {
-        if task.status != RunStatus::Blocked || task.why == Why::Held {
+        let Some(run) = &task.run else { continue };
+        if run.status != RunStatus::Blocked || run.why == Why::Held {
             continue;
         }
         let Some(definition) = &task.definition else {
             continue;
         };
-        let dependencies: Vec<&RunTask> = definition
+        let dependencies: Vec<&RunState> = definition
             .depends_on
             .iter()
             .filter_map(|d| by_id.get(d.as_str()).copied())
@@ -174,8 +188,8 @@ pub fn settle(tasks: &[RunTask]) -> Vec<(usize, Settlement)> {
             condition_settled && !met
         };
         let settlement = if met {
-            // Only tasks with a definition count, and approvals are read from the run as it stands (not the
-            // undecided-failure view), exactly as `hasGrantedApprovalAncestor` does.
+            // `hasGrantedApprovalAncestor` walks the definitions (a task with a definition and no run is passed
+            // through) and reads approvals from the run as it stands, not the undecided-failure view.
             let gated = gated.get_or_insert_with(|| {
                 let deps: HashMap<&str, &[String]> = tasks
                     .iter()
@@ -188,7 +202,7 @@ pub fn settle(tasks: &[RunTask]) -> Vec<(usize, Settlement)> {
                 let granted: HashSet<&str> = tasks
                     .iter()
                     .filter(|t| {
-                        t.status == RunStatus::Completed
+                        t.run.is_some_and(|r| r.status == RunStatus::Completed)
                             && t.definition.as_ref().is_some_and(|d| d.human_approval)
                     })
                     .map(|t| t.id.as_str())
@@ -206,4 +220,77 @@ pub fn settle(tasks: &[RunTask]) -> Vec<(usize, Settlement)> {
         found.push((at, settlement));
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(id: &str, status: RunStatus, deps: &[&str]) -> RunTask {
+        RunTask {
+            id: id.into(),
+            run: Some(RunState {
+                status,
+                why: Why::Other,
+                undecided_failure: false,
+            }),
+            definition: Some(Definition {
+                depends_on: deps.iter().map(|d| (*d).to_owned()).collect(),
+                condition: Condition::Always,
+                human_approval: false,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_task_whose_dependency_completed_is_met() {
+        let tasks = [
+            task("a", RunStatus::Completed, &[]),
+            task("b", RunStatus::Blocked, &["a"]),
+        ];
+        assert_eq!(
+            settle(&tasks),
+            vec![(
+                1,
+                Settlement::Met {
+                    granted_approval_ancestor: false
+                }
+            )]
+        );
+    }
+
+    #[test]
+    fn a_task_waits_while_its_dependency_has_not_settled_and_is_skipped_when_nothing_can_release_it(
+    ) {
+        let tasks = [
+            task("a", RunStatus::Running, &[]),
+            task("b", RunStatus::Blocked, &["a"]),
+        ];
+        assert_eq!(settle(&tasks), vec![(1, Settlement::Waiting)]);
+        let tasks = [
+            task("a", RunStatus::Cancelled, &[]),
+            task("b", RunStatus::Blocked, &["a"]),
+        ];
+        assert_eq!(settle(&tasks), vec![(1, Settlement::Unreachable)]);
+    }
+
+    #[test]
+    fn an_undecided_failure_still_counts_as_working() {
+        let mut tasks = [
+            task("a", RunStatus::Failed, &[]),
+            task("h", RunStatus::Blocked, &[]),
+        ];
+        tasks[1].definition.as_mut().unwrap().condition = Condition::OnFailure("a".into());
+        assert_eq!(
+            settle(&tasks),
+            vec![(
+                1,
+                Settlement::Met {
+                    granted_approval_ancestor: false
+                }
+            )]
+        );
+        tasks[0].run.as_mut().unwrap().undecided_failure = true;
+        assert_eq!(settle(&tasks), vec![(1, Settlement::Waiting)]);
+    }
 }
