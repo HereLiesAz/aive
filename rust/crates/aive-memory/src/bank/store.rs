@@ -103,6 +103,16 @@ impl SqlMemoryStore {
         Self::from_connection(Connection::open(path)?, allow_external_references)
     }
 
+    /// Opens an existing bank read-only: a missing file is an error, nothing is created, and no write can happen
+    /// through the store (a commit fails). For readers that share the file with another writer.
+    pub fn open_read_only(path: &Path, allow_external_references: bool) -> Result<Self> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        Self::from_connection(conn, allow_external_references)
+    }
+
     /// A bank in memory (tests, previews).
     pub fn in_memory(allow_external_references: bool) -> Result<Self> {
         Self::from_connection(Connection::open_in_memory()?, allow_external_references)
