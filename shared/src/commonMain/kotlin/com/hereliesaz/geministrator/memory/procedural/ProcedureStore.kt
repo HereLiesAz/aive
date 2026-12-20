@@ -175,7 +175,7 @@ class ProcedureBankCatalog(
     suspend fun habitOperations(workflowId: String): Map<String, Int> {
         val counts = mutableMapOf<String, Int>()
         habitBanks(workflowId).forEach { bank ->
-            readableBank(bank, emptyMap()) { it.traceOperations() }.forEach { (operation, count) ->
+            readableBank(bank, emptyMap<String, Int>()) { it.traceOperations() }.forEach { (operation, count) ->
                 counts[operation] = (counts[operation] ?: 0) + count
             }
         }
@@ -184,7 +184,7 @@ class ProcedureBankCatalog(
 
     /** Every receipt for [operation] in reach of [workflowId] (see [habitOperations]), none dropped. */
     suspend fun habitTracesFor(workflowId: String, operation: String): List<ProcedureTrace> =
-        habitBanks(workflowId).flatMap { bank -> readableBank(bank, emptyList()) { it.tracesFor(operation) } }
+        habitBanks(workflowId).flatMap { bank -> readableBank(bank, emptyList<ProcedureTrace>()) { it.tracesFor(operation) } }
 
     /**
      * The habits [workflowId] has formed, one operation's receipts in memory at a time (plus those of the
