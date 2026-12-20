@@ -666,6 +666,53 @@ fn clocks_deadlines_and_spend_caps_stop_work_as_kotlin_does() {
     }
 }
 
+/// Criterion (g) of docs/RUST-ENGINE-RUNLOOP.md: a step is a function of the machine's state and its inputs. Every step of every
+/// fixture script is taken twice, once on a clone of the machine, and must answer and leave the same.
+#[test]
+fn a_recorded_input_stream_replays_to_identical_outputs() {
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let mut steps = 0;
+    for line in fixture.lines() {
+        let (left, _) = line.split_once(" = ").unwrap();
+        let f: Vec<&str> = left.split(' ').collect();
+        let entries: Vec<Entry> = f[2].split(';').map(entry).collect();
+        let mut head = f[1].split('@');
+        let run = head.next().unwrap();
+        let mut config = Config::default();
+        for part in head {
+            match part.split_once('=') {
+                Some(("max", n)) => config.max_concurrent = n.parse().unwrap(),
+                Some(("lim", l)) => {
+                    for pair in l.split('+') {
+                        let (p, n) = pair.split_once('~').unwrap();
+                        config
+                            .provider_limits
+                            .insert(p.to_owned(), n.parse().unwrap());
+                    }
+                }
+                None if part == "paused" => config.paused = true,
+                None if part == "spend" => config.spend_stopped = true,
+                _ => panic!("bad run option {part}"),
+            }
+        }
+        let mut machine = RunMachine::open_with(workflow(run), entries, config);
+        for step in f[3].split('|') {
+            let inputs: Vec<Input> = step.split(',').map(input).collect();
+            let mut twin = machine.clone();
+            let first = render(machine.step(&inputs));
+            let second = render(twin.step(&inputs));
+            assert_eq!(first, second, "replay differs on {line}");
+            assert_eq!(
+                machine.snapshot(),
+                twin.snapshot(),
+                "replayed state differs on {line}"
+            );
+            steps += 1;
+        }
+    }
+    assert!(steps > 40_000, "only {steps} steps were replayed");
+}
+
 /// Break tests: the harness must fail when the machine and the oracle differ, or it proves nothing.
 fn first(mode: &str) -> &'static str {
     include_str!("data/jvm_runloop_fixture.txt")
