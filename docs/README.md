@@ -39,6 +39,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 ## Architecture
 
 - [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md) (**design**): the Rust-first architecture (`rust/` workspace, `aive-core` arena, `RenderSnapshot`, replay format); built in part, see [`../rust/README.md`](../rust/README.md).
+- [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md) (**design**): how the memory layer, habits and macro maker move from Kotlin to Rust: the seam, the FFI surface, who owns the bank file, the slice order, what stays Kotlin. Slice 1 (read-only recall over a bank file) is built.
 - [`FULL-UI-CLI.md`](FULL-UI-CLI.md) (**design**): `aive-ascii` edge detection and terminal notes.
 - [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (**design**): what the Kotlin side does for process supervision, MCP and streaming today, and the tokio task-tree design for `aive-runtime`.
 - [`architecture/RUST_MEMORY_LAYER_DECISION.md`](architecture/RUST_MEMORY_LAYER_DECISION.md) (**design**): should the memory layer move to Rust? What the Rust plan says (nothing about memory), the case for and against, three options and a recommendation (staged: specify now, port the standalone process, move the app last). A decision paper for the owner; its recommendation is superseded by the cost-benefit analysis below.
