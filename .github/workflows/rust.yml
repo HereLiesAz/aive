@@ -26,7 +26,7 @@ concurrency:
   # Pull-request runs share a group per ref and a newer push cancels the older run; a push to the default branch gets a group per
   # commit so no run is cancelled or replaced while pending.
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   rust:

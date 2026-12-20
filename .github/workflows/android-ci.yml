@@ -18,7 +18,7 @@ concurrency:
   # a manual dispatch) gets a group of its own per commit, so no run is cancelled or replaced while pending and each merge
   # commit finishes its own run.
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
