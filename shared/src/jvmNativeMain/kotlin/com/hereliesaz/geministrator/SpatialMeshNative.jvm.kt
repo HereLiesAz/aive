@@ -128,8 +128,8 @@ internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the library 'aive_ffi' refused an agent (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
-    drain(layers.opaque, opaque) {}
-    drain(layers.glass, glass) {}
+    drain(layers.opaque, opaque)
+    drain(layers.glass, glass)
     return true
 }
 
