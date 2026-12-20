@@ -40,8 +40,8 @@ private val serverErrorCode = Regex("""(^|[^0-9])(500|502|503|504|529)([^0-9]|$)
 /**
  * Pure classifier from a raw exception or HTTP error message to an [ErrorKind].
  *
- * On Android and the desktop the rule is a call into Rust (`aive_runtime::llm::errors::classify_error` through `rust/crates/aive-ffi`,
- * the first Kotlin caller of `aive-runtime`); if the native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall
+ * On Android and the desktop the rule is a call into Rust (`aive_rules::classify_error` through `rust/crates/aive-ffi`; the rules that read its kind
+ * and `Retry-After` cross the same way, see `FailureRules.kt`); if the native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall
  * back. The app's own sentence about a missing library is decided here first, in Kotlin, because it is what that failure says and it must
  * not need the library to be read. The browser has no native library (docs/NATIVE-LIBRARIES.md), so there it is [classifyErrorInKotlin].
  * `NativeCoreParityTest` pins the two together and `UserFacingErrorTest` pins the Kotlin rule.
