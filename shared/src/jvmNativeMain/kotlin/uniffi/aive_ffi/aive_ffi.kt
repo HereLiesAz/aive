@@ -759,6 +759,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_fold_event_chain(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_retry_backoff_millis(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
@@ -845,6 +847,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_fold_event_chain(`payloads`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_retry_backoff_millis(`attempt`: Int,`seed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
@@ -1010,6 +1014,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_derive_workflow_status() and 0xFFFF) != 40630) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_fold_event_chain() and 0xFFFF) != 26472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_retry_backoff_millis() and 0xFFFF) != 60014) {
@@ -2350,6 +2357,53 @@ public object FfiConverterTypeEchoStepRecord: FfiConverterRustBuffer<EchoStepRec
             FfiConverterInt.write(value.`delta`, buf)
             FfiConverterTypeEchoKind.write(value.`kind`, buf)
             FfiConverterOptionalString.write(value.`source`, buf)
+    }
+}
+
+
+
+/**
+ * How many events a journal's chain covers and its last link (Kotlin `ChainTip`).
+ */
+data class EventChainTip (
+    /**
+     * The number of events folded.
+     */
+    var `count`: kotlin.UInt
+    , 
+    /**
+     * The last link, lower-case hex SHA-256.
+     */
+    var `tip`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEventChainTip: FfiConverterRustBuffer<EventChainTip> {
+    override fun read(buf: ByteBuffer): EventChainTip {
+        return EventChainTip(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EventChainTip) = (
+            FfiConverterUInt.allocationSize(value.`count`) +
+            FfiConverterString.allocationSize(value.`tip`)
+    )
+
+    override fun write(value: EventChainTip, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`count`, buf)
+            FfiConverterString.write(value.`tip`, buf)
     }
 }
 
@@ -4494,6 +4548,22 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         
         FfiConverterTypeWorkflowRunStatusKind.lower(`current`),
         FfiConverterSequenceTypeTaskStatusFact.lower(`tasks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The count and tip of a run's stored event texts folded in order from the genesis link (Kotlin `EventChain.fold`): each
+         * link is SHA-256 of the link before it, a newline and the event's text. One crossing carries the whole journal, however
+         * long. Pure.
+         */ fun `foldEventChain`(`payloads`: List<kotlin.String>): EventChainTip {
+            return FfiConverterTypeEventChainTip.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_fold_event_chain(
+    
+        
+        FfiConverterSequenceString.lower(`payloads`),_status)
 }
     )
     }
