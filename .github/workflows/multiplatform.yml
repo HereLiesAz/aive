@@ -221,22 +221,36 @@ jobs:
       - name: Test shared domain
         run: ./gradlew :shared:desktopTest
 
+      - name: Upload shared test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shared-test-reports
+          path: shared/build/test-results/desktopTest/
+          if-no-files-found: ignore
+
       - name: Test desktop app
+        if: ${{ !cancelled() }}
         run: ./gradlew :desktopApp:test
 
       - name: Test distributed compute relay
+        if: ${{ !cancelled() }}
         run: ./gradlew :computeRelay:test
 
       - name: Test the command-line app and the MCP bridge
+        if: ${{ !cancelled() }}
         run: ./gradlew :cliApp:test :mcpBridge:test
 
       - name: Test LLM providers
+        if: ${{ !cancelled() }}
         run: ./gradlew :providers:llm:desktopTest
 
       - name: Test Android provider bootstrap
+        if: ${{ !cancelled() }}
         run: ./gradlew :androidApp:testPlayDebugUnitTest :androidApp:testGithubDebugUnitTest
 
       - name: Test LLM providers on the Android host
+        if: ${{ !cancelled() }}
         run: ./gradlew :providers:llm:testAndroidHostTest
 
       - name: Build unsigned Android debug APKs (pull requests, no secrets or signing)
