@@ -48,7 +48,7 @@ class EntireAgentPluginTest {
     fun readsTheSessionItKept() {
         val path = session()
         assertEquals(path, json("resolve-session-file", "--session-dir", sessions.directory.path, "--session-id", "s-1")["session_file"]!!.jsonPrimitive.content)
-        val read = json("read-session", stdin = """{"session_id":"s-1","session_ref":"$path"}""")
+        val read = json("read-session", stdin = """{"session_id":"s-1","session_ref":${kotlinx.serialization.json.JsonPrimitive(path)}}""")  // JSON-escaped: a Windows path has backslashes
         assertEquals(listOf("a.txt"), read["modified_files"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("b.txt"), read["new_files"]!!.jsonArray.map { it.jsonPrimitive.content })
         // The session round-trips: read-session's native_data is what write-session restores.
