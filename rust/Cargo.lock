@@ -50,6 +50,11 @@ name = "aive-ffi"
 version = "0.1.0"
 dependencies = [
  "aive-core",
+ "aive-memory",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
  "uniffi",
 ]
 

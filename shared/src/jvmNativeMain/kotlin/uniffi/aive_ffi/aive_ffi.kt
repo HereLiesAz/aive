@@ -765,6 +765,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_recall_bank(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
@@ -863,6 +865,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_tissue_cords_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`kinds`: RustBuffer.ByValue,`startsAtTail`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_recall_bank(`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1043,6 +1047,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_recall_bank() and 0xFFFF) != 19527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -3236,6 +3243,236 @@ public object FfiConverterTypePointRecord: FfiConverterRustBuffer<PointRecord> {
 
 
 /**
+ * One recalled memory (the fields of Kotlin `MemoryRecallHit` a caller reads; the rest is looked up by id).
+ */
+data class RecallHit (
+    /**
+     * The memory's id.
+     */
+    var `nodeId`: kotlin.String
+    , 
+    /**
+     * The node kind's name (Kotlin `MemoryNodeKind`).
+     */
+    var `kind`: kotlin.String
+    , 
+    /**
+     * The memory's text.
+     */
+    var `text`: kotlin.String
+    , 
+    /**
+     * The fused relevance.
+     */
+    var `score`: kotlin.Float
+    , 
+    /**
+     * Divergent partners, in order.
+     */
+    var `conflictIds`: List<kotlin.String>
+    , 
+    /**
+     * Deliberations on the conflicts, in order.
+     */
+    var `deliberationIds`: List<kotlin.String>
+    , 
+    /**
+     * The hit's place in its episode's summary tree, root first.
+     */
+    var `outlineIds`: List<kotlin.String>
+    , 
+    /**
+     * The ids of the links delivered with the hit, in order.
+     */
+    var `pairEdgeIds`: List<kotlin.String>
+    , 
+    /**
+     * When the memory stopped being valid, if it did.
+     */
+    var `validUntilEpochMillis`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
+    override fun read(buf: ByteBuffer): RecallHit {
+        return RecallHit(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallHit) = (
+            FfiConverterString.allocationSize(value.`nodeId`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterFloat.allocationSize(value.`score`) +
+            FfiConverterSequenceString.allocationSize(value.`conflictIds`) +
+            FfiConverterSequenceString.allocationSize(value.`deliberationIds`) +
+            FfiConverterSequenceString.allocationSize(value.`outlineIds`) +
+            FfiConverterSequenceString.allocationSize(value.`pairEdgeIds`) +
+            FfiConverterOptionalLong.allocationSize(value.`validUntilEpochMillis`)
+    )
+
+    override fun write(value: RecallHit, buf: ByteBuffer) {
+            FfiConverterString.write(value.`nodeId`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterFloat.write(value.`score`, buf)
+            FfiConverterSequenceString.write(value.`conflictIds`, buf)
+            FfiConverterSequenceString.write(value.`deliberationIds`, buf)
+            FfiConverterSequenceString.write(value.`outlineIds`, buf)
+            FfiConverterSequenceString.write(value.`pairEdgeIds`, buf)
+            FfiConverterOptionalLong.write(value.`validUntilEpochMillis`, buf)
+    }
+}
+
+
+
+/**
+ * A free-text recall query (Kotlin `MemoryQuery`).
+ */
+data class RecallQuery (
+    /**
+     * The words asked for; blank is refused.
+     */
+    var `text`: kotlin.String
+    , 
+    /**
+     * The kind of node to return.
+     */
+    var `resolution`: RecallResolution
+    , 
+    /**
+     * How many hits at most.
+     */
+    var `maxResults`: kotlin.UInt
+    , 
+    /**
+     * Whether divergent partners come back with each hit.
+     */
+    var `includeConflicts`: kotlin.Boolean
+    , 
+    /**
+     * Hard scope: only memories of this project's episodes.
+     */
+    var `projectId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this workflow run.
+     */
+    var `workflowRunId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this workflow definition.
+     */
+    var `workflowDefinitionId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this task run.
+     */
+    var `taskRunId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this task definition.
+     */
+    var `taskDefinitionId`: kotlin.String?
+    , 
+    /**
+     * Affinity: this role.
+     */
+    var `roleId`: kotlin.String?
+    , 
+    /**
+     * Normalized variants of the query's words that count at reduced weight.
+     */
+    var `expansionTerms`: List<kotlin.String>
+    , 
+    /**
+     * As of: only memories valid at this epoch millisecond; `None` is current memories.
+     */
+    var `validAtEpochMillis`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallQuery: FfiConverterRustBuffer<RecallQuery> {
+    override fun read(buf: ByteBuffer): RecallQuery {
+        return RecallQuery(
+            FfiConverterString.read(buf),
+            FfiConverterTypeRecallResolution.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecallQuery) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterTypeRecallResolution.allocationSize(value.`resolution`) +
+            FfiConverterUInt.allocationSize(value.`maxResults`) +
+            FfiConverterBoolean.allocationSize(value.`includeConflicts`) +
+            FfiConverterOptionalString.allocationSize(value.`projectId`) +
+            FfiConverterOptionalString.allocationSize(value.`workflowRunId`) +
+            FfiConverterOptionalString.allocationSize(value.`workflowDefinitionId`) +
+            FfiConverterOptionalString.allocationSize(value.`taskRunId`) +
+            FfiConverterOptionalString.allocationSize(value.`taskDefinitionId`) +
+            FfiConverterOptionalString.allocationSize(value.`roleId`) +
+            FfiConverterSequenceString.allocationSize(value.`expansionTerms`) +
+            FfiConverterOptionalLong.allocationSize(value.`validAtEpochMillis`)
+    )
+
+    override fun write(value: RecallQuery, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterTypeRecallResolution.write(value.`resolution`, buf)
+            FfiConverterUInt.write(value.`maxResults`, buf)
+            FfiConverterBoolean.write(value.`includeConflicts`, buf)
+            FfiConverterOptionalString.write(value.`projectId`, buf)
+            FfiConverterOptionalString.write(value.`workflowRunId`, buf)
+            FfiConverterOptionalString.write(value.`workflowDefinitionId`, buf)
+            FfiConverterOptionalString.write(value.`taskRunId`, buf)
+            FfiConverterOptionalString.write(value.`taskDefinitionId`, buf)
+            FfiConverterOptionalString.write(value.`roleId`, buf)
+            FfiConverterSequenceString.write(value.`expansionTerms`, buf)
+            FfiConverterOptionalLong.write(value.`validAtEpochMillis`, buf)
+    }
+}
+
+
+
+/**
  * One role's Echo balance, in hundredths of a point.
  */
 data class RoleBalance (
@@ -3869,6 +4106,20 @@ sealed class FfiException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    /**
+     * A memory bank that could not be opened or read, or a query the recall refuses.
+     */
+    class Memory(
+        
+        /**
+         * What went wrong, from `aive-memory`.
+         */
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
 
     
 
@@ -3895,6 +4146,9 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             3 -> FfiException.BadMeshBatch(
                 FfiConverterString.read(buf),
                 )
+            4 -> FfiException.Memory(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -3915,6 +4169,11 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is FfiException.Memory -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
         }
     }
 
@@ -3931,6 +4190,11 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             }
             is FfiException.BadMeshBatch -> {
                 buf.putInt(3)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.Memory -> {
+                buf.putInt(4)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -4157,6 +4421,61 @@ public object FfiConverterTypePlacedWork: FfiConverterRustBuffer<PlacedWork> {
     override fun allocationSize(value: PlacedWork) = 4UL
 
     override fun write(value: PlacedWork, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Which kind of node a recall returns (Kotlin `MemoryResolution`).
+ */
+
+enum class RecallResolution {
+    
+    /**
+     * Category nodes.
+     */
+    CATEGORY,
+    /**
+     * Summary nodes.
+     */
+    SUMMARY,
+    /**
+     * Phrase nodes.
+     */
+    PHRASE,
+    /**
+     * Noun, verb and category tags (Kotlin's default).
+     */
+    TAG,
+    /**
+     * Retained context.
+     */
+    CONTEXT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecallResolution: FfiConverterRustBuffer<RecallResolution> {
+    override fun read(buf: ByteBuffer) = try {
+        RecallResolution.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RecallResolution) = 4UL
+
+    override fun write(value: RecallResolution, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -5094,6 +5413,34 @@ public object FfiConverterSequenceTypeInputBindingRecord: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRecallHit: FfiConverterRustBuffer<List<RecallHit>> {
+    override fun read(buf: ByteBuffer): List<RecallHit> {
+        val len = buf.getInt()
+        return List<RecallHit>(len) {
+            FfiConverterTypeRecallHit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RecallHit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRecallHit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RecallHit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRecallHit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<RoleBalance>> {
     override fun read(buf: ByteBuffer): List<RoleBalance> {
         val len = buf.getInt()
@@ -5625,6 +5972,23 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         FfiConverterString.lower(`workflowId`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Recall over the bank file at `path`, read-only (`aive_memory::recall::GraphRecall::grip`, Kotlin `GraphMemoryTool.grip`
+         * with no embedder). One crossing in and out; the bank is read under a budget of its own for the call.
+         */
+    @Throws(FfiException::class) fun `recallBank`(`path`: kotlin.String, `query`: RecallQuery): List<RecallHit> {
+            return FfiConverterSequenceTypeRecallHit.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_recall_bank(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterTypeRecallQuery.lower(`query`),_status)
 }
     )
     }
