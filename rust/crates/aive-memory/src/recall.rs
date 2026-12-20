@@ -5,6 +5,7 @@
 //! * [`bank_recall`]: what recall derives from one physical bank at one revision.
 //! * [`index`]: the lineage view over several banks (supersession, BM25 totals, links, hubs, valid time).
 //! * [`vectors`]: the flat, int8 and sign-bit similarity indexes, and the exact re-score.
+//! * [`hnsw`]: the seeded HNSW graph, and the `kotlin.random.Random` it draws levels from.
 //! * [`engine`]: [`engine::GraphRecall`], `grip`, tag grip, `expand` and the fusion.
 //!
 //! **Tie order (deterministic, and the order Kotlin's stable sorts give).** Seeds are ordered by score,
@@ -17,6 +18,7 @@ pub mod assoc;
 pub mod bank_recall;
 pub mod bm25;
 pub mod engine;
+pub mod hnsw;
 pub mod index;
 pub mod vectors;
 

@@ -419,6 +419,15 @@ impl GraphRecall {
             }
             state.indexed_text.remove(&id);
         }
+        // A graph index sheds what it dropped once much of it is gone.
+        if let Some(rebuilt) = state
+            .index
+            .as_ref()
+            .filter(|i| i.needs_compaction(super::vectors::HNSW_COMPACT_MINIMUM))
+            .and_then(|i| i.compacted())
+        {
+            state.index = Some(rebuilt);
+        }
         let stale: Vec<&Arc<MemoryNode>> = active
             .iter()
             .filter(|n| state.indexed_text.get(&n.id) != Some(&java_string_hash(&n.text)))
