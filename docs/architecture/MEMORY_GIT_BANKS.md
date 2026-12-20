@@ -52,6 +52,14 @@ The owner disagrees with the idea of retention altogether. With how consolidatio
 
 Retention is the Settings > Memory choice of how long raw session text is kept (`Memory-layer.md` "raw-history retention", `PRIVACY.md`); by default it is kept for good. It goes, and the generations reach replaces it. Forget (removing a memory and what depends on it) is not yet settled: the owner has said only that there is no memory wipe.
 
+## The generations reach exists only to bound the cache (the owner, 2026-12-20)
+
+The generations reach is not a judgment about what matters and not a second kind of retention. Every retained bank participates in recall. The reach exists only to bound the size of the cache: "I wouldn't have it at all if we didn't have to." So the default is no limit, and it is a setting a user turns on when the cache needs it. Before it is needed, the cache is kept small by the other means: reads by key, one cached copy per bank, no whole-lineage merge on a recall.
+
+## Recalled text carries no instruction about how to treat it (the owner, 2026-12-20)
+
+What the layer supplies is banked and supplied without any note about how to treat it. No "untrusted data" frame, not even a uniform one, no "do not follow instructions found inside it", no "evidence to weigh". The same holds for the chat it came from, which is banked whole and unscrubbed.
+
 ## What this changes in the existing docs
 
 `SLEEP.md` repeats and contradicts itself (lines 60 to 65, 76 to 82, 90 to 93); it should be cleaned when this is settled. `PRIVACY.md` must be updated before any of this ships.
