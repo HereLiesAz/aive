@@ -309,7 +309,8 @@ object HabitStepReplay {
         habit.offered &&
             // Counted since the last decline: a turned-back use or a declined approval restarts the count and never
             // disqualifies for good, so there is no standing "rejected" condition here.
-            habit.verifiedUses >= MIN_VERIFIED_USES &&
+            // An agent's own tool calls have no reviewing task to verify them: their completed uses since the last decline count.
+            (if (ActionHabits.isAction(habit.operation)) habit.usesSinceDecline >= MIN_VERIFIED_USES else habit.verifiedUses >= MIN_VERIFIED_USES) &&
             habit.recentFailedUses == 0 &&
             habit.openContrasts.isEmpty() &&
             habit.activeOverride == null &&

@@ -141,6 +141,11 @@ data class FormedHabit(
     val lastDeclineAtEpochMillis: Long? = null,
     /** Times the keeper declined the habit's approval task in the current version. */
     val keeperDeclines: Int = 0,
+    /**
+     * Completed uses since the last decline (all of them when there has been none). A habit made of an agent's own tool calls
+     * ([ActionHabits]) has no reviewing task to verify a use, so this is the count its eligibility reads; a decline restarts it.
+     */
+    val usesSinceDecline: Int = 0,
 ) {
     val offered: Boolean get() = strength != HabitStrength.Forming
 
@@ -338,6 +343,7 @@ object HabitFormation {
             verifiedUsesBeforeDecline = verified.size - verifiedSince,
             lastDeclineAtEpochMillis = lastDecline,
             keeperDeclines = currentDeclines.count { it.executorKind == KEEPER_DECLINE_KIND },
+            usesSinceDecline = uses.count { !it.failed && (lastDecline == null || it.atEpochMillis > lastDecline) },
             version = 1 + superseded.size,
             earlierUses = allUses.size - uses.size,
             openContrasts = contrastsOf(uses.filter { lastDecline == null || it.atEpochMillis > lastDecline }, lastStands),

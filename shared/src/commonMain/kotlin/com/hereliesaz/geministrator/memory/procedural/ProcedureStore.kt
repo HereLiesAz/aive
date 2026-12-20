@@ -160,6 +160,35 @@ class ProcedureBankCatalog(
         }
     }
 
+    /**
+     * The artifact with [digest] from the banks a habit of [workflowId] can form from (the same reach as [habitTraces]), checked
+     * against its own content, or null. A bank that cannot be read adds nothing.
+     */
+    suspend fun habitArtifact(workflowId: String, digest: String): ProcedureArtifact? {
+        val key = memoryBankKey(workflowId) ?: return null
+        val banks = listOf(key) + lineage.ancestorsOf(key) + lineage.readOnlyNeighboursOf(key)
+        for (bank in banks.distinct()) {
+            val found = try {
+                own(bank).read().artifacts.firstOrNull { it.digest == digest }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (found != null) {
+                try {
+                    found.verify()
+                    return found
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A source that does not match its address is never run.
+                }
+            }
+        }
+        return null
+    }
+
     private companion object {
         const val MAX_HABIT_TRACES_PER_BANK = 1_000
     }

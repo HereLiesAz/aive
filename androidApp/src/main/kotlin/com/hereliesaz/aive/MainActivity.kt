@@ -452,7 +452,7 @@ class MainActivity : ComponentActivity() {
                             enabled = { ProviderEnablement.isEnabled(it) },
                         ),
                     )
-                    credentials.cleanKey(ProviderCatalog.OPENAI_ID)?.let { key ->
+                    val keyed = credentials.cleanKey(ProviderCatalog.OPENAI_ID)?.let { key ->
                         imageIntegrations
                             .withPriorityIntegration(
                                 NodeCharacterImagePipelineExecutorIntegration(
@@ -465,6 +465,13 @@ class MainActivity : ComponentActivity() {
                                 ),
                             )
                     } ?: imageIntegrations
+                    // Replays a habit made of an agent's own MCP call, with no model call, through the MCP host's own consent.
+                    keyed.withIntegration(
+                        com.hereliesaz.geministrator.workflow.McpActionExecutorIntegration(
+                            source = { mcpHost },
+                            body = { workflowId, address -> com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.actionBodyReader?.invoke(workflowId, address) },
+                        ),
+                    )
                 }
                 val computeSession = remember(computeConfiguration, computeToken, relayOwnerToken, baseExecutorIntegrations) {
                     val token = computeToken
