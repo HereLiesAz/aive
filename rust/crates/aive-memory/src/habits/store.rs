@@ -1,0 +1,888 @@
+//! The procedure store (`ProcedureStore.kt`, `SqlProcedureStore.kt`, `Procedure.sq`): a workflow-owned,
+//! add-only catalogue of receipts, procedure definitions, evidence and sidecar artifacts, in SQLite with the
+//! schema Kotlin's SQLDelight file defines. Every mutation validates the same invariants inside one
+//! transaction; the revision is read from SQLite on every operation, never cached; a stored row that is
+//! invalid, foreign or dangling makes the bank unreadable instead of being silently filtered.
+//!
+//! Receipts are kept forever and every one counts. Reads are keyed: [`SqlProcedureStore::trace_operations`]
+//! counts receipts per operation from the index and [`SqlProcedureStore::traces_for`] reads one operation's
+//! receipts, so habits form one operation at a time ([`formed_habits`]) and equal forming from all receipts.
+
+use super::action::{fingerprint, MAX_SOURCE_BYTES};
+use super::formation::{self, FormedHabit, HabitSettings};
+use super::hit;
+use super::kotlin::KotlinStr;
+use super::log::{self, HabitLogEntry};
+use super::sequences;
+use super::trace::ProcedureTrace;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+
+/// The schema of `Procedure.sq`.
+pub const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS procedure_meta (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS procedure_definition (
+  ref TEXT NOT NULL PRIMARY KEY,
+  body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS procedure_evidence (
+  id TEXT NOT NULL PRIMARY KEY,
+  procedure_ref TEXT NOT NULL,
+  receipt_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  UNIQUE(procedure_ref, receipt_id)
+);
+CREATE TABLE IF NOT EXISTS procedure_trace (
+  receipt_key TEXT NOT NULL PRIMARY KEY,
+  body TEXT NOT NULL,
+  operation TEXT
+);
+CREATE INDEX IF NOT EXISTS procedure_trace_operation ON procedure_trace(operation);
+CREATE TABLE IF NOT EXISTS procedure_artifact (
+  digest TEXT NOT NULL PRIMARY KEY,
+  body TEXT NOT NULL
+);
+";
+
+fn chars(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn blank(text: &str) -> bool {
+    text.kblank()
+}
+
+/// Workflow identity is part of the address; names alone cannot identify trusted code.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureReference {
+    pub workflow_id: String,
+    pub name: String,
+    pub version: u32,
+}
+
+impl ProcedureReference {
+    pub fn validate(&self) -> Result<(), String> {
+        if blank(&self.workflow_id) || chars(&self.workflow_id) > 256 {
+            return Err("Invalid procedure workflow".into());
+        }
+        if !hit(full!("[a-z][a-z0-9.-]{0,127}"), &self.name) {
+            return Err("Invalid procedure name".into());
+        }
+        if self.version == 0 {
+            return Err("A procedure version is positive".into());
+        }
+        Ok(())
+    }
+
+    fn key(&self) -> String {
+        format!("{}@{}", self.name, self.version)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProcedureKind {
+    Reflex,
+    Habit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProcedureSideEffect {
+    ReadOnly,
+    Reversible,
+    Mutating,
+    Privileged,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureParameter {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: super::trace::ProcedureParameterType,
+    #[serde(default = "yes")]
+    pub required: bool,
+    #[serde(default = "default_max_length")]
+    pub max_length: u32,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn default_max_length() -> u32 {
+    256
+}
+
+/// A step describes an existing executor operation; no script body, shell interpolation, or arbitrary
+/// remotely supplied command is accepted. `depends_on` must reference earlier steps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureStep {
+    pub id: String,
+    pub executor_kind: String,
+    pub operation_id: String,
+    pub side_effect: ProcedureSideEffect,
+    #[serde(default)]
+    pub parameter_bindings: BTreeMap<String, String>,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureDefinition {
+    #[serde(rename = "ref")]
+    pub reference: ProcedureReference,
+    pub kind: ProcedureKind,
+    pub summary: String,
+    pub content_digest: String,
+    pub source_episode_ids: Vec<EpisodeId>,
+    pub parameters: Vec<ProcedureParameter>,
+    pub steps: Vec<ProcedureStep>,
+    #[serde(default)]
+    pub preconditions: Vec<String>,
+    #[serde(default)]
+    pub verification_checks: Vec<String>,
+    pub created_at_epoch_millis: i64,
+}
+
+/// `MemoryEpisodeId`: serialised as `{"value": "..."}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EpisodeId {
+    pub value: String,
+}
+
+impl ProcedureDefinition {
+    pub fn validate(&self) -> Result<(), String> {
+        self.reference.validate()?;
+        if blank(&self.summary) || chars(&self.summary) > 240 {
+            return Err("A summary is 1..240 characters".into());
+        }
+        if !hit(full!("sha256:[0-9a-f]{64}"), &self.content_digest) {
+            return Err("Procedure digest must be SHA-256".into());
+        }
+        if self.source_episode_ids.is_empty()
+            || self.source_episode_ids.len() > 128
+            || self.source_episode_ids.iter().any(|e| blank(&e.value))
+        {
+            return Err("A procedure names 1..128 source episodes".into());
+        }
+        let names: HashSet<&str> = self.parameters.iter().map(|p| p.name.as_str()).collect();
+        if self.parameters.len() > 32 || names.len() != self.parameters.len() {
+            return Err("Parameters must be unique and bounded".into());
+        }
+        for p in &self.parameters {
+            if !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), &p.name) {
+                return Err("Invalid parameter name".into());
+            }
+            if !(1..=4096).contains(&p.max_length) {
+                return Err("Parameter bound must be 1..4096".into());
+            }
+        }
+        if !(1..=32).contains(&self.steps.len()) {
+            return Err("A procedure has 1..32 steps".into());
+        }
+        if self.kind == ProcedureKind::Reflex && self.steps.len() != 1 {
+            return Err("A reflex is one step".into());
+        }
+        if self.kind == ProcedureKind::Habit && self.steps.len() < 2 {
+            return Err("A habit is two or more steps".into());
+        }
+        let mut earlier: HashSet<&str> = HashSet::new();
+        for step in &self.steps {
+            if !hit(full!("[A-Za-z][A-Za-z0-9_-]{0,63}"), &step.id) {
+                return Err("Invalid step id".into());
+            }
+            if earlier.contains(step.id.as_str()) {
+                return Err("Step ids are unique".into());
+            }
+            if blank(&step.executor_kind)
+                || chars(&step.executor_kind) > 64
+                || blank(&step.operation_id)
+                || chars(&step.operation_id) > 128
+            {
+                return Err("Invalid step executor or operation".into());
+            }
+            if step.parameter_bindings.len() > 32
+                || step
+                    .parameter_bindings
+                    .iter()
+                    .any(|(k, v)| !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || chars(v) > 256)
+                || step.depends_on.len() > 32
+            {
+                return Err("Invalid step bindings".into());
+            }
+            if !step.depends_on.iter().all(|d| earlier.contains(d.as_str())) {
+                return Err("Dependencies must refer to earlier steps".into());
+            }
+            earlier.insert(step.id.as_str());
+        }
+        if self.preconditions.len() > 32
+            || self.verification_checks.len() > 32
+            || self
+                .preconditions
+                .iter()
+                .chain(&self.verification_checks)
+                .any(|t| blank(t) || chars(t) > 256)
+        {
+            return Err("Invalid preconditions or checks".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProcedureEvidenceOutcome {
+    Unknown,
+    Failed,
+    Completed,
+    Verified,
+}
+
+/// An attributed report, not an authorization or proof of correctness.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureEvidence {
+    pub id: String,
+    pub procedure: ProcedureReference,
+    pub source_episode_id: EpisodeId,
+    pub task_run_id: String,
+    pub receipt_id: String,
+    pub outcome: ProcedureEvidenceOutcome,
+    pub recorded_at_epoch_millis: i64,
+}
+
+impl ProcedureEvidence {
+    pub fn validate(&self) -> Result<(), String> {
+        if blank(&self.id) || chars(&self.id) > 128 {
+            return Err("Invalid evidence id".into());
+        }
+        self.procedure.validate()?;
+        if blank(&self.source_episode_id.value) {
+            return Err("Evidence names its source episode".into());
+        }
+        if blank(&self.task_run_id)
+            || chars(&self.task_run_id) > 256
+            || blank(&self.receipt_id)
+            || chars(&self.receipt_id) > 256
+        {
+            return Err("Invalid evidence receipt".into());
+        }
+        Ok(())
+    }
+}
+
+/// An explicitly supplied UTF-8 procedure source, kept in its producing workflow's sidecar, addressed by
+/// its content. Neither storing nor exporting the source authorizes it to run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureArtifact {
+    pub workflow_id: String,
+    pub digest: String,
+    pub source: String,
+}
+
+impl ProcedureArtifact {
+    pub fn from_source(workflow_id: &str, source: &str) -> Result<Self, String> {
+        let digest = fingerprint(source).ok_or("A source is at most 64 KiB")?;
+        let a = Self {
+            workflow_id: workflow_id.into(),
+            digest,
+            source: source.into(),
+        };
+        a.validate()?;
+        Ok(a)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if blank(&self.workflow_id) || chars(&self.workflow_id) > 256 {
+            return Err("Invalid artifact workflow".into());
+        }
+        if !hit(full!("sha256:[0-9a-f]{64}"), &self.digest) {
+            return Err("Invalid artifact digest".into());
+        }
+        if self.source.is_empty()
+            || self.source.contains('\0')
+            || self.source.len() > MAX_SOURCE_BYTES
+        {
+            return Err("Invalid procedure source".into());
+        }
+        Ok(())
+    }
+
+    /// Always recompute; a caller-supplied digest is not proof of content integrity.
+    pub fn verify(&self) -> Result<(), String> {
+        if fingerprint(&self.source).as_deref() == Some(self.digest.as_str()) {
+            Ok(())
+        } else {
+            Err("Procedure source digest does not match its content".into())
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProcedureSnapshot {
+    pub revision: i64,
+    pub definitions: Vec<ProcedureDefinition>,
+    pub evidence: Vec<ProcedureEvidence>,
+    pub traces: Vec<ProcedureTrace>,
+    pub artifacts: Vec<ProcedureArtifact>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProcedureMutation {
+    pub definitions_to_add: Vec<ProcedureDefinition>,
+    pub evidence_to_add: Vec<ProcedureEvidence>,
+    pub traces_to_add: Vec<ProcedureTrace>,
+    pub artifacts_to_add: Vec<ProcedureArtifact>,
+}
+
+impl ProcedureMutation {
+    fn is_empty(&self) -> bool {
+        self.definitions_to_add.is_empty()
+            && self.evidence_to_add.is_empty()
+            && self.traces_to_add.is_empty()
+            && self.artifacts_to_add.is_empty()
+    }
+}
+
+fn all_unique<T: std::hash::Hash + Eq>(items: impl Iterator<Item = T>) -> bool {
+    let mut seen = HashSet::new();
+    items.into_iter().all(|i| seen.insert(i))
+}
+
+/// Checks a whole snapshot against the invariants of a bank: nothing foreign, duplicated or dangling.
+pub fn validate_snapshot(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), String> {
+    if s.revision < 0 {
+        return Err("A revision is not negative".into());
+    }
+    for d in &s.definitions {
+        d.validate()?;
+    }
+    for e in &s.evidence {
+        e.validate()?;
+    }
+    for t in &s.traces {
+        t.validate()?;
+    }
+    for a in &s.artifacts {
+        a.validate()?;
+    }
+    if !s
+        .definitions
+        .iter()
+        .all(|d| d.reference.workflow_id == workflow_id)
+    {
+        return Err("Cannot write a procedure belonging to another workflow bank".into());
+    }
+    if !all_unique(s.definitions.iter().map(|d| d.reference.clone())) {
+        return Err("A procedure version is immutable and may be inserted only once".into());
+    }
+    if !s
+        .evidence
+        .iter()
+        .all(|e| e.procedure.workflow_id == workflow_id)
+    {
+        return Err("Cannot bank evidence for another workflow".into());
+    }
+    if !all_unique(s.evidence.iter().map(|e| e.id.clone())) {
+        return Err("Duplicate procedural evidence id".into());
+    }
+    if !all_unique(
+        s.evidence
+            .iter()
+            .map(|e| (e.procedure.clone(), e.receipt_id.clone())),
+    ) {
+        return Err("An execution receipt may be recorded only once per procedure".into());
+    }
+    let refs: HashSet<&ProcedureReference> = s.definitions.iter().map(|d| &d.reference).collect();
+    if !s.evidence.iter().all(|e| refs.contains(&e.procedure)) {
+        return Err("Evidence must reference an existing procedure in this bank".into());
+    }
+    if !s.traces.iter().all(|t| t.workflow_id == workflow_id) {
+        return Err("Cannot bank a trace for another workflow".into());
+    }
+    if !all_unique(s.traces.iter().map(ProcedureTrace::receipt_key)) {
+        return Err("An execution receipt can be stored only once per workflow and attempt".into());
+    }
+    if !s.artifacts.iter().all(|a| a.workflow_id == workflow_id) {
+        return Err("Cannot store another workflow's procedure artifact".into());
+    }
+    if !all_unique(s.artifacts.iter().map(|a| a.digest.clone())) {
+        return Err("Duplicate procedure artifact digest".into());
+    }
+    Ok(())
+}
+
+/// The snapshot after `mutation`, or none on a revision conflict; an invalid or cross-bank write is an error.
+pub fn apply(
+    workflow_id: &str,
+    current: &ProcedureSnapshot,
+    expected_revision: i64,
+    mutation: &ProcedureMutation,
+) -> Result<Option<ProcedureSnapshot>, String> {
+    if current.revision != expected_revision {
+        return Ok(None);
+    }
+    if mutation.is_empty() {
+        return Err("Empty procedural memory mutation".into());
+    }
+    let next = ProcedureSnapshot {
+        revision: current.revision + 1,
+        definitions: [
+            current.definitions.clone(),
+            mutation.definitions_to_add.clone(),
+        ]
+        .concat(),
+        evidence: [current.evidence.clone(), mutation.evidence_to_add.clone()].concat(),
+        traces: [current.traces.clone(), mutation.traces_to_add.clone()].concat(),
+        artifacts: [current.artifacts.clone(), mutation.artifacts_to_add.clone()].concat(),
+    };
+    validate_snapshot(workflow_id, &next)?;
+    for a in &mutation.artifacts_to_add {
+        a.verify()?;
+    }
+    Ok(Some(next))
+}
+
+fn bank_key(workflow_id: &str) -> Result<(), String> {
+    if blank(workflow_id) {
+        Err("A procedure bank requires a workflow id".into())
+    } else {
+        Ok(())
+    }
+}
+
+/// Per-workflow test/preview store, with exactly the same invariants as [`SqlProcedureStore`]. No
+/// persistence is claimed.
+#[derive(Debug)]
+pub struct InMemoryProcedureStore {
+    pub workflow_id: String,
+    snapshot: ProcedureSnapshot,
+}
+
+impl InMemoryProcedureStore {
+    pub fn new(workflow_id: &str, initial: ProcedureSnapshot) -> Result<Self, String> {
+        bank_key(workflow_id)?;
+        validate_snapshot(workflow_id, &initial)?;
+        Ok(Self {
+            workflow_id: workflow_id.into(),
+            snapshot: initial,
+        })
+    }
+
+    pub fn read(&self) -> ProcedureSnapshot {
+        self.snapshot.clone()
+    }
+
+    pub fn commit(
+        &mut self,
+        expected_revision: i64,
+        mutation: &ProcedureMutation,
+    ) -> Result<bool, String> {
+        match apply(
+            &self.workflow_id,
+            &self.snapshot,
+            expected_revision,
+            mutation,
+        )? {
+            Some(next) => {
+                self.snapshot = next;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+}
+
+/// A stored value could not be read back: the bank is unreadable rather than partly trusted.
+#[derive(Debug)]
+pub struct StoreCorruption(pub String);
+
+impl std::fmt::Display for StoreCorruption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Procedural-memory database is unreadable: {}", self.0)
+    }
+}
+
+impl std::error::Error for StoreCorruption {}
+
+fn corrupt(e: impl std::fmt::Display) -> StoreCorruption {
+    StoreCorruption(e.to_string())
+}
+
+/// What the store reads or writes can fail on invalid input or an unreadable bank.
+#[derive(Debug)]
+pub enum StoreError {
+    /// The write breaks an invariant (foreign workflow, duplicate, dangling reference, bad value).
+    Invalid(String),
+    Corrupt(StoreCorruption),
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(m) => f.write_str(m),
+            Self::Corrupt(c) => c.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<StoreCorruption> for StoreError {
+    fn from(c: StoreCorruption) -> Self {
+        Self::Corrupt(c)
+    }
+}
+
+/// Durable, workflow-owned procedural catalogue in SQLite.
+#[derive(Debug)]
+pub struct SqlProcedureStore {
+    pub workflow_id: String,
+    conn: Connection,
+}
+
+impl SqlProcedureStore {
+    pub fn open(workflow_id: &str, conn: Connection) -> Result<Self, StoreError> {
+        bank_key(workflow_id).map_err(StoreError::Invalid)?;
+        conn.execute_batch(SCHEMA)
+            .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
+        Ok(Self {
+            workflow_id: workflow_id.into(),
+            conn,
+        })
+    }
+
+    pub fn open_in_memory(workflow_id: &str) -> Result<Self, StoreError> {
+        Self::open(
+            workflow_id,
+            Connection::open_in_memory().map_err(|e| StoreError::Corrupt(corrupt(e)))?,
+        )
+    }
+
+    fn revision(conn: &Connection) -> Result<i64, StoreCorruption> {
+        let v: Option<String> = conn
+            .query_row(
+                "SELECT value FROM procedure_meta WHERE key = 'revision'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(corrupt)?;
+        v.map_or(Ok(0), |t| t.parse().map_err(corrupt))
+    }
+
+    fn bodies<T: for<'de> Deserialize<'de>>(
+        conn: &Connection,
+        sql: &str,
+    ) -> Result<Vec<T>, StoreCorruption> {
+        let mut stmt = conn.prepare(sql).map_err(corrupt)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(corrupt)?;
+        let mut out = Vec::new();
+        for body in rows {
+            out.push(serde_json::from_str(&body.map_err(corrupt)?).map_err(corrupt)?);
+        }
+        Ok(out)
+    }
+
+    fn read_conn(
+        workflow_id: &str,
+        conn: &Connection,
+    ) -> Result<ProcedureSnapshot, StoreCorruption> {
+        let traces: Vec<ProcedureTrace> =
+            Self::bodies(conn, "SELECT body FROM procedure_trace ORDER BY rowid")?;
+        let snapshot = ProcedureSnapshot {
+            revision: Self::revision(conn)?,
+            definitions: Self::bodies(
+                conn,
+                "SELECT body FROM procedure_definition ORDER BY rowid",
+            )?,
+            evidence: Self::bodies(conn, "SELECT body FROM procedure_evidence ORDER BY rowid")?,
+            traces,
+            artifacts: Self::bodies(conn, "SELECT body FROM procedure_artifact ORDER BY rowid")?,
+        };
+        // Decode without trust: an invalid, foreign or dangling record makes the bank unreadable.
+        validate_snapshot(workflow_id, &snapshot).map_err(corrupt)?;
+        for a in &snapshot.artifacts {
+            a.verify().map_err(corrupt)?;
+        }
+        Ok(snapshot)
+    }
+
+    pub fn read(&self) -> Result<ProcedureSnapshot, StoreCorruption> {
+        Self::read_conn(&self.workflow_id, &self.conn)
+    }
+
+    /// False on revision conflict; an invalid or cross-bank write is an error and changes nothing.
+    pub fn commit(
+        &mut self,
+        expected_revision: i64,
+        mutation: &ProcedureMutation,
+    ) -> Result<bool, StoreError> {
+        let workflow_id = self.workflow_id.clone();
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
+        let current = Self::read_conn(&workflow_id, &tx)?;
+        let Some(next) = apply(&workflow_id, &current, expected_revision, mutation)
+            .map_err(StoreError::Invalid)?
+        else {
+            return Ok(false);
+        };
+        let db = |e: rusqlite::Error| StoreError::Corrupt(corrupt(e));
+        let json = |v: &dyn Fn() -> Result<String, serde_json::Error>| {
+            v().map_err(|e| StoreError::Corrupt(corrupt(e)))
+        };
+        for d in &mutation.definitions_to_add {
+            let body = json(&|| serde_json::to_string(d))?;
+            tx.execute(
+                "INSERT INTO procedure_definition (ref, body) VALUES (?, ?)",
+                params![d.reference.key(), body],
+            )
+            .map_err(db)?;
+        }
+        for e in &mutation.evidence_to_add {
+            let body = json(&|| serde_json::to_string(e))?;
+            tx.execute(
+                "INSERT INTO procedure_evidence (id, procedure_ref, receipt_id, body) VALUES (?, ?, ?, ?)",
+                params![e.id, e.procedure.key(), e.receipt_id, body],
+            )
+            .map_err(db)?;
+        }
+        for t in &mutation.traces_to_add {
+            tx.execute(
+                "INSERT INTO procedure_trace (receipt_key, body, operation) VALUES (?, ?, ?)",
+                params![t.receipt_key(), t.to_json(), t.operation],
+            )
+            .map_err(db)?;
+        }
+        for a in &mutation.artifacts_to_add {
+            let body = json(&|| serde_json::to_string(a))?;
+            tx.execute(
+                "INSERT INTO procedure_artifact (digest, body) VALUES (?, ?)",
+                params![a.digest, body],
+            )
+            .map_err(db)?;
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO procedure_meta (key, value) VALUES ('revision', ?)",
+            params![next.revision.to_string()],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(true)
+    }
+
+    /// Every named operation the bank holds receipts for, with how many receipts are stored for it. Read
+    /// from the index, not by loading the receipts.
+    pub fn trace_operations(&self) -> Result<BTreeMap<String, usize>, StoreCorruption> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT operation, COUNT(*) AS total FROM procedure_trace WHERE operation IS NOT NULL GROUP BY operation ORDER BY operation")
+            .map_err(corrupt)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(corrupt)?;
+        let mut out = BTreeMap::new();
+        for row in rows {
+            let (op, n) = row.map_err(corrupt)?;
+            out.insert(op, n as usize);
+        }
+        Ok(out)
+    }
+
+    /// Every receipt stored for `operation`, oldest first. Nothing is capped. A receipt of another workflow,
+    /// or one filed under an operation it does not name, makes the bank unreadable.
+    pub fn traces_for(&self, operation: &str) -> Result<Vec<ProcedureTrace>, StoreCorruption> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT body FROM procedure_trace WHERE operation = ? ORDER BY rowid")
+            .map_err(corrupt)?;
+        let rows = stmt
+            .query_map([operation], |r| r.get::<_, String>(0))
+            .map_err(corrupt)?;
+        let mut out = Vec::new();
+        for body in rows {
+            let t = ProcedureTrace::from_json(&body.map_err(corrupt)?).map_err(corrupt)?;
+            if t.workflow_id != self.workflow_id || t.operation.as_deref() != Some(operation) {
+                return Err(corrupt(
+                    "A stored receipt does not belong to this bank and operation",
+                ));
+            }
+            out.push(t);
+        }
+        Ok(out)
+    }
+
+    /// The artifact with `digest`, checked against its own content, or none.
+    pub fn artifact(&self, digest: &str) -> Result<Option<ProcedureArtifact>, StoreCorruption> {
+        let body: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT body FROM procedure_artifact WHERE digest = ?",
+                [digest],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(corrupt)?;
+        let Some(body) = body else { return Ok(None) };
+        let a: ProcedureArtifact = serde_json::from_str(&body).map_err(corrupt)?;
+        a.validate().map_err(corrupt)?;
+        a.verify().map_err(corrupt)?;
+        Ok(Some(a))
+    }
+}
+
+/// The banks a workflow's habits can form from: its own, its ancestors', and, read-only, those of the other
+/// workflows of its project (the reach of memory recall), as the caller's lineage decides. A bank that
+/// cannot be read adds nothing. Receipts are kept forever and every one counts.
+#[derive(Debug)]
+pub struct HabitReach<'a> {
+    pub banks: Vec<&'a SqlProcedureStore>,
+}
+
+impl HabitReach<'_> {
+    /// Every named operation in reach, with the number of receipts stored for it across the banks.
+    pub fn operations(&self) -> BTreeMap<String, usize> {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for bank in &self.banks {
+            for (op, n) in bank.trace_operations().unwrap_or_default() {
+                *counts.entry(op).or_default() += n;
+            }
+        }
+        counts
+    }
+
+    /// Every receipt for `operation` in reach, none dropped.
+    pub fn traces_for(&self, operation: &str) -> Vec<ProcedureTrace> {
+        self.banks
+            .iter()
+            .flat_map(|b| b.traces_for(operation).unwrap_or_default())
+            .collect()
+    }
+
+    /// The artifact with `digest` from the banks in reach, checked against its own content, or none.
+    pub fn artifact(&self, digest: &str) -> Option<ProcedureArtifact> {
+        self.banks
+            .iter()
+            .find_map(|b| b.artifact(digest).ok().flatten())
+    }
+
+    /// The habits formed, one operation's receipts in memory at a time (plus those of the alternative an
+    /// override names). Equal to forming from all receipts at once.
+    pub fn formed_habits(&self, settings: HabitSettings) -> Vec<FormedHabit> {
+        let mut kept: Vec<FormedHabit> = Vec::new();
+        for operation in self.operations().keys() {
+            let own = self.traces_for(operation);
+            let mut alternatives: Vec<String> = own
+                .iter()
+                .filter_map(|t| t.deliberation.as_ref()?.alternative_operation.clone())
+                .filter(|a| a != operation)
+                .collect();
+            let mut seen = HashSet::new();
+            alternatives.retain(|a| seen.insert(a.clone()));
+            let mut all = own;
+            for alt in &alternatives {
+                all.extend(self.traces_for(alt));
+            }
+            let Some(formed) = formation::form(&all, settings)
+                .into_iter()
+                .find(|h| h.operation == *operation)
+            else {
+                continue;
+            };
+            kept.push(formed);
+            kept.sort_by(formation::habit_order);
+            kept.truncate(formation::MAX_HABITS);
+        }
+        kept
+    }
+
+    /// The newest `limit` log lines for `operation` (all operations when none), one operation's receipts at a time.
+    pub fn habit_entries(&self, operation: Option<&str>, limit: usize) -> Vec<HabitLogEntry> {
+        let mut kept: Vec<HabitLogEntry> = Vec::new();
+        for name in self.operations().keys() {
+            if operation.is_some_and(|o| o != name) {
+                continue;
+            }
+            kept.extend(log::entries(&self.traces_for(name), Some(name), limit));
+            kept.sort_by(log::order);
+            kept.truncate(limit);
+        }
+        kept
+    }
+
+    /// One compact record per finished execution, for readers that look across a run.
+    pub fn executions(&self) -> Vec<formation::Execution> {
+        self.operations()
+            .keys()
+            .flat_map(|op| formation::executions(&self.traces_for(op)))
+            .collect()
+    }
+
+    /// The sequences formed across the banks in reach.
+    pub fn sequences(&self, settings: HabitSettings) -> Vec<sequences::FormedSequence> {
+        sequences::form_from(&self.executions(), settings)
+    }
+}
+
+/// Durable record that a replay attempt has begun, so an interrupted one is never sent a second time. A
+/// call whose attempt is already here may have taken effect, so it is uncertain, never sent again. Unlike
+/// Kotlin's settings-backed journal, nothing is dropped from it: attempts are kept forever.
+pub trait AttemptJournal {
+    /// Records `attempt` and returns true when it was new; false when it had already begun. The record is
+    /// durable before this returns.
+    fn begin(&mut self, attempt: &str) -> bool;
+}
+
+#[derive(Debug, Default)]
+pub struct InMemoryAttemptJournal {
+    seen: HashSet<String>,
+}
+
+impl AttemptJournal for InMemoryAttemptJournal {
+    fn begin(&mut self, attempt: &str) -> bool {
+        self.seen.insert(attempt.to_string())
+    }
+}
+
+/// An attempt journal in SQLite (`mcp_action_attempt`); the write is committed before `begin` returns. A
+/// journal that cannot be written reports the attempt as already begun: when in doubt, nothing is sent.
+#[derive(Debug)]
+pub struct SqlAttemptJournal {
+    conn: Connection,
+}
+
+impl SqlAttemptJournal {
+    pub fn open(conn: Connection) -> Result<Self, rusqlite::Error> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS mcp_action_attempt (attempt TEXT NOT NULL PRIMARY KEY);",
+        )?;
+        Ok(Self { conn })
+    }
+}
+
+impl AttemptJournal for SqlAttemptJournal {
+    fn begin(&mut self, attempt: &str) -> bool {
+        matches!(
+            self.conn.execute(
+                "INSERT OR IGNORE INTO mcp_action_attempt (attempt) VALUES (?)",
+                [attempt]
+            ),
+            Ok(1)
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

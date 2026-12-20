@@ -18,6 +18,7 @@ pub mod rng;
 pub mod sim;
 pub mod snapshot;
 pub mod synth;
+pub mod workflow;
 
 pub use arena::{Arena, NodeId};
 pub use hash::{hash_f32_slice, hash_u32_slice, hash_u64_slice, hash_u8_slice, FNV_OFFSET};

@@ -1,6 +1,31 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE
+import com.hereliesaz.geministrator.domain.ApprovalPolicy
+import com.hereliesaz.geministrator.domain.BlockingReason
+import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.StepEffect
+import com.hereliesaz.geministrator.domain.TaskCondition
+import com.hereliesaz.geministrator.domain.TaskContract
+import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TaskRun
+import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TemplateRef
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.workflow.OPTIONAL_STEP_SKIPPED
+import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
+import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
+import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
+import com.hereliesaz.geministrator.workflow.settleDependencies
+import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.WebGroup
 import kotlin.random.Random
 import kotlin.test.Test
@@ -213,5 +238,141 @@ class NativeCoreParityTest {
             cases++
         }
         assertEquals(400, cases)
+    }
+
+    private fun definitionOf(tasks: List<TaskDefinition>) = WorkflowDefinition(WorkflowDefinitionId("wf"), "wf", tasks = tasks)
+
+    @Test
+    fun theGraphValidatorAgreesWithKotlinOnRandomDefinitions() {
+        val ids = (0 until 10).map { TaskDefinitionId("t$it") }
+        val operations = listOf("push", "status", "commit", "fetch")
+        var cases = 0
+        var withErrors = 0
+        for (seed in 1..600) {
+            val rng = Random(seed)
+            val n = rng.nextInt(0, 12)
+            val tasks = List(n) { i ->
+                val repeated = rng.nextInt(25) == 0 && i > 0
+                val id = if (repeated) ids[rng.nextInt(i)] else ids[i]
+                val target = TaskDefinitionId("t${rng.nextInt(0, 13)}")
+                val executor: TaskExecutor? = when (rng.nextInt(8)) {
+                    0 -> TaskExecutor.HumanApproval()
+                    1 -> TaskExecutor.RepositoryOperation(operations.random(rng))
+                    2 -> TaskExecutor.ExternalService(CHAT_POST_SERVICE, "post")
+                    3 -> TaskExecutor.TestRunner()
+                    else -> null
+                }
+                TaskDefinition(
+                    id = id,
+                    name = "task $i",
+                    objective = "do $i",
+                    roleId = if (rng.nextInt(10) == 0) null else RoleDefinitionId("role"),
+                    dependsOn = List(rng.nextInt(0, 4)) { ids[rng.nextInt(0, ids.size)] }.toSet(),
+                    condition = when (rng.nextInt(10)) {
+                        0, 1 -> TaskCondition.OnAnyOutcome(target)
+                        2, 3 -> TaskCondition.OnFailure(target)
+                        else -> TaskCondition.Always
+                    },
+                    approvalPolicy = if (rng.nextInt(4) == 0) ApprovalPolicy.HumanApproval else ApprovalPolicy.None,
+                    executor = executor,
+                    contract = if (rng.nextInt(3) != 0) null else TaskContract(
+                        template = TemplateRef("t", 1),
+                        inputs = (0 until rng.nextInt(0, 3)).associate { "p$it" to (if (rng.nextInt(3) == 0) "literal" else "@${ids.random(rng).value}.out") },
+                        effects = if (rng.nextInt(2) == 0) setOf(StepEffect.WritesRepositoryBranch) else setOf(StepEffect.ReadsConnectedSource),
+                    ),
+                )
+            }
+            val definition = definitionOf(tasks)
+            val kotlin = WorkflowGraphValidator.validateInKotlin(definition)
+            val rust = WorkflowGraphValidator.validate(definition)
+            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $tasks")
+            if (kotlin.isNotEmpty()) withErrors++
+            cases++
+        }
+        assertEquals(600, cases)
+        assertTrue(withErrors in 1 until cases, "the cases must include valid and invalid definitions ($withErrors of $cases)")
+    }
+
+    @Test
+    fun aCycleAndItsMessageSurviveTheCrossing() {
+        val a = TaskDefinition(TaskDefinitionId("a"), "a", "a", RoleDefinitionId("r"), dependsOn = setOf(TaskDefinitionId("b")))
+        val b = TaskDefinition(TaskDefinitionId("b"), "b", "b", RoleDefinitionId("r"), dependsOn = setOf(TaskDefinitionId("a")))
+        val errors = WorkflowGraphValidator.validate(definitionOf(listOf(a, b)))
+        assertEquals(listOf(com.hereliesaz.geministrator.workflow.WorkflowValidationError.Cycle(setOf(TaskDefinitionId("a"), TaskDefinitionId("b")))), errors)
+        assertEquals(WorkflowGraphValidator.validateInKotlin(definitionOf(listOf(a, b))), errors)
+    }
+
+    @Test
+    fun theReadinessSettlingAgreesWithKotlinOnRandomRuns() {
+        val codes = listOf(
+            null, "CONTRACT_INPUT_MISSING", WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, ROLE_BUDGET_SPENT, SPEND_CAP_STOP,
+            WorkflowRunFactory.CONDITION_NOT_MET, WorkflowRunFactory.APPROVAL_NOT_GRANTED, OPTIONAL_STEP_SKIPPED,
+        )
+        val settled = listOf(TaskRunStatus.Completed, TaskRunStatus.Completed, TaskRunStatus.Completed, TaskRunStatus.Failed, TaskRunStatus.Cancelled, TaskRunStatus.Escalated)
+        var cases = 0
+        var met = 0
+        var granted = 0
+        var unreachable = 0
+        var waiting = 0
+        for (seed in 1..800) {
+            val rng = Random(seed)
+            val tame = seed % 2 == 1
+            val n = rng.nextInt(1, 11)
+            val ids = List(n + 4) { TaskDefinitionId("t$it") }
+            val tasks = (0 until n).map { i ->
+                val deps = (0 until rng.nextInt(0, 4)).mapNotNull {
+                    if (tame) (if (i > 0) ids[rng.nextInt(i)] else null) else ids[rng.nextInt(if (rng.nextInt(8) == 0) ids.size else n + 2)]
+                }.toSet()
+                val target = if (tame) ids[if (i == 0) 0 else rng.nextInt(i)] else ids[rng.nextInt(n + 2)]
+                TaskDefinition(
+                    id = ids[i],
+                    name = "task $i",
+                    objective = "do $i",
+                    roleId = RoleDefinitionId("role"),
+                    dependsOn = deps,
+                    condition = when (rng.nextInt(10)) {
+                        0, 1 -> TaskCondition.OnAnyOutcome(target)
+                        2, 3 -> TaskCondition.OnFailure(target)
+                        else -> TaskCondition.Always
+                    },
+                    executor = if ((if (tame) rng.nextInt(3) else rng.nextInt(4)) == 0) TaskExecutor.HumanApproval() else null,
+                )
+            }
+            val taskRuns = LinkedHashMap<TaskDefinitionId, TaskRun>()
+            for (task in tasks) {
+                if (rng.nextInt(if (tame) 25 else 10) == 0) continue
+                val status = if (rng.nextInt(3) == 0) TaskRunStatus.Blocked else if (tame) settled[rng.nextInt(settled.size)] else TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)]
+                val code = if (rng.nextInt(3) == 0) codes[rng.nextInt(codes.size)] else if (rng.nextInt(4) == 0) WorkflowRunFactory.CONDITION_NOT_MET else null
+                taskRuns[task.id] = TaskRun(
+                    id = TaskRunId("r-${task.id.value}"),
+                    taskDefinitionId = task.id,
+                    status = status,
+                    assignedRoleId = null,
+                    blockingReason = code?.let { BlockingReason(it, "m") },
+                )
+            }
+            // A task the definition does not have but the run does.
+            val withoutDefinition = tasks.filter { rng.nextInt(12) == 0 }.map { it.id }.toSet()
+            val definition = definitionOf(tasks.filterNot { it.id in withoutDefinition })
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = definition.id, objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val undecided = tasks.filter { rng.nextInt(6) == 0 }.map { it.id }.toSet()
+            val kotlin = WorkflowRunFactory.settleInKotlin(definition, run, undecided)
+            val rust = settleDependencies(definition, run, undecided)
+            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $definition $run $undecided")
+            for (settlement in kotlin.values) {
+                when {
+                    settlement.met -> met++
+                    settlement.unreachable -> unreachable++
+                    else -> waiting++
+                }
+                if (settlement.grantedApprovalAncestor) granted++
+            }
+            cases++
+        }
+        assertEquals(800, cases)
+        assertTrue(met > 0 && granted > 0 && unreachable > 0 && waiting > 0, "the cases must cover every settlement (met $met, granted $granted, unreachable $unreachable, waiting $waiting)")
     }
 }

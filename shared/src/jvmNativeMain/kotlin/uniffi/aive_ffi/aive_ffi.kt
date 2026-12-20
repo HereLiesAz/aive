@@ -739,9 +739,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_antagonist_mesh(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_build_mycelium_mesh(
+    external fun uniffi_aive_ffi_checksum_func_build_mycelium(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_build_mycelium_mesh_between(
+    external fun uniffi_aive_ffi_checksum_func_build_mycelium_between(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
@@ -755,13 +755,21 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
-    external fun uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes(
+    external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_validate_workflow_graph(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_count(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_float_count(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_myceliuminstances_bead_bytes(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_myceliuminstances_tube_bytes(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes(
     ): Int
     external fun ffi_aive_ffi_uniffi_contract_version(
     ): Int
@@ -788,23 +796,31 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_free_meshchunks(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_aive_ffi_fn_method_meshchunks_bead_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_bytes(`ptr`: Long,`index`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_count(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_aive_ffi_fn_method_meshchunks_float_count(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_clone_myceliuminstances(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_myceliuminstances(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_method_myceliuminstances_bead_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_myceliuminstances_tube_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_myceliuminstances_tuft_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_antagonist_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_build_mycelium(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_build_mycelium_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -818,6 +834,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_validate_workflow_graph(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_aive_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_aive_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -946,10 +966,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_antagonist_mesh() and 0xFFFF) != 22624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_mesh() and 0xFFFF) != 16322) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium() and 0xFFFF) != 10674) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_mesh_between() and 0xFFFF) != 35451) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_between() and 0xFFFF) != 19139) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
@@ -970,7 +990,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes() and 0xFFFF) != 38058) {
+    if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_validate_workflow_graph() and 0xFFFF) != 15205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes() and 0xFFFF) != 42053) {
@@ -980,6 +1003,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_float_count() and 0xFFFF) != 61567) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_myceliuminstances_bead_bytes() and 0xFFFF) != 49042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_myceliuminstances_tube_bytes() and 0xFFFF) != 31629) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes() and 0xFFFF) != 6967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1456,12 +1488,6 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface MeshChunksInterface {
     
     /**
-     * The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
-     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
-     */
-    fun `beadBytes`(): kotlin.ByteArray
-    
-    /**
      * One chunk's floats as little-endian bytes (four a float); empty past the last.
      */
     fun `chunkBytes`(`index`: kotlin.UInt): kotlin.ByteArray
@@ -1591,23 +1617,6 @@ open class MeshChunks: Disposable, AutoCloseable, MeshChunksInterface
 
     
     /**
-     * The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
-     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
-     */override fun `beadBytes`(): kotlin.ByteArray {
-            return FfiConverterByteArray.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_method_meshchunks_bead_bytes(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * One chunk's floats as little-endian bytes (four a float); empty past the last.
      */override fun `chunkBytes`(`index`: kotlin.UInt): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
@@ -1694,6 +1703,322 @@ public object FfiConverterTypeMeshChunks: FfiConverter<MeshChunks, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The memory network's mycelium as instances (`aive_core::mesh::mycelium`): not vertices but a few floats for each part, which the
+ * renderer draws as copies of a small template it holds once. Each list is little-endian `f32`s.
+ */
+public interface MyceliumInstancesInterface {
+    
+    /**
+     * The beads: `x, y, z, radius` for each.
+     */
+    fun `beadBytes`(): kotlin.ByteArray
+    
+    /**
+     * The strands' own tubes: 24 floats a segment (`aive_core::mesh::SEGMENT_FLOATS`).
+     */
+    fun `tubeBytes`(): kotlin.ByteArray
+    
+    /**
+     * The tufts of hair along the strands, 24 floats a segment.
+     */
+    fun `tuftBytes`(): kotlin.ByteArray
+    
+    companion object
+}
+
+/**
+ * The memory network's mycelium as instances (`aive_core::mesh::mycelium`): not vertices but a few floats for each part, which the
+ * renderer draws as copies of a small template it holds once. Each list is little-endian `f32`s.
+ */
+open class MyceliumInstances: Disposable, AutoCloseable, MyceliumInstancesInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_myceliuminstances(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_myceliuminstances(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * The beads: `x, y, z, radius` for each.
+     */override fun `beadBytes`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_myceliuminstances_bead_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The strands' own tubes: 24 floats a segment (`aive_core::mesh::SEGMENT_FLOATS`).
+     */override fun `tubeBytes`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_myceliuminstances_tube_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The tufts of hair along the strands, 24 floats a segment.
+     */override fun `tuftBytes`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_myceliuminstances_tuft_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMyceliumInstances: FfiConverter<MyceliumInstances, Long> {
+    override fun lower(value: MyceliumInstances): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): MyceliumInstances {
+        return MyceliumInstances(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): MyceliumInstances {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: MyceliumInstances) = 8UL
+
+    override fun write(value: MyceliumInstances, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
 
 /**
  * One memory link, flat.
@@ -1753,6 +2078,69 @@ public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<Associat
             FfiConverterString.write(value.`from`, buf)
             FfiConverterString.write(value.`to`, buf)
             FfiConverterFloat.write(value.`weight`, buf)
+    }
+}
+
+
+
+/**
+ * What the settling reads of a `TaskDefinition`.
+ */
+data class DefinitionFacts (
+    /**
+     * `TaskDefinition.dependsOn`.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * `TaskDefinition.condition`.
+     */
+    var `condition`: ConditionKind
+    , 
+    /**
+     * The task a non-`Always` condition names.
+     */
+    var `conditionTarget`: kotlin.String?
+    , 
+    /**
+     * `executor is TaskExecutor.HumanApproval`.
+     */
+    var `humanApproval`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDefinitionFacts: FfiConverterRustBuffer<DefinitionFacts> {
+    override fun read(buf: ByteBuffer): DefinitionFacts {
+        return DefinitionFacts(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeConditionKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DefinitionFacts) = (
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterTypeConditionKind.allocationSize(value.`condition`) +
+            FfiConverterOptionalString.allocationSize(value.`conditionTarget`) +
+            FfiConverterBoolean.allocationSize(value.`humanApproval`)
+    )
+
+    override fun write(value: DefinitionFacts, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterTypeConditionKind.write(value.`condition`, buf)
+            FfiConverterOptionalString.write(value.`conditionTarget`, buf)
+            FfiConverterBoolean.write(value.`humanApproval`, buf)
     }
 }
 
@@ -1887,6 +2275,116 @@ public object FfiConverterTypeEchoStepRecord: FfiConverterRustBuffer<EchoStepRec
             FfiConverterInt.write(value.`delta`, buf)
             FfiConverterTypeEchoKind.write(value.`kind`, buf)
             FfiConverterOptionalString.write(value.`source`, buf)
+    }
+}
+
+
+
+/**
+ * One problem found in a definition.
+ */
+data class GraphFinding (
+    /**
+     * Which problem.
+     */
+    var `kind`: GraphFindingKind
+    , 
+    /**
+     * The task it is about (empty for a cycle).
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * The missing id or the port, where the kind has one.
+     */
+    var `other`: kotlin.String
+    , 
+    /**
+     * The tasks of a cycle, in the order they were found; empty otherwise.
+     */
+    var `cycle`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGraphFinding: FfiConverterRustBuffer<GraphFinding> {
+    override fun read(buf: ByteBuffer): GraphFinding {
+        return GraphFinding(
+            FfiConverterTypeGraphFindingKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GraphFinding) = (
+            FfiConverterTypeGraphFindingKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`other`) +
+            FfiConverterSequenceString.allocationSize(value.`cycle`)
+    )
+
+    override fun write(value: GraphFinding, buf: ByteBuffer) {
+            FfiConverterTypeGraphFindingKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`other`, buf)
+            FfiConverterSequenceString.write(value.`cycle`, buf)
+    }
+}
+
+
+
+/**
+ * One input a step takes: its port and the task it is bound to, or none for a literal.
+ */
+data class InputBindingRecord (
+    /**
+     * The input's name.
+     */
+    var `port`: kotlin.String
+    , 
+    /**
+     * The task whose output it takes (`StepInstantiation.boundTask`).
+     */
+    var `fromTask`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInputBindingRecord: FfiConverterRustBuffer<InputBindingRecord> {
+    override fun read(buf: ByteBuffer): InputBindingRecord {
+        return InputBindingRecord(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InputBindingRecord) = (
+            FfiConverterString.allocationSize(value.`port`) +
+            FfiConverterOptionalString.allocationSize(value.`fromTask`)
+    )
+
+    override fun write(value: InputBindingRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`port`, buf)
+            FfiConverterOptionalString.write(value.`fromTask`, buf)
     }
 }
 
@@ -2052,6 +2550,116 @@ public object FfiConverterTypeRoleBalance: FfiConverterRustBuffer<RoleBalance> {
 
 
 /**
+ * What the settling reads of a task's `TaskRun`.
+ */
+data class RunStateFacts (
+    /**
+     * `TaskRun.status`.
+     */
+    var `status`: TaskRunStatusKind
+    , 
+    /**
+     * `TaskRun.blockingReason.code`, reduced.
+     */
+    var `why`: BlockedBy
+    , 
+    /**
+     * The task is in `undecidedFailures`: just marked Failed, its failure policy not run yet.
+     */
+    var `undecidedFailure`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunStateFacts: FfiConverterRustBuffer<RunStateFacts> {
+    override fun read(buf: ByteBuffer): RunStateFacts {
+        return RunStateFacts(
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterTypeBlockedBy.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunStateFacts) = (
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterTypeBlockedBy.allocationSize(value.`why`) +
+            FfiConverterBoolean.allocationSize(value.`undecidedFailure`)
+    )
+
+    override fun write(value: RunStateFacts, buf: ByteBuffer) {
+            FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterTypeBlockedBy.write(value.`why`, buf)
+            FfiConverterBoolean.write(value.`undecidedFailure`, buf)
+    }
+}
+
+
+
+/**
+ * One task of a run: its `TaskRun` if the run has one, its definition if the workflow has one.
+ */
+data class RunTaskFacts (
+    /**
+     * The task's id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * The run's entry for it.
+     */
+    var `run`: RunStateFacts?
+    , 
+    /**
+     * The definition's entry for it.
+     */
+    var `definition`: DefinitionFacts?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunTaskFacts: FfiConverterRustBuffer<RunTaskFacts> {
+    override fun read(buf: ByteBuffer): RunTaskFacts {
+        return RunTaskFacts(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeRunStateFacts.read(buf),
+            FfiConverterOptionalTypeDefinitionFacts.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunTaskFacts) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterOptionalTypeRunStateFacts.allocationSize(value.`run`) +
+            FfiConverterOptionalTypeDefinitionFacts.allocationSize(value.`definition`)
+    )
+
+    override fun write(value: RunTaskFacts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterOptionalTypeRunStateFacts.write(value.`run`, buf)
+            FfiConverterOptionalTypeDefinitionFacts.write(value.`definition`, buf)
+    }
+}
+
+
+
+/**
  * One memory spore, flat: what the world needs to choose what to draw.
  */
 data class SporeRecord (
@@ -2119,6 +2727,274 @@ public object FfiConverterTypeSporeRecord: FfiConverterRustBuffer<SporeRecord> {
             FfiConverterFloat.write(value.`z`, buf)
     }
 }
+
+
+
+/**
+ * The facts about one task the validator reads (see `aive_core::workflow::graph::TaskNode`).
+ */
+data class TaskFacts (
+    /**
+     * `TaskDefinition.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `TaskDefinition.dependsOn`, in order.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * `TaskDefinition.condition`.
+     */
+    var `condition`: ConditionKind
+    , 
+    /**
+     * The task a non-`Always` condition names.
+     */
+    var `conditionTarget`: kotlin.String?
+    , 
+    /**
+     * `executor != null || roleId != null`.
+     */
+    var `hasExecutorOrRole`: kotlin.Boolean
+    , 
+    /**
+     * `executor is TaskExecutor.HumanApproval`.
+     */
+    var `humanApproval`: kotlin.Boolean
+    , 
+    /**
+     * `isEffectfulStep()`.
+     */
+    var `effectful`: kotlin.Boolean
+    , 
+    /**
+     * `hasPlanGate()`.
+     */
+    var `planGate`: kotlin.Boolean
+    , 
+    /**
+     * What the executor is once unwrapped.
+     */
+    var `placed`: PlacedWork
+    , 
+    /**
+     * `contract.inputs`, in order.
+     */
+    var `inputs`: List<InputBindingRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskFacts: FfiConverterRustBuffer<TaskFacts> {
+    override fun read(buf: ByteBuffer): TaskFacts {
+        return TaskFacts(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeConditionKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypePlacedWork.read(buf),
+            FfiConverterSequenceTypeInputBindingRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TaskFacts) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterTypeConditionKind.allocationSize(value.`condition`) +
+            FfiConverterOptionalString.allocationSize(value.`conditionTarget`) +
+            FfiConverterBoolean.allocationSize(value.`hasExecutorOrRole`) +
+            FfiConverterBoolean.allocationSize(value.`humanApproval`) +
+            FfiConverterBoolean.allocationSize(value.`effectful`) +
+            FfiConverterBoolean.allocationSize(value.`planGate`) +
+            FfiConverterTypePlacedWork.allocationSize(value.`placed`) +
+            FfiConverterSequenceTypeInputBindingRecord.allocationSize(value.`inputs`)
+    )
+
+    override fun write(value: TaskFacts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterTypeConditionKind.write(value.`condition`, buf)
+            FfiConverterOptionalString.write(value.`conditionTarget`, buf)
+            FfiConverterBoolean.write(value.`hasExecutorOrRole`, buf)
+            FfiConverterBoolean.write(value.`humanApproval`, buf)
+            FfiConverterBoolean.write(value.`effectful`, buf)
+            FfiConverterBoolean.write(value.`planGate`, buf)
+            FfiConverterTypePlacedWork.write(value.`placed`, buf)
+            FfiConverterSequenceTypeInputBindingRecord.write(value.`inputs`, buf)
+    }
+}
+
+
+
+/**
+ * The settlement of one blocked task.
+ */
+data class TaskSettlement (
+    /**
+     * The task.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * What its dependencies say.
+     */
+    var `kind`: SettlementKind
+    , 
+    /**
+     * For [`SettlementKind::Met`]: a human-approval task upstream of it completed.
+     */
+    var `grantedApprovalAncestor`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskSettlement: FfiConverterRustBuffer<TaskSettlement> {
+    override fun read(buf: ByteBuffer): TaskSettlement {
+        return TaskSettlement(
+            FfiConverterString.read(buf),
+            FfiConverterTypeSettlementKind.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TaskSettlement) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeSettlementKind.allocationSize(value.`kind`) +
+            FfiConverterBoolean.allocationSize(value.`grantedApprovalAncestor`)
+    )
+
+    override fun write(value: TaskSettlement, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeSettlementKind.write(value.`kind`, buf)
+            FfiConverterBoolean.write(value.`grantedApprovalAncestor`, buf)
+    }
+}
+
+
+
+/**
+ * A task run's `blockingReason.code`, reduced to the codes the settling reads.
+ */
+
+enum class BlockedBy {
+    
+    /**
+     * No reason, or a code the settling does not read.
+     */
+    OTHER,
+    /**
+     * `EXECUTOR_INTEGRATION_UNAVAILABLE`, `ROLE_BUDGET_SPENT` or `SPEND_CAP_STOP`: only that breaker releases it.
+     */
+    HELD,
+    /**
+     * `CONDITION_NOT_MET`.
+     */
+    CONDITION_NOT_MET,
+    /**
+     * `APPROVAL_NOT_GRANTED`.
+     */
+    APPROVAL_NOT_GRANTED,
+    /**
+     * `OPTIONAL_STEP_SKIPPED`.
+     */
+    OPTIONAL_SKIPPED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBlockedBy: FfiConverterRustBuffer<BlockedBy> {
+    override fun read(buf: ByteBuffer) = try {
+        BlockedBy.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: BlockedBy) = 4UL
+
+    override fun write(value: BlockedBy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a task's condition waits on besides its dependencies (Kotlin `TaskCondition`).
+ */
+
+enum class ConditionKind {
+    
+    /**
+     * `TaskCondition.Always`.
+     */
+    ALWAYS,
+    /**
+     * `TaskCondition.OnAnyOutcome`.
+     */
+    ON_ANY_OUTCOME,
+    /**
+     * `TaskCondition.OnFailure`.
+     */
+    ON_FAILURE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConditionKind: FfiConverterRustBuffer<ConditionKind> {
+    override fun read(buf: ByteBuffer) = try {
+        ConditionKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ConditionKind) = 4UL
+
+    override fun write(value: ConditionKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -2285,6 +3161,254 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 
 
 
+/**
+ * Which problem a [`GraphFinding`] is (Kotlin `WorkflowValidationError`).
+ */
+
+enum class GraphFindingKind {
+    
+    /**
+     * `DuplicateTaskId`.
+     */
+    DUPLICATE_TASK_ID,
+    /**
+     * `MissingDependency`: `other` is the missing id.
+     */
+    MISSING_DEPENDENCY,
+    /**
+     * `MissingConditionTarget`: `other` is the missing id.
+     */
+    MISSING_CONDITION_TARGET,
+    /**
+     * `MissingExecutor`.
+     */
+    MISSING_EXECUTOR,
+    /**
+     * `MissingRepositoryMutationApproval`.
+     */
+    MISSING_REPOSITORY_MUTATION_APPROVAL,
+    /**
+     * `MissingStepApproval`.
+     */
+    MISSING_STEP_APPROVAL,
+    /**
+     * `UnboundContractInput`: `other` is the port.
+     */
+    UNBOUND_CONTRACT_INPUT,
+    /**
+     * `SelfDependency`.
+     */
+    SELF_DEPENDENCY,
+    /**
+     * `Cycle`: `cycle` is the tasks.
+     */
+    CYCLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGraphFindingKind: FfiConverterRustBuffer<GraphFindingKind> {
+    override fun read(buf: ByteBuffer) = try {
+        GraphFindingKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: GraphFindingKind) = 4UL
+
+    override fun write(value: GraphFindingKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a task's executor is once its placement is unwrapped, for the approval rules.
+ */
+
+enum class PlacedWork {
+    
+    /**
+     * Anything the approval rules do not name (including a read-only repository operation).
+     */
+    OTHER,
+    /**
+     * A repository operation that mutates.
+     */
+    REPOSITORY_MUTATION,
+    /**
+     * "Post to my chat".
+     */
+    CHAT_POST;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlacedWork: FfiConverterRustBuffer<PlacedWork> {
+    override fun read(buf: ByteBuffer) = try {
+        PlacedWork.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PlacedWork) = 4UL
+
+    override fun write(value: PlacedWork, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What the dependencies say about one blocked task.
+ */
+
+enum class SettlementKind {
+    
+    /**
+     * Still waiting.
+     */
+    WAITING,
+    /**
+     * It may run.
+     */
+    MET,
+    /**
+     * It can never run: skip it.
+     */
+    UNREACHABLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSettlementKind: FfiConverterRustBuffer<SettlementKind> {
+    override fun read(buf: ByteBuffer) = try {
+        SettlementKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SettlementKind) = 4UL
+
+    override fun write(value: SettlementKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Kotlin `TaskRunStatus`.
+ */
+
+enum class TaskRunStatusKind {
+    
+    /**
+     * `Created`.
+     */
+    CREATED,
+    /**
+     * `Blocked`.
+     */
+    BLOCKED,
+    /**
+     * `Ready`.
+     */
+    READY,
+    /**
+     * `Planning`.
+     */
+    PLANNING,
+    /**
+     * `AwaitingApproval`.
+     */
+    AWAITING_APPROVAL,
+    /**
+     * `Running`.
+     */
+    RUNNING,
+    /**
+     * `Verifying`.
+     */
+    VERIFYING,
+    /**
+     * `Retrying`.
+     */
+    RETRYING,
+    /**
+     * `Completed`.
+     */
+    COMPLETED,
+    /**
+     * `Failed`.
+     */
+    FAILED,
+    /**
+     * `Escalated`.
+     */
+    ESCALATED,
+    /**
+     * `Cancelled`.
+     */
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskRunStatusKind: FfiConverterRustBuffer<TaskRunStatusKind> {
+    override fun read(buf: ByteBuffer) = try {
+        TaskRunStatusKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: TaskRunStatusKind) = 4UL
+
+    override fun write(value: TaskRunStatusKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -2321,6 +3445,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDefinitionFacts: FfiConverterRustBuffer<DefinitionFacts?> {
+    override fun read(buf: ByteBuffer): DefinitionFacts? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDefinitionFacts.read(buf)
+    }
+
+    override fun allocationSize(value: DefinitionFacts?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDefinitionFacts.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DefinitionFacts?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDefinitionFacts.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointRecord?> {
     override fun read(buf: ByteBuffer): PointRecord? {
         if (buf.get().toInt() == 0) {
@@ -2343,6 +3499,38 @@ public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointR
         } else {
             buf.put(1)
             FfiConverterTypePointRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunStateFacts?> {
+    override fun read(buf: ByteBuffer): RunStateFacts? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRunStateFacts.read(buf)
+    }
+
+    override fun allocationSize(value: RunStateFacts?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRunStateFacts.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RunStateFacts?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRunStateFacts.write(value, buf)
         }
     }
 }
@@ -2437,6 +3625,34 @@ public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Floa
 /**
  * @suppress
  */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<List<AssociationRecord>> {
     override fun read(buf: ByteBuffer): List<AssociationRecord> {
         val len = buf.getInt()
@@ -2493,6 +3709,62 @@ public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeGraphFinding: FfiConverterRustBuffer<List<GraphFinding>> {
+    override fun read(buf: ByteBuffer): List<GraphFinding> {
+        val len = buf.getInt()
+        return List<GraphFinding>(len) {
+            FfiConverterTypeGraphFinding.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GraphFinding>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGraphFinding.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GraphFinding>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGraphFinding.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInputBindingRecord: FfiConverterRustBuffer<List<InputBindingRecord>> {
+    override fun read(buf: ByteBuffer): List<InputBindingRecord> {
+        val len = buf.getInt()
+        return List<InputBindingRecord>(len) {
+            FfiConverterTypeInputBindingRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InputBindingRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInputBindingRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InputBindingRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInputBindingRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<RoleBalance>> {
     override fun read(buf: ByteBuffer): List<RoleBalance> {
         val len = buf.getInt()
@@ -2521,6 +3793,34 @@ public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<R
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRunTaskFacts: FfiConverterRustBuffer<List<RunTaskFacts>> {
+    override fun read(buf: ByteBuffer): List<RunTaskFacts> {
+        val len = buf.getInt()
+        return List<RunTaskFacts>(len) {
+            FfiConverterTypeRunTaskFacts.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunTaskFacts>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunTaskFacts.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunTaskFacts>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunTaskFacts.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<SporeRecord>> {
     override fun read(buf: ByteBuffer): List<SporeRecord> {
         val len = buf.getInt()
@@ -2539,6 +3839,62 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSporeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTaskFacts: FfiConverterRustBuffer<List<TaskFacts>> {
+    override fun read(buf: ByteBuffer): List<TaskFacts> {
+        val len = buf.getInt()
+        return List<TaskFacts>(len) {
+            FfiConverterTypeTaskFacts.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TaskFacts>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTaskFacts.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TaskFacts>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTaskFacts.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTaskSettlement: FfiConverterRustBuffer<List<TaskSettlement>> {
+    override fun read(buf: ByteBuffer): List<TaskSettlement> {
+        val len = buf.getInt()
+        return List<TaskSettlement>(len) {
+            FfiConverterTypeTaskSettlement.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TaskSettlement>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTaskSettlement.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TaskSettlement>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTaskSettlement.write(it, buf)
         }
     }
 }
@@ -2603,19 +3959,18 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         /**
          * Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for strands whose
          * points the caller already has, in one call: `points` is x, y, z for every point of every strand one after another,
-         * `point_counts` how many points each strand has, `widths` and `blur_scales` one each per strand. `keep_every` is the
-         * builder's detail (1, 2 or 3); `cinematic` the quality's spacing.
+         * `point_counts` how many points each strand has, `widths` one per strand. `keep_every` is the builder's detail (1, 2 or 3);
+         * `cinematic` the quality's spacing.
          */
-    @Throws(FfiException::class) fun `buildMyceliumMesh`(`points`: List<kotlin.Float>, `pointCounts`: List<kotlin.UInt>, `widths`: List<kotlin.Float>, `blurScales`: List<kotlin.Float>, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MeshChunks {
-            return FfiConverterTypeMeshChunks.lift(
+    @Throws(FfiException::class) fun `buildMycelium`(`points`: List<kotlin.Float>, `pointCounts`: List<kotlin.UInt>, `widths`: List<kotlin.Float>, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MyceliumInstances {
+            return FfiConverterTypeMyceliumInstances.lift(
     uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_build_mycelium_mesh(
+    UniffiLib.uniffi_aive_ffi_fn_func_build_mycelium(
     
         
         FfiConverterSequenceFloat.lower(`points`),
         FfiConverterSequenceUInt.lower(`pointCounts`),
         FfiConverterSequenceFloat.lower(`widths`),
-        FfiConverterSequenceFloat.lower(`blurScales`),
         FfiConverterBoolean.lower(`cinematic`),
         FfiConverterUInt.lower(`keepEvery`),_status)
 }
@@ -2624,20 +3979,19 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
     
 
         /**
-         * The same mesh for strands that run between two spores, which is every strand of the memory network: `ends` is
+         * The same for strands that run between two spores, which is every strand of the memory network: `ends` is
          * `from` then `to` (x, y, z each) for every strand, `seeds` Kotlin's `spatialSeed("hypha\u0000" + id)`. The strands' points
          * are made here (`aive_core::mesh::hypha`, Kotlin `spatialHyphaPoints`) instead of being made in Kotlin and sent.
          */
-    @Throws(FfiException::class) fun `buildMyceliumMeshBetween`(`ends`: List<kotlin.Float>, `seeds`: List<kotlin.Int>, `widths`: List<kotlin.Float>, `blurScales`: List<kotlin.Float>, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MeshChunks {
-            return FfiConverterTypeMeshChunks.lift(
+    @Throws(FfiException::class) fun `buildMyceliumBetween`(`ends`: List<kotlin.Float>, `seeds`: List<kotlin.Int>, `widths`: List<kotlin.Float>, `cinematic`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MyceliumInstances {
+            return FfiConverterTypeMyceliumInstances.lift(
     uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(
+    UniffiLib.uniffi_aive_ffi_fn_func_build_mycelium_between(
     
         
         FfiConverterSequenceFloat.lower(`ends`),
         FfiConverterSequenceInt.lower(`seeds`),
         FfiConverterSequenceFloat.lower(`widths`),
-        FfiConverterSequenceFloat.lower(`blurScales`),
         FfiConverterBoolean.lower(`cinematic`),
         FfiConverterUInt.lower(`keepEvery`),_status)
 }
@@ -2781,6 +4135,38 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         FfiConverterFloat.lower(`blurScale`),
         FfiConverterBoolean.lower(`collecting`),
         FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Settles every blocked task of a run against its dependencies: may it run, will it never run, or is it still waiting.
+         * One crossing per dispatch cycle, never per task. Pure. A task that is not blocked, is held by a spend breaker or an
+         * unavailable executor, or has no definition is absent from the answer (Kotlin leaves it as it is); the answer is in
+         * the order of `tasks`.
+         */ fun `settleTaskReadiness`(`tasks`: List<RunTaskFacts>): List<TaskSettlement> {
+            return FfiConverterSequenceTypeTaskSettlement.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_settle_task_readiness(
+    
+        
+        FfiConverterSequenceTypeRunTaskFacts.lower(`tasks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Validates a workflow definition's graph: every problem, in the order Kotlin's validator reports them.
+         * One crossing per definition, never per task. Pure; refuses nothing (an empty list is a valid graph).
+         */ fun `validateWorkflowGraph`(`tasks`: List<TaskFacts>): List<GraphFinding> {
+            return FfiConverterSequenceTypeGraphFinding.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_validate_workflow_graph(
+    
+        
+        FfiConverterSequenceTypeTaskFacts.lower(`tasks`),_status)
 }
     )
     }

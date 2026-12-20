@@ -192,6 +192,9 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     private var templateVertices = 0
     private var shapeTable = IntArray(0)
     private var glassFrom = 0
+    private var segmentFrom = 0
+    private var segmentUniform = -1
+    private var segmentAttributes = IntArray(6) { -1 }
     private var count = 0
     private var aspect = 1f
     private var uniforms = IntArray(8)
@@ -240,6 +243,8 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
             lightUniforms = listOf("lightCount", "lightPosition", "lightColor").map { gl.glGetUniformLocation(program, it) }.toIntArray()
             offsetUniform = gl.glGetUniformLocation(program, "offset")
             placeAttribute = gl.glGetAttribLocation(program, "iPlace")
+            segmentUniform = gl.glGetUniformLocation(program, "segmentMode")
+            segmentAttributes = IntArray(6) { gl.glGetAttribLocation(program, "iSeg$it") }
             gl.glEnable(GL.GL_DEPTH_TEST)
             optics=runCatching { SpatialDesktopOptics(gl,link(SPATIAL_OPTICS_VERTEX_SHADER,SPATIAL_OPTICS_FRAGMENT_SHADER)) }.getOrNull()
         } catch (_: RuntimeException) {
@@ -295,6 +300,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 templateVertices = current.instances.templateFloats / SPATIAL_VERTEX_FLOATS
                 shapeTable = current.instances.table
                 glassFrom = current.instances.glassFrom
+                segmentFrom = current.instances.segmentFrom
                 count = (current.world.size + current.movers.size) / SPATIAL_VERTEX_FLOATS
                 worldVertices = current.world.size / SPATIAL_VERTEX_FLOATS
                 glassVertices = current.glassFloats / SPATIAL_VERTEX_FLOATS
@@ -362,22 +368,36 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
 
     /**
      * Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own. The shapes
-     * before [glassFrom] are opaque and the rest translucent (the mycelium's beads), each drawn in its own pass.
+     * before [glassFrom] are opaque and the rest translucent (the mycelium), each drawn in its own pass. The shapes from [segmentFrom] on
+     * are tube segments, [SPATIAL_SEGMENT_FLOATS] floats an instance in six `vec4`s, drawn with `segmentMode` on; the others are four floats.
      */
     private fun drawShapes(gl: GL3, glass: Boolean) {
         if (placeAttribute < 0 || shapeTable.isEmpty()) return
         gl.glBindBuffer(GL.GL_ARRAY_BUFFER, instanceBuffer)
-        gl.glEnableVertexAttribArray(placeAttribute); gl.glVertexAttribDivisor(placeAttribute, 1)
         var base = 0L
         for (k in 0 until shapeTable.size / 3) {
             val n = shapeTable[k * 3 + 2]
+            val segment = k >= segmentFrom
+            val stride = if (segment) SPATIAL_SEGMENT_FLOATS * 4 else 16
             if ((k >= glassFrom) == glass && n > 0) {
-                gl.glVertexAttribPointer(placeAttribute, 4, GL.GL_FLOAT, false, 16, base * 16L)
-                gl.glDrawArraysInstanced(GL.GL_TRIANGLES, shapeTable[k * 3], shapeTable[k * 3 + 1], n)
+                if (segment && segmentUniform >= 0 && segmentAttributes.all { it >= 0 }) {
+                    gl.glUniform1f(segmentUniform, 1f)
+                    segmentAttributes.forEachIndexed { i, at ->
+                        gl.glEnableVertexAttribArray(at); gl.glVertexAttribDivisor(at, 1)
+                        gl.glVertexAttribPointer(at, 4, GL.GL_FLOAT, false, stride, base + i * 16L)
+                    }
+                    gl.glDrawArraysInstanced(GL.GL_TRIANGLES, shapeTable[k * 3], shapeTable[k * 3 + 1], n)
+                    segmentAttributes.forEach { gl.glVertexAttribDivisor(it, 0); gl.glDisableVertexAttribArray(it) }
+                    gl.glUniform1f(segmentUniform, 0f)
+                } else if (!segment) {
+                    gl.glEnableVertexAttribArray(placeAttribute); gl.glVertexAttribDivisor(placeAttribute, 1)
+                    gl.glVertexAttribPointer(placeAttribute, 4, GL.GL_FLOAT, false, stride, base)
+                    gl.glDrawArraysInstanced(GL.GL_TRIANGLES, shapeTable[k * 3], shapeTable[k * 3 + 1], n)
+                    gl.glVertexAttribDivisor(placeAttribute, 0); gl.glDisableVertexAttribArray(placeAttribute)
+                }
             }
-            base += n
+            base += n.toLong() * stride
         }
-        gl.glVertexAttribDivisor(placeAttribute, 0); gl.glDisableVertexAttribArray(placeAttribute)
         gl.glVertexAttrib4f(placeAttribute, 0f, 0f, 0f, 1f)
         gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
     }
