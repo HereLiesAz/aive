@@ -119,6 +119,27 @@ class SqlProcedureStoreTest {
     }
 
     @Test
+    fun keyedTraceReadsRefuseAForeignWorkflowReceiptAndAMismatchedOperation() = runBlocking<Unit> {
+        listOf(
+            "UPDATE procedure_trace SET body = replace(body, '\"workflowId\":\"root\"', '\"workflowId\":\"other\"')",
+            "UPDATE procedure_trace SET operation = 'shell:other'",
+        ).forEach { corruption ->
+            val dir = directory()
+            val store = desktopSqlProcedureStore("root", dir)
+            assertTrue(store.commit(0, ProcedureMutation(tracesToAdd = listOf(trace().copy(operation = "shell:x")))))
+            assertEquals(mapOf("shell:x" to 1), store.traceOperations())
+            assertEquals(1, store.tracesFor("shell:x").size)
+            val file = File(dir, "${memoryBankFileStem("root")}.db")
+            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { connection ->
+                connection.createStatement().use { it.executeUpdate(corruption) }
+            }
+            val reopened = desktopSqlProcedureStore("root", dir)
+            val operation = if ("operation =" in corruption) "shell:other" else "shell:x"
+            assertFailsWith<ProcedureStoreCorruptionException>(corruption) { reopened.tracesFor(operation) }
+        }
+    }
+
+    @Test
     fun sourceArtifactPersistsAcrossReopenAndIsNeverRemoved() = runBlocking {
         val dir = directory()
         val store = desktopSqlProcedureStore("root", dir)

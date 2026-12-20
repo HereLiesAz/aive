@@ -92,6 +92,13 @@ class SqlProcedureStore(
         try {
             queries.tracesByOperation(operation).awaitAsList()
                 .map { json.decodeFromString(ProcedureTrace.serializer(), it) }
+                .also { traces ->
+                    // As a whole-bank read does: a receipt of another workflow, or one filed under an operation it
+                    // does not name, makes the bank unreadable rather than counting toward this workflow's habits.
+                    check(traces.all { it.workflowId == workflowId && it.operation == operation }) {
+                        "A stored receipt does not belong to this bank and operation"
+                    }
+                }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
