@@ -757,6 +757,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
@@ -849,6 +851,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_substrate_layout(`exclusions`: RustBuffer.ByValue,`launchSeed`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_func_build_tissue_cords_mesh(`points`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`kinds`: RustBuffer.ByValue,`startsAtTail`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1019,6 +1023,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh() and 0xFFFF) != 14794) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
@@ -5516,6 +5523,30 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         FfiConverterInt.lower(`seed`),
         FfiConverterFloat.lower(`blurScale`),
         FfiConverterBoolean.lower(`collecting`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the tissue between the bodies (`aive_core::mesh::cords`, Kotlin `SpatialMeshBuilder.cord` for every kind but `Memory`) in one
+         * call, in the order given: every cord's points flat (x, y, z) and how many each has, its width, blur scale, kind (Kotlin's string) and
+         * whether it starts at a tail, and the builder's detail (`keep_every`, 1, 2 or 3). All opaque; the vertices stay in native memory and are
+         * read a chunk at a time. A `Memory` cord (the mycelium's) is refused.
+         */
+    @Throws(FfiException::class) fun `buildTissueCordsMesh`(`points`: List<kotlin.Float>, `pointCounts`: List<kotlin.UInt>, `widths`: List<kotlin.Float>, `blurScales`: List<kotlin.Float>, `kinds`: List<kotlin.String>, `startsAtTail`: List<kotlin.Boolean>, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_tissue_cords_mesh(
+    
+        
+        FfiConverterSequenceFloat.lower(`points`),
+        FfiConverterSequenceUInt.lower(`pointCounts`),
+        FfiConverterSequenceFloat.lower(`widths`),
+        FfiConverterSequenceFloat.lower(`blurScales`),
+        FfiConverterSequenceString.lower(`kinds`),
+        FfiConverterSequenceBoolean.lower(`startsAtTail`),
         FfiConverterUInt.lower(`keepEvery`),_status)
 }
     )

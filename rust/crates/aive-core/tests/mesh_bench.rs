@@ -276,3 +276,65 @@ fn substrate_layout_per_world() {
         assert!(cells <= 68);
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn tissue_cords_at_the_world_budget() {
+    use aive_core::mesh::cords::{build, Cord, Kind};
+    let mut rng = DetRng::new(5);
+    let kinds = [
+        Kind::Cord,
+        Kind::Dependency,
+        Kind::Transfer,
+        Kind::ConditionalAny,
+        Kind::Attacked,
+        Kind::Burrowed,
+    ];
+    let lines: Vec<Vec<[f32; 3]>> = (0..2_000)
+        .map(|_| {
+            let from = [
+                rng.unit_f32() * 20.0,
+                rng.unit_f32() * 3.0,
+                rng.unit_f32() * 20.0,
+            ];
+            (0..16)
+                .map(|i| {
+                    [
+                        from[0] + i as f32 * 0.2,
+                        from[1] + (i as f32 * 0.7).sin() * 0.1,
+                        from[2],
+                    ]
+                })
+                .collect()
+        })
+        .collect();
+    let cords: Vec<Cord<'_>> = lines
+        .iter()
+        .enumerate()
+        .map(|(i, p)| Cord {
+            points: p,
+            width: 0.03,
+            kind: kinds[i % kinds.len()],
+            blur_scale: 1.0,
+            starts_at_tail: i % 2 == 0,
+        })
+        .collect();
+    println!("2,000 tissue cords of 16 points, best of 5:");
+    println!("detail | vertices | MB    | ms");
+    for keep in [1, 2, 3] {
+        let mut best = f64::MAX;
+        let mut vertices = 0;
+        for _ in 0..5 {
+            let t0 = Instant::now();
+            let mut sink = VertexSink::new();
+            build(&cords, keep, &mut sink);
+            best = best.min(t0.elapsed().as_secs_f64() * 1e3);
+            vertices = sink.vertex_count();
+        }
+        println!(
+            "{keep:>6} | {vertices:>8} | {:>5.1} | {best:>6.1}",
+            (vertices * VERTEX_FLOATS * 4) as f64 / 1e6
+        );
+        assert!(vertices > 0);
+    }
+}

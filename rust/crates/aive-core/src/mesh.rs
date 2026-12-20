@@ -13,6 +13,7 @@ pub mod agent_body;
 pub mod antagonist;
 pub mod beads;
 pub mod builder;
+pub mod cords;
 pub mod hypha;
 pub mod mycelium;
 pub mod parts;
