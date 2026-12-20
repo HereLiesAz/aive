@@ -22,6 +22,7 @@ pub mod bank;
 pub mod consolidate;
 pub mod habits;
 pub mod habits_formation;
+pub mod habits_replay;
 pub mod memory;
 pub mod runtime;
 pub mod workflow;
@@ -33,7 +34,7 @@ pub mod frame;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 26;
+pub const ABI_VERSION: u32 = 27;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
