@@ -376,3 +376,81 @@ fn tissue_cords_at_the_world_budget() {
         assert!(vertices > 0);
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn lights_per_frame() {
+    use aive_core::lights::{build_lights, BodyIn, BurstIn, LightsIn, PulseIn, SporeIn, UseIn};
+    println!("one frame's lights (every kind at once), best of 200:");
+    println!("bodies | spores | pulses | lights | microseconds");
+    for (bodies, spores, pulses) in [(8_usize, 200_usize, 4_usize), (60, 1_200, 40)] {
+        let mut rng = DetRng::new(5);
+        let mut at = |span: f32| {
+            [
+                rng.unit_f32() * span,
+                rng.unit_f32() * 4.0,
+                rng.unit_f32() * span,
+            ]
+        };
+        let ids: Vec<String> = (0..bodies).map(|i| format!("b{i}")).collect();
+        let now = 1_700_000_000_000_i64;
+        let input = LightsIn {
+            now_millis: now,
+            bodies: ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| BodyIn {
+                    id: id.clone(),
+                    position: at(14.0),
+                    radius: 0.4,
+                    queen: i == 0,
+                    insane: i % 5 == 0,
+                    surface: i % 7 == 0,
+                })
+                .collect(),
+            spores: (0..spores)
+                .map(|i| SporeIn {
+                    id: format!("s{i}"),
+                    position: at(16.0),
+                    radius: 0.1,
+                })
+                .collect(),
+            connections: (0..pulses)
+                .map(|i| (ids[i % bodies].clone(), ids[(i + 1) % bodies].clone()))
+                .collect(),
+            uses: (0..spores / 4)
+                .map(|i| UseIn {
+                    spore: format!("s{}", i * 3),
+                    at_millis: now - (i as i64 * 7) % 2_400,
+                })
+                .collect(),
+            pulses: (0..pulses)
+                .map(|i| PulseIn {
+                    from: ids[i % bodies].clone(),
+                    to: ids[(i + 1) % bodies].clone(),
+                    at_millis: now - (i as i64 * 97) % 5_000,
+                })
+                .collect(),
+            rates: ids.iter().map(|id| (id.clone(), 2.0)).collect(),
+            phases: ids.iter().map(|id| (id.clone(), 0.2)).collect(),
+            pulse_rates: ids.iter().map(|id| (id.clone(), 3.0)).collect(),
+            bursts: ids
+                .iter()
+                .take(bodies / 4)
+                .map(|id| BurstIn {
+                    task: id.clone(),
+                    at_millis: now - 300,
+                })
+                .collect(),
+        };
+        let mut best = f64::MAX;
+        let mut lights = 0;
+        for _ in 0..200 {
+            let t0 = Instant::now();
+            lights = build_lights(&input).len();
+            best = best.min(t0.elapsed().as_secs_f64() * 1e6);
+        }
+        println!("{bodies:>6} | {spores:>6} | {pulses:>6} | {lights:>6} | {best:>12.1}");
+        assert!(lights > 0);
+    }
+}

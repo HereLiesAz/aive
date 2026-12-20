@@ -25,7 +25,7 @@ class SpatialLightsTest {
 
     private fun lights(now: Long, uses: List<SporeUse> = emptyList(), pulses: List<TransferPulse> = emptyList(),
         rates: Map<String, Float> = emptyMap(), phases: Map<String, Float> = rates.mapValues { .95f }, scene: SpatialHiveScene = scene(),
-        pulseRates: Map<String, Float> = rates) = spatialLights(now, scene, frame, uses, pulses, rates, phases, pulseRates = pulseRates)
+        pulseRates: Map<String, Float> = rates) = spatialLightsInKotlin(now, scene, frame, uses, pulses, rates, phases, pulseRates = pulseRates)
 
     @Test
     fun onlyTheUsedMemoryFlipsBlueAndOnlyForAWhile() {
@@ -66,13 +66,13 @@ class SpatialLightsTest {
     @Test
     fun aFinishingCreatureBurstsAndTheFrameIsBounded() {
         val burst = CompletionBurst(TaskDefinitionId("b"), 5_000L, emptySet())
-        val flash = spatialLights(5_300L, scene(), frame, emptyList(), emptyList(), emptyMap(), emptyMap(), listOf(burst)).single()
+        val flash = spatialLightsInKotlin(5_300L, scene(), frame, emptyList(), emptyList(), emptyMap(), emptyMap(), listOf(burst)).single()
         assertEquals(b.position, flash.at)
-        assertEquals(emptyList(), spatialLights(5_000L + BURST_MILLIS, scene(), frame, emptyList(), emptyList(), emptyMap(), emptyMap(), listOf(burst)))
+        assertEquals(emptyList(), spatialLightsInKotlin(5_000L + BURST_MILLIS, scene(), frame, emptyList(), emptyList(), emptyMap(), emptyMap(), listOf(burst)))
         // However many things glow, a frame carries at most the shader's lights, the strongest first.
         val many = SpatialRenderFrame(listOf(a), (0 until 100).map { body("node:$it", 0f, "Spore", .1f) }, emptyList())
         val uses = (0 until 100).map { SporeUse(TaskDefinitionId("a"), "node:$it", 1_000L) }
-        val capped = spatialLights(1_300L, scene(), many, uses, emptyList(), emptyMap(), emptyMap())
+        val capped = spatialLightsInKotlin(1_300L, scene(), many, uses, emptyList(), emptyMap(), emptyMap())
         assertEquals(MAX_SPATIAL_LIGHTS, capped.size)
         assertEquals(capped.sortedByDescending { it.strength }, capped)
     }

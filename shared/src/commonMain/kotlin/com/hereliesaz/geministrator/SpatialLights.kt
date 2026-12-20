@@ -43,8 +43,37 @@ internal fun pointAlong(points: List<SpatialPoint>, fraction: Float): SpatialPoi
  * The lights for one instant. [rates] and [phases] are each working creature's beat rate and phase by task id
  * (SpatialSignals.kt); a creature with no rate does not beat. Only a spore that is in the frame flips blue, and only
  * a connection that is in the scene carries a pulse. Sorted strongest first and cut at [MAX_SPATIAL_LIGHTS].
+ *
+ * On Android and the desktop this is one call into Rust per frame (`aive_core::lights::build_lights` through `rust/crates/aive-ffi`): the
+ * frame's bodies and spores, the scene's tethers, the run's uses, deliveries and bursts and the clocks go across in one batch and the lights
+ * come back; if the native library cannot be loaded it throws [NativeCoreUnavailable] and does not fall back. The browser has no native
+ * library (docs/NATIVE-LIBRARIES.md), so there it is [spatialLightsInKotlin]. `NativeLightsParityTest` keeps them equal.
  */
-internal fun spatialLights(
+internal expect fun spatialLights(
+    nowEpochMillis: Long, scene: SpatialHiveScene, frame: SpatialRenderFrame,
+    uses: List<SporeUse>, pulses: List<TransferPulse>, rates: Map<String, Float>, phases: Map<String, Float>,
+    bursts: List<CompletionBurst> = emptyList(), pulseRates: Map<String, Float> = rates,
+): List<SpatialLight>
+
+/**
+ * [spatialLights] where the native core may be missing: the lights, or the [NativeCoreUnavailable] that stopped them. The caller catches here,
+ * once a frame, and reports it like a world that could not be built; there are no lights worked out some other way.
+ */
+internal fun spatialLightsOrNativeFailure(
+    nowEpochMillis: Long, scene: SpatialHiveScene, frame: SpatialRenderFrame,
+    uses: List<SporeUse>, pulses: List<TransferPulse>, rates: Map<String, Float>, phases: Map<String, Float>,
+    bursts: List<CompletionBurst> = emptyList(), pulseRates: Map<String, Float> = rates,
+    lights: (Long, SpatialHiveScene, SpatialRenderFrame, List<SporeUse>, List<TransferPulse>, Map<String, Float>, Map<String, Float>,
+        List<CompletionBurst>, Map<String, Float>) -> List<SpatialLight> =
+        { now, world, built, used, delivered, beat, phase, burst, pulse -> spatialLights(now, world, built, used, delivered, beat, phase, burst, pulse) },
+): Result<List<SpatialLight>> = try {
+    Result.success(lights(nowEpochMillis, scene, frame, uses, pulses, rates, phases, bursts, pulseRates))
+} catch (unavailable: NativeCoreUnavailable) {
+    Result.failure(unavailable)
+}
+
+/** The Kotlin rule, kept for the web build and as the oracle the Rust port is tested against. */
+internal fun spatialLightsInKotlin(
     nowEpochMillis: Long, scene: SpatialHiveScene, frame: SpatialRenderFrame,
     uses: List<SporeUse>, pulses: List<TransferPulse>, rates: Map<String, Float>, phases: Map<String, Float>,
     bursts: List<CompletionBurst> = emptyList(), pulseRates: Map<String, Float> = rates,
