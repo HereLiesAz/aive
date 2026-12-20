@@ -17,3 +17,31 @@ pub trait WordNet {
     /// `partsOfSpeech(word)`: a string of the part-of-speech codes the word has; empty when WordNet does not know it.
     fn parts_of_speech(&self, word: &str) -> String;
 }
+
+/// `PerceptronPosTagger.CODE_TOKEN`: what a code token is masked to before tagging.
+pub const CODE_TOKEN: &str = "CODE_TOKEN";
+
+/// The rest of `WordNetLexicon` that `MemoryTextAnalyzer` reads. Synsets are addressed by their index in the resource.
+pub trait WordNetLexicon: WordNet {
+    /// `senses(lemma, pos)`: synsets of `lemma`, most frequent first; nouns and verbs only.
+    fn senses(&self, lemma: &str, pos: Pos) -> Vec<i32>;
+    /// `contains(lemma, pos)`.
+    fn contains(&self, lemma: &str, pos: Pos) -> bool;
+    /// `baseForms(word, pos)`: WordNet's morphy.
+    fn base_forms(&self, word: &str, pos: Pos) -> Vec<String>;
+    /// `lemmas(synset)`.
+    fn lemmas(&self, synset: i32) -> Vec<String>;
+    /// `hypernyms(synset)`.
+    fn hypernyms(&self, synset: i32) -> Vec<i32>;
+    /// `derivations(synset)`: synsets of the other part of speech a lemma of this one is derivationally related to.
+    fn derivations(&self, synset: i32) -> Vec<i32>;
+    /// `lexname(synset)`, e.g. `noun.artifact`.
+    fn lexname(&self, synset: i32) -> String;
+    /// `isComputing(synset)`: the synset or a near hypernym carries a computing topic domain.
+    fn is_computing(&self, synset: i32) -> bool;
+}
+
+/// `PerceptronPosTagger.tag`: Penn Treebank tags for the words of one sentence.
+pub trait PosTagger {
+    fn tag(&self, words: &[String]) -> Vec<String>;
+}
