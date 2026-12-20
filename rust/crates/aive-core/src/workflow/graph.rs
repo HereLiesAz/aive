@@ -195,20 +195,23 @@ pub fn validate(tasks: &[TaskNode]) -> Vec<GraphError> {
     errors
 }
 
-/// The ids of tasks with an unconditional human-approval task upstream of them through `dependsOn` (a conditional
-/// approval can be skipped at run time, so only an `Always` one gates). Kotlin searches upstream from each task it
-/// asks about; this answers for every task at once, from the approvals outward, so a long chain costs one pass.
-/// A task is gated when it can reach, going upstream, a task that depends directly on such an approval.
-fn gated_by_approval<'a>(by_id: &HashMap<&'a str, &'a TaskNode>) -> HashSet<&'a str> {
+/// The ids of tasks with a gate upstream of them through `dependsOn`: a task is gated when it can reach, going
+/// upstream, a task that depends directly on a gate (`is_gate` says which dependencies are). Kotlin searches
+/// upstream from each task it asks about; this answers for every task at once, from the gates outward, so a long
+/// chain costs one pass. `by_id` holds each task's `dependsOn`; a dependency that is not in it is ignored.
+pub(crate) fn gated_by<'a>(
+    by_id: &HashMap<&'a str, &'a [String]>,
+    is_gate: impl Fn(&str) -> bool,
+) -> HashSet<&'a str> {
     let mut downstream: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut frontier: Vec<&str> = Vec::new();
-    for (&id, task) in by_id {
+    for (&id, depends_on) in by_id {
         let mut direct = false;
-        for dependency in &task.depends_on {
-            let Some(dep) = by_id.get(dependency.as_str()) else {
+        for dependency in depends_on.iter() {
+            if !by_id.contains_key(dependency.as_str()) {
                 continue;
-            };
-            direct |= dep.human_approval && dep.condition == Condition::Always;
+            }
+            direct |= is_gate(dependency);
             downstream.entry(dependency.as_str()).or_default().push(id);
         }
         if direct {
@@ -224,6 +227,23 @@ fn gated_by_approval<'a>(by_id: &HashMap<&'a str, &'a TaskNode>) -> HashSet<&'a 
         }
     }
     gated
+}
+
+/// The ids of tasks with an unconditional human-approval task upstream (a conditional approval can be skipped at
+/// run time, so only an `Always` one gates).
+fn gated_by_approval(by_id: &HashMap<&str, &TaskNode>) -> HashSet<String> {
+    let deps: HashMap<&str, &[String]> = by_id
+        .iter()
+        .map(|(&id, task)| (id, task.depends_on.as_slice()))
+        .collect();
+    gated_by(&deps, |id| {
+        by_id
+            .get(id)
+            .is_some_and(|t| t.human_approval && t.condition == Condition::Always)
+    })
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 /// `detectCycleNodes`: the tasks on cycles of the graph made of `dependsOn` and condition edges, in the order
