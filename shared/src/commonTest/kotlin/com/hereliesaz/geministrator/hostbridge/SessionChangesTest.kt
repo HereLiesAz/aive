@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -45,6 +46,13 @@ class SessionChangesTest {
             applied += change
             commits++
             return AppliedChange("commit$commits", change.paths)
+        }
+        val tree = mutableMapOf("README.md" to "# app\n", "src/A.kt" to "fun a() = 0\n")
+        override suspend fun read(offerId: String, path: String, maxChars: Int, maxEntries: Int): WorkspaceRead {
+            if (path.isEmpty()) return WorkspaceRead(true, "", listOf("README.md", "src/"), false)
+            if (path == "src") return WorkspaceRead(true, "", listOf("A.kt"), false)
+            val text = tree[path] ?: throw ChangeRefusal("There is no such file or folder in the working copy")
+            return WorkspaceRead(false, text.take(maxChars), emptyList(), text.length > maxChars)
         }
         override suspend fun finish(offerId: String): FinishedWorkspace? { finished += offerId; return if (commits > 0) FinishedWorkspace("aive/cli-session-step", "base123", "commit$commits", "diff --git a/a b/a\n") else null }
         override suspend fun discard(offerId: String) { discarded += offerId }
@@ -161,6 +169,39 @@ class SessionChangesTest {
         space.failApply = "does not apply"
         assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionSubmitChange("sess-1", one) })
         assertEquals(ControlErrorCode.Forbidden, codeOf { e.sessionSubmitChange("sess-1", JsonObject(one + ("sessionKey" to kotlinx.serialization.json.JsonPrimitive("wrong")))) })
+    }
+
+    @Test
+    fun aSessionWithNoCopyReadsAFileAndAFolderOfTheStepsWorkingCopy() = runTest {
+        val e = engine()
+        val j = e.sessionJoin(body("sessionId" to "sess-1", "host" to "Codex", "role" to "dev"))
+        val key = j.s("sessionKey")
+        fun read(path: String?) = buildJsonObject { put("sessionKey", key); if (path != null) put("path", path) }
+        // Not allowed yet, then allowed but holding no step: nothing is read.
+        assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionReadFile("sess-1", read("README.md")) })
+        e.answer(j.s("requestId"), true)
+        assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionReadFile("sess-1", read("README.md")) })
+        ExternalSessionAgentProvider(e.board, space).start(request())
+        e.sessionNextTask("sess-1", body("sessionKey" to key))
+        val file = e.sessionReadFile("sess-1", read("src/A.kt"))
+        assertEquals("file", file.s("type"))
+        assertEquals("fun a() = 0\n", file.s("content"))
+        assertEquals("base123", file.s("baseCommit"))
+        assertTrue(file["untrusted"]!!.jsonPrimitive.content.toBoolean())
+        val top = e.sessionReadFile("sess-1", read(null))
+        assertEquals("folder", top.s("type"))
+        assertEquals(listOf("README.md", "src/"), top["entries"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("folder", e.sessionReadFile("sess-1", read("src/")).s("type"))
+        // Paths that leave the copy, Git's own files and missing files are refused with a plain reason, and a wrong key is Forbidden.
+        for (bad in listOf("../x", ".git/config", "/etc/passwd", ".gitmodules", "nope.txt")) {
+            val failure = assertFailsWith<ControlException> { e.sessionReadFile("sess-1", read(bad)) }
+            assertEquals(ControlErrorCode.InvalidArgument, failure.code, bad)
+            assertTrue(failure.message.startsWith("Not read"), failure.message)
+        }
+        assertEquals(ControlErrorCode.Forbidden, codeOf { e.sessionReadFile("sess-1", buildJsonObject { put("sessionKey", "wrong"); put("path", "README.md") }) })
+        // A step that writes nothing has no working copy to read; and with no wrapper the tool is unavailable.
+        assertEquals(ControlErrorCode.Unavailable, codeOf { engine(withChanges = false).sessionReadFile("sess-1", read("README.md")) })
+        assertTrue(space.applied.isEmpty())
     }
 
     @Test

@@ -13,13 +13,14 @@
 #![forbid(unsafe_code)]
 
 use aive_core::hygiene::{self, EchoStep, EchoStepKind};
+use aive_core::memory_draw;
 use std::collections::{BTreeMap, HashMap};
 
 uniffi::setup_scaffolding!();
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -179,6 +180,95 @@ pub fn advance_echo_balances(
         .collect())
 }
 
+/// One memory spore, flat: what the world needs to choose what to draw.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SporeRecord {
+    /// Kotlin `SpatialSpore.id`.
+    pub id: String,
+    /// Strength.
+    pub weight: f32,
+    /// World x.
+    pub x: f32,
+    /// World y.
+    pub y: f32,
+    /// World z.
+    pub z: f32,
+}
+
+/// A point in the world.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct PointRecord {
+    /// x.
+    pub x: f32,
+    /// y.
+    pub y: f32,
+    /// z.
+    pub z: f32,
+}
+
+/// One memory link, flat.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AssociationRecord {
+    /// Kotlin `SpatialAssociation.id`.
+    pub id: String,
+    /// Spore id at one end.
+    pub from: String,
+    /// Spore id at the other end.
+    pub to: String,
+    /// Strength.
+    pub weight: f32,
+}
+
+/// Which spores and links to draw, as indices into the lists that were sent, in drawing order.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct DrawnIndices {
+    /// Indices into the spores, strongest first.
+    pub spores: Vec<u32>,
+    /// Indices into the associations, strongest first.
+    pub associations: Vec<u32>,
+}
+
+/// Chooses which memory spores and links the world draws (`aive_core::memory_draw::drawn_memory`,
+/// Kotlin `drawnMemory`): the whole memory in, indices out, one crossing per render frame build.
+#[uniffi::export]
+pub fn drawn_memory_indices(
+    spores: Vec<SporeRecord>,
+    associations: Vec<AssociationRecord>,
+    focus: Option<PointRecord>,
+    max_spores: u32,
+    max_associations: u32,
+) -> DrawnIndices {
+    let spores: Vec<memory_draw::Spore> = spores
+        .into_iter()
+        .map(|s| memory_draw::Spore {
+            id: s.id,
+            weight: s.weight,
+            position: [s.x, s.y, s.z],
+        })
+        .collect();
+    let associations: Vec<memory_draw::Association> = associations
+        .into_iter()
+        .map(|a| memory_draw::Association {
+            id: a.id,
+            from: a.from,
+            to: a.to,
+            weight: a.weight,
+        })
+        .collect();
+    let drawn = memory_draw::drawn_memory(
+        &spores,
+        &associations,
+        focus.map(|p| [p.x, p.y, p.z]),
+        max_spores as usize,
+        max_associations as usize,
+    );
+    // Lists longer than u32::MAX cannot cross; indices below the lengths always fit.
+    DrawnIndices {
+        spores: drawn.spores.iter().map(|&i| i as u32).collect(),
+        associations: drawn.associations.iter().map(|&i| i as u32).collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +303,28 @@ mod tests {
 
     fn get(out: &[RoleBalance], role: &str) -> Option<i32> {
         out.iter().find(|b| b.role == role).map(|b| b.hundredths)
+    }
+
+    #[test]
+    fn drawn_memory_returns_indices_in_drawing_order() {
+        let spores: Vec<SporeRecord> = (0..4)
+            .map(|i| SporeRecord {
+                id: format!("s{i}"),
+                weight: i as f32,
+                x: i as f32,
+                y: 0.0,
+                z: 0.0,
+            })
+            .collect();
+        let links = vec![AssociationRecord {
+            id: "l".into(),
+            from: "s3".into(),
+            to: "s2".into(),
+            weight: 1.0,
+        }];
+        let out = drawn_memory_indices(spores, links, None, 3, 10);
+        assert_eq!(out.spores, vec![3, 2, 1]);
+        assert_eq!(out.associations, vec![0]);
     }
 
     #[test]

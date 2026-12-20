@@ -74,6 +74,8 @@ internal fun SpatialHiveScreen(
     driver: SpatialCameraDriver? = null,
     onWidest: () -> Unit = {},
     settingUp: Boolean = false,
+    /** The world could not be built because the native core is unavailable: the named reason, for the notice. */
+    onNativeCoreUnavailable: (String) -> Unit = {},
 ) {
     // Bare ground lets the selection go; where the host offers a plain release, use it, else a re-tap.
     val releaseCreature = LocalReleaseCreature.current ?: onTaskSelected
@@ -111,6 +113,7 @@ internal fun SpatialHiveScreen(
             onEmpty = { selectedTaskId?.let(releaseCreature) },
             onFailure = { failed = true }, modifier = modifier.fillMaxSize(),
             driver = driver, onWidest = onWidest, settingUp = settingUp,
+            onNativeCoreUnavailable = onNativeCoreUnavailable,
         )
     } else {
         // The keeper's ruling: a plain message, never a planar alternative.
