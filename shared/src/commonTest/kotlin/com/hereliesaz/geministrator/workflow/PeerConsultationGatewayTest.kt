@@ -643,6 +643,49 @@ class PeerConsultationGatewayTest {
         }
     }
 
+    @Test
+    fun receiversFirstOutputAfterAnAcceptedNoteAcknowledgesItOnceAndNoOneElsesDoes() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val provider = AdvisoryProvider()
+        val registry = AgentProviderRegistry(listOf(provider), inferenceSettings = InMemorySettings())
+        val sender = handle(provider, "architect")
+        val recipient = handle(provider, "reviewer")
+        try {
+            val gateway = ProviderBackedManagedSessionGateway(registry, scope, activity = SessionActivityFeeds(),
+                peerRoster = { listOf(BuiltInRoles.Architect, BuiltInRoles.Reviewer) })
+            gateway.reconnect(sender, ManagedSessionStatus.Running, request(sender, "architect"))
+            gateway.reconnect(recipient, ManagedSessionStatus.Running, request(recipient, "reviewer"))
+            provider.events.send(AgentEvent.Message(sender.providerRunId, "CONSULT reviewer\nCheck the evidence"))
+            withTimeout(5_000L) { provider.deliveries.receive() }
+            withTimeout(5_000L) {
+                while (registry.peerMailbox.unacknowledged("project", "run", provider.id.value).isEmpty()) delay(10)
+            }
+            // The sender speaking again is not the receiver's acknowledgement.
+            provider.events.send(AgentEvent.Message(sender.providerRunId, "Anything else"))
+            delay(200)
+            assertEquals(1, registry.peerMailbox.unacknowledged("project", "run", provider.id.value).size)
+            // The receiver's own next output is. The note may be queued for acknowledgement a moment after
+            // the mailbox shows it accepted, so the receiver keeps speaking until it is recorded.
+            withTimeout(5_000L) {
+                while (registry.peerMailbox.unacknowledged("project", "run", provider.id.value).isNotEmpty()) {
+                    provider.reviewerEvents.send(AgentEvent.Message(recipient.providerRunId, "Looking at it"))
+                    delay(20)
+                }
+            }
+            val acknowledged = registry.peerMailbox.receipts(PeerConsultationContext("project", "run", "reviewer"), provider.id.value).single()
+            assertTrue(acknowledged.acknowledgedAt != null)
+            withTimeout(5_000L) {
+                while (registry.cognitiveEvents.recent().none { it.kind == CognitiveEventKind.NoteAcknowledged }) delay(10)
+            }
+            // Further output acknowledges nothing more: one acknowledgement per note.
+            provider.reviewerEvents.send(AgentEvent.Message(recipient.providerRunId, "More"))
+            delay(200)
+            assertEquals(1, registry.cognitiveEvents.recent().count { it.kind == CognitiveEventKind.NoteAcknowledged })
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private class AdvisoryProvider(private val blockDelivery: Boolean = false) : AgentProvider {
         override val id = AgentProviderId("peer-test")
         override val enforcesToolFilter = true
