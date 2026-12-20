@@ -200,7 +200,7 @@ private fun PlannerRow(planner: LocalPlannerSetting) {
         LocalPlannerStatus.NotInstalled -> ModelRow(name, stringResource(Res.string.device_planner_install_detail, planner.downloadSize), stringResource(Res.string.device_install), "device-planner", planner.onInstall)
         is LocalPlannerStatus.Installing -> ModelRow(name, stringResource(Res.string.device_fetching, s.progress), "", "device-planner", {}, busy = true)
         LocalPlannerStatus.Installed -> ModelRow(name, stringResource(Res.string.device_installed), stringResource(Res.string.device_remove), "device-planner", planner.onRemove)
-        is LocalPlannerStatus.Failed -> ModelRow(name, stringResource(Res.string.device_failed, s.message), stringResource(Res.string.device_try_again), "device-planner", planner.onInstall)
+        is LocalPlannerStatus.Failed -> ModelRow(name, stringResource(Res.string.device_failed, plainFailureLine(s.message)), stringResource(Res.string.device_try_again), "device-planner", planner.onInstall)
     }
 }
 
@@ -210,12 +210,12 @@ private fun SpecialistsRow(sp: LocalOrchestrationSpecialistSetting) {
     val released = stringResource(Res.string.device_roles_released, sp.releasedRoles, sp.totalRoles)
     when (val s = sp.status) {
         LocalOrchestrationSpecialistStatus.NotInstalled -> ModelRow(name, released, stringResource(Res.string.device_install), "device-specialists", sp.onInstall)
-        is LocalOrchestrationSpecialistStatus.Installing -> ModelRow(name, "Fetching: ${s.progress}", "", "device-specialists", {}, busy = true)
+        is LocalOrchestrationSpecialistStatus.Installing -> ModelRow(name, stringResource(Res.string.device_fetching, s.progress), "", "device-specialists", {}, busy = true)
         LocalOrchestrationSpecialistStatus.Installed -> ModelRow(
             name, released + (sp.appIntegration?.let { if (it.installed) stringResource(Res.string.device_adapter_installed) else it.gateSummary?.let { g -> " $g" } ?: "" } ?: ""),
             stringResource(Res.string.device_remove), "device-specialists", sp.onRemove,
         )
-        is LocalOrchestrationSpecialistStatus.Failed -> ModelRow(name, "Failed: ${s.message}", stringResource(Res.string.device_try_again), "device-specialists", sp.onInstall)
+        is LocalOrchestrationSpecialistStatus.Failed -> ModelRow(name, stringResource(Res.string.device_failed, plainFailureLine(s.message)), stringResource(Res.string.device_try_again), "device-specialists", sp.onInstall)
     }
 }
 
