@@ -237,6 +237,7 @@
     <string name="more_export">Export</string>
     <string name="more_import">Import</string>
     <string name="more_allow_the_move">Allow the move</string>
+    <string name="more_pairing_moved">The pairing moved.</string>
     <string name="more_add_my_own_endpoint">Add my own endpoint</string>
     <string name="more_my_own_endpoint">My own endpoint</string>
     <string name="more_a_model_you_run_or_reach_oll">A model you run or reach: Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), a server on your network, or any OpenAI-compatible service. On your own machine or network it costs nothing per call.</string>
