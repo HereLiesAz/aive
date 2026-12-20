@@ -11,7 +11,7 @@ The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md
 - Pair summaries: 32 per pass, and the contributor index is built once per pass (#1316).
 - Recall tools per bank are cached; the similarity index is kept and updated in place (#1314, #1320).
 - Vectors are saved (`memory_vector`), held as int8 codes between 5,000 and 250,000 memories, and as HNSW beyond (#1325, #1326).
-- A deliberation or step with nothing to do exits before scanning (#1318).
+- A step with nothing to do exits before scanning (#1318). The bridge fold's search leaves at once when the episode being condensed holds no Context, Phrase or Summary memory, and otherwise reads each marker once.
 - `SqlMemoryStore.commit` on a bank that is not held in memory reads the revision and only the rows the mutation names: which of its episode, section, node and edge ids already exist, the queue entries it collides with, and, for a rewrite, the superseded memories with their links. It runs the same `applyMutation` over that slice, so every rule is unchanged (revision check, no duplicate ids, references resolve, rewrites never grow, queue sequence immutable) and the bank is not loaded or cached by it. A commit on a bank already loaded still validates against the held snapshot. `SqlMemoryStoreKeyedCommitTest` counts the queries and proves no whole-table read.
 - `publish()` reads only the selected bank; per-bank totals come from per-bank summaries.
 

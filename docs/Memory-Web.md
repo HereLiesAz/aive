@@ -22,7 +22,7 @@ Everything the layer holds, none held back. The note panel names the family:
 | Summary | Summaries, the summary tree's outlines and the pair summaries on links |
 | Category | Category and subject tags |
 | Generalization | A memory condensed from others (what it was `CondensedFrom` is its links) |
-| Contrast | Frames, variants and deliberations |
+| Contrast | Frames, variants (and the deliberations older banks hold) |
 | Keeper | Memories the keeper wrote, and the episodes they came from |
 | Habit | Habits and sequences the swarm's runs formed |
 | Procedure | Procedures |

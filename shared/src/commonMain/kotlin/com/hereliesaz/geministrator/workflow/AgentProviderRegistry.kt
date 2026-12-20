@@ -305,15 +305,13 @@ class AgentProviderRegistry(
             return provider
         }
 
-        // An approved habit that can answer this task goes first, ahead of a pinned provider: the keeper approved it.
+        // A formed text habit that can answer this task goes first, ahead of a pinned provider (no model call; the planner has checked it).
         if (request.habitReplay) {
             providersById[HabitReplayAgentProvider.ID]
                 ?.takeIf { it.id !in request.excludedProviderIds }
                 ?.let { replay ->
-                    val supported = readableCapabilities(replay)?.supported
-                    if (supported != null && supported.containsAll(required) && replay.supportsRepository(request.repository)) {
-                        return replay.also { notePicked(it) }
-                    }
+                    // The planner already decided this task may be answered by replay; the task's capabilities do not gate a read-only text replay.
+                    if (replay.supportsRepository(request.repository)) return replay.also { notePicked(it) }
                 }
         }
 

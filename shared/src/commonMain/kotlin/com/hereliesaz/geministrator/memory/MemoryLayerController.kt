@@ -728,7 +728,7 @@ class MemoryLayerController(
     suspend fun updateSettings(transform: (MemoryLayerSettings) -> MemoryLayerSettings) {
         drainMutex.withLock {
             val next = collectiveCaptureMutex.withLock { settingsStore.update(transform) }
-            if (!next.enabled || !next.proceduralTraceCaptureEnabled) MemoryRuntimeBridge.replayLedger?.invalidateAll()
+            // Switching memory or habit learning off never touches the replay ledger: approvals, counters and templates persist.
             mutableEngines.value = next.assembleAgents(engineProvider, nowEpochMillis)
             resetLayers()
         }

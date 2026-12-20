@@ -84,7 +84,7 @@ class ProcedureLifecycleTest {
     }
 
     @Test
-    fun aDemotedHabitIsNotReplayedEvenAfterReapprovalUntilPromotedAgain() {
+    fun aDemotedHabitIsQuarantinedAndAReapprovalReinstatesItWhileTheLadderStaysWhereItWas() {
         val l = learned()
         val id = habit(l).id
         l.approve(id)
@@ -92,9 +92,13 @@ class ProcedureLifecycleTest {
         l.approve(id)
         assertEquals(PromotionRung.Deliberation, habit(l).rung)
         val planner = HabitReplayPlanner(l)
-        val q = ReplayQuery("writer", ReplayInputs("Write the status update for Heron2 v3.0.0", criteria), emptySet(), emptySet(), false, false)
+        val q = ReplayQuery("writer", ReplayInputs("Write the status update for Heron2 v3.0.0", criteria), emptySet(), false)
+        // The rung no longer gates a read-only text replay; reapproval reinstated it.
+        assertTrue(planner.decide(q) is ReplayDecision.Replay)
+        l.demote(id, "failed again", 5)
         val d = planner.decide(q)
-        assertTrue(d is ReplayDecision.NotApplicable && "only offered" in d.reason)
+        assertTrue(d is ReplayDecision.NotApplicable && "quarantined" in d.reason)
+        l.approve(id)
         assertNull(l.promote(id, 2))
         assertNull(l.promote(id, 3))
         assertNull(l.promote(id, 4))

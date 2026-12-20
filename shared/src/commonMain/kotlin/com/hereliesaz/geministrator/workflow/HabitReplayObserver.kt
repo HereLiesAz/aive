@@ -51,6 +51,10 @@ class HabitReplayObserver(
     private val ledger: () -> HabitReplayLedger?,
     private val allowed: () -> Boolean,
     private val events: WorkflowEventSink,
+    /** Whether an effect-habit reference names a habit that can be proposed now (formed, verified, not quarantined). */
+    private val proposable: suspend (ref: String) -> Boolean = { ref ->
+        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.habitRefProposer?.invoke(ref, "probe") is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed
+    },
 ) {
     private val replayed = mutableMapOf<String, String>()
     private val done = mutableSetOf<String>()
@@ -68,6 +72,17 @@ class HabitReplayObserver(
         for (task in definition.tasks) {
             val taskRun = run.taskRuns[task.id] ?: continue
             val verification = ProcedureVerifications.of(definition, run, task.id)
+
+            // The approval task in front of a habit's step: a person completing it approves that habit's continued use.
+            if (task.name.startsWith(GATE_PREFIX) && (taskRun.executor ?: task.executor) is TaskExecutor.HumanApproval) {
+                val step = task.name.removePrefix(GATE_PREFIX)
+                if ((step.startsWith(STEP_PREFIX) || step.startsWith(STEP_N_PREFIX)) &&
+                    taskRun.status == TaskRunStatus.Completed && once("g:${taskRun.id.value}:${taskRun.attempt}")
+                ) {
+                    store.approveContinuedUse(step.substringAfter(": ").trim())
+                }
+                continue
+            }
 
             // A task a habit proposed: any failure or turn-back quarantines the operation.
             if (task.name.startsWith(STEP_PREFIX) || task.name.startsWith(STEP_N_PREFIX)) {
@@ -102,8 +117,8 @@ class HabitReplayObserver(
                 val state = store.state.value
                 val textHabit = state.habits.firstOrNull { it.ref == ref }
                 val approved = !untrusted && (
-                    (textHabit != null && textHabit.status == ReplayStatus.Active && textHabit.approved) ||
-                        (textHabit == null && operationApproved(store, ref))
+                    (textHabit != null && textHabit.status == ReplayStatus.Active) ||
+                        (textHabit == null && proposable(ref))
                     )
                 if (approved) {
                     if (taskRun.assignedProviderId != HabitReplayAgentProvider.ID) store.recordMiss(ref)
@@ -130,12 +145,6 @@ class HabitReplayObserver(
             store.markSeen("${taskRun.id.value}:${taskRun.attempt}")
             source(project, definition, run, task, taskRun, roleId)?.let(store::recordSource)
         }
-    }
-
-    private fun operationApproved(store: HabitReplayLedger, ref: String): Boolean {
-        val body = ref.removePrefix("proc:")
-        val version = body.substringAfterLast('@').toIntOrNull() ?: return false
-        return store.isOperationApproved(body.substringBeforeLast('@'), version)
     }
 
     private suspend fun note(run: WorkflowRun, taskId: String, roleId: String, ref: String, approved: Boolean, untrusted: Boolean, at: Long) {
@@ -220,6 +229,7 @@ class HabitReplayObserver(
     }
 
     companion object {
+        const val GATE_PREFIX = "Approve: "
         const val STEP_PREFIX = "Habit: "
         const val STEP_N_PREFIX = "Habit step "
         private const val MAX_TEXT = 8000

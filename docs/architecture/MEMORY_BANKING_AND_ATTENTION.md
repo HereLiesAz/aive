@@ -306,11 +306,11 @@ They do not decide what is true, false, correct, incorrect, morally right, strat
 
 They do not infer contradiction merely because related memories disagree.
 
-The engine, not a clerk, marks a deterministic **contrast** (two memories with one frame and different fillers) with a `Diverges` marker and records each filler in the variant register. That is a structural fact about the text, not a verdict: it never says which memory is right, and it makes recall bring both to the agent together. Only an agent's deliberation that names the memory it judged correct lets consolidation absorb the contrast into one current memory; the other side becomes history (`docs/Memory-layer.md`).
+The engine, not a clerk, marks a deterministic **contrast** (two memories with one frame and different fillers) with a `Diverges` marker and records each filler in the variant register. That is a structural fact about the text, not a verdict: it never says which memory is right, and it makes recall bring both to the agent together. A contrast is folded when a later memory says both sides (the agent reasoned it out loud and stated what it found, and that session was banked): the pair and that memory fold into one current memory in the agent's own wording by the ordinary weighted fold, and all of them become history. The layer never picks a side (the bridge fold, `docs/Memory-layer.md`).
 
 The Association Linker supplies neutral semantic proximity. Related memories can be brought near one another without the memory layer deciding what the relationship means epistemically.
 
-Any conscious recognition of conflict, interpretation, reconciliation, strategy, or judgment belongs to an ordinary orchestrated agent. If that reasoning occurs, it becomes ordinary session context and can later be banked through the same memory process; an agent may also record its conclusion about a divergence directly as a deliberation (`MemoryTool.deliberate`), which cites what it considered, is never condensed and never supersedes anything.
+Any conscious recognition of conflict, interpretation, reconciliation, strategy, or judgment belongs to an ordinary orchestrated agent. If that reasoning occurs, it becomes ordinary session context and is banked through the same memory process. There is no separate record for it: an agent does not write a deliberation, and nothing in memory asks it to.
 
 ---
 
