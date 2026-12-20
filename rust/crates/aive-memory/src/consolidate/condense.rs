@@ -504,9 +504,30 @@ pub struct Batch {
 /// Fitting to the size budget, the claim check against the bridge's claims and the `Supersedes` edges are the ordinary
 /// condensation steps that follow; this chooses nothing, since the wording is the bridge's.
 pub fn bridge_batch(members: &[Node], text: &str, now: i64) -> Batch {
+    fold_batch(
+        members,
+        text,
+        now,
+        "bridge:",
+        vec![
+            ("semanticSource".to_string(), "bridge-fold".to_string()),
+            ("bridge".to_string(), members[0].id.clone()),
+        ],
+    )
+}
+
+/// `BridgeFold.batch`, shared by the bridge fold and the action fold: the version `text` that members fold into, with the id
+/// `prefix` + the hash of the members' sorted ids, `head` as its metadata beside `folded`, and a `CondensedFrom` edge to each member.
+pub(super) fn fold_batch(
+    members: &[Node],
+    text: &str,
+    now: i64,
+    prefix: &str,
+    head: Vec<(String, String)>,
+) -> Batch {
     let mut ids: Vec<&str> = members.iter().map(|n| n.id.as_str()).collect();
     ids.sort_by(|a, b| cmp_utf16(a, b));
-    let id = format!("bridge:{}", stable_hash(&ids.join("|")));
+    let id = format!("{prefix}{}", stable_hash(&ids.join("|")));
     // The packet carried these as comma-joined metadata and the fold split them again; keep that round trip.
     let split = |lists: Vec<String>| -> Vec<String> {
         let mut seen = HashSet::new();
@@ -535,9 +556,7 @@ pub fn bridge_batch(members: &[Node], text: &str, now: i64) -> Batch {
             .collect(),
     );
     let first = &members[0];
-    let mut metadata = BTreeMap::new();
-    metadata.insert("semanticSource".to_string(), "bridge-fold".to_string());
-    metadata.insert("bridge".to_string(), first.id.clone());
+    let mut metadata: BTreeMap<String, String> = head.into_iter().collect();
     metadata.insert(
         "folded".to_string(),
         members

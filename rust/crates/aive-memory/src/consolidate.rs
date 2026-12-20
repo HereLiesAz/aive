@@ -8,9 +8,11 @@
 //! The pass inputs and outputs are plain structs ([`model`]) until the bank's own types land; the adapter is a
 //! `From` impl away.
 
+pub mod action;
 pub mod claim;
 pub mod condense;
 pub mod contrast;
+pub mod json;
 pub mod kt;
 pub mod model;
 pub mod rewrite;
