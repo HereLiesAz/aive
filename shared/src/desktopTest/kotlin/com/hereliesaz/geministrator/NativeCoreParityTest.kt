@@ -976,6 +976,47 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineReconcilesASessionWithKotlinsBlockingCodesAndTokenArithmetic() {
+        val w = com.hereliesaz.geministrator.workflow.ManagedSessionStatus.Running
+        val a = TaskDefinitionId("a")
+        fun open(vararg tokens: Long) = run {
+            val task = TaskDefinition(id = a, name = "a", objective = "a", roleId = RoleDefinitionId("role"))
+            val taskRun = TaskRun(id = TaskRunId("ra"), taskDefinitionId = a, status = TaskRunStatus.Running, assignedRoleId = RoleDefinitionId("role"))
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = mapOf(a to taskRun), createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(listOf(task)), run, roleBudgets = mapOf("role" to tokens[0]))
+        }
+        fun report(verdict: com.hereliesaz.geministrator.workflow.RunVerdict, usage: Long?, status: com.hereliesaz.geministrator.workflow.ManagedSessionStatus = w) =
+            com.hereliesaz.geministrator.workflow.RunInput.Reconcile(a, status, verdict, "words", usage, emptyList())
+        // The codes a verdict maps to are Kotlin's own constants.
+        for ((verdict, code) in listOf(
+            com.hereliesaz.geministrator.workflow.RunVerdict.GateTurnedBack to com.hereliesaz.geministrator.workflow.GATE_VERDICT_BLOCKED,
+            com.hereliesaz.geministrator.workflow.RunVerdict.ContractViolated to com.hereliesaz.geministrator.workflow.OUTPUT_CONTRACT_VIOLATION,
+            com.hereliesaz.geministrator.workflow.RunVerdict.Rejected to com.hereliesaz.geministrator.workflow.TASK_OUTPUT_REJECTED,
+        )) {
+            open(1_000_000L).use { machine ->
+                val answer = machine.step(listOf(report(verdict, null, com.hereliesaz.geministrator.workflow.ManagedSessionStatus.Completed)))
+                assertEquals(TaskRunStatus.Failed, answer.changes.single().status)
+                assertEquals(code, answer.changes.single().code)
+                assertEquals("words", answer.changes.single().message)
+            }
+        }
+        // A role that has spent its budget has its session cancelled and the task parked as a fresh attempt.
+        open(100L).use { machine ->
+            val answer = machine.step(listOf(report(com.hereliesaz.geministrator.workflow.RunVerdict.Pass, 150L)))
+            assertEquals("CancelSession", answer.effects.single().kind)
+            val change = answer.changes.single()
+            assertEquals(TaskRunStatus.Blocked, change.status)
+            assertEquals(com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT, change.code)
+            assertEquals(2, change.attempt)
+            assertEquals(1, change.heldAttempts)
+            assertEquals(150L, change.tokens)
+        }
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {

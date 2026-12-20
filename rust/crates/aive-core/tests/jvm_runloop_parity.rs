@@ -6,7 +6,8 @@
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
 use aive_core::workflow::run::{
-    status_name, workflow_name, Entry, Input, RunError, RunMachine, Spec, StepOutput, Task,
+    status_name, workflow_name, Artifact, Entry, Input, Observation, RunError, RunMachine,
+    SessionStatus, Spec, StepOutput, Task, Verdict,
 };
 use aive_core::workflow::status::WorkflowStatus;
 
@@ -69,6 +70,28 @@ fn entry(text: &str) -> Entry {
             },
             message: plain(f[4]),
             undecided_failure: f[7].contains('U'),
+            role: if f[8] == "-" {
+                String::new()
+            } else {
+                f[8].to_owned()
+            },
+            tokens: f[9].parse().unwrap(),
+            held_attempts: f[10].parse().unwrap(),
+            artifacts: if f[12] == "-" {
+                Vec::new()
+            } else {
+                f[12]
+                    .split('+')
+                    .map(|a| {
+                        let p: Vec<&str> = a.split('~').collect();
+                        Artifact {
+                            id: p[0].to_owned(),
+                            key: p[1].to_owned(),
+                            not_passed: p[2] == "1",
+                        }
+                    })
+                    .collect()
+            },
         },
         spec: Spec {
             id,
@@ -80,6 +103,11 @@ fn entry(text: &str) -> Entry {
             condition,
             human_approval: f[7].contains('H'),
             release_check: f[7].contains('C'),
+            allowance: if f[11] == "-" {
+                None
+            } else {
+                Some(f[11].parse().unwrap())
+            },
         },
     }
 }
@@ -96,6 +124,49 @@ fn input(text: &str) -> Input {
             task: f[1].into(),
             status: status(f[2]),
         },
+        'B' => Input::RoleBudget {
+            role: f[1].into(),
+            budget: (f[2] != "-").then(|| f[2].parse().unwrap()),
+        },
+        'X' => Input::Stopped {
+            task: f[1].into(),
+            tokens: (f[2] != "-").then(|| f[2].parse().unwrap()),
+        },
+        'O' => Input::Reconcile(Observation {
+            task: f[1].into(),
+            status: match f[2] {
+                "Planning" => SessionStatus::Planning,
+                "AwaitingApproval" => SessionStatus::AwaitingApproval,
+                "Running" => SessionStatus::Running,
+                "Completed" => SessionStatus::Completed,
+                "Failed" => SessionStatus::Failed,
+                "Unknown" => SessionStatus::Unknown,
+                other => panic!("bad session status {other}"),
+            },
+            verdict: match f[3] {
+                "Pass" => Verdict::Pass,
+                "Gate" => Verdict::GateTurnedBack,
+                "Contract" => Verdict::ContractViolated,
+                "Rejected" => Verdict::Rejected,
+                other => panic!("bad verdict {other}"),
+            },
+            message: format!("verdict {}", f[3]),
+            usage: (f[4] != "-").then(|| f[4].parse().unwrap()),
+            artifacts: if f[5] == "-" {
+                Vec::new()
+            } else {
+                f[5].split('+')
+                    .map(|a| {
+                        let (id, key) = a.split_once('~').unwrap();
+                        Artifact {
+                            id: id.to_owned(),
+                            key: key.to_owned(),
+                            not_passed: false,
+                        }
+                    })
+                    .collect()
+            },
+        }),
         'R' => Input::Release { task: f[1].into() },
         'V' => Input::Veto {
             task: f[1].into(),
@@ -142,6 +213,25 @@ fn render(result: Result<StepOutput, RunError>) -> String {
                         "-".to_owned()
                     } else {
                         m.replace(' ', "_")
+                    }
+                ));
+            }
+            if let Some(a) = d.attempt {
+                parts.push(format!("a={a}"));
+            }
+            if let Some(h) = d.held_attempts {
+                parts.push(format!("h={h}"));
+            }
+            if let Some(k) = d.tokens {
+                parts.push(format!("k={k}"));
+            }
+            if let Some(f) = &d.artifact_ids {
+                parts.push(format!(
+                    "f={}",
+                    if f.is_empty() {
+                        "-".to_owned()
+                    } else {
+                        f.join("+")
                     }
                 ));
             }
@@ -232,6 +322,42 @@ fn blocked_tasks_are_released_skipped_or_asked_about_as_kotlin_decides() {
         assert!(
             covered(needle) >= 10,
             "the settle cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+}
+
+#[test]
+fn sessions_reconcile_and_budgets_and_allowances_stop_work_as_kotlin_does() {
+    check("reconcile", 2500);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let rich: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("reconcile "))
+        .collect();
+    let covered = |needle: &str| {
+        rich.iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "TaskCompleted@",
+        "ArtifactCreated@",
+        "ProviderUsageRecorded@",
+        "VerificationFailed@",
+        "WorkflowCompleted@",
+        "WorkflowCancelled@",
+        "CancelSession@",
+        "c=ROLE_BUDGET_SPENT",
+        "c=STEP_ALLOWANCE_EXCEEDED",
+        "c=gate-verdict-blocked",
+        "c=OUTPUT_CONTRACT_VIOLATION",
+        "c=TASK_OUTPUT_REJECTED",
+        "h=",
+    ] {
+        assert!(
+            covered(needle) >= 3,
+            "the reconcile cases must cover {needle}: {}",
             covered(needle)
         );
     }

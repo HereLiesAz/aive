@@ -13,7 +13,12 @@ import java.util.concurrent.atomic.AtomicLong
 import uniffi.aive_ffi.ConditionKind
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.NativeRunMachine
+import uniffi.aive_ffi.RoleBudgetFact
+import uniffi.aive_ffi.RunArtifact
 import uniffi.aive_ffi.RunMachineTask
+import uniffi.aive_ffi.RunObservation
+import uniffi.aive_ffi.SessionStatusKind
+import uniffi.aive_ffi.VerdictKind
 import uniffi.aive_ffi.RunStepInput
 import uniffi.aive_ffi.TaskRunStatusKind
 import uniffi.aive_ffi.WorkflowRunStatusKind
@@ -31,6 +36,7 @@ internal actual fun openRunMachine(
     definition: WorkflowDefinition,
     run: WorkflowRun,
     undecidedFailures: Set<TaskDefinitionId>,
+    roleBudgets: Map<String, Long>,
 ): RunMachineHandle {
     NativeCore.require()
     val definitions = definition.tasks.associateBy { it.id }
@@ -57,10 +63,15 @@ internal actual fun openRunMachine(
             },
             humanApproval = task?.executor is TaskExecutor.HumanApproval,
             releaseCheck = task != null && releaseCheckNeeded(task),
+            role = taskRun.assignedRoleId?.value.orEmpty(),
+            tokens = (taskRun.usage?.totalTokens ?: 0L).toULong(),
+            heldAttempts = taskRun.heldAttempts.toUInt(),
+            allowance = allowanceOf(task)?.toULong(),
+            artifacts = taskRun.artifacts.map { RunArtifact(it.id.value, artifactKey(it), it.metadata[ARTIFACT_NOT_PASSED_METADATA] != null) },
         )
     }
     RunMachineCrossings.record()
-    return NativeRunHandle(NativeRunMachine.open(nativeRunStatus(run.status), tasks))
+    return NativeRunHandle(NativeRunMachine.open(nativeRunStatus(run.status), tasks, roleBudgets.map { (role, budget) -> RoleBudgetFact(role, budget.toULong()) }))
 }
 
 private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachineHandle {
@@ -71,6 +82,30 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                 inputs.map {
                     when (it) {
                         is RunInput.Tick -> RunStepInput.Tick(it.nowEpochMillis)
+                        is RunInput.Reconcile -> RunStepInput.Reconcile(
+                            RunObservation(
+                                task = it.taskId.value,
+                                status = when (it.status) {
+                                    ManagedSessionStatus.Planning -> SessionStatusKind.PLANNING
+                                    ManagedSessionStatus.AwaitingApproval -> SessionStatusKind.AWAITING_APPROVAL
+                                    ManagedSessionStatus.Running -> SessionStatusKind.RUNNING
+                                    ManagedSessionStatus.Completed -> SessionStatusKind.COMPLETED
+                                    ManagedSessionStatus.Failed -> SessionStatusKind.FAILED
+                                    ManagedSessionStatus.Unknown -> SessionStatusKind.UNKNOWN
+                                },
+                                verdict = when (it.verdict) {
+                                    RunVerdict.Pass -> VerdictKind.PASS
+                                    RunVerdict.GateTurnedBack -> VerdictKind.GATE_TURNED_BACK
+                                    RunVerdict.ContractViolated -> VerdictKind.CONTRACT_VIOLATED
+                                    RunVerdict.Rejected -> VerdictKind.REJECTED
+                                },
+                                message = it.message,
+                                usage = it.usageTokens?.toULong(),
+                                artifacts = it.artifacts.map { a -> RunArtifact(a.id, a.key, a.notPassed) },
+                            ),
+                        )
+                        is RunInput.RoleBudget -> RunStepInput.RoleBudget(it.roleId, it.budget?.toULong())
+                        is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong())
                         is RunInput.Undecided -> RunStepInput.Undecided(it.taskId.value)
                         is RunInput.Decided -> RunStepInput.Decided(it.taskId.value)
                         is RunInput.Observed -> RunStepInput.Observed(it.taskId.value, nativeStatus(it.status))
@@ -88,7 +123,10 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
         }
         return RunStepResult(
             changes = out.deltas.map {
-                RunTaskChange(TaskDefinitionId(it.task), it.status?.let(::runStatusOf), it.code, it.message)
+                RunTaskChange(
+                    TaskDefinitionId(it.task), it.status?.let(::runStatusOf), it.code, it.message,
+                    it.attempt?.toInt(), it.heldAttempts?.toInt(), it.tokens?.toLong(), it.artifactIds,
+                )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),
             entries = out.events.map { RunJournalEntry(it.kind, it.task) },

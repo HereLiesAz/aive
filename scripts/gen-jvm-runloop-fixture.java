@@ -4,10 +4,11 @@
 //   java scripts/gen-jvm-runloop-fixture.java > rust/crates/aive-core/tests/data/jvm_runloop_fixture.txt
 // Inputs come from SplitMix64, seed 71. A case is one line:
 //   <mode> <run status> <tasks> <steps> = <step results> ## <snapshot>
-// <tasks> is `id:status:attempt:code:message:cond:deps:flags` joined by `;` (code and message `-` for none, `_` for spaces; cond `A`, `F=id` or `O=id`;
+// <tasks> is `id:status:attempt:code:message:cond:deps:flags:role:tokens:held:allowance:artifacts` joined (artifacts `id~key~notPassed` joined by `+`) by `;` (code and message `-` for none, `_` for spaces; cond `A`, `F=id` or `O=id`;
 // deps `a+b` or `-`; flags `-` or letters H human approval, C release check, U undecided failure), in run order.
 // <steps> is the inputs of each step joined by `,`, the steps joined by `|`:
 //   T<now> tick; U:<id> / D:<id> undecided failure marked / decided; R:<id> release; V:<id>:<code>:<keep|cancel> veto;
+//   O:<id>:<session status>:<Pass|Gate|Contract|Rejected>:<usage|->:<id~key joined by +|-> a session report; B:<role>:<budget|-> a role budget; X:<id>:<usage|-> what a stopped session spent;
 //   S:<id>:<status> a session observed in that status (a change the transition table forbids is ignored, as reconcile does).
 // An unknown id or an answer with no question pending is `ERR:unknown:<id>` or `ERR:notpending:<id>`.
 // A step result is `<run status|-> ; deltas ; events ; effects ; <persist 0|1>` or `ERR:<from>><to>`, steps joined by `|`.
@@ -33,9 +34,15 @@ public class gen_jvm_runloop_fixture {
         String id, status, code = "", message = "", cond = "A", target = null;
         int attempt;
         boolean undecided, human, check;
+        String role = "";
+        long tokens, allowance = -1;
+        int held;
+        List<String[]> arts = new ArrayList<>(); // {id, key, notPassed}
         List<String> deps = new ArrayList<>();
         Task copy() {
             Task t = new Task();
+            t.role = role; t.tokens = tokens; t.allowance = allowance; t.held = held;
+            for (String[] a : arts) t.arts.add(a.clone());
             t.id = id; t.status = status; t.code = code; t.message = message; t.cond = cond; t.target = target;
             t.attempt = attempt; t.undecided = undecided; t.human = human; t.check = check; t.deps = new ArrayList<>(deps);
             return t;
@@ -44,13 +51,17 @@ public class gen_jvm_runloop_fixture {
 
     static String dash(String s) { return s.isEmpty() ? "-" : s; }
 
+    static String artIds(Task t) { List<String> ids = new ArrayList<>(); for (String[] a : t.arts) ids.add(a[0]); return String.join("+", ids); }
+    static String artsText(Task t) { List<String> p = new ArrayList<>(); for (String[] a : t.arts) p.add(a[0] + "~" + a[1] + "~" + a[2]); return p.isEmpty() ? "-" : String.join("+", p); }
+
     static String snapshot(String run, List<Task> tasks) {
         List<Task> sorted = new ArrayList<>(tasks);
         sorted.sort(Comparator.comparing(t -> t.id));
         StringBuilder b = new StringBuilder("run=" + run);
         for (Task t : sorted) {
             b.append(' ').append(t.id).append(':').append(t.status).append(':').append(t.attempt).append(':').append(dash(t.code))
-             .append(':').append(dash(t.message.replace(' ', '_'))).append(':').append(t.undecided ? 1 : 0);
+             .append(':').append(dash(t.message.replace(' ', '_'))).append(':').append(t.undecided ? 1 : 0)
+             .append(':').append(t.tokens).append(':').append(t.held).append(':').append(dash(artIds(t)));
         }
         return b.toString();
     }
@@ -60,7 +71,7 @@ public class gen_jvm_runloop_fixture {
         for (Task t : tasks) {
             String cond = t.cond.equals("A") ? "A" : t.cond + "=" + t.target;
             String flags = (t.human ? "H" : "") + (t.check ? "C" : "") + (t.undecided ? "U" : "");
-            parts.add(t.id + ":" + t.status + ":" + t.attempt + ":" + dash(t.code) + ":" + dash(t.message.replace(' ', '_')) + ":" + cond + ":" + (t.deps.isEmpty() ? "-" : String.join("+", t.deps)) + ":" + (flags.isEmpty() ? "-" : flags));
+            parts.add(t.id + ":" + t.status + ":" + t.attempt + ":" + dash(t.code) + ":" + dash(t.message.replace(' ', '_')) + ":" + cond + ":" + (t.deps.isEmpty() ? "-" : String.join("+", t.deps)) + ":" + (flags.isEmpty() ? "-" : flags) + ":" + dash(t.role) + ":" + t.tokens + ":" + t.held + ":" + (t.allowance < 0 ? "-" : t.allowance) + ":" + artsText(t));
         }
         return String.join(";", parts);
     }
@@ -185,18 +196,43 @@ public class gen_jvm_runloop_fixture {
     }
 
     static class M {
-        String run; List<Task> tasks = new ArrayList<>(); Set<String> pending = new TreeSet<>();
-        M copy() { M m = new M(); m.run = run; for (Task t : tasks) m.tasks.add(t.copy()); m.pending = new TreeSet<>(pending); return m; }
+        String run; List<Task> tasks = new ArrayList<>(); Set<String> pending = new TreeSet<>(); Map<String, Long> budgets = new TreeMap<>();
+        M copy() { M m = new M(); m.run = run; for (Task t : tasks) m.tasks.add(t.copy()); m.pending = new TreeSet<>(pending); m.budgets = new TreeMap<>(budgets); return m; }
         Task find(String id) { for (Task t : tasks) if (t.id.equals(id)) return t; return null; }
     }
+
+    static final Set<String> STOPPABLE = Set.of("Planning", "Running", "Verifying");
+
+    static void putArt(List<String[]> list, String[] a) {
+        for (int i = 0; i < list.size(); i++) if (list.get(i)[0].equals(a[0])) { list.set(i, a); return; }
+        list.add(a);
+    }
+
+    /** ArtifactRetention.mergeArtifactsKeepingPassed. */
+    static List<String[]> mergeKeeping(List<String[]> existing, List<String[]> incoming, boolean hadPassed, boolean attemptPassed) {
+        if (incoming.isEmpty()) return existing;
+        List<String[]> merged = new ArrayList<>(); for (String[] a : existing) merged.add(a.clone());
+        for (String[] art : incoming) {
+            String[] held = null; for (String[] h : merged) if (h[0].equals(art[0])) held = h;
+            boolean replaces = hadPassed && !attemptPassed && held != null && held[2].equals("0") && !held[1].equals(art[1]);
+            if (replaces) putArt(merged, new String[]{art[0] + "#not-passed", art[1], "1"}); else putArt(merged, art.clone());
+        }
+        return merged;
+    }
+
+    static long roleTokens(M n, String role) { long sum = 0; for (Task t : n.tasks) if (t.role.equals(role)) sum += t.tokens; return sum; }
 
     /** One step; returns the result text, and replaces m's state on success. */
     static String step(M m, List<String> inputs) {
         M n = m.copy();
+        List<String> events = new ArrayList<>();
+        Set<String> fresh = new LinkedHashSet<>();
+        boolean live = !(m.run.equals("Completed") || m.run.equals("Failed") || m.run.equals("Cancelled"));
         for (String in : inputs) {
             String[] f = in.split(":");
             char k = f[0].charAt(0);
             if (k == 'T') continue;
+            if (k == 'B') { if (f[2].equals("-")) n.budgets.remove(f[1]); else n.budgets.put(f[1], Long.parseLong(f[2])); continue; }
             Task t = n.find(f[1]);
             if (t == null) return "ERR:unknown:" + f[1];
             switch (k) {
@@ -205,6 +241,35 @@ public class gen_jvm_runloop_fixture {
                 case 'S':
                     if (!f[2].equals(t.status) && ALLOWED.get(t.status).contains(f[2])) { t.status = f[2]; t.undecided = false; }
                     break;
+                case 'X':
+                    if (!f[2].equals("-")) { t.tokens += Long.parseLong(f[2]); events.add("ProviderUsageRecorded@" + t.id); }
+                    break;
+                case 'O': {
+                    if (!live) break;
+                    if (t.status.equals("Completed") || t.status.equals("Cancelled")) break;
+                    String prev = t.status;
+                    String verdict = f[3];
+                    if (!f[4].equals("-")) { t.tokens += Long.parseLong(f[4]); events.add("ProviderUsageRecorded@" + t.id); }
+                    if (verdict.equals("Rejected") && !prev.equals("Failed")) events.add("VerificationFailed@" + t.id);
+                    String mapped = !verdict.equals("Pass") ? "Failed" : f[2].equals("Unknown") ? prev : f[2];
+                    String safe = mapped.equals(prev) || ALLOWED.get(prev).contains(mapped) ? mapped : prev;
+                    List<String[]> incoming = new ArrayList<>();
+                    if (!f[5].equals("-")) for (String a : f[5].split("\\+")) { String[] kv = a.split("~"); incoming.add(new String[]{kv[0], kv[1], "0"}); }
+                    List<String[]> merged = mergeKeeping(t.arts, incoming, prev.equals("Completed"), !safe.equals("Failed"));
+                    Set<String> before = new HashSet<>(); for (String[] a : t.arts) before.add(a[0]);
+                    for (String[] a : merged) if (!before.contains(a[0])) events.add("ArtifactCreated@" + t.id);
+                    if (safe.equals("Completed") && !prev.equals("Completed")) events.add("TaskCompleted@" + t.id);
+                    t.arts = merged;
+                    t.status = safe;
+                    switch (verdict) {
+                        case "Gate": t.code = "gate-verdict-blocked"; t.message = "verdict Gate"; break;
+                        case "Contract": t.code = "OUTPUT_CONTRACT_VIOLATION"; t.message = "verdict Contract"; break;
+                        case "Rejected": t.code = "TASK_OUTPUT_REJECTED"; t.message = "verdict Rejected"; break;
+                        default: break;
+                    }
+                    if (safe.equals("Failed") && !prev.equals("Failed")) fresh.add(t.id);
+                    break;
+                }
                 case 'R':
                     if (!n.pending.remove(f[1])) return "ERR:notpending:" + f[1];
                     t.status = "Ready"; t.code = ""; t.message = "";
@@ -217,6 +282,22 @@ public class gen_jvm_runloop_fixture {
             }
         }
         List<String> effects = new ArrayList<>();
+        // stopRolesOverBudget
+        for (Task t : n.tasks) {
+            if (!STOPPABLE.contains(t.status) || t.role.isEmpty()) continue;
+            Long budget = n.budgets.get(t.role);
+            if (budget == null || roleTokens(n, t.role) < budget) continue;
+            effects.add("CancelSession@" + t.id + "#" + t.attempt);
+            t.status = "Blocked"; t.attempt++; t.held++; t.code = "ROLE_BUDGET_SPENT"; t.message = "";
+        }
+        // stopStepsOverAllowance
+        for (Task t : n.tasks) {
+            if (t.allowance < 0 || !STOPPABLE.contains(t.status) || t.tokens < t.allowance) continue;
+            effects.add("CancelSession@" + t.id + "#" + t.attempt);
+            t.status = "Failed"; t.code = "STEP_ALLOWANCE_EXCEEDED"; t.message = "";
+            fresh.add(t.id);
+        }
+        for (String id : fresh) { Task t = n.find(id); if (t.status.equals("Failed")) t.undecided = true; }
         boolean moved = true;
         while (moved) {
             moved = false;
@@ -231,7 +312,12 @@ public class gen_jvm_runloop_fixture {
                 } else { t.status = "Cancelled"; t.code = "CONDITION_NOT_MET"; t.message = ""; moved = true; }
             }
         }
-        n.run = derive(n.run, n.tasks);
+        String derived = derive(n.run, n.tasks);
+        if (!derived.equals(n.run)) {
+            if (derived.equals("Completed")) events.add("WorkflowCompleted@");
+            if (derived.equals("Cancelled")) events.add("WorkflowCancelled@");
+        }
+        n.run = derived;
         List<String> deltas = new ArrayList<>();
         for (int i = 0; i < n.tasks.size(); i++) {
             Task a = n.tasks.get(i), b = m.tasks.get(i);
@@ -239,15 +325,19 @@ public class gen_jvm_runloop_fixture {
             if (!a.status.equals(b.status)) parts.add("s=" + a.status);
             if (!a.code.equals(b.code)) parts.add("c=" + dash(a.code));
             if (!a.message.equals(b.message)) parts.add("m=" + dash(a.message.replace(' ', '_')));
+            if (a.attempt != b.attempt) parts.add("a=" + a.attempt);
+            if (a.held != b.held) parts.add("h=" + a.held);
+            if (a.tokens != b.tokens) parts.add("k=" + a.tokens);
+            if (!artsText(a).equals(artsText(b))) parts.add("f=" + dash(artIds(a)));
             if (!parts.isEmpty()) deltas.add(a.id + ">" + String.join("+", parts));
         }
         boolean runChanged = !n.run.equals(m.run);
-        String text = (runChanged ? n.run : "-") + ";" + (deltas.isEmpty() ? "-" : String.join(",", deltas)) + ";-;" + (effects.isEmpty() ? "-" : String.join(",", effects)) + ";" + (!deltas.isEmpty() || runChanged ? 1 : 0);
-        m.run = n.run; m.tasks = n.tasks; m.pending = n.pending;
+        String text = (runChanged ? n.run : "-") + ";" + (deltas.isEmpty() ? "-" : String.join(",", deltas)) + ";" + (events.isEmpty() ? "-" : String.join(",", events)) + ";" + (effects.isEmpty() ? "-" : String.join(",", effects)) + ";" + (!deltas.isEmpty() || runChanged ? 1 : 0);
+        m.run = n.run; m.tasks = n.tasks; m.pending = n.pending; m.budgets = n.budgets;
         return text;
     }
 
-    static String settleCase() {
+    static String settleCase(boolean rich) {
         int n = 2 + below(7);
         boolean tame = below(2) == 0;
         M m = new M();
@@ -269,6 +359,14 @@ public class gen_jvm_runloop_fixture {
             else if (i > 0 && k < 4) { t.cond = "F"; t.target = "t" + below(i); }
             t.human = below(4) == 0;
             t.check = below(4) == 0;
+            if (rich) {
+                t.role = below(4) == 0 ? "" : "r" + below(3);
+                t.tokens = below(3) == 0 ? 0 : below(500);
+                t.held = below(3);
+                t.allowance = below(4) == 0 ? 100 + below(600) : -1;
+                int na = below(3);
+                for (int q = 0; q < na; q++) putArt(t.arts, new String[]{"a" + i + "" + below(3), "k" + below(3), below(6) == 0 ? "1" : "0"});
+            }
             m.tasks.add(t);
         }
         m.run = new String[]{"Created", "Running", "Running", "AwaitingHuman", "Completed", "Failed"}[below(6)];
@@ -282,6 +380,20 @@ public class gen_jvm_runloop_fixture {
             int cnt = below(4);
             for (int c = 0; c < cnt; c++) {
                 String id = below(25) == 0 ? "zz" : "t" + below(n);
+                if (rich && below(2) == 0) {
+                    int w = below(6);
+                    if (w == 0) inputs.add("B:r" + below(3) + ":" + (below(4) == 0 ? "-" : String.valueOf(50 + below(900))));
+                    else if (w == 1) inputs.add("X:" + id + ":" + (below(3) == 0 ? "-" : String.valueOf(below(300))));
+                    else {
+                        String[] sts = {"Planning", "AwaitingApproval", "Running", "Completed", "Completed", "Failed", "Unknown"};
+                        String[] vs = {"Pass", "Pass", "Pass", "Pass", "Gate", "Contract", "Rejected"};
+                        List<String> arts = new ArrayList<>();
+                        int na = below(3);
+                        for (int q = 0; q < na; q++) arts.add("a" + id.substring(Math.min(1, id.length())) + below(3) + "~k" + below(3));
+                        inputs.add("O:" + id + ":" + sts[below(sts.length)] + ":" + vs[below(vs.length)] + ":" + (below(3) == 0 ? "-" : String.valueOf(below(400))) + ":" + (arts.isEmpty() ? "-" : String.join("+", arts)));
+                    }
+                    continue;
+                }
                 switch (below(6)) {
                     case 0: inputs.add("U:" + id); break;
                     case 1: inputs.add("D:" + id); break;
@@ -296,11 +408,12 @@ public class gen_jvm_runloop_fixture {
             ins.add(String.join(",", inputs));
             outs.add(step(m, inputs));
         }
-        return "settle " + startRun + " " + start + " " + String.join("|", ins) + " = " + String.join("|", outs) + " ## " + snapshot(m.run, m.tasks);
+        return (rich ? "reconcile " : "settle ") + startRun + " " + start + " " + String.join("|", ins) + " = " + String.join("|", outs) + " ## " + snapshot(m.run, m.tasks);
     }
 
     public static void main(String[] args) {
         for (int c = 0; c < 400; c++) System.out.println(openCase());
-        for (int c = 0; c < 1500; c++) System.out.println(settleCase());
+        for (int c = 0; c < 1500; c++) System.out.println(settleCase(false));
+        for (int c = 0; c < 2500; c++) System.out.println(settleCase(true));
     }
 }
