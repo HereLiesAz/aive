@@ -73,7 +73,7 @@ class MemorySuppliedTextTest {
         // Three tags, so each message draws its own cloud.
         val seeded = InMemoryMemoryStore(MemorySnapshot(nodes = listOf(tag("tag-keystore", "keystore"), tag("tag-gateway", "gateway"), tag("tag-nonce", "nonce"))))
         val live = controller("wf-cues", seeded)
-        live.updateSettings { it.copy(consolidationPaused = true) }
+        live.drainHeld = true
         val h = handle("agent-c")
         live.observer.onSessionStarted(h, request("agent-c", "wf-cues"))
 

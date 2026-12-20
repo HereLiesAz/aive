@@ -74,7 +74,6 @@ import com.hereliesaz.geministrator.resources.habits_none
 import com.hereliesaz.geministrator.resources.habits_not_recorded
 import com.hereliesaz.geministrator.resources.habits_note_hint
 import com.hereliesaz.geministrator.resources.habits_note_label
-import com.hereliesaz.geministrator.resources.habits_off
 import com.hereliesaz.geministrator.resources.habits_override
 import com.hereliesaz.geministrator.resources.habits_pattern_line
 import com.hereliesaz.geministrator.resources.habits_pattern_make
@@ -117,7 +116,7 @@ import kotlin.time.ExperimentalTime
  * Settings > Memory > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md): the habits and sequences the swarms
  * have formed, each with Approve and Revoke for replay and your own words on it; and the procedure library, a list of patterns found in what the
  * swarms did that you can turn into a candidate, with an export and an import of procedures. All of it is information or a proposal: nothing here
- * hides, blocks or carries out a habit. Shown while habit learning is on; one line says so when it is off.
+ * hides, blocks or carries out a habit. Habit learning is always on.
  */
 
 private val habitsTitle: TextStyle
@@ -127,27 +126,23 @@ private enum class HabitWords { Flag, Stands, Replace, Override }
 
 @OptIn(ExperimentalTime::class)
 @Composable
-internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, settings: MemoryLayerSettings) {
+internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
     val controller = keeper.controller
     val scope = rememberLoggedScope()
     val knownBanks by controller.knownBanks.collectAsState()
     val selectedBank by controller.selectedBank.collectAsState()
     val snapshot by controller.snapshot.collectAsState()
     val bank = selectedBank ?: knownBanks.firstOrNull()
-    val capturing = settings.proceduralTraceCaptureEnabled
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.habits_title), style = habitsTitle)
-        if (!capturing || bank == null) {
-            Text(stringResource(Res.string.habits_off), style = deviceDim)
-            return@Column
-        }
+        if (bank == null) return@Column
         Text(stringResource(Res.string.habits_lead), style = deviceDim)
 
         var refresh by remember { mutableIntStateOf(0) }
         var habits by remember { mutableStateOf<List<FormedHabit>>(emptyList()) }
         var sequences by remember { mutableStateOf<List<FormedSequence>>(emptyList()) }
-        LaunchedEffect(bank, snapshot, refresh, capturing) {
+        LaunchedEffect(bank, snapshot, refresh) {
             habits = runCatching { controller.formedHabits(bank) }.getOrDefault(emptyList())
             sequences = runCatching { controller.formedSequences(bank) }.getOrDefault(emptyList())
         }

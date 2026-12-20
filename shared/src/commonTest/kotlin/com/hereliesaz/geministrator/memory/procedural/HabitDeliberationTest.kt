@@ -131,7 +131,8 @@ class HabitDeliberationTest {
         val stands = ProcedureDeliberationOutcome.Stands
         assertFalse(controller.deliberateHabit("w3", ci, stands, "keeper", "Leave it."))
 
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run ->
             controller.procedureTraceSink.record(use(run, 10L + index).single())
         }

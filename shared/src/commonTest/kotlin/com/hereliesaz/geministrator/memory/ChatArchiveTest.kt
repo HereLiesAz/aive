@@ -40,7 +40,7 @@ class ChatArchiveTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         assertEquals(ChatArchiveImportResult(6), controller.importChatArchives(listOf(document, document)))
         assertEquals(6, banks.store(banks.known().single()).read().episodes.size)
     }
@@ -53,7 +53,7 @@ class ChatArchiveTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val document = ChatArchiveDocument("chat.json", """{"messages":[{"role":"user","content":"Inspect the zirconium capacitor."},{"role":"assistant","content":"The zirconium capacitor belongs to the power circuit."}]}""")
         assertEquals(ChatArchiveImportResult(2), controller.importChatArchives(listOf(document)))
         // The same document again is added again: no repeat is detected, so it weighs twice.
@@ -62,7 +62,7 @@ class ChatArchiveTest {
         assertEquals(4, snapshot.queue.size)
         assertEquals(setOf(MemorySourceKind.UserPrompt, MemorySourceKind.AgentNote),
             snapshot.episodes.flatMap { it.chunks }.map { it.kind }.toSet())
-        controller.updateSettings { it.copy(consolidationPaused = false) }
+        controller.drainHeld = false
         controller.drain()
         controller.setDefaultAttentionLevel(1f)
         var prompt = ""
@@ -98,7 +98,7 @@ class ChatArchiveTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
-        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.drainHeld = true
         val text = (1..1024).joinToString("\n") { """{"role":"assistant","content":"Recorded observation $it"}""" }
         val docs = listOf(ChatArchiveDocument("history.jsonl", text))
         assertEquals(ChatArchiveImportResult(1024), controller.importChatArchives(docs))
@@ -108,8 +108,5 @@ class ChatArchiveTest {
         assertEquals(2048, snapshot.queue.size)
         // Every utterance is there, each twice.
         assertEquals(1024, snapshot.episodes.flatMap { it.chunks }.map { it.text }.toSet().size)
-        controller.updateSettings { it.copy(enabled = false) }
-        assertFailsWith<IllegalStateException> { controller.importChatArchives(docs) }
-        Unit // JUnit requires a void test method, not the exception returned by assertFailsWith.
     }
 }

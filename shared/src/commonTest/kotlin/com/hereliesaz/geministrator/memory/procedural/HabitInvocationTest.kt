@@ -101,7 +101,8 @@ class HabitInvocationTest {
         val operation = "github-action:ci.yml"
         assertIs<HabitInvocation.Result.Refused>(controller.proposeHabitTask("w3", operation, "t"))
 
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run ->
             controller.procedureTraceSink.record(
                 ProcedureTrace(

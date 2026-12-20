@@ -85,11 +85,11 @@ class MemoryLayerSettingsTest {
     fun storePersistsAndPublishes() {
         val settings = MapSettings()
         val store = MemoryLayerSettingsStore(settings)
-        store.update { it.copy(consolidationPaused = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
-        assertTrue(store.state.value.consolidationPaused)
+        store.update { it.copy(subgraphRecall = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
+        assertTrue(store.state.value.subgraphRecall)
         val reopened = MemoryLayerSettingsStore(settings).state.value
         assertEquals(MemoryEngineKind.LocalModel, reopened.engineFor(MemoryMicroAgentRole.CategoryClassifier).kind)
-        assertTrue(reopened.consolidationPaused)
+        assertTrue(reopened.subgraphRecall)
     }
 
     @Test
@@ -102,10 +102,22 @@ class MemoryLayerSettingsTest {
         )
         val store = MemoryLayerSettingsStore(settings)
         assertEquals(false, store.unreadable.value)
-        assertEquals(true, store.state.value.enabled)
-        assertTrue(store.state.value.consolidationPaused)
-        store.update { it.copy(consolidationPaused = false) }
-        assertEquals(false, MemoryLayerSettingsStore(settings).state.value.consolidationPaused)
+    }
+
+    @Test
+    fun settingsStoredWithTheRemovedPauseKeyStillLoadAndTheKeyIsDroppedOnTheNextSave() {
+        val settings = MapSettings()
+        // An earlier version had a Pause consolidation switch. There is none now: the layer consolidates by itself, so the key is ignored.
+        settings.putString(
+            MemoryLayerSettingsStore.DEFAULT_KEY,
+            """{"enabled":true,"consolidationPaused":true,"subgraphRecall":true}""",
+        )
+        val store = MemoryLayerSettingsStore(settings)
+        assertEquals(false, store.unreadable.value)
+        assertEquals(true, store.state.value.subgraphRecall)
+        store.update { it.copy(subgraphRecall = false) }
+        assertEquals(false, settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, "").contains("consolidationPaused"))
+        assertEquals(false, MemoryLayerSettingsStore(settings).state.value.subgraphRecall)
     }
 
     @Test
@@ -116,15 +128,30 @@ class MemoryLayerSettingsTest {
 
         val store = MemoryLayerSettingsStore(settings)
 
-        // Not a silent reset to "keep everything, bank everything": nothing new is banked until it is resolved.
-        assertEquals(false, store.state.value.enabled)
+        // The layer is always on, so it runs on the defaults meanwhile; the stored text is left as it is.
         assertTrue(store.unreadable.value)
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, ""))
 
         // The keeper's first explicit change replaces it, but what was there is kept.
-        store.update { it.copy(enabled = true) }
+        store.update { it.copy(subgraphRecall = true) }
         assertEquals(false, store.unreadable.value)
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.UNREADABLE_BACKUP_KEY, ""))
-        assertTrue(MemoryLayerSettingsStore(settings).state.value.enabled)
+        assertTrue(MemoryLayerSettingsStore(settings).state.value.subgraphRecall)
+    }
+
+    @Test
+    fun settingsStoredWithMemoryOffOrHabitLearningOffStillLoadAndAreIgnored() {
+        val settings = MapSettings()
+        // Earlier versions had a Remember switch and a Learn habits switch. Neither exists: memory and habit learning are always on.
+        settings.putString(
+            MemoryLayerSettingsStore.DEFAULT_KEY,
+            """{"enabled":false,"proceduralTraceCaptureEnabled":false,"subgraphRecall":true}""",
+        )
+        val store = MemoryLayerSettingsStore(settings)
+        assertEquals(false, store.unreadable.value)
+        assertEquals(true, store.state.value.subgraphRecall)
+        store.update { it.copy(subgraphRecall = false) }
+        val saved = settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, "")
+        assertEquals(false, saved.contains("\"enabled\"") || saved.contains("proceduralTraceCaptureEnabled"))
     }
 }

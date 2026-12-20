@@ -89,7 +89,7 @@ class HabitSequencesTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 20 * day },
         )
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEach { workflow ->
             run(workflow, a, b, start = 10 * day).forEach { controller.procedureTraceSink.record(it) }
         }

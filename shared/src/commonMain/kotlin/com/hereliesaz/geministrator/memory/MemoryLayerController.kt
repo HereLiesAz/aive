@@ -345,7 +345,7 @@ class MemoryLayerController(
     /** Serialize checkpoint writes with rebinding and erasure; no stale session can restore its gate. */
     private suspend fun saveManagedAttention(agentId: String, session: CueSession) = cueMutex.withLock {
         val binding = session.binding ?: return@withLock
-        if (!active || cueSessions[agentId] !== session) return@withLock
+        if (cueSessions[agentId] !== session) return@withLock
         settingsStore.managedAttention.save(binding.parts, nowEpochMillis(), attention.forAgent(agentId))
     }
 
@@ -379,7 +379,6 @@ class MemoryLayerController(
         cueMutex.withLock { cueSessions[taskRunId] }?.let { saveManagedAttention(taskRunId, it) }
     }
 
-    private val active: Boolean get() = settings.value.enabled
 
     init {
         scope.launch { publish() }
@@ -398,7 +397,6 @@ class MemoryLayerController(
      * into their workflows' queues, then the journal lets go of them. Returns how many were sent.
      */
     suspend fun recoverCapturedSessions(): Int = collectiveCaptureMutex.withLock {
-        if (!active) return@withLock 0
         val held = settingsStore.captureJournal
         var sent = 0
         val all = held.pending()
@@ -512,7 +510,6 @@ class MemoryLayerController(
         try {
             drainMutex.withLock {
                 collectiveCaptureMutex.withLock {
-                    check(active) { "Enable memory before importing history." }
                     val known = banks.known().toMutableSet()
                     for ((source, messages) in episodes.groupBy { it.source }) {
                         if (source !in known) {
@@ -539,7 +536,7 @@ class MemoryLayerController(
                 }
             }
         } finally {
-            if (active) drainSoon()
+            drainSoon()
         }
         publish()
         return ChatArchiveImportResult(added)
@@ -595,11 +592,11 @@ class MemoryLayerController(
 
     /**
      * Mechanism extraction for a new note (docs/Bisociation.md): deterministic, bounded, off the caller's thread, and run only while memory is on,
-     * consolidation is not paused and the device allows consolidation. It reads the lexicon of an installed data package; with none installed it does
+     * consolidation is not held and the device allows consolidation. It reads the lexicon of an installed data package; with none installed it does
      * nothing, silently. It only stores proposals for the Keeper; it never links, and it adds nothing to the note or its tags.
      */
     private fun proposeMechanismsSoon(body: String) {
-        if (!active || settings.value.consolidationPaused || (DeviceResources.auto && !DeviceResources.levers.consolidate)) return
+        if (drainHeld || (DeviceResources.auto && !DeviceResources.levers.consolidate)) return
         scope.launch(Dispatchers.Default) {
             runCatchingCancellable {
                 val store = com.hereliesaz.geministrator.azphalt.SettingsAzphaltTextAssetStore(Settings())
@@ -728,7 +725,7 @@ class MemoryLayerController(
     suspend fun updateSettings(transform: (MemoryLayerSettings) -> MemoryLayerSettings) {
         drainMutex.withLock {
             val next = collectiveCaptureMutex.withLock { settingsStore.update(transform) }
-            // Switching memory or habit learning off never touches the replay ledger: approvals, counters and templates persist.
+            // Changing settings never touches the replay ledger: approvals, counters and templates persist.
             mutableEngines.value = next.assembleAgents(engineProvider, nowEpochMillis)
             resetLayers()
         }
@@ -738,14 +735,10 @@ class MemoryLayerController(
     // ---- consolidation --------------------------------------------------------------------------
 
     /**
-     * The keeper's **Consolidate now**: starts a drain of every workflow's queue unless memory is off
-     * or consolidation is paused (or a drain is already working). Returns why it did or did not start.
+     * Test seam, not a setting: while true no drain runs and mechanism extraction waits, so a test can bank and read the queue before it
+     * consolidates. Nothing in the app sets it; consolidation is automatic.
      */
-    fun consolidateNow(): ConsolidateNowState {
-        val state = consolidateNowState(settings.value, activity.value)
-        if (state == ConsolidateNowState.Ready) drainSoon()
-        return state
-    }
+    internal var drainHeld: Boolean = false
 
     fun drainSoon() {
         packetHint = true
@@ -753,7 +746,7 @@ class MemoryLayerController(
     }
 
     /**
-     * Consolidates until idle, paused or disabled, one small unit at a time and always the most urgent next, across every workflow's bank
+     * Consolidates until idle, held or disabled, one small unit at a time and always the most urgent next, across every workflow's bank
      * (docs/architecture/SCHEDULING.md): the next packet of any bank, the keeper's own banked memories (`Next`) before the backlog and the
      * oldest first, goes ahead of any upkeep; upkeep (the associators and pair summaries, which read the whole bank) runs once no packet is
      * waiting, and stops between its chunks when one arrives. A bank whose clerk is failing waits out its own backoff without holding the others.
@@ -768,7 +761,7 @@ class MemoryLayerController(
         val heldFor = HashSet<String>()
         val coolingUntil = HashMap<String, Long>()
         val failures = HashMap<String, Int>()
-        while (active && !settings.value.consolidationPaused && (!DeviceResources.auto || DeviceResources.levers.consolidate)) {
+        while (!drainHeld && (!DeviceResources.auto || DeviceResources.levers.consolidate)) {
             val now = nowEpochMillis()
             val cooling = coolingUntil.filterValues { it > now }.keys
             val queued = nextPacket(skip = cooling)
@@ -984,7 +977,7 @@ class MemoryLayerController(
                 MemoryResponsibilityDefaults.MEMORY_SORT to { _: Int ->
                     // Only when the keeper switched it on and the app wired a pass; the scheduler already waits out a working swarm (Awake).
                     val sort = creatureSort
-                    if (!settings.value.creaturesSortMemory || !active || sort == null) 0 else sort(settingsStore.roleRelevance, ::sortCandidates)
+                    if (!settings.value.creaturesSortMemory || sort == null) 0 else sort(settingsStore.roleRelevance, ::sortCandidates)
                 },
                 MemoryResponsibilityDefaults.RECOLLECTION_LINK to { budget: Int ->
                     // Only adds Recalled/AssociatedWith edges; nothing is merged, discarded or resolved.
@@ -1318,7 +1311,6 @@ class MemoryLayerController(
             bindSession(handle, request, reconnect = true)
 
         private suspend fun bindSession(handle: ManagedSessionHandle, request: AgentTaskRequest, reconnect: Boolean) {
-            if (!active) return
             val workflow = memoryWorkflowOf(request, handle.providerRunId.value)
             registerWorkflow(
                 workflow,
@@ -1351,7 +1343,6 @@ class MemoryLayerController(
         }
 
         override suspend fun onSessionEvent(handle: ManagedSessionHandle, event: AgentEvent) {
-            if (!active) return
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onSessionEvent(handle, event)
             val session = managedCueSession(handle) ?: return
@@ -1378,7 +1369,6 @@ class MemoryLayerController(
             reply: suspend (String) -> com.hereliesaz.geministrator.providers.ProviderActionResult,
         ) {
             onSessionEvent(handle, event)
-            if (!active) return
             val text = when (event) {
                 is AgentEvent.Message -> event.content
                 is AgentEvent.PlanGenerated -> event.summary
@@ -1397,7 +1387,7 @@ class MemoryLayerController(
         }
 
         override suspend fun annotateUserMessage(handle: ManagedSessionHandle, text: String): String {
-            if (!active || text.isBlank()) return text
+            if (text.isBlank()) return text
             val agentId = handle.taskRunId.value
             val session = managedCueSession(handle) ?: return text
             val tokenCount = AttentionGatedRecall.approximateTokens(text, APPROXIMATE_CHARS_PER_TOKEN)
@@ -1409,7 +1399,7 @@ class MemoryLayerController(
             val recalled = mutableListOf<String>()
             val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled) }.getOrNull()
             runCatchingCancellable { saveManagedAttention(agentId, session) }
-            if (cloud == null || !active || managedCueSession(handle) !== session) return text
+            if (cloud == null || managedCueSession(handle) !== session) return text
             // The cue cloud is part of what the session was given: bank it once, naming what it recalled.
             val workflow = checkNotNull(session.binding).workflow
             val layer = layerFor(workflow)
@@ -1422,7 +1412,7 @@ class MemoryLayerController(
         }
 
         override suspend fun onKeeperMessage(handle: ManagedSessionHandle, text: String) {
-            if (!active || text.isBlank()) return
+            if (text.isBlank()) return
             runCatchingCancellable { keeperMessageListener?.invoke(handle, text, nowEpochMillis()) }
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onKeeperMessage(handle, text)
@@ -1430,7 +1420,7 @@ class MemoryLayerController(
 
         override suspend fun onSessionFinished(handle: ManagedSessionHandle, status: ManagedSessionStatus) {
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
-            if (active) layerFor(binding.workflow).sessionObserver.onSessionFinished(handle, status)
+            layerFor(binding.workflow).sessionObserver.onSessionFinished(handle, status)
             cueMutex.withLock {
                 if (captureBindings[handle] != binding) return@withLock
                 captureBindings.remove(handle)
@@ -1444,7 +1434,6 @@ class MemoryLayerController(
                 cueSessions.remove(id)
                 agentWorkflows.remove(id)
             }
-            if (!active) return
             mutableActivity.value = mutableActivity.value.copy(banked = mutableActivity.value.banked + 1)
             publish()
             drainSoon()
@@ -1457,54 +1446,51 @@ class MemoryLayerController(
      * The bank itself is checked for the same receipt, so restart/reconciliation does not replay it.
      */
     val procedureTraceSink: ProcedureTraceSink = ProcedureTraceSink { trace ->
-        if (active && settings.value.proceduralTraceCaptureEnabled) {
-            val inserted = proceduralTraceMutex.withLock {
-                registerWorkflow(trace.workflowId, trace.projectId)
-                procedureCatalog?.own(trace.workflowId)?.let { procedureBank ->
-                    while (true) {
-                        val current = procedureBank.read()
-                        if (current.traces.any { it.receiptKey == trace.receiptKey }) break
-                        if (procedureBank.commit(current.revision, ProcedureMutation(tracesToAdd = listOf(trace)))) break
-                    }
-                }
-                val bank = banks.store(trace.workflowId)
-                val source = "executor:${trace.taskRunId}:${trace.attempt}"
-                val description = "Execution receipt ${trace.receiptKey}: ${trace.contextualSummary()}"
-                val alreadyRecorded = bank.episodesBySource(source).any { episode -> episode.userPrompt == description }
-                if (alreadyRecorded) {
-                    false
-                } else {
-                    layerFor(trace.workflowId).queue.enqueueBank(
-                        MemoryBankRequest(
-                            sourceSessionId = source,
-                            text = description,
-                            label = "System executor receipt",
-                            sourceKind = MemorySourceKind.Artifact,
-                            scope = MemoryBankScope(
-                                projectId = trace.projectId,
-                                workflowRunId = trace.workflowId,
-                                taskRunId = trace.taskRunId,
-                                taskDefinitionId = trace.taskDefinitionId,
-                            ),
-                            bankedAtEpochMillis = trace.recordedAtEpochMillis,
-                            // The receipt's own execution time: the valid-from of what it records.
-                            occurredAtEpochMillis = trace.recordedAtEpochMillis,
-                        ),
-                        priority = MemoryQueuePriority.Normal,
-                    )
-                    true
+        val inserted = proceduralTraceMutex.withLock {
+            registerWorkflow(trace.workflowId, trace.projectId)
+            procedureCatalog?.own(trace.workflowId)?.let { procedureBank ->
+                while (true) {
+                    val current = procedureBank.read()
+                    if (current.traces.any { it.receiptKey == trace.receiptKey }) break
+                    if (procedureBank.commit(current.revision, ProcedureMutation(tracesToAdd = listOf(trace)))) break
                 }
             }
-            if (inserted) drainSoon()
+            val bank = banks.store(trace.workflowId)
+            val source = "executor:${trace.taskRunId}:${trace.attempt}"
+            val description = "Execution receipt ${trace.receiptKey}: ${trace.contextualSummary()}"
+            val alreadyRecorded = bank.episodesBySource(source).any { episode -> episode.userPrompt == description }
+            if (alreadyRecorded) {
+                false
+            } else {
+                layerFor(trace.workflowId).queue.enqueueBank(
+                    MemoryBankRequest(
+                        sourceSessionId = source,
+                        text = description,
+                        label = "System executor receipt",
+                        sourceKind = MemorySourceKind.Artifact,
+                        scope = MemoryBankScope(
+                            projectId = trace.projectId,
+                            workflowRunId = trace.workflowId,
+                            taskRunId = trace.taskRunId,
+                            taskDefinitionId = trace.taskDefinitionId,
+                        ),
+                        bankedAtEpochMillis = trace.recordedAtEpochMillis,
+                        // The receipt's own execution time: the valid-from of what it records.
+                        occurredAtEpochMillis = trace.recordedAtEpochMillis,
+                    ),
+                    priority = MemoryQueuePriority.Normal,
+                )
+                true
+            }
         }
+        if (inserted) drainSoon()
     }
 
     /**
-     * Read-only receipts of one workflow bank, for role-instruction proposals. Empty while memory or
-     * procedural capture is off; a bank that cannot be read reads as empty.
+     * Read-only receipts of one workflow bank, for role-instruction proposals. Empty when the workflow has no bank; a bank that cannot be read reads as empty.
      */
     val procedureTraceReader: ProcedureTraceReader = ProcedureTraceReader { workflowId ->
-        if (!active || !settings.value.proceduralTraceCaptureEnabled || memoryBankKey(workflowId) == null) {
+        if (memoryBankKey(workflowId) == null) {
             emptyList()
         } else {
             try {
@@ -1527,7 +1513,7 @@ class MemoryLayerController(
         habitSettings: com.hereliesaz.geministrator.memory.procedural.HabitSettings =
             com.hereliesaz.geministrator.memory.procedural.HabitSettings(),
     ): List<com.hereliesaz.geministrator.memory.procedural.FormedHabit> {
-        if (!active || !settings.value.proceduralTraceCaptureEnabled || memoryBankKey(workflowId) == null) {
+        if (memoryBankKey(workflowId) == null) {
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
@@ -1547,7 +1533,7 @@ class MemoryLayerController(
         operation: String? = null,
         limit: Int = com.hereliesaz.geministrator.memory.procedural.HabitLog.DEFAULT_LIMIT,
     ): List<com.hereliesaz.geministrator.memory.procedural.HabitLogEntry> {
-        if (!active || !settings.value.proceduralTraceCaptureEnabled || memoryBankKey(workflowId) == null) {
+        if (memoryBankKey(workflowId) == null) {
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
@@ -1565,7 +1551,6 @@ class MemoryLayerController(
      * plain operation name, or the text is empty.
      */
     suspend fun flagHabit(workflowId: String, operation: String, text: String): Boolean {
-        if (!active || !settings.value.proceduralTraceCaptureEnabled) return false
         if (!operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) return false
         val quote = com.hereliesaz.geministrator.control.ControlRedaction.scrub(text.trim())
             .take(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag.MAX_TEXT)
@@ -1609,7 +1594,6 @@ class MemoryLayerController(
         alternative: String? = null,
         alternativeOperation: String? = null,
     ): Boolean {
-        if (!active || !settings.value.proceduralTraceCaptureEnabled) return false
         if (!operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) return false
         val quote = com.hereliesaz.geministrator.control.ControlRedaction.scrub(text.trim())
             .take(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag.MAX_TEXT)
@@ -1729,7 +1713,7 @@ class MemoryLayerController(
         habitSettings: com.hereliesaz.geministrator.memory.procedural.HabitSettings =
             com.hereliesaz.geministrator.memory.procedural.HabitSettings(),
     ): List<com.hereliesaz.geministrator.memory.procedural.FormedSequence> {
-        if (!active || !settings.value.proceduralTraceCaptureEnabled || memoryBankKey(workflowId) == null) {
+        if (memoryBankKey(workflowId) == null) {
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
@@ -1779,10 +1763,6 @@ class MemoryLayerController(
                 override suspend fun tags(text: String): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tagsNow(text) }
 
                 private suspend fun tagsNow(text: String): List<String> = mutex.withLock {
-                    if (!active) {
-                        localGate = AttentionGatedRecall(attentionPolicy, MemoryAttentionState(baselineLevel = attention.defaultLevel))
-                        return@withLock emptyList()
-                    }
                     if (text.isBlank()) return@withLock emptyList()
                     val sources = banks.known()
                     val bounded = text.take(12_000)
@@ -1796,14 +1776,13 @@ class MemoryLayerController(
                         }
                         .groupBy { it.node.id }.values.mapNotNull { group -> group.maxByOrNull { it.score } }
                         .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
-                    if (!active) return@advance emptyList()
                     val selected = gate.selectAlongside(hits).take(MemoryAttentionGate(attentionPolicy).cuePolicy(gate.currentState()).maxTags)
                     selected.map { MemoryCueWatcher.hashtag(it.node.text) }.distinct()
                     }
                 }
 
                 override suspend fun observeReply(text: String) = mutex.withLock {
-                    if (active) advance { gate -> gate.consumeTokens(AttentionGatedRecall.approximateTokens(text)) }
+                    advance { gate -> gate.consumeTokens(AttentionGatedRecall.approximateTokens(text)) }
                 }
             }
         }
@@ -1827,7 +1806,7 @@ class MemoryLayerController(
 
         override suspend fun stageCollectiveContributions(conversationId: String, requests: List<MemoryBankRequest>) =
             collectiveCaptureMutex.withLock {
-                if (!active || requests.isEmpty()) return@withLock
+                if (requests.isEmpty()) return@withLock
                 validateCollectiveRequests(conversationId, requests)
                 registerWorkflow(conversationId, null)
                 val held = settingsStore.captureJournal
@@ -1860,7 +1839,6 @@ class MemoryLayerController(
                     val held = settingsStore.captureJournal
                     val pending = held.pending()
                     try {
-                        if (!active) return@withLock
                         for (request in requests) {
                             // A cleared or disabled-at-capture record must never be recreated from RAM.
                             val envelope = pending[request.sourceSessionId] ?: continue
@@ -1874,14 +1852,13 @@ class MemoryLayerController(
                     }
                 }
             } finally {
-                if (active) drainSoon()
+                drainSoon()
             }
         }
 
         /** Host-owned direct exchanges stage returned agent text, never their synthesized prompt. */
         override suspend fun stageRunDirectReply(workflowId: String, request: MemoryBankRequest) =
             collectiveCaptureMutex.withLock {
-                if (!active) return@withLock
                 require(!workflowId.startsWith("collective:") && !workflowId.startsWith(ROLE_BANK_PREFIX))
                 val standalone = workflowId.matches(Regex("session:direct:[0-9a-f]{32}"))
                 if (!standalone && workflowId !in banks.known()) return@withLock
@@ -1920,7 +1897,6 @@ class MemoryLayerController(
                 collectiveCaptureMutex.withLock {
                     val held = settingsStore.captureJournal
                     try {
-                        if (!active) return@withLock
                         val pending = held.pending()
                         for (key in sourceIds.distinct()) {
                             if (key !in liveCollectiveCaptures) continue
@@ -1934,7 +1910,7 @@ class MemoryLayerController(
                     }
                 }
             } finally {
-                if (active) drainSoon()
+                drainSoon()
             }
         }
 
@@ -1955,7 +1931,7 @@ class MemoryLayerController(
             })
             val count = collectiveCaptureMutex.withLock {
                 // The registry is add-only. Refuse mixed-era/previously banked histories rather than guess which text came first.
-                if (!active || conversationId in banks.known() ||
+                if (conversationId in banks.known() ||
                     settingsStore.captureJournal.pending().values.any { it.workflowRunId == conversationId }) return@withLock null
                 registerWorkflow(conversationId, null)
                 if (layerFor(conversationId).queue.enqueueBankBatch(requests)) requests.size else null
@@ -1965,13 +1941,12 @@ class MemoryLayerController(
         }
 
         override suspend fun collectiveExpertise(workflowIds: List<String>, question: String): List<CollectiveExpertiseMatch> {
-            if (!active || question.isBlank()) return emptyList()
+            if (question.isBlank()) return emptyList()
             val sources = banks.known().filter { it.startsWith("collective:") }
             val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(1500)
             val counts = mutableMapOf<Pair<String, String>, Int>()
             val latest = mutableMapOf<Pair<String, String>, Long>()
             for (bank in sources) {
-                if (!active) return emptyList()
                 val hits = tagCandidates(bank, query, null, physicalOnly = true)
                 // Re-read the physical bank, not a lineage view: only retained local provenance
                 // can contribute.
@@ -2001,14 +1976,13 @@ class MemoryLayerController(
                     latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
                 }
             }
-            if (!active) return emptyList()
             return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count, latest[key]) }
                 .sortedWith(compareByDescending<CollectiveExpertiseMatch> { it.matchedEpisodes }
                     .thenBy { it.roleId }.thenBy { it.specialistId }).take(16)
         }
 
         override suspend fun managedExpertise(projectId: String, runId: String, question: String): List<CollectiveExpertiseMatch> {
-            if (!active || projectId.isBlank() || runId.isBlank() || question.isBlank() ||
+            if (projectId.isBlank() || runId.isBlank() || question.isBlank() ||
                 runId.startsWith("collective:") || runId !in banks.known()) return emptyList()
             val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
             val matchingNodes = tagCandidates(runId, query, null).map { it.node.id }.toSet()
@@ -2045,21 +2019,20 @@ class MemoryLayerController(
                 counts[key] = (counts[key] ?: 0) + 1
                 latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
             }
-            if (!active) return emptyList()
             return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count, latest[key]) }
                 .sortedWith(compareByDescending<CollectiveExpertiseMatch> { it.matchedEpisodes }
                     .thenBy { it.roleId }.thenBy { it.specialistId }).take(16)
         }
 
         override suspend fun queryHints(request: AgentTaskRequest): MemoryQueryHints =
-            if (!active) MemoryQueryHints() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatchingCancellable { queryHintsFor(request) }.getOrDefault(MemoryQueryHints())
             }
 
         override suspend fun feedbackTerms(
             request: AgentTaskRequest,
             queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan,
-        ): Map<String, Int> = if (!active) emptyMap() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        ): Map<String, Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatchingCancellable { feedbackTermsFor(request, queryPlan) }.getOrDefault(emptyMap())
         }
     }
@@ -2253,7 +2226,6 @@ class MemoryLayerController(
         /** No session will carry this recall (a plan draft): bank what is supplied here, once, naming what it recalled. */
         bankSupplied: Boolean = false,
     ): MemoryPromptRecall {
-        if (!active) return MemoryPromptRecall()
         val agentId = request.taskRunId.value
         // A new provider launch is not the next turn of an existing session. In particular it
         // cannot consume that session's pending recalled text or novelty state under a reused task ID.
@@ -2322,7 +2294,7 @@ class MemoryLayerController(
                 hitBlock("Memory timeline", timeline.sortedWith(compareBy<MemoryRecallHit> { it.node.createdAtEpochMillis }.thenBy { it.node.id.value }))
             }
         }
-        if (!active || cueMutex.withLock { cueSessions[agentId] !== session }) return MemoryPromptRecall()
+        if (cueMutex.withLock { cueSessions[agentId] !== session }) return MemoryPromptRecall()
         runCatchingCancellable { saveManagedAttention(agentId, session) }
         if (bankSupplied && blocks.isNotEmpty()) {
             val recalled = (cloudRecalled + hits.map { it.node.id.value }).distinct().take(MAX_RECALLED_PER_PART)
@@ -2363,7 +2335,7 @@ class MemoryLayerController(
         val triggers = cueMutex.withLock { session.watcher }.read(text, isCommon)
 
         suspend fun deliver(message: String, recalled: List<String> = emptyList()) {
-            if (!active || cueMutex.withLock { cueSessions[agentId] !== session }) return
+            if (cueMutex.withLock { cueSessions[agentId] !== session }) return
             runCatchingCancellable { layer.sessionObserver.noteIssued(message) }
             // Remembering is part of the memory: what is delivered is saved with the session, naming the memories it recalled.
             if (recalled.isNotEmpty()) session.binding?.handle?.let { handle ->
@@ -2427,7 +2399,7 @@ class MemoryLayerController(
             .groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
             .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
         val cues = (if (alongside) gate.selectAlongside(hits) else gate.select(hits)).take(MemoryAttentionGate(attentionPolicy).cuePolicy(gate.currentState()).maxTags)
-        if (cues.isEmpty() || !active) return null
+        if (cues.isEmpty()) return null
         cueMutex.withLock {
             if (cueSessions[agentId] !== session) return null
             session.watcher.offered(cues.map { it.node.text })
@@ -2613,7 +2585,7 @@ class MemoryLayerController(
                 .flatMap { BisociationSource.candidatesFor(lineageStore(it).read(), goal) }
                 .distinct().take(BisociationSource.DEFAULT_PAIRS)
         }
-        MemoryRuntimeBridge.habitLearningOn = { active && settings.value.proceduralTraceCaptureEnabled }
+        MemoryRuntimeBridge.habitLearningOn = { true }
         MemoryRuntimeBridge.habitStepProposer = { objective ->
             selectedWorkflow()?.let { habitStepTasks(it, objective) }.orEmpty()
         }

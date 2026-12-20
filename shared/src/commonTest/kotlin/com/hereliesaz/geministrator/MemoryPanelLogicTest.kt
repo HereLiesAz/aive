@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.memory.ConsolidateNowState
 import com.hereliesaz.geministrator.memory.MemoryActivity
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryElapsedUnit
@@ -51,12 +50,6 @@ class MemoryPanelLogicTest {
         assertEquals(MemoryElapsedUnit.Hours, since.elapsed.unit)
         assertEquals(2L, since.elapsed.amount)
         assertEquals(ActivityLine.Quiet, activityLine(MemoryActivity(), none, 0L))
-    }
-
-    @Test
-    fun consolidateNowIsOfferedOnlyWhenReady() {
-        assertTrue(canConsolidateNow(ConsolidateNowState.Ready))
-        assertFalse(canConsolidateNow(ConsolidateNowState.Paused))
     }
 
     @Test

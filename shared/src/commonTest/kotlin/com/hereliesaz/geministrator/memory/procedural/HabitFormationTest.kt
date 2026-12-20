@@ -171,7 +171,8 @@ class HabitFormationTest {
         )
         assertTrue(controller.formedHabits("w3").isEmpty())
 
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run ->
             controller.procedureTraceSink.record(receipt(run, 10L + index, slots = listOf(slot("ref", "main"))))
         }

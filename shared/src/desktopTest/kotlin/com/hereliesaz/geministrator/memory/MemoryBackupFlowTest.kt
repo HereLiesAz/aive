@@ -57,7 +57,7 @@ class MemoryBackupFlowTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1_000L },
         )
-        memory.updateSettings { it.copy(consolidationPaused = true) }
+        memory.drainHeld = true
         a.session("wf-a", "a1", "The staging host is zebra-17.", 3_000L)
         b.session("wf-b", "b1", "Deploys run from main.", 1_000L)
         b.session("wf-b", "b2", "Signing keys live in the vault.", 2_000L)
