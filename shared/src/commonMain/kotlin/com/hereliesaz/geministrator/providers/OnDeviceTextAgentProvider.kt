@@ -5,7 +5,6 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.memory.MEMORY_PROTOCOL_PROMPT_LABEL
 import com.hereliesaz.geministrator.memory.MEMORY_RECALL_PROMPT_LABEL
-import com.hereliesaz.geministrator.memory.RECALL_UNTRUSTED_NOTE
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -320,9 +319,8 @@ class OnDeviceTextAgentProvider(
 
         /**
          * The memory blocks the on-device model sees, as (label, trimmed content): only [MEMORY_RECALL_LABELS]
-         * from the request's dynamic context, each led by the untrusted-recall note (added here when the block
-         * lacks it), in the order given, within [MAX_RECALL_CHARS] of rendered text. A block that does not fit is
-         * cut at a line boundary and the blocks after it are dropped; one that would keep only the note is dropped.
+         * from the request's dynamic context, in the order given, within [MAX_RECALL_CHARS] of rendered text. A block that does not fit is
+         * cut at a line boundary and the blocks after it are dropped; one that would keep nothing is dropped.
          * `Habits` is not passed: the owner is redesigning habits as programmatic replay, not prompt text.
          */
         internal fun recallBlocks(request: AgentTaskRequest): List<Pair<String, String>> {
@@ -331,7 +329,7 @@ class OnDeviceTextAgentProvider(
             for (block in request.promptContext.dynamicContext) {
                 if (block.label !in MEMORY_RECALL_LABELS) continue
                 val body = block.content.trim().takeIf(String::isNotEmpty) ?: continue
-                val content = if (body.startsWith(RECALL_UNTRUSTED_NOTE)) body else RECALL_UNTRUSTED_NOTE + "\n" + body
+                val content = body
                 // Rendered as LABEL, newline, content, blank line.
                 val overhead = block.label.length + 3
                 val allowed = remaining - overhead
@@ -343,8 +341,7 @@ class OnDeviceTextAgentProvider(
                 if (allowed > 0) {
                     val lineEnd = if (content[allowed] == '\n') allowed else content.substring(0, allowed).lastIndexOf('\n')
                     val trimmed = if (lineEnd > 0) content.substring(0, lineEnd).trimEnd() else ""
-                    // Keep it only if some body remains after the note.
-                    if (trimmed.length > RECALL_UNTRUSTED_NOTE.length) kept += block.label to trimmed
+                    if (trimmed.isNotEmpty()) kept += block.label to trimmed
                 }
                 break
             }
@@ -352,8 +349,7 @@ class OnDeviceTextAgentProvider(
         }
 
         /**
-         * The most characters of memory recall rendered into one on-device prompt, labels and the untrusted
-         * note included: 2,400 characters (about 600 tokens) so recall cannot flood a small model whose whole
+         * The most characters of memory recall rendered into one on-device prompt, labels included: 2,400 characters (about 600 tokens) so recall cannot flood a small model whose whole
          * input is [DEFAULT_MAX_INPUT_TOKENS].
          */
         const val MAX_RECALL_CHARS: Int = 2_400

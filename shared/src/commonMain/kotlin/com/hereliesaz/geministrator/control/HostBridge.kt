@@ -17,11 +17,6 @@ import kotlinx.serialization.json.JsonObject
  * A host that has not wired a part answers [ControlErrorCode.Unavailable] with a plain sentence, which is what [None] does.
  */
 interface HostBridge {
-    // ---- Memory ----
-    suspend fun memorySearch(query: String, limit: Int): JsonObject = hostUnavailable("Memory")
-    suspend fun memoryRead(id: String): JsonObject = hostUnavailable("Memory")
-    suspend fun memoryPropose(body: JsonObject): JsonObject = hostUnavailable("Memory")
-
     // ---- Schedules ----
     suspend fun schedulesList(): JsonObject = hostUnavailable("Schedules")
     suspend fun scheduleProposal(body: JsonObject): JsonObject = hostUnavailable("Schedules")

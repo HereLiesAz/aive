@@ -378,6 +378,8 @@ data class MemoryBankRequest(
     val bankedAtEpochMillis: Long,
     /** When what is banked happened, if the source says (an event or commit time); else null. */
     val occurredAtEpochMillis: Long? = null,
+    /** Ids of the memories this deposit recalls, when it is a recollection (see [MemorySessionPart.recalled]); empty for anything else. */
+    val recalled: List<String> = emptyList(),
 ) {
     init {
         require(sourceSessionId.isNotBlank()) { "Memory bank source session must not be blank" }

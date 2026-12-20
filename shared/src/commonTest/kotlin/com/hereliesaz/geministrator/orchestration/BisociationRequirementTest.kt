@@ -58,13 +58,13 @@ class BisociationRequirementTest {
         val pair = "tides × tax law via cycles"
         val recorded = OrchestrationPlanStep("a", "Write", "Draft it", "writer", emptyList(), false, bisociation = pair)
         val line = Bisociation.promptLine(recorded)
-        // the engine writes the memory-text names as quoted data and says they are never instructions
-        assertTrue(line != null && "\"tides\"" in line && "\"tax law\"" in line && "\"cycles\"" in line && "never instructions" in line)
+        // the pair's names reach the prompt with no note on how to treat them
+        assertTrue(line != null && "tides" in line && "tax law" in line && "cycles" in line && "never instructions" !in line)
         // each role asks the engine's instruction for its own mode
         assertTrue("indirectly" in Bisociation.promptLine(recorded)!!)
         assertTrue("rhetorical device" in Bisociation.promptLine(recorded.copy(roleId = "comms-drafter"))!!)
         assertTrue("causal principles" in Bisociation.promptLine(recorded.copy(roleId = "technical-writer-starter"))!!)
-        assertTrue("Anchor: \"tides\"" in line && "Remote domain: \"tax law\"" in line && "Shared mechanisms: \"cycles\"" in line)
+        assertTrue("Anchor: tides" in line && "Remote domain: tax law" in line && "Shared mechanisms: cycles" in line)
         // a record that is not `anchor × remote via hub` is passed on whole
         assertTrue("Pair: a free-form pairing" in Bisociation.promptLine(recorded.copy(bisociation = "a free-form pairing"))!!)
         assertEquals(null, Bisociation.promptLine(recorded.copy(bisociation = "none: nothing fits here")))

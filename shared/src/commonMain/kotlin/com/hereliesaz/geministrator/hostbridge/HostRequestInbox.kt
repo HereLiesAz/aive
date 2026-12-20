@@ -21,7 +21,6 @@ data class HostBridgeLimits(
     val requestTtlMillis: Long = 24 * 60 * 60_000L,
     /** How many answered requests are remembered, so a host can read how its request ended. */
     val maxRemembered: Int = 100,
-    val maxNoteChars: Int = 4_000,
     val maxTitleChars: Int = 120,
     val maxLineChars: Int = 240,
     val maxLines: Int = 12,
@@ -42,7 +41,6 @@ data class HostBridgeLimits(
 )
 
 enum class ProposalKind(val wire: String, val plain: String) {
-    MemoryNote("memory_note", "a note for The Aive's memory"),
     Schedule("schedule", "a schedule"),
     PackageRequest("package_request", "a Store package"),
     RepositoryPlan("repository_plan", "a plan for a repository"),

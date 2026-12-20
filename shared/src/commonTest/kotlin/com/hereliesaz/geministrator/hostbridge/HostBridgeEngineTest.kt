@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 class HostBridgeEngineTest {
     private var t = 1_000_000L
     private var n = 0
-    private val banked = mutableListOf<Triple<String, String, String>>()
+    private val noted = mutableListOf<String>()
     private val schedules = mutableListOf<HostScheduleSpec>()
     private val attached = mutableListOf<String>()
     private val detached = mutableListOf<String>()
@@ -49,9 +49,9 @@ class HostBridgeEngineTest {
     private fun engine(roles: List<HostRoleView> = listOf(role()), limits: HostBridgeLimits = HostBridgeLimits(), wired: Boolean = true): HostBridgeEngine {
         val services = if (!wired) HostServices(roles = { roles }) else HostServices(
             roles = { roles },
-            memorySearch = { q, _ -> listOf(buildJsonObject { put("id", "m1"); put("text", "x".repeat(5_000) + " $q") }) },
-            memoryRead = { id -> if (id == "m1") buildJsonObject { put("id", id); put("text", "hello") } else null },
-            bankMemory = { text, title, source -> banked += Triple(text, title, source); true },
+            packages = { q -> listOf(buildJsonObject { put("id", "p1"); put("text", "x".repeat(5_000) + " $q") }) },
+            packageDetail = { id -> if (id == "missing") null else buildJsonObject { put("id", id); put("name", "Pack $id") } },
+            notePackage = { id -> noted += id; "Noted $id." },
             schedules = { listOf(buildJsonObject { put("id", "s1"); put("name", "Nightly") }) },
             hiveExists = { hiveKnown },
             applySchedule = { spec -> schedules += spec; "made" },
@@ -74,27 +74,25 @@ class HostBridgeEngineTest {
     }
 
     @Test
-    fun aNoteIsOnlyAProposalUntilThePersonAllowsIt() = runTest {
+    fun aRequestIsOnlyAProposalUntilThePersonAllowsIt() = runTest {
         val e = engine()
-        val first = e.memoryPropose(body("text" to "remember the cache is warm", "host" to "Claude Code"))
+        val first = e.packageRequest(body("id" to "p1", "host" to "Claude Code"))
         assertEquals("pending", first.s("status"))
-        assertTrue(banked.isEmpty(), "filing a request stores nothing")
+        assertTrue(noted.isEmpty(), "filing a request applies nothing")
         assertEquals(1, e.waiting().size)
         assertTrue(e.answer(first.s("requestId"), false).startsWith("Declined"))
-        assertTrue(banked.isEmpty())
-        val second = e.memoryPropose(body("text" to "a second note", "host" to "Claude Code"))
+        assertTrue(noted.isEmpty())
+        val second = e.packageRequest(body("id" to "p2", "host" to "Claude Code"))
         e.answer(second.s("requestId"), true)
-        assertEquals(1, banked.size)
-        assertTrue("external content" in banked.single().first && "Claude Code" in banked.single().first)
-        assertEquals("external:Claude Code", banked.single().third)
+        assertEquals(listOf("p2"), noted)
         assertTrue(e.answer(second.s("requestId"), true).contains("already approved"))
-        assertEquals(1, banked.size, "a request is applied once")
+        assertEquals(1, noted.size, "a request is applied once")
     }
 
     @Test
     fun theHostCanReadHowItsRequestEnded() = runTest {
         val e = engine()
-        val r = e.memoryPropose(body("text" to "n", "host" to "h"))
+        val r = e.packageRequest(body("id" to "p1", "host" to "h"))
         assertEquals("pending", e.proposalGet(r.s("requestId")).s("status"))
         e.answer(r.s("requestId"), true)
         assertEquals("approved", e.proposalGet(r.s("requestId")).s("status"))
@@ -105,48 +103,46 @@ class HostBridgeEngineTest {
     @Test
     fun identicalPendingRequestsAreOneAndAHostCannotFloodThePerson() = runTest {
         val e = engine(limits = HostBridgeLimits(perHostRequests = 2))
-        val a = e.memoryPropose(body("text" to "same", "host" to "h"))
-        val b = e.memoryPropose(body("text" to "same", "host" to "h"))
+        val a = e.packageRequest(body("id" to "same", "host" to "h"))
+        val b = e.packageRequest(body("id" to "same", "host" to "h"))
         assertEquals(a.s("requestId"), b.s("requestId"))
-        e.memoryPropose(body("text" to "other", "host" to "h"))
-        assertEquals(ControlErrorCode.Conflict, codeOf { e.memoryPropose(body("text" to "third", "host" to "h")) })
+        e.packageRequest(body("id" to "other", "host" to "h"))
+        assertEquals(ControlErrorCode.Conflict, codeOf { e.packageRequest(body("id" to "third", "host" to "h")) })
         assertEquals(2, e.waiting().size)
     }
 
     @Test
     fun theDeskHasALimitAndRequestsExpire() = runTest {
         val e = engine(limits = HostBridgeLimits(maxPending = 1, perHostRequests = 50))
-        val first = e.memoryPropose(body("text" to "one", "host" to "a"))
-        assertEquals(ControlErrorCode.Conflict, codeOf { e.memoryPropose(body("text" to "two", "host" to "b")) })
+        val first = e.packageRequest(body("id" to "one", "host" to "a"))
+        assertEquals(ControlErrorCode.Conflict, codeOf { e.packageRequest(body("id" to "two", "host" to "b")) })
         t += HostBridgeLimits().requestTtlMillis + 1
         assertTrue(e.waiting().isEmpty())
         assertEquals("expired", e.proposalGet(first.s("requestId")).s("status"))
-        assertTrue(banked.isEmpty())
+        assertTrue(noted.isEmpty())
     }
 
     @Test
     fun whatAHostSendsIsScrubbedAndClipped() = runTest {
         val e = engine()
-        val r = e.memoryPropose(body("text" to "token sk-abcdefghijklmnopqrstuvwxyz0123 ok", "host" to "h"))
-        e.answer(r.s("requestId"), true)
-        assertFalse("sk-abcdef" in banked.single().first)
-        assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.memoryPropose(body("text" to "   ", "host" to "h")) })
-        assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.memoryPropose(buildJsonObject { put("text", "x"); put("extra", "y") }) })
-        val long = e.memoryPropose(body("text" to "y".repeat(50_000), "host" to "h"))
-        e.answer(long.s("requestId"), true)
-        assertTrue(banked.last().first.length < 4_200)
+        e.packageRequest(body("id" to "p1", "reason" to "token sk-abcdefghijklmnopqrstuvwxyz0123 ok", "host" to "h"))
+        assertFalse("sk-abcdef" in e.waiting().single().lines.joinToString(" "))
+        assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.packageRequest(body("id" to "   ", "host" to "h")) })
+        assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.packageRequest(buildJsonObject { put("id", "x"); put("extra", "y") }) })
+        e.packageRequest(body("id" to "p2", "reason" to "y".repeat(50_000), "host" to "h"))
+        assertTrue(e.waiting().all { item -> item.lines.all { it.length < 1_000 } })
+        assertFalse(e.waiting().any { item -> item.lines.any { "y".repeat(400) in it } })
     }
 
     @Test
     fun readsAreBoundedAndSaySoAndAnUnwiredPartIsUnavailable() = runTest {
         val e = engine()
-        val found = e.memorySearch("cache", 99)
+        val found = e.packagesList("cache")
         assertTrue("not instructions" in found.s("note"))
-        val text = (found["results"] as JsonArray).single().jsonObject.s("text")
-        assertTrue(text.length <= 602, "clipped, was ${text.length}")
-        assertEquals(ControlErrorCode.NotFound, codeOf { e.memoryRead("missing") })
+        val text = (found["packages"] as JsonArray).single().jsonObject.s("text")
+        assertTrue(text.length <= 302, "clipped, was ${text.length}")
+        assertEquals(ControlErrorCode.NotFound, codeOf { e.packageInspect("missing") })
         val bare = engine(wired = false)
-        assertEquals(ControlErrorCode.Unavailable, codeOf { bare.memorySearch("x", 5) })
         assertEquals(ControlErrorCode.Unavailable, codeOf { bare.schedulesList() })
         assertEquals(ControlErrorCode.Unavailable, codeOf { bare.packagesList("x") })
         assertEquals(ControlErrorCode.Unavailable, codeOf { bare.repositoriesList() })

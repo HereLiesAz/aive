@@ -57,7 +57,7 @@ layer (the clerks' searching of the chat's ongoing text) is not banked.
 
 - It does not police repetition: no deduplication, no repeat detection, no anti-abuse weighting.
 - It does not judge: no per-memory trust or importance verdicts and no relevance gating of its own. Recalled
-  text is framed uniformly as untrusted data, as `Memory-layer.md` says.
+  text is supplied without a note on how to treat it, as `Memory-layer.md` says.
 - There is no memory wipe, and there should be none: "There is no memory wipe. There SHOULD BE NO MEMORY WIPE."
 
 ## Open points

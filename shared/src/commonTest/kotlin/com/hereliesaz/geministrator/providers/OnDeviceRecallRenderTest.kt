@@ -5,7 +5,6 @@ import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.TaskRunId
-import com.hereliesaz.geministrator.memory.RECALL_UNTRUSTED_NOTE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,7 +32,7 @@ class OnDeviceRecallRenderTest {
         promptContext = PromptContext(dynamicContext = dynamic),
     )
 
-    private val relevant = PromptContextBlock("Relevant memory", "$RECALL_UNTRUSTED_NOTE\nThe cache size is 40 MB.")
+    private val relevant = PromptContextBlock("Relevant memory", "The cache size is 40 MB.")
 
     @Test
     fun memoryRendersAfterCriteriaAndBeforeArtifacts() {
@@ -43,7 +42,7 @@ class OnDeviceRecallRenderTest {
         val artifact = text.indexOf("NOTES\n")
         assertTrue(criteria in 0 until memory, text)
         assertTrue(memory < artifact, text)
-        assertTrue(text.contains("RELEVANT MEMORY\n$RECALL_UNTRUSTED_NOTE\nThe cache size is 40 MB.\n\nNOTES"), text)
+        assertTrue(text.contains("RELEVANT MEMORY\nThe cache size is 40 MB.\n\nNOTES"), text)
     }
 
     @Test
@@ -66,28 +65,28 @@ class OnDeviceRecallRenderTest {
     }
 
     @Test
-    fun blockWithoutTheNoteGetsIt() {
+    fun aBlockIsRenderedAsItIsWithNoNoteAdded() {
         val text = OnDeviceTextAgentProvider.renderTask(request(listOf(PromptContextBlock("Memory", "#cache #size"))))
-        assertTrue(text.contains("MEMORY\n$RECALL_UNTRUSTED_NOTE\n#cache #size\n\n"), text)
+        assertTrue(text.contains("MEMORY\n#cache #size\n\n"), text)
+        assertFalse(text.contains("untrusted", ignoreCase = true), text)
     }
 
     @Test
-    fun capCutsAtALineBoundaryAndKeepsTheNote() {
+    fun capCutsAtALineBoundary() {
         val lines = (1..200).joinToString("\n") { "line $it of recalled text" }
         val blocks = OnDeviceTextAgentProvider.recallBlocks(
-            request(listOf(PromptContextBlock("Relevant memory", "$RECALL_UNTRUSTED_NOTE\n$lines"))),
+            request(listOf(PromptContextBlock("Relevant memory", lines))),
         )
         val (label, content) = blocks.single()
-        assertTrue(content.startsWith(RECALL_UNTRUSTED_NOTE))
         assertTrue(label.length + 3 + content.length <= OnDeviceTextAgentProvider.MAX_RECALL_CHARS)
-        assertTrue(content.lines().drop(1).all { Regex("line \\d+ of recalled text").matches(it) }, content)
-        assertTrue(content.length > RECALL_UNTRUSTED_NOTE.length)
+        assertTrue(content.lines().all { Regex("line \\d+ of recalled text").matches(it) }, content)
+        assertTrue(content.isNotEmpty())
     }
 
     @Test
     fun firstBlocksWinAndLaterOnesAreDropped() {
-        val big = PromptContextBlock("Relevant memory", RECALL_UNTRUSTED_NOTE + "\n" + (1..300).joinToString("\n") { "fact number $it" })
-        val later = PromptContextBlock("Memory timeline", "$RECALL_UNTRUSTED_NOTE\nlater fact")
+        val big = PromptContextBlock("Relevant memory", (1..300).joinToString("\n") { "fact number $it" })
+        val later = PromptContextBlock("Memory timeline", "later fact")
         val blocks = OnDeviceTextAgentProvider.recallBlocks(request(listOf(big, later)))
         assertEquals(listOf("Relevant memory"), blocks.map { it.first })
     }

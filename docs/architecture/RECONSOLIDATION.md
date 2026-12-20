@@ -37,7 +37,7 @@ When a memory is accessed, it is saved again along with the recollection.
 
 - Storage stays add-only. Recall adds an episode part, nodes and links; it changes and removes nothing.
 - Clerks do not judge truth, correctness or contradiction. A recollection is source material like any other text; a contrast with the memory it recalls is marked `Diverges` by the same engine step as any other.
-- Banked text is stored as supplied (no scrubbing on ingest), and recalled text is still framed as untrusted when it is shown.
+- Banked text is stored as supplied (no scrubbing on ingest), and recalled text is shown as it is, with no note on how to treat it.
 - Provenance stays reachable: a recollection names the memories it recalled, and the memories it folds into keep their sources.
 
 ## Where "surfacing writes nothing" came from
