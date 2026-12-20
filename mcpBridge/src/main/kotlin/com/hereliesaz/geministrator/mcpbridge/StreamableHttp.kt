@@ -69,27 +69,27 @@ class StreamableHttpServer(
     }
 
     private fun handle(x: HttpExchange) {
-        if (x.requestURI.path != path) return reply(x, 404, error("Not found"))
-        if (!loopbackHost(x.requestHeaders.getFirst("Host"))) return reply(x, 403, error("This server answers only on this computer"))
-        if (x.requestHeaders.containsKey("Origin")) return reply(x, 403, error("A browser is not a client of this server"))
+        if (x.requestURI.path != path) return reply(x, 404, errorBody("Not found"))
+        if (!loopbackHost(x.requestHeaders.getFirst("Host"))) return reply(x, 403, errorBody("This server answers only on this computer"))
+        if (x.requestHeaders.containsKey("Origin")) return reply(x, 403, errorBody("A browser is not a client of this server"))
         val auth = x.requestHeaders.getFirst("Authorization").orEmpty()
         if (!auth.startsWith("Bearer ") || !sameToken(auth.removePrefix("Bearer ").trim())) {
             x.responseHeaders.add("WWW-Authenticate", "Bearer")
-            return reply(x, 401, error("A bearer token is required"))
+            return reply(x, 401, errorBody("A bearer token is required"))
         }
         if (x.requestMethod != "POST") {
             x.responseHeaders.add("Allow", "POST")
-            return reply(x, 405, error("This server offers no event stream and keeps no session; use POST"))
+            return reply(x, 405, errorBody("This server offers no event stream and keeps no session; use POST"))
         }
         val version = x.requestHeaders.getFirst("MCP-Protocol-Version")
-        if (version != null && version !in McpServer.supportedVersions) return reply(x, 400, error("Unsupported MCP-Protocol-Version"))
+        if (version != null && version !in McpServer.supportedVersions) return reply(x, 400, errorBody("Unsupported MCP-Protocol-Version"))
         val accept = x.requestHeaders.getFirst("Accept")
-        if (accept != null && "application/json" !in accept && "*/*" !in accept) return reply(x, 406, error("The client must accept application/json"))
+        if (accept != null && "application/json" !in accept && "*/*" !in accept) return reply(x, 406, errorBody("The client must accept application/json"))
         val contentType = x.requestHeaders.getFirst("Content-Type").orEmpty().lowercase()
-        if (!contentType.startsWith("application/json")) return reply(x, 415, error("The body must be application/json"))
-        val body = readBounded(x) ?: return reply(x, 413, error("The body is too large"))
+        if (!contentType.startsWith("application/json")) return reply(x, 415, errorBody("The body must be application/json"))
+        val body = readBounded(x) ?: return reply(x, 413, errorBody("The body is too large"))
         val parsed = runCatching { Json.parseToJsonElement(body) }.getOrNull()
-        if (parsed !is JsonObject) return reply(x, 400, error("Send one JSON-RPC message as an object (batches are not supported)"))
+        if (parsed !is JsonObject) return reply(x, 400, errorBody("Send one JSON-RPC message as an object (batches are not supported)"))
         val answer = server.handle(body)
         if (answer == null) {
             x.sendResponseHeaders(202, -1)
@@ -113,7 +113,7 @@ class StreamableHttpServer(
         x.responseBody.use { it.write(bytes) }
     }
 
-    private fun error(message: String): String =
+    private fun errorBody(message: String): String =
         """{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":${kotlinx.serialization.json.JsonPrimitive(message).toString()}}}"""
 
     companion object {
