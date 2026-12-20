@@ -62,8 +62,22 @@ fun TaskExecutor.RepositoryOperation.isMutation(): Boolean = operation.trim() !i
 /** The executor that actually does the work: a [TaskExecutor.Distributed] placement is unwrapped. */
 fun TaskExecutor?.withoutPlacement(): TaskExecutor? = (this as? TaskExecutor.Distributed)?.delegate ?: this
 
+/**
+ * Every problem in [definition]'s graph, in the order [WorkflowGraphValidator.validateInKotlin] reports them.
+ *
+ * On Android and the desktop this is one call into Rust (`aive_core::workflow::graph` through `rust/crates/aive-ffi`):
+ * the definition goes in as flat facts and the findings come back, in one crossing. If the native library cannot be loaded
+ * it throws `NativeCoreUnavailable` and does not fall back. The browser has no native library (docs/NATIVE-LIBRARIES.md), so
+ * there it is the Kotlin rule. `NativeCoreParityTest` pins the two together, and `jvm_graph_parity.rs` pins Rust to a Java
+ * transcription of the Kotlin rule.
+ */
+internal expect fun validateWorkflowGraph(definition: WorkflowDefinition): List<WorkflowValidationError>
+
 object WorkflowGraphValidator {
-    fun validate(definition: WorkflowDefinition): List<WorkflowValidationError> {
+    fun validate(definition: WorkflowDefinition): List<WorkflowValidationError> = validateWorkflowGraph(definition)
+
+    /** The Kotlin rule, unchanged: the browser's validator and the oracle the Rust port is tested against. */
+    internal fun validateInKotlin(definition: WorkflowDefinition): List<WorkflowValidationError> {
         val errors = mutableListOf<WorkflowValidationError>()
         val grouped = definition.tasks.groupBy { it.id }
         grouped.filterValues { it.size > 1 }.keys.forEach {

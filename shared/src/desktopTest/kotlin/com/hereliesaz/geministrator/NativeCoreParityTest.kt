@@ -1,6 +1,18 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE
+import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.StepEffect
+import com.hereliesaz.geministrator.domain.TaskCondition
+import com.hereliesaz.geministrator.domain.TaskContract
+import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TemplateRef
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.WebGroup
 import kotlin.random.Random
 import kotlin.test.Test
@@ -213,5 +225,67 @@ class NativeCoreParityTest {
             cases++
         }
         assertEquals(400, cases)
+    }
+
+    private fun definitionOf(tasks: List<TaskDefinition>) = WorkflowDefinition(WorkflowDefinitionId("wf"), "wf", tasks = tasks)
+
+    @Test
+    fun theGraphValidatorAgreesWithKotlinOnRandomDefinitions() {
+        val ids = (0 until 10).map { TaskDefinitionId("t$it") }
+        val operations = listOf("push", "status", "commit", "fetch")
+        var cases = 0
+        var withErrors = 0
+        for (seed in 1..600) {
+            val rng = Random(seed)
+            val n = rng.nextInt(0, 12)
+            val tasks = List(n) { i ->
+                val repeated = rng.nextInt(25) == 0 && i > 0
+                val id = if (repeated) ids[rng.nextInt(i)] else ids[i]
+                val target = TaskDefinitionId("t${rng.nextInt(0, 13)}")
+                val executor: TaskExecutor? = when (rng.nextInt(8)) {
+                    0 -> TaskExecutor.HumanApproval()
+                    1 -> TaskExecutor.RepositoryOperation(operations.random(rng))
+                    2 -> TaskExecutor.ExternalService(CHAT_POST_SERVICE, "post")
+                    3 -> TaskExecutor.TestRunner()
+                    else -> null
+                }
+                TaskDefinition(
+                    id = id,
+                    name = "task $i",
+                    objective = "do $i",
+                    roleId = if (rng.nextInt(10) == 0) null else RoleDefinitionId("role"),
+                    dependsOn = List(rng.nextInt(0, 4)) { ids[rng.nextInt(0, ids.size)] }.toSet(),
+                    condition = when (rng.nextInt(10)) {
+                        0, 1 -> TaskCondition.OnAnyOutcome(target)
+                        2, 3 -> TaskCondition.OnFailure(target)
+                        else -> TaskCondition.Always
+                    },
+                    approvalPolicy = if (rng.nextInt(4) == 0) ApprovalPolicy.HumanApproval else ApprovalPolicy.None,
+                    executor = executor,
+                    contract = if (rng.nextInt(3) != 0) null else TaskContract(
+                        template = TemplateRef("t", 1),
+                        inputs = (0 until rng.nextInt(0, 3)).associate { "p$it" to (if (rng.nextInt(3) == 0) "literal" else "@${ids.random(rng).value}.out") },
+                        effects = if (rng.nextInt(2) == 0) setOf(StepEffect.WritesRepositoryBranch) else setOf(StepEffect.ReadsConnectedSource),
+                    ),
+                )
+            }
+            val definition = definitionOf(tasks)
+            val kotlin = WorkflowGraphValidator.validateInKotlin(definition)
+            val rust = WorkflowGraphValidator.validate(definition)
+            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $tasks")
+            if (kotlin.isNotEmpty()) withErrors++
+            cases++
+        }
+        assertEquals(600, cases)
+        assertTrue(withErrors in 1 until cases, "the cases must include valid and invalid definitions ($withErrors of $cases)")
+    }
+
+    @Test
+    fun aCycleAndItsMessageSurviveTheCrossing() {
+        val a = TaskDefinition(TaskDefinitionId("a"), "a", "a", RoleDefinitionId("r"), dependsOn = setOf(TaskDefinitionId("b")))
+        val b = TaskDefinition(TaskDefinitionId("b"), "b", "b", RoleDefinitionId("r"), dependsOn = setOf(TaskDefinitionId("a")))
+        val errors = WorkflowGraphValidator.validate(definitionOf(listOf(a, b)))
+        assertEquals(listOf(com.hereliesaz.geministrator.workflow.WorkflowValidationError.Cycle(setOf(TaskDefinitionId("a"), TaskDefinitionId("b")))), errors)
+        assertEquals(WorkflowGraphValidator.validateInKotlin(definitionOf(listOf(a, b))), errors)
     }
 }

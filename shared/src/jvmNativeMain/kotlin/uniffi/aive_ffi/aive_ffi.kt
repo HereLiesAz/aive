@@ -745,6 +745,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_validate_workflow_graph(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
@@ -797,6 +799,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_validate_workflow_graph(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_aive_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -933,6 +937,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_validate_workflow_graph() and 0xFFFF) != 15205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes() and 0xFFFF) != 38058) {
@@ -1858,6 +1865,116 @@ public object FfiConverterTypeEchoStepRecord: FfiConverterRustBuffer<EchoStepRec
 
 
 /**
+ * One problem found in a definition.
+ */
+data class GraphFinding (
+    /**
+     * Which problem.
+     */
+    var `kind`: GraphFindingKind
+    , 
+    /**
+     * The task it is about (empty for a cycle).
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * The missing id or the port, where the kind has one.
+     */
+    var `other`: kotlin.String
+    , 
+    /**
+     * The tasks of a cycle, in the order they were found; empty otherwise.
+     */
+    var `cycle`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGraphFinding: FfiConverterRustBuffer<GraphFinding> {
+    override fun read(buf: ByteBuffer): GraphFinding {
+        return GraphFinding(
+            FfiConverterTypeGraphFindingKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GraphFinding) = (
+            FfiConverterTypeGraphFindingKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`other`) +
+            FfiConverterSequenceString.allocationSize(value.`cycle`)
+    )
+
+    override fun write(value: GraphFinding, buf: ByteBuffer) {
+            FfiConverterTypeGraphFindingKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`other`, buf)
+            FfiConverterSequenceString.write(value.`cycle`, buf)
+    }
+}
+
+
+
+/**
+ * One input a step takes: its port and the task it is bound to, or none for a literal.
+ */
+data class InputBindingRecord (
+    /**
+     * The input's name.
+     */
+    var `port`: kotlin.String
+    , 
+    /**
+     * The task whose output it takes (`StepInstantiation.boundTask`).
+     */
+    var `fromTask`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInputBindingRecord: FfiConverterRustBuffer<InputBindingRecord> {
+    override fun read(buf: ByteBuffer): InputBindingRecord {
+        return InputBindingRecord(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InputBindingRecord) = (
+            FfiConverterString.allocationSize(value.`port`) +
+            FfiConverterOptionalString.allocationSize(value.`fromTask`)
+    )
+
+    override fun write(value: InputBindingRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`port`, buf)
+            FfiConverterOptionalString.write(value.`fromTask`, buf)
+    }
+}
+
+
+
+/**
  * A point in the world.
  */
 data class PointRecord (
@@ -2031,6 +2148,164 @@ public object FfiConverterTypeSporeRecord: FfiConverterRustBuffer<SporeRecord> {
 
 
 /**
+ * The facts about one task the validator reads (see `aive_core::workflow::graph::TaskNode`).
+ */
+data class TaskFacts (
+    /**
+     * `TaskDefinition.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `TaskDefinition.dependsOn`, in order.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * `TaskDefinition.condition`.
+     */
+    var `condition`: ConditionKind
+    , 
+    /**
+     * The task a non-`Always` condition names.
+     */
+    var `conditionTarget`: kotlin.String?
+    , 
+    /**
+     * `executor != null || roleId != null`.
+     */
+    var `hasExecutorOrRole`: kotlin.Boolean
+    , 
+    /**
+     * `executor is TaskExecutor.HumanApproval`.
+     */
+    var `humanApproval`: kotlin.Boolean
+    , 
+    /**
+     * `isEffectfulStep()`.
+     */
+    var `effectful`: kotlin.Boolean
+    , 
+    /**
+     * `hasPlanGate()`.
+     */
+    var `planGate`: kotlin.Boolean
+    , 
+    /**
+     * What the executor is once unwrapped.
+     */
+    var `placed`: PlacedWork
+    , 
+    /**
+     * `contract.inputs`, in order.
+     */
+    var `inputs`: List<InputBindingRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskFacts: FfiConverterRustBuffer<TaskFacts> {
+    override fun read(buf: ByteBuffer): TaskFacts {
+        return TaskFacts(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeConditionKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypePlacedWork.read(buf),
+            FfiConverterSequenceTypeInputBindingRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TaskFacts) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterTypeConditionKind.allocationSize(value.`condition`) +
+            FfiConverterOptionalString.allocationSize(value.`conditionTarget`) +
+            FfiConverterBoolean.allocationSize(value.`hasExecutorOrRole`) +
+            FfiConverterBoolean.allocationSize(value.`humanApproval`) +
+            FfiConverterBoolean.allocationSize(value.`effectful`) +
+            FfiConverterBoolean.allocationSize(value.`planGate`) +
+            FfiConverterTypePlacedWork.allocationSize(value.`placed`) +
+            FfiConverterSequenceTypeInputBindingRecord.allocationSize(value.`inputs`)
+    )
+
+    override fun write(value: TaskFacts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterTypeConditionKind.write(value.`condition`, buf)
+            FfiConverterOptionalString.write(value.`conditionTarget`, buf)
+            FfiConverterBoolean.write(value.`hasExecutorOrRole`, buf)
+            FfiConverterBoolean.write(value.`humanApproval`, buf)
+            FfiConverterBoolean.write(value.`effectful`, buf)
+            FfiConverterBoolean.write(value.`planGate`, buf)
+            FfiConverterTypePlacedWork.write(value.`placed`, buf)
+            FfiConverterSequenceTypeInputBindingRecord.write(value.`inputs`, buf)
+    }
+}
+
+
+
+/**
+ * What a task's condition waits on besides its dependencies (Kotlin `TaskCondition`).
+ */
+
+enum class ConditionKind {
+    
+    /**
+     * `TaskCondition.Always`.
+     */
+    ALWAYS,
+    /**
+     * `TaskCondition.OnAnyOutcome`.
+     */
+    ON_ANY_OUTCOME,
+    /**
+     * `TaskCondition.OnFailure`.
+     */
+    ON_FAILURE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConditionKind: FfiConverterRustBuffer<ConditionKind> {
+    override fun read(buf: ByteBuffer) = try {
+        ConditionKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ConditionKind) = 4UL
+
+    override fun write(value: ConditionKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Kind of Echo step, in Kotlin's enum order (the sort tie-break).
  */
 
@@ -2193,6 +2468,124 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 
 
 
+/**
+ * Which problem a [`GraphFinding`] is (Kotlin `WorkflowValidationError`).
+ */
+
+enum class GraphFindingKind {
+    
+    /**
+     * `DuplicateTaskId`.
+     */
+    DUPLICATE_TASK_ID,
+    /**
+     * `MissingDependency`: `other` is the missing id.
+     */
+    MISSING_DEPENDENCY,
+    /**
+     * `MissingConditionTarget`: `other` is the missing id.
+     */
+    MISSING_CONDITION_TARGET,
+    /**
+     * `MissingExecutor`.
+     */
+    MISSING_EXECUTOR,
+    /**
+     * `MissingRepositoryMutationApproval`.
+     */
+    MISSING_REPOSITORY_MUTATION_APPROVAL,
+    /**
+     * `MissingStepApproval`.
+     */
+    MISSING_STEP_APPROVAL,
+    /**
+     * `UnboundContractInput`: `other` is the port.
+     */
+    UNBOUND_CONTRACT_INPUT,
+    /**
+     * `SelfDependency`.
+     */
+    SELF_DEPENDENCY,
+    /**
+     * `Cycle`: `cycle` is the tasks.
+     */
+    CYCLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGraphFindingKind: FfiConverterRustBuffer<GraphFindingKind> {
+    override fun read(buf: ByteBuffer) = try {
+        GraphFindingKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: GraphFindingKind) = 4UL
+
+    override fun write(value: GraphFindingKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a task's executor is once its placement is unwrapped, for the approval rules.
+ */
+
+enum class PlacedWork {
+    
+    /**
+     * Anything the approval rules do not name (including a read-only repository operation).
+     */
+    OTHER,
+    /**
+     * A repository operation that mutates.
+     */
+    REPOSITORY_MUTATION,
+    /**
+     * "Post to my chat".
+     */
+    CHAT_POST;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlacedWork: FfiConverterRustBuffer<PlacedWork> {
+    override fun read(buf: ByteBuffer) = try {
+        PlacedWork.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PlacedWork) = 4UL
+
+    override fun write(value: PlacedWork, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -2345,6 +2738,34 @@ public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Floa
 /**
  * @suppress
  */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<List<AssociationRecord>> {
     override fun read(buf: ByteBuffer): List<AssociationRecord> {
         val len = buf.getInt()
@@ -2401,6 +2822,62 @@ public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeGraphFinding: FfiConverterRustBuffer<List<GraphFinding>> {
+    override fun read(buf: ByteBuffer): List<GraphFinding> {
+        val len = buf.getInt()
+        return List<GraphFinding>(len) {
+            FfiConverterTypeGraphFinding.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GraphFinding>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGraphFinding.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GraphFinding>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGraphFinding.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInputBindingRecord: FfiConverterRustBuffer<List<InputBindingRecord>> {
+    override fun read(buf: ByteBuffer): List<InputBindingRecord> {
+        val len = buf.getInt()
+        return List<InputBindingRecord>(len) {
+            FfiConverterTypeInputBindingRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InputBindingRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInputBindingRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InputBindingRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInputBindingRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<RoleBalance>> {
     override fun read(buf: ByteBuffer): List<RoleBalance> {
         val len = buf.getInt()
@@ -2447,6 +2924,34 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSporeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTaskFacts: FfiConverterRustBuffer<List<TaskFacts>> {
+    override fun read(buf: ByteBuffer): List<TaskFacts> {
+        val len = buf.getInt()
+        return List<TaskFacts>(len) {
+            FfiConverterTypeTaskFacts.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TaskFacts>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTaskFacts.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TaskFacts>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTaskFacts.write(it, buf)
         }
     }
 }
@@ -2567,6 +3072,21 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Validates a workflow definition's graph: every problem, in the order Kotlin's validator reports them.
+         * One crossing per definition, never per task. Pure; refuses nothing (an empty list is a valid graph).
+         */ fun `validateWorkflowGraph`(`tasks`: List<TaskFacts>): List<GraphFinding> {
+            return FfiConverterSequenceTypeGraphFinding.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_validate_workflow_graph(
+    
+        
+        FfiConverterSequenceTypeTaskFacts.lower(`tasks`),_status)
 }
     )
     }
