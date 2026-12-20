@@ -83,7 +83,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-      - run: cargo check --target aarch64-linux-android -p aive-core -p aive-ascii -p aive-cli -p aive-runtime -p aive-ffi
+      - run: cargo check --target aarch64-linux-android -p aive-core -p aive-ascii -p aive-cli -p aive-rules -p aive-runtime -p aive-ffi
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
