@@ -393,15 +393,26 @@ class MemoryLayerController(
         if (!active) return@withLock 0
         val held = settingsStore.captureJournal
         var sent = 0
-        for ((key, envelope) in held.pending()) {
+        val all = held.pending()
+        // A session that outgrew its live record left shards (`<session>#shard#<n>`): contiguous slices of one chat, in order.
+        val shardsBySession = all.entries.mapNotNull { (k, v) -> shardSession(k)?.let { Triple(it, k, v) } }
+            .groupBy({ it.first }, { it.second to it.third })
+            .mapValues { (_, list) -> list.sortedBy { it.first } }
+        val sessions = (all.keys.filter { shardSession(it) == null } + shardsBySession.keys).distinct()
+        for (key in sessions) {
             if (key in liveCollectiveCaptures) continue
+            val shards = shardsBySession[key].orEmpty()
+            val tail = all[key]
+            val template = tail ?: shards.first().second
+            // One envelope for the whole chat: every shard in order, then what came after; one episode id, so a retry adds nothing.
+            val envelope = template.copy(parts = shards.flatMap { it.second.parts } + (tail?.parts ?: emptyList()))
             val workflow = envelope.workflowRunId ?: memoryWorkflowOf(null, envelope.taskRunId, envelope.sourceSessionId)
             val recovered = runCatchingCancellable {
                 registerWorkflow(workflow, envelope.projectId)
                 layerFor(workflow).queue.enqueueSession(envelope)
             }.isSuccess
             if (recovered) {
-                held.record(key, null)
+                held.recordAll((shards.map { it.first } + key).associateWith { null })
                 sent++
             }
         }
@@ -1754,8 +1765,7 @@ class MemoryLayerController(
                     val hits = sources.flatMap { tagCandidates(it, bounded, null, physicalOnly = true) }
                         .filter { hit ->
                             val tag = MemoryCueWatcher.hashtag(hit.node.text)
-                            tag.length in 2..81 && tag.drop(1).all { it.isLetterOrDigit() || it in "-_." } &&
-                                com.hereliesaz.geministrator.control.ControlRedaction.scrub(tag) == tag
+                            tag.length in 2..81 && tag.drop(1).all { it.isLetterOrDigit() || it in "-_." }
                         }
                         .groupBy { it.node.id }.values.mapNotNull { group -> group.maxByOrNull { it.score } }
                         .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
@@ -1851,7 +1861,7 @@ class MemoryLayerController(
                 require(request.sourceSessionId.startsWith("direct-reply:") &&
                     request.sourceKind == MemorySourceKind.AgentNote && !request.scope.roleId.isNullOrBlank() &&
                     request.scope == MemoryBankScope(workflowRunId = workflowId, roleId = request.scope.roleId))
-                val text = com.hereliesaz.geministrator.control.ControlRedaction.scrub(request.text).trim().take(12_000)
+                val text = request.text.trim()
                 if (text.isBlank()) return@withLock
                 if (standalone && workflowId !in banks.known()) registerWorkflow(workflowId, null)
                 val envelope = MemorySessionEnvelope(
@@ -1861,7 +1871,7 @@ class MemoryLayerController(
                     roleId = request.scope.roleId,
                     userPrompt = text,
                     parts = listOf(MemorySessionPart(MemorySourceKind.AgentNote,
-                        com.hereliesaz.geministrator.control.ControlRedaction.scrub(request.label).take(512), text)),
+                        request.label.take(512), text)),
                     closedAtEpochMillis = request.bankedAtEpochMillis,
                     occurredAtEpochMillis = request.occurredAtEpochMillis,
                     sequence = 1,

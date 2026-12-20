@@ -58,6 +58,8 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 ## Memory
 
+- [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) (**design**): the owner's own words on what the memory layer is. It governs: where any other memory document or code disagrees with it, that is what is wrong.
+- [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**design**): the owner's proposal of 2026-12-19 for banks as encrypted commits on a separate memory branch, processed by installable workflows, with what it reuses and what is still open. Nothing built.
 - [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
 - [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.
 - [`Bisociation.md`](Bisociation.md) (**current**): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.

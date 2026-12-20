@@ -114,6 +114,26 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
+    fun aVeryLongDirectReplyIsBankedWhole() = runBlocking {
+        val run = "long-direct-run"
+        val store = InMemoryMemoryStore()
+        val controller = MemoryLayerController(
+            banks = MemoryBanks.inMemory(mapOf(run to store)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1000L },
+        )
+        controller.updateSettings { it.copy(consolidationPaused = true) }
+        controller.registerWorkflow(run, "project")
+        val capture = DirectChatMemory(listOf(run), controller.promptContextProvider, captureWorkflowId = run)
+        val long = "BEGIN " + "reply ".repeat(20_000) + "FINISH" // 120,000+ characters
+        assertEquals(long, capture.voice(QueenModel { long }, "queen").answer("prompt"))
+        capture.flushReplies()
+        assertEquals(long.filterNot(Char::isWhitespace), store.read().episodes.sortedBy { it.createdAtEpochMillis }.flatMap { it.chunks }.joinToString("") { it.text }.filterNot(Char::isWhitespace), "stored whole (long text is only split into chunks)")
+    }
+
+    @Test
     fun structuredDirectOutputsAreAttributedNotesNotExecutablePlansOrPromptCopies() = runBlocking {
         val run = "structured-run"
         val store = InMemoryMemoryStore()
