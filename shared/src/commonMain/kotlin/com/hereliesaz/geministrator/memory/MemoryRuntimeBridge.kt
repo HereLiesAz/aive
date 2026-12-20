@@ -172,6 +172,12 @@ object MemoryRuntimeBridge {
     /** The one task an approved executor habit an agent chose (`proc:<operation>@<version>`) proposes, or why not; null while memory is not attached. */
     var habitRefProposer: (suspend (ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
 
+    /**
+     * The one task the habit [ref] proposes for the lineage of [workflowId] (a run that may not be on screen or even unfinished), or why
+     * not. For a launch an event made with no run to add the step to ([com.hereliesaz.geministrator.workflow.HabitLaunching]).
+     */
+    var habitLaunchProposer: (suspend (workflowId: String, ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
+
     /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
     var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
     /**
@@ -209,6 +215,7 @@ object MemoryRuntimeBridge {
         cautionClerk = null
         habitStepProposer = null
         habitRefProposer = null
+        habitLaunchProposer = null
         actionBodyReader = null
         actionHabitNeedsApproval = null
         eventCueSink = null
