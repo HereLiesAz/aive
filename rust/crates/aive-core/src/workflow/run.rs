@@ -6,8 +6,10 @@
 //! zero work and `persist == false`, invariant 2 of the design). The rules arrive with slices 2 to 4.
 
 use super::graph::Condition;
-use super::readiness::RunStatus;
-use super::status::WorkflowStatus;
+use super::readiness::{self, Definition, RunState, RunStatus, RunTask, Settlement, Why};
+use super::status::{self, TaskFact, WorkflowStatus};
+use super::transitions::can_transition;
+use std::collections::BTreeSet;
 
 /// What a task's definition says, as far as the machine reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +60,41 @@ pub enum Input {
     Tick {
         /// Epoch milliseconds.
         now: i64,
+    },
+    /// A task's failure is marked, its policy not yet run: for what waits on it, it is still working.
+    Undecided {
+        /// The task.
+        task: String,
+    },
+    /// The failure policy has run for the task.
+    Decided {
+        /// The task.
+        task: String,
+    },
+    /// A session was observed in `status` (Kotlin's mapping of the gateway's status). A change the transition table
+    /// does not allow is ignored, as `WorkflowEngine.reconcile` keeps the task's status then.
+    Observed {
+        /// The task.
+        task: String,
+        /// The mapped status.
+        status: RunStatus,
+    },
+    /// Kotlin's answer to a `CheckRelease` effect: no veto, release the task.
+    Release {
+        /// The task.
+        task: String,
+    },
+    /// Kotlin's answer to a `CheckRelease` effect: it vetoes. `cancel` is a policy denial (the task is Cancelled); otherwise
+    /// the task stays Blocked with the code and message.
+    Veto {
+        /// The task.
+        task: String,
+        /// The blocking code.
+        code: String,
+        /// The blocking message (Kotlin's wording).
+        message: String,
+        /// Cancel the task.
+        cancel: bool,
     },
 }
 
@@ -131,6 +168,8 @@ pub struct RunMachine {
     status: WorkflowStatus,
     entries: Vec<Entry>,
     now: i64,
+    /// Tasks a `CheckRelease` was asked for and Kotlin has not answered.
+    pending: BTreeSet<String>,
 }
 
 impl RunMachine {
@@ -140,6 +179,7 @@ impl RunMachine {
             status,
             entries,
             now: 0,
+            pending: BTreeSet::new(),
         }
     }
 
@@ -158,17 +198,150 @@ impl RunMachine {
         self.now
     }
 
-    /// Advances the run by `inputs`. Atomic: a refused input leaves the machine as it was.
+    /// Advances the run by `inputs`, then settles to a fixed point: blocked tasks are released or skipped as their
+    /// dependencies settle, and the run's status is derived. Atomic: a refused input leaves the machine as it was.
     pub fn step(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
         let mut next = self.clone();
         for input in inputs {
-            match input {
-                Input::Tick { now } => next.now = *now,
-            }
+            next.apply(input)?;
         }
-        let out = next.diff(self);
+        let mut effects = Vec::new();
+        next.settle(&mut effects);
+        let status = status::derive(next.status, &next.facts());
+        next.status = status;
+        let mut out = next.diff(self);
+        out.effects = effects;
         *self = next;
         Ok(out)
+    }
+
+    fn index(&self, task: &str) -> Result<usize, RunError> {
+        self.entries
+            .iter()
+            .position(|e| e.task.id == task)
+            .ok_or_else(|| RunError::UnknownTask(task.to_owned()))
+    }
+
+    fn apply(&mut self, input: &Input) -> Result<(), RunError> {
+        match input {
+            Input::Tick { now } => self.now = *now,
+            Input::Undecided { task } => {
+                let at = self.index(task)?;
+                self.entries[at].task.undecided_failure = true;
+            }
+            Input::Decided { task } => {
+                let at = self.index(task)?;
+                self.entries[at].task.undecided_failure = false;
+            }
+            Input::Observed { task, status } => {
+                let at = self.index(task)?;
+                let t = &mut self.entries[at].task;
+                if *status != t.status && can_transition(t.status, *status) {
+                    t.status = *status;
+                    t.undecided_failure = false;
+                }
+            }
+            Input::Release { task } => {
+                let at = self.index(task)?;
+                if !self.pending.remove(task) {
+                    return Err(RunError::NotPending(task.clone()));
+                }
+                let t = &mut self.entries[at].task;
+                t.status = RunStatus::Ready;
+                t.code.clear();
+                t.message.clear();
+            }
+            Input::Veto {
+                task,
+                code,
+                message,
+                cancel,
+            } => {
+                let at = self.index(task)?;
+                if !self.pending.remove(task) {
+                    return Err(RunError::NotPending(task.clone()));
+                }
+                let t = &mut self.entries[at].task;
+                if *cancel {
+                    t.status = RunStatus::Cancelled;
+                }
+                t.code.clone_from(code);
+                t.message.clone_from(message);
+            }
+        }
+        Ok(())
+    }
+
+    fn facts(&self) -> Vec<TaskFact> {
+        self.entries
+            .iter()
+            .map(|e| TaskFact {
+                status: e.task.status,
+                optional_skipped: e.task.code == OPTIONAL_STEP_SKIPPED,
+            })
+            .collect()
+    }
+
+    /// `refreshReadiness`'s dependency half, repeated until nothing moves (a skipped branch settles what waits on it).
+    fn settle(&mut self, effects: &mut Vec<Effect>) {
+        loop {
+            let tasks: Vec<RunTask> = self
+                .entries
+                .iter()
+                .map(|e| RunTask {
+                    id: e.task.id.clone(),
+                    run: Some(RunState {
+                        status: e.task.status,
+                        why: why(&e.task.code),
+                        undecided_failure: e.task.undecided_failure,
+                    }),
+                    definition: Some(Definition {
+                        depends_on: e.spec.depends_on.clone(),
+                        condition: e.spec.condition.clone(),
+                        human_approval: e.spec.human_approval,
+                    }),
+                })
+                .collect();
+            let mut moved = false;
+            for (at, settlement) in readiness::settle(&tasks) {
+                let entry = &mut self.entries[at];
+                match settlement {
+                    Settlement::Waiting => {}
+                    Settlement::Met {
+                        granted_approval_ancestor,
+                    } => {
+                        if entry.spec.release_check {
+                            if self.pending.insert(entry.task.id.clone()) {
+                                effects.push(Effect {
+                                    kind: if granted_approval_ancestor {
+                                        "CheckReleaseGranted"
+                                    } else {
+                                        "CheckRelease"
+                                    }
+                                    .to_owned(),
+                                    task: entry.task.id.clone(),
+                                    attempt: entry.task.attempt,
+                                });
+                            }
+                        } else {
+                            entry.task.status = RunStatus::Ready;
+                            entry.task.code.clear();
+                            entry.task.message.clear();
+                            moved = true;
+                        }
+                    }
+                    Settlement::Unreachable => {
+                        entry.task.status = RunStatus::Cancelled;
+                        entry.task.code = CONDITION_NOT_MET.to_owned();
+                        entry.task.message.clear();
+                        moved = true;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
     }
 
     /// What changed between `before` and `self`, as a step's output.
@@ -218,6 +391,22 @@ impl RunMachine {
             ));
         }
         text
+    }
+}
+
+/// Blocking code: a branch not taken.
+pub const CONDITION_NOT_MET: &str = "CONDITION_NOT_MET";
+/// Blocking code: an optional step set aside for good.
+pub const OPTIONAL_STEP_SKIPPED: &str = "OPTIONAL_STEP_SKIPPED";
+
+/// The reduction of a blocking code the settling reads.
+fn why(code: &str) -> Why {
+    match code {
+        "EXECUTOR_INTEGRATION_UNAVAILABLE" | "ROLE_BUDGET_SPENT" | "SPEND_CAP_STOP" => Why::Held,
+        CONDITION_NOT_MET => Why::ConditionNotMet,
+        "APPROVAL_NOT_GRANTED" => Why::ApprovalNotGranted,
+        OPTIONAL_STEP_SKIPPED => Why::OptionalSkipped,
+        _ => Why::Other,
     }
 }
 

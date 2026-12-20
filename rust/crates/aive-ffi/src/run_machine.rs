@@ -43,6 +43,39 @@ pub enum RunStepInput {
         /// The time.
         now: i64,
     },
+    /// A task's failure is marked and its policy not yet run.
+    Undecided {
+        /// The task.
+        task: String,
+    },
+    /// The failure policy has run.
+    Decided {
+        /// The task.
+        task: String,
+    },
+    /// A session was observed in this status (Kotlin's mapping of the gateway's).
+    Observed {
+        /// The task.
+        task: String,
+        /// The mapped status.
+        status: TaskRunStatusKind,
+    },
+    /// Kotlin's answer to a `CheckRelease` effect: release the task.
+    Release {
+        /// The task.
+        task: String,
+    },
+    /// Kotlin's answer to a `CheckRelease` effect: veto it.
+    Veto {
+        /// The task.
+        task: String,
+        /// The blocking code.
+        code: String,
+        /// The blocking message.
+        message: String,
+        /// Cancel the task (a policy denial) instead of holding it.
+        cancel: bool,
+    },
 }
 
 /// What changed on one task.
@@ -135,6 +168,24 @@ impl NativeRunMachine {
             .into_iter()
             .map(|i| match i {
                 RunStepInput::Tick { now } => Input::Tick { now },
+                RunStepInput::Undecided { task } => Input::Undecided { task },
+                RunStepInput::Decided { task } => Input::Decided { task },
+                RunStepInput::Observed { task, status } => Input::Observed {
+                    task,
+                    status: status.into(),
+                },
+                RunStepInput::Release { task } => Input::Release { task },
+                RunStepInput::Veto {
+                    task,
+                    code,
+                    message,
+                    cancel,
+                } => Input::Veto {
+                    task,
+                    code,
+                    message,
+                    cancel,
+                },
             })
             .collect();
         let out = self
@@ -228,6 +279,26 @@ mod tests {
             human_approval: false,
             release_check: false,
         }
+    }
+
+    #[test]
+    fn a_finished_dependency_releases_what_waits_and_a_vetoed_release_is_asked_about() {
+        let mut a = task("a", TaskRunStatusKind::Completed);
+        a.attempt = 1;
+        let mut b = task("b", TaskRunStatusKind::Blocked);
+        b.depends_on = vec!["a".into()];
+        b.release_check = true;
+        let machine = NativeRunMachine::open(WorkflowRunStatusKind::Running, vec![a, b]);
+        let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
+        assert_eq!(out.effects.len(), 1);
+        assert_eq!(out.effects[0].kind, "CheckRelease");
+        assert!(machine
+            .step(vec![RunStepInput::Release { task: "zz".into() }])
+            .is_err());
+        let out = machine
+            .step(vec![RunStepInput::Release { task: "b".into() }])
+            .unwrap();
+        assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Ready));
     }
 
     #[test]

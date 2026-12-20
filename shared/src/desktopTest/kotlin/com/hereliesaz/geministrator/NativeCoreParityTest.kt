@@ -913,6 +913,69 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineSettlesBlockedTasksAsKotlinsReadinessRuleDoesToAFixedPoint() {
+        var released = 0
+        var skipped = 0
+        for (seed in 1..600) {
+            val rng = Random(seed)
+            val n = 2 + rng.nextInt(7)
+            val tasks = (0 until n).map { i ->
+                TaskDefinition(
+                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"),
+                    dependsOn = (0 until i).filter { rng.nextInt(4) == 0 }.map { TaskDefinitionId("t$it") }.toSet(),
+                    condition = when {
+                        i > 0 && rng.nextInt(5) == 0 -> TaskCondition.OnAnyOutcome(TaskDefinitionId("t${rng.nextInt(i)}"))
+                        i > 0 && rng.nextInt(5) == 0 -> TaskCondition.OnFailure(TaskDefinitionId("t${rng.nextInt(i)}"))
+                        else -> TaskCondition.Always
+                    },
+                )
+            }
+            val definition = definitionOf(tasks)
+            val undecided = tasks.map { it.id }.filter { rng.nextInt(10) == 0 }.toSet()
+            val taskRuns = tasks.associate { task ->
+                val status = if (task.id.value == "t0" || rng.nextInt(3) != 0) {
+                    listOf(TaskRunStatus.Completed, TaskRunStatus.Failed, TaskRunStatus.Running, TaskRunStatus.Cancelled, TaskRunStatus.Blocked)[rng.nextInt(5)]
+                } else {
+                    TaskRunStatus.Blocked
+                }
+                task.id to TaskRun(id = TaskRunId("r${task.id.value}-$seed"), taskDefinitionId = task.id, status = status, assignedRoleId = null)
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            // The oracle: Kotlin's own settling rule, applied until nothing moves, then its status derivation.
+            var expected = run
+            while (true) {
+                val settled = WorkflowRunFactory.settleInKotlin(definition, expected, undecided)
+                var moved = false
+                val next = expected.taskRuns.mapValues { (id, taskRun) ->
+                    val settlement = settled[id] ?: return@mapValues taskRun
+                    when {
+                        settlement.met -> { moved = true; taskRun.copy(status = TaskRunStatus.Ready, blockingReason = null) }
+                        settlement.unreachable -> {
+                            moved = true
+                            taskRun.copy(status = TaskRunStatus.Cancelled, blockingReason = BlockingReason(code = WorkflowRunFactory.CONDITION_NOT_MET, message = ""))
+                        }
+                        else -> taskRun
+                    }
+                }
+                if (!moved) break
+                expected = expected.copy(taskRuns = next)
+            }
+            expected = expected.copy(status = deriveWorkflowStatusInKotlin(expected))
+            released += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Ready && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
+            skipped += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Cancelled && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
+            com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, undecided).use { machine ->
+                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(2_000L + seed)))
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected, undecided), machine.snapshot(), "Rust and Kotlin settle seed $seed differently")
+                assertEquals(expected != run, answer.persist, "persist for seed $seed")
+            }
+        }
+        assertTrue(released > 100 && skipped > 20, "released $released, skipped $skipped")
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {

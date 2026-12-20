@@ -12816,6 +12816,97 @@ sealed class RunStepInput {
         companion object
     }
     
+    /**
+     * A task's failure is marked and its policy not yet run.
+     */
+    data class Undecided(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The failure policy has run.
+     */
+    data class Decided(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A session was observed in this status (Kotlin's mapping of the gateway's).
+     */
+    data class Observed(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The mapped status.
+         */
+        val `status`: uniffi.aive_ffi.TaskRunStatusKind) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Kotlin's answer to a `CheckRelease` effect: release the task.
+     */
+    data class Release(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Kotlin's answer to a `CheckRelease` effect: veto it.
+     */
+    data class Veto(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The blocking code.
+         */
+        val `code`: kotlin.String, 
+        /**
+         * The blocking message.
+         */
+        val `message`: kotlin.String, 
+        /**
+         * Cancel the task (a policy denial) instead of holding it.
+         */
+        val `cancel`: kotlin.Boolean) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -12835,6 +12926,25 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
             1 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
+            2 -> RunStepInput.Undecided(
+                FfiConverterString.read(buf),
+                )
+            3 -> RunStepInput.Decided(
+                FfiConverterString.read(buf),
+                )
+            4 -> RunStepInput.Observed(
+                FfiConverterString.read(buf),
+                FfiConverterTypeTaskRunStatusKind.read(buf),
+                )
+            5 -> RunStepInput.Release(
+                FfiConverterString.read(buf),
+                )
+            6 -> RunStepInput.Veto(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -12847,6 +12957,45 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 + FfiConverterLong.allocationSize(value.`now`)
             )
         }
+        is RunStepInput.Undecided -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunStepInput.Decided -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunStepInput.Observed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`)
+            )
+        }
+        is RunStepInput.Release -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunStepInput.Veto -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterBoolean.allocationSize(value.`cancel`)
+            )
+        }
     }
 
     override fun write(value: RunStepInput, buf: ByteBuffer) {
@@ -12854,6 +13003,35 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
             is RunStepInput.Tick -> {
                 buf.putInt(1)
                 FfiConverterLong.write(value.`now`, buf)
+                Unit
+            }
+            is RunStepInput.Undecided -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Decided -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Observed -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+                Unit
+            }
+            is RunStepInput.Release -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Veto -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`code`, buf)
+                FfiConverterString.write(value.`message`, buf)
+                FfiConverterBoolean.write(value.`cancel`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
