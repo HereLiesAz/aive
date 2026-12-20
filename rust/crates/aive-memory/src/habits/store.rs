@@ -326,12 +326,20 @@ impl ProcedureArtifact {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// What a bank holds: the catalogue, its evidence, its receipts and its sidecar sources.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProcedureSnapshot {
+    #[serde(default)]
     pub revision: i64,
+    #[serde(default)]
     pub definitions: Vec<ProcedureDefinition>,
+    #[serde(default)]
     pub evidence: Vec<ProcedureEvidence>,
+    /// Bounded, source-redacted execution receipts, independent of summarized contextual memory.
+    #[serde(default)]
     pub traces: Vec<ProcedureTrace>,
+    #[serde(default)]
     pub artifacts: Vec<ProcedureArtifact>,
 }
 
