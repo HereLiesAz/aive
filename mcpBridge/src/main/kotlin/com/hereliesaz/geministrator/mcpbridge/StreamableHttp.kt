@@ -139,10 +139,10 @@ class StreamableHttpServer(
     }
 }
 
-/** What `aive-mcp --http` reads: the port (default 41243). */
+/** What `aive-mcp --http` reads: the port (default 41245). */
 internal fun httpPortFrom(args: Array<String>, env: Map<String, String>): Int? {
     val flag = args.indexOf("--http")
     if (flag < 0 && env["AIVE_MCP_HTTP"].isNullOrBlank()) return null
     val given = args.getOrNull(args.indexOf("--port") + 1)?.takeIf { args.contains("--port") } ?: env["AIVE_MCP_HTTP_PORT"]
-    return given?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 41243
+    return given?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 41245
 }

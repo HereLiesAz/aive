@@ -86,7 +86,7 @@ class StreamableHttpServerTest {
             HttpResponse.BodyHandlers.ofString(),
         ).statusCode())
         // Host names other than this computer are refused whatever the token.
-        assertTrue(StreamableHttpServer.loopbackHost("127.0.0.1:41243") && StreamableHttpServer.loopbackHost("localhost") && StreamableHttpServer.loopbackHost("[::1]:9"))
+        assertTrue(StreamableHttpServer.loopbackHost("127.0.0.1:41245") && StreamableHttpServer.loopbackHost("localhost") && StreamableHttpServer.loopbackHost("[::1]:9"))
         assertTrue(!StreamableHttpServer.loopbackHost("evil.example") && !StreamableHttpServer.loopbackHost(null) && !StreamableHttpServer.loopbackHost("127.0.0.1.evil.example"))
     }
 
@@ -107,7 +107,7 @@ class StreamableHttpServerTest {
     @Test
     fun theHttpFlagAndPortAreReadFromArgumentsOrEnvironment() {
         assertEquals(null, httpPortFrom(emptyArray(), emptyMap()))
-        assertEquals(41243, httpPortFrom(arrayOf("--http"), emptyMap()))
+        assertEquals(41245, httpPortFrom(arrayOf("--http"), emptyMap()))
         assertEquals(5000, httpPortFrom(arrayOf("--http", "--port", "5000"), emptyMap()))
         assertEquals(6000, httpPortFrom(emptyArray(), mapOf("AIVE_MCP_HTTP" to "1", "AIVE_MCP_HTTP_PORT" to "6000")))
     }

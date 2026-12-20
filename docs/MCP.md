@@ -59,7 +59,7 @@ AIVE_CONTROL_API=on ./the-aive        # or set the preference com/hereliesaz/aiv
 
 ### Streamable HTTP (for a client that connects to a URL)
 
-`aive-mcp --http` (or `AIVE_MCP_HTTP=1`) serves the same server over the MCP Streamable HTTP transport (revision 2025-06-18) instead of stdio: `POST http://127.0.0.1:41243/mcp` (`--port N` or `AIVE_MCP_HTTP_PORT` to change it). It is the same tools and the same one-to-one route mapping; nothing new is reachable and nothing approves.
+`aive-mcp --http` (or `AIVE_MCP_HTTP=1`) serves the same server over the MCP Streamable HTTP transport (revision 2025-06-18) instead of stdio: `POST http://127.0.0.1:41245/mcp` (`--port N` or `AIVE_MCP_HTTP_PORT` to change it). It is the same tools and the same one-to-one route mapping; nothing new is reachable and nothing approves.
 
 - **Loopback only**: it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
 - **Its own bearer token**, separate from the control API's: `AIVE_MCP_HTTP_TOKEN` (16 characters or more), else a token made once and kept in `AIVE_MCP_HTTP_TOKEN_FILE` (default `~/.aive/control/mcp-http-token`, mode 0600 where the platform allows). It is compared in constant time and never printed. Send `Authorization: Bearer <token>`.
@@ -189,7 +189,7 @@ Hooks and MCP servers inside third-party plugins stay denied. There is no tool t
 
 ### A desk for the headless engine (`aive desk`)
 
-`aive serve` has no screen, so a host's request used to be answered `unavailable`. It now serves the whole tie-in (schedules excepted: no schedule ticker runs there, so that part answers `unavailable` with that reason), and **`aive desk`** is its screen: a plain terminal view of what waits for you, with a single key for each answer.
+`aive serve` has no screen, so a host's request used to be answered `unavailable`. It now serves the whole tie-in, schedules included (`aive serve` ticks its own saved schedules, kept apart from the desktop app's: `HeadlessEngine.startSchedules`, a start is as drawn and every step that asks still waits), and **`aive desk`** is its screen: a plain terminal view of what waits for you, with a single key for each answer.
 
 - Run `aive desk` in a terminal on the computer that runs `aive serve`, as the same user. It lists, in plain words: what hosts asked for (a schedule, a Store package, a plan), sessions asking to join as a role, role kits to put in a checkout, creatures waiting for approval, and the sessions working with you. `j`/`k` move, `a` allow (or approve), `d` decline, `r` remove a session, `l` refresh, `q` quit. Allowing, approving and removing ask first (`y` confirms, any other key cancels); declining is one key because it only says no. `aive desk --once` prints the view and leaves; it does not count as a desk being there.
 - It uses the same authenticated loopback API as `aive status`, plus **a second credential**, `~/.aive/headless/control/desk-token` (mode 0600, made by `aive serve`). The routes are `GET /desk` and `POST /desk/attach`, `/desk/detach`, `/desk/requests/{id}/answer`, `/desk/sessions/{id}/remove`, `/desk/approvals/{run}/{creature}/approve` (`ControlApi.deskRoutes`). They are **not** in the route table the MCP bridge maps to tools (`BridgeAgainstControlApiTest` checks the two match), so a host holding only the bridge's token can read and file requests and can never answer one. A request, a token or a desk credential never appears in an answer (scrubbed).
@@ -243,7 +243,7 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 - Starting a run from a free-form objective with no saved hive (use A2A, or create a hive and start it).
 - Creating or editing roles, scripts and repository operations; pause and resume.
 - Checking the two-way tie-in against real hosts: none of it has been run against a live Claude Code, Codex, Gemini or Antigravity session, nor `aive desk` in a real terminal, nor a join from a real second computer (only tests, which include a TLS round trip on this computer).
-- On `aive serve`: schedules answer `unavailable` (no schedule ticker runs there), and the Store listing is the desktop's read-only one only where the app made it.
+- On `aive serve`: the Store listing is the desktop's read-only one only where the app made it.
 - A field in Settings for a certificate you supply, and a pre-made certificate where the JDK's `keytool` is missing from a packaged app.
 
 ## Tests
