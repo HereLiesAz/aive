@@ -4,7 +4,7 @@ The Aive can be driven from other coding agents through its local MCP bridge ([M
 
 ## One source
 
-`tools/hosts/capabilities.json` is the only place the content is written. Each capability has a plain title, when to use it, the real `aive_*` tools, `aive` commands or `/v1` routes it uses, preconditions, safety notes and an example prompt. A capability with no grounding in code is marked `planned` and generates nothing. `python3 -I tools/hosts/generate.py` renders; `python3 -I tools/hosts/check.py` regenerates into a temp folder, fails if `plugins/` or `.claude-plugin/` differ, and validates (manifests parse, required fields, every tool name exists in `mcpBridge` `Tools.kt`, skill frontmatter, no bypass flags or key-shaped text). CI runs it in `multiplatform.yml`.
+`tools/hosts/capabilities.json` is the only place the content is written. Each capability has a plain title, when to use it, the real `aive_*` tools, `aive` commands or `/v1` routes it uses, preconditions, safety notes and an example prompt. A capability with no grounding in code is marked `planned` and generates nothing. `python3 -I tools/hosts/generate.py` renders; `python3 -I tools/hosts/check.py` regenerates into a temp folder, fails if `plugins/` or `.claude-plugin/` differ, and validates (manifests parse, required fields, every tool name exists in `mcpBridge` `Tools.kt`, skill frontmatter, no bypass flags or key-shaped text, every tool's method and path is a real control API route, every `aive <command>` and endpoint a skill names exists in the CLI or `ControlApi`). CI runs it in `multiplatform.yml`.
 
 ## What each host gets
 
@@ -19,9 +19,9 @@ All of them launch the `aive-mcp` bridge (`./gradlew :mcpBridge:installDist`, pu
 
 ## What cannot work, and why
 
-- **ChatGPT (web, app, custom GPTs).** It reaches only remote MCP servers or Actions over public HTTPS. The bridge is stdio only and the app has no public hosting: the control API is loopback only and refuses other `Host` and any `Origin` headers. No connector is generated. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API. Needs a Streamable HTTP transport and a hosted, authenticated endpoint first.
+- **ChatGPT (web, app, custom GPTs).** It reaches only remote MCP servers or Actions over public HTTPS. The bridge speaks stdio, and Streamable HTTP on this computer only (`aive-mcp --http`, docs/MCP.md), and the app has no public hosting: the control API is loopback only and refuses other `Host` and any `Origin` headers. No connector is generated. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API. Still needs a hosted, authenticated public endpoint in front of the Streamable HTTP transport first.
 - **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows. Nothing is generated for them rather than guessed.
-- **On the headless engine** the two-way tie-in is answered at a terminal with `aive desk` (docs/MCP.md, "A desk for the headless engine"); schedules answer `unavailable` there because no schedule ticker runs.
+- **On the headless engine** the two-way tie-in is answered at a terminal with `aive desk` (docs/MCP.md, "A desk for the headless engine"); `aive serve` ticks its own saved schedules.
 
 ## Two-way tie-in
 
