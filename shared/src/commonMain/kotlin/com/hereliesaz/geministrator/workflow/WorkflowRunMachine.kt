@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.TaskClock
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -9,7 +10,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /*
- * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 6): one machine per live run, fed inputs, answering with
+ * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 7): one machine per live run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`);
  * the Kotlin engine and coordinator stay as the oracle it is tested against. Nothing in the app's loop calls it yet: it
  * switches in at slice 8, and until then `NativeCoreParityTest` is its only caller.
@@ -47,6 +48,23 @@ internal sealed interface RunInput {
 
     /** What a session spent between the last poll and the stop the machine asked for with `CancelSession`. */
     data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?) : RunInput
+
+    /**
+     * What Kotlin knows about a working creature's clock this cycle: the last sign of life its session showed, the queen's own
+     * allowance (`DeadlinePolicy`, used only if it needs a new clock), and whether it waits on the keeper for a reason the
+     * machine cannot see (a nested approval, a keeper question).
+     */
+    data class Clock(val taskId: TaskDefinitionId, val progressAt: Long?, val autoMillis: Long, val autoHardMillis: Long, val awaits: Boolean) : RunInput
+
+    /** The spend caps and what has been spent, in micro-dollars (`SpendCaps`, `knownCostUsd`, `hourlySpend`). */
+    data class Spending(
+        val runCostCapMicros: Long?,
+        val hourlyCapMicros: Long?,
+        val runKnownMicros: Long,
+        val runUnpriced: Boolean,
+        val hourlyKnownMicros: Long,
+        val hourlyUnpriced: Boolean,
+    ) : RunInput
 
     /** A system executor's integration became available or unavailable in this runtime. */
     data class Availability(val taskId: TaskDefinitionId, val available: Boolean) : RunInput
@@ -135,6 +153,8 @@ internal data class RunTaskChange(
     val providerRunId: String? = null,
     /** The new external run id. */
     val externalRunId: String? = null,
+    /** The creature's clock, when it changed; Kotlin writes it to `TaskRun.clock`. */
+    val clock: TaskClock? = null,
     /** The artifact ids now, in order, when they changed; Kotlin keeps the bodies and merges by id. */
     val artifactIds: List<String>? = null,
 )
@@ -193,7 +213,7 @@ private fun dash(text: String?): String = if (text.isNullOrEmpty()) "-" else tex
 
 /**
  * The snapshot of [run] as Kotlin renders it, the oracle for the machine's: `run=<status>` then one
- * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:externalRun:artifactIds` per task, sorted by id, spaces of a message written `_`.
+ * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:externalRun:clock:artifactIds` per task, sorted by id, spaces of a message written `_`.
  */
 internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDefinitionId> = emptySet()): String =
     buildString {
@@ -211,9 +231,19 @@ internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDe
                 .append(':').append(taskRun.retryNotBefore?.toString() ?: "-")
                 .append(':').append(taskRun.estimateForMachine())
                 .append(':').append(dash(taskRun.externalRunId))
+                .append(':').append(clockSnapshot(taskRun.clock))
                 .append(':').append(dash(taskRun.artifacts.joinToString("+") { it.id.value }))
         }
     }
 
 /** The estimate the machine keeps for a task: Kotlin sends none at open, so a run opened from the store has none to reserve. */
 private fun com.hereliesaz.geministrator.domain.TaskRun.estimateForMachine(): Long = 0L
+
+/** A clock as the snapshot writes it: its numbers joined by `/`, `-` for none. */
+internal fun clockSnapshot(clock: TaskClock?): String = clock?.let {
+    listOf(
+        it.attempt.toString(), it.startedAtEpochMillis.toString(), it.autoMillis.toString(), it.autoHardMillis.toString(),
+        it.waitedMillis.toString(), it.waitingSinceEpochMillis?.toString() ?: "-", it.lastSeenEpochMillis.toString(),
+        it.progressAtEpochMillis.toString(), it.softAtEpochMillis?.toString() ?: "-", it.activeMillisAtEnd?.toString() ?: "-",
+    ).joinToString("/")
+} ?: "-"

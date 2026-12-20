@@ -14,7 +14,11 @@ import java.util.concurrent.atomic.AtomicLong
 import uniffi.aive_ffi.ConditionKind
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.NativeRunMachine
+import com.hereliesaz.geministrator.domain.TaskClock
+import com.hereliesaz.geministrator.domain.TimeLimit
+import uniffi.aive_ffi.ClockFact
 import uniffi.aive_ffi.ExecutorKind
+import uniffi.aive_ffi.TimeLimitKind
 import uniffi.aive_ffi.ProviderLimitFact
 import uniffi.aive_ffi.RoleBudgetFact
 import uniffi.aive_ffi.RunConfigFacts
@@ -85,6 +89,22 @@ internal actual fun openRunMachine(
             retryNotBefore = taskRun.retryNotBefore,
             estimate = 0uL,
             effectful = task?.isEffectfulStep() == true,
+            timeLimit = when (val limit = task?.timeLimit) {
+                is TimeLimit.Minutes -> TimeLimitKind.Minutes(limit.value.toUInt())
+                TimeLimit.Off -> TimeLimitKind.Off
+                else -> TimeLimitKind.Auto
+            },
+            clock = taskRun.clock?.let { c ->
+                ClockFact(
+                    attempt = c.attempt.toUInt(), startedAt = c.startedAtEpochMillis, autoMillis = c.autoMillis, autoHardMillis = c.autoHardMillis,
+                    waitedMillis = c.waitedMillis, waitingSince = c.waitingSinceEpochMillis, lastSeen = c.lastSeenEpochMillis,
+                    progressAt = c.progressAtEpochMillis, softAt = c.softAtEpochMillis, activeAtEnd = c.activeMillisAtEnd,
+                )
+            },
+            progressAt = null,
+            autoMillis = 0L,
+            autoHardMillis = 0L,
+            awaits = false,
             externalRun = taskRun.externalRunId.orEmpty(),
             unavailable = id in unavailableExecutors,
             allowance = allowanceOf(task)?.toULong(),
@@ -132,6 +152,10 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                         )
                         is RunInput.RoleBudget -> RunStepInput.RoleBudget(it.roleId, it.budget?.toULong())
                         is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong())
+                        is RunInput.Clock -> RunStepInput.Clock(it.taskId.value, it.progressAt, it.autoMillis, it.autoHardMillis, it.awaits)
+                        is RunInput.Spending -> RunStepInput.Spending(
+                            it.runCostCapMicros, it.hourlyCapMicros, it.runKnownMicros, it.runUnpriced, it.hourlyKnownMicros, it.hourlyUnpriced,
+                        )
                         is RunInput.Availability -> RunStepInput.Availability(it.taskId.value, it.available)
                         is RunInput.ExecutorObserved -> RunStepInput.ExecutorObserved(it.taskId.value, nativeStatus(it.status), it.externalRunId)
                         is RunInput.Flags -> RunStepInput.Flags(it.paused, it.spendStopped)
@@ -170,7 +194,15 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                 RunTaskChange(
                     taskId = TaskDefinitionId(it.task), status = it.status?.let(::runStatusOf), code = it.code, message = it.message,
                     attempt = it.attempt?.toInt(), heldAttempts = it.heldAttempts?.toInt(), timedOutAttempts = it.timedOutAttempts?.toInt(),
-                    tokens = it.tokens?.toLong(), providerId = it.provider, providerRunId = it.providerRun, externalRunId = it.externalRun, artifactIds = it.artifactIds,
+                    tokens = it.tokens?.toLong(), providerId = it.provider, providerRunId = it.providerRun, externalRunId = it.externalRun,
+                    clock = it.clock?.let { c ->
+                        TaskClock(
+                            attempt = c.attempt.toInt(), startedAtEpochMillis = c.startedAt, autoMillis = c.autoMillis, autoHardMillis = c.autoHardMillis,
+                            waitedMillis = c.waitedMillis, waitingSinceEpochMillis = c.waitingSince, lastSeenEpochMillis = c.lastSeen,
+                            progressAtEpochMillis = c.progressAt, softAtEpochMillis = c.softAt, activeMillisAtEnd = c.activeAtEnd,
+                        )
+                    },
+                    artifactIds = it.artifactIds,
                 )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),

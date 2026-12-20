@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
-    Artifact, Command, Config, Entry, Executor, Input, Observation, RunError, RunMachine,
-    SessionStatus, Spec, StepOutput, Task, Verdict,
+    Artifact, Caps, Clock, Command, Config, Entry, Executor, Input, Observation, RunError,
+    RunMachine, SessionStatus, Spec, Spend, StepOutput, Task, TimeLimit, Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -76,6 +76,79 @@ pub struct RunObservation {
     pub usage: Option<u64>,
     /// The artifacts it handed back.
     pub artifacts: Vec<RunArtifact>,
+}
+
+/// A creature's time allowance as the keeper set it (`TimeLimit`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum TimeLimitKind {
+    /// The queen sets it.
+    Auto,
+    /// No limit.
+    Off,
+    /// The keeper's figure, in minutes.
+    Minutes {
+        /// Minutes of active time.
+        minutes: u32,
+    },
+}
+
+/// `TaskClock`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ClockFact {
+    /// The attempt it is for.
+    pub attempt: u32,
+    /// When the attempt started.
+    pub started_at: i64,
+    /// The queen's own allowance.
+    pub auto_millis: i64,
+    /// The queen's own hard stop.
+    pub auto_hard_millis: i64,
+    /// Closed intervals that do not count.
+    pub waited_millis: i64,
+    /// An open interval that does not count yet.
+    pub waiting_since: Option<i64>,
+    /// Heartbeat.
+    pub last_seen: i64,
+    /// The last sign of life.
+    pub progress_at: i64,
+    /// Set once, when the soft point passed.
+    pub soft_at: Option<i64>,
+    /// Active milliseconds when the attempt ended.
+    pub active_at_end: Option<i64>,
+}
+
+impl From<ClockFact> for Clock {
+    fn from(c: ClockFact) -> Self {
+        Self {
+            attempt: c.attempt,
+            started_at: c.started_at,
+            auto_millis: c.auto_millis,
+            auto_hard_millis: c.auto_hard_millis,
+            waited_millis: c.waited_millis,
+            waiting_since: c.waiting_since,
+            last_seen: c.last_seen,
+            progress_at: c.progress_at,
+            soft_at: c.soft_at,
+            active_at_end: c.active_at_end,
+        }
+    }
+}
+
+impl From<Clock> for ClockFact {
+    fn from(c: Clock) -> Self {
+        Self {
+            attempt: c.attempt,
+            started_at: c.started_at,
+            auto_millis: c.auto_millis,
+            auto_hard_millis: c.auto_hard_millis,
+            waited_millis: c.waited_millis,
+            waiting_since: c.waiting_since,
+            last_seen: c.last_seen,
+            progress_at: c.progress_at,
+            soft_at: c.soft_at,
+            active_at_end: c.active_at_end,
+        }
+    }
 }
 
 /// What executes a task, as far as dispatch reads it.
@@ -204,6 +277,18 @@ pub struct RunMachineTask {
     pub estimate: u64,
     /// `isEffectfulStep()`.
     pub effectful: bool,
+    /// The keeper's time limit.
+    pub time_limit: TimeLimitKind,
+    /// The creature's clock, when it has one.
+    pub clock: Option<ClockFact>,
+    /// The last sign of life Kotlin saw from its session.
+    pub progress_at: Option<i64>,
+    /// The queen's own allowance for a creature with no clock for this attempt.
+    pub auto_millis: i64,
+    /// The queen's own hard stop for it.
+    pub auto_hard_millis: i64,
+    /// It waits on the keeper for a reason the machine cannot see.
+    pub awaits: bool,
     /// `externalRunId`, empty for none.
     pub external_run: String,
     /// Its executor integration is not available in this runtime.
@@ -213,6 +298,34 @@ pub struct RunMachineTask {
 /// An input to one step.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RunStepInput {
+    /// What Kotlin knows about a working creature's clock this cycle.
+    Clock {
+        /// The task.
+        task: String,
+        /// The last sign of life from its session.
+        progress_at: Option<i64>,
+        /// The queen's own allowance if it needs a new clock.
+        auto_millis: i64,
+        /// The queen's own hard stop.
+        auto_hard_millis: i64,
+        /// It waits on the keeper for a reason the machine cannot see.
+        awaits: bool,
+    },
+    /// The spend caps and what has been spent, in micro-dollars.
+    Spending {
+        /// `runCostCapUsd`.
+        run_cost_cap_micros: Option<i64>,
+        /// `hourlySpendCapUsd`.
+        hourly_cap_micros: Option<i64>,
+        /// The run's known cost.
+        run_known_micros: i64,
+        /// Some of the run's usage was billed but unpriced and not accepted.
+        run_unpriced: bool,
+        /// The last hour's known cost across runs.
+        hourly_known_micros: i64,
+        /// Some of the last hour's usage was unpriced.
+        hourly_unpriced: bool,
+    },
     /// A system executor's integration became available or unavailable.
     Availability {
         /// The task.
@@ -366,6 +479,8 @@ pub struct RunTaskDelta {
     pub provider_run: Option<String>,
     /// The new external run id, when it changed.
     pub external_run: Option<String>,
+    /// The creature's clock, when it changed.
+    pub clock: Option<ClockFact>,
     /// The artifact ids now (in order), when the artifacts changed.
     pub artifact_ids: Option<Vec<String>>,
 }
@@ -439,6 +554,11 @@ impl NativeRunMachine {
                     },
                     budget_role: t.budget_role,
                     effectful: t.effectful,
+                    time_limit: match t.time_limit {
+                        TimeLimitKind::Auto => TimeLimit::Auto,
+                        TimeLimitKind::Off => TimeLimit::Off,
+                        TimeLimitKind::Minutes { minutes } => TimeLimit::Minutes(minutes),
+                    },
                 },
                 task: Task {
                     id: t.id,
@@ -458,6 +578,11 @@ impl NativeRunMachine {
                     estimate: t.estimate,
                     external_run: t.external_run,
                     unavailable: t.unavailable,
+                    clock: t.clock.map(Into::into),
+                    progress_at: t.progress_at,
+                    auto_millis: t.auto_millis,
+                    auto_hard_millis: t.auto_hard_millis,
+                    awaits: t.awaits,
                 },
             })
             .collect();
@@ -494,6 +619,38 @@ impl NativeRunMachine {
             .into_iter()
             .map(|i| match i {
                 RunStepInput::Tick { now } => Input::Tick { now },
+                RunStepInput::Clock {
+                    task,
+                    progress_at,
+                    auto_millis,
+                    auto_hard_millis,
+                    awaits,
+                } => Input::Clock {
+                    task,
+                    progress_at,
+                    auto_millis,
+                    auto_hard_millis,
+                    awaits,
+                },
+                RunStepInput::Spending {
+                    run_cost_cap_micros,
+                    hourly_cap_micros,
+                    run_known_micros,
+                    run_unpriced,
+                    hourly_known_micros,
+                    hourly_unpriced,
+                } => Input::Spending {
+                    caps: Caps {
+                        run_cost_micros: run_cost_cap_micros,
+                        hourly_micros: hourly_cap_micros,
+                    },
+                    spend: Spend {
+                        run_known_micros,
+                        run_unpriced,
+                        hourly_known_micros,
+                        hourly_unpriced,
+                    },
+                },
                 RunStepInput::Availability { task, available } => {
                     Input::Availability { task, available }
                 }
@@ -670,6 +827,7 @@ fn output(out: StepOutput) -> RunStepOutput {
                 provider: d.provider,
                 provider_run: d.provider_run,
                 external_run: d.external_run,
+                clock: d.clock.flatten().map(Into::into),
                 artifact_ids: d.artifact_ids,
             })
             .collect(),
@@ -727,6 +885,12 @@ mod tests {
             effectful: false,
             external_run: String::new(),
             unavailable: false,
+            time_limit: TimeLimitKind::Off,
+            clock: None,
+            progress_at: None,
+            auto_millis: 0,
+            auto_hard_millis: 0,
+            awaits: false,
         }
     }
 
@@ -851,12 +1015,44 @@ mod tests {
     }
 
     #[test]
+    fn a_creature_past_its_ceiling_is_failed_and_its_session_cancelled() {
+        let mut a = task("a", TaskRunStatusKind::Running);
+        a.time_limit = TimeLimitKind::Minutes { minutes: 1 };
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![a],
+            Vec::new(),
+            config(),
+        );
+        let first = machine
+            .step(vec![RunStepInput::Tick { now: 1_000 }])
+            .unwrap();
+        assert!(first.effects.is_empty());
+        // A gap of more than two minutes is the app being away and does not count: the clock is looked at every minute.
+        let mut stopped = None;
+        for minute in 1..=7 {
+            let out = machine
+                .step(vec![RunStepInput::Tick {
+                    now: 1_000 + minute * 60_000,
+                }])
+                .unwrap();
+            if out.deltas.iter().any(|d| d.status.is_some()) {
+                stopped = Some(out);
+            }
+        }
+        let out = stopped.expect("the creature is stopped at its ceiling");
+        assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Failed));
+        assert_eq!(out.deltas[0].timed_out_attempts, Some(1));
+        assert_eq!(out.effects[0].kind, "CancelSession");
+    }
+
+    #[test]
     fn an_opened_machine_snapshots_and_an_idle_step_changes_nothing() {
         let machine = NativeRunMachine::open(
             WorkflowRunStatusKind::Running,
             vec![
                 task("b", TaskRunStatusKind::Ready),
-                task("a", TaskRunStatusKind::Running),
+                task("a", TaskRunStatusKind::Completed),
             ],
             Vec::new(),
             config(),
@@ -864,7 +1060,7 @@ mod tests {
         let before = machine.snapshot().unwrap();
         assert_eq!(
             before,
-            "run=Running a:Running:1:-:-:0:0:0:0:-:-:-:0:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-"
+            "run=Running a:Completed:1:-:-:0:0:0:0:-:-:-:0:-:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-:-"
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 7 }]).unwrap();
         assert!(
