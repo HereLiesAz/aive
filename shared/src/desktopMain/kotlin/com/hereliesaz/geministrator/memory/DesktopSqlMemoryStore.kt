@@ -18,13 +18,24 @@ fun desktopSqlMemoryStore(
     return SqlMemoryStore(driver, allowExternalReferences = allowExternalReferences, bankFilePath = file?.absolutePath)
 }
 
-/** Every workflow's memory bank on desktop: one SQLite database per workflow run under [directory]/banks. */
+/**
+ * One workflow's memory bank on desktop, owned by Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 4): Rust holds the one connection to [file] and
+ * Kotlin's driver for it is not opened. The file is the one [desktopSqlMemoryStore] writes, so a bank written by either is read by the other. A
+ * library that is missing or from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
+ */
+fun desktopMemoryBank(file: File, allowExternalReferences: Boolean = false): ClosableMemoryStore {
+    val store = checkNotNull(openNativeMemoryBank(file.absolutePath, allowExternalReferences)) { "The desktop has a native core" }
+    com.hereliesaz.geministrator.persistence.OwnerOnlyFiles.restrict(file)
+    return store
+}
+
+/** Every workflow's memory bank on desktop: one SQLite database per workflow run under [directory]/banks, each owned by Rust ([desktopMemoryBank]). */
 fun desktopSqlMemoryBanks(
     directory: File = File(System.getProperty("user.home"), ".aive/memory"),
     settings: com.russhwolf.settings.Settings = com.russhwolf.settings.Settings(),
 ): MemoryBanks = MemoryBanks(
     openBank = { workflowId ->
-        desktopSqlMemoryStore(File(directory, "banks/${memoryBankFileStem(workflowId)}.db"), allowExternalReferences = true)
+        desktopMemoryBank(File(directory, "banks/${memoryBankFileStem(workflowId)}.db"), allowExternalReferences = true)
     },
     registry = SettingsMemoryBankRegistry(settings),
 )

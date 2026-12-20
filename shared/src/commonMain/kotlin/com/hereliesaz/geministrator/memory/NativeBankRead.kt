@@ -32,3 +32,37 @@ internal expect fun readBankNatively(bankPath: String): NativeBankRows?
 
 /** The bank at [bankPath] as it is now, given [previous], an earlier read of it (`MemoryStore.readSince`). */
 internal expect fun readBankSinceNatively(bankPath: String, previous: MemorySnapshot): NativeBankRows?
+
+/** A stored record decoded; a body that cannot be is a corrupt bank, not a raw serialization error (as in [SqlMemoryStore]). */
+internal fun <T> decodeBankRecord(json: kotlinx.serialization.json.Json, serializer: kotlinx.serialization.KSerializer<T>, text: String): T =
+    try { json.decodeFromString(serializer, text) } catch (failure: kotlinx.serialization.SerializationException) {
+        throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired.", failure)
+    } catch (failure: IllegalArgumentException) {
+        throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired.", failure)
+    }
+
+/**
+ * What Rust read ([rows], undecoded bodies) as a snapshot: the bank whole, or [previous] with the rows added since (every record [previous] holds is
+ * shared, not decoded again), or [previous] itself when the bank has not moved. A body that cannot be decoded is a corrupt bank.
+ */
+internal fun snapshotOfNativeRows(json: kotlinx.serialization.json.Json, rows: NativeBankRows, previous: MemorySnapshot?): MemorySnapshot {
+    if (rows.unchanged && previous != null) return previous
+    val held = previous?.takeUnless { rows.whole }
+    try {
+        return MemorySnapshot(
+            revision = rows.revision,
+            episodes = held?.episodes.orEmpty() + rows.episodes.map { decodeBankRecord(json, MemoryEpisode.serializer(), it) },
+            sections = held?.sections.orEmpty() + rows.sections.map { json.decodeFromString(MemorySection.serializer(), it) },
+            nodes = held?.nodes.orEmpty() + rows.nodes.map { decodeBankRecord(json, MemoryNode.serializer(), it) },
+            edges = held?.edges.orEmpty() + rows.edges.map { decodeBankRecord(json, MemoryEdge.serializer(), it) },
+            queue = rows.queue.map { json.decodeFromString(MemoryQueueEntry.serializer(), it) },
+            declinedCondensations = rows.declinedCondensations,
+        )
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (corrupt: MemoryStoreCorruptionException) {
+        throw corrupt
+    } catch (failure: Exception) {
+        throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired.", failure)
+    }
+}

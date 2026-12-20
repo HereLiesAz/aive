@@ -58,6 +58,11 @@ import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
+import com.hereliesaz.geministrator.memory.desktopMemoryBank
+import com.hereliesaz.geministrator.memory.StoredVector
+import com.hereliesaz.geministrator.memory.MemoryVectorStore
+import com.hereliesaz.geministrator.memory.MemorySectionId
+import com.hereliesaz.geministrator.memory.MemorySection
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.events.WorkflowEventSink
@@ -88,7 +93,6 @@ import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryMutationBatch
 import com.hereliesaz.geministrator.memory.MemoryPairSummaries
-import com.hereliesaz.geministrator.memory.MemoryQueueId
 import com.hereliesaz.geministrator.memory.MemoryRewrite
 import com.hereliesaz.geministrator.memory.MemorySummarizerChain
 import com.hereliesaz.geministrator.memory.MemoryVariantRegister
@@ -1247,5 +1251,148 @@ class NativeCoreParityTest {
         assertFailsWith<NativeCoreUnavailable> { readBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath) }
         store.close()
         other.close()
+    }
+
+    /**
+     * Slice 4 of docs/RUST-MEMORY-SWITCHOVER.md. The same commits go to the Kotlin [desktopSqlMemoryStore] (the oracle) and to the bank Rust owns
+     * ([desktopMemoryBank]); every answer the store gives (whole and incremental reads, each keyed read, the vectors, the refusals) comes back the
+     * same, and the file each wrote is opened by the other (the migration-free cut: nothing is converted). Not yet run: Gradle is not run for this change.
+     */
+    @Test
+    fun theRustOwnedBankAgreesWithTheKotlinStoreAndOpensItsFile() = runBlocking {
+        NativeCore.require()
+        fun bankFile() = java.io.File.createTempFile("aive-native-owned", ".db").apply { delete(); deleteOnExit() }
+        val kotlinFile = bankFile()
+        val rustFile = bankFile()
+        val kotlin = desktopSqlMemoryStore(kotlinFile, allowExternalReferences = true)
+        val rust = desktopMemoryBank(rustFile, allowExternalReferences = true)
+        val e1 = MemoryEpisode(MemoryEpisodeId("ep-1"), "session-a", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
+        val e2 = MemoryEpisode(MemoryEpisodeId("ep-2"), "session-b", projectId = "p2", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 5_000)
+        val section = MemorySection(MemorySectionId("sec-1"), e1.id, emptySet(), 0, "the first section of the first episode")
+        fun node(id: String, kind: MemoryNodeKind, text: String, episode: MemoryEpisode, at: Long, metadata: Map<String, String> = emptyMap()) = MemoryNode(
+            id = MemoryNodeId(id), kind = kind, text = text, sourceEpisodeIds = setOf(episode.id), sourceSectionIds = if (episode == e1 && kind == MemoryNodeKind.Context) setOf(section.id) else emptySet(),
+            salience = 0.2f + (at % 7) * 0.1f, confidence = 0.8f, createdAtEpochMillis = at, metadata = metadata,
+        )
+        val first = MemoryStoreMutation(
+            episodesToAdd = listOf(e1),
+            sectionsToAdd = listOf(section),
+            nodesToAdd = listOf(
+                node("c-1", MemoryNodeKind.Context, "Gradle builds are slow because the daemon restarts on every change", e1, 2_000),
+                node("c-2", MemoryNodeKind.Context, "The daemon keeps compiled classes warm so a second build is faster", e1, 2_001),
+                node("c-3", MemoryNodeKind.Context, "Keeper preferences stay on the device and never leave it", e1, 2_002),
+                node("t-gradle", MemoryNodeKind.NounTag, "gradle", e1, 2_100, mapOf("aliases" to "build tool")),
+                node("t-daemon", MemoryNodeKind.NounTag, "daemon", e1, 2_101),
+            ),
+            edgesToAdd = listOf(
+                MemoryEdge(MemoryEdgeId("i-1"), MemoryNodeId("t-gradle"), MemoryNodeId("c-1"), MemoryRelationKind.Indexes, 1f, 2_200),
+                MemoryEdge(MemoryEdgeId("i-2"), MemoryNodeId("t-daemon"), MemoryNodeId("c-1"), MemoryRelationKind.Indexes, 0.9f, 2_201),
+                MemoryEdge(MemoryEdgeId("i-3"), MemoryNodeId("t-daemon"), MemoryNodeId("c-2"), MemoryRelationKind.Indexes, 0.5f, 2_202),
+            ),
+            queueUpserts = listOf(MemoryQueueEntry(MemoryQueueId("q-1"), 1, e1.id, createdAtEpochMillis = 1_500)),
+            condensationDeclinesToAdd = listOf("c-1|c-2"),
+        )
+        val second = MemoryStoreMutation(
+            episodesToAdd = listOf(e2),
+            nodesToAdd = listOf(node("c-4", MemoryNodeKind.Context, "Warm cache builds take ten minutes", e2, 6_000)),
+            edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("s-1"), MemoryNodeId("c-4"), MemoryNodeId("c-1"), MemoryRelationKind.Supersedes, 1f, 6_100)),
+            queueUpserts = listOf(
+                MemoryQueueEntry(MemoryQueueId("q-1"), 1, e1.id, status = MemoryQueueStatus.Complete, createdAtEpochMillis = 1_500),
+                MemoryQueueEntry(MemoryQueueId("q-2"), 2, e2.id, createdAtEpochMillis = 5_500),
+            ),
+        )
+        assertEquals(kotlin.read(), rust.read(), "an empty bank")
+        assertTrue(kotlin.commit(0, first))
+        assertTrue(rust.commit(0, first))
+        val afterFirst = rust.read()
+        assertEquals(kotlin.read(), afterFirst)
+        assertEquals(kotlin.commit(0, second), rust.commit(0, second), "a stale revision is false on both")
+        assertTrue(kotlin.commit(1, second))
+        assertTrue(rust.commit(1, second))
+        val whole = rust.read()
+        assertEquals(kotlin.read(), whole)
+        assertEquals(kotlin.readSince(afterFirst), rust.readSince(afterFirst), "an incremental read")
+        assertSame(whole, rust.readSince(whole), "a bank that has not moved is the earlier read itself")
+        assertEquals(kotlin.revision(), rust.revision())
+        // The refusals: a duplicate, a link to nowhere, and the rewrite rule are IllegalArgumentException, and nothing is written.
+        val duplicate = MemoryStoreMutation(nodesToAdd = listOf(node("c-1", MemoryNodeKind.Context, "again", e1, 7_000)))
+        assertFailsWith<IllegalArgumentException> { kotlin.commit(2, duplicate) }
+        assertFailsWith<IllegalArgumentException> { rust.commit(2, duplicate) }
+        val dangling = MemoryStoreMutation(edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("d-1"), MemoryNodeId("c-1"), MemoryNodeId("nowhere"), MemoryRelationKind.SimilarTo, 1f, 7_001)))
+        val strict = desktopSqlMemoryStore(bankFile())
+        assertFailsWith<IllegalArgumentException> { strict.commit(0, dangling) }
+        assertFailsWith<IllegalArgumentException> { desktopMemoryBank(bankFile()).commit(0, dangling) }
+        assertEquals(2, rust.revision())
+
+        val ids = listOf(MemoryNodeId("c-1"), MemoryNodeId("c-3"), MemoryNodeId("missing"), MemoryNodeId("t-daemon"))
+        assertEquals(kotlin.nodesByIds(ids).toSet(), rust.nodesByIds(ids).toSet())
+        assertEquals(emptyList(), rust.nodesByIds(emptyList()))
+        assertEquals(kotlin.edgesTouching(MemoryNodeId("c-1"), 10), rust.edgesTouching(MemoryNodeId("c-1"), 10))
+        assertEquals(kotlin.edgesTouching(MemoryNodeId("c-1"), 1), rust.edgesTouching(MemoryNodeId("c-1"), 1))
+        assertEquals(kotlin.candidatesByTerms(listOf("gradle", "daemon", "warm"), 5), rust.candidatesByTerms(listOf("gradle", "daemon", "warm"), 5))
+        assertEquals(
+            kotlin.relatedCandidates(listOf("keeper"), listOf(MemoryNodeId("c-2"))),
+            rust.relatedCandidates(listOf("keeper"), listOf(MemoryNodeId("c-2"))),
+        )
+        val kinds = setOf(MemoryNodeKind.Context, MemoryNodeKind.NounTag)
+        assertEquals(kotlin.nodesInEpisode(e1.id, kinds), rust.nodesInEpisode(e1.id, kinds))
+        assertEquals(kotlin.edgesOfRelation(MemoryRelationKind.Indexes, 0f), rust.edgesOfRelation(MemoryRelationKind.Indexes, 0f))
+        assertEquals(kotlin.edgesOfRelation(MemoryRelationKind.Indexes, 0.8f), rust.edgesOfRelation(MemoryRelationKind.Indexes, 0.8f))
+        assertEquals(
+            kotlin.edgesOfRelationTouching(MemoryRelationKind.Indexes, listOf(MemoryNodeId("c-2"))).toSet(),
+            rust.edgesOfRelationTouching(MemoryRelationKind.Indexes, listOf(MemoryNodeId("c-2"))).toSet(),
+        )
+        assertEquals(kotlin.supersededAmong(ids), rust.supersededAmong(ids))
+        assertEquals(setOf(MemoryNodeId("c-1")), rust.supersededAmong(ids))
+        assertEquals(kotlin.sectionsByIds(listOf(section.id)), rust.sectionsByIds(listOf(section.id)))
+        assertEquals(kotlin.episodesByIds(listOf(e1.id, e2.id)), rust.episodesByIds(listOf(e1.id, e2.id)))
+        assertEquals(kotlin.episodesBySource("session-b"), rust.episodesBySource("session-b"))
+        for (status in MemoryQueueStatus.values()) assertEquals(kotlin.queueEntries(status), rust.queueEntries(status), "queue $status")
+        assertEquals(kotlin.firstNodeId(), rust.firstNodeId())
+        assertEquals(kotlin.episodeIds(), rust.episodeIds())
+        assertEquals(kotlin.episodeIdsAfter(1, e1.id), rust.episodeIdsAfter(1, e1.id))
+        assertEquals(kotlin.episodeIdsAfter(1, e2.id), rust.episodeIdsAfter(1, e2.id))
+        assertEquals(kotlin.episodeIdsAfter(0, null), rust.episodeIdsAfter(0, null))
+        assertEquals(kotlin.memoryCount(), rust.memoryCount())
+        for (term in listOf("gradle", "daemon", "nothing")) assertEquals(kotlin.termMemoryCount(term), rust.termMemoryCount(term), "term $term")
+        assertEquals(kotlin.recentClerkNodes(3, 1), rust.recentClerkNodes(3, 1))
+        assertEquals(kotlin.supportsKeyedRecall, rust.supportsKeyedRecall)
+
+        // The vectors: saved, listed, fetched and counted as missing the same.
+        val space = "toy@1/3"
+        assertEquals(kotlin.clerkNodesWithoutVectors(space, 100), rust.clerkNodesWithoutVectors(space, 100))
+        val saved = listOf("c-1", "c-2", "t-gradle").mapIndexed { i, id -> StoredVector(id, "text $id".hashCode(), floatArrayOf(i + 0.5f, -1f, 0.25f)) }
+        kotlin.vectors!!.save(space, saved)
+        rust.vectors!!.save(space, saved)
+        suspend fun MemoryVectorStore.listed(): List<Triple<String, Int, List<Float>>> {
+            val out = ArrayList<Triple<String, Int, List<Float>>>()
+            load(space) { id, hash, v -> out.add(Triple(id, hash, v.toList())) }
+            return out
+        }
+        assertEquals(kotlin.vectors!!.listed(), rust.vectors!!.listed())
+        assertEquals(3, rust.vectors!!.listed().size)
+        assertEquals(
+            kotlin.vectors!!.fetchHashed(space, listOf("c-1", "t-gradle", "missing")).mapValues { it.value.textHash to it.value.vector.toList() },
+            rust.vectors!!.fetchHashed(space, listOf("c-1", "t-gradle", "missing")).mapValues { it.value.textHash to it.value.vector.toList() },
+        )
+        assertEquals(kotlin.vectors!!.fetch(space, listOf("c-2")).mapValues { it.value.toList() }, rust.vectors!!.fetch(space, listOf("c-2")).mapValues { it.value.toList() })
+        assertEquals(kotlin.clerkNodesWithoutVectors(space, 100), rust.clerkNodesWithoutVectors(space, 100))
+
+        // The migration-free cut: each file is opened by the other, and what one wrote the other reads as it was.
+        val kotlinSnapshot = kotlin.read()
+        kotlin.close()
+        rust.close()
+        val rustOnKotlinFile = desktopMemoryBank(kotlinFile, allowExternalReferences = true)
+        assertEquals(kotlinSnapshot, rustOnKotlinFile.read(), "Rust opens the file Kotlin wrote")
+        val third = MemoryStoreMutation(nodesToAdd = listOf(node("c-5", MemoryNodeKind.Context, "written by Rust into a Kotlin file", e2, 8_000)))
+        assertTrue(rustOnKotlinFile.commit(2, third))
+        rustOnKotlinFile.close()
+        val kotlinOnRustFile = desktopSqlMemoryStore(rustFile, allowExternalReferences = true)
+        assertEquals(whole, kotlinOnRustFile.read(), "Kotlin opens the file Rust wrote")
+        assertTrue(kotlinOnRustFile.commit(2, third))
+        kotlinOnRustFile.close()
+        val kotlinAgain = desktopSqlMemoryStore(kotlinFile, allowExternalReferences = true)
+        assertEquals("c-5", kotlinAgain.read().nodes.last().id.value, "Kotlin reads what Rust added to its file")
+        kotlinAgain.close()
+        strict.close()
     }
 }
