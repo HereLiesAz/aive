@@ -211,7 +211,10 @@ fun releaseKeystorePath(): String? {
 
 android {
     namespace = "com.hereliesaz.aive"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    // Compose 1.13 requires API 37.1 (the AAR metadata check fails against 37.0).
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+    }
 
     buildFeatures {
         // AGP 8+ defaults this off; the OAuth client ids below are generated string resources.

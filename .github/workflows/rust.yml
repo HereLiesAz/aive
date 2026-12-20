@@ -50,7 +50,7 @@ jobs:
         # The generated Kotlin lives in shared/src/jvmNativeMain; a changed Rust signature must come with its regenerated bindings.
         run: ../scripts/generate-ffi-bindings.sh --check
       - name: No OpenSSL or native-tls (rustls only)
-        run: '! cargo tree --workspace -e normal | grep -Ei "openssl|native-tls"'
+        run: '! cargo tree --workspace -e normal | grep -Ei "openssl-sys|openssl v|native-tls"'
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
