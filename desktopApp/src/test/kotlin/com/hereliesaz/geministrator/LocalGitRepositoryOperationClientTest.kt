@@ -205,7 +205,8 @@ class LocalGitRepositoryOperationClientTest {
     fun worktreeBranchLeavesTheCheckoutAlone() = withGitRepository { root ->
         root.resolve("README.md").writeText("uncommitted\n")
         val client = LocalGitRepositoryOperationClient()
-        val worktree = root.resolveSibling("${root.fileName}-worktrees").resolve("feature-x")
+        // Git names the checkout by its real path (macOS: /var is /private/var; Windows: long names), so the expected worktree is beside the real one.
+        val worktree = root.toRealPath().let { it.resolveSibling("${it.fileName}-worktrees").resolve("feature-x") }
         try {
             val execution = runBlocking { client.start(project(root), "worktree-branch:feature/x") }
 
@@ -235,6 +236,8 @@ class LocalGitRepositoryOperationClientTest {
         } finally {
             Files.walk(root).use { paths ->
                 paths.sorted(Comparator.reverseOrder()).forEach { path ->
+                    // Git writes its objects read-only; Windows refuses to delete those until they are writable.
+                    path.toFile().setWritable(true)
                     Files.deleteIfExists(path)
                 }
             }

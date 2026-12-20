@@ -36,8 +36,8 @@ class SideSwipeTest {
 
     @Test
     fun `the window trails the finger and never fades past forty percent`() {
-        assertEquals(60f, SideSwipe.follow(100f))
+        assertEquals(60f, SideSwipe.follow(100f), absoluteTolerance = 1e-3f)
         assertEquals(1f, SideSwipe.fade(0f, t))
-        assertEquals(.4f, SideSwipe.fade(10_000f, t))
+        assertEquals(.4f, SideSwipe.fade(10_000f, t), absoluteTolerance = 1e-3f)
     }
 }

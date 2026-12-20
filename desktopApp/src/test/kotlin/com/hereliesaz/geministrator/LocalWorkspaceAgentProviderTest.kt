@@ -477,6 +477,8 @@ class LocalWorkspaceAgentProviderTest {
         } finally {
             Files.walk(root).use { paths ->
                 paths.sorted(Comparator.reverseOrder()).forEach { path ->
+                    // Git writes its objects read-only; Windows refuses to delete those until they are writable.
+                    path.toFile().setWritable(true)
                     Files.deleteIfExists(path)
                 }
             }
