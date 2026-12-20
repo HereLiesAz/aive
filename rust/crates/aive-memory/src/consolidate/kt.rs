@@ -33,6 +33,23 @@ pub fn is_blank(s: &str) -> bool {
     s.encode_utf16().all(is_whitespace)
 }
 
+/// Kotlin `String.trim()`: strips the units `isWhitespace` accepts from both ends.
+pub fn trim(s: &str) -> String {
+    let u = units(s);
+    let start = u.iter().position(|&c| !is_whitespace(c)).unwrap_or(u.len());
+    let end = u
+        .iter()
+        .rposition(|&c| !is_whitespace(c))
+        .map_or(start, |e| e + 1);
+    String::from_utf16_lossy(&u[start..end])
+}
+
+/// Kotlin `String.take(n)` (n UTF-16 units; a cut through a surrogate pair becomes U+FFFD here, where Kotlin keeps a lone surrogate).
+pub fn take(s: &str, n: usize) -> String {
+    let u = units(s);
+    String::from_utf16_lossy(&u[..n.min(u.len())])
+}
+
 /// Kotlin `String.isNotBlank`.
 pub fn is_not_blank(s: &str) -> bool {
     !is_blank(s)

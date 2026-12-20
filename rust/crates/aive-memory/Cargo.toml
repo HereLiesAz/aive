@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+fancy-regex = "0.21.0"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -151,6 +151,8 @@ pub struct Episode {
     pub id: String,
     pub project_id: Option<String>,
     pub created_at: i64,
+    /// Some chunk of the episode is a `Deliberation` (an older release's record of an agent's conclusion).
+    pub has_deliberation: bool,
 }
 
 /// The slice of a bank a whole-bank pass reads: the Kotlin `MemorySnapshot` without sections and queue.

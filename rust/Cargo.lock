@@ -50,6 +50,7 @@ dependencies = [
 name = "aive-memory"
 version = "0.1.0"
 dependencies = [
+ "fancy-regex",
  "indexmap",
  "rusqlite",
  "serde",
