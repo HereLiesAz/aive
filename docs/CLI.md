@@ -73,6 +73,10 @@ CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on inv
 
 `aive serve` can run the Telegram and Discord bots ([Chat bots](Chat-Bots.md)) when the environment switches them on: `AIVE_CHAT_TELEGRAM=on` with `AIVE_TELEGRAM_BOT_TOKEN`, and `AIVE_CHAT_DISCORD=on` with `AIVE_DISCORD_BOT_TOKEN`. Off otherwise. The tokens are read from the environment only and never printed. The pairing code appears on the daemon's output. Chat can read status and start or stop a run through the same host as the control API; it cannot approve anything.
 
+## Memory on a directory of bank files
+
+`aive memory bank | cues | drain` runs the app's own memory layer over a directory of bank files, in this process: no engine, no control API, no network. It banks a finished chat (JSON lines, in shards) as one episode of a run, prints the cue cloud the app would supply for some text, and consolidates what is queued. It has its own exit codes (0 to 6); see [Headless memory engine](architecture/HEADLESS_MEMORY_ENGINE.md).
+
 ## Tests
 
 ~~~sh

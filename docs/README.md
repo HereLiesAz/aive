@@ -61,6 +61,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 - [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) (**design**): the owner's own words on what the memory layer is. It governs: where any other memory document or code disagrees with it, that is what is wrong.
 - [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**design**): the owner's proposal of 2026-12-19 for banks as encrypted commits on a separate memory branch, processed by installable workflows, with what it reuses and what is still open. Nothing built.
+- [`architecture/HEADLESS_MEMORY_ENGINE.md`](architecture/HEADLESS_MEMORY_ENGINE.md) (**current**): `aive memory bank|cues|drain`, the app's own memory layer run headless over a directory of bank files (the LLM plugin's engine, first slice: no git or encryption yet). Commands, the chat line schema, the bank layout, exit codes, and the measured cost (start, memory, bank size, distribution) that feeds the Rust decision.
 - [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
 - [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.
 - [`Bisociation.md`](Bisociation.md) (**current**): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.

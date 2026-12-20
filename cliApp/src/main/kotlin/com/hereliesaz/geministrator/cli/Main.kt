@@ -26,6 +26,8 @@ fun main(args: Array<String>) {
                 println("aive run --objective <text> [--project <name>] | --hive <id> [--objective <text>]")
                 0
             } else runBlocking { runOnce(args.drop(1)) }
+            // The memory layer on a directory of bank files: this process only, no control API (docs/architecture/HEADLESS_MEMORY_ENGINE.md).
+            "memory" -> MemoryCommand.run(args.drop(1), System.`in`, System.out, System.err)
             "desk" -> runDesk(args.drop(1))
             "resume" -> {
                 require(args.size == 1) { "Usage: aive resume" }
@@ -46,6 +48,7 @@ fun main(args: Array<String>) {
                         "  aive run --objective ...  Plan and run in this terminal\n" +
                         "  aive run --hive <id>      Run a saved hive in this terminal\n" +
                         "  aive resume              Resume an interrupted run in this terminal\n" +
+                        "  aive memory bank|cues|drain  The memory layer on a bank directory (aive memory --help)\n" +
                         "Control commands follow; this is one help listing, printed once.\n")
                 }
                 val transport = if (help) {
