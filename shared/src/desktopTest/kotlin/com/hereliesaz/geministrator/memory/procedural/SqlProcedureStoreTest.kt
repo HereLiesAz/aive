@@ -149,15 +149,18 @@ class SqlProcedureStoreTest {
         ))
         val decoded = ProcedureArchives.decode(archive, "root", setOf(MemoryEpisodeId("source")))
         // It is a plain commit of what is new: the imported revision is never copied, and nothing held is removed.
-        assertTrue(store.commit(0, decoded.newTo(store.read())))
+        assertTrue(store.commit(0, decoded.addedWith("ia.", store.read())))
         assertEquals(1L, desktopSqlProcedureStore("root", dir).read().revision)
         assertEquals(artifact, desktopSqlProcedureStore("root", dir).read().artifacts.single())
-        assertEquals(ProcedureMutation(), decoded.newTo(store.read()))
+        // The same archive again is held again, under another prefix; the first copy stays.
+        assertTrue(store.commit(1, decoded.addedWith("ib.", store.read())))
+        assertEquals(2, desktopSqlProcedureStore("root", dir).read().definitions.size)
+        assertEquals(1, desktopSqlProcedureStore("root", dir).read().artifacts.size)
         // A tampered archive is refused by the same checks that guard every write.
         assertFailsWith<IllegalArgumentException> {
-            store.commit(1, ProcedureMutation(artifactsToAdd = listOf(artifact.copy(source = "tampered"))))
+            store.commit(2, ProcedureMutation(artifactsToAdd = listOf(artifact.copy(source = "tampered"))))
         }
-        assertEquals(1L, store.read().revision)
+        assertEquals(2L, store.read().revision)
     }
 
     @Test
@@ -169,5 +172,18 @@ class SqlProcedureStoreTest {
         }
         assertEquals(0L, desktopSqlProcedureStore("root", dir).read().revision)
         assertTrue(store.read().traces.isEmpty())
+    }
+
+    @Test
+    fun everyReceiptIsKeptForeverPastAnyFormerCap() = runBlocking<Unit> {
+        val dir = directory()
+        val store = desktopSqlProcedureStore("root", dir)
+        fun receipt(n: Int) = trace().copy(taskRunId = "run-$n", recordedAtEpochMillis = n.toLong())
+        assertTrue(store.commit(0, ProcedureMutation(tracesToAdd = (1..5_000).map(::receipt))))
+        assertTrue(store.commit(1, ProcedureMutation(tracesToAdd = (5_001..5_003).map(::receipt))))
+        val reopened = desktopSqlProcedureStore("root", dir).read().traces
+        assertEquals(5_003, reopened.size)
+        assertEquals("run-1", reopened.first().taskRunId)
+        assertEquals("run-5003", reopened.last().taskRunId)
     }
 }

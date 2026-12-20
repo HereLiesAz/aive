@@ -6,6 +6,8 @@ It folds together four lists that used to be separate: the product roadmap (the 
 
 ## Product roadmap
 
+- [ ] **Receipts kept forever, habit read still bounded.** The 5,000-receipt cap is gone, so every receipt is kept, but `ProcedureBankCatalog.habitTraces` reads only the newest 1,000 per bank; older receipts no longer count toward a habit's uses. Replace it with a keyed or aggregated read (per operation, with a stored count). The dedup-like rules the owner has not ruled on: receiptKey dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery.
+
 ### 1.0 release scope
 Decided 2026-10-12. Items outside this scope stay on this list as post-1.0 work; they do not block the release.
 

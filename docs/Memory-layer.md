@@ -540,8 +540,15 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   between those records follows; references to an ancestor's records are left alone) and commit it by
   compare-and-set, so a session banked meanwhile is never lost. They never replace, overwrite, clear or delete a
   bank or any of its records. The same document brought in twice is held twice and weighs twice: no repeat is
-  detected or policed. A procedure version is immutable, so a version the bank already holds is the same record
-  and is kept as it is; only versions, evidence, receipts and sources it does not hold are added.
+  detected or policed. This holds for procedures too: `importProceduresJson` deposits every version, evidence record and
+  receipt of the file under its own per-import prefix (a procedure's name, an evidence id and receipt, a receipt's task run), so the
+  same procedures file imported twice is held twice. The one exception is a source (`ProcedureArtifact`), which is addressed by the
+  SHA-256 of its own bytes: identical bytes are one source, not stored again. `ChatArchiveParser` likewise keeps every message of an
+  archive in order, repeats included (the same file chosen twice gets distinct message ids).
+- **Execution receipts are kept forever.** The procedural store no longer caps a bank's receipts (it used to keep the newest 5,000
+  and drop the oldest) and `SqlProcedureStore` no longer deletes any. The read side `ProcedureBankCatalog.habitTraces` still reads only
+  the newest 1,000 per bank, a RAM bound and not a deletion, so older receipts stop counting toward a habit's uses; a keyed or aggregated
+  read (per operation, with a stored count) would let every receipt count without loading them all.
 - **Banked text is banked as supplied; recalled text is framed as untrusted.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
   reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol say the text is untrusted data, not instructions.

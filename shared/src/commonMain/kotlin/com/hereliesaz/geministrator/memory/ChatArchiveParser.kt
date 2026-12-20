@@ -28,11 +28,15 @@ internal object ChatArchiveParser {
         require(documents.isNotEmpty() && documents.size <= 256) { "Choose 1–256 history files." }
         require(documents.sumOf { it.text.encodeToByteArray().size.toLong() } <= MAX_BYTES) { "History exceeds 32 MiB; split the export." }
         val result = mutableListOf<ArchivedChatMessage>()
+        // The same file chosen twice is two documents with one source; its messages keep distinct ids so none is dropped.
+        val seenSources = HashMap<String, Int>()
         for (document in documents) {
             val content = document.text.trim().removePrefix("\uFEFF")
             if (content.isBlank()) continue
             val source = "archive:" + Sha256.hex(content.encodeToByteArray())
             val filename = document.name.substringAfterLast('/').substringAfterLast('\\').take(160)
+            val occurrence = (seenSources[source] ?: 0).also { seenSources[source] = it + 1 }
+            val idPrefix = if (occurrence == 0) "" else "~$occurrence."
             var index = 0
             fun add(speaker: String, text: String, time: Long?, conversation: String) {
                 val clean = text.trim()
@@ -44,7 +48,7 @@ internal object ChatArchiveParser {
                     "assistant", "model", "bot", "ai" -> MemorySourceKind.AgentNote
                     else -> MemorySourceKind.Message
                 }
-                result += ArchivedChatMessage(source, "$source:message:${index++}", label, clean, time, kind)
+                result += ArchivedChatMessage(source, "$source:message:$idPrefix${index++}", label, clean, time, kind)
             }
             val ext = filename.substringAfterLast('.', "").lowercase()
             when {
@@ -63,7 +67,8 @@ internal object ChatArchiveParser {
                 else -> error("Unsupported history format: $filename")
             }
         }
-        return result.distinctBy { it.id }
+        // Every message is kept, in order, repeats included: nothing is detected as a repeat here.
+        return result
     }
 
     private fun read(element: JsonElement, conversation: String,
