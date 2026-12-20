@@ -8,13 +8,12 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
  * and within a wave in the definition's order (a `LinkedHashSet`, so iteration order is the answer's order).
  *
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::downstream` through `rust/crates/aive-ffi`);
- * if the native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. The browser has no native
- * library (docs/NATIVE-LIBRARIES.md), so there it is [downstreamOfInKotlin]. `NativeCoreParityTest` pins the two together,
+ * if the native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together,
  * and `jvm_downstream_parity.rs` pins Rust to a Java transcription of the Kotlin rule.
  */
 internal expect fun downstreamOf(definition: WorkflowDefinition, failed: TaskDefinitionId): Set<TaskDefinitionId>
 
-/** The Kotlin rule, unchanged: the browser's search and the oracle the Rust port is tested against. */
+/** The Kotlin rule, unchanged: the oracle the Rust port is tested against. */
 internal fun downstreamOfInKotlin(definition: WorkflowDefinition, failed: TaskDefinitionId): Set<TaskDefinitionId> {
     val found = mutableSetOf<TaskDefinitionId>()
     var frontier = setOf(failed)

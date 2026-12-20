@@ -411,7 +411,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             }, tag = "store-gguf-stop-$id")
                         }
                         else -> {
-                            (state as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Failed)?.let { Text(it.reason, style = storeDim) }
+                            (state as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Failed)?.let { Text(plainFailureLine(it.reason), style = storeDim) }
                             val blocked = runner.unavailableReason()
                             if (blocked != null) Text(blocked, style = storeDim) else HudAction(stringResource(Res.string.settings_store_run_on_phone), {
                                 scope.launch {

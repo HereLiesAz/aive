@@ -6,7 +6,7 @@ package com.hereliesaz.geministrator.memory
  * is not opened. The file is unchanged (the schema of Memory.sq, the JSON record bodies, the vector codec), so there is nothing to migrate: the file a
  * Kotlin store wrote is the file this opens, and the other way round. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; an invalid write is the [IllegalArgumentException] the Kotlin store
- * throws, an unreadable record its [MemoryStoreCorruptionException]. The browser has no native library and no file: there this returns `null` and the
+ * throws, an unreadable record its [MemoryStoreCorruptionException]. A store with no file returns `null` and the
  * bank is the Kotlin store, which is also the oracle (`SqlMemoryStore`, compared in `NativeCoreParityTest`).
  */
 

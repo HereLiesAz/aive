@@ -783,7 +783,7 @@ class MemoryLayerController(
         val summarizer = MemorySummarizerChain()
         val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
         val graph = GraphMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder, indexBudget = recallIndexBudget)
-        // Android and the desktop read the bank's file in Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the browser keeps the graph tool.
+        // Android and the desktop read the bank's file in Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); a store with no file keeps the graph tool.
         val tool: MemoryTool = if (nativeRecallSupported) NativeBackedMemoryTool(graph, store, summarizer, embedder = embedder) else graph
         val recall = ReadOnlyRecall(agents, tool, graph)
         readOnlyTools[key] = recall

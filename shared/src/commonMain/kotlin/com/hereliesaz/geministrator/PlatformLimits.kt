@@ -8,19 +8,13 @@ import com.hereliesaz.geministrator.resources.compute_hold_needs_external_power
 import com.hereliesaz.geministrator.resources.compute_hold_power_unknown
 import com.hereliesaz.geministrator.resources.compute_hold_sharing_off
 import com.hereliesaz.geministrator.resources.compute_hold_too_hot
-import com.hereliesaz.geministrator.resources.platform_limit_compute_browser
 import com.hereliesaz.geministrator.resources.platform_limit_compute_store
-import com.hereliesaz.geministrator.resources.platform_limit_local_agents_browser
 import com.hereliesaz.geministrator.resources.platform_limit_local_agents_store
-import com.hereliesaz.geministrator.resources.platform_limit_remote_browser
 import com.hereliesaz.geministrator.resources.platform_limit_remote_store
 import org.jetbrains.compose.resources.stringResource
 
 /** Why a build does not have a device feature: a limit of the platform, not a switch that is off. */
 enum class PlatformLimit {
-    /** A browser tab cannot listen for other devices or stay connected once it sleeps. */
-    Browser,
-
     /** The Google Play build of the Android app does not include it. */
     PlayStore,
 }
@@ -39,7 +33,6 @@ data class PlatformLimits(
 @Composable
 internal fun platformLimitText(limit: PlatformLimit, remote: Boolean): String = stringResource(
     when (limit) {
-        PlatformLimit.Browser -> if (remote) Res.string.platform_limit_remote_browser else Res.string.platform_limit_compute_browser
         PlatformLimit.PlayStore -> if (remote) Res.string.platform_limit_remote_store else Res.string.platform_limit_compute_store
     },
 )
@@ -47,7 +40,6 @@ internal fun platformLimitText(limit: PlatformLimit, remote: Boolean): String = 
 @Composable
 internal fun platformLimitLocalAgentsText(limit: PlatformLimit): String = stringResource(
     when (limit) {
-        PlatformLimit.Browser -> Res.string.platform_limit_local_agents_browser
         PlatformLimit.PlayStore -> Res.string.platform_limit_local_agents_store
     },
 )

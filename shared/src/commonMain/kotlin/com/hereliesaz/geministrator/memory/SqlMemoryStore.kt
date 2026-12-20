@@ -83,7 +83,7 @@ class SqlMemoryStore(
 
     /**
      * The file Rust reads this bank from for a whole-bank read (docs/RUST-MEMORY-SWITCHOVER.md, slice 3): on Android and the desktop, the bank's
-     * file; null for a store with none and in the browser, which read through [driver].
+     * file; null for a store with none, which reads through [driver].
      */
     private val nativePath: String? get() = bankFilePath?.takeIf { nativeBankReadSupported }
 

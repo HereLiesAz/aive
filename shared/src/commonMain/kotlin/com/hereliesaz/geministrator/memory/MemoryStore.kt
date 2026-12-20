@@ -166,7 +166,7 @@ interface MemoryStore {
 
     /**
      * The SQLite file this store keeps its bank in, when it has one (the desktop and Android databases): the path Rust is handed to read the bank
-     * (docs/RUST-MEMORY-SWITCHOVER.md). Null for a store with no file (in memory, in settings, the browser's), which Rust cannot read.
+     * (docs/RUST-MEMORY-SWITCHOVER.md). Null for a store with no file (in memory, in settings), which Rust cannot read.
      */
     val bankFilePath: String? get() = null
 

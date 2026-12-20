@@ -6,8 +6,7 @@ import com.hereliesaz.geministrator.domain.RoleDefinitionId
  * Applies a run's [steps] to the Echo [balances] and returns every balance afterwards (hundredths of a point).
  *
  * On Android and the desktop this is one call into Rust (`aive_core::hygiene::advance_echo` through `rust/crates/aive-ffi`);
- * if the native library cannot be loaded it throws [NativeCoreUnavailable] and does not fall back. The browser has no native
- * library (docs/NATIVE-LIBRARIES.md), so there it is [applyEchoStepsInKotlin]. Both are pinned to the same answers by
+ * if the native library cannot be loaded it throws [NativeCoreUnavailable] and does not fall back. Both are pinned to the same answers by
  * `NativeCoreParityTest`.
  */
 internal expect fun applyEchoSteps(

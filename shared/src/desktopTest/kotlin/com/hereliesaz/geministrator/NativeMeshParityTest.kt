@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 /**
  * The memory network's mycelium built by the native core (`aive_core::mesh::mycelium`, through rust/crates/aive-ffi) must agree with the
- * Kotlin builder it replaced on the JVM targets: [SpatialMeshBuilder.cord] on a Memory strand is the oracle, kept for the browser. The rule for
+ * Kotlin builder it replaced on the JVM targets: [SpatialMeshBuilder.cord] on a Memory strand is the oracle. The rule for
  * "agree" is docs/RUST-FLOAT-PARITY.md: the same number of floats, and each within [TOLERANCE] of the other (relative, with one as the floor).
  * Both languages do the arithmetic in the same order in `f32`; they can differ only where `sin` and `cos` do, in the last bit of a double.
  */

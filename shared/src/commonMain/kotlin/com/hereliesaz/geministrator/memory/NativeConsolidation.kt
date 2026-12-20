@@ -22,7 +22,7 @@ internal data class NativeFoldPlan(
  * bank-reading ones open their own read-only connection for the call). The model-backed clerks stay Kotlin: Kotlin builds the packet and
  * chooses the clerk, and what a clerk that needs a model wrote crosses back only as text, to be fitted ([consolidateFitCondensationNatively]).
  * On Android and the desktop a library that is missing or from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable],
- * and so does a bank Rust cannot read; there is no fallback. The browser has no native library, so each returns `null` there and the caller
+ * and so does a bank Rust cannot read; there is no fallback. A store with no file returns `null` and the caller
  * uses the Kotlin pass, which is also the oracle (`NativeCoreParityTest`).
  */
 

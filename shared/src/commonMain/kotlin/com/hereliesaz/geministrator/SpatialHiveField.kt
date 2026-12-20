@@ -383,7 +383,7 @@ internal fun SpatialHiveField(
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty().replace('_', ' '),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.
                         description = facts.about, state = stateWord,
-                        stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = facts.focus,
+                        stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = if (facts.status == TaskRunStatus.Failed && facts.focus.isNotEmpty()) plainFailureLine(facts.focus) else facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
                         notes = memory?.let { memoryNoteRefs(run, cr.id, reports, it.episodes, it.nodes, it.notes) }.orEmpty(),
                         canMessage = canMessageTask(run.taskRuns[TaskDefinitionId(cr.id)], run.status.isFinished()),

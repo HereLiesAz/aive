@@ -4,7 +4,7 @@ import kotlin.math.sqrt
 
 /**
  * On-device nearest-neighbour search over embedding vectors, in pure Kotlin so every target
- * (Android, desktop, JS, Wasm) runs the same code. Implementations trade exactness for speed and
+ * (Android, desktop) runs the same code. Implementations trade exactness for speed and
  * memory:
  *
  * - [FlatVectorIndex]: exact cosine over float vectors. The reference; fine to tens of thousands.

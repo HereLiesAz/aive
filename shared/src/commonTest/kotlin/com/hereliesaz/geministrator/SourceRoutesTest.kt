@@ -25,7 +25,7 @@ class SourceRoutesTest {
 
     @Test
     fun aRouteTheDeviceCannotTakeIsNotListed() {
-        // No agent host here (a browser), and nowhere to keep a key: nothing is offered, and the page says so.
+        // No agent host here, and nowhere to keep a key: nothing is offered, and the page says so.
         assertTrue(sourceRoutes(entry(ProviderCatalog.OPENAI_ID), canSaveKey = false, canConnectFree = false, localAgents = emptyMap()).isEmpty())
         // An agent the device does not know is not offered.
         assertTrue(sourceRoutes(entry(ProviderCatalog.GEMINI_ID), canSaveKey = true, canConnectFree = true, localAgents = agents).none { it.kind == SourceRouteKind.LocalAgent })

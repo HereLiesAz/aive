@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator
 
 /**
  * Runs [block] while holding [lock]'s monitor where the platform has threads (Android, desktop); where it has
- * none (the browser) it just runs [block]. Reentrant. Keep [block] short and never suspend inside it.
+ * none it just runs [block]. Reentrant. Keep [block] short and never suspend inside it.
  */
 internal expect fun <T> withPlatformLock(lock: Any, block: () -> T): T
 
@@ -29,7 +29,7 @@ internal expect fun spatialSurfaceIsBehindCompose(): Boolean
 internal expect fun isDesktopApp(): Boolean
 
 /**
- * How much more memory this process may still take (its limit less what it holds), or null where the platform does not say (the browser).
+ * How much more memory this process may still take (its limit less what it holds), or null where the platform does not say.
  * Read now and then, never per frame: it decides whether the world may be built with more detail ([AdaptiveQuality]).
  */
 internal expect fun freeHeapBytes(): Long?

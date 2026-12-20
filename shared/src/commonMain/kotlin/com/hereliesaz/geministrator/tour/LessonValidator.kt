@@ -190,7 +190,7 @@ object LessonValidator {
         }
     }
 
-    /** True when [word] occurs in [text] bounded by non-letters (case-sensitive; no regex lookbehind, for JS and Wasm). */
+    /** True when [word] occurs in [text] bounded by non-letters (case-sensitive; no regex lookbehind). */
     internal fun containsWord(text: String, word: String): Boolean {
         if (word.isEmpty()) return false
         var from = 0
