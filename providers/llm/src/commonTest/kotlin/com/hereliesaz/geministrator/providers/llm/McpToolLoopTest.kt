@@ -14,6 +14,7 @@ import com.hereliesaz.geministrator.mcp.McpToolOffer
 import com.hereliesaz.geministrator.mcp.McpToolOutcome
 import com.hereliesaz.geministrator.mcp.McpToolSource
 import com.hereliesaz.geministrator.mcp.McpToolbox
+import com.hereliesaz.geministrator.providers.ActionGate
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import io.ktor.client.HttpClient
@@ -78,6 +79,18 @@ private class ScriptedToolModel(private val alwaysCall: Boolean = false) : ToolC
         val last = rounds.lastOrNull()?.results?.single()?.content.orEmpty()
         return ToolTurn("Answer: $last", emptyList(), JsonArray(emptyList()), inputTokens = 20, outputTokens = 5)
     }
+}
+
+/** A toolbox that reports the consent rule's decision and the raw (unfenced) result, as the host does. */
+private class GatedToolbox(private val destructive: Boolean = false, private val failing: Boolean = false) : McpToolbox {
+    override val offers = listOf(weatherOffer.copy(destructive = destructive))
+
+    override suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome =
+        McpToolOutcome(
+            offerName, weatherOffer.serverId, "Weather", "get_weather",
+            text = "⟦external⟧ fenced", isError = failing, rawText = "raw sunny\n in Lyon ",
+            gate = if (destructive) ActionGate.McpConsentEach else ActionGate.McpConsentRun,
+        )
 }
 
 class McpToolLoopTest {
@@ -314,5 +327,81 @@ class McpToolLoopTest {
         assertEquals(null, response["id"], "a call Gemini sent without an id is answered by name")
         val declaration = geminiFollowUp.getValue("tools").jsonArray.single().jsonObject.getValue("functionDeclarations").jsonArray.single().jsonObject
         assertEquals("object", declaration.getValue("parametersJsonSchema").jsonObject.getValue("type").jsonPrimitive.content)
+    }
+
+    @Test
+    fun theLoopReportsEachCallThatRanWithItsExactArgumentsAndOutcomeAfterTheCallStart() = runTest {
+        val order = mutableListOf<String>()
+        val results = mutableListOf<Pair<ToolCall, McpToolOutcome>>()
+        val toolbox = GatedToolbox()
+        McpToolLoop().run(
+            api = ScriptedToolModel(),
+            prompt = "p",
+            toolbox = toolbox,
+            onCall = { order += "call:${it.id}" },
+            onResult = { call, outcome -> order += "result:${call.id}"; results += call to outcome },
+        )
+        assertEquals(listOf("call:call-0", "result:call-0"), order)
+        assertEquals(buildJsonObject { put("city", "Lyon") }, results.single().first.arguments)
+        assertEquals("raw sunny\n in Lyon ", results.single().second.rawText)
+    }
+
+    @Test
+    fun aCallThatDidNotRunIsNotReportedAsAResult() = runTest {
+        // Two calls in one round with a one-call limit: the second is refused without running.
+        val reported = mutableListOf<String>()
+        val api = object : ToolCallingTextGenerationApi {
+            override suspend fun generate(prompt: String): TextGenerationResult = error("no")
+            override suspend fun converse(prompt: String, tools: List<McpToolOffer>, rounds: List<ToolRound>, allowTools: Boolean): ToolTurn =
+                if (rounds.isEmpty()) {
+                    ToolTurn(
+                        "",
+                        listOf(
+                            ToolCall("a", "m1_get_weather", buildJsonObject { put("city", "Lyon") }),
+                            ToolCall("b", "m1_get_weather", buildJsonObject { put("city", "Paris") }),
+                            ToolCall("c", "m1_get_weather", null),
+                        ),
+                        JsonArray(emptyList()),
+                    )
+                } else {
+                    ToolTurn("done", emptyList(), JsonArray(emptyList()))
+                }
+        }
+        McpToolLoop(maxCallsPerRound = 2).run(api, "p", GatedToolbox(), onResult = { call, _ -> reported += call.id })
+        assertEquals(listOf("a", "b"), reported, "the third call had no arguments and did not run")
+    }
+
+    @Test
+    fun aProviderEmitsEachMcpCallAsAnActionWithItsArgumentsRawResultGateAndTimes() = runTest {
+        val clock = generateSequence(100L) { it + 7 }.iterator()
+        val provider = TextLlmProvider(
+            AgentProviderId("fake"), "Fake", ScriptedToolModel(),
+            tools = McpToolSource { GatedToolbox(destructive = true) },
+            nowMillis = { clock.next() },
+        )
+        val events = provider.observe(provider.start(request).providerRunId).toList()
+
+        val action = events.filterIsInstance<AgentEvent.ActionPerformed>().single().action
+        assertEquals("mcp:mcp-weather01/get_weather", action.operation)
+        assertEquals(buildJsonObject { put("city", "Lyon") }, action.args)
+        assertEquals("raw sunny\n in Lyon ", action.resultText, "the server's text, not the fenced text the model saw")
+        assertEquals(false, action.isError)
+        assertEquals(ActionGate.McpConsentEach, action.gate)
+        assertEquals(true, action.effectHint)
+        assertTrue(action.finishedAt > action.startedAt, "stamped around the call, not both before it")
+        // The action follows the progress line that announced it, and the run still completes as before.
+        val kinds = events.map { it::class.simpleName }
+        assertTrue(kinds.indexOf("Progress") < kinds.indexOf("ActionPerformed"), kinds.toString())
+        assertIs<AgentEvent.Completed>(events.last())
+    }
+
+    @Test
+    fun aFailedCallIsAnActionToo() = runTest {
+        val provider = TextLlmProvider(AgentProviderId("fake"), "Fake", ScriptedToolModel(), tools = McpToolSource { GatedToolbox(failing = true) })
+        val action = provider.observe(provider.start(request).providerRunId).toList()
+            .filterIsInstance<AgentEvent.ActionPerformed>().single().action
+        assertEquals(true, action.isError)
+        assertEquals(ActionGate.McpConsentRun, action.gate)
+        assertEquals(false, action.effectHint)
     }
 }

@@ -14,6 +14,7 @@ import com.hereliesaz.geministrator.mcp.McpToolbox
 import com.hereliesaz.geministrator.mcp.restrictedTo
 import com.hereliesaz.geministrator.events.RequestFingerprint
 import com.hereliesaz.geministrator.events.fingerprintRequestText
+import com.hereliesaz.geministrator.providers.ActionRecord
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.AgentProvider
@@ -35,6 +36,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 enum class TextLlmSessionPhase {
     AwaitingApproval,
@@ -60,6 +64,8 @@ open class TextLlmProvider(
      * one that bills nothing per token is keyless. A signed-in web account bills nothing per token but is no gateway, so it says false.
      */
     private val keylessOverride: Boolean? = null,
+    /** The time, in epoch milliseconds, an action is stamped with; a test gives its own. */
+    private val nowMillis: () -> Long = ::systemNowMillis,
 ) : AgentProvider {
     override val billing: com.hereliesaz.geministrator.providers.ProviderBilling
         get() = billingOverride ?: if (keyless) com.hereliesaz.geministrator.providers.ProviderBilling.FreeGateway else com.hereliesaz.geministrator.providers.ProviderBilling.PerCall
@@ -334,16 +340,38 @@ open class TextLlmProvider(
                 // The first round's prompt; later rounds append tool results the journal does not fingerprint.
                 val toolPrompt = renderPrompt(session.request).text + "\n\n" + McpToolLoop.TOOL_GUIDANCE
                 session.requestFingerprint = fingerprintRequestText(toolPrompt)
+                var callStartedAt = nowMillis()
                 val outcome = McpToolLoop().run(
                     api = api,
                     prompt = toolPrompt,
                     toolbox = toolbox,
                     // A cancelled run starts no further round and calls no further tool.
                     isCancelled = { session.phase.value == TextLlmSessionPhase.Cancelled },
-                ) { call ->
-                    val offer = toolbox.offers.firstOrNull { it.name == call.name }
-                    emit(AgentEvent.Progress(runId, "Calling ${offer?.toolName ?: call.name} on ${offer?.serverName ?: "an MCP server"}"))
-                }
+                    onCall = { call ->
+                        val offer = toolbox.offers.firstOrNull { it.name == call.name }
+                        emit(AgentEvent.Progress(runId, "Calling ${offer?.toolName ?: call.name} on ${offer?.serverName ?: "an MCP server"}"))
+                        callStartedAt = nowMillis()
+                    },
+                    // The call as the app saw it, whole: the exact arguments and the server's raw result, for memory to bank.
+                    onResult = { call, result ->
+                        val offer = toolbox.offers.firstOrNull { it.name == call.name }
+                        emit(
+                            AgentEvent.ActionPerformed(
+                                runId,
+                                ActionRecord(
+                                    operation = ActionRecord.operationOf(result.serverId, result.toolName),
+                                    args = call.arguments ?: JsonObject(emptyMap()),
+                                    resultText = result.rawText,
+                                    isError = result.isError,
+                                    gate = result.gate,
+                                    effectHint = offer?.destructive == true,
+                                    startedAt = callStartedAt,
+                                    finishedAt = maxOf(callStartedAt, nowMillis()),
+                                ),
+                            ),
+                        )
+                    },
+                )
                 session.toolOutcomes = outcome.calls
                 outcome.result
             } catch (_: McpToolLoop.ToolOfferRefused) {
@@ -650,3 +678,6 @@ class XaiProvider(
     api = XaiResponsesApi(apiKeyProvider = apiKeyProvider, model = model),
     tools = tools,
 )
+
+@OptIn(ExperimentalTime::class)
+private fun systemNowMillis(): Long = Clock.System.now().toEpochMilliseconds()
