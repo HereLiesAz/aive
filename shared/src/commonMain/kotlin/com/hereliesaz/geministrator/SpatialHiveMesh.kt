@@ -189,6 +189,15 @@ internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int, 
 internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (SpatialMycelium) -> Unit): Boolean
 
 /**
+ * The tissue between the bodies, every cord of [cords] (none of kind `Memory`) in order, built in one batch by the native core
+ * (`aive_core::mesh::cords` through `rust/crates/aive-ffi`, Kotlin's [SpatialMeshBuilder.cord] for these kinds) and handed to [sink] a chunk at
+ * a time as opaque vertices. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin
+ * fallback on Android or the desktop. The browser has no native library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller builds
+ * the cords itself. [keepEvery] is the builder's detail (1, 2 or 3).
+ */
+internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+
+/**
  * What the memory network's strands are, as instances of three small templates the renderer holds once ([SpatialInstances]): [tubes] and
  * [tufts] are [SPATIAL_SEGMENT_FLOATS] floats a segment of a tube (the strand's own, and the fine hairs along it), [beads] four floats a bead
  * (x, y, z, radius). Built as vertices these were about a hundred megabytes (110 to 169 at the world's budget); as instances, 5 to 9.
@@ -390,7 +399,9 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
         // core), first of the translucent range as they always were; the rest of the cords are opaque and built in order. A strand built
         // apart still leaves the builder as it was left, so what comes after reads the same state.
         memoryCords(cords.filter { it.kind == "Memory" })
-        cords.forEach { c -> if (c.kind == "Memory") beginCord(c) else cord(c) }
+        tissueCords(cords.filter { it.kind != "Memory" })
+        // The builder is left holding what the last cord left it (its optics and material), however the cords were built.
+        cords.lastOrNull()?.let { beginCord(it) }
         (bodies + spores).forEach { body -> detail = details[body.id] ?: baseline; organism(body) }
         substrateSeed?.let { seed ->
             val at = (bodies + spores).map { it.position }
@@ -697,6 +708,16 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             }) {
             cords.forEach { cord(it) }
         }
+    }
+
+    /**
+     * The tissue ([cords] must none be [SpatialRenderCord.kind] `Memory`), built all at once, in order: by the native core where there is one
+     * ([buildTissueCordsNative], which throws [NativeCoreUnavailable] rather than fall back), in the browser by [cord] here.
+     */
+    fun tissueCords(cords: List<SpatialRenderCord>) {
+        if (cords.isEmpty()) return
+        require(cords.none { it.kind == "Memory" })
+        if (!buildTissueCordsNative(cords, keepEvery) { floats, count -> appendOpaque(floats, count) }) cords.forEach { cord(it) }
     }
 
     /** Builds [block] into the translucent range: added to what is behind, never written to depth. */

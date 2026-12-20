@@ -13,6 +13,7 @@ import uniffi.aive_ffi.buildMyceliumBetween
 import uniffi.aive_ffi.buildQueenMesh
 import uniffi.aive_ffi.buildSporeBeadMesh
 import uniffi.aive_ffi.buildSubstrateLayout
+import uniffi.aive_ffi.buildTissueCordsMesh
 import uniffi.aive_ffi.buildTardigradeMesh
 
 /** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
@@ -150,6 +151,27 @@ internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: Spatial
     val layers = buildSporeBeadMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, color.x, color.y, color.z)
     drain(layers.opaque, opaque)
     drain(layers.glass, glass)
+    return true
+}
+
+internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val points = ArrayList<Float>(cords.sumOf { it.points.size } * 3)
+    val counts = ArrayList<UInt>(cords.size)
+    val widths = ArrayList<Float>(cords.size)
+    val blurs = ArrayList<Float>(cords.size)
+    val kinds = ArrayList<String>(cords.size)
+    val tails = ArrayList<Boolean>(cords.size)
+    for (cord in cords) {
+        for (p in cord.points) { points.add(p.x); points.add(p.y); points.add(p.z) }
+        counts.add(cord.points.size.toUInt()); widths.add(cord.width); blurs.add(cord.blurScale); kinds.add(cord.kind); tails.add(cord.startsAtTail)
+    }
+    val mesh = try {
+        buildTissueCordsMesh(points, counts, widths, blurs, kinds, tails, keepEvery.toUInt())
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's tissue (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(mesh, sink)
     return true
 }
 

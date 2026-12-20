@@ -3,7 +3,7 @@
 
 use super::{bad_batch, FfiError, MeshChunks};
 use aive_core::mesh::agent::{self, Genome, Signal};
-use aive_core::mesh::{self, beads, queen, substrate, tardigrade, Detail};
+use aive_core::mesh::{self, beads, cords, queen, substrate, tardigrade, Detail};
 use std::sync::Arc;
 
 fn finish(sink: mesh::VertexSink) -> Arc<MeshChunks> {
@@ -219,6 +219,67 @@ pub fn build_spore_bead_mesh(
     }
 }
 
+/// Builds the tissue between the bodies (`aive_core::mesh::cords`, Kotlin `SpatialMeshBuilder.cord` for every kind but `Memory`) in one
+/// call, in the order given: every cord's points flat (x, y, z) and how many each has, its width, blur scale, kind (Kotlin's string) and
+/// whether it starts at a tail, and the builder's detail (`keep_every`, 1, 2 or 3). All opaque; the vertices stay in native memory and are
+/// read a chunk at a time. A `Memory` cord (the mycelium's) is refused.
+#[uniffi::export]
+pub fn build_tissue_cords_mesh(
+    points: Vec<f32>,
+    point_counts: Vec<u32>,
+    widths: Vec<f32>,
+    blur_scales: Vec<f32>,
+    kinds: Vec<String>,
+    starts_at_tail: Vec<bool>,
+    keep_every: u32,
+) -> Result<Arc<MeshChunks>, FfiError> {
+    if keep_every == 0 {
+        return Err(bad_batch("keep_every is at least 1"));
+    }
+    let n = point_counts.len();
+    if [
+        widths.len(),
+        blur_scales.len(),
+        kinds.len(),
+        starts_at_tail.len(),
+    ]
+    .iter()
+    .any(|&len| len != n)
+    {
+        return Err(bad_batch(
+            "each cord needs a width, a blur scale, a kind and a tail flag",
+        ));
+    }
+    let total: u64 = point_counts.iter().map(|&c| u64::from(c)).sum();
+    if total * 3 != points.len() as u64 {
+        return Err(bad_batch(
+            "the point counts do not add up to the points sent",
+        ));
+    }
+    let (triples, _) = points.as_chunks::<3>();
+    let mut built = Vec::with_capacity(n);
+    let mut at = 0_usize;
+    for i in 0..n {
+        let end = at + point_counts[i] as usize;
+        let Some(kind) = cords::Kind::parse(&kinds[i]) else {
+            return Err(bad_batch(
+                "a memory strand is built by the mycelium, not as tissue",
+            ));
+        };
+        built.push(cords::Cord {
+            points: &triples[at..end],
+            width: widths[i],
+            kind,
+            blur_scale: blur_scales[i],
+            starts_at_tail: starts_at_tail[i],
+        });
+        at = end;
+    }
+    let mut sink = mesh::VertexSink::new();
+    cords::build(&built, keep_every as usize, &mut sink);
+    Ok(finish(sink))
+}
+
 /// The near biosphere's layout (`aive_core::mesh::substrate`, Kotlin `substrateLayout`): the points to keep clear (`exclusions`, x, y, z
 /// each) and the launch seed in, [`substrate::CELL_FLOATS`] floats a cell out (id, x, y, z, size, hue; the id and hue as exact floats).
 /// A few dozen cells, so one list, not native memory read in chunks like a mesh.
@@ -289,5 +350,26 @@ mod tests {
         let cells = build_substrate_layout(vec![0.0, 0.0, 0.0], 7).unwrap();
         assert!(!cells.is_empty() && cells.len().is_multiple_of(substrate::CELL_FLOATS));
         assert!(build_substrate_layout(vec![0.0, 0.0], 7).is_err());
+    }
+
+    #[test]
+    fn tissue_comes_back_whole_and_a_bad_batch_or_a_memory_strand_is_refused() {
+        let pts = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0, 0.5, 0.0];
+        let made = |kind: &str, counts: Vec<u32>, keep| {
+            build_tissue_cords_mesh(
+                pts.clone(),
+                counts,
+                vec![0.05],
+                vec![1.0],
+                vec![kind.to_owned()],
+                vec![false],
+                keep,
+            )
+        };
+        let mesh = made("Cord", vec![3], 1).unwrap();
+        assert!(mesh.float_count() > 0 && mesh.float_count().is_multiple_of(16));
+        assert!(made("Memory", vec![3], 1).is_err());
+        assert!(made("Cord", vec![2], 1).is_err());
+        assert!(made("Cord", vec![3], 0).is_err());
     }
 }
