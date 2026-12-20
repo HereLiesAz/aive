@@ -12,6 +12,41 @@ use super::status::{self, TaskFact, WorkflowStatus};
 use super::transitions::can_transition;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// What executes a task, as far as dispatch reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Executor {
+    /// A role's agent on a provider: asked about, then started.
+    RoleAgent,
+    /// A person decides: the task waits AwaitingApproval at once.
+    HumanApproval,
+    /// A system executor or anything else: slice 6.
+    Other,
+}
+
+/// The run's dispatch limits (`WorkflowDefinition.concurrencyPolicy`) and the keeper's pause.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// `maxConcurrentTasks`.
+    pub max_concurrent: u32,
+    /// `perProviderLimits`.
+    pub provider_limits: BTreeMap<String, u32>,
+    /// The keeper has paused the hive: nothing new starts.
+    pub paused: bool,
+    /// A spend cap stopped the run: nothing new starts.
+    pub spend_stopped: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            max_concurrent: u32::MAX,
+            provider_limits: BTreeMap::new(),
+            paused: false,
+            spend_stopped: false,
+        }
+    }
+}
+
 /// What a task's definition says, as far as the machine reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spec {
@@ -26,6 +61,10 @@ pub struct Spec {
     /// Kotlin has a veto on releasing this task (a repository mutation, an effectful step, a contract with inputs, a
     /// check-work wrap): the machine asks before it releases it.
     pub release_check: bool,
+    /// What executes it.
+    pub executor: Executor,
+    /// The role whose token budget it counts against (`budgetRoleId`), empty for none.
+    pub budget_role: String,
     /// The step's declared token allowance, when it has one that is enforced (`stepTokenAllowance`).
     pub allowance: Option<u64>,
 }
@@ -67,6 +106,14 @@ pub struct Task {
     pub artifacts: Vec<Artifact>,
     /// `timedOutAttempts`.
     pub timed_out_attempts: u32,
+    /// `assignedProviderId`, empty for none.
+    pub provider: String,
+    /// `providerRunId`, empty for none.
+    pub provider_run: String,
+    /// `retryNotBefore`.
+    pub retry_not_before: Option<i64>,
+    /// What the task is expected to spend before it reports usage (the estimate of its input).
+    pub estimate: u64,
 }
 
 /// One task's run and definition together, in run order.
@@ -85,6 +132,56 @@ pub enum Input {
     Tick {
         /// Epoch milliseconds.
         now: i64,
+    },
+    /// The keeper paused or resumed the hive, or a spend cap stopped or released the run.
+    Flags {
+        /// Paused.
+        paused: bool,
+        /// Stopped by a spend cap.
+        spend_stopped: bool,
+    },
+    /// Kotlin's answer to a `Prepare` effect: the provider the gateway chose, what the task is expected to spend, and
+    /// whether it is held at a plan gate (its plan is drafted first).
+    Prepared {
+        /// The task.
+        task: String,
+        /// The provider chosen.
+        provider: String,
+        /// The estimate of the task's input tokens.
+        estimate: u64,
+        /// Held at a plan gate.
+        plan_gate: bool,
+    },
+    /// A `DraftPlan` finished. `plan`: a plan was drafted and the task is held for the keeper; otherwise the provider plans
+    /// inside its own run and the task starts if a slot and its provider's limit allow.
+    Drafted {
+        /// The task.
+        task: String,
+        /// What the draft spent.
+        tokens: Option<u64>,
+        /// A plan text exists.
+        plan: bool,
+    },
+    /// A `DraftPlan` was refused or cut off.
+    DraftFailed {
+        /// The task.
+        task: String,
+        /// What it spent, when known.
+        tokens: Option<u64>,
+    },
+    /// A `StartSession` created the session.
+    Started {
+        /// The task.
+        task: String,
+        /// The provider.
+        provider: String,
+        /// The provider's run id.
+        provider_run: String,
+    },
+    /// A `StartSession` was refused by the provider.
+    Refused {
+        /// The task.
+        task: String,
     },
     /// A keeper command or a decided gate (`WorkflowEngine`'s `approvePlanGate`, `resolveEscalation`, `escalateTimedOut`,
     /// `escalateOutcomeUncertain`, `completeHumanApprovalTask`, `cancelWorkflow`).
@@ -267,6 +364,10 @@ pub struct Delta {
     pub held_attempts: Option<u32>,
     /// New token total.
     pub tokens: Option<u64>,
+    /// New provider.
+    pub provider: Option<String>,
+    /// New provider run.
+    pub provider_run: Option<String>,
     /// New timed-out attempts.
     pub timed_out_attempts: Option<u32>,
     /// The artifact ids now, in order, when they changed.
@@ -314,6 +415,16 @@ pub struct RunMachine {
     status: WorkflowStatus,
     entries: Vec<Entry>,
     now: i64,
+    /// The run's limits and pause.
+    config: Config,
+    /// Tasks a `Prepare` was asked for.
+    asking: BTreeSet<String>,
+    /// Tasks a `StartSession` was asked for: the provider and whether the task is held at a plan gate.
+    starting: BTreeMap<String, (String, bool)>,
+    /// Tasks a `DraftPlan` was asked for, with the provider.
+    drafting: BTreeMap<String, String>,
+    /// Effects asked while inputs were applied.
+    asked: Vec<Effect>,
     /// Role token budgets; a role not in the map has none.
     budgets: BTreeMap<String, u64>,
     /// Journal entries of the step in progress.
@@ -331,11 +442,23 @@ impl RunMachine {
             status,
             entries,
             now: 0,
+            config: Config::default(),
+            asking: BTreeSet::new(),
+            starting: BTreeMap::new(),
+            drafting: BTreeMap::new(),
+            asked: Vec::new(),
             budgets: BTreeMap::new(),
             events: Vec::new(),
             fresh_failed: BTreeSet::new(),
             pending: BTreeSet::new(),
         }
+    }
+
+    /// Opens a machine with the run's dispatch limits.
+    pub fn open_with(status: WorkflowStatus, entries: Vec<Entry>, config: Config) -> Self {
+        let mut machine = Self::open(status, entries);
+        machine.config = config;
+        machine
     }
 
     /// The run's status.
@@ -358,12 +481,13 @@ impl RunMachine {
     pub fn step(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
         let mut next = self.clone();
         next.events.clear();
+        next.asked.clear();
         next.fresh_failed.clear();
         let live = !next.status.is_terminal();
         for input in inputs {
             next.apply(input, live)?;
         }
-        let mut effects = Vec::new();
+        let mut effects = std::mem::take(&mut next.asked);
         if live {
             next.release_budget_holds();
         }
@@ -377,6 +501,9 @@ impl RunMachine {
             }
         }
         next.settle(&mut effects);
+        if live && !next.config.paused && !next.config.spend_stopped {
+            next.dispatch(&mut effects);
+        }
         let status = status::derive(next.status, &next.facts());
         if status != next.status {
             match status {
@@ -403,6 +530,40 @@ impl RunMachine {
     fn apply(&mut self, input: &Input, live: bool) -> Result<(), RunError> {
         match input {
             Input::Keeper(command) => self.keeper(command)?,
+            Input::Flags {
+                paused,
+                spend_stopped,
+            } => {
+                self.config.paused = *paused;
+                self.config.spend_stopped = *spend_stopped;
+            }
+            Input::Prepared {
+                task,
+                provider,
+                estimate,
+                plan_gate,
+            } => self.prepared(task, provider, *estimate, *plan_gate)?,
+            Input::Drafted { task, tokens, plan } => self.drafted(task, *tokens, *plan)?,
+            Input::DraftFailed { task, tokens } => {
+                let at = self.index(task)?;
+                if self.drafting.remove(task).is_none() {
+                    return Err(RunError::NotPending(task.clone()));
+                }
+                self.entries[at].task.tokens += tokens.unwrap_or(0);
+                self.fail_before_start(at)?;
+            }
+            Input::Started {
+                task,
+                provider,
+                provider_run,
+            } => self.started(task, provider, provider_run)?,
+            Input::Refused { task } => {
+                let at = self.index(task)?;
+                if self.starting.remove(task).is_none() {
+                    return Err(RunError::NotPending(task.clone()));
+                }
+                self.fail_before_start(at)?;
+            }
             Input::Reconcile(obs) => {
                 self.index(&obs.task)?;
                 if live {
@@ -470,6 +631,214 @@ impl RunMachine {
             }
         }
         Ok(())
+    }
+
+    fn active(status: RunStatus) -> bool {
+        STOPPABLE.contains(&status)
+    }
+
+    /// Slots left: the concurrency limit less what is active and what is asked about or being started.
+    fn free_slots(&self) -> u32 {
+        let active = self
+            .entries
+            .iter()
+            .filter(|e| Self::active(e.task.status))
+            .count();
+        let outstanding = self.asking.len() + self.starting.len() + self.drafting.len();
+        self.config
+            .max_concurrent
+            .saturating_sub(u32::try_from(active + outstanding).unwrap_or(u32::MAX))
+    }
+
+    /// What `role`'s tasks under way that have reported no usage, or are being started, are expected to spend
+    /// (`roleTokensInFlight`), leaving out `except`.
+    fn in_flight(&self, role: &str, except: &str) -> u64 {
+        self.entries
+            .iter()
+            .filter(|e| {
+                e.spec.budget_role == role
+                    && e.task.id != except
+                    && ((Self::active(e.task.status) && e.task.tokens == 0)
+                        || self.starting.contains_key(&e.task.id)
+                        || self.drafting.contains_key(&e.task.id))
+            })
+            .map(|e| e.task.estimate)
+            .sum()
+    }
+
+    fn provider_active(&self, provider: &str, except: &str) -> u32 {
+        let running = self
+            .entries
+            .iter()
+            .filter(|e| {
+                Self::active(e.task.status) && e.task.provider == provider && e.task.id != except
+            })
+            .count();
+        let queued = self
+            .starting
+            .iter()
+            .filter(|(id, (p, _))| p == provider && id.as_str() != except)
+            .count()
+            + self
+                .drafting
+                .iter()
+                .filter(|(id, p)| p.as_str() == provider && id.as_str() != except)
+                .count();
+        u32::try_from(running + queued).unwrap_or(u32::MAX)
+    }
+
+    fn fail_before_start(&mut self, at: usize) -> Result<(), RunError> {
+        self.move_to(at, RunStatus::Failed)?;
+        self.fresh_failed.insert(self.entries[at].task.id.clone());
+        Ok(())
+    }
+
+    fn prepared(
+        &mut self,
+        task: &str,
+        provider: &str,
+        estimate: u64,
+        plan_gate: bool,
+    ) -> Result<(), RunError> {
+        let at = self.index(task)?;
+        if !self.asking.remove(task) {
+            return Err(RunError::NotPending(task.to_owned()));
+        }
+        self.entries[at].task.estimate = estimate;
+        let role = self.entries[at].spec.budget_role.clone();
+        if let Some(&budget) = self.budgets.get(&role).filter(|_| !role.is_empty()) {
+            let reserved = self.in_flight(&role, task);
+            if reserved > 0 && self.role_tokens(&role) + reserved + estimate > budget {
+                return Ok(());
+            }
+        }
+        let limit = self
+            .config
+            .provider_limits
+            .get(provider)
+            .copied()
+            .unwrap_or(u32::MAX);
+        if self.provider_active(provider, task) >= limit {
+            return Ok(());
+        }
+        let attempt = self.entries[at].task.attempt;
+        if plan_gate {
+            self.drafting.insert(task.to_owned(), provider.to_owned());
+            self.asked.push(effect("DraftPlan", task, attempt));
+        } else {
+            self.starting
+                .insert(task.to_owned(), (provider.to_owned(), false));
+            self.asked.push(effect("StartSession", task, attempt));
+        }
+        Ok(())
+    }
+
+    fn drafted(&mut self, task: &str, tokens: Option<u64>, plan: bool) -> Result<(), RunError> {
+        let at = self.index(task)?;
+        let Some(provider) = self.drafting.remove(task) else {
+            return Err(RunError::NotPending(task.to_owned()));
+        };
+        self.entries[at].task.tokens += tokens.unwrap_or(0);
+        if plan {
+            self.move_to(at, RunStatus::AwaitingApproval)?;
+            let t = &mut self.entries[at].task;
+            t.provider = provider;
+            t.provider_run.clear();
+            t.code.clear();
+            self.events.push(event("HumanDecisionRequired", task));
+        } else {
+            let limit = self
+                .config
+                .provider_limits
+                .get(&provider)
+                .copied()
+                .unwrap_or(u32::MAX);
+            if self.free_slots() > 0 && self.provider_active(&provider, task) < limit {
+                let attempt = self.entries[at].task.attempt;
+                self.starting.insert(task.to_owned(), (provider, true));
+                self.asked.push(effect("StartSession", task, attempt));
+            }
+        }
+        Ok(())
+    }
+
+    fn started(&mut self, task: &str, provider: &str, provider_run: &str) -> Result<(), RunError> {
+        let at = self.index(task)?;
+        let Some((_, planning)) = self.starting.remove(task) else {
+            return Err(RunError::NotPending(task.to_owned()));
+        };
+        self.move_to(
+            at,
+            if planning {
+                RunStatus::Planning
+            } else {
+                RunStatus::Running
+            },
+        )?;
+        let role = self.entries[at].spec.budget_role.clone();
+        let t = &mut self.entries[at].task;
+        t.provider = provider.to_owned();
+        t.provider_run = provider_run.to_owned();
+        t.role = role;
+        t.code.clear();
+        t.message.clear();
+        if self.status != WorkflowStatus::AwaitingHuman {
+            self.status = WorkflowStatus::Running;
+        }
+        self.events.push(event("AgentAssigned", task));
+        self.events.push(event("ExecutorAssigned", task));
+        self.events.push(event("TaskStarted", task));
+        Ok(())
+    }
+
+    /// `dispatchReadyTasks`' first phase: what starts, what parks and what is asked about, in the run's order.
+    fn dispatch(&mut self, effects: &mut Vec<Effect>) {
+        let mut slots = self.free_slots();
+        for at in 0..self.entries.len() {
+            if slots == 0 {
+                break;
+            }
+            let t = &self.entries[at].task;
+            let due = t.status == RunStatus::Ready
+                || (t.status == RunStatus::Retrying && t.retry_not_before.unwrap_or(0) <= self.now);
+            let id = t.id.clone();
+            if !due
+                || self.asking.contains(&id)
+                || self.starting.contains_key(&id)
+                || self.drafting.contains_key(&id)
+            {
+                continue;
+            }
+            match self.entries[at].spec.executor {
+                Executor::Other => {}
+                Executor::HumanApproval => {
+                    if self.move_to(at, RunStatus::AwaitingApproval).is_ok() {
+                        self.entries[at].task.code.clear();
+                        self.events.push(event("HumanDecisionRequired", &id));
+                    }
+                }
+                Executor::RoleAgent => {
+                    let role = self.entries[at].spec.budget_role.clone();
+                    let spent = !role.is_empty()
+                        && self
+                            .budgets
+                            .get(&role)
+                            .is_some_and(|&b| self.role_tokens(&role) >= b);
+                    if spent {
+                        if self.move_to(at, RunStatus::Blocked).is_ok() {
+                            let t = &mut self.entries[at].task;
+                            t.role = role;
+                            set_reason(t, "ROLE_BUDGET_SPENT", "");
+                        }
+                    } else {
+                        let attempt = self.entries[at].task.attempt;
+                        self.asking.insert(id.clone());
+                        effects.push(effect("Prepare", &id, attempt));
+                        slots -= 1;
+                    }
+                }
+            }
+        }
     }
 
     fn require_live(&self) -> Result<(), RunError> {
@@ -815,6 +1184,12 @@ impl RunMachine {
             if now.task.timed_out_attempts != was.task.timed_out_attempts {
                 delta.timed_out_attempts = Some(now.task.timed_out_attempts);
             }
+            if now.task.provider != was.task.provider {
+                delta.provider = Some(now.task.provider.clone());
+            }
+            if now.task.provider_run != was.task.provider_run {
+                delta.provider_run = Some(now.task.provider_run.clone());
+            }
             if now.task.tokens != was.task.tokens {
                 delta.tokens = Some(now.task.tokens);
             }
@@ -847,7 +1222,7 @@ impl RunMachine {
         for entry in tasks {
             let t = &entry.task;
             text.push_str(&format!(
-                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+                " {}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
                 t.id,
                 status_name(t.status),
                 t.attempt,
@@ -857,6 +1232,10 @@ impl RunMachine {
                 t.tokens,
                 t.held_attempts,
                 t.timed_out_attempts,
+                dash(&t.provider),
+                dash(&t.provider_run),
+                t.retry_not_before.map_or("-".to_owned(), |n| n.to_string()),
+                t.estimate,
                 dash(
                     &t.artifacts
                         .iter()
@@ -875,6 +1254,14 @@ const STOPPABLE: [RunStatus; 3] = [
     RunStatus::Running,
     RunStatus::Verifying,
 ];
+
+fn effect(kind: &str, task: &str, attempt: u32) -> Effect {
+    Effect {
+        kind: kind.to_owned(),
+        task: task.to_owned(),
+        attempt,
+    }
+}
 
 fn event(kind: &str, task: &str) -> Event {
     Event {
@@ -1001,6 +1388,10 @@ mod tests {
                 held_attempts: 0,
                 artifacts: Vec::new(),
                 timed_out_attempts: 0,
+                provider: String::new(),
+                provider_run: String::new(),
+                retry_not_before: None,
+                estimate: 0,
             },
             spec: Spec {
                 id: id.into(),
@@ -1008,6 +1399,8 @@ mod tests {
                 condition: Condition::Always,
                 human_approval: false,
                 release_check: false,
+                executor: Executor::Other,
+                budget_role: String::new(),
                 allowance: None,
             },
         }
@@ -1021,7 +1414,7 @@ mod tests {
         );
         assert_eq!(
             machine.snapshot(),
-            "run=Running a:Blocked:1:-:-:0:0:0:0:- b:Ready:1:-:-:0:0:0:0:-"
+            "run=Running a:Blocked:1:-:-:0:0:0:0:-:-:-:0:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-"
         );
     }
 
@@ -1060,5 +1453,35 @@ mod tests {
             merge_keeping_passed(&held, &[art("a", "two", false)], true, true),
             vec![art("a", "two", false)]
         );
+    }
+
+    #[test]
+    fn a_provider_that_plans_inside_its_own_run_starts_in_planning() {
+        let mut e = entry("a", RunStatus::Ready);
+        e.spec.executor = Executor::RoleAgent;
+        let mut m = RunMachine::open(WorkflowStatus::Running, vec![e]);
+        let out = m.step(&[Input::Tick { now: 1 }]).unwrap();
+        assert_eq!(out.effects[0].kind, "Prepare");
+        let prepared = Input::Prepared {
+            task: "a".into(),
+            provider: "p".into(),
+            estimate: 10,
+            plan_gate: true,
+        };
+        assert_eq!(m.step(&[prepared]).unwrap().effects[0].kind, "DraftPlan");
+        let drafted = Input::Drafted {
+            task: "a".into(),
+            tokens: None,
+            plan: false,
+        };
+        assert_eq!(m.step(&[drafted]).unwrap().effects[0].kind, "StartSession");
+        let started = Input::Started {
+            task: "a".into(),
+            provider: "p".into(),
+            provider_run: "r".into(),
+        };
+        let out = m.step(&[started]).unwrap();
+        assert_eq!(out.deltas[0].status, Some(RunStatus::Planning));
+        assert_eq!(out.events.len(), 3);
     }
 }

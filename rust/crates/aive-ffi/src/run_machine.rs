@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
-    Artifact, Command, Entry, Input, Observation, RunError, RunMachine, SessionStatus, Spec,
-    StepOutput, Task, Verdict,
+    Artifact, Command, Config, Entry, Executor, Input, Observation, RunError, RunMachine,
+    SessionStatus, Spec, StepOutput, Task, Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -76,6 +76,39 @@ pub struct RunObservation {
     pub usage: Option<u64>,
     /// The artifacts it handed back.
     pub artifacts: Vec<RunArtifact>,
+}
+
+/// What executes a task, as far as dispatch reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ExecutorKind {
+    /// A role's agent on a provider.
+    RoleAgent,
+    /// A person decides.
+    HumanApproval,
+    /// A system executor or anything else.
+    Other,
+}
+
+/// One provider's concurrency limit.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ProviderLimitFact {
+    /// The provider.
+    pub provider: String,
+    /// Its limit (`perProviderLimits`).
+    pub limit: u32,
+}
+
+/// The run's dispatch limits and pause.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunConfigFacts {
+    /// `maxConcurrentTasks`.
+    pub max_concurrent: u32,
+    /// `perProviderLimits`.
+    pub provider_limits: Vec<ProviderLimitFact>,
+    /// The keeper paused the hive.
+    pub paused: bool,
+    /// A spend cap stopped the run.
+    pub spend_stopped: bool,
 }
 
 /// A keeper command or a decided gate (`WorkflowEngine`'s functions of the same names).
@@ -155,11 +188,71 @@ pub struct RunMachineTask {
     pub artifacts: Vec<RunArtifact>,
     /// `timedOutAttempts`.
     pub timed_out_attempts: u32,
+    /// What executes it.
+    pub executor: ExecutorKind,
+    /// The role whose token budget it counts against, empty for none.
+    pub budget_role: String,
+    /// `assignedProviderId`, empty for none.
+    pub provider: String,
+    /// `providerRunId`, empty for none.
+    pub provider_run: String,
+    /// `retryNotBefore`.
+    pub retry_not_before: Option<i64>,
+    /// What the task is expected to spend before it reports usage.
+    pub estimate: u64,
 }
 
 /// An input to one step.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RunStepInput {
+    /// The keeper paused or resumed, or a spend cap stopped or released the run.
+    Flags {
+        /// Paused.
+        paused: bool,
+        /// Stopped by a spend cap.
+        spend_stopped: bool,
+    },
+    /// The answer to a `Prepare` effect.
+    Prepared {
+        /// The task.
+        task: String,
+        /// The provider the gateway chose.
+        provider: String,
+        /// The estimate of the task's input tokens.
+        estimate: u64,
+        /// Held at a plan gate.
+        plan_gate: bool,
+    },
+    /// A `DraftPlan` finished.
+    Drafted {
+        /// The task.
+        task: String,
+        /// What it spent.
+        tokens: Option<u64>,
+        /// A plan text exists.
+        plan: bool,
+    },
+    /// A `DraftPlan` was refused or cut off.
+    DraftFailed {
+        /// The task.
+        task: String,
+        /// What it spent, when known.
+        tokens: Option<u64>,
+    },
+    /// A `StartSession` created the session.
+    Started {
+        /// The task.
+        task: String,
+        /// The provider.
+        provider: String,
+        /// The provider's run id.
+        provider_run: String,
+    },
+    /// A `StartSession` was refused.
+    Refused {
+        /// The task.
+        task: String,
+    },
     /// A keeper command or a decided gate.
     Keeper {
         /// The command.
@@ -243,6 +336,10 @@ pub struct RunTaskDelta {
     pub timed_out_attempts: Option<u32>,
     /// The new token total, when it changed.
     pub tokens: Option<u64>,
+    /// The new provider, when it changed (empty clears it).
+    pub provider: Option<String>,
+    /// The new provider run id, when it changed (empty clears it).
+    pub provider_run: Option<String>,
     /// The artifact ids now (in order), when the artifacts changed.
     pub artifact_ids: Option<Vec<String>>,
 }
@@ -296,6 +393,7 @@ impl NativeRunMachine {
         status: WorkflowRunStatusKind,
         tasks: Vec<RunMachineTask>,
         role_budgets: Vec<RoleBudgetFact>,
+        config: RunConfigFacts,
     ) -> Arc<Self> {
         let entries = tasks
             .into_iter()
@@ -307,6 +405,12 @@ impl NativeRunMachine {
                     human_approval: t.human_approval,
                     release_check: t.release_check,
                     allowance: t.allowance,
+                    executor: match t.executor {
+                        ExecutorKind::RoleAgent => Executor::RoleAgent,
+                        ExecutorKind::HumanApproval => Executor::HumanApproval,
+                        ExecutorKind::Other => Executor::Other,
+                    },
+                    budget_role: t.budget_role,
                 },
                 task: Task {
                     id: t.id,
@@ -320,10 +424,27 @@ impl NativeRunMachine {
                     held_attempts: t.held_attempts,
                     artifacts: t.artifacts.into_iter().map(artifact).collect(),
                     timed_out_attempts: t.timed_out_attempts,
+                    provider: t.provider,
+                    provider_run: t.provider_run,
+                    retry_not_before: t.retry_not_before,
+                    estimate: t.estimate,
                 },
             })
             .collect();
-        let mut machine = RunMachine::open(status.into(), entries);
+        let mut machine = RunMachine::open_with(
+            status.into(),
+            entries,
+            Config {
+                max_concurrent: config.max_concurrent,
+                provider_limits: config
+                    .provider_limits
+                    .into_iter()
+                    .map(|l| (l.provider, l.limit))
+                    .collect(),
+                paused: config.paused,
+                spend_stopped: config.spend_stopped,
+            },
+        );
         for b in role_budgets {
             machine
                 .step(&[Input::RoleBudget {
@@ -343,6 +464,38 @@ impl NativeRunMachine {
             .into_iter()
             .map(|i| match i {
                 RunStepInput::Tick { now } => Input::Tick { now },
+                RunStepInput::Flags {
+                    paused,
+                    spend_stopped,
+                } => Input::Flags {
+                    paused,
+                    spend_stopped,
+                },
+                RunStepInput::Prepared {
+                    task,
+                    provider,
+                    estimate,
+                    plan_gate,
+                } => Input::Prepared {
+                    task,
+                    provider,
+                    estimate,
+                    plan_gate,
+                },
+                RunStepInput::Drafted { task, tokens, plan } => {
+                    Input::Drafted { task, tokens, plan }
+                }
+                RunStepInput::DraftFailed { task, tokens } => Input::DraftFailed { task, tokens },
+                RunStepInput::Started {
+                    task,
+                    provider,
+                    provider_run,
+                } => Input::Started {
+                    task,
+                    provider,
+                    provider_run,
+                },
+                RunStepInput::Refused { task } => Input::Refused { task },
                 RunStepInput::Keeper { command } => Input::Keeper(match command {
                     RunCommand::ApprovePlanGate {
                         task,
@@ -472,6 +625,8 @@ fn output(out: StepOutput) -> RunStepOutput {
                 held_attempts: d.held_attempts,
                 timed_out_attempts: d.timed_out_attempts,
                 tokens: d.tokens,
+                provider: d.provider,
+                provider_run: d.provider_run,
                 artifact_ids: d.artifact_ids,
             })
             .collect(),
@@ -520,6 +675,21 @@ mod tests {
             allowance: None,
             artifacts: Vec::new(),
             timed_out_attempts: 0,
+            executor: ExecutorKind::Other,
+            budget_role: String::new(),
+            provider: String::new(),
+            provider_run: String::new(),
+            retry_not_before: None,
+            estimate: 0,
+        }
+    }
+
+    fn config() -> RunConfigFacts {
+        RunConfigFacts {
+            max_concurrent: 4,
+            provider_limits: Vec::new(),
+            paused: false,
+            spend_stopped: false,
         }
     }
 
@@ -530,8 +700,12 @@ mod tests {
         let mut b = task("b", TaskRunStatusKind::Blocked);
         b.depends_on = vec!["a".into()];
         b.release_check = true;
-        let machine =
-            NativeRunMachine::open(WorkflowRunStatusKind::Running, vec![a, b], Vec::new());
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![a, b],
+            Vec::new(),
+            config(),
+        );
         let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
         assert_eq!(out.effects.len(), 1);
         assert_eq!(out.effects[0].kind, "CheckRelease");
@@ -555,6 +729,7 @@ mod tests {
                 role: "r".into(),
                 budget: 100,
             }],
+            config(),
         );
         let out = machine
             .step(vec![RunStepInput::Reconcile {
@@ -582,6 +757,7 @@ mod tests {
                 task("b", TaskRunStatusKind::Running),
             ],
             Vec::new(),
+            config(),
         );
         let out = machine
             .step(vec![RunStepInput::Keeper {
@@ -609,11 +785,12 @@ mod tests {
                 task("a", TaskRunStatusKind::Running),
             ],
             Vec::new(),
+            config(),
         );
         let before = machine.snapshot().unwrap();
         assert_eq!(
             before,
-            "run=Running a:Running:1:-:-:0:0:0:0:- b:Ready:1:-:-:0:0:0:0:-"
+            "run=Running a:Running:1:-:-:0:0:0:0:-:-:-:0:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-"
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 7 }]).unwrap();
         assert!(

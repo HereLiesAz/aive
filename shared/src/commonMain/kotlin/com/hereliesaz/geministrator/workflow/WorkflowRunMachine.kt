@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /*
- * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 4): one machine per live run, fed inputs, answering with
+ * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 5): one machine per live run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`);
  * the Kotlin engine and coordinator stay as the oracle it is tested against. Nothing in the app's loop calls it yet: it
  * switches in at slice 8, and until then `NativeCoreParityTest` is its only caller.
@@ -47,6 +47,27 @@ internal sealed interface RunInput {
 
     /** What a session spent between the last poll and the stop the machine asked for with `CancelSession`. */
     data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?) : RunInput
+
+    /** The keeper paused or resumed the hive, or a spend cap stopped or released the run: nothing new starts while either holds. */
+    data class Flags(val paused: Boolean, val spendStopped: Boolean) : RunInput
+
+    /**
+     * The answer to a `Prepare` effect: the provider the gateway chose for the task ([ProviderSelectionRequest] built, `resolveProvider`
+     * asked), the estimate of its input tokens, and whether it is held at a plan gate (its plan is drafted first).
+     */
+    data class Prepared(val taskId: TaskDefinitionId, val providerId: String, val estimateTokens: Long, val planGate: Boolean) : RunInput
+
+    /** A `DraftPlan` finished: [plan] says a plan text exists and the task is held for the keeper; otherwise the provider plans inside its run. */
+    data class Drafted(val taskId: TaskDefinitionId, val spentTokens: Long?, val plan: Boolean) : RunInput
+
+    /** A `DraftPlan` was refused or cut off. */
+    data class DraftFailed(val taskId: TaskDefinitionId, val spentTokens: Long?) : RunInput
+
+    /** A `StartSession` created the session. */
+    data class Started(val taskId: TaskDefinitionId, val providerId: String, val providerRunId: String) : RunInput
+
+    /** A `StartSession` was refused by the provider (`ManagedSessionFailure`): that task's failure, not the batch's. */
+    data class Refused(val taskId: TaskDefinitionId) : RunInput
 
     /** A keeper command or a decided gate (slice 4): the engine function of the same name, as machine logic. */
     data class Keeper(val command: RunCommand) : RunInput
@@ -102,6 +123,10 @@ internal data class RunTaskChange(
     val timedOutAttempts: Int? = null,
     /** The new total of tokens used. */
     val tokens: Long? = null,
+    /** The new provider id; empty clears it. */
+    val providerId: String? = null,
+    /** The new provider run id; empty clears it. */
+    val providerRunId: String? = null,
     /** The artifact ids now, in order, when they changed; Kotlin keeps the bodies and merges by id. */
     val artifactIds: List<String>? = null,
 )
@@ -140,6 +165,8 @@ internal expect fun openRunMachine(
     run: WorkflowRun,
     undecidedFailures: Set<TaskDefinitionId> = emptySet(),
     roleBudgets: Map<String, Long> = emptyMap(),
+    paused: Boolean = false,
+    spendStopped: Boolean = false,
 ): RunMachineHandle
 
 /** Whether Kotlin may veto this task's release (`WorkflowRunFactory.refreshReadiness`'s policy, input and check-work checks). */
@@ -156,7 +183,7 @@ private fun dash(text: String?): String = if (text.isNullOrEmpty()) "-" else tex
 
 /**
  * The snapshot of [run] as Kotlin renders it, the oracle for the machine's: `run=<status>` then one
- * `id:status:attempt:code:message:undecided:tokens:held:timedOut:artifactIds` per task, sorted by id, spaces of a message written `_`.
+ * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:artifactIds` per task, sorted by id, spaces of a message written `_`.
  */
 internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDefinitionId> = emptySet()): String =
     buildString {
@@ -169,6 +196,13 @@ internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDe
                 .append(':').append(taskRun.usage?.totalTokens ?: 0L)
                 .append(':').append(taskRun.heldAttempts)
                 .append(':').append(taskRun.timedOutAttempts)
+                .append(':').append(dash(taskRun.assignedProviderId?.value))
+                .append(':').append(dash(taskRun.providerRunId?.value))
+                .append(':').append(taskRun.retryNotBefore?.toString() ?: "-")
+                .append(':').append(taskRun.estimateForMachine())
                 .append(':').append(dash(taskRun.artifacts.joinToString("+") { it.id.value }))
         }
     }
+
+/** The estimate the machine keeps for a task: Kotlin sends none at open, so a run opened from the store has none to reserve. */
+private fun com.hereliesaz.geministrator.domain.TaskRun.estimateForMachine(): Long = 0L

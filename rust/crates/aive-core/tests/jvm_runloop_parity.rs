@@ -6,8 +6,8 @@
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
 use aive_core::workflow::run::{
-    status_name, workflow_name, Artifact, Command, Entry, Input, Observation, RunError, RunMachine,
-    SessionStatus, Spec, StepOutput, Task, Verdict,
+    status_name, workflow_name, Artifact, Command, Config, Entry, Executor, Input, Observation,
+    RunError, RunMachine, SessionStatus, Spec, StepOutput, Task, Verdict,
 };
 use aive_core::workflow::status::WorkflowStatus;
 
@@ -78,6 +78,18 @@ fn entry(text: &str) -> Entry {
             tokens: f[9].parse().unwrap(),
             held_attempts: f[10].parse().unwrap(),
             timed_out_attempts: f[13].parse().unwrap(),
+            provider: if f[16] == "-" {
+                String::new()
+            } else {
+                f[16].to_owned()
+            },
+            provider_run: if f[17] == "-" {
+                String::new()
+            } else {
+                f[17].to_owned()
+            },
+            retry_not_before: (f[18] != "-").then(|| f[18].parse().unwrap()),
+            estimate: f[19].parse().unwrap(),
             artifacts: if f[12] == "-" {
                 Vec::new()
             } else {
@@ -104,6 +116,16 @@ fn entry(text: &str) -> Entry {
             condition,
             human_approval: f[7].contains('H'),
             release_check: f[7].contains('C'),
+            executor: match f[14] {
+                "R" => Executor::RoleAgent,
+                "H" => Executor::HumanApproval,
+                _ => Executor::Other,
+            },
+            budget_role: if f[15] == "-" {
+                String::new()
+            } else {
+                f[15].to_owned()
+            },
             allowance: if f[11] == "-" {
                 None
             } else {
@@ -146,6 +168,31 @@ fn input(text: &str) -> Input {
             "human" => Command::CompleteHumanApproval { task: f[1].into() },
             other => panic!("bad command {other}"),
         }),
+        'Z' => Input::Flags {
+            paused: f[1] == "1",
+            spend_stopped: f[2] == "1",
+        },
+        'P' => Input::Prepared {
+            task: f[1].into(),
+            provider: f[2].into(),
+            estimate: f[3].parse().unwrap(),
+            plan_gate: f[4] == "plan",
+        },
+        'Q' => Input::Drafted {
+            task: f[1].into(),
+            tokens: (f[2] != "-").then(|| f[2].parse().unwrap()),
+            plan: f[3] == "plan",
+        },
+        'Y' => Input::DraftFailed {
+            task: f[1].into(),
+            tokens: (f[2] != "-").then(|| f[2].parse().unwrap()),
+        },
+        'L' => Input::Started {
+            task: f[1].into(),
+            provider: f[2].into(),
+            provider_run: f[3].into(),
+        },
+        'F' => Input::Refused { task: f[1].into() },
         'B' => Input::RoleBudget {
             role: f[1].into(),
             budget: (f[2] != "-").then(|| f[2].parse().unwrap()),
@@ -252,6 +299,12 @@ fn render(result: Result<StepOutput, RunError>) -> String {
             if let Some(k) = d.tokens {
                 parts.push(format!("k={k}"));
             }
+            if let Some(p) = &d.provider {
+                parts.push(format!("p={}", if p.is_empty() { "-" } else { p }));
+            }
+            if let Some(r) = &d.provider_run {
+                parts.push(format!("r={}", if r.is_empty() { "-" } else { r }));
+            }
             if let Some(f) = &d.artifact_ids {
                 parts.push(format!(
                     "f={}",
@@ -290,7 +343,26 @@ fn check_line(line: &str) {
     let (left, want) = line.split_once(" = ").unwrap();
     let f: Vec<&str> = left.split(' ').collect();
     let entries: Vec<Entry> = f[2].split(';').map(entry).collect();
-    let mut machine = RunMachine::open(workflow(f[1]), entries);
+    let mut head = f[1].split('@');
+    let run = head.next().unwrap();
+    let mut config = Config::default();
+    for part in head {
+        match part.split_once('=') {
+            Some(("max", n)) => config.max_concurrent = n.parse().unwrap(),
+            Some(("lim", l)) => {
+                for pair in l.split('+') {
+                    let (p, n) = pair.split_once('~').unwrap();
+                    config
+                        .provider_limits
+                        .insert(p.to_owned(), n.parse().unwrap());
+                }
+            }
+            None if part == "paused" => config.paused = true,
+            None if part == "spend" => config.spend_stopped = true,
+            _ => panic!("bad run option {part}"),
+        }
+    }
+    let mut machine = RunMachine::open_with(workflow(run), entries, config);
     let mut answers = Vec::new();
     for step in f[3].split('|') {
         let inputs: Vec<Input> = step.split(',').map(input).collect();
@@ -422,6 +494,41 @@ fn keeper_commands_and_gate_decisions_change_a_run_as_the_engine_does() {
         assert!(
             covered(needle) >= 3,
             "the keeper cases must cover {needle}: {}",
+            covered(needle)
+        );
+    }
+}
+
+#[test]
+fn ready_tasks_are_dispatched_within_slots_limits_and_budgets_as_kotlin_does() {
+    check("dispatch", 3000);
+    let fixture = include_str!("data/jvm_runloop_fixture.txt");
+    let rows: Vec<&str> = fixture
+        .lines()
+        .filter(|l| l.starts_with("dispatch "))
+        .collect();
+    let covered = |needle: &str| {
+        rows.iter()
+            .filter(|l| l.split_once(" = ").unwrap().1.contains(needle))
+            .count()
+    };
+    for needle in [
+        "Prepare@",
+        "StartSession@",
+        "DraftPlan@",
+        "AgentAssigned@",
+        "TaskStarted@",
+        "HumanDecisionRequired@",
+        "s=AwaitingApproval",
+        "s=Running",
+        "c=ROLE_BUDGET_SPENT",
+        "s=Failed",
+        "ERR:notpending",
+        "p=p",
+    ] {
+        assert!(
+            covered(needle) >= 20,
+            "the dispatch cases must cover {needle}: {}",
             covered(needle)
         );
     }

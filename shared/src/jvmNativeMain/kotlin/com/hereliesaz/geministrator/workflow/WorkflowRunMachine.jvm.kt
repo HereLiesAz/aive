@@ -9,11 +9,15 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.effectiveExecutor
 import java.util.concurrent.atomic.AtomicLong
 import uniffi.aive_ffi.ConditionKind
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.NativeRunMachine
+import uniffi.aive_ffi.ExecutorKind
+import uniffi.aive_ffi.ProviderLimitFact
 import uniffi.aive_ffi.RoleBudgetFact
+import uniffi.aive_ffi.RunConfigFacts
 import uniffi.aive_ffi.RunArtifact
 import uniffi.aive_ffi.RunMachineTask
 import uniffi.aive_ffi.RunObservation
@@ -37,6 +41,8 @@ internal actual fun openRunMachine(
     run: WorkflowRun,
     undecidedFailures: Set<TaskDefinitionId>,
     roleBudgets: Map<String, Long>,
+    paused: Boolean,
+    spendStopped: Boolean,
 ): RunMachineHandle {
     NativeCore.require()
     val definitions = definition.tasks.associateBy { it.id }
@@ -67,12 +73,27 @@ internal actual fun openRunMachine(
             tokens = (taskRun.usage?.totalTokens ?: 0L).toULong(),
             heldAttempts = taskRun.heldAttempts.toUInt(),
             timedOutAttempts = taskRun.timedOutAttempts.toUInt(),
+            executor = when (taskRun.executor ?: task?.effectiveExecutor()) {
+                is TaskExecutor.RoleAgent -> ExecutorKind.ROLE_AGENT
+                is TaskExecutor.HumanApproval -> ExecutorKind.HUMAN_APPROVAL
+                else -> ExecutorKind.OTHER
+            },
+            budgetRole = (taskRun.assignedRoleId ?: task?.roleId)?.value.orEmpty(),
+            provider = taskRun.assignedProviderId?.value.orEmpty(),
+            providerRun = taskRun.providerRunId?.value.orEmpty(),
+            retryNotBefore = taskRun.retryNotBefore,
+            estimate = 0uL,
             allowance = allowanceOf(task)?.toULong(),
             artifacts = taskRun.artifacts.map { RunArtifact(it.id.value, artifactKey(it), it.metadata[ARTIFACT_NOT_PASSED_METADATA] != null) },
         )
     }
     RunMachineCrossings.record()
-    return NativeRunHandle(NativeRunMachine.open(nativeRunStatus(run.status), tasks, roleBudgets.map { (role, budget) -> RoleBudgetFact(role, budget.toULong()) }))
+    return NativeRunHandle(NativeRunMachine.open(nativeRunStatus(run.status), tasks, roleBudgets.map { (role, budget) -> RoleBudgetFact(role, budget.toULong()) }, RunConfigFacts(
+        maxConcurrent = definition.concurrencyPolicy.maxConcurrentTasks.toUInt(),
+        providerLimits = definition.concurrencyPolicy.perProviderLimits.map { (id, limit) -> ProviderLimitFact(id.value, limit.toUInt()) },
+        paused = paused,
+        spendStopped = spendStopped,
+    )))
 }
 
 private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachineHandle {
@@ -107,6 +128,12 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                         )
                         is RunInput.RoleBudget -> RunStepInput.RoleBudget(it.roleId, it.budget?.toULong())
                         is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong())
+                        is RunInput.Flags -> RunStepInput.Flags(it.paused, it.spendStopped)
+                        is RunInput.Prepared -> RunStepInput.Prepared(it.taskId.value, it.providerId, it.estimateTokens.toULong(), it.planGate)
+                        is RunInput.Drafted -> RunStepInput.Drafted(it.taskId.value, it.spentTokens?.toULong(), it.plan)
+                        is RunInput.DraftFailed -> RunStepInput.DraftFailed(it.taskId.value, it.spentTokens?.toULong())
+                        is RunInput.Started -> RunStepInput.Started(it.taskId.value, it.providerId, it.providerRunId)
+                        is RunInput.Refused -> RunStepInput.Refused(it.taskId.value)
                         is RunInput.Keeper -> RunStepInput.Keeper(
                             when (val c = it.command) {
                                 is RunCommand.ApprovePlanGate -> uniffi.aive_ffi.RunCommand.ApprovePlanGate(c.taskId.value, c.enginePlanGate)
@@ -135,8 +162,9 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
         return RunStepResult(
             changes = out.deltas.map {
                 RunTaskChange(
-                    TaskDefinitionId(it.task), it.status?.let(::runStatusOf), it.code, it.message,
-                    it.attempt?.toInt(), it.heldAttempts?.toInt(), it.timedOutAttempts?.toInt(), it.tokens?.toLong(), it.artifactIds,
+                    taskId = TaskDefinitionId(it.task), status = it.status?.let(::runStatusOf), code = it.code, message = it.message,
+                    attempt = it.attempt?.toInt(), heldAttempts = it.heldAttempts?.toInt(), timedOutAttempts = it.timedOutAttempts?.toInt(),
+                    tokens = it.tokens?.toLong(), providerId = it.provider, providerRunId = it.providerRun, artifactIds = it.artifactIds,
                 )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),

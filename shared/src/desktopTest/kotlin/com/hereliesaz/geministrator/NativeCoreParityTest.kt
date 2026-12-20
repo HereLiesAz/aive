@@ -1057,6 +1057,47 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineAsksAboutAsManyReadyTasksAsTheConcurrencyPolicyHasSlotsFor() {
+        var asked = 0
+        for (seed in 1..300) {
+            val rng = Random(seed)
+            val limit = 1 + rng.nextInt(4)
+            val n = 2 + rng.nextInt(6)
+            val tasks = (0 until n).map { i ->
+                TaskDefinition(
+                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"),
+                    executor = if (rng.nextInt(5) == 0) TaskExecutor.HumanApproval() else TaskExecutor.RoleAgent(RoleDefinitionId("role")),
+                )
+            }
+            val taskRuns = tasks.associate { task ->
+                val status = listOf(TaskRunStatus.Ready, TaskRunStatus.Ready, TaskRunStatus.Running, TaskRunStatus.Completed)[rng.nextInt(4)]
+                task.id to TaskRun(id = TaskRunId("r${task.id.value}"), taskDefinitionId = task.id, status = status, assignedRoleId = RoleDefinitionId("role"))
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val definition = definitionOf(tasks).copy(concurrencyPolicy = com.hereliesaz.geministrator.domain.ConcurrencyPolicy(maxConcurrentTasks = limit))
+            val active = taskRuns.values.count { it.status == TaskRunStatus.Running }
+            com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
+                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L)))
+                val prepares = answer.effects.count { it.kind == "Prepare" }
+                assertTrue(prepares <= maxOf(0, limit - active), "asked about $prepares tasks with $limit slots and $active active (seed $seed)")
+                asked += prepares
+                // A human-approval task waits for a person at once, as dispatchReadyTasks does.
+                for (change in answer.changes) {
+                    if (change.status == TaskRunStatus.AwaitingApproval) {
+                        assertTrue(tasks.first { it.id == change.taskId }.executor is TaskExecutor.HumanApproval, "seed $seed")
+                    }
+                }
+            }
+            val paused = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, paused = true)
+            paused.use { assertTrue(it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L))).effects.none { e -> e.kind == "Prepare" }, "a paused hive asked about a task (seed $seed)") }
+        }
+        assertTrue(asked > 100, "only $asked tasks were asked about")
+    }
+
+    @Test
     fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
         var longest = 0
         for (seed in 1..400) {
