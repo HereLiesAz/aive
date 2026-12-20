@@ -639,6 +639,18 @@ class MemoryLayerController(
     }
 
     /**
+     * Banks one finished session whole, as a single episode, into its workflow's own bank: the workflow (and its project and parents) is
+     * recorded, then the envelope goes through the same [MemoryConsolidationQueue.enqueueSession] a live session's last send uses. Nothing is
+     * consolidated here; [drain] does that. For a host that holds a finished chat rather than a live provider session (the headless engine,
+     * docs/architecture/HEADLESS_MEMORY_ENGINE.md). The app's own paths do not call it.
+     */
+    suspend fun bankFinishedSession(envelope: MemorySessionEnvelope, parents: List<String> = emptyList()): MemoryQueueEntry {
+        val workflow = requireNotNull(memoryBankKey(envelope.workflowRunId)) { "A finished session belongs to a workflow run" }
+        registerWorkflow(workflow, envelope.projectId, parents)
+        return layerFor(workflow).queue.enqueueSession(envelope)
+    }
+
+    /**
      * Banks a specialist role's [lessons] (each already with its source and fetch date) into that role's own memory bank, with the
      * generic [parentRoleId]'s bank as its lineage parent (the same bank and lineage mechanism as a workflow's; nothing is copied
      * and the parent's bank is never written). False when there is nothing to bank, the ids are blank or equal, or it failed.
@@ -2634,6 +2646,8 @@ class MemoryLayerController(
                 .distinct().take(BisociationSource.DEFAULT_PAIRS)
         }
         MemoryRuntimeBridge.habitLearningOn = { active && settings.value.proceduralTraceCaptureEnabled }
+        MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }
+        MemoryRuntimeBridge.updateHabitFormation = { formation -> settingsStore.update { it.copy(habitFormation = formation) } }
         MemoryRuntimeBridge.habitStepProposer = { objective ->
             selectedWorkflow()?.let { habitStepTasks(it, objective) }.orEmpty()
         }

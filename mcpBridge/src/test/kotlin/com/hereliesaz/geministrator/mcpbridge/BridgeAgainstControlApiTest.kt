@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** An app with a few hives and one run waiting at a gate, held in memory. */
@@ -70,8 +71,6 @@ private class FakeApp : ControlHost {
 
     /** The two-way tie-in: only what these tests drive is answered; the rest is the interface's own "not available". */
     override val hostBridge: com.hereliesaz.geministrator.control.HostBridge = object : com.hereliesaz.geministrator.control.HostBridge {
-        override suspend fun memorySearch(query: String, limit: Int): JsonObject { log += "memory:$query:$limit"; return o("results" to JsonArray(emptyList())) }
-        override suspend fun memoryPropose(body: JsonObject): JsonObject { log += "propose:$body"; return o("requestId" to s("r-1"), "status" to s("pending")) }
         override suspend fun sessionJoin(body: JsonObject): JsonObject { log += "join:$body"; return o("state" to s("waiting_for_you")) }
         override suspend fun sessionNextTask(sessionId: String, body: JsonObject): JsonObject { log += "next:$sessionId:$body"; return o("task" to JsonNull) }
     }
@@ -151,9 +150,9 @@ class BridgeAgainstControlApiTest {
 
     @Test
     fun theTieInToolsOnlyReadOrFileARequestAndNoneAnswersOne() {
-        val tieIn = Tools.all.filter { it.path.startsWith("/memory") || it.path.startsWith("/schedules") || it.path.startsWith("/packages") || it.path.startsWith("/package-requests") ||
+        val tieIn = Tools.all.filter { it.path.startsWith("/schedules") || it.path.startsWith("/packages") || it.path.startsWith("/package-requests") ||
             it.path.startsWith("/repositories") || it.path.startsWith("/proposals") || it.path.startsWith("/sessions") }
-        assertEquals(20, tieIn.size, tieIn.map { it.name }.toString())
+        assertEquals(17, tieIn.size, tieIn.map { it.name }.toString())
         val answering = Regex("answer|activate|revoke|remove|decline|approve|allow|grant|decide|resolve", RegexOption.IGNORE_CASE)
         for (t in tieIn) {
             assertTrue(t.name.startsWith("aive_"), t.name)
@@ -163,19 +162,28 @@ class BridgeAgainstControlApiTest {
             if (t.method == "GET") assertTrue(t.readOnly, t.name) else assertTrue(t.path.contains("proposals") || t.path.contains("requests") || t.path.startsWith("/sessions"), t.name)
         }
         // The tools that file a request say that nothing changes until the person answers in the app.
-        for (name in listOf("aive_memory_propose", "aive_schedule_propose", "aive_package_request", "aive_repository_plan", "aive_session_join", "aive_session_request_kit")) {
+        for (name in listOf("aive_schedule_propose", "aive_package_request", "aive_repository_plan", "aive_session_join", "aive_session_request_kit")) {
             val d = Tools.byName(name)!!.description
             assertTrue("NOT" in d || "files a request" in d, "$name: $d")
         }
     }
 
     @Test
+    fun memoryIsNotAToolAndNoToolReachesAMemoryRoute() {
+        // The memory layer supplies cues by itself; an agent has no memory commands (docs/MCP.md, "Memory is not a tool").
+        val listed = rpc("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(emptyList(), listed.filter { "memory" in it.lowercase() }, "no listed tool names memory")
+        for (gone in listOf("aive_memory_search", "aive_memory_read", "aive_memory_propose")) {
+            assertNull(Tools.byName(gone), gone)
+            val reply = rpc("tools/call", buildJsonObject { put("name", gone); put("arguments", buildJsonObject { put("query", "cache"); put("text", "a note"); put("host", "h") }) })
+            val refused = reply["error"] != null || reply["result"]?.jsonObject?.get("isError")?.jsonPrimitive?.content == "true"
+            assertTrue(refused, "$gone is not callable: $reply")
+        }
+        assertTrue(Tools.all.none { it.path.startsWith("/memory") }, "no tool maps to a memory route")
+    }
+
+    @Test
     fun theTieInReachesTheAppThroughTheSameDoorAndAnUnwiredPartIsPlainlyUnavailable() {
-        assertFalse(isError(callTool("aive_memory_search", buildJsonObject { put("query", "cache"); put("limit", 3) })))
-        assertEquals("memory:cache:3", app.log.last())
-        val filed = callTool("aive_memory_propose", buildJsonObject { put("text", "a note"); put("host", "Claude Code") })
-        assertFalse(isError(filed))
-        assertTrue("pending" in text(filed))
         val join = callTool("aive_session_join", buildJsonObject { put("sessionId", "sess-1"); put("host", "Claude Code"); put("role", "product-manager") })
         assertFalse(isError(join))
         assertTrue(app.log.last().startsWith("join:") && "sess-1" in app.log.last())
@@ -187,7 +195,7 @@ class BridgeAgainstControlApiTest {
         val unwired = callTool("aive_schedules_list")
         assertTrue(isError(unwired) && "unavailable" in text(unwired), text(unwired))
         // The arguments are checked against the tool's own schema: no extra fields, and the required ones.
-        assertTrue(isError(callTool("aive_memory_propose", buildJsonObject { put("text", "x"); put("host", "h"); put("approve", true) })))
+        assertTrue(isError(callTool("aive_package_request", buildJsonObject { put("id", "x"); put("host", "h"); put("approve", true) })))
         assertTrue(isError(callTool("aive_session_join", buildJsonObject { put("sessionId", "sess-2") })))
     }
 

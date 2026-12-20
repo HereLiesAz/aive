@@ -1,0 +1,173 @@
+package com.hereliesaz.geministrator.cli
+
+import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.memory.InMemoryMemoryStore
+import com.hereliesaz.geministrator.memory.MemoryBanks
+import com.hereliesaz.geministrator.memory.MemoryEngineProvider
+import com.hereliesaz.geministrator.memory.MemoryLayerController
+import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
+import com.hereliesaz.geministrator.memory.MemoryLineage
+import com.hereliesaz.geministrator.memory.MemoryQueueStatus
+import com.hereliesaz.geministrator.memory.MemorySessionEnvelope
+import com.hereliesaz.geministrator.memory.MemorySessionPart
+import com.hereliesaz.geministrator.memory.SettingsMemoryBankRegistry
+import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
+import com.hereliesaz.geministrator.memory.memoryBankFileStem
+import com.hereliesaz.geministrator.persistence.InMemorySettings
+import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
+import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
+import java.io.File
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+
+/** What `drain` found and did, per bank that held work. */
+data class DrainReport(val queuedBefore: Int, val queuedAfter: Int, val banks: Map<String, BankCounts>)
+
+data class BankCounts(val episodes: Int, val memories: Int, val unfinished: Int)
+
+/**
+ * The app's memory layer without the app: the same [MemoryLayerController], banks, lineage, queue and programmatic clerks, wired to a
+ * directory instead of the app's settings, with no embedder or model (the hashing embedder and programmatic clerks only), no UI, no Compose
+ * display and no network. See docs/architecture/HEADLESS_MEMORY_ENGINE.md.
+ *
+ * Bank files are `<bankDir>/w-<hash>-<id>.db`, exactly the layout [com.hereliesaz.geministrator.memory.desktopSqlMemoryBanks] writes below
+ * `banks/`. The lineage log and the bank registry are in `<bankDir>/memory-index.json` ([FileSettings]).
+ *
+ * With [readOnly] nothing under [bankDir] is created or changed: a bank that has no file is read as empty, and the lineage the caller
+ * describes (a run and its parents) lives only in this process.
+ */
+class HeadlessMemoryEngine(
+    val bankDir: File,
+    val readOnly: Boolean = false,
+    nowEpochMillis: () -> Long = System::currentTimeMillis,
+) : AutoCloseable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lock: Pair<FileChannel, FileLock>? = if (readOnly) null else acquireLock(bankDir)
+    private val index = FileSettings(File(bankDir, INDEX_FILE), readOnly)
+    val lineage = MemoryLineage(index)
+    val banks = MemoryBanks(
+        openBank = { workflowId ->
+            val file = File(bankDir, memoryBankFileStem(workflowId) + ".db")
+            if (readOnly && !file.isFile) InMemoryMemoryStore(allowExternalReferences = true)
+            else desktopSqlMemoryStore(file, allowExternalReferences = true)
+        },
+        registry = SettingsMemoryBankRegistry(index),
+    )
+    val controller = MemoryLayerController(
+        banks = banks,
+        // The layer's own settings (programmatic clerks, memory on) and its cue/attention state are this process's; nothing of them persists.
+        settingsStore = MemoryLayerSettingsStore(InMemorySettings()),
+        engineProvider = object : MemoryEngineProvider {},
+        scope = scope,
+        lineage = lineage,
+        nowEpochMillis = nowEpochMillis,
+        secondStage = false,
+    )
+
+    /** Banks [parts] (every shard, in order) as one session of [run], one episode. Returns the bank's episode count afterwards. */
+    suspend fun bank(
+        run: String,
+        parents: List<String>,
+        project: String?,
+        repository: String?,
+        sessionId: String,
+        userPrompt: String,
+        parts: List<MemorySessionPart>,
+        closedAtEpochMillis: Long,
+    ): Int {
+        check(!readOnly) { "A read-only engine cannot bank" }
+        // A repository is the collective above its projects: a project joins it by an add-only expansion record (a project that incorporates another).
+        if (repository != null && project != null && repository != project) {
+            val known = lineage.log().expansions.any { it.projectId == repository && it.incorporatesProjectId == project }
+            if (!known) lineage.expandProject(repository, project, by = "aive memory", reason = "repository collective", atEpochMillis = closedAtEpochMillis)
+        }
+        val envelope = MemorySessionEnvelope(
+            sourceSessionId = sessionId,
+            projectId = project ?: repository,
+            workflowRunId = run,
+            userPrompt = userPrompt,
+            parts = parts,
+            closedAtEpochMillis = closedAtEpochMillis,
+        )
+        controller.bankFinishedSession(envelope, parents)
+        return banks.store(run).episodeIds().size
+    }
+
+    /** True when [run]'s bank already holds a session with this source id. */
+    suspend fun alreadyBanked(run: String, sessionId: String): Boolean =
+        File(bankDir, memoryBankFileStem(run) + ".db").isFile && banks.store(run).episodesBySource(sessionId).isNotEmpty()
+
+    /** Consolidates every bank's queue until the layer is idle (deep REM: nothing is running, so all upkeep may run). */
+    suspend fun drain(): DrainReport {
+        controller.setAppRunning(false)
+        val before = unfinishedAcrossBanks()
+        controller.drain()
+        val after = unfinishedAcrossBanks()
+        val counts = banks.known().associateWith { id ->
+            val snapshot = banks.store(id).read()
+            BankCounts(snapshot.episodes.size, snapshot.nodes.size, snapshot.queue.count { it.status != MemoryQueueStatus.Complete })
+        }
+        return DrainReport(before, after, counts)
+    }
+
+    private suspend fun unfinishedAcrossBanks(): Int =
+        banks.known().sumOf { id -> banks.store(id).read().queue.count { it.status != MemoryQueueStatus.Complete } }
+
+    /**
+     * What the app would add to a user's message in [run]'s lineage: the `⟦memory⟧` cue cloud (tags, then key phrases as `- ` lines), or null
+     * when nothing surfaces. The run and [parents] are recorded for this process only when the engine is read-only.
+     */
+    suspend fun cues(run: String, parents: List<String>, project: String?, text: String, attention: Float?): String? {
+        if (attention != null) controller.setDefaultAttentionLevel(attention)
+        val handle = ManagedSessionHandle(TaskRunId("cues-$run"), AgentProviderId("aive-cli"), ProviderRunId("cues-$run"))
+        val request = AgentTaskRequest(
+            TaskRunId("cues-$run"), "cues", "", emptyList(),
+            orchestrationContext = AgentOrchestrationContext(
+                projectId = project?.let(::ProjectId),
+                workflowRunId = WorkflowRunId(run),
+                parentWorkflowRunIds = parents.map(::WorkflowRunId),
+            ),
+        )
+        controller.observer.onSessionStarted(handle, request)
+        val annotated = controller.observer.annotateUserMessage(handle, text)
+        return annotated.removePrefix(text).trim().takeIf(String::isNotEmpty)
+    }
+
+    override fun close() {
+        scope.cancel()
+        lock?.let { (channel, held) -> held.release(); channel.close() }
+    }
+
+    companion object {
+        const val INDEX_FILE = "memory-index.json"
+        private const val LOCK_FILE = ".aive-memory.lock"
+
+        private fun acquireLock(dir: File): Pair<FileChannel, FileLock> {
+            require(dir.isDirectory || dir.mkdirs()) { "Cannot create the bank directory $dir" }
+            val channel = FileChannel.open(File(dir, LOCK_FILE).toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            val held = try {
+                channel.tryLock()
+            } catch (overlap: java.nio.channels.OverlappingFileLockException) {
+                null
+            }
+            if (held == null) {
+                channel.close()
+                throw BankDirBusy(dir)
+            }
+            return channel to held
+        }
+    }
+}
+
+/** Another writer holds the bank directory. */
+class BankDirBusy(dir: File) : IllegalStateException("Another aive memory command is writing $dir")

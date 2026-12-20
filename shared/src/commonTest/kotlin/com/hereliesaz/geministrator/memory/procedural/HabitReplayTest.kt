@@ -130,15 +130,16 @@ class HabitReplayTest {
         val l = learned()
         val habit = l.state.value.habits.single()
         assertEquals(ReplayStatus.Active, habit.status)
-        assertFalse(habit.approved)
         val planner = HabitReplayPlanner(l)
         val replay = assertIs<ReplayDecision.Replay>(planner.decide(query()))
         assertEquals("Status update for Heron2 v3.0.0 $tail", replay.text)
         assertEquals(replay, planner.decide(query()))
         assertEquals("Replayed from 3 earlier runs (habit ${habit.id}@1)", replay.provenance)
         assertEquals(140L, replay.tokensAvoided)
-        // Revoking the old approval switch changes nothing for a read-only text replay.
+        // Only the keeper's own switch stops it, and only the keeper's switch turns it back on.
         l.revoke(habit.id)
+        assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
+        l.reinstate(habit.id)
         assertIs<ReplayDecision.Replay>(planner.decide(query()))
     }
 
@@ -170,16 +171,18 @@ class HabitReplayTest {
     }
 
     @Test
-    fun quarantineStopsReplayAndIsNeverUndoneByNewEvidence() {
+    fun aDeclineStopsReplayUntilNewEvidenceArrivesAndNeverIsUndoneForGood() {
         val l = learned()
         val id = l.state.value.habits.single().id
-        l.quarantine(id, "turned back")
+        l.decline(id, "turned back", 1000)
         val planner = HabitReplayPlanner(l)
         assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
-        l.recordSource(run(9, "Kestrel v5.0.0"))
-        assertEquals(ReplayStatus.Quarantined, l.state.value.habits.single().status)
-        // Only the keeper reinstates it.
-        l.approve(id)
+        // Three accepted runs after the decline make it replay again, with no keeper act.
+        l.recordSource(run(9, "Kestrel v5.0.0").copy(atEpochMillis = 2000))
+        l.recordSource(run(10, "Merlin v5.0.1").copy(atEpochMillis = 2001))
+        assertIs<ReplayDecision.NotApplicable>(planner.decide(query()))
+        l.recordSource(run(11, "Swift v5.0.2").copy(atEpochMillis = 2002))
+        assertEquals(ReplayStatus.Active, l.state.value.habits.single().status)
         assertIs<ReplayDecision.Replay>(planner.decide(query()))
     }
 
@@ -197,7 +200,6 @@ class HabitReplayTest {
         val changed = l.state.value.habits.single()
         assertNotEquals(same.template.digest, changed.template.digest)
         assertEquals(2, changed.version)
-        assertFalse(changed.approved)
         assertIs<ReplayDecision.Replay>(HabitReplayPlanner(l).decide(query()))
     }
 
@@ -206,7 +208,6 @@ class HabitReplayTest {
         var stored: String? = null
         val l = HabitReplayLedger({ stored }, { stored = it })
         runs().forEach(l::recordSource)
-        l.approve(l.state.value.habits.single().id)
         l.approveContinuedUse("github-action:ci.yml")
         val reloaded = HabitReplayLedger({ stored }, {})
         assertEquals(1, reloaded.state.value.habits.size)
@@ -217,11 +218,6 @@ class HabitReplayTest {
         reloaded.revokeContinuedUse("github-action:ci.yml")
         assertFalse(reloaded.isContinuedUseApproved("github-action:ci.yml"))
         assertEquals(1, reloaded.state.value.habits.size)
-        // Quarantine keeps the approval but stops it counting until the keeper reinstates it.
-        reloaded.approveContinuedUse("github-action:ci.yml")
-        reloaded.quarantineOperation("github-action:ci.yml")
-        assertFalse(reloaded.isContinuedUseApproved("github-action:ci.yml"))
-        assertTrue("github-action:ci.yml" in reloaded.state.value.continuedUseOperations)
     }
 
     @Test
@@ -246,13 +242,13 @@ class HabitReplayTest {
     }
 
     @Test
-    fun theCatalogueListsActiveHabitsAndNotSetAsideOnes() {
+    fun theCatalogueListsActiveHabitsAndNotOnesTheKeeperSwitchedOff() {
         val l = learned()
         val habit = l.state.value.habits.single()
         val text = HabitCatalogue.render(l.state.value, emptyList())!!
         assertTrue(text.contains(habit.ref))
         assertTrue(text.contains("/habit"))
-        l.quarantine(habit.id, "turned back")
+        l.revoke(habit.id)
         assertNull(HabitCatalogue.render(l.state.value, emptyList()))
     }
 }

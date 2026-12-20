@@ -28,6 +28,16 @@ import com.hereliesaz.geministrator.memory.procedural.HabitOffers
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedurePattern
 import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
+import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
+import com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings
+import com.hereliesaz.geministrator.resources.habits_replay_restarted
+import com.hereliesaz.geministrator.resources.habits_formation_line
+import com.hereliesaz.geministrator.resources.habits_formation_runs_less
+import com.hereliesaz.geministrator.resources.habits_formation_runs_more
+import com.hereliesaz.geministrator.resources.habits_formation_share_less
+import com.hereliesaz.geministrator.resources.habits_formation_share_more
+import com.hereliesaz.geministrator.resources.habits_formation_window_less
+import com.hereliesaz.geministrator.resources.habits_formation_window_more
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.habits_add_failed
 import com.hereliesaz.geministrator.resources.habits_add_to
@@ -85,19 +95,12 @@ import com.hereliesaz.geministrator.resources.habits_proposed
 import com.hereliesaz.geministrator.resources.habits_recorded
 import com.hereliesaz.geministrator.resources.habits_refused
 import com.hereliesaz.geministrator.resources.habits_replace
-import com.hereliesaz.geministrator.resources.habits_replay_approved
 import com.hereliesaz.geministrator.resources.habits_replay_lead
 import com.hereliesaz.geministrator.resources.habits_replay_set_aside
 import com.hereliesaz.geministrator.resources.habits_replay_step_line
 import com.hereliesaz.geministrator.resources.habits_replay_summary
-import com.hereliesaz.geministrator.resources.habits_demote
-import com.hereliesaz.geministrator.resources.habits_lifecycle_cannot
-import com.hereliesaz.geministrator.resources.habits_lifecycle_line
-import com.hereliesaz.geministrator.resources.habits_lifecycle_none
-import com.hereliesaz.geministrator.resources.habits_promote
 import com.hereliesaz.geministrator.resources.habits_replay_text_line
 import com.hereliesaz.geministrator.resources.habits_replay_title
-import com.hereliesaz.geministrator.resources.habits_replay_unapproved
 import com.hereliesaz.geministrator.resources.habits_revoke
 import com.hereliesaz.geministrator.resources.habits_sequence_line
 import com.hereliesaz.geministrator.resources.habits_sequence_propose
@@ -320,11 +323,13 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         ),
         style = deviceDim,
     )
+    FormationSettingsRows()
     state.habits.forEach { habit ->
-        val on = habit.approved && habit.status == ReplayStatus.Active
+        val on = habit.status == ReplayStatus.Active
+        val since = state.sources.count { it.classId == habit.id && habit.lastDeclineAtEpochMillis?.let { at -> it.atEpochMillis > at } != false }
         val status = when {
             habit.status != ReplayStatus.Active -> stringResource(Res.string.habits_replay_set_aside, habit.reason ?: habit.status.name.lowercase())
-            habit.approved -> stringResource(Res.string.habits_replay_approved)
+            habit.lastDeclineAtEpochMillis != null -> stringResource(Res.string.habits_replay_restarted, since.toString(), HabitReplayHost.ledger.formationSettings().minRuns.toString())
             else -> stringResource(Res.string.habits_replay_text_ready)
         }
         Text(
@@ -336,18 +341,9 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         )
         HudAction(
             stringResource(if (on) Res.string.habits_revoke else Res.string.habits_approve),
-            { if (on) ledger.revoke(habit.id) else ledger.approve(habit.id) },
+            { if (on) ledger.revoke(habit.id) else ledger.reinstate(habit.id) },
             tag = "habit-replay-${habit.id}",
         )
-        // Where it stands on the ladder, what is kept of its past, and the Keeper's own steps up and down (a failure or a demotion returns it to deliberation).
-        val life = MemoryHabitsPanelLogic.lifecycleOf(habit)
-        Text(
-            stringResource(Res.string.habits_lifecycle_line, life.rung, life.earlierVersions.toString(), life.lastChange ?: stringResource(Res.string.habits_lifecycle_none)),
-            style = deviceDim,
-        )
-        if (!life.canPromote && life.promoteRefusal != null) Text(stringResource(Res.string.habits_lifecycle_cannot, life.promoteRefusal), style = deviceDim)
-        if (life.canPromote) HudAction(stringResource(Res.string.habits_promote), { ledger.promote(habit.id, Clock.System.now().toEpochMilliseconds()) }, tag = "habit-promote-${habit.id}")
-        if (life.canDemote) HudAction(stringResource(Res.string.habits_demote), { ledger.demote(habit.id, "the keeper sent it back to deliberation", Clock.System.now().toEpochMilliseconds()) }, tag = "habit-demote-${habit.id}")
     }
     candidates.forEach { habit ->
         val on = MemoryHabitsPanelLogic.continuedUseApproved(habit, state)
@@ -497,4 +493,30 @@ private fun ProcedureLibrary(
         HudAction(stringResource(Res.string.habits_import_cancel), { pendingImport = null }, tag = "habit-import-cancel")
     }
     said?.let { Text(it, style = deviceDim) }
+}
+
+/** The keeper's own numbers for how a text habit forms. The defaults are 3 runs, 40% and 8 runs; every run stays in the ledger whatever these say. */
+@Composable
+private fun FormationSettingsRows() {
+    val bridgeSettings = MemoryRuntimeBridge.habitFormationSettings()
+    var current by remember { mutableStateOf(bridgeSettings) }
+    fun change(next: () -> HabitFormationSettings) {
+        runCatching { next() }.getOrNull()?.let { updated ->
+            MemoryRuntimeBridge.updateHabitFormation(updated)
+            current = updated
+        }
+    }
+    Text(
+        stringResource(
+            Res.string.habits_formation_line,
+            current.minRuns.toString(), (current.minSkeletonShare * 100).toInt().toString(), current.runsPerClass.toString(),
+        ),
+        style = deviceDim,
+    )
+    HudAction(stringResource(Res.string.habits_formation_runs_less), { change { current.copy(minRuns = current.minRuns - 1) } }, tag = "habit-formation-runs-less")
+    HudAction(stringResource(Res.string.habits_formation_runs_more), { change { current.copy(minRuns = current.minRuns + 1, runsPerClass = maxOf(current.runsPerClass, current.minRuns + 1)) } }, tag = "habit-formation-runs-more")
+    HudAction(stringResource(Res.string.habits_formation_share_less), { change { current.copy(minSkeletonShare = current.minSkeletonShare - 0.05) } }, tag = "habit-formation-share-less")
+    HudAction(stringResource(Res.string.habits_formation_share_more), { change { current.copy(minSkeletonShare = current.minSkeletonShare + 0.05) } }, tag = "habit-formation-share-more")
+    HudAction(stringResource(Res.string.habits_formation_window_less), { change { current.copy(runsPerClass = current.runsPerClass - 1) } }, tag = "habit-formation-window-less")
+    HudAction(stringResource(Res.string.habits_formation_window_more), { change { current.copy(runsPerClass = current.runsPerClass + 1) } }, tag = "habit-formation-window-more")
 }
