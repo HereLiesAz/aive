@@ -8,6 +8,7 @@
 //! the Kotlin oracle to within the tolerance in `docs/RUST-FLOAT-PARITY.md` (the one place the two
 //! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
+pub mod hypha;
 pub mod mycelium;
 
 use std::f32::consts::PI;

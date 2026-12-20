@@ -77,10 +77,14 @@ private fun benchDrawnMemory() {
 /** The memory network's mycelium at the world's budget (3,000 strands of 13 points), Rust against the Kotlin builder, one world build each. */
 private fun benchMycelium() {
     println("mycelium (3,000 strands x 13 points), median milliseconds per world build, JVM ${System.getProperty("java.vm.name")}")
-    println("world | kotlin ms | rust ms (incl. marshalling and copy into the builder) | rust/kotlin")
-    val rng = Random(3)
-    fun at() = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
-    val cords = List(3_000) { SpatialRenderCord(spatialHyphaPoints("bench$it", at(), at()), .015f + .032f * rng.nextFloat(), "Memory") }
+    println("world | kotlin ms | rust ms (incl. making the points, marshalling and the copy into the builder) | rust/kotlin")
+    // Strands as the world makes them each time it builds: lazy points (Kotlin works them out when the builder reads them) and the ends and seed
+    // (the native core makes them itself). Made fresh for each build, so neither side is given points already worked out.
+    fun cords(): List<SpatialRenderCord> {
+        val rng = Random(3)
+        fun at() = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
+        return List(3_000) { val points = LazyHyphaPoints("bench$it", at(), at()); SpatialRenderCord(points, .015f + .032f * rng.nextFloat(), "Memory", hypha = points.hypha()) }
+    }
     for ((quality, crowded, name) in listOf(Triple(SpatialQuality.Lean, true, "Lean crowd"), Triple(SpatialQuality.Lean, false, "Lean"), Triple(SpatialQuality.Balanced, false, "Balanced"))) {
         fun median(block: () -> Unit): Double {
             repeat(2) { block() }
@@ -88,8 +92,8 @@ private fun benchMycelium() {
             samples.sort()
             return samples[samples.size / 2]
         }
-        val kotlin = median { SpatialMeshBuilder(quality, crowded).apply { cords.forEach { cord(it) } }.finish() }
-        val rust = median { SpatialMeshBuilder(quality, crowded).apply { memoryCords(cords) }.finish() }
+        val kotlin = median { val strands = cords(); SpatialMeshBuilder(quality, crowded).apply { strands.forEach { cord(it) } }.finish() }
+        val rust = median { val strands = cords(); SpatialMeshBuilder(quality, crowded).apply { memoryCords(strands) }.finish() }
         println("%-10s | %9.0f | %9.0f | %.2fx".format(name, kotlin, rust, rust / kotlin))
     }
 }
