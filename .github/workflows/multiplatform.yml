@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
 
 # Least privilege: each job below declares what it needs. id-token is only for the central
@@ -20,9 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Builds run only on a merge to main (or by hand): no run is ever cancelled once an immutable tag may exist.
+  # A superseded pull-request push is cancelled; a run on main is never cancelled once an immutable tag may exist.
   group: aive-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
@@ -603,7 +604,7 @@ jobs:
 
   release:
     name: Publish patch-grouped release
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs:
       - build
       - desktop-packages
@@ -727,7 +728,7 @@ jobs:
   # the live site, /app/ included, stays as the last good run left it.
   deploy-pages:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
