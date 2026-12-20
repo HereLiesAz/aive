@@ -11,7 +11,8 @@ import kotlin.test.assertTrue
  * composition equals one index over the merged lineage: on randomised multi-bank lineages (memories of every kind, links of every relation,
  * supersession and divergence across banks, hub groups, deliberations, summary trees, pair summaries, copies of one record in two banks), every
  * view of the chain (a workflow at each depth) returns exactly the merged reference's hits, scores included, for free-text, tag and expand recall,
- * scoped and as-of queries, and word frequencies, while each bank is indexed once however many views read it.
+ * scoped and as-of queries (composed from the banks' own links, never a merged lineage), and word frequencies, while each bank is indexed once
+ * however many views read it.
  */
 class MemoryComposedRecallEqualityTest {
     private val vocabulary = listOf(
@@ -167,9 +168,12 @@ class MemoryComposedRecallEqualityTest {
                     // Tag recall, as the cue cloud asks for it.
                     val tags = MemoryTagQuery(listOf(vocabulary[queryRandom.nextInt(vocabulary.size)], vocabulary[queryRandom.nextInt(vocabulary.size)]), MemoryResolution.Tag, 6)
                     assertEquals(reference.grip(tags).hits, composed.grip(tags).hits, "seed $seed view $view tags")
-                    // As of a time (built per call from the whole lineage).
-                    val asOf = MemoryQuery(vocabulary[queryRandom.nextInt(vocabulary.size)], MemoryResolution.Context, 8, validAtEpochMillis = 100L * view + 10)
-                    assertEquals(reference.grip(asOf).hits, composed.grip(asOf).hits, "seed $seed view $view as of")
+                    // As of a time, composed from the banks' own indexes and links (no merged copy of the lineage): before everything, while the chain was
+                    // being written, after supersession, and after it all.
+                    listOf(0L, 100L * view + 10, 100L * view + 60, 100_000L).forEach { at ->
+                        val asOf = MemoryQuery(vocabulary[queryRandom.nextInt(vocabulary.size)], MemoryResolution.Context, 8, validAtEpochMillis = at)
+                        assertEquals(reference.grip(asOf).hits, composed.grip(asOf).hits, "seed $seed view $view as of $at")
+                    }
                     // Expand from a memory.
                     val start = lineageParts.flatMap { it.nodes }.filter { it.kind.isClerkMemory }.random(queryRandom)
                     MemoryResolution.entries.forEach { resolution ->

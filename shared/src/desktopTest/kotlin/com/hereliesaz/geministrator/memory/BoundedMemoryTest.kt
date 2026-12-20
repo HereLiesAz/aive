@@ -83,8 +83,7 @@ class BoundedMemoryTest {
                         )
                     }
                 }
-                val current = store.read()
-                check(store.commit(current.revision, MemoryStoreMutation(nodesToAdd = added, edgesToAdd = links)))
+                check(store.commit(store.revision(), MemoryStoreMutation(nodesToAdd = added, edgesToAdd = links)))
                 from = to
             }
         } finally {

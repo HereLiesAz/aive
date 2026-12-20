@@ -143,7 +143,7 @@ internal fun humanWait(millis: Long): Pair<WaitUnit, Long> {
     val seconds = (millis.coerceAtLeast(0L) + 500L) / 1000L
     return when {
         seconds < 90L -> WaitUnit.Seconds to maxOf(seconds, 1L)
-        seconds < 90L * 60L -> WaitUnit.Minutes to (seconds + 30L) / 60L
+        seconds < 60L * 60L - 30L -> WaitUnit.Minutes to (seconds + 30L) / 60L
         seconds < 36L * 3600L -> WaitUnit.Hours to (seconds + 1800L) / 3600L
         else -> WaitUnit.Days to (seconds + 43_200L) / 86_400L
     }

@@ -12,6 +12,10 @@ import kotlinx.coroutines.sync.withLock
  * This replaces "at most four read-only tools", which bounded the number of banks and not their size, left every workflow layer's lineage
  * index unbounded, and thrashed (rebuilt every index on each recall) once a recall reached more than four banks.
  *
+ * The same budget holds the latest snapshot read of each physical bank ([bankSnapshot]): the one decoded copy of a bank that recall's index, the
+ * consolidators' reads and the screen share, advanced by the rows added since ([MemoryStore.readSince]) and never kept past the budget; a store
+ * holds no copy of its own.
+ *
  * It only ever drops what the tools hold; it is not a limit on what recall reads. Every retained bank still takes part in recall.
  * A later "generations reach" setting would lower [maxMemories]'s pressure by reading fewer banks; it needs nothing from this class.
  */
@@ -29,6 +33,11 @@ class RecallIndexBudget(
     private val buildMutex = Mutex()
     /** Banks built and not yet part of a held view (the building tool has not finished): another tool needing the bank finds it here. Cleared at the next [touch]. */
     private val fresh = ArrayList<BankRecall>()
+
+    /** The latest snapshot read of each physical bank, least recently used first; each is counted once, and a bank a held view reads is not counted again. */
+    private val snapshots = LinkedHashMap<Any, MemorySnapshot>()
+    /** One gate per bank, so two reads of one bank are one decode and reads of different banks go on together. */
+    private val gates = HashMap<Any, Mutex>()
 
     /** How many times a tool's indexes were dropped to stay within the budget (diagnostics and tests). */
     var evictions: Int = 0
@@ -48,11 +57,13 @@ class RecallIndexBudget(
      * one bank at once; a bank another tool is using is not indexed again.
      */
     internal suspend fun sharedBank(identity: Any, revision: Long, build: suspend () -> BankRecall): BankRecall = buildMutex.withLock {
-        val found = mutex.withLock {
-            fresh.firstOrNull { it.identity == identity && it.revision == revision }
-                ?: held.values.asSequence().flatten().firstOrNull { it.identity == identity && it.revision == revision }
-        }
-        found ?: build().also { built -> mutex.withLock { fresh += built } }
+        heldBank(identity, revision) ?: build().also { built -> mutex.withLock { fresh += built } }
+    }
+
+    /** The index of the bank [identity] at [revision] that a held view (or a tool still building) already has, or null; nothing is built. */
+    internal suspend fun heldBank(identity: Any, revision: Long): BankRecall? = mutex.withLock {
+        fresh.firstOrNull { it.identity == identity && it.revision == revision }
+            ?: held.values.asSequence().flatten().firstOrNull { it.identity == identity && it.revision == revision }
     }
 
     /**
@@ -72,15 +83,50 @@ class RecallIndexBudget(
             victims += candidate
             evictions++
         }
+        trimSnapshots(null)
         victims
     }
 
+    /**
+     * [identity]'s bank as it is now: [load] is given the snapshot held from the last read of it (null when none) and returns the current one, so
+     * it reads only what was added since ([MemoryStore.readSince]). The result is held, counted once under the budget, until the budget needs the
+     * room; a held view's index shares it. Reads of one bank are one at a time; reads of different banks are not.
+     */
+    internal suspend fun bankSnapshot(identity: Any, load: suspend (previous: MemorySnapshot?) -> MemorySnapshot): MemorySnapshot {
+        val gate = mutex.withLock { gates.getOrPut(identity) { Mutex() } }
+        return gate.withLock {
+            val previous = mutex.withLock { snapshots[identity] }
+            val current = load(previous)
+            mutex.withLock {
+                snapshots.remove(identity)
+                snapshots[identity] = current
+                trimSnapshots(identity)
+            }
+            current
+        }
+    }
+
+    /** Drops the least recently used bank snapshots that no held view reads until the held views and the snapshots fit; never [keep]'s. */
+    private fun trimSnapshots(keep: Any?) {
+        val read = HashSet<Any>()
+        var total = 0L
+        distinctBanks().forEach { bank -> read += bank.identity; total += bank.snapshot.nodes.size }
+        snapshots.forEach { (identity, snapshot) -> if (identity !in read) total += snapshot.nodes.size }
+        val iterator = snapshots.entries.iterator()
+        while (total > maxMemories && iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key == keep || entry.key in read) continue
+            total -= entry.value.nodes.size
+            iterator.remove()
+        }
+    }
+
     /** [tool] holds no index any more (it was dropped, or the tool itself was discarded). */
-    internal suspend fun release(tool: GraphMemoryTool) { mutex.withLock { held.remove(tool) } }
+    internal suspend fun release(tool: GraphMemoryTool) { mutex.withLock { held.remove(tool); trimSnapshots(null) } }
 
     /** Drops every held index, for tools that are being discarded (a settings change rebuilds the layers): the budget must not keep them alive. */
     internal suspend fun dropAll() {
-        val tools = mutex.withLock { held.keys.toList().also { held.clear(); fresh.clear() } }
+        val tools = mutex.withLock { held.keys.toList().also { held.clear(); fresh.clear(); trimSnapshots(null) } }
         tools.forEach { it.dropIndexes() }
     }
 
@@ -89,6 +135,12 @@ class RecallIndexBudget(
 
     /** How many memories the held indexes cover in all, each bank once. */
     suspend fun heldMemories(): Long = mutex.withLock { total() }
+
+    /** How many memories the held bank snapshots cover in all, each bank once, whether or not a held index reads it (tests and diagnostics). */
+    suspend fun heldSnapshotMemories(): Long = mutex.withLock { snapshots.values.sumOf { it.nodes.size.toLong() } }
+
+    /** How many banks have a snapshot held (tests and diagnostics). */
+    suspend fun heldSnapshotCount(): Int = mutex.withLock { snapshots.size }
 
     companion object {
         /**
