@@ -22,7 +22,7 @@ internal actual fun deriveWorkflowStatus(run: WorkflowRun): WorkflowRunStatus {
     }
 }
 
-private fun nativeRunStatus(status: WorkflowRunStatus): WorkflowRunStatusKind = when (status) {
+internal fun nativeRunStatus(status: WorkflowRunStatus): WorkflowRunStatusKind = when (status) {
     WorkflowRunStatus.Created -> WorkflowRunStatusKind.CREATED
     WorkflowRunStatus.Running -> WorkflowRunStatusKind.RUNNING
     WorkflowRunStatus.AwaitingHuman -> WorkflowRunStatusKind.AWAITING_HUMAN

@@ -755,6 +755,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
@@ -838,6 +840,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -996,6 +1000,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_derive_workflow_status() and 0xFFFF) != 40630) {
@@ -3708,6 +3715,38 @@ public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunS
 /**
  * @suppress
  */
+public object FfiConverterOptionalSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.Boolean>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.Boolean>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.Boolean>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
     override fun read(buf: ByteBuffer): List<kotlin.UInt> {
         val len = buf.getInt()
@@ -3782,6 +3821,34 @@ public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Floa
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterFloat.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Boolean> {
+        val len = buf.getInt()
+        return List<kotlin.Boolean>(len) {
+            FfiConverterBoolean.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Boolean>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterBoolean.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Boolean>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterBoolean.write(it, buf)
         }
     }
 }
@@ -4121,6 +4188,34 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<List<TaskRunStatusKind>> {
+    override fun read(buf: ByteBuffer): List<TaskRunStatusKind> {
+        val len = buf.getInt()
+        return List<TaskRunStatusKind>(len) {
+            FfiConverterTypeTaskRunStatusKind.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TaskRunStatusKind>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTaskRunStatusKind.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TaskRunStatusKind>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTaskRunStatusKind.write(it, buf)
+        }
+    }
+}
         /**
          * The ABI version this library was built with.
          */ fun `abiVersion`(): kotlin.UInt {
@@ -4358,6 +4453,23 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
         FfiConverterFloat.lower(`blurScale`),
         FfiConverterBoolean.lower(`collecting`),
         FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which tasks of a run become Cancelled when the run is cancelled (Kotlin `cancelledRunView`): one flag per task, in the
+         * order given, or `None` when the run already ended and is left as it is. A task that completed or failed keeps its
+         * status; every other task is Cancelled. Pure.
+         */ fun `cancelledTaskFlags`(`run`: WorkflowRunStatusKind, `tasks`: List<TaskRunStatusKind>): List<kotlin.Boolean>? {
+            return FfiConverterOptionalSequenceBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_cancelled_task_flags(
+    
+        
+        FfiConverterTypeWorkflowRunStatusKind.lower(`run`),
+        FfiConverterSequenceTypeTaskRunStatusKind.lower(`tasks`),_status)
 }
     )
     }

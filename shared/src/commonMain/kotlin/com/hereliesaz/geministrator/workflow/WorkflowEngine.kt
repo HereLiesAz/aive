@@ -1721,26 +1721,6 @@ class WorkflowEngine(
     }
 }
 
-/**
- * What [run] is once cancelled: every task that has not completed or failed is Cancelled. Pure;
- * [WorkflowEngine.cancelWorkflow] adds the journal entries. A caller that must know whether a
- * cancelled run could still be used (a rerun from it) asks this before it stops anything.
- */
-internal fun cancelledRunView(run: WorkflowRun, nowEpochMillis: Long): WorkflowRun {
-    if (run.status.isTerminal()) return run
-    return run.copy(
-        status = WorkflowRunStatus.Cancelled,
-        taskRuns = run.taskRuns.mapValues { (_, taskRun) ->
-            if (taskRun.status == TaskRunStatus.Completed || taskRun.status == TaskRunStatus.Failed) {
-                taskRun
-            } else {
-                taskRun.copy(status = TaskRunStatus.Cancelled)
-            }
-        },
-        updatedAtEpochMillis = nowEpochMillis,
-    )
-}
-
 /** The first retry waits about this long; each further attempt doubles it, up to [RETRY_BACKOFF_MAX_MILLIS]. */
 internal const val RETRY_BACKOFF_BASE_MILLIS = 5_000L
 internal const val RETRY_BACKOFF_MAX_MILLIS = 60_000L

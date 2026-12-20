@@ -1,7 +1,8 @@
 //! The workflow engine's pure kernel across the boundary: the graph validator (`aive_core::workflow::graph`, Kotlin
 //! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
-//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) and the tasks downstream of a failure (`aive_core::workflow::downstream`). One call carries a whole definition or run in and every answer out.
+//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) the tasks downstream of a failure (`aive_core::workflow::downstream`) and what a cancelled run is (`aive_core::workflow::cancel`). One call carries a whole definition or run in and every answer out.
 
+use aive_core::workflow::cancel;
 use aive_core::workflow::downstream::{self, Node};
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
 use aive_core::workflow::readiness::{
@@ -448,6 +449,18 @@ pub fn tasks_downstream_of(tasks: Vec<DownstreamTask>, failed: String) -> Vec<St
     downstream::downstream_of(&nodes, &failed)
 }
 
+/// Which tasks of a run become Cancelled when the run is cancelled (Kotlin `cancelledRunView`): one flag per task, in the
+/// order given, or `None` when the run already ended and is left as it is. A task that completed or failed keeps its
+/// status; every other task is Cancelled. Pure.
+#[uniffi::export]
+pub fn cancelled_task_flags(
+    run: WorkflowRunStatusKind,
+    tasks: Vec<TaskRunStatusKind>,
+) -> Option<Vec<bool>> {
+    let statuses: Vec<RunStatus> = tasks.into_iter().map(RunStatus::from).collect();
+    cancel::cancelled_flags(run.into(), &statuses)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -574,5 +587,22 @@ mod tests {
         };
         let tasks = vec![task("c", &["b"]), task("b", &["a"]), task("a", &[])];
         assert_eq!(tasks_downstream_of(tasks, "a".into()), ["b", "c"]);
+    }
+
+    #[test]
+    fn cancelling_keeps_finished_work_and_leaves_an_ended_run_alone() {
+        let tasks = vec![
+            TaskRunStatusKind::Completed,
+            TaskRunStatusKind::Running,
+            TaskRunStatusKind::Failed,
+        ];
+        assert_eq!(
+            cancelled_task_flags(WorkflowRunStatusKind::Running, tasks.clone()),
+            Some(vec![false, true, false])
+        );
+        assert_eq!(
+            cancelled_task_flags(WorkflowRunStatusKind::Failed, tasks),
+            None
+        );
     }
 }
