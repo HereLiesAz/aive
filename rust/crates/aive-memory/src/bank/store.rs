@@ -55,6 +55,39 @@ const CLERK_KINDS: &str = "('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary'
 pub type MutationGuard =
     Arc<dyn Fn(&MemorySnapshot, &MemoryStoreMutation) -> Result<()> + Send + Sync>;
 
+/// How far an earlier read of one add-only table got: the rows it held and the id of the last of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TablePosition {
+    pub count: usize,
+    pub last_id: Option<String>,
+}
+
+/// Where an earlier read of a bank stopped (see [`SqlMemoryStore::read_raw`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RowPosition {
+    pub revision: i64,
+    pub episodes: TablePosition,
+    pub sections: TablePosition,
+    pub nodes: TablePosition,
+    pub edges: TablePosition,
+}
+
+/// A bank's rows as the stored JSON bodies, in insertion order (see [`SqlMemoryStore::read_raw`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RawRows {
+    pub revision: i64,
+    /// The add-only tables hold the whole bank, not only the rows after the earlier read.
+    pub whole: bool,
+    /// The bank is at the revision the earlier read had: nothing is returned, the earlier read stands.
+    pub unchanged: bool,
+    pub episodes: Vec<String>,
+    pub sections: Vec<String>,
+    pub nodes: Vec<String>,
+    pub edges: Vec<String>,
+    pub queue: Vec<String>,
+    pub declined_condensations: Vec<String>,
+}
+
 /// A bank in SQLite. One instance per database per process: the mutex is what keeps a revision read
 /// and the rows read after it consistent.
 pub struct SqlMemoryStore {
@@ -381,6 +414,76 @@ impl SqlMemoryStore {
                 .map(Arc::new),
         );
         Ok(Some(next))
+    }
+
+    /// The bank's rows as the stored JSON bodies, undecoded: the whole bank, or, given where an earlier read of this same bank stopped
+    /// ([`RowPosition`]), only the rows added since. Everything is read in one transaction, so the revision names exactly the rows returned
+    /// even while another connection commits. The add-only tables are the same bank at the same revision (`unchanged`), a prefix of it
+    /// (only the new rows, `whole` false) or, when the earlier read is no longer a prefix (a restore replaced the bank) or is ahead of
+    /// it, the whole bank again. The queue and the declined clusters change in place and always come whole.
+    pub fn read_raw(&self, previous: Option<&RowPosition>) -> Result<RawRows> {
+        let conn = self.lock();
+        let tx = conn.unchecked_transaction()?;
+        let revision = Self::revision_of(&tx)?;
+        let tail_of = match previous {
+            Some(p) if revision == p.revision => {
+                return Ok(RawRows {
+                    revision,
+                    unchanged: true,
+                    ..Default::default()
+                });
+            }
+            Some(p) if revision > p.revision => {
+                let tables = [
+                    ("memory_episode", &p.episodes),
+                    ("memory_section", &p.sections),
+                    ("memory_node", &p.nodes),
+                    ("memory_edge", &p.edges),
+                ];
+                let mut prefix = true;
+                for (table, at) in tables {
+                    if at.count > 0
+                        && Self::id_at_rowid(&tx, table, at.count as i64)?.as_deref()
+                            != at.last_id.as_deref()
+                    {
+                        prefix = false;
+                        break;
+                    }
+                }
+                prefix.then_some(p)
+            }
+            _ => None,
+        };
+        let rows = |table: &str, after: usize| {
+            Self::strings(
+                &tx,
+                &format!("SELECT body FROM {table} WHERE rowid > {after} ORDER BY rowid"),
+                &[],
+            )
+        };
+        let (e, s, n, d) = tail_of.map_or((0, 0, 0, 0), |p| {
+            (
+                p.episodes.count,
+                p.sections.count,
+                p.nodes.count,
+                p.edges.count,
+            )
+        });
+        Ok(RawRows {
+            revision,
+            whole: tail_of.is_none(),
+            unchanged: false,
+            episodes: rows("memory_episode", e)?,
+            sections: rows("memory_section", s)?,
+            nodes: rows("memory_node", n)?,
+            edges: rows("memory_edge", d)?,
+            queue: Self::strings(&tx, "SELECT body FROM memory_queue ORDER BY sequence", &[])?,
+            declined_condensations: Self::strings(
+                &tx,
+                "SELECT cluster_key FROM memory_declined_condensation ORDER BY rowid",
+                &[],
+            )?,
+        })
     }
 
     /// The memories with these ids, in no particular order; unknown ids are skipped.
