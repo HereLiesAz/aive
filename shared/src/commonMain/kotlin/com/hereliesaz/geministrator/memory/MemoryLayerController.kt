@@ -378,6 +378,8 @@ class MemoryLayerController(
         val watcher: MemoryCueWatcher,
         val request: AgentTaskRequest?,
         val pending: MutableList<String> = mutableListOf(),
+        /** Cue clouds that workflow events drew for this session (with the memories each recalled), delivered with its next event. */
+        val eventClouds: MutableList<Pair<String, List<String>>> = mutableListOf(),
         /** The protocol is starting context: given once, not with every prompt or cue. */
         var protocolGiven: Boolean = false,
         /** What the agent is dwelling on and how deep injections go; this session only, never stored. */
@@ -452,7 +454,7 @@ class MemoryLayerController(
     }
 
     private fun build(store: MemoryStore, settings: MemoryLayerSettings, recallStore: MemoryStore = store): AgentMemoryLayer =
-        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }, indexBudget = recallIndexBudget).also { layer ->
+        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }, indexBudget = recallIndexBudget, generationsReach = settings.generationsReach).also { layer ->
             (layer.sessionObserver as? QueuedMemorySessionObserver)?.let { observer ->
                 observer.journal = settingsStore.captureJournal
                 observer.flushScope = scope
@@ -1505,6 +1507,7 @@ class MemoryLayerController(
             reply: suspend (String) -> com.hereliesaz.geministrator.providers.ProviderActionResult,
         ) {
             onSessionEvent(handle, event)
+            deliverEventClouds(handle, reply)
             val text = when (event) {
                 is AgentEvent.Message -> event.content
                 is AgentEvent.PlanGenerated -> event.summary
@@ -1552,6 +1555,12 @@ class MemoryLayerController(
             runCatchingCancellable { keeperMessageListener?.invoke(handle, text, nowEpochMillis()) }
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onKeeperMessage(handle, text)
+            // What the keeper says is a cue to the engine too, as an event is: it may recall a macro (EventHabitCues).
+            runCatchingCancellable {
+                com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.onKeeperMessage(
+                    com.hereliesaz.geministrator.domain.WorkflowRunId(binding.workflow), text, nowEpochMillis(),
+                )
+            }
         }
 
         override suspend fun onSessionFinished(handle: ManagedSessionHandle, status: ManagedSessionStatus) {
@@ -1855,6 +1864,61 @@ class MemoryLayerController(
         }
     }
 
+    /**
+     * A workflow event, as a cue to the live agents of its run (the same cue read an agent's own words get, section 5 of the macro-capture
+     * design): its text counts as tokens consumed, so an event-heavy run refills the dial as an agent's own text does, and what the dial lets
+     * surface is kept for the session's next event, where it can be sent. Never blocks the append that told it; never fails.
+     */
+    internal suspend fun cueAgentsOfRun(event: com.hereliesaz.geministrator.events.WorkflowEvent) {
+        val text = EventCues.cueTextOf(event).takeIf(String::isNotBlank) ?: return
+        val workflow = event.workflowRunId.value
+        val targets = cueMutex.withLock {
+            cueSessions.entries.filter { (_, session) -> session.binding?.workflow == workflow }.map { it.key to it.value }
+        }
+        for ((agentId, session) in targets) {
+            val tokenCount = AttentionGatedRecall.approximateTokens(text, APPROXIMATE_CHARS_PER_TOKEN)
+            val gate = cueMutex.withLock {
+                if (cueSessions[agentId] !== session) null else attention.forAgent(agentId).also { it.consumeTokens(tokenCount) }
+            } ?: continue
+            cueMutex.withLock { session.dwell.consumeTokens(tokenCount) }
+            val recalled = mutableListOf<String>()
+            val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled) }.getOrNull() ?: continue
+            cueMutex.withLock {
+                if (cueSessions[agentId] === session) {
+                    session.eventClouds += cloud to recalled.toList()
+                    while (session.eventClouds.size > MAX_PENDING_RECALLS) session.eventClouds.removeAt(0)
+                }
+            }
+        }
+    }
+
+    /** Sends the cue clouds that events drew for [handle]'s session, banked once with the memories they recalled; one the provider cannot take now waits for its next prompt. */
+    private suspend fun deliverEventClouds(
+        handle: ManagedSessionHandle,
+        reply: suspend (String) -> com.hereliesaz.geministrator.providers.ProviderActionResult,
+    ) {
+        val session = managedCueSession(handle) ?: return
+        val due = cueMutex.withLock { session.eventClouds.toList().also { session.eventClouds.clear() } }
+        if (due.isEmpty()) return
+        val layer = layerFor(checkNotNull(session.binding).workflow)
+        for ((cloud, recalled) in due) {
+            if (cueMutex.withLock { cueSessions[handle.taskRunId.value] !== session }) return
+            runCatchingCancellable { layer.sessionObserver.noteIssued(cloud) }
+            runCatchingCancellable { layer.sessionObserver.noteRecollection(handle, cloud, recalled) }
+            val accepted = runCatchingCancellable { reply(cloud) }.getOrNull() is com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted
+            if (!accepted) cueMutex.withLock {
+                session.pending += cloud
+                while (session.pending.size > MAX_PENDING_RECALLS) session.pending.removeAt(0)
+            }
+        }
+    }
+
+    /** Workflow events waiting to cue agents: bounded, newest kept, read one at a time so a busy run cannot flood the memory index. */
+    private val eventQueue = kotlinx.coroutines.channels.Channel<com.hereliesaz.geministrator.events.WorkflowEvent>(
+        capacity = MAX_QUEUED_EVENT_CUES, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+    private var eventCueJob: kotlinx.coroutines.Job? = null
+
     /** The body at [address] for [workflowId]: from its own sidecar, its ancestors' or its project's, checked against its address. */
     suspend fun actionBody(workflowId: String, address: String): com.hereliesaz.geministrator.memory.procedural.ActionBody? {
         if (memoryBankKey(workflowId) == null) return null
@@ -1867,20 +1931,132 @@ class MemoryLayerController(
      * agent would (see [EventCues] and [com.hereliesaz.geministrator.workflow.EventHabitCues]). Only a habit that could be
      * proposed now is answered; what is added, and whether it asks for approval, is decided where it is added.
      */
-    suspend fun eventHabitRefs(event: com.hereliesaz.geministrator.events.WorkflowEvent): List<String> {
-        val workflow = event.workflowRunId.value
+    suspend fun eventHabitRefs(event: com.hereliesaz.geministrator.events.WorkflowEvent): List<String> =
+        habitRefsFor(event.workflowRunId.value, EventCues.cueTextOf(event), EventCues.fillTextOf(event))
+
+    /**
+     * The action habits of [workflow] whose cue words [text] says all of (an event's cue text, or a keeper's message); see [eventHabitRefs].
+     * Then the slotted folds ([slottedHabitRefs]): calls of one frame that differ in an argument an event can fill, filled from [fillText].
+     */
+    suspend fun habitRefsFor(workflow: String, text: String, fillText: String = text): List<String> {
         val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return emptyList()
-        val text = EventCues.cueTextOf(event)
         if (text.isBlank()) return emptyList()
         val catalog = procedureCatalog ?: return emptyList()
-        return formedHabits(workflow).filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it.operation) }
+        val habits = formedHabits(workflow).filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it.operation) }
+        val exact = habits
             .filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
             .filter { habit ->
                 val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(habit.operation) ?: return@filter false
                 val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
                 body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
             }
-            .map { "proc:${it.operation}@${it.version}" }
+            .map { it.operation to "proc:${it.operation}@${it.version}" }
+        // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
+        val chains = sequenceHabitRefs(workflow, habits, text, state)
+        val inChains = chains.flatMap { it.first }.toSet()
+        return (exact.filterNot { it.first in inChains }.map { it.second } + chains.map { it.second } +
+            slottedHabitRefs(workflow, habits, fillText, state)).distinct()
+    }
+
+    /**
+     * The sequences of action habits (several calls an agent made one after another, in the same order, in several runs: the observed order,
+     * never a claim that one caused the next) the event recalls: every step is eligible as a single habit is, and the event says every value
+     * of the first call, which is the cue the macro answers. Each is the operations of its steps and its reference (`seq:`).
+     */
+    private suspend fun sequenceHabitRefs(
+        workflow: String,
+        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+        text: String,
+        state: com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState,
+    ): List<Pair<List<String>, String>> {
+        val usable = habits.filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }.map { it.operation }.toSet()
+        val catalog = procedureCatalog ?: return emptyList()
+        return formedSequences(workflow)
+            .filter { sequence -> sequence.operations.all { it in usable } }
+            .filter { sequence ->
+                val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(sequence.operations.first()) ?: return@filter false
+                val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
+                body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
+            }
+            .map { it.operations to com.hereliesaz.geministrator.memory.procedural.HabitSequences.refOf(it.operations) }
+    }
+
+    /**
+     * The chained tasks a sequence reference proposes for [workflowId]: the formed sequence of exactly those operations, each step an
+     * eligible action habit, each approval showing its exact call. Refused otherwise, with the reason.
+     */
+    suspend fun habitSequenceTasks(
+        workflowId: String,
+        ref: String,
+        idPrefix: String,
+    ): com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult {
+        val refused = { why: String -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Refused(why) }
+        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return refused("Habit replay is off.")
+        val operations = com.hereliesaz.geministrator.memory.procedural.HabitSequences.operationsOf(ref) ?: return refused("That is not a sequence reference.")
+        if (operations.any { !com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) }) return refused("Only a sequence of an agent's own calls is replayed this way.")
+        val sequence = formedSequences(workflowId).firstOrNull { it.operations == operations } ?: return refused("No sequence of those steps has formed.")
+        val usable = formedHabits(workflowId).filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
+        val result = com.hereliesaz.geministrator.memory.procedural.HabitInvocation.proposeSequence(sequence, usable, idPrefix)
+        if (result !is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed) return result
+        return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed(
+            result.tasks.mapIndexed { index, task ->
+                val body = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operations[index])?.let { actionBody(workflowId, it) }
+                if (body == null) task else task.copy(objective = body.describe() + ". " + task.objective)
+            },
+        )
+    }
+
+    /** The exact bodies of [habits] from the sidecar, each with the habit that holds it. A body that is not there reads as none. */
+    private suspend fun bodiesOf(
+        workflow: String,
+        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+    ): List<Pair<com.hereliesaz.geministrator.memory.procedural.FormedHabit, com.hereliesaz.geministrator.memory.procedural.ActionBody>> =
+        habits.mapNotNull { habit ->
+            val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(habit.operation) ?: return@mapNotNull null
+            actionBody(workflow, address)?.let { habit to it }
+        }
+
+    /**
+     * The slotted folds of [habits] [text] recalls and fills (see [com.hereliesaz.geministrator.memory.procedural.SlottedActionBody]):
+     * the calls of one frame, taken together as one habit (their uses added, their failures, contrasts and overrides standing), eligible
+     * as any habit is. The call the event fills is written to the sidecar as an ordinary body, and the reference is that call's habit
+     * (`proc:<operation>@1`), which [habitRefTask] resolves to the fold. A call already made exactly is left to the exact habit.
+     */
+    private suspend fun slottedHabitRefs(
+        workflow: String,
+        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+        text: String,
+        state: com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState,
+    ): List<String> {
+        // A fold needs at least two different calls of a frame, so fewer than two habits have none (and nothing is read from the sidecar).
+        if (text.isBlank() || habits.size < 2) return emptyList()
+        val refs = mutableListOf<String>()
+        val known = habits.map { it.operation }.toSet()
+        val groups = bodiesOf(workflow, habits).groupBy { (_, body) -> com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(body) }
+        for (group in groups.values) {
+            val fold = com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.derive(group.map { it.second }) ?: continue
+            val filled = fold.fill(text) ?: continue
+            val artifact = filled.artifact(workflow) ?: continue
+            val operation = com.hereliesaz.geministrator.memory.procedural.ActionHabits.operationOf(artifact.digest)
+            if (operation in known) continue
+            val aggregate = com.hereliesaz.geministrator.memory.procedural.ActionHabits.aggregate(group.map { it.first }, operation)
+            if (!com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(aggregate, state)) continue
+            storeBody(workflow, artifact)
+            refs += "proc:$operation@1"
+        }
+        return refs
+    }
+
+    /** Writes [artifact] to [workflow]'s procedure sidecar if it is not there (content-addressed, so the same call is kept once). */
+    private suspend fun storeBody(workflow: String, artifact: com.hereliesaz.geministrator.memory.procedural.ProcedureArtifact) {
+        val bank = procedureCatalog?.own(workflow) ?: return
+        proceduralTraceMutex.withLock {
+            while (true) {
+                val current = bank.read()
+                if (current.artifacts.any { it.digest == artifact.digest }) break
+                if (bank.commit(current.revision, com.hereliesaz.geministrator.memory.procedural.ProcedureMutation(artifactsToAdd = listOf(artifact)))) break
+            }
+        }
     }
 
     /** The one task the approved executor habit [ref] proposes, or why not (see HabitStepReplay.planFor). */
@@ -1891,7 +2067,36 @@ class MemoryLayerController(
     ): com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result {
         val state = MemoryRuntimeBridge.replayLedger?.state?.value
             ?: return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Habit replay is off.")
-        return com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.planFor(formedHabits(workflowId), ref, state, idPrefix)
+        val habits = formedHabits(workflowId)
+        val operation = ref.removePrefix("proc:").substringBeforeLast('@')
+        val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation)
+        // A call a slotted fold made (no habit of its own yet) stands for the fold: the habits of its frame, added up.
+        val standingFor = if (address != null && habits.none { it.operation == operation }) slottedStandIn(workflowId, address, operation, habits) else null
+        val result = com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.planFor(habits + listOfNotNull(standingFor), ref, state, idPrefix)
+        // An approval of an agent's own call shows the call, not the name of its address.
+        val body = address?.let { actionBody(workflowId, it) }
+        return if (result is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed && body != null) {
+            com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed(
+                result.task.copy(objective = body.describe() + ". " + result.task.objective),
+            )
+        } else {
+            result
+        }
+    }
+
+    /** The habit that stands for the call at [address] as one of a slotted fold, or null when no fold of its frame has the weight. */
+    private suspend fun slottedStandIn(
+        workflowId: String,
+        address: String,
+        operation: String,
+        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+    ): com.hereliesaz.geministrator.memory.procedural.FormedHabit? {
+        val body = actionBody(workflowId, address) ?: return null
+        val frame = com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(body)
+        val members = bodiesOf(workflowId, habits.filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it.operation) })
+            .filter { (_, other) -> com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(other) == frame }
+        if (members.map { it.second.args }.distinct().size < 2) return null
+        return com.hereliesaz.geministrator.memory.procedural.ActionHabits.aggregate(members.map { it.first }, operation)
     }
 
     /**
@@ -2791,10 +2996,21 @@ class MemoryLayerController(
             selectedWorkflow()?.let { workflow ->
                 formedHabits(workflow).firstOrNull { it.operation == operation }
                     ?.let(com.hereliesaz.geministrator.memory.procedural.ActionHabits::needsApproval)
+                    // A call a slotted fold made has no habit of its own: its body carries the strictest gate and effect of the fold's calls.
+                    ?: com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation)
+                        ?.let { address -> actionBody(workflow, address)?.needsApproval }
             }
         }
         MemoryRuntimeBridge.eventCueSink = { event -> eventHabitRefs(event) }
+        MemoryRuntimeBridge.textCueSink = { workflowId, text -> habitRefsFor(workflowId, text) }
+        MemoryRuntimeBridge.workflowEventCue = { event -> eventQueue.trySend(event) }
+        if (eventCueJob?.isActive != true) {
+            eventCueJob = scope.launch {
+                for (event in eventQueue) runCatchingCancellable { cueAgentsOfRun(event) }
+            }
+        }
         MemoryRuntimeBridge.habitLaunchProposer = { workflowId, ref, idPrefix -> habitRefTask(workflowId, ref, idPrefix) }
+        MemoryRuntimeBridge.habitSequenceProposer = { workflowId, ref, idPrefix -> habitSequenceTasks(workflowId, ref, idPrefix) }
         MemoryRuntimeBridge.habitRefProposer = { ref, idPrefix ->
             selectedWorkflow()?.let { habitRefTask(it, ref, idPrefix) }
                 ?: com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Memory is not attached to a workflow.")
@@ -2855,6 +3071,7 @@ class MemoryLayerController(
         /** Finer summaries and sources: how many more may come back once the agent has lingered. */
         const val DEEPER_EXTRA_SUMMARIES = 2
         const val MAX_PENDING_RECALLS = 8
+        const val MAX_QUEUED_EVENT_CUES = 32
         const val MAX_CLOUD_QUERY_WORDS = 12
         /** Other banks' recall tools kept ready; an index's weight is bounded by [recallIndexBudget], not by this count. */
         const val MAX_READ_ONLY_TOOLS = 64

@@ -23,6 +23,13 @@ sealed interface CliEvent {
     data class Final(val text: String, val isError: Boolean = false) : CliEvent
 
     data class Usage(val inputTokens: Long?, val outputTokens: Long?, val costUsd: Double?) : CliEvent
+
+    /**
+     * A tool call the CLI made and got an answer to: the tool's name, its input exactly as sent, and the text the tool returned (cut at
+     * [CliOutputReader.MAX_ACTION_RESULT] characters). Only a call whose answer was read is one: a call that never answered is not
+     * known to have happened, so it is not reported.
+     */
+    data class Action(val tool: String, val input: JsonObject, val result: String, val isError: Boolean) : CliEvent
 }
 
 /**
@@ -33,6 +40,9 @@ class CliOutputReader(private val format: CliOutputFormat) {
     private val plain = StringBuilder()
     private var lastAgentMessage: String? = null
     private var final: CliEvent.Final? = null
+
+    /** Tool calls seen and not yet answered, by the CLI's id for the call (bounded: the oldest is forgotten). */
+    private val pendingTools = LinkedHashMap<String, Pair<String, JsonObject>>()
 
     /** The events one [line] holds, in order. */
     fun read(line: String): List<CliEvent> {
@@ -63,8 +73,24 @@ class CliOutputReader(private val format: CliOutputFormat) {
                 val b = block as? JsonObject ?: return@forEach
                 when (b.str("type")) {
                     "text" -> b.str("text")?.takeIf { it.isNotBlank() }?.let { lastAgentMessage = it; out += CliEvent.Thinking(it) }
-                    "tool_use" -> out += CliEvent.Progress("Using ${b.str("name") ?: "a tool"}" + (toolTarget(b["input"] as? JsonObject)?.let { ": $it" } ?: ""))
+                    "tool_use" -> {
+                        out += CliEvent.Progress("Using ${b.str("name") ?: "a tool"}" + (toolTarget(b["input"] as? JsonObject)?.let { ": $it" } ?: ""))
+                        val id = b.str("id")
+                        val name = b.str("name")
+                        val input = b["input"] as? JsonObject
+                        if (id != null && name != null && input != null) {
+                            pendingTools[id] = name to input
+                            while (pendingTools.size > MAX_PENDING_TOOLS) pendingTools.remove(pendingTools.keys.first())
+                        }
+                    }
                 }
+            }
+            // The answers to tool calls come back as the next "user" message.
+            "user" -> (o["message"] as? JsonObject)?.get("content").asArray().forEach { block ->
+                val b = block as? JsonObject ?: return@forEach
+                if (b.str("type") != "tool_result") return@forEach
+                val (tool, input) = pendingTools.remove(b.str("tool_use_id") ?: return@forEach) ?: return@forEach
+                out += CliEvent.Action(tool, input, resultText(b["content"]).take(MAX_ACTION_RESULT), b["is_error"].bool() == true)
             }
             "result" -> {
                 val isError = o["is_error"].bool() == true || o.str("subtype")?.startsWith("error") == true
@@ -100,14 +126,24 @@ class CliOutputReader(private val format: CliOutputFormat) {
         return out
     }
 
+    /** A tool result's text: a string, or the text blocks of a list of blocks. */
+    private fun resultText(content: JsonElement?): String = when (content) {
+        is JsonPrimitive -> if (content.isString) content.content else ""
+        is JsonArray -> content.mapNotNull { (it as? JsonObject)?.takeIf { block -> block.str("type") == "text" }?.str("text") }.joinToString("\n")
+        else -> ""
+    }
+
     private fun toolTarget(input: JsonObject?): String? =
         (input?.str("file_path") ?: input?.str("path") ?: input?.str("pattern"))?.take(160)
 
-    private companion object {
-        const val MAX_PLAIN = 60_000
-        val parser = Json { isLenient = true; ignoreUnknownKeys = true }
+    companion object {
+        /** The most of one tool's answer that is kept as an action's result. */
+        const val MAX_ACTION_RESULT = 20_000
+        private const val MAX_PENDING_TOOLS = 64
+        private const val MAX_PLAIN = 60_000
+        private val parser = Json { isLenient = true; ignoreUnknownKeys = true }
 
-        fun json(line: String): JsonObject? =
+        private fun json(line: String): JsonObject? =
             if (line.startsWith("{")) runCatching { parser.parseToJsonElement(line).jsonObject }.getOrNull() else null
     }
 }
