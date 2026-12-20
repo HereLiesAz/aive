@@ -90,6 +90,8 @@ class VocabularyInStringsTest {
             "more_cli_no_phone_way",
             "hive_edit_outcome_wait",
             "catalog_cloudflare_id_description",
+            "platform_limit_local_agents_store",
+            "platform_limit_local_agents_browser",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
         for (key in listOf(
             "lineage_rerun_from_here",

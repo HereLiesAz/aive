@@ -396,7 +396,8 @@ class SettingsWorkflowPersistenceTest {
     @Test
     fun recoveringFromCorruptionKeepsTheDamagedTextFirst() = runBlocking {
         val backing = MapSettings()
-        backing.putString(SettingsWorkflowPersistence.DEFAULT_STORAGE_KEY, "{not json")
+        // The snapshot is only ever stored chunked (plain values are no longer read), so the damaged text is written the way the store writes it.
+        ChunkedStringSettings(backing, setOf(SettingsWorkflowPersistence.DEFAULT_STORAGE_KEY)).putString(SettingsWorkflowPersistence.DEFAULT_STORAGE_KEY, "{not json")
         val store = SettingsWorkflowPersistence(backing)
 
         assertTrue(store.recoverFromCorruption())

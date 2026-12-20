@@ -182,7 +182,7 @@ class DisputeGateTest {
     }
 
     @Test
-    fun whenMeteringStopsTheAssessmentsNoFurtherCallIsMadeAndTheKeeperHasIt() = runBlocking {
+    fun whenMeteringStopsTheAssessmentsNoFurtherCallIsMadeAndTheKeeperHasIt() = runBlocking<Unit> {
         val queen = Metered(listOf(rulePass))
         val nanny = Metered(listOf("First view."))
         val antagonist = Metered(listOf("Second view."))

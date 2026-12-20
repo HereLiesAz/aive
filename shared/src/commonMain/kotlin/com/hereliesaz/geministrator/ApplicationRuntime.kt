@@ -1559,7 +1559,7 @@ class ApplicationRuntime private constructor(
     /**
      * Adds the staffed steps [extension] to the run on screen after the keeper approved the plan (docs/Keepers-Room.md), for a swarm
      * that asked for it by having the plan-approval step ([com.hereliesaz.geministrator.orchestration.RunExtension.GATE_STEP_ID]).
-     * Only a running swarm, not paused, frozen or stopped. The extension meets the validation any plan meets: the pure rules
+     * Only a swarm that is running or waiting on the keeper, not paused, frozen or stopped. The extension meets the validation any plan meets: the pure rules
      * of [com.hereliesaz.geministrator.orchestration.RunExtension.refusal] (every added step comes after the approval, none repeats an id),
      * `validateAgainst` through the factory that builds the steps, the requirements checklist's rules (a step that can change something
      * needs an approval before it), and the graph validator. A step already in the run is never changed. Returns null when the steps were
@@ -1568,7 +1568,7 @@ class ApplicationRuntime private constructor(
     suspend fun extendRun(extension: List<com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep>): String? = runtimeMutex.withLock {
         val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running) return@withLock getString(Res.string.rt_only_running_more_steps)
+        if (run.status != WorkflowRunStatus.Running && run.status != WorkflowRunStatus.AwaitingHuman) return@withLock getString(Res.string.rt_only_running_more_steps)
         if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return@withLock getString(Res.string.rt_paused_or_stopped)
         val definition = snapshot.definition
         val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
@@ -1730,7 +1730,7 @@ class ApplicationRuntime private constructor(
         if (!review.approved) return@withLock getString(Res.string.rt_plan_not_approved)
         val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running) return@withLock getString(Res.string.rt_only_running_more_steps)
+        if (run.status != WorkflowRunStatus.Running && run.status != WorkflowRunStatus.AwaitingHuman) return@withLock getString(Res.string.rt_only_running_more_steps)
         val definition = snapshot.definition
         val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
             ?: return@withLock "A step of this swarm has no role, so it cannot be changed."

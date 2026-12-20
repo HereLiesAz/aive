@@ -198,7 +198,7 @@ internal fun SpatialHiveField(
             val reason = frameOrFailure.exceptionOrNull()?.message ?: "Aive native core unavailable"
             val report by rememberUpdatedState(onNativeCoreUnavailable)
             LaunchedEffect(reason) { report(reason) }
-            return@key Unit
+            return
         }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
