@@ -74,6 +74,16 @@ CREATE TABLE memory_term (
 
 CREATE INDEX memory_term_node ON memory_term(node_id);
 
+-- The episodes each memory comes from (its sourceEpisodeIds), so a stage that works on one episode reads that episode's memories by key
+-- instead of scanning every memory. Filled as memories are written (docs/architecture/BOUNDED_MEMORY.md).
+CREATE TABLE memory_node_episode (
+    episode_id TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    PRIMARY KEY (episode_id, node_id)
+);
+
+CREATE INDEX memory_node_episode_node ON memory_node_episode(node_id);
+
 CREATE TABLE memory_declined_condensation (
     cluster_key TEXT NOT NULL PRIMARY KEY
 );
@@ -214,6 +224,18 @@ SELECT body FROM memory_episode WHERE id IN ?;
 
 clerkCount:
 SELECT COUNT(*) FROM memory_node WHERE kind IN ('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category');
+
+insertNodeEpisode:
+INSERT OR IGNORE INTO memory_node_episode(episode_id, node_id) VALUES (?, ?);
+
+nodesInEpisode:
+SELECT memory_node.body FROM memory_node
+JOIN memory_node_episode ON memory_node_episode.node_id = memory_node.id
+WHERE memory_node_episode.episode_id = ? AND memory_node.kind IN ?
+ORDER BY memory_node.rowid;
+
+supersededAmong:
+SELECT DISTINCT to_id FROM memory_edge WHERE relation = 'Supersedes' AND to_id IN ?;
 
 termMemoryCount:
 SELECT COUNT(*) FROM memory_term WHERE term = ?;
