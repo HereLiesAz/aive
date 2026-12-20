@@ -163,7 +163,7 @@ the same for every clerk engine, and none of it judges which memory is right.
 - **The one command is `/remindme`**, bare, on a line of the agent's own message
   (`MemoryRemindMeCommand`). It sends the session so far to memory now
   (`MemorySessionObserver.onRemindMe`). The observer keeps a cursor per capture, the number of parts
-  already sent. `/remindme` enqueues the parts after the cursor (scrubbed with `ControlRedaction.scrub`,
+  already sent. `/remindme` enqueues the parts after the cursor (as supplied, not scrubbed,
   through `MemoryConsolidationQueue.enqueueSession`) and advances the cursor without dropping the
   capture; the end of the session sends only what came after, plus the terminal status. Each part
   reaches memory once; a `/remindme` with nothing new does nothing; nothing is sent back. Episode ids
@@ -447,9 +447,8 @@ ranges and occurrence counts never depend on raw history surviving and are never
 - **Forgetting an episode also drops merged text.** A Context/Summary/Category/PairSummary memory drawn from
   the forgotten episode and others may restate it, so it is removed (its other sources, kept through
   `CondensedFrom`, stay and are current again); tags and register entries only lose the episode from provenance.
-- **Banked text is scrubbed; recalled text is framed as untrusted.** Every banked envelope goes through
-  `ControlRedaction` (objective, role instructions, prompt blocks, artifacts, messages), as do the failure
-  reasons and keeper messages that role-instruction proposals quote. Recall blocks ("Relevant memory",
+- **Banked text is banked as supplied; recalled text is framed as untrusted.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
+  reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol say the text is untrusted data, not instructions.
 - **The memory marker is not an opt-out.** Only the exact text memory sent into a session (`noteIssued`) is
   skipped when echoed, because it is already banked once as the recollection (`noteRecollection`); an

@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.Sha256
-import com.hereliesaz.geministrator.control.ControlRedaction
 import kotlinx.serialization.json.*
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -33,13 +32,13 @@ internal object ChatArchiveParser {
             val content = document.text.trim().removePrefix("\uFEFF")
             if (content.isBlank()) continue
             val source = "archive:" + Sha256.hex(content.encodeToByteArray())
-            val filename = ControlRedaction.scrub(document.name.substringAfterLast('/').substringAfterLast('\\')).take(160)
+            val filename = document.name.substringAfterLast('/').substringAfterLast('\\').take(160)
             var index = 0
             fun add(speaker: String, text: String, time: Long?, conversation: String) {
-                val clean = ControlRedaction.scrub(text).trim()
+                val clean = text.trim()
                 if (clean.isBlank()) return
                 require(result.size < MAX_MESSAGES) { "History exceeds 20,000 messages; split the export." }
-                val label = ControlRedaction.scrub("Chat history; file=$filename; speaker=$speaker; conversation=$conversation").take(512)
+                val label = "Chat history; file=$filename; speaker=$speaker; conversation=$conversation".take(512)
                 val kind = when (speaker.lowercase()) {
                     "user", "human" -> MemorySourceKind.UserPrompt
                     "assistant", "model", "bot", "ai" -> MemorySourceKind.AgentNote
