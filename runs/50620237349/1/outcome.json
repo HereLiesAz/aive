@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/live-runtime-verification.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50620237349",
+  "attempt": "1",
+  "created_at": "2026-12-20T11:39:07Z",
+  "conclusion": "success",
+  "target_sha": "2182a5d7d6bcadd61455fb419c34a8844672f141",
+  "target_ref": "claude/memory-ram-cleanup",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 24453,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 24453,
+        "sha": "d38c4c6df74c37c1e3b36032bf4962f81c561003"
+      }
+    ]
+  }
+}
