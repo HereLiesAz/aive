@@ -713,7 +713,7 @@ class MemoryControllerCuePipelineTest {
         controller.updateSettings { it.copy(enabled = true) }
         // Switching memory back on brings the expertise back: nothing was forgotten while it was off.
         assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
-            provider.managedExpertise("project", "run", "Check keystore"))
+            provider.managedExpertise("project", "run", "Check keystore").withEpisodeDatesRemoved())
     }
 
     @Test

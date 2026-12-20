@@ -55,22 +55,26 @@ object ProcedureArchives {
 }
 
 /**
- * What this imported snapshot would add to [held]: every procedure version, evidence record, receipt and source the bank does not hold yet.
- * A record the bank already holds is the same record (a procedure version is immutable) and stays exactly as it is.
+ * What importing this snapshot deposits into [held]: EVERY procedure version, evidence record and receipt it carries, as new records beside
+ * what the bank holds, under ids made new by [prefix] (a procedure's name, an evidence id and receipt, a trace's task run), so the same
+ * document imported twice is held twice and weighs that way. Nothing held is replaced or removed. The one exception is a source (artifact):
+ * it is addressed by the SHA-256 of its own bytes, so a source the bank already holds byte for byte is the same record and is not repeated.
  */
-internal fun ProcedureSnapshot.newTo(held: ProcedureSnapshot): ProcedureMutation {
-    val heldRefs = held.definitions.mapTo(hashSetOf()) { it.ref }
-    val definitions = definitions.filter { it.ref !in heldRefs }
-    val refs = heldRefs + definitions.map { it.ref }
-    val heldEvidence = held.evidence.mapTo(hashSetOf()) { it.id }
-    val heldReceipts = held.evidence.mapTo(hashSetOf()) { it.procedure to it.receiptId }
-    val evidence = evidence.filter { it.id !in heldEvidence && (it.procedure to it.receiptId) !in heldReceipts && it.procedure in refs }
-    val heldTraces = held.traces.mapTo(hashSetOf()) { it.receiptKey }
+internal fun ProcedureSnapshot.addedWith(prefix: String, held: ProcedureSnapshot): ProcedureMutation {
+    fun renamed(ref: ProcedureReference) = ref.copy(name = prefix + ref.name.take(128 - prefix.length))
+    val refs = definitions.associate { it.ref to renamed(it.ref) }
+    val receipts = traces.associate { it.receiptKey to it.copy(taskRunId = (prefix + it.taskRunId).takeLast(256)) }
     val heldDigests = held.artifacts.mapTo(hashSetOf()) { it.digest }
     return ProcedureMutation(
-        definitionsToAdd = definitions,
-        evidenceToAdd = evidence,
-        tracesToAdd = traces.filter { it.receiptKey !in heldTraces },
+        definitionsToAdd = definitions.map { it.copy(ref = refs.getValue(it.ref)) },
+        evidenceToAdd = evidence.filter { it.procedure in refs }.map {
+            it.copy(
+                id = (prefix + it.id).takeLast(128),
+                procedure = refs.getValue(it.procedure),
+                receiptId = receipts[it.receiptId]?.receiptKey ?: it.receiptId,
+            )
+        },
+        tracesToAdd = receipts.values.toList(),
         artifactsToAdd = artifacts.filter { it.digest !in heldDigests },
     )
 }

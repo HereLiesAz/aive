@@ -71,17 +71,33 @@ class ProcedureArchivesTest {
     }
 
     @Test
-    fun anImportAddsOnlyWhatTheBankDoesNotHoldAndNeverRemovesAnything() = runBlocking<Unit> {
-        val (firstSource, first) = sample()
-        val independent = first.copy(ref = ProcedureReference("workflow", "other-build", 1))
-        val held = ProcedureSnapshot(definitions = listOf(first), artifacts = listOf(firstSource))
-        val incoming = ProcedureSnapshot(definitions = listOf(first, independent), artifacts = listOf(firstSource))
-        val additions = incoming.newTo(held)
-        assertEquals(listOf(independent), additions.definitionsToAdd)
-        assertTrue(additions.artifactsToAdd.isEmpty())
-        // What is held is the same record: importing it again adds nothing, and there is nothing in a mutation that could remove.
-        assertEquals(ProcedureMutation(), held.newTo(held))
-        // An empty file adds nothing and takes nothing away.
-        assertEquals(ProcedureMutation(), ProcedureSnapshot().newTo(held))
+    fun everyImportedRecordIsAddedUnderItsOwnPrefixAndNothingHeldIsTouched() = runBlocking<Unit> {
+        val (source, first) = sample()
+        val trace = ProcedureTrace(
+            workflowId = "workflow", projectId = "p", taskRunId = "run-1", taskDefinitionId = "t", attempt = 1,
+            phase = ProcedureTracePhase.Reconcile, executorKind = "X", outcome = ProcedureTraceOutcome.Completed,
+            recordedAtEpochMillis = 1L,
+        )
+        val evidence = ProcedureEvidence("ev-1", first.ref, MemoryEpisodeId("episode"), "run-1", trace.receiptKey,
+            ProcedureEvidenceOutcome.Completed, 2L)
+        val incoming = ProcedureSnapshot(definitions = listOf(first), evidence = listOf(evidence), traces = listOf(trace), artifacts = listOf(source))
+        val store = InMemoryProcedureStore("workflow")
+        assertTrue(store.commit(0, incoming.addedWith("ia.", store.read())))
+        // The very same document again, under another import's prefix: held twice, the first copy untouched.
+        assertTrue(store.commit(1, incoming.addedWith("ib.", store.read())))
+        val held = store.read()
+        assertEquals(2, held.definitions.size)
+        assertEquals(setOf("ia.verify-build", "ib.verify-build"), held.definitions.map { it.ref.name }.toSet())
+        assertEquals(2, held.evidence.size)
+        assertEquals(2, held.traces.size)
+        // Each copy's evidence points at its own copy's definition and receipt.
+        held.evidence.forEach { e ->
+            assertTrue(held.definitions.any { it.ref == e.procedure })
+            assertTrue(held.traces.any { it.receiptKey == e.receiptId })
+        }
+        // A source is addressed by the digest of its bytes: identical bytes are one source.
+        assertEquals(listOf(source), held.artifacts)
+        // An empty file adds nothing.
+        assertEquals(ProcedureMutation(), ProcedureSnapshot().addedWith("ic.", held))
     }
 }
