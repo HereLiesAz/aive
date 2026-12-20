@@ -279,6 +279,44 @@ fn substrate_layout_per_world() {
 
 #[test]
 #[ignore = "a bench: run with --ignored --nocapture"]
+fn substrate_deep_and_bokeh_per_world() {
+    use aive_core::mesh::substrate::{bokeh, deep_layout, Quality};
+    println!("the deep water's cells and the bokeh, best of 5:");
+    println!("quality   | bodies | cells | discs | deep us | bokeh us");
+    for (name, quality) in [
+        ("Lean", Quality::Lean),
+        ("Balanced", Quality::Balanced),
+        ("Cinematic", Quality::Cinematic),
+    ] {
+        for bodies in [0_usize, 200] {
+            let mut rng = DetRng::new(13);
+            let exclusions: Vec<[f32; 3]> = (0..bodies)
+                .map(|_| {
+                    [
+                        rng.unit_f32() * 40.0 - 20.0,
+                        rng.unit_f32() * 20.0 - 10.0,
+                        rng.unit_f32() * 40.0 - 20.0,
+                    ]
+                })
+                .collect();
+            let (mut deep_best, mut bokeh_best) = (f64::MAX, f64::MAX);
+            let (mut cells, mut discs) = (0, 0);
+            for seed in 0..5 {
+                let t0 = Instant::now();
+                cells = deep_layout(&exclusions, 1 + seed, quality).len();
+                deep_best = deep_best.min(t0.elapsed().as_secs_f64() * 1e6);
+                let t1 = Instant::now();
+                discs = bokeh(quality, 1 + seed).len();
+                bokeh_best = bokeh_best.min(t1.elapsed().as_secs_f64() * 1e6);
+            }
+            println!("{name:<9} | {bodies:>6} | {cells:>5} | {discs:>5} | {deep_best:>7.1} | {bokeh_best:>8.1}");
+            assert!(cells <= 180 && discs <= 110);
+        }
+    }
+}
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
 fn tissue_cords_at_the_world_budget() {
     use aive_core::mesh::cords::{build, Cord, Kind};
     let mut rng = DetRng::new(5);

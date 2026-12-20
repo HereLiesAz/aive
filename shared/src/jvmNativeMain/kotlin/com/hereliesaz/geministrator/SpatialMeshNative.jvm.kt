@@ -12,6 +12,8 @@ import uniffi.aive_ffi.buildMycelium
 import uniffi.aive_ffi.buildMyceliumBetween
 import uniffi.aive_ffi.buildQueenMesh
 import uniffi.aive_ffi.buildSporeBeadMesh
+import uniffi.aive_ffi.buildSubstrateBokeh
+import uniffi.aive_ffi.buildSubstrateDeepLayout
 import uniffi.aive_ffi.buildSubstrateLayout
 import uniffi.aive_ffi.buildTissueCordsMesh
 import uniffi.aive_ffi.buildTardigradeMesh
@@ -188,6 +190,38 @@ internal actual fun substrateLayoutNative(exclusions: List<SpatialPoint>, launch
     sink(List(floats.size / 6) { i ->
         val at = i * 6
         SubstrateCell(floats[at].toInt(), SpatialPoint(floats[at + 1], floats[at + 2], floats[at + 3]), floats[at + 4], floats[at + 5].toInt())
+    })
+    return true
+}
+
+internal actual fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality, sink: (List<SubstrateCell>) -> Unit): Boolean {
+    NativeCore.require()
+    val flat = ArrayList<Float>(exclusions.size * 3)
+    for (p in exclusions) { flat.add(p.x); flat.add(p.y); flat.add(p.z) }
+    val floats = try {
+        buildSubstrateDeepLayout(flat, launchSeed, quality.ordinal)
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the deep water's layout (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    // Six floats a cell: id, x, y, z, size, hue (the id and the hue are small whole numbers, exact as floats).
+    sink(List(floats.size / 6) { i ->
+        val at = i * 6
+        SubstrateCell(floats[at].toInt(), SpatialPoint(floats[at + 1], floats[at + 2], floats[at + 3]), floats[at + 4], floats[at + 5].toInt())
+    })
+    return true
+}
+
+internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: Int, sink: (List<SubstrateBokeh>) -> Unit): Boolean {
+    NativeCore.require()
+    val floats = try {
+        buildSubstrateBokeh(quality.ordinal, launchSeed)
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the bokeh (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    // Six floats a disc: x, y, z, radius, hue (a small whole number, exact as a float), glow.
+    sink(List(floats.size / 6) { i ->
+        val at = i * 6
+        SubstrateBokeh(SpatialPoint(floats[at], floats[at + 1], floats[at + 2]), floats[at + 3], floats[at + 4].toInt(), floats[at + 5])
     })
     return true
 }
