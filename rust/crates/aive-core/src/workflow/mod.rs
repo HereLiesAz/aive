@@ -10,6 +10,8 @@ pub mod backoff;
 pub mod cancel;
 pub mod chain;
 pub mod downstream;
+pub mod failure;
 pub mod graph;
 pub mod readiness;
 pub mod status;
+pub mod transitions;

@@ -867,9 +867,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_fold_event_chain(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_handle_task_failure(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_retry_backoff_millis(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_task_transition_allowed(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_tasks_downstream_of(
     ): Int
@@ -1203,10 +1207,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_fold_event_chain(`payloads`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_handle_task_failure(`facts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_retry_backoff_millis(`attempt`: Int,`seed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_task_transition_allowed(`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_aive_ffi_fn_func_tasks_downstream_of(`tasks`: RustBuffer.ByValue,`failed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_validate_workflow_graph(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1498,10 +1506,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_fold_event_chain() and 0xFFFF) != 26472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_handle_task_failure() and 0xFFFF) != 14466) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_retry_backoff_millis() and 0xFFFF) != 60014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_task_transition_allowed() and 0xFFFF) != 2819) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_tasks_downstream_of() and 0xFFFF) != 56563) {
@@ -5659,6 +5673,496 @@ public object FfiConverterTypeEventChainTip: FfiConverterRustBuffer<EventChainTi
     override fun write(value: EventChainTip, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`count`, buf)
             FfiConverterString.write(value.`tip`, buf)
+    }
+}
+
+
+
+/**
+ * The failing task's run.
+ */
+data class FailingTaskFacts (
+    /**
+     * `TaskDefinition.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `TaskRun.id`.
+     */
+    var `runId`: kotlin.String
+    , 
+    /**
+     * `TaskRun.status`.
+     */
+    var `status`: TaskRunStatusKind
+    , 
+    /**
+     * `TaskRun.attempt`.
+     */
+    var `attempt`: kotlin.Int
+    , 
+    /**
+     * `TaskRun.failedProviders.size`.
+     */
+    var `failedProviders`: kotlin.Int
+    , 
+    /**
+     * `TaskRun.heldAttempts`.
+     */
+    var `heldAttempts`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailingTaskFacts: FfiConverterRustBuffer<FailingTaskFacts> {
+    override fun read(buf: ByteBuffer): FailingTaskFacts {
+        return FailingTaskFacts(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailingTaskFacts) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`runId`) +
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterInt.allocationSize(value.`attempt`) +
+            FfiConverterInt.allocationSize(value.`failedProviders`) +
+            FfiConverterInt.allocationSize(value.`heldAttempts`)
+    )
+
+    override fun write(value: FailingTaskFacts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`runId`, buf)
+            FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterInt.write(value.`attempt`, buf)
+            FfiConverterInt.write(value.`failedProviders`, buf)
+            FfiConverterInt.write(value.`heldAttempts`, buf)
+    }
+}
+
+
+
+/**
+ * What one task failure did. When `refusal` is set nothing else is meaningful.
+ */
+data class FailureAnswer (
+    /**
+     * Set when the step is refused.
+     */
+    var `refusal`: TransitionRefusal?
+    , 
+    /**
+     * What was decided.
+     */
+    var `decision`: FailureDecisionKind
+    , 
+    /**
+     * The role of a `Reassign`.
+     */
+    var `reassignRole`: kotlin.String?
+    , 
+    /**
+     * The journal entries, in order.
+     */
+    var `entries`: List<FailureEntry>
+    , 
+    /**
+     * The failing task's status afterwards.
+     */
+    var `taskStatus`: TaskRunStatusKind
+    , 
+    /**
+     * The failing task's attempt afterwards.
+     */
+    var `attempt`: kotlin.Int
+    , 
+    /**
+     * `retryNotBefore` of a retry that waits.
+     */
+    var `retryNotBefore`: kotlin.Long?
+    , 
+    /**
+     * Whether the next attempt is told why the output was turned back.
+     */
+    var `keepFailureContext`: kotlin.Boolean
+    , 
+    /**
+     * The run's status afterwards, or none when it is left as it is.
+     */
+    var `runStatus`: WorkflowRunStatusKind?
+    , 
+    /**
+     * The tasks that waited on the failure and are Cancelled, in the run's order.
+     */
+    var `cancelled`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureAnswer: FfiConverterRustBuffer<FailureAnswer> {
+    override fun read(buf: ByteBuffer): FailureAnswer {
+        return FailureAnswer(
+            FfiConverterOptionalTypeTransitionRefusal.read(buf),
+            FfiConverterTypeFailureDecisionKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeFailureEntry.read(buf),
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeWorkflowRunStatusKind.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailureAnswer) = (
+            FfiConverterOptionalTypeTransitionRefusal.allocationSize(value.`refusal`) +
+            FfiConverterTypeFailureDecisionKind.allocationSize(value.`decision`) +
+            FfiConverterOptionalString.allocationSize(value.`reassignRole`) +
+            FfiConverterSequenceTypeFailureEntry.allocationSize(value.`entries`) +
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`taskStatus`) +
+            FfiConverterInt.allocationSize(value.`attempt`) +
+            FfiConverterOptionalLong.allocationSize(value.`retryNotBefore`) +
+            FfiConverterBoolean.allocationSize(value.`keepFailureContext`) +
+            FfiConverterOptionalTypeWorkflowRunStatusKind.allocationSize(value.`runStatus`) +
+            FfiConverterSequenceString.allocationSize(value.`cancelled`)
+    )
+
+    override fun write(value: FailureAnswer, buf: ByteBuffer) {
+            FfiConverterOptionalTypeTransitionRefusal.write(value.`refusal`, buf)
+            FfiConverterTypeFailureDecisionKind.write(value.`decision`, buf)
+            FfiConverterOptionalString.write(value.`reassignRole`, buf)
+            FfiConverterSequenceTypeFailureEntry.write(value.`entries`, buf)
+            FfiConverterTypeTaskRunStatusKind.write(value.`taskStatus`, buf)
+            FfiConverterInt.write(value.`attempt`, buf)
+            FfiConverterOptionalLong.write(value.`retryNotBefore`, buf)
+            FfiConverterBoolean.write(value.`keepFailureContext`, buf)
+            FfiConverterOptionalTypeWorkflowRunStatusKind.write(value.`runStatus`, buf)
+            FfiConverterSequenceString.write(value.`cancelled`, buf)
+    }
+}
+
+
+
+/**
+ * One journal entry the failure appends.
+ */
+data class FailureEntry (
+    /**
+     * Which entry.
+     */
+    var `kind`: FailureEntryKind
+    , 
+    /**
+     * The task of a `TaskCancelled`; empty for the others (they are about the failing task).
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * The attempt a `RetryScheduled` starts.
+     */
+    var `nextAttempt`: kotlin.Int
+    , 
+    /**
+     * How long a `RetryScheduled` waits.
+     */
+    var `delayMillis`: kotlin.Long
+    , 
+    /**
+     * The role a `TaskEscalated` reassigned to.
+     */
+    var `role`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureEntry: FfiConverterRustBuffer<FailureEntry> {
+    override fun read(buf: ByteBuffer): FailureEntry {
+        return FailureEntry(
+            FfiConverterTypeFailureEntryKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailureEntry) = (
+            FfiConverterTypeFailureEntryKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterInt.allocationSize(value.`nextAttempt`) +
+            FfiConverterLong.allocationSize(value.`delayMillis`) +
+            FfiConverterOptionalString.allocationSize(value.`role`)
+    )
+
+    override fun write(value: FailureEntry, buf: ByteBuffer) {
+            FfiConverterTypeFailureEntryKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterInt.write(value.`nextAttempt`, buf)
+            FfiConverterLong.write(value.`delayMillis`, buf)
+            FfiConverterOptionalString.write(value.`role`, buf)
+    }
+}
+
+
+
+/**
+ * Everything one task failure is decided from.
+ */
+data class FailureFacts (
+    /**
+     * The failing task's run.
+     */
+    var `task`: FailingTaskFacts
+    , 
+    /**
+     * Its policy.
+     */
+    var `policy`: FailurePolicyFacts
+    , 
+    /**
+     * Why it failed.
+     */
+    var `reason`: FailureReasonKind
+    , 
+    /**
+     * False when this failure is never retried.
+     */
+    var `allowRetry`: kotlin.Boolean
+    , 
+    /**
+     * False when another creature must not take the task.
+     */
+    var `allowReassign`: kotlin.Boolean
+    , 
+    /**
+     * The clock.
+     */
+    var `nowEpochMillis`: kotlin.Long
+    , 
+    /**
+     * Every task of the run, in the run's order.
+     */
+    var `tasks`: List<FailureWaiterFacts>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureFacts: FfiConverterRustBuffer<FailureFacts> {
+    override fun read(buf: ByteBuffer): FailureFacts {
+        return FailureFacts(
+            FfiConverterTypeFailingTaskFacts.read(buf),
+            FfiConverterTypeFailurePolicyFacts.read(buf),
+            FfiConverterTypeFailureReasonKind.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterSequenceTypeFailureWaiterFacts.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailureFacts) = (
+            FfiConverterTypeFailingTaskFacts.allocationSize(value.`task`) +
+            FfiConverterTypeFailurePolicyFacts.allocationSize(value.`policy`) +
+            FfiConverterTypeFailureReasonKind.allocationSize(value.`reason`) +
+            FfiConverterBoolean.allocationSize(value.`allowRetry`) +
+            FfiConverterBoolean.allocationSize(value.`allowReassign`) +
+            FfiConverterLong.allocationSize(value.`nowEpochMillis`) +
+            FfiConverterSequenceTypeFailureWaiterFacts.allocationSize(value.`tasks`)
+    )
+
+    override fun write(value: FailureFacts, buf: ByteBuffer) {
+            FfiConverterTypeFailingTaskFacts.write(value.`task`, buf)
+            FfiConverterTypeFailurePolicyFacts.write(value.`policy`, buf)
+            FfiConverterTypeFailureReasonKind.write(value.`reason`, buf)
+            FfiConverterBoolean.write(value.`allowRetry`, buf)
+            FfiConverterBoolean.write(value.`allowReassign`, buf)
+            FfiConverterLong.write(value.`nowEpochMillis`, buf)
+            FfiConverterSequenceTypeFailureWaiterFacts.write(value.`tasks`, buf)
+    }
+}
+
+
+
+/**
+ * The failing task's retry and escalation policy.
+ */
+data class FailurePolicyFacts (
+    /**
+     * `RetryPolicy.maxAttempts`.
+     */
+    var `maxAttempts`: kotlin.Int
+    , 
+    /**
+     * `RetryPolicy.retryOn`.
+     */
+    var `retryOn`: List<FailureReasonKind>
+    , 
+    /**
+     * `RetryPolicy.includeFailureContext`.
+     */
+    var `includeFailureContext`: kotlin.Boolean
+    , 
+    /**
+     * `TaskDefinition.escalationPolicy`.
+     */
+    var `escalation`: EscalationKind
+    , 
+    /**
+     * The role a `Reassign` names.
+     */
+    var `reassignRole`: kotlin.String?
+    , 
+    /**
+     * `TaskDefinition.optional`.
+     */
+    var `optional`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailurePolicyFacts: FfiConverterRustBuffer<FailurePolicyFacts> {
+    override fun read(buf: ByteBuffer): FailurePolicyFacts {
+        return FailurePolicyFacts(
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeFailureReasonKind.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeEscalationKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailurePolicyFacts) = (
+            FfiConverterInt.allocationSize(value.`maxAttempts`) +
+            FfiConverterSequenceTypeFailureReasonKind.allocationSize(value.`retryOn`) +
+            FfiConverterBoolean.allocationSize(value.`includeFailureContext`) +
+            FfiConverterTypeEscalationKind.allocationSize(value.`escalation`) +
+            FfiConverterOptionalString.allocationSize(value.`reassignRole`) +
+            FfiConverterBoolean.allocationSize(value.`optional`)
+    )
+
+    override fun write(value: FailurePolicyFacts, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`maxAttempts`, buf)
+            FfiConverterSequenceTypeFailureReasonKind.write(value.`retryOn`, buf)
+            FfiConverterBoolean.write(value.`includeFailureContext`, buf)
+            FfiConverterTypeEscalationKind.write(value.`escalation`, buf)
+            FfiConverterOptionalString.write(value.`reassignRole`, buf)
+            FfiConverterBoolean.write(value.`optional`, buf)
+    }
+}
+
+
+
+/**
+ * One task of the run, for the cancel of what waited on a failure.
+ */
+data class FailureWaiterFacts (
+    /**
+     * `TaskDefinition.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `TaskDefinition.dependsOn`.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * `TaskRun.status`, or none for a task of the definition that has no run.
+     */
+    var `status`: TaskRunStatusKind?
+    , 
+    /**
+     * `TaskDefinition.condition is Always` (false for a task the definition lacks).
+     */
+    var `conditionAlways`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureWaiterFacts: FfiConverterRustBuffer<FailureWaiterFacts> {
+    override fun read(buf: ByteBuffer): FailureWaiterFacts {
+        return FailureWaiterFacts(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalTypeTaskRunStatusKind.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailureWaiterFacts) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterOptionalTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterBoolean.allocationSize(value.`conditionAlways`)
+    )
+
+    override fun write(value: FailureWaiterFacts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterOptionalTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterBoolean.write(value.`conditionAlways`, buf)
     }
 }
 
@@ -9890,6 +10394,53 @@ public object FfiConverterTypeTaskStatusFact: FfiConverterRustBuffer<TaskStatusF
 
 
 /**
+ * A status change the task may not make.
+ */
+data class TransitionRefusal (
+    /**
+     * Where the task is.
+     */
+    var `from`: TaskRunStatusKind
+    , 
+    /**
+     * Where the failure would have sent it.
+     */
+    var `to`: TaskRunStatusKind
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTransitionRefusal: FfiConverterRustBuffer<TransitionRefusal> {
+    override fun read(buf: ByteBuffer): TransitionRefusal {
+        return TransitionRefusal(
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TransitionRefusal) = (
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`from`) +
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`to`)
+    )
+
+    override fun write(value: TransitionRefusal, buf: ByteBuffer) {
+            FfiConverterTypeTaskRunStatusKind.write(value.`from`, buf)
+            FfiConverterTypeTaskRunStatusKind.write(value.`to`, buf)
+    }
+}
+
+
+
+/**
  * A task run's `blockingReason.code`, reduced to the codes the settling reads.
  */
 
@@ -10111,6 +10662,163 @@ public object FfiConverterTypeEchoKind: FfiConverterRustBuffer<EchoKind> {
 
 
 /**
+ * Which `EscalationPolicy` a task has.
+ */
+
+enum class EscalationKind {
+    
+    /**
+     * `FailWorkflow`.
+     */
+    FAIL_WORKFLOW,
+    /**
+     * `RequireHumanDecision`.
+     */
+    REQUIRE_HUMAN_DECISION,
+    /**
+     * `Reassign`: the role is `FailurePolicyFacts::reassign_role`.
+     */
+    REASSIGN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEscalationKind: FfiConverterRustBuffer<EscalationKind> {
+    override fun read(buf: ByteBuffer) = try {
+        EscalationKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: EscalationKind) = 4UL
+
+    override fun write(value: EscalationKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What was decided (`FailureDecision`).
+ */
+
+enum class FailureDecisionKind {
+    
+    /**
+     * `Retry`.
+     */
+    RETRY,
+    /**
+     * `RequireHumanDecision`.
+     */
+    REQUIRE_HUMAN_DECISION,
+    /**
+     * `Reassign`.
+     */
+    REASSIGN,
+    /**
+     * `FailWorkflow`.
+     */
+    FAIL_WORKFLOW;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureDecisionKind: FfiConverterRustBuffer<FailureDecisionKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FailureDecisionKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FailureDecisionKind) = 4UL
+
+    override fun write(value: FailureDecisionKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Which journal entry.
+ */
+
+enum class FailureEntryKind {
+    
+    /**
+     * `RetryScheduled`.
+     */
+    RETRY_SCHEDULED,
+    /**
+     * `HumanDecisionRequired`.
+     */
+    HUMAN_DECISION_REQUIRED,
+    /**
+     * `TaskEscalated`.
+     */
+    TASK_ESCALATED,
+    /**
+     * `TaskFailed`.
+     */
+    TASK_FAILED,
+    /**
+     * `WorkflowFailed`.
+     */
+    WORKFLOW_FAILED,
+    /**
+     * `TaskCancelled`.
+     */
+    TASK_CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureEntryKind: FfiConverterRustBuffer<FailureEntryKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FailureEntryKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FailureEntryKind) = 4UL
+
+    override fun write(value: FailureEntryKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Coarse cause of a raw failure message, in Kotlin's `ErrorKind` order (without `NativeCore`, which Kotlin decides itself).
  */
 
@@ -10185,6 +10893,61 @@ public object FfiConverterTypeFailureKind: FfiConverterRustBuffer<FailureKind> {
     override fun allocationSize(value: FailureKind) = 4UL
 
     override fun write(value: FailureKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * `RetryReason`.
+ */
+
+enum class FailureReasonKind {
+    
+    /**
+     * `ProviderFailure`.
+     */
+    PROVIDER_FAILURE,
+    /**
+     * `PlanRejected`.
+     */
+    PLAN_REJECTED,
+    /**
+     * `VerificationFailed`.
+     */
+    VERIFICATION_FAILED,
+    /**
+     * `TestsFailed`.
+     */
+    TESTS_FAILED,
+    /**
+     * `IntegrationConflict`.
+     */
+    INTEGRATION_CONFLICT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureReasonKind: FfiConverterRustBuffer<FailureReasonKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FailureReasonKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FailureReasonKind) = 4UL
+
+    override fun write(value: FailureReasonKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -11923,6 +12686,38 @@ public object FfiConverterOptionalTypeSecondQueryVector: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeTransitionRefusal: FfiConverterRustBuffer<TransitionRefusal?> {
+    override fun read(buf: ByteBuffer): TransitionRefusal? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTransitionRefusal.read(buf)
+    }
+
+    override fun allocationSize(value: TransitionRefusal?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTransitionRefusal.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TransitionRefusal?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTransitionRefusal.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFrameLinkKind: FfiConverterRustBuffer<FrameLinkKind?> {
     override fun read(buf: ByteBuffer): FrameLinkKind? {
         if (buf.get().toInt() == 0) {
@@ -11945,6 +12740,70 @@ public object FfiConverterOptionalTypeFrameLinkKind: FfiConverterRustBuffer<Fram
         } else {
             buf.put(1)
             FfiConverterTypeFrameLinkKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTaskRunStatusKind: FfiConverterRustBuffer<TaskRunStatusKind?> {
+    override fun read(buf: ByteBuffer): TaskRunStatusKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTaskRunStatusKind.read(buf)
+    }
+
+    override fun allocationSize(value: TaskRunStatusKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTaskRunStatusKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TaskRunStatusKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTaskRunStatusKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWorkflowRunStatusKind: FfiConverterRustBuffer<WorkflowRunStatusKind?> {
+    override fun read(buf: ByteBuffer): WorkflowRunStatusKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWorkflowRunStatusKind.read(buf)
+    }
+
+    override fun allocationSize(value: WorkflowRunStatusKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWorkflowRunStatusKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WorkflowRunStatusKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWorkflowRunStatusKind.write(value, buf)
         }
     }
 }
@@ -12289,6 +13148,62 @@ public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeEchoStepRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFailureEntry: FfiConverterRustBuffer<List<FailureEntry>> {
+    override fun read(buf: ByteBuffer): List<FailureEntry> {
+        val len = buf.getInt()
+        return List<FailureEntry>(len) {
+            FfiConverterTypeFailureEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FailureEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFailureEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FailureEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFailureEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFailureWaiterFacts: FfiConverterRustBuffer<List<FailureWaiterFacts>> {
+    override fun read(buf: ByteBuffer): List<FailureWaiterFacts> {
+        val len = buf.getInt()
+        return List<FailureWaiterFacts>(len) {
+            FfiConverterTypeFailureWaiterFacts.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FailureWaiterFacts>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFailureWaiterFacts.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FailureWaiterFacts>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFailureWaiterFacts.write(it, buf)
         }
     }
 }
@@ -13381,6 +14296,34 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskStatusFact.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFailureReasonKind: FfiConverterRustBuffer<List<FailureReasonKind>> {
+    override fun read(buf: ByteBuffer): List<FailureReasonKind> {
+        val len = buf.getInt()
+        return List<FailureReasonKind>(len) {
+            FfiConverterTypeFailureReasonKind.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FailureReasonKind>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFailureReasonKind.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FailureReasonKind>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFailureReasonKind.write(it, buf)
         }
     }
 }
@@ -14486,6 +15429,21 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * What one task's failure does to the run: the decision, the journal entries, and what changed on the task, the run and
+         * what waited on it (`aive_core::workflow::failure`, Kotlin `WorkflowEngine.handleFailure`). One call per failure.
+         */ fun `handleTaskFailure`(`facts`: FailureFacts): FailureAnswer {
+            return FfiConverterTypeFailureAnswer.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_handle_task_failure(
+    
+        
+        FfiConverterTypeFailureFacts.lower(`facts`),_status)
+}
+    )
+    }
+    
+
+        /**
          * How long a creature waits before retrying a provider failure on `attempt` (Kotlin `retryBackoffMillis`): 5 s doubling to
          * 60 s, with up to 20% jitter from `seed` and the attempt; the same every time it is asked. Pure.
          */ fun `retryBackoffMillis`(`attempt`: kotlin.Int, `seed`: kotlin.String): kotlin.Long {
@@ -14513,6 +15471,21 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterSequenceTypeRunTaskFacts.lower(`tasks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `TaskRunTransitions.canTransition`: may a task move from `from` to `to`.
+         */ fun `taskTransitionAllowed`(`from`: TaskRunStatusKind, `to`: TaskRunStatusKind): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_task_transition_allowed(
+    
+        
+        FfiConverterTypeTaskRunStatusKind.lower(`from`),
+        FfiConverterTypeTaskRunStatusKind.lower(`to`),_status)
 }
     )
     }

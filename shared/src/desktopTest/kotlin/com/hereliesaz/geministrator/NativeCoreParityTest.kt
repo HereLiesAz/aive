@@ -2,7 +2,11 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
+import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.BlockingReason
+import com.hereliesaz.geministrator.domain.EscalationPolicy
+import com.hereliesaz.geministrator.domain.RetryPolicy
+import com.hereliesaz.geministrator.domain.RetryReason
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.StepEffect
@@ -24,15 +28,19 @@ import com.hereliesaz.geministrator.events.EventChain
 import com.hereliesaz.geministrator.workflow.OPTIONAL_STEP_SKIPPED
 import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
 import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
+import com.hereliesaz.geministrator.workflow.TaskRunTransitions
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.hereliesaz.geministrator.workflow.cancelledRunView
 import com.hereliesaz.geministrator.workflow.cancelledRunViewInKotlin
 import com.hereliesaz.geministrator.workflow.deriveWorkflowStatus
 import com.hereliesaz.geministrator.workflow.downstreamOf
+import com.hereliesaz.geministrator.workflow.failureStep
+import com.hereliesaz.geministrator.workflow.failureStepInKotlin
 import com.hereliesaz.geministrator.workflow.downstreamOfInKotlin
 import com.hereliesaz.geministrator.workflow.deriveWorkflowStatusInKotlin
 import com.hereliesaz.geministrator.workflow.retryBackoffMillis
 import com.hereliesaz.geministrator.workflow.retryBackoffMillisInKotlin
+import com.hereliesaz.geministrator.workflow.nativeStatus
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.GraphMemoryTool
@@ -790,6 +798,84 @@ class NativeCoreParityTest {
             distinct += kotlin
         }
         assertTrue(distinct.size > 500, "only ${distinct.size} distinct waits")
+    }
+
+    @Test
+    fun theTaskTransitionTableAgreesWithKotlinForEveryPair() {
+        var allowed = 0
+        for (from in TaskRunStatus.entries) for (to in TaskRunStatus.entries) {
+            val kotlin = TaskRunTransitions.canTransition(from, to)
+            assertEquals(kotlin, uniffi.aive_ffi.taskTransitionAllowed(nativeStatus(from), nativeStatus(to)), "Rust and Kotlin disagree on $from -> $to")
+            if (kotlin) allowed++
+        }
+        assertTrue(allowed in 20..100, "only $allowed transitions are allowed")
+    }
+
+    @Test
+    fun aTaskFailureIsHandledTheWayKotlinHandlesIt() {
+        var retries = 0
+        var escalations = 0
+        var reassignments = 0
+        var failedRuns = 0
+        var cancelled = 0
+        var refused = 0
+        for (seed in 1..2000) {
+            val rng = Random(seed)
+            val n = 1 + rng.nextInt(6)
+            val reasonOf = { RetryReason.entries[rng.nextInt(RetryReason.entries.size)] }
+            val tasks = (0 until n).map { i ->
+                val deps = (0 until n).filter { it != i && rng.nextInt(4) == 0 }.map { TaskDefinitionId("t$it") }.toSet()
+                TaskDefinition(
+                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"), dependsOn = deps,
+                    condition = if (rng.nextInt(5) == 0) TaskCondition.OnAnyOutcome(TaskDefinitionId("t0")) else TaskCondition.Always,
+                    retryPolicy = RetryPolicy(maxAttempts = 1 + rng.nextInt(4), retryOn = RetryReason.entries.filter { rng.nextInt(2) == 0 }.toSet(), includeFailureContext = rng.nextInt(3) != 0),
+                    escalationPolicy = when (rng.nextInt(3)) {
+                        0 -> EscalationPolicy.FailWorkflow
+                        1 -> EscalationPolicy.RequireHumanDecision
+                        else -> EscalationPolicy.Reassign(RoleDefinitionId("role${rng.nextInt(3)}"))
+                    },
+                    optional = rng.nextInt(4) == 0,
+                )
+            }
+            val definition = definitionOf(tasks)
+            // A definition may have a task the run has no run for (it still carries the chain).
+            val withRuns = tasks.filterIndexed { i, _ -> i == 0 || rng.nextInt(8) != 0 }
+            val taskRuns = withRuns.associate { task ->
+                val status = if (task.id.value == "t0" && rng.nextInt(4) != 0) listOf(TaskRunStatus.Running, TaskRunStatus.Verifying)[rng.nextInt(2)] else TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)]
+                task.id to TaskRun(
+                    id = TaskRunId("r${task.id.value}-$seed"), taskDefinitionId = task.id, status = status, attempt = 1 + rng.nextInt(5), assignedRoleId = null,
+                    failedProviders = List(rng.nextInt(3)) { AgentProviderId("p$it") }, heldAttempts = rng.nextInt(3),
+                )
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val reason = reasonOf()
+            val allowRetry = rng.nextInt(5) != 0
+            val allowReassign = rng.nextInt(5) != 0
+            val now = rng.nextLong(0, 1_000_000)
+            val failing = TaskDefinitionId("t0")
+            val kotlin = runCatching { failureStepInKotlin(definition, run, failing, reason, now, allowRetry, allowReassign) }
+            val rust = runCatching { failureStep(definition, run, failing, reason, now, allowRetry, allowReassign) }
+            if (kotlin.isFailure) {
+                assertEquals(kotlin.exceptionOrNull()!!::class, rust.exceptionOrNull()?.let { it::class }, "Rust and Kotlin disagree on the refusal for seed $seed")
+                assertEquals(kotlin.exceptionOrNull()!!.message, rust.exceptionOrNull()?.message, "Rust and Kotlin refuse differently for seed $seed")
+                refused++
+                continue
+            }
+            val step = kotlin.getOrThrow()
+            assertEquals(step, rust.getOrThrow(), "Rust and Kotlin disagree for seed $seed: $run")
+            when (step.decision) {
+                is com.hereliesaz.geministrator.workflow.FailureDecision.Retry -> retries++
+                com.hereliesaz.geministrator.workflow.FailureDecision.RequireHumanDecision -> escalations++
+                is com.hereliesaz.geministrator.workflow.FailureDecision.Reassign -> reassignments++
+                com.hereliesaz.geministrator.workflow.FailureDecision.FailWorkflow -> if (step.runStatus != null) failedRuns++
+            }
+            cancelled += step.cancelled.size
+        }
+        assertTrue(retries > 100 && escalations > 50 && reassignments > 50 && failedRuns > 100 && cancelled > 50 && refused > 100,
+            "the cases must cover every outcome (retries $retries, escalations $escalations, reassignments $reassignments, failed runs $failedRuns, cancelled $cancelled, refused $refused)")
     }
 
     @Test
