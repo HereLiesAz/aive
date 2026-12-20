@@ -88,3 +88,24 @@ class SqlMemoryStoreQueueByStatusTest {
         }
     }
 }
+
+class SqlMemoryStoreEpisodeTailTest {
+    @Test
+    fun theTailAfterCountedEpisodesIsReadByPositionAndAChangedStartIsReported() {
+        val file = File.createTempFile("aive-tail", ".db").apply { deleteOnExit() }
+        runBlocking {
+            val store = desktopSqlMemoryStore(file)
+            val episodes = (1..5).map {
+                MemoryEpisode(id = MemoryEpisodeId("e$it"), sourceSessionId = "s$it", userPrompt = "prompt", chunks = emptyList(), createdAtEpochMillis = it.toLong())
+            }
+            store.commit(store.read().revision, MemoryStoreMutation(episodesToAdd = episodes))
+            val ids = episodes.map { it.id }
+            kotlin.test.assertEquals(ids, store.episodeIdsAfter(0, null))
+            kotlin.test.assertEquals(ids.drop(2), store.episodeIdsAfter(2, ids[1]))
+            kotlin.test.assertEquals(emptyList(), store.episodeIdsAfter(5, ids[4]))
+            kotlin.test.assertNull(store.episodeIdsAfter(2, ids[3]), "the second episode is not that one")
+            kotlin.test.assertNull(store.episodeIdsAfter(9, ids[4]), "more counted than held")
+            (store as? ClosableMemoryStore)?.close()
+        }
+    }
+}

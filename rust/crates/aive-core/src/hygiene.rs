@@ -175,7 +175,7 @@ pub struct EchoStep {
 /// Orders strings by UTF-16 code unit, as Kotlin's `String.compareTo` does. Rust's
 /// own `str` order is by code point; the two differ only when a supplementary
 /// character meets a character from U+E000 to U+FFFF.
-fn utf16_cmp(x: &str, y: &str) -> std::cmp::Ordering {
+pub(crate) fn utf16_cmp(x: &str, y: &str) -> std::cmp::Ordering {
     x.encode_utf16().cmp(y.encode_utf16())
 }
 

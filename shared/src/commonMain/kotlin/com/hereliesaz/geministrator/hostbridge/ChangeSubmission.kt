@@ -16,6 +16,10 @@ data class ChangeLimits(
     val maxMessageChars: Int = 120,
     /** How many times one step may be sent changes. */
     val maxSubmissions: Int = 20,
+    /** The most characters one file read returns; a longer file is cut and says so. */
+    val maxReadChars: Int = 60_000,
+    /** The most names one folder listing returns. */
+    val maxListEntries: Int = 200,
 )
 
 /** A whole file the session wants created or replaced. */
@@ -36,6 +40,9 @@ data class WorkspaceOpened(val branch: String, val base: String)
 /** What applying a change did: the commit it made and the paths it changed. */
 data class AppliedChange(val commit: String, val paths: List<String>)
 
+/** What reading one path of a step's working copy gave: a file's text (cut at the limit), or a folder's entry names (a folder's end with `/`). */
+data class WorkspaceRead(val isFolder: Boolean, val text: String, val entries: List<String>, val truncated: Boolean)
+
 /** The step's whole change once the session is finished: the branch, its base and head commits, and the diff between them. */
 data class FinishedWorkspace(val branch: String, val base: String, val head: String, val patch: String)
 
@@ -50,6 +57,12 @@ interface SessionWorkspaces {
 
     /** Applies one validated change and commits it. Throws [ChangeRefusal] when the change does not apply cleanly; the worktree is left as it was. */
     suspend fun apply(offerId: String, change: ValidatedChange): AppliedChange
+
+    /**
+     * Reads one path of the step's working copy as it stands now (the base commit plus every change already sent), for a session that has no copy of its own.
+     * [path] is a plain relative path ("" is the top folder). Throws [ChangeRefusal] in plain words for a missing path, a link, a binary or oversize file or Git's own folder.
+     */
+    suspend fun read(offerId: String, path: String, maxChars: Int, maxEntries: Int): WorkspaceRead
 
     /** Ends the step's worktree. The branch is kept only when it holds a commit; null when nothing was committed. */
     suspend fun finish(offerId: String): FinishedWorkspace?
@@ -209,8 +222,26 @@ object ChangeValidator {
 
     // ---- Paths ---------------------------------------------------------------------------
 
+    /**
+     * Throws [ChangeRefusal] unless [path] is a plain relative path inside the working copy that may be read: the same plain-path rules as a change,
+     * without the hook and pipeline rule (reading one changes nothing). Git's own folder and files are never readable. "" is the top folder.
+     */
+    fun checkReadPath(path: String): String {
+        if (path.isEmpty()) return path
+        return checkPlainPath(path).first
+    }
+
     /** Throws [ChangeRefusal] unless [path] is a plain relative path inside the working copy that the change may touch. */
     fun checkPath(path: String, approvedPlan: String): String {
+        val (_, lower) = checkPlainPath(path)
+        val isProtected = lower.first() in protectedFirstSegments || lower.last() in protectedNames || lower.any { it == "hooks" } && lower.first().startsWith(".")
+        if (isProtected && !planNames(approvedPlan, path)) {
+            throw ChangeRefusal("${path.take(80)} is a hook or build pipeline file. It is accepted only when the plan you approved names it")
+        }
+        return path
+    }
+
+    private fun checkPlainPath(path: String): Pair<String, List<String>> {
         val shown = path.take(80)
         if (path.isEmpty() || path.length > 300) throw ChangeRefusal("A path is empty or too long")
         if (path.any { it.isISOControl() || it == '\\' || it == ':' || it == '*' || it == '?' || it == '"' || it == '<' || it == '>' || it == '|' }) {
@@ -222,11 +253,7 @@ object ChangeValidator {
         val lower = segments.map { it.lowercase().trimEnd('.', ' ') }
         if (lower.any { it == ".git" || it.startsWith("git~") }) throw ChangeRefusal("The path $shown is inside Git's own folder")
         if (lower.last() in gitControlNames) throw ChangeRefusal("$shown controls how Git behaves and is never accepted")
-        val isProtected = lower.first() in protectedFirstSegments || lower.last() in protectedNames || lower.any { it == "hooks" } && lower.first().startsWith(".")
-        if (isProtected && !planNames(approvedPlan, path)) {
-            throw ChangeRefusal("$shown is a hook or build pipeline file. It is accepted only when the plan you approved names it")
-        }
-        return path
+        return path to lower
     }
 
     private fun planNames(plan: String, path: String): Boolean = plan.isNotEmpty() && plan.contains(path, ignoreCase = true)

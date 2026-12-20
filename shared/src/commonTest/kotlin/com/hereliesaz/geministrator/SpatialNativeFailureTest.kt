@@ -1,0 +1,44 @@
+package com.hereliesaz.geministrator
+
+import com.hereliesaz.geministrator.memory.WebGroup
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** A native core that will not load must reach the keeper as a named notice, not as a crash while the world is composed. */
+class SpatialNativeFailureTest {
+    private val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, com.hereliesaz.conveyance.h2g2.H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+    private val spore = SpatialSpore("memory-one", WebGroup.Phrase, "Phrase", 1f, SpatialPoint(1f, -2f, 0f))
+    private val world = SpatialHiveScene("run", "workflow", queen, emptyList(), emptyList(), SpatialMemoryProjection(listOf(spore), emptyList()))
+    private val missing: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory =
+        { _, _, _ -> throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)") }
+
+    @Test
+    fun buildingTheFrameReportsTheNamedFailureInsteadOfThrowing() {
+        val result = world.renderFrameOrNativeFailure(SpatialTissueJournal("run"), selectMemory = missing)
+
+        val failure = result.exceptionOrNull()
+        assertTrue(failure is NativeCoreUnavailable)
+        // The words the error classifier reads as the native-core kind, so the keeper gets the plain message.
+        assertEquals(ErrorKind.NativeCore, classifyError(failure.message.orEmpty()))
+    }
+
+    @Test
+    fun theFrameIsNeverBuiltAnotherWayWhenTheNativeCoreIsMissing() {
+        assertFailsWith<NativeCoreUnavailable> { world.renderFrame(SpatialTissueJournal("run"), selectMemory = missing) }
+    }
+
+    @Test
+    fun otherFailuresStillThrow() {
+        val broken: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { _, _, _ -> error("bug") }
+        assertFailsWith<IllegalStateException> { world.renderFrameOrNativeFailure(SpatialTissueJournal("run"), selectMemory = broken) }
+    }
+
+    @Test
+    fun aWorkingSelectionBuildsTheFrame() {
+        val result = world.renderFrameOrNativeFailure(SpatialTissueJournal("run"))
+
+        assertEquals(listOf("memory-one"), result.getOrThrow().spores.map { it.id })
+    }
+}

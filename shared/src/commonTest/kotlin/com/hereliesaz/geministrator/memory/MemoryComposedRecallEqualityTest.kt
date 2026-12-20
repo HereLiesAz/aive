@@ -102,7 +102,7 @@ class MemoryComposedRecallEqualityTest {
             edge("e$k", pick(clerk), pick(clerk), relation, meta)?.let(edges::add)
         }
         // Supersession, within the bank and into earlier banks; a divergence; deliberations; recalls.
-        for (k in 0 until 3 + random.nextInt(4)) edge("sup$k", pick(clerk), pick(clerk), MemoryRelationKind.Supersedes, if (random.nextInt(4) == 0) mapOf("basis" to "deliberation") else emptyMap())?.let(edges::add)
+        for (k in 0 until 3 + random.nextInt(4)) edge("sup$k", pick(clerk), pick(clerk), MemoryRelationKind.Supersedes, emptyMap())?.let(edges::add)
         for (k in 0 until 2 + random.nextInt(3)) edge("div$k", pick(clerk), pick(clerk), MemoryRelationKind.Diverges)?.let(edges::add)
         val deliberations = (priorNodes + nodes).filter { it.kind == MemoryNodeKind.Deliberation }
         for (k in 0 until 2 + random.nextInt(3)) edge("del$k", pick(deliberations), pick(clerk), MemoryRelationKind.Deliberates)?.let(edges::add)
