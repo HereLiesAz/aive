@@ -258,7 +258,8 @@ fn base_cooldown_millis(kind: ErrorKind) -> u64 {
 /// `retry-after 30s`, a `retry_after` field, or "retry in N seconds".
 /// `ProviderFailover.kt:88-100`.
 pub fn retry_after_millis_in(raw: Option<&str>) -> Option<u64> {
-    let text = raw?.to_lowercase();
+    // ASCII-only folding, as Kotlin's `RegexOption.IGNORE_CASE` does: it keeps the length, so `\D{0,6}` counts the same characters.
+    let text = raw?.to_ascii_lowercase();
     let seconds = retry_after_seconds(&text).or_else(|| retry_in_seconds(&text))?;
     Some(seconds * 1000)
 }
@@ -276,11 +277,16 @@ fn retry_after_seconds(text: &str) -> Option<u64> {
             rest = &rest[1..];
         }
         let mut rest = rest.strip_prefix("after")?;
-        let skipped = rest.bytes().take_while(|b| !b.is_ascii_digit()).count();
-        if skipped > 6 {
+        // `\D{0,6}` counts characters, not bytes.
+        let gap: usize = rest
+            .chars()
+            .take_while(|c| !c.is_ascii_digit())
+            .map(char::len_utf8)
+            .sum();
+        if rest[..gap].chars().count() > 6 {
             return None;
         }
-        rest = &rest[skipped..];
+        rest = &rest[gap..];
         digits_from(rest, 7).map(|(n, _)| n)
     })
 }
@@ -532,5 +538,20 @@ mod tests {
             "more than 6 non-digits between"
         );
         assert_eq!(retry_after_millis_in(None), None);
+    }
+
+    // Kotlin's `\D{0,6}` counts characters and its IGNORE_CASE folds ASCII only; a byte count or a full lowercase would differ.
+    #[test]
+    fn the_retry_after_gap_counts_characters_and_folds_ascii_only() {
+        assert_eq!(
+            retry_after_millis_in(Some("retry after ééé 5")),
+            Some(5_000)
+        );
+        assert_eq!(
+            retry_after_millis_in(Some("retry after İİİ 5")),
+            Some(5_000)
+        );
+        assert_eq!(retry_after_millis_in(Some("RETRY-AFTER: 7")), Some(7_000));
+        assert_eq!(retry_after_millis_in(Some("retry after       5")), None);
     }
 }

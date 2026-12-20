@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.net
 
+import com.hereliesaz.geministrator.backoffRule
+import com.hereliesaz.geministrator.retryAfterHeaderRule
+
 /** A failure that knows how long the remote asked the caller to wait before trying again (its `Retry-After`). */
 interface RetryAfterHint {
     val retryAfterMillis: Long?
@@ -20,7 +23,10 @@ const val MAX_RETRY_AFTER_MILLIS: Long = 5 * 60 * 1000L
  * null when there is none or it is an HTTP date (a date needs a clock the caller may not have, so it falls back to
  * the caller's own backoff).
  */
-fun parseRetryAfterMillis(header: String?): Long? {
+fun parseRetryAfterMillis(header: String?): Long? = retryAfterHeaderRule(header)
+
+/** The Kotlin rule of [parseRetryAfterMillis]: the browser's, and the oracle for `aive_rules::parse_retry_after_millis`. */
+fun parseRetryAfterMillisInKotlin(header: String?): Long? {
     val seconds = header?.trim()?.toLongOrNull() ?: return null
     if (seconds < 0) return null
     return minOf(seconds, MAX_RETRY_AFTER_MILLIS / 1000L) * 1000L
@@ -44,6 +50,14 @@ fun Throwable.retryAfterHintMillis(): Long? {
  * [MAX_RETRY_AFTER_MILLIS]).
  */
 fun backoffMillis(
+    consecutiveFailures: Int,
+    retryAfterMillis: Long? = null,
+    baseMillis: Long = 1_000L,
+    capMillis: Long = 60_000L,
+): Long = backoffRule(consecutiveFailures, retryAfterMillis, baseMillis, capMillis)
+
+/** The Kotlin rule of [backoffMillis]: the browser's, and the oracle for `aive_rules::backoff_millis`. */
+fun backoffMillisInKotlin(
     consecutiveFailures: Int,
     retryAfterMillis: Long? = null,
     baseMillis: Long = 1_000L,

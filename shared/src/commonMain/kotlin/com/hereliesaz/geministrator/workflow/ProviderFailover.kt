@@ -2,6 +2,9 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.ErrorKind
 import com.hereliesaz.geministrator.classifyError
+import com.hereliesaz.geministrator.conclusiveRule
+import com.hereliesaz.geministrator.cooldownRule
+import com.hereliesaz.geministrator.failOverRule
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -42,7 +45,11 @@ object ProviderFailover {
      * would only spend the same content on a second service. [ErrorKind.NoAgent] is not a failure of
      * a provider at all (nothing connected can do the job).
      */
-    fun shouldFailOver(kind: ErrorKind): Boolean = when (kind) {
+    fun shouldFailOver(kind: ErrorKind): Boolean =
+        if (kind == ErrorKind.NativeCore) shouldFailOverInKotlin(kind) else failOverRule(kind)
+
+    /** The Kotlin rule of [shouldFailOver]: the browser's, and the oracle the Rust port (`aive_rules::should_fail_over`) is tested against. */
+    fun shouldFailOverInKotlin(kind: ErrorKind): Boolean = when (kind) {
         ErrorKind.KeyRejected,
         ErrorKind.OutOfCredit,
         ErrorKind.RateLimited,
@@ -65,14 +72,20 @@ object ProviderFailover {
      * Whether a failure of [kind] is conclusive: the Source will fail the same way until the keeper acts (a rejected key, a spent balance), so
      * it is switched off rather than tried again each time. A rate limit, an outage or a timeout clears on its own and is not conclusive.
      */
-    fun isConclusive(kind: ErrorKind): Boolean = kind == ErrorKind.KeyRejected || kind == ErrorKind.OutOfCredit
+    fun isConclusive(kind: ErrorKind): Boolean = if (kind == ErrorKind.NativeCore) false else conclusiveRule(kind)
+
+    /** The Kotlin rule of [isConclusive]: the browser's, and the oracle for `aive_rules::is_conclusive`. */
+    fun isConclusiveInKotlin(kind: ErrorKind): Boolean = kind == ErrorKind.KeyRejected || kind == ErrorKind.OutOfCredit
 
     /**
      * How long a provider that failed this way is passed over while another one can do the work.
      * A spent balance or a rejected key stays that way until the keeper acts, so those wait longest;
      * a rate limit or a provider-side hiccup clears on its own.
      */
-    fun cooldownMillis(kind: ErrorKind): Long = when (kind) {
+    fun cooldownMillis(kind: ErrorKind): Long = cooldownMillis(kind, null, 0.0)
+
+    /** The Kotlin rule of the kind's own cooldown, the part of [cooldownMillisInKotlin] that needs no text. */
+    private fun kindCooldownMillis(kind: ErrorKind): Long = when (kind) {
         ErrorKind.OutOfCredit, ErrorKind.KeyRejected -> 30 * MINUTE
         ErrorKind.ServerError -> 2 * MINUTE
         ErrorKind.Blocked -> 5 * MINUTE
@@ -105,8 +118,12 @@ object ProviderFailover {
      * what the provider asked for when it said (a rate limit or an outage only; capped at [MAX_COOLDOWN_MILLIS]), plus up to a
      * quarter more by [jitter] (0..1) so several clients do not come back in the same second. Zero stays zero. Pure.
      */
-    fun cooldownMillis(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long {
-        val base = cooldownMillis(kind)
+    fun cooldownMillis(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long =
+        if (kind == ErrorKind.NativeCore) 0L else cooldownRule(kind, raw, jitter)
+
+    /** The Kotlin rule of [cooldownMillis]: the browser's, and the oracle for `aive_rules::cooldown_millis`. */
+    fun cooldownMillisInKotlin(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long {
+        val base = kindCooldownMillis(kind)
         if (base <= 0L) return 0L
         val asked = if (kind == ErrorKind.RateLimited || kind == ErrorKind.ServerError) retryAfterMillisIn(raw) else null
         val wait = minOf(maxOf(base, asked ?: 0L), MAX_COOLDOWN_MILLIS)
