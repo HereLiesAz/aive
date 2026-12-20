@@ -1601,7 +1601,8 @@ class ApplicationRuntime private constructor(
                 templates = com.hereliesaz.geministrator.template.DeviceTemplates.catalog(),
             )
         } catch (failure: IllegalArgumentException) {
-            return@withLock failure.message ?: getString(Res.string.rt_steps_not_accepted)
+            com.hereliesaz.geministrator.log.AppLog.record("Runtime", "Steps not accepted: ${failure.message}")
+            return@withLock failure.message?.takeIf { isPlainReason(it) } ?: getString(Res.string.rt_steps_not_accepted)
         }
         val appended = com.hereliesaz.geministrator.orchestration.RunExtension.append(definition, built, extension.map { it.id }.toSet())
         val ready = when (appended) {
@@ -1739,7 +1740,8 @@ class ApplicationRuntime private constructor(
         val tasks = try {
             extendedTasksFor(definition, run, currentSteps, extension, "Add the steps of the approved plan to the run.")
         } catch (failure: IllegalArgumentException) {
-            return@withLock failure.message ?: getString(Res.string.rt_steps_not_accepted)
+            com.hereliesaz.geministrator.log.AppLog.record("Runtime", "Steps not accepted: ${failure.message}")
+            return@withLock failure.message?.takeIf { isPlainReason(it) } ?: getString(Res.string.rt_steps_not_accepted)
         }
         amendRunLocked(tasks)
     }
@@ -2750,6 +2752,7 @@ class ApplicationRuntime private constructor(
         val message = failure.message
             ?.takeIf(String::isNotBlank)
             ?: failure::class.simpleName.orEmpty().ifBlank { "Runtime failure" }
+        com.hereliesaz.geministrator.log.AppLog.record("Runtime", "Startup failure: $message")
         publisher.publish(
             when (failure) {
                 is ApplicationRuntimeFailure.Disconnected -> ApplicationRuntimeState.Disconnected(message)

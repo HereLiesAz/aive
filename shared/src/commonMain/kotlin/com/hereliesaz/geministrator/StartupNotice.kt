@@ -89,7 +89,7 @@ internal fun StartupNoticeCard(
                     HudCaption(stringResource(Res.string.startup_something_went_wrong))
                     Text(stringResource(Res.string.startup_your_saved_hives_could_not_b), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
                     if (notice.reason.isNotEmpty()) {
-                        Text(notice.reason, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim))
+                        Text(plainFailureLine(notice.reason), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         HudAction(stringResource(Res.string.startup_try_again), onRetry, tag = "startup-retry")
