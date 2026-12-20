@@ -7,14 +7,30 @@ internal data class DrawnMemory(val spores: List<SpatialSpore>, val associations
 internal const val SPATIAL_NEAR_FOCUS_SHARE = 3f / 5f
 
 /**
- * Which of a memory's spores and links are drawn when there are more than the budget ([maxSpores], [maxAssociations]).
+ * What the world draws of the memory network ([drawnMemoryInKotlin] says how it chooses).
+ *
+ * On Android and the desktop this is one call into Rust (`aive_core::memory_draw::drawn_memory` through `rust/crates/aive-ffi`):
+ * the whole memory goes across in one batch and indices come back; if the native library cannot be loaded it throws
+ * [NativeCoreUnavailable] and does not fall back. The browser has no native library (docs/NATIVE-LIBRARIES.md), so there it is
+ * [drawnMemoryInKotlin]. `NativeCoreParityTest` keeps them equal.
+ */
+internal expect fun drawnMemory(
+    spores: List<SpatialSpore>,
+    associations: List<SpatialAssociation>,
+    focus: SpatialPoint?,
+    maxSpores: Int = SPATIAL_MAX_SPORES,
+    maxAssociations: Int = SPATIAL_MAX_ASSOCIATIONS,
+): DrawnMemory
+
+/**
+ * The Kotlin rule, kept for the web build and as the oracle the Rust port is tested against. Which of a memory's spores and links are drawn when there are more than the budget ([maxSpores], [maxAssociations]).
  *
  * Without a [focus] (nothing selected) the strongest are drawn, as before. With one (the selected creature, or the note a
  * keeper is looking at) most of the budget goes to what lies nearest it, so the part of the network being looked at is whole and
  * the rest thins, and the strongest across the whole network still fill the remainder so its overall shape holds. Links are kept
  * only when both ends are drawn, strongest first. Deterministic: ties break on id.
  */
-internal fun drawnMemory(
+internal fun drawnMemoryInKotlin(
     spores: List<SpatialSpore>,
     associations: List<SpatialAssociation>,
     focus: SpatialPoint?,

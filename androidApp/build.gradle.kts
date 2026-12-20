@@ -233,6 +233,10 @@ android {
         resValue("string", "aive_pollinations_oauth_client_id", providers.gradleProperty("aive.pollinationsOAuthClientId").orElse("").get())
         versionCode = providers.gradleProperty("app.versionCode").get().toInt()
         versionName = providers.gradleProperty("app.versionName").get()
+        // aive-ffi (the native core the app cannot run without) has no 32-bit build, and LiteRT-LM ships arm64-v8a and x86_64 only.
+        // Packaging only those ABIs makes Play's device catalogue exclude 32-bit-only phones instead of installing an app that
+        // fails with "Aive native core" at start. The 32-bit libraries are still built by the tasks above for the build checks.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     // AGP 9.4 no longer permits Provider instances through the legacy SourceSet API.

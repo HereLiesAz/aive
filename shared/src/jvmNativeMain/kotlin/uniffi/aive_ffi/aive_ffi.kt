@@ -736,6 +736,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_advance_echo_balances(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
+    ): Int
     external fun ffi_aive_ffi_uniffi_contract_version(
     ): Int
 
@@ -755,6 +757,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_aive_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -879,6 +883,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_advance_echo_balances() and 0xFFFF) != 9984) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1046,6 +1053,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 /**
  * @suppress
  */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1097,6 +1127,116 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         val byteBuf = toUtf8(value)
         buf.putInt(byteBuf.limit())
         buf.put(byteBuf)
+    }
+}
+
+
+
+/**
+ * One memory link, flat.
+ */
+data class AssociationRecord (
+    /**
+     * Kotlin `SpatialAssociation.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * Spore id at one end.
+     */
+    var `from`: kotlin.String
+    , 
+    /**
+     * Spore id at the other end.
+     */
+    var `to`: kotlin.String
+    , 
+    /**
+     * Strength.
+     */
+    var `weight`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAssociationRecord: FfiConverterRustBuffer<AssociationRecord> {
+    override fun read(buf: ByteBuffer): AssociationRecord {
+        return AssociationRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AssociationRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`to`) +
+            FfiConverterFloat.allocationSize(value.`weight`)
+    )
+
+    override fun write(value: AssociationRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`to`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+    }
+}
+
+
+
+/**
+ * Which spores and links to draw, as indices into the lists that were sent, in drawing order.
+ */
+data class DrawnIndices (
+    /**
+     * Indices into the spores, strongest first.
+     */
+    var `spores`: List<kotlin.UInt>
+    , 
+    /**
+     * Indices into the associations, strongest first.
+     */
+    var `associations`: List<kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDrawnIndices: FfiConverterRustBuffer<DrawnIndices> {
+    override fun read(buf: ByteBuffer): DrawnIndices {
+        return DrawnIndices(
+            FfiConverterSequenceUInt.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DrawnIndices) = (
+            FfiConverterSequenceUInt.allocationSize(value.`spores`) +
+            FfiConverterSequenceUInt.allocationSize(value.`associations`)
+    )
+
+    override fun write(value: DrawnIndices, buf: ByteBuffer) {
+            FfiConverterSequenceUInt.write(value.`spores`, buf)
+            FfiConverterSequenceUInt.write(value.`associations`, buf)
     }
 }
 
@@ -1190,6 +1330,61 @@ public object FfiConverterTypeEchoStepRecord: FfiConverterRustBuffer<EchoStepRec
 
 
 /**
+ * A point in the world.
+ */
+data class PointRecord (
+    /**
+     * x.
+     */
+    var `x`: kotlin.Float
+    , 
+    /**
+     * y.
+     */
+    var `y`: kotlin.Float
+    , 
+    /**
+     * z.
+     */
+    var `z`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePointRecord: FfiConverterRustBuffer<PointRecord> {
+    override fun read(buf: ByteBuffer): PointRecord {
+        return PointRecord(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PointRecord) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`z`)
+    )
+
+    override fun write(value: PointRecord, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`z`, buf)
+    }
+}
+
+
+
+/**
  * One role's Echo balance, in hundredths of a point.
  */
 data class RoleBalance (
@@ -1231,6 +1426,77 @@ public object FfiConverterTypeRoleBalance: FfiConverterRustBuffer<RoleBalance> {
     override fun write(value: RoleBalance, buf: ByteBuffer) {
             FfiConverterString.write(value.`role`, buf)
             FfiConverterInt.write(value.`hundredths`, buf)
+    }
+}
+
+
+
+/**
+ * One memory spore, flat: what the world needs to choose what to draw.
+ */
+data class SporeRecord (
+    /**
+     * Kotlin `SpatialSpore.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * Strength.
+     */
+    var `weight`: kotlin.Float
+    , 
+    /**
+     * World x.
+     */
+    var `x`: kotlin.Float
+    , 
+    /**
+     * World y.
+     */
+    var `y`: kotlin.Float
+    , 
+    /**
+     * World z.
+     */
+    var `z`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSporeRecord: FfiConverterRustBuffer<SporeRecord> {
+    override fun read(buf: ByteBuffer): SporeRecord {
+        return SporeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SporeRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterFloat.allocationSize(value.`weight`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`z`)
+    )
+
+    override fun write(value: SporeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`z`, buf)
     }
 }
 
@@ -1408,6 +1674,94 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointRecord?> {
+    override fun read(buf: ByteBuffer): PointRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePointRecord.read(buf)
+    }
+
+    override fun allocationSize(value: PointRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePointRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PointRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePointRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
+    override fun read(buf: ByteBuffer): List<kotlin.UInt> {
+        val len = buf.getInt()
+        return List<kotlin.UInt>(len) {
+            FfiConverterUInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.UInt>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterUInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.UInt>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<List<AssociationRecord>> {
+    override fun read(buf: ByteBuffer): List<AssociationRecord> {
+        val len = buf.getInt()
+        return List<AssociationRecord>(len) {
+            FfiConverterTypeAssociationRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AssociationRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAssociationRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AssociationRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAssociationRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<List<EchoStepRecord>> {
     override fun read(buf: ByteBuffer): List<EchoStepRecord> {
         val len = buf.getInt()
@@ -1457,6 +1811,34 @@ public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<R
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<SporeRecord>> {
+    override fun read(buf: ByteBuffer): List<SporeRecord> {
+        val len = buf.getInt()
+        return List<SporeRecord>(len) {
+            FfiConverterTypeSporeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SporeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSporeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SporeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSporeRecord.write(it, buf)
+        }
+    }
+}
         /**
          * The ABI version this library was built with.
          */ fun `abiVersion`(): kotlin.UInt {
@@ -1487,6 +1869,25 @@ public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<R
         
         FfiConverterSequenceTypeRoleBalance.lower(`balances`),
         FfiConverterSequenceTypeEchoStepRecord.lower(`steps`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Chooses which memory spores and links the world draws (`aive_core::memory_draw::drawn_memory`,
+         * Kotlin `drawnMemory`): the whole memory in, indices out, one crossing per render frame build.
+         */ fun `drawnMemoryIndices`(`spores`: List<SporeRecord>, `associations`: List<AssociationRecord>, `focus`: PointRecord?, `maxSpores`: kotlin.UInt, `maxAssociations`: kotlin.UInt): DrawnIndices {
+            return FfiConverterTypeDrawnIndices.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_drawn_memory_indices(
+    
+        
+        FfiConverterSequenceTypeSporeRecord.lower(`spores`),
+        FfiConverterSequenceTypeAssociationRecord.lower(`associations`),
+        FfiConverterOptionalTypePointRecord.lower(`focus`),
+        FfiConverterUInt.lower(`maxSpores`),
+        FfiConverterUInt.lower(`maxAssociations`),_status)
 }
     )
     }

@@ -193,6 +193,7 @@ internal fun HiveDependencyEditor(
                 onAgent = { pick(TaskDefinitionId(it)) },
                 onEmpty = { if (!picking && !saving) { selected = null; strandPicked = null } },
                 onFailure = { renderFailed = true },
+                onNativeCoreUnavailable = { renderFailed = true },
                 editingCopy = true,
                 previewStrand = pending?.let { from -> selected?.let { to -> from.value to to.value } },
                 onStrand = if (picking || saving) null else { from: String ->

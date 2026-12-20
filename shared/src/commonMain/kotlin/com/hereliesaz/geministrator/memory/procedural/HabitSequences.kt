@@ -34,9 +34,13 @@ object HabitSequences {
      * instant is skipped, because its order is not known. A sequence contained in a longer one seen
      * in exactly the same runs is left out; the longer one says more.
      */
-    fun form(traces: List<ProcedureTrace>, settings: HabitSettings = HabitSettings()): List<FormedSequence> {
+    fun form(traces: List<ProcedureTrace>, settings: HabitSettings = HabitSettings()): List<FormedSequence> =
+        formFrom(HabitFormation.executions(traces), settings)
+
+    /** [form] from executions already reduced from receipts (one per finished use), so no receipt need be held. */
+    internal fun formFrom(executionList: List<HabitFormation.Execution>, settings: HabitSettings = HabitSettings()): List<FormedSequence> {
         val tallies = mutableMapOf<Window, Tally>()
-        HabitFormation.executions(traces)
+        executionList
             .groupBy { it.workflowId }
             .forEach { (run, executions) ->
                 val ordered = executions.sortedWith(compareBy({ it.atEpochMillis }, { it.operation }))
