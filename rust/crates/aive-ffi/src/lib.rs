@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 pub mod consolidate;
 pub mod habits;
+pub mod habits_formation;
 pub mod memory;
 pub mod runtime;
 pub mod workflow;

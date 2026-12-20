@@ -29,7 +29,7 @@ import uniffi.aive_ffi.ProcedureMutationRecord
 private val bodies = Json { encodeDefaults = true; ignoreUnknownKeys = false }
 
 /** Runs [block] on the native core; a refusal is [NativeCoreUnavailable], except an invalid write, which is what [InMemoryProcedureStore] would throw. */
-private fun <T> native(block: () -> T): T {
+internal fun <T> native(block: () -> T): T {
     NativeCore.require()
     return try {
         block()
