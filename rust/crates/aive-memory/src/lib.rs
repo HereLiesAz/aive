@@ -5,3 +5,5 @@ pub mod bank;
 pub mod consolidate;
 pub mod habits;
 pub mod recall;
+pub mod web;
+pub mod web_layout;

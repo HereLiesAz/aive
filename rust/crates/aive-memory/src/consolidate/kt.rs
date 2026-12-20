@@ -140,6 +140,50 @@ pub fn cmp_f64(a: f64, b: f64) -> Ordering {
     a.total_cmp(&b)
 }
 
+/// Java `Float.toString` (what Kotlin's `Float.toString()` prints; JDK 19 and later print the shortest digits that identify the value):
+/// plain decimal from `1e-3` up to `1e7` with at least one fractional digit, otherwise `d.dddE±n`.
+pub fn java_f32_string(value: f32) -> String {
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    if value == 0.0 {
+        return if value.is_sign_negative() {
+            "-0.0"
+        } else {
+            "0.0"
+        }
+        .into();
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    // Rust's `{:e}` gives the shortest round-trip digits as `d.ddde±n`.
+    let sci = format!("{:e}", value.abs());
+    let (mantissa, exponent) = sci.split_once('e').expect("exponent");
+    let exponent: i32 = exponent.parse().expect("exponent digits");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let abs = value.abs();
+    if (1e-3..1e7).contains(&abs) {
+        let point = exponent + 1;
+        let body = if point <= 0 {
+            format!("0.{}{}", "0".repeat((-point) as usize), digits)
+        } else if point as usize >= digits.len() {
+            format!("{}{}.0", digits, "0".repeat(point as usize - digits.len()))
+        } else {
+            format!(
+                "{}.{}",
+                &digits[..point as usize],
+                &digits[point as usize..]
+            )
+        };
+        format!("{sign}{body}")
+    } else {
+        let frac = if digits.len() > 1 { &digits[1..] } else { "0" };
+        format!("{sign}{}.{frac}E{exponent}", &digits[..1])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +213,25 @@ mod tests {
                 && !is_whitespace(b'a' as u16)
         );
         assert!(is_blank("") && is_blank(" \u{a0}\t") && !is_blank(" x"));
+    }
+
+    #[test]
+    fn java_float_strings() {
+        for (v, s) in [
+            (1.0f32, "1.0"),
+            (0.5, "0.5"),
+            (0.001, "0.001"),
+            (0.000_1, "1.0E-4"),
+            (1.0e7, "1.0E7"),
+            (9_999_999.0, "9999999.0"),
+            (123_456.7, "123456.7"),
+            (0.88, "0.88"),
+            (-2.5, "-2.5"),
+            (0.0, "0.0"),
+            (3.4028235e38, "3.4028235E38"),
+            (1.0e-10, "1.0E-10"),
+        ] {
+            assert_eq!(super::java_f32_string(v), s, "{v}");
+        }
     }
 }
