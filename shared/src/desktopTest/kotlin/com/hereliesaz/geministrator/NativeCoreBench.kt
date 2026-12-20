@@ -8,6 +8,7 @@ import kotlin.random.Random
  * `./gradlew :shared:benchAiveFfi`. Prints the median of 25 timed batches after a JIT warm-up. A phone is not measured here.
  */
 fun main() {
+    benchDrawnMemory()
     val roles = (0 until 12).map { RoleDefinitionId("role-$it") }
     val kinds = EchoStepKind.entries
     println("EchoHistory step application, median microseconds per call (JVM ${System.getProperty("java.vm.name")} ${System.getProperty("java.version")}, ${System.getProperty("os.name")} ${System.getProperty("os.arch")})")
@@ -37,5 +38,37 @@ fun main() {
         val kotlin = median { applyEchoStepsInKotlin(balances, steps) }
         val rust = median { applyEchoSteps(balances, steps) }
         println("%5d | %9.1f | %9.1f | %.2fx".format(size, kotlin, rust, rust / kotlin))
+    }
+}
+
+/** The world's memory selection at the sizes a long-lived memory reaches, Rust against Kotlin (the budget is 1,200 spores and 3,000 links). */
+private fun benchDrawnMemory() {
+    println("drawnMemory (focus set), median microseconds per call, JVM ${System.getProperty("java.vm.name")}")
+    println("spores/links | kotlin us | rust us (incl. marshalling) | rust/kotlin")
+    for ((sporeCount, linkCount) in listOf(1_000 to 2_000, 10_000 to 30_000, 50_000 to 150_000)) {
+        val rng = Random(sporeCount)
+        val spores = List(sporeCount) {
+            SpatialSpore("spore-$it", com.hereliesaz.geministrator.memory.WebGroup.Phrase, "note", rng.nextFloat() * 1.5f,
+                SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 10f, rng.nextFloat() * 40f - 20f))
+        }
+        val links = List(linkCount) {
+            SpatialAssociation("link-$it", spores[rng.nextInt(sporeCount)].id, spores[rng.nextInt(sporeCount)].id, "near", rng.nextFloat(), emptyList())
+        }
+        val focus = SpatialPoint(1f, 1f, 1f)
+        check(drawnMemoryInKotlin(spores, links, focus) == drawnMemory(spores, links, focus)) { "parity broken at $sporeCount spores" }
+        fun median(block: () -> Unit): Double {
+            val inner = (2_000_000 / (sporeCount + linkCount)).coerceIn(2, 200)
+            repeat(inner) { block() }
+            val samples = DoubleArray(15) {
+                val t0 = System.nanoTime()
+                repeat(inner) { block() }
+                (System.nanoTime() - t0) / 1_000.0 / inner
+            }
+            samples.sort()
+            return samples[samples.size / 2]
+        }
+        val kotlin = median { drawnMemoryInKotlin(spores, links, focus) }
+        val rust = median { drawnMemory(spores, links, focus) }
+        println("%6d/%6d | %9.1f | %9.1f | %.2fx".format(sporeCount, linkCount, kotlin, rust, rust / kotlin))
     }
 }

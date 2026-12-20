@@ -129,6 +129,14 @@ class SqlMemoryStore(
 
     override suspend fun episodeIds(): List<MemoryEpisodeId> = mutex.withLock { queries.allEpisodeIds().awaitAsList().map { MemoryEpisodeId(it) } }
 
+    override suspend fun episodeIdsAfter(counted: Int, last: MemoryEpisodeId?): List<MemoryEpisodeId>? = mutex.withLock {
+        if (counted > 0) {
+            val atPosition = queries.episodeIdAtPosition((counted - 1).toLong()).awaitAsOneOrNull() ?: return@withLock null
+            if (atPosition != last?.value) return@withLock null
+        }
+        queries.episodeIdsFromPosition(counted.toLong()).awaitAsList().map { MemoryEpisodeId(it) }
+    }
+
     override suspend fun episodesByIds(ids: Collection<MemoryEpisodeId>): List<MemoryEpisode> = mutex.withLock {
         ids.map { it.value }.distinct().chunked(ID_CHUNK).flatMap { chunk ->
             queries.episodesByIds(chunk).awaitAsList().map { decodeRow(MemoryEpisode.serializer(), it) }

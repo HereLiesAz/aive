@@ -17,7 +17,7 @@ class RemoteTransportTest {
         assertEquals("/remote/v1/join", t.route("POST", "/sessions/join", """{"sessionId":"s","role":"r"}""")!!.first)
         assertTrue("\"code\":\"ABCD-EFGH\"" in t.route("POST", "/sessions/join", """{"sessionId":"s"}""")!!.second)
         assertEquals("/remote/v1/roles", t.route("GET", "/roles", null)!!.first)
-        for (action in listOf("status", "next-task", "results", "changes", "leave")) {
+        for (action in listOf("status", "next-task", "results", "changes", "read-file", "leave")) {
             assertEquals("/remote/v1/sessions/sess-1/$action", t.route("POST", "/sessions/sess-1/$action", """{"sessionKey":"k"}""")!!.first)
         }
         for ((method, path) in listOf(

@@ -95,6 +95,8 @@ internal fun SpatialHiveField(
     editingCopy: Boolean = false,
     previewStrand: Pair<String, String>? = null,
     onStrand: ((String) -> Unit)? = null,
+    /** The native core could not build the world: its named reason, to show the keeper (the world is not drawn some other way). */
+    onNativeCoreUnavailable: (String) -> Unit = {},
 ) {
     val controller = LocalSpatialHiveMemory.current.takeUnless { editingCopy }
     key(run.id, controller) {
@@ -190,7 +192,14 @@ internal fun SpatialHiveField(
         val focusPoint = marked?.position ?: memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.position
         // A strained device builds the world Lean whatever it could bear; the keeper's own Cinematic is left alone.
         val builtQuality = if (DeviceResources.auto && DeviceResources.levers.leanWorld && quality == SpatialQuality.Balanced) SpatialQuality.Lean else quality
-        val frame = remember(scene, journal, movers, builtQuality, previewStrand, focusPoint) { scene.renderFrame(journal, movers, builtQuality, previewStrand, focusPoint) }
+        val frameOrFailure = remember(scene, journal, movers, builtQuality, previewStrand, focusPoint) { scene.renderFrameOrNativeFailure(journal, movers, builtQuality, previewStrand, focusPoint) }
+        val frame = frameOrFailure.getOrNull()
+        if (frame == null) {
+            val reason = frameOrFailure.exceptionOrNull()?.message ?: "Aive native core unavailable"
+            val report by rememberUpdatedState(onNativeCoreUnavailable)
+            LaunchedEffect(reason) { report(reason) }
+            return@key Unit
+        }
         val moverOffsets = movers.map { it.positionAt(clock) }
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()

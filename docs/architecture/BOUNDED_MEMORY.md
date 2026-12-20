@@ -90,15 +90,23 @@ How to read it. Without a budget the old four-tool cap's thrashing is gone (192 
 
 Expected counts (8-bank chain + 8 lone banks, 1,500 each, no budget): builds 23 -> 16, bank-units indexed 51 -> 16, peak bank-units alive 51 -> 16, instances covering one chain bank 2..8 -> 1, whole-bank reads over the 16 recalls 262 -> 16, selected-bank publish x3 72 -> at most 8. These are the test's assertions; the numbers were not run locally (the owner's rule: CI builds and tests), so the table above still shows the first slice's measurements.
 
+**Built in the third slice (2026-12-20; not compiled or run locally, Gradle runs only in CI)**
+
+- `history` reads by key (`historyOfKeyed`: `edgesTouching`, `nodesByIds`) instead of merging the lineage; `MemoryHistoryKeyedEqualityTest` compares it with `historyOf` over the merged snapshot.
+- `webSourceForRun` reads the layer's cached lineage merge instead of building a new one per call.
+- The planner's bisociation candidates read one lineage at a time (`BisociateAction.plannerPairsOf`), never every bank's snapshot together.
+- The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) keep the 64 most recently used workflows (`RecentlyUsedMap`). They are derived caches: a dropped entry is rebuilt on demand and no result changes; nothing in them is memory.
+- `summarize` reads only the episode ids after the ones already counted (`MemoryStore.episodeIdsAfter`, a position read in SQL), not the whole id column.
+
+**Decision: the vector index (the owner's design, stated as an overrulable default).** `Memory-Layer-Owner-Design.md` says "included by heredity" means searched, never copied or written into another bank, every retained bank takes part, and `VECTOR_STORES.md` fixes the index kinds by size with exact re-rank. A composition of per-bank approximate indexes would not rank as one index over the lineage does, and results must not change, so: **one similarity index per lineage view, built from the saved per-bank vectors; no vector is ever written into an ancestor's bank.** Today `LineageMemoryStore.vectors` saves into the reading workflow's own bank (a cache of work, `VectorStores.md`), never an ancestor's; storage is never the concern. The index is a derived cache held under `RecallIndexBudget`, so RAM stays bounded by the budget, not by the lineage's size.
+
 **Still not built**
 
-1. The similarity (vector) index is still one per tool: an approximate index (HNSW, quantized, sign-bit) over a merged lineage and a composition of per-bank ones would not rank identically, and saving each vector in its owner's bank writes into an ancestor's bank. Needs a decision before it can be done without changing results.
-2. As-of recall, `history`, `roleLessons`, `webSource`, `bisociate` and the UI snapshot still merge or read the lineage whole.
-3. `SqlMemoryStore.loadUnlocked` still caches a whole bank snapshot, and a bank index still holds its snapshot.
-4. Per-bank edge tables (`edgesAt`) are built per bank, but a bank whose revision moves is indexed again whole; no incremental update yet.
-5. The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) are unbounded in the number of workflows.
-6. `LineageMemoryStore.vectors` writes an ancestor's memory's vector into each descendant (storage only).
-7. Not tried on a device.
+1. `SqlMemoryStore.loadUnlocked` still caches a whole bank snapshot, and a bank index still holds its snapshot. Caches and merges key on snapshot identity (`===`), so dropping the cache without the revision-token step (Order, 1) would rebuild them on every read.
+2. As-of recall and the UI `snapshot` still read the lineage whole; `roleLessons` reads a role bank's lineage (only lesson episodes live there); `markMergeContrasts` compares married ancestries over the merged view.
+3. Per-bank edge tables are built per bank, but a bank whose revision moves is indexed again whole; no incremental update yet.
+4. The "generations reach" setting (a limit on how many ancestor generations a cache covers; default unlimited, never a limit on what is stored or deleted) is not built: it would change which banks recall reads when set, needs a generation depth in `MemoryLineage`, and the budget and the recently-used bound already keep RAM bounded without changing results.
+5. Not tried on a device.
 
 ## Order
 

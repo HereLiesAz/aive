@@ -32,6 +32,13 @@ data class ProcedureMutation(
 /** Revisions prevent one candidate writer from overwriting another writer's evidence. */
 interface ProcedureStore {
     suspend fun read(): ProcedureSnapshot
+
+    /** Every named operation the bank holds receipts for, with how many receipts are stored for it. */
+    suspend fun traceOperations(): Map<String, Int>
+
+    /** Every receipt stored for [operation], oldest first. Nothing is capped. */
+    suspend fun tracesFor(operation: String): List<ProcedureTrace>
+
     /** False on revision conflict; invalid or cross-bank writes throw. */
     suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean
 }
@@ -53,6 +60,13 @@ class InMemoryProcedureStore(
     }
 
     override suspend fun read(): ProcedureSnapshot = mutex.withLock { snapshot }
+
+    override suspend fun traceOperations(): Map<String, Int> = mutex.withLock {
+        snapshot.traces.mapNotNull { it.operation }.groupingBy { it }.eachCount()
+    }
+
+    override suspend fun tracesFor(operation: String): List<ProcedureTrace> =
+        mutex.withLock { snapshot.traces.filter { it.operation == operation } }
 
     override suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean = mutex.withLock {
         if (snapshot.revision != expectedRevision) return@withLock false
@@ -138,43 +152,19 @@ class ProcedureBankCatalog(
         return ownCandidates + inherited
     }
 
-    /**
-     * The receipts a habit can form from for [workflowId]: its own, its ancestors', and, read-only,
-     * those of the other workflows of its project. This is the reach of memory recall, so a habit
-     * forms from the runs memory already lets this workflow remember, and nothing outside them. A
-     * bank that cannot be read adds nothing.
-     */
-    suspend fun habitTraces(workflowId: String): List<ProcedureTrace> {
+    private fun habitBanks(workflowId: String): List<String> {
         val key = requireNotNull(memoryBankKey(workflowId))
-        val banks = listOf(key) + lineage.ancestorsOf(key) + lineage.readOnlyNeighboursOf(key)
-        return banks.distinct().flatMap { bank ->
-            try {
-                // Newest receipts only: a habit forms from recent runs, and the work done at every task
-                // start must not grow with the bank's whole history.
-                own(bank).read().traces.sortedByDescending { it.recordedAtEpochMillis }.take(MAX_HABIT_TRACES_PER_BANK)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                emptyList()
-            }
-        }
+        return (listOf(key) + lineage.ancestorsOf(key) + lineage.readOnlyNeighboursOf(key)).distinct()
     }
 
     /**
-     * The artifact with [digest] from the banks a habit of [workflowId] can form from (the same reach as [habitTraces]), checked
+     * The artifact with [digest] from the banks a habit of [workflowId] can form from (the same reach as [habitOperations]), checked
      * against its own content, or null. A bank that cannot be read adds nothing.
      */
     suspend fun habitArtifact(workflowId: String, digest: String): ProcedureArtifact? {
-        val key = memoryBankKey(workflowId) ?: return null
-        val banks = listOf(key) + lineage.ancestorsOf(key) + lineage.readOnlyNeighboursOf(key)
-        for (bank in banks.distinct()) {
-            val found = try {
-                own(bank).read().artifacts.firstOrNull { it.digest == digest }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
+        if (memoryBankKey(workflowId) == null) return null
+        for (bank in habitBanks(workflowId)) {
+            val found = readableBank<ProcedureArtifact?>(bank, null) { store -> store.read().artifacts.firstOrNull { it.digest == digest } }
             if (found != null) {
                 try {
                     found.verify()
@@ -189,9 +179,65 @@ class ProcedureBankCatalog(
         return null
     }
 
-    private companion object {
-        const val MAX_HABIT_TRACES_PER_BANK = 1_000
+    private suspend fun <T> readableBank(bank: String, empty: T, read: suspend (ProcedureStore) -> T): T =
+        try {
+            read(own(bank))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            empty
+        }
+
+    /**
+     * Every named operation [workflowId]'s habits can form from, with the number of receipts stored for it
+     * across the banks in reach: its own, its ancestors', and, read-only, those of the other workflows of its
+     * project (the reach of memory recall). A bank that cannot be read adds nothing. Receipts are kept forever
+     * and every one counts; the count is read from the bank's index, not by loading its receipts.
+     */
+    suspend fun habitOperations(workflowId: String): Map<String, Int> {
+        val counts = mutableMapOf<String, Int>()
+        habitBanks(workflowId).forEach { bank ->
+            readableBank(bank, emptyMap<String, Int>()) { it.traceOperations() }.forEach { (operation, count) ->
+                counts[operation] = (counts[operation] ?: 0) + count
+            }
+        }
+        return counts.toList().sortedBy { it.first }.toMap()
     }
+
+    /** Every receipt for [operation] in reach of [workflowId] (see [habitOperations]), none dropped. */
+    suspend fun habitTracesFor(workflowId: String, operation: String): List<ProcedureTrace> =
+        habitBanks(workflowId).flatMap { bank -> readableBank(bank, emptyList<ProcedureTrace>()) { it.tracesFor(operation) } }
+
+    /**
+     * The habits [workflowId] has formed, one operation's receipts in memory at a time (plus those of the
+     * alternative an override names). Equal to forming from all receipts at once.
+     */
+    suspend fun formedHabits(workflowId: String, settings: HabitSettings = HabitSettings()): List<FormedHabit> {
+        var kept = emptyList<FormedHabit>()
+        for (operation in habitOperations(workflowId).keys) {
+            val own = habitTracesFor(workflowId, operation)
+            val alternatives = own.mapNotNull { it.deliberation?.alternativeOperation }.filter { it != operation }.distinct()
+            val formed = HabitFormation.form(own + alternatives.flatMap { habitTracesFor(workflowId, it) }, settings)
+                .firstOrNull { it.operation == operation } ?: continue
+            kept = (kept + formed).sortedWith(HabitFormation.HABIT_ORDER).take(HabitFormation.MAX_HABITS)
+        }
+        return kept
+    }
+
+    /** The newest [limit] log lines for [operation] (all operations when null), one operation's receipts at a time. */
+    suspend fun habitEntries(workflowId: String, operation: String?, limit: Int): List<HabitLogEntry> {
+        var kept = emptyList<HabitLogEntry>()
+        for (name in habitOperations(workflowId).keys) {
+            if (operation != null && name != operation) continue
+            kept = (kept + HabitLog.entries(habitTracesFor(workflowId, name), name, limit))
+                .sortedWith(HabitLog.ORDER).take(limit)
+        }
+        return kept
+    }
+
+    /** One compact record per finished execution, for readers that look across a run. */
+    internal suspend fun habitExecutions(workflowId: String): List<HabitFormation.Execution> =
+        habitOperations(workflowId).keys.flatMap { HabitFormation.executions(habitTracesFor(workflowId, it)) }
 
     suspend fun lookup(workflowId: String, ref: ProcedureReference): ProcedureCandidate? =
         visible(workflowId).firstOrNull { it.definition.ref == ref }

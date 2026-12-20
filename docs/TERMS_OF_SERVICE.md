@@ -16,6 +16,8 @@ You are responsible for content and data you submit, create, import, or share th
 ## 4. Third-party software and services
 The App may integrate with third-party software, services, content, or APIs. Those providers' terms and privacy practices may apply. The maintainer does not control third-party availability or conduct. Open-source components retain their respective license terms.
 
+Purchases made in the Google Play build (breeds, sold as one-time items through Google Play Billing) are governed by Google Play's terms, including payment and refunds. A purchased breed is a creature in the App; it is not a separate account or license.
+
 ## 5. Intellectual property and licensing
 Ownership of the App and third-party materials remains with their respective rights holders. Any license granted by the repository's LICENSE file or other applicable license continues to govern the corresponding code and materials; these Terms do not revoke rights provided by those licenses.
 

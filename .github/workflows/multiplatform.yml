@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
 
 # Least privilege: each job below declares what it needs. id-token is only for the central
@@ -20,9 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Builds run only on a merge to main (or by hand): no run is ever cancelled once an immutable tag may exist.
+  # A superseded pull-request push is cancelled; a run on main is never cancelled once an immutable tag may exist.
   group: aive-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
@@ -30,6 +31,8 @@ env:
 jobs:
   version:
     name: Resolve four-part version
+    # Secrets are withheld from fork and Dependabot pull requests; this job needs GH_TOKEN, so those wait for a trusted push.
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -56,6 +59,8 @@ jobs:
           prerelease-major-max: "0"
 
   build:
+    # Secrets are withheld from fork and Dependabot pull requests; this job needs GH_TOKEN, so those wait for a trusted push.
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -129,6 +134,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Reconstruct and verify Android signing keystore
+        if: github.event_name != 'pull_request'
         id: signing
         uses: ./.github/actions/android-keystore
         with:
@@ -144,6 +150,7 @@ jobs:
           expected-owner: ${{ secrets.KEYSTORE_OWNER }}
 
       - name: Export Android signing path
+        if: github.event_name != 'pull_request'
         run: |
           echo "AIVE_KEYSTORE_PATH=${{ steps.signing.outputs.keystore-path }}" >> "$GITHUB_ENV"
           echo "AIVE_KEYSTORE_TYPE=${{ steps.signing.outputs.store-type }}" >> "$GITHUB_ENV"
@@ -232,7 +239,12 @@ jobs:
       - name: Test LLM providers on the Android host
         run: ./gradlew :providers:llm:testAndroidHostTest
 
+      - name: Build unsigned Android debug APKs (pull requests, no secrets or signing)
+        if: github.event_name == 'pull_request'
+        run: ./gradlew :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug
+
       - name: Build Android distributions
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -286,6 +298,7 @@ jobs:
           test "$bad" -eq 0
 
       - name: Verify 16 KB native library alignment
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -335,6 +348,7 @@ jobs:
           if-no-files-found: error
 
       - name: Generate release notes
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -358,6 +372,7 @@ jobs:
           cat fastlane/metadata/android/en-US/changelogs/default.txt
 
       - name: Verify Play build excludes accessibility bridge
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -377,6 +392,7 @@ jobs:
           fi
 
       - name: Verify GitHub build keeps accessibility bridge
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -397,6 +413,7 @@ jobs:
           fi
 
       - name: Upload GitHub Android release
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aive-android-github-release
@@ -404,6 +421,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload GitHub Android R8 mapping
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aive-android-github-mapping
@@ -411,6 +429,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Android R8 mapping
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aive-android-play-mapping
@@ -419,6 +438,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload Play Android release
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aive-android-play-release
@@ -426,6 +446,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload release notes
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aive-release-notes
@@ -603,7 +624,7 @@ jobs:
 
   release:
     name: Publish patch-grouped release
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs:
       - build
       - desktop-packages
@@ -727,7 +748,7 @@ jobs:
   # the live site, /app/ included, stays as the last good run left it.
   deploy-pages:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

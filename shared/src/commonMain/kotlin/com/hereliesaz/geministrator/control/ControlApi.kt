@@ -80,6 +80,7 @@ class ControlApi(
             ControlRoute(ControlMethod.POST, "/sessions/{id}/next-task", "session_next_task", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/results", "session_submit_result", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/changes", "session_submit_change", mutating = true),
+            ControlRoute(ControlMethod.POST, "/sessions/{id}/read-file", "session_read_file", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/leave", "session_leave", mutating = true),
             ControlRoute(ControlMethod.POST, "/sessions/{id}/kit-attach", "session_kit_attach", mutating = true),
         )
@@ -288,6 +289,7 @@ class ControlApi(
             "session_next_task" -> host.hostBridge.sessionNextTask(p.getValue("id"), obj())
             "session_submit_result" -> host.hostBridge.sessionSubmitResult(p.getValue("id"), obj())
             "session_submit_change" -> host.hostBridge.sessionSubmitChange(p.getValue("id"), obj())
+            "session_read_file" -> host.hostBridge.sessionReadFile(p.getValue("id"), obj())
             "session_leave" -> host.hostBridge.sessionLeave(p.getValue("id"), obj())
             "session_kit_attach" -> host.hostBridge.sessionKitAttach(p.getValue("id"), obj())
             else -> controlError(ControlErrorCode.NotFound, "Unknown path")

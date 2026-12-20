@@ -844,14 +844,6 @@ private class MemoryRecallIndex(
             .distinctBy(MemoryNode::id)
             .toList()
 
-    /** The resolved-contrast history of a current version written by an older release (a deliberation absorbed), with its access count. */
-    fun resolutionFor(memory: MemoryNode): MemoryResolvedHistory? {
-        val deliberation = memory.metadata[RESOLVES_DELIBERATION]?.let { node(MemoryNodeId(it)) } ?: return null
-        val notChosen = memory.metadata[NOT_CHOSEN].orEmpty().split(',').filter(String::isNotBlank).mapNotNull { node(MemoryNodeId(it)) }
-        val accessCount = edgesAt(memory.id).filter { it.relation == MemoryRelationKind.Recalled && it.to == memory.id }.distinctBy { it.id }.size
-        return MemoryResolvedHistory(deliberation, notChosen, accessCount)
-    }
-
     /** Deliberations citing [nodeId] or any of its divergent partners ("has deliberations"). */
     fun deliberationsFor(nodeId: MemoryNodeId): List<MemoryNode> =
         (listOf(nodeId) + partnersOf(nodeId))
@@ -1012,7 +1004,6 @@ private fun MemoryRecallIndex.recallFromSeeds(
                 score = score,
                 conflicts = if (query.includeConflicts) conflictsFor(node.id) else emptyList(),
                 deliberations = if (query.includeConflicts) deliberationsFor(node.id) else emptyList(),
-                resolution = resolutionFor(node),
                 validUntilEpochMillis = validUntilOf(node.id),
             )
         }
