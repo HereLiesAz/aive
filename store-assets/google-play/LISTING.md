@@ -20,7 +20,7 @@ The Aive is a swarm of AI agents you can watch. Say what you want done and a hiv
 
 You stay in charge. Plans are shown to you before anything runs, and the hive stops and asks when it needs a decision: approve a plan, send it back, allow a tool. There are no other screens. The keeper is asked, and decides, inside the world.
 
-Bring your own AI. Connect the providers and agents you already use (hosted model APIs with your own key, a model on your phone, your own accounts, coding agents, GitHub Actions). The Aive sends them only the work you assign. Some free keyless gateways are switched on by default and are used last, when nothing you added is available; the privacy policy says so plainly.
+Bring your own AI. Connect the providers and agents you already use (hosted model APIs with your own key, a model on your phone, your own accounts, coding agents, GitHub Actions). The Aive sends them only the work you assign. Free keyless gateways are switched on by default on a fresh install, so with no source of your own, work you start can go to one of them; they are used last, and you can remove them in Settings. The privacy policy says so plainly.
 
 It remembers. The Aive keeps agent memory and a short receipt of each action on your device, so the hive learns your habits and picks up where it stopped. Nothing is sent anywhere for that. You can export it or back it up under a passphrase you choose.
 
