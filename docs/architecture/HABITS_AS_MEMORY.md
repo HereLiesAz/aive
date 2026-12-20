@@ -25,7 +25,7 @@ run 3 receipt ─┘                                    skeleton + slots,    fad
                                                     body in the sidecar
 ~~~
 
-- **Episodes already exist.** Each finished system-executor task banks a redacted receipt as a contextual episode (opt-in, `proceduralTraceCaptureEnabled`).
+- **Episodes already exist.** Each finished system-executor task banks a redacted receipt as a contextual episode (always on; there is no setting).
 - **Similar episodes condense** under the existing rules: same frame, same or synonymous filler. The condensed memory keeps the occurrence count, the time range and the weight, and the sources become history linked by `CondensedFrom`.
 - **The habit memory is a skeleton plus an address.** The skeleton is the ordered steps (each a symbolic executor operation). The executable body stays in the procedure sidecar, content-addressed, because executable text never goes into a memory node. The memory holds a summary and the address.
 - **Slots come from the variant register.** What differs across the repeated runs (a path, a branch, a target) is the filler. Each frame's register already lists its fillers with age, context and occurrence count. A filler that varies becomes a typed slot of the habit, and its register is the set of values the slot has taken. This replaces hand-declared parameter schemas.

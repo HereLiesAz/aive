@@ -14,17 +14,6 @@ private const val STATUS_WORKFLOW = "wf-status"
 
 class MemoryStatusLineTest {
     @Test
-    fun consolidateNowStateFollowsOffThenPausedThenWorking() {
-        val idle = MemoryActivity()
-        val working = MemoryActivity(working = MemoryConsolidationStage.Sectioning)
-        val on = MemoryLayerSettings()
-        assertEquals(ConsolidateNowState.Ready, consolidateNowState(on, idle))
-        assertEquals(ConsolidateNowState.Working, consolidateNowState(on, working))
-        assertEquals(ConsolidateNowState.Paused, consolidateNowState(on.copy(consolidationPaused = true), working))
-        assertEquals(ConsolidateNowState.Off, consolidateNowState(on.copy(enabled = false, consolidationPaused = true), idle))
-    }
-
-    @Test
     fun onlyRealWorkCountsAsConsolidated() {
         val id = MemoryQueueId("q")
         assertFalse(MemoryConsolidationResult.Idle.consolidatedSomething)
@@ -93,20 +82,5 @@ class MemoryStatusLineTest {
         controller.drain()
         assertEquals(5_000L, controller.activity.value.lastConsolidatedAtEpochMillis)
         assertEquals(9_000L, controller.activity.value.lastAtEpochMillis)
-    }
-
-    @Test
-    fun consolidateNowRespectsPauseAndOff() = runBlocking {
-        val store = InMemoryMemoryStore()
-        store.bank("a", "Something worth remembering about the gradle build.")
-        val controller = controller(store) { 1_000L }
-        controller.updateSettings { it.copy(consolidationPaused = true) }
-        assertEquals(ConsolidateNowState.Paused, controller.consolidateNow())
-        assertTrue(store.read().queue.single().status != MemoryQueueStatus.Complete)
-
-        controller.updateSettings { it.copy(consolidationPaused = false, enabled = false) }
-        assertEquals(ConsolidateNowState.Off, controller.consolidateNow())
-        assertTrue(store.read().queue.single().status != MemoryQueueStatus.Complete)
-        assertNull(controller.activity.value.lastConsolidatedAtEpochMillis)
     }
 }

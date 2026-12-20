@@ -49,7 +49,7 @@ class ProcedureTraceBankingTest {
             nowEpochMillis = { 1000L },
         )
         val first = controller()
-        first.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+        first.drainHeld = true
         first.procedureTraceSink.record(trace())
         first.procedureTraceSink.record(trace())
         assertEquals(1, store.read().episodes.size)
@@ -68,22 +68,6 @@ class ProcedureTraceBankingTest {
         assertEquals(1, procedures.own("workflow").read().traces.size)
         assertEquals(1, store.read().episodes.size)
         assertEquals(1, store.read().queue.size)
-    }
-
-    @Test
-    fun captureIsDisabledByDefaultAndWhenMemoryIsDisabled() = runBlocking {
-        val store = InMemoryMemoryStore()
-        val controller = MemoryLayerController(
-            banks = MemoryBanks.inMemory(mapOf("workflow" to store)),
-            settingsStore = MemoryLayerSettingsStore(MapSettings()),
-            engineProvider = object : MemoryEngineProvider {},
-            scope = CoroutineScope(Dispatchers.Unconfined),
-        )
-        controller.procedureTraceSink.record(trace())
-        assertTrue(store.read().episodes.isEmpty())
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, enabled = false) }
-        controller.procedureTraceSink.record(trace())
-        assertTrue(store.read().episodes.isEmpty())
     }
 
     @Test

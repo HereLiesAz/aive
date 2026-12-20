@@ -1,28 +1,5 @@
 package com.hereliesaz.geministrator.memory
 
-/** Whether the Memory swarm's **Consolidate now** can start a drain, and if not, why. */
-enum class ConsolidateNowState {
-    /** Memory is on and consolidation running: a tap starts a drain. */
-    Ready,
-
-    /** A packet is being consolidated right now. */
-    Working,
-
-    /** Consolidation is paused; resuming it is the way through. */
-    Paused,
-
-    /** Memory is off; turning it on is the way through. */
-    Off,
-}
-
-/** Off wins over paused (nothing consolidates while memory is off, paused or not). */
-fun consolidateNowState(settings: MemoryLayerSettings, activity: MemoryActivity): ConsolidateNowState = when {
-    !settings.enabled -> ConsolidateNowState.Off
-    settings.consolidationPaused -> ConsolidateNowState.Paused
-    activity.working != null -> ConsolidateNowState.Working
-    else -> ConsolidateNowState.Ready
-}
-
 /**
  * Whether a packet's result was consolidation work: a stage applied, an entry completed, pair
  * summaries written, or a condensation declined. Idle (nothing due) and Failed are not.

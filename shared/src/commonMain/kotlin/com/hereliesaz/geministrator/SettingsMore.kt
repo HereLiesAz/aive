@@ -50,12 +50,6 @@ import com.hereliesaz.geministrator.resources.more_cli_pass_keys
 import com.hereliesaz.geministrator.resources.more_cli_pass_keys_detail
 import com.hereliesaz.geministrator.resources.more_entire_record
 import com.hereliesaz.geministrator.resources.more_entire_record_detail
-import com.hereliesaz.geministrator.resources.more_memory_pause_consolidation
-import com.hereliesaz.geministrator.resources.more_memory_paused_detail
-import com.hereliesaz.geministrator.resources.more_memory_remember
-import com.hereliesaz.geministrator.resources.more_memory_remember_off
-import com.hereliesaz.geministrator.resources.more_memory_remember_on
-import com.hereliesaz.geministrator.resources.more_memory_working_detail
 import com.hereliesaz.geministrator.resources.more_sources_allow_per_call
 import com.hereliesaz.geministrator.resources.more_sources_per_call_off
 import com.hereliesaz.geministrator.resources.more_sources_per_call_on
@@ -123,11 +117,8 @@ import com.hereliesaz.geministrator.resources.more_entire_account
 import com.hereliesaz.geministrator.resources.more_chat_pair_code
 import com.hereliesaz.geministrator.resources.more_import_relay
 import com.hereliesaz.geministrator.resources.more_endpoint_line
-import com.hereliesaz.geministrator.resources.memhabit_detail_off
-import com.hereliesaz.geministrator.resources.memhabit_detail_on
 import com.hereliesaz.geministrator.resources.bisoc_roles_detail
 import com.hereliesaz.geministrator.resources.bisoc_roles_label
-import com.hereliesaz.geministrator.resources.memhabit_label
 import com.hereliesaz.geministrator.resources.memsort_detail_off
 import com.hereliesaz.geministrator.resources.memsort_detail_on
 import com.hereliesaz.geministrator.resources.memsort_label
@@ -177,7 +168,7 @@ import com.hereliesaz.geministrator.telemetry.parseOtlpHeaders
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Whether the memory layer runs and consolidates (docs/Memory-layer.md). A change rebuilds the layer; [unreadable] means it is held off. */
+/** The memory layer's settings and the keeper's controls over what is held (docs/Memory-layer.md). The layer is always on. */
 internal class MemoryActions(
     val settings: StateFlow<MemoryLayerSettings>,
     val update: (transform: (MemoryLayerSettings) -> MemoryLayerSettings) -> Unit,
@@ -198,47 +189,31 @@ internal class MemoryActions(
 internal fun MemorySection(memory: MemoryActions) {
     val now by memory.settings.collectAsState()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        DeviceSwitch(
-            stringResource(Res.string.more_memory_remember), now.enabled, "memory-enabled",
-            detail = if (now.enabled) stringResource(Res.string.more_memory_remember_on) else stringResource(Res.string.more_memory_remember_off),
-        ) { on -> memory.update { it.copy(enabled = on) } }
-        if (now.enabled) {
+        // Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list.
+        val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
+        Text(stringResource(Res.string.bisoc_roles_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(stringResource(Res.string.bisoc_roles_detail), style = TextStyle(fontFamily = hudSerif(), fontSize = 15.sp, color = HudInk.copy(alpha = 0.6f)))
+        com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
             DeviceSwitch(
-                stringResource(Res.string.more_memory_pause_consolidation), now.consolidationPaused, "memory-paused",
-                detail = if (now.consolidationPaused) stringResource(Res.string.more_memory_paused_detail) else stringResource(Res.string.more_memory_working_detail),
-            ) { on -> memory.update { it.copy(consolidationPaused = on) } }
-            // Habits: off until switched on here, and kept on this device (docs/PRIVACY.md, "Execution receipts for procedural memory").
-            DeviceSwitch(
-                stringResource(Res.string.memhabit_label), now.proceduralTraceCaptureEnabled, "memory-habits",
-                detail = stringResource(if (now.proceduralTraceCaptureEnabled) Res.string.memhabit_detail_on else Res.string.memhabit_detail_off),
-            ) { on -> memory.update { it.copy(proceduralTraceCaptureEnabled = on) } }
-            // Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list.
-            val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
-            Text(stringResource(Res.string.bisoc_roles_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-            Text(stringResource(Res.string.bisoc_roles_detail), style = TextStyle(fontFamily = hudSerif(), fontSize = 15.sp, color = HudInk.copy(alpha = 0.6f)))
-            com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
-                DeviceSwitch(
-                    com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
-                ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
-            }
-            // Recall from entry points: off until switched on; for a very large memory (docs/architecture/BOUNDED_MEMORY.md).
-            DeviceSwitch(
-                stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
-                detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
-            ) { on -> memory.update { it.copy(subgraphRecall = on) } }
-            // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
-            DeviceSwitch(
-                stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
-                detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
-            ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
+                com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
+            ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
         }
-        // Exporting and backing up are the keeper's even while memory is off.
+        // Recall from entry points: off until switched on; for a very large memory (docs/architecture/BOUNDED_MEMORY.md).
+        DeviceSwitch(
+            stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
+            detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
+        ) { on -> memory.update { it.copy(subgraphRecall = on) } }
+        // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
+        DeviceSwitch(
+            stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
+            detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
+        ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
         memory.keeper?.let { MemoryKeeperPanel(it) }
         memory.keeper?.let { MemoryImportWriteControls(it) }
         memory.keeper?.let { BisociatePanel(it) }
         memory.keeper?.let { MechanismProposalsPanel(it) }
         memory.keeper?.let { MemoryModelsPanel(it.controller, now) }
-        memory.keeper?.let { MemoryHabitsPanel(it, now) }
+        memory.keeper?.let { MemoryHabitsPanel(it) }
         memory.keeper?.let { MemoryQueuePanel(it) }
         memory.keeper?.let { MemoryResponsibilitiesPanel(it) }
         memory.keeper?.let { MemoryBankPanel(it) }

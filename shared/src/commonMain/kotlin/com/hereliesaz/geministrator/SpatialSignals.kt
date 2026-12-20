@@ -132,7 +132,7 @@ internal fun queuedEpisodeIds(snapshot: MemorySnapshot): Set<String> = snapshot.
 /**
  * Whether all of [taskRun]'s context has been parsed into memory: its own episodes (linked by the episode's task run)
  * exist and none is still in [queuedEpisodes]. A task with no banked episode is [ContextParse.Unbanked], so a creature
- * whose memory is off or not yet banked does not pulse waiting for nothing.
+ * whose memory is not yet banked does not pulse waiting for nothing.
  */
 internal fun contextParse(taskRun: TaskRun, episodes: List<MemoryEpisode>, queuedEpisodes: Set<String>): ContextParse {
     val own = episodes.filter { it.taskRunId == taskRun.id.value }

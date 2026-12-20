@@ -54,20 +54,17 @@ class MemoryLayerControllerTest {
     }
 
     @Test
-    fun pausedAndDisabledDoNotConsolidate() = runBlocking {
+    fun aHeldDrainDoesNotConsolidate() = runBlocking {
         val store = InMemoryMemoryStore()
         store.bank("a", "Something worth remembering about the gradle build.")
         val controller = controller(store)
-        controller.updateSettings { it.copy(consolidationPaused = true) }
-        controller.drain()
-        assertTrue(store.read().queue.single().status != MemoryQueueStatus.Complete)
-        controller.updateSettings { it.copy(consolidationPaused = false, enabled = false) }
+        controller.drainHeld = true
         controller.drain()
         assertTrue(store.read().queue.single().status != MemoryQueueStatus.Complete)
     }
 
     @Test
-    fun habitApprovalsAndTemplatesSurviveSwitchingMemoryAndHabitsOffAndOn() = runBlocking {
+    fun habitApprovalsAndTemplatesSurviveChangesToSettings() = runBlocking {
         var stored: String? = null
         val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger({ stored }, { stored = it })
         ledger.approveContinuedUse("deployment:staging")
@@ -81,9 +78,8 @@ class MemoryLayerControllerTest {
         MemoryRuntimeBridge.replayLedger = ledger
         try {
             val controller = controller()
-            controller.updateSettings { it.copy(enabled = false) }
-            controller.updateSettings { it.copy(enabled = true, proceduralTraceCaptureEnabled = false) }
-            controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true) }
+            controller.updateSettings { it.copy(subgraphRecall = true) }
+            controller.updateSettings { it.copy(subgraphRecall = false) }
             assertEquals(before, ledger.state.value)
             assertTrue(ledger.isContinuedUseApproved("deployment:staging"))
         } finally {

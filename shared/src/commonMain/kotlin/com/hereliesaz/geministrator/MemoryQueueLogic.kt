@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.memory.ConsolidateNowState
 import com.hereliesaz.geministrator.memory.MemoryActivity
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryElapsed
@@ -50,9 +49,6 @@ internal fun activityLine(activity: MemoryActivity, snapshot: MemorySnapshot, no
         else -> ActivityLine.Quiet
     }
 }
-
-/** Whether the Consolidate now button is offered; when not, [ConsolidateNowState] says which reason to give. */
-internal fun canConsolidateNow(state: ConsolidateNowState): Boolean = state == ConsolidateNowState.Ready
 
 /** A parked entry's error cut to one short line for the list. */
 internal fun parkedErrorLine(error: String?, max: Int = 120): String? =

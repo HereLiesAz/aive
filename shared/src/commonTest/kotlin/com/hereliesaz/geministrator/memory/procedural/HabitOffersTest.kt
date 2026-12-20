@@ -134,7 +134,8 @@ class HabitOffersTest {
         )
         assertNull(controller.habitOfferText("w3", "run ci"))
 
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run ->
             controller.procedureTraceSink.record(
                 ProcedureTrace(
@@ -192,7 +193,8 @@ class HabitOffersTest {
         val operation = "github-action:ci.yml"
         assertFalse(controller.flagHabit("w3", operation, "It needs a clean tree."))
 
-        controller.updateSettings { it.copy(proceduralTraceCaptureEnabled = true, consolidationPaused = true) }
+
+        controller.drainHeld = true
         listOf("w1", "w2", "w3").forEachIndexed { index, run ->
             controller.procedureTraceSink.record(
                 ProcedureTrace(
