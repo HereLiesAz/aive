@@ -117,7 +117,7 @@ Counts, whole-bank node reads of one SQLite bank over its lineage's recalls and 
 **Still not built**
 
 1. The consolidators' own passes read their bank whole (through the shared copy): windowing them is Order 2 and 4.
-2. A bank whose revision moves is indexed again whole (`BankRecall`); no incremental index update yet.
+2. A bank whose revision moves is advanced, not indexed again whole: `BankRecall.advanced` shares the old maps' rows and tokenizes only the new memories (`BankRecallAdvancedEqualityTest`). The lazily derived tables (links by end, hub groups, pair summaries, keyword tags, outline leaves) are still derived whole when first asked for after a change.
 3. `markMergeContrasts` compares every claim of the married ancestries on the merged view; it runs once per merge, and needs them all.
 4. The "generations reach" setting (a limit on how many ancestor generations a cache covers; default unlimited, never a limit on what is stored or deleted) is not built: it would change which banks recall reads when set, needs a generation depth in `MemoryLineage`, and the budget and the recently-used bound already keep RAM bounded without changing results.
 5. Not tried on a device.
