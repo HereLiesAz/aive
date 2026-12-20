@@ -837,6 +837,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_decisions_parse(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_refs_recall(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_catalogue(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_decide(
@@ -1205,6 +1207,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_decisions_parse(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_refs_recall(`workflowId`: RustBuffer.ByValue,`traces`: RustBuffer.ByValue,`bodies`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`fillText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_catalogue(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_decide(`ledger`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,`allowed`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1499,6 +1503,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_decisions_parse() and 0xFFFF) != 60417) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_refs_recall() and 0xFFFF) != 15468) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_replay_catalogue() and 0xFFFF) != 53376) {
@@ -5711,6 +5718,117 @@ public object FfiConverterTypeClerkPacket: FfiConverterRustBuffer<ClerkPacket> {
 
 
 /**
+ * `TaskClock`.
+ */
+data class ClockFact (
+    /**
+     * The attempt it is for.
+     */
+    var `attempt`: kotlin.UInt
+    , 
+    /**
+     * When the attempt started.
+     */
+    var `startedAt`: kotlin.Long
+    , 
+    /**
+     * The queen's own allowance.
+     */
+    var `autoMillis`: kotlin.Long
+    , 
+    /**
+     * The queen's own hard stop.
+     */
+    var `autoHardMillis`: kotlin.Long
+    , 
+    /**
+     * Closed intervals that do not count.
+     */
+    var `waitedMillis`: kotlin.Long
+    , 
+    /**
+     * An open interval that does not count yet.
+     */
+    var `waitingSince`: kotlin.Long?
+    , 
+    /**
+     * Heartbeat.
+     */
+    var `lastSeen`: kotlin.Long
+    , 
+    /**
+     * The last sign of life.
+     */
+    var `progressAt`: kotlin.Long
+    , 
+    /**
+     * Set once, when the soft point passed.
+     */
+    var `softAt`: kotlin.Long?
+    , 
+    /**
+     * Active milliseconds when the attempt ended.
+     */
+    var `activeAtEnd`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClockFact: FfiConverterRustBuffer<ClockFact> {
+    override fun read(buf: ByteBuffer): ClockFact {
+        return ClockFact(
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClockFact) = (
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterLong.allocationSize(value.`startedAt`) +
+            FfiConverterLong.allocationSize(value.`autoMillis`) +
+            FfiConverterLong.allocationSize(value.`autoHardMillis`) +
+            FfiConverterLong.allocationSize(value.`waitedMillis`) +
+            FfiConverterOptionalLong.allocationSize(value.`waitingSince`) +
+            FfiConverterLong.allocationSize(value.`lastSeen`) +
+            FfiConverterLong.allocationSize(value.`progressAt`) +
+            FfiConverterOptionalLong.allocationSize(value.`softAt`) +
+            FfiConverterOptionalLong.allocationSize(value.`activeAtEnd`)
+    )
+
+    override fun write(value: ClockFact, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterLong.write(value.`startedAt`, buf)
+            FfiConverterLong.write(value.`autoMillis`, buf)
+            FfiConverterLong.write(value.`autoHardMillis`, buf)
+            FfiConverterLong.write(value.`waitedMillis`, buf)
+            FfiConverterOptionalLong.write(value.`waitingSince`, buf)
+            FfiConverterLong.write(value.`lastSeen`, buf)
+            FfiConverterLong.write(value.`progressAt`, buf)
+            FfiConverterOptionalLong.write(value.`softAt`, buf)
+            FfiConverterOptionalLong.write(value.`activeAtEnd`, buf)
+    }
+}
+
+
+
+/**
  * A finished tool call of a CLI agent, read from one line of its output (Kotlin `CliEvent.Action`): the tool, its input exactly as sent
  * (a JSON object), its answer cut at 20,000 characters, and whether it failed.
  */
@@ -7911,6 +8029,53 @@ public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitO
             FfiConverterInt.write(value.`usesSince`, buf)
             FfiConverterOptionalInt.write(value.`alternativeUses`, buf)
             FfiConverterBoolean.write(value.`retired`, buf)
+    }
+}
+
+
+
+/**
+ * What `habit_refs_for` answers: the references an event recalls, and the calls it filled, each as the sidecar artifact (`digest`,
+ * `source`) Kotlin writes to the workflow's own sidecar if it is not there (content-addressed, so the same call is kept once).
+ */
+data class HabitRefsRecord (
+    var `refs`: List<kotlin.String>
+    , 
+    var `filledDigests`: List<kotlin.String>
+    , 
+    var `filledSources`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitRefsRecord: FfiConverterRustBuffer<HabitRefsRecord> {
+    override fun read(buf: ByteBuffer): HabitRefsRecord {
+        return HabitRefsRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitRefsRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`refs`) +
+            FfiConverterSequenceString.allocationSize(value.`filledDigests`) +
+            FfiConverterSequenceString.allocationSize(value.`filledSources`)
+    )
+
+    override fun write(value: HabitRefsRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`refs`, buf)
+            FfiConverterSequenceString.write(value.`filledDigests`, buf)
+            FfiConverterSequenceString.write(value.`filledSources`, buf)
     }
 }
 
@@ -10951,6 +11116,36 @@ data class RunMachineTask (
     var `effectful`: kotlin.Boolean
     , 
     /**
+     * The keeper's time limit.
+     */
+    var `timeLimit`: TimeLimitKind
+    , 
+    /**
+     * The creature's clock, when it has one.
+     */
+    var `clock`: ClockFact?
+    , 
+    /**
+     * The last sign of life Kotlin saw from its session.
+     */
+    var `progressAt`: kotlin.Long?
+    , 
+    /**
+     * The queen's own allowance for a creature with no clock for this attempt.
+     */
+    var `autoMillis`: kotlin.Long
+    , 
+    /**
+     * The queen's own hard stop for it.
+     */
+    var `autoHardMillis`: kotlin.Long
+    , 
+    /**
+     * It waits on the keeper for a reason the machine cannot see.
+     */
+    var `awaits`: kotlin.Boolean
+    , 
+    /**
      * `externalRunId`, empty for none.
      */
     var `externalRun`: kotlin.String
@@ -10999,6 +11194,12 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterOptionalLong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterTypeTimeLimitKind.read(buf),
+            FfiConverterOptionalTypeClockFact.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
         )
@@ -11029,6 +11230,12 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterOptionalLong.allocationSize(value.`retryNotBefore`) +
             FfiConverterULong.allocationSize(value.`estimate`) +
             FfiConverterBoolean.allocationSize(value.`effectful`) +
+            FfiConverterTypeTimeLimitKind.allocationSize(value.`timeLimit`) +
+            FfiConverterOptionalTypeClockFact.allocationSize(value.`clock`) +
+            FfiConverterOptionalLong.allocationSize(value.`progressAt`) +
+            FfiConverterLong.allocationSize(value.`autoMillis`) +
+            FfiConverterLong.allocationSize(value.`autoHardMillis`) +
+            FfiConverterBoolean.allocationSize(value.`awaits`) +
             FfiConverterString.allocationSize(value.`externalRun`) +
             FfiConverterBoolean.allocationSize(value.`unavailable`)
     )
@@ -11058,6 +11265,12 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterOptionalLong.write(value.`retryNotBefore`, buf)
             FfiConverterULong.write(value.`estimate`, buf)
             FfiConverterBoolean.write(value.`effectful`, buf)
+            FfiConverterTypeTimeLimitKind.write(value.`timeLimit`, buf)
+            FfiConverterOptionalTypeClockFact.write(value.`clock`, buf)
+            FfiConverterOptionalLong.write(value.`progressAt`, buf)
+            FfiConverterLong.write(value.`autoMillis`, buf)
+            FfiConverterLong.write(value.`autoHardMillis`, buf)
+            FfiConverterBoolean.write(value.`awaits`, buf)
             FfiConverterString.write(value.`externalRun`, buf)
             FfiConverterBoolean.write(value.`unavailable`, buf)
     }
@@ -11330,6 +11543,11 @@ data class RunTaskDelta (
     var `externalRun`: kotlin.String?
     , 
     /**
+     * The creature's clock, when it changed.
+     */
+    var `clock`: ClockFact?
+    , 
+    /**
      * The artifact ids now (in order), when the artifacts changed.
      */
     var `artifactIds`: List<kotlin.String>?
@@ -11360,6 +11578,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeClockFact.read(buf),
             FfiConverterOptionalSequenceString.read(buf),
         )
     }
@@ -11376,6 +11595,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.allocationSize(value.`provider`) +
             FfiConverterOptionalString.allocationSize(value.`providerRun`) +
             FfiConverterOptionalString.allocationSize(value.`externalRun`) +
+            FfiConverterOptionalTypeClockFact.allocationSize(value.`clock`) +
             FfiConverterOptionalSequenceString.allocationSize(value.`artifactIds`)
     )
 
@@ -11391,6 +11611,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.write(value.`provider`, buf)
             FfiConverterOptionalString.write(value.`providerRun`, buf)
             FfiConverterOptionalString.write(value.`externalRun`, buf)
+            FfiConverterOptionalTypeClockFact.write(value.`clock`, buf)
             FfiConverterOptionalSequenceString.write(value.`artifactIds`, buf)
     }
 }
@@ -14292,6 +14513,72 @@ public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
 sealed class RunStepInput {
     
     /**
+     * What Kotlin knows about a working creature's clock this cycle.
+     */
+    data class Clock(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The last sign of life from its session.
+         */
+        val `progressAt`: kotlin.Long?, 
+        /**
+         * The queen's own allowance if it needs a new clock.
+         */
+        val `autoMillis`: kotlin.Long, 
+        /**
+         * The queen's own hard stop.
+         */
+        val `autoHardMillis`: kotlin.Long, 
+        /**
+         * It waits on the keeper for a reason the machine cannot see.
+         */
+        val `awaits`: kotlin.Boolean) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The spend caps and what has been spent, in micro-dollars.
+     */
+    data class Spending(
+        /**
+         * `runCostCapUsd`.
+         */
+        val `runCostCapMicros`: kotlin.Long?, 
+        /**
+         * `hourlySpendCapUsd`.
+         */
+        val `hourlyCapMicros`: kotlin.Long?, 
+        /**
+         * The run's known cost.
+         */
+        val `runKnownMicros`: kotlin.Long, 
+        /**
+         * Some of the run's usage was billed but unpriced and not accepted.
+         */
+        val `runUnpriced`: kotlin.Boolean, 
+        /**
+         * The last hour's known cost across runs.
+         */
+        val `hourlyKnownMicros`: kotlin.Long, 
+        /**
+         * Some of the last hour's usage was unpriced.
+         */
+        val `hourlyUnpriced`: kotlin.Boolean) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
      * A system executor's integration became available or unavailable.
      */
     data class Availability(
@@ -14649,73 +14936,88 @@ sealed class RunStepInput {
 public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput>{
     override fun read(buf: ByteBuffer): RunStepInput {
         return when(buf.getInt()) {
-            1 -> RunStepInput.Availability(
+            1 -> RunStepInput.Clock(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            2 -> RunStepInput.Spending(
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            3 -> RunStepInput.Availability(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            2 -> RunStepInput.ExecutorObserved(
+            4 -> RunStepInput.ExecutorObserved(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            3 -> RunStepInput.Flags(
+            5 -> RunStepInput.Flags(
                 FfiConverterBoolean.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            4 -> RunStepInput.Prepared(
+            6 -> RunStepInput.Prepared(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterULong.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            5 -> RunStepInput.Drafted(
+            7 -> RunStepInput.Drafted(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            6 -> RunStepInput.DraftFailed(
+            8 -> RunStepInput.DraftFailed(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            7 -> RunStepInput.Started(
+            9 -> RunStepInput.Started(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            8 -> RunStepInput.Refused(
+            10 -> RunStepInput.Refused(
                 FfiConverterString.read(buf),
                 )
-            9 -> RunStepInput.Keeper(
+            11 -> RunStepInput.Keeper(
                 FfiConverterTypeRunCommand.read(buf),
                 )
-            10 -> RunStepInput.Reconcile(
+            12 -> RunStepInput.Reconcile(
                 FfiConverterTypeRunObservation.read(buf),
                 )
-            11 -> RunStepInput.RoleBudget(
+            13 -> RunStepInput.RoleBudget(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            12 -> RunStepInput.Stopped(
+            14 -> RunStepInput.Stopped(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            13 -> RunStepInput.Tick(
+            15 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
-            14 -> RunStepInput.Undecided(
+            16 -> RunStepInput.Undecided(
                 FfiConverterString.read(buf),
                 )
-            15 -> RunStepInput.Decided(
+            17 -> RunStepInput.Decided(
                 FfiConverterString.read(buf),
                 )
-            16 -> RunStepInput.Observed(
+            18 -> RunStepInput.Observed(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 )
-            17 -> RunStepInput.Release(
+            19 -> RunStepInput.Release(
                 FfiConverterString.read(buf),
                 )
-            18 -> RunStepInput.Veto(
+            20 -> RunStepInput.Veto(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -14726,6 +15028,29 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
     }
 
     override fun allocationSize(value: RunStepInput): ULong = when(value) {
+        is RunStepInput.Clock -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterOptionalLong.allocationSize(value.`progressAt`)
+                + FfiConverterLong.allocationSize(value.`autoMillis`)
+                + FfiConverterLong.allocationSize(value.`autoHardMillis`)
+                + FfiConverterBoolean.allocationSize(value.`awaits`)
+            )
+        }
+        is RunStepInput.Spending -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalLong.allocationSize(value.`runCostCapMicros`)
+                + FfiConverterOptionalLong.allocationSize(value.`hourlyCapMicros`)
+                + FfiConverterLong.allocationSize(value.`runKnownMicros`)
+                + FfiConverterBoolean.allocationSize(value.`runUnpriced`)
+                + FfiConverterLong.allocationSize(value.`hourlyKnownMicros`)
+                + FfiConverterBoolean.allocationSize(value.`hourlyUnpriced`)
+            )
+        }
         is RunStepInput.Availability -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -14874,27 +15199,46 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
 
     override fun write(value: RunStepInput, buf: ByteBuffer) {
         when(value) {
-            is RunStepInput.Availability -> {
+            is RunStepInput.Clock -> {
                 buf.putInt(1)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterOptionalLong.write(value.`progressAt`, buf)
+                FfiConverterLong.write(value.`autoMillis`, buf)
+                FfiConverterLong.write(value.`autoHardMillis`, buf)
+                FfiConverterBoolean.write(value.`awaits`, buf)
+                Unit
+            }
+            is RunStepInput.Spending -> {
+                buf.putInt(2)
+                FfiConverterOptionalLong.write(value.`runCostCapMicros`, buf)
+                FfiConverterOptionalLong.write(value.`hourlyCapMicros`, buf)
+                FfiConverterLong.write(value.`runKnownMicros`, buf)
+                FfiConverterBoolean.write(value.`runUnpriced`, buf)
+                FfiConverterLong.write(value.`hourlyKnownMicros`, buf)
+                FfiConverterBoolean.write(value.`hourlyUnpriced`, buf)
+                Unit
+            }
+            is RunStepInput.Availability -> {
+                buf.putInt(3)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterBoolean.write(value.`available`, buf)
                 Unit
             }
             is RunStepInput.ExecutorObserved -> {
-                buf.putInt(2)
+                buf.putInt(4)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 FfiConverterOptionalString.write(value.`externalRun`, buf)
                 Unit
             }
             is RunStepInput.Flags -> {
-                buf.putInt(3)
+                buf.putInt(5)
                 FfiConverterBoolean.write(value.`paused`, buf)
                 FfiConverterBoolean.write(value.`spendStopped`, buf)
                 Unit
             }
             is RunStepInput.Prepared -> {
-                buf.putInt(4)
+                buf.putInt(6)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`provider`, buf)
                 FfiConverterULong.write(value.`estimate`, buf)
@@ -14902,80 +15246,80 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 Unit
             }
             is RunStepInput.Drafted -> {
-                buf.putInt(5)
+                buf.putInt(7)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 FfiConverterBoolean.write(value.`plan`, buf)
                 Unit
             }
             is RunStepInput.DraftFailed -> {
-                buf.putInt(6)
+                buf.putInt(8)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 Unit
             }
             is RunStepInput.Started -> {
-                buf.putInt(7)
+                buf.putInt(9)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`provider`, buf)
                 FfiConverterString.write(value.`providerRun`, buf)
                 Unit
             }
             is RunStepInput.Refused -> {
-                buf.putInt(8)
+                buf.putInt(10)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Keeper -> {
-                buf.putInt(9)
+                buf.putInt(11)
                 FfiConverterTypeRunCommand.write(value.`command`, buf)
                 Unit
             }
             is RunStepInput.Reconcile -> {
-                buf.putInt(10)
+                buf.putInt(12)
                 FfiConverterTypeRunObservation.write(value.`observation`, buf)
                 Unit
             }
             is RunStepInput.RoleBudget -> {
-                buf.putInt(11)
+                buf.putInt(13)
                 FfiConverterString.write(value.`role`, buf)
                 FfiConverterOptionalULong.write(value.`budget`, buf)
                 Unit
             }
             is RunStepInput.Stopped -> {
-                buf.putInt(12)
+                buf.putInt(14)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 Unit
             }
             is RunStepInput.Tick -> {
-                buf.putInt(13)
+                buf.putInt(15)
                 FfiConverterLong.write(value.`now`, buf)
                 Unit
             }
             is RunStepInput.Undecided -> {
-                buf.putInt(14)
+                buf.putInt(16)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Decided -> {
-                buf.putInt(15)
+                buf.putInt(17)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Observed -> {
-                buf.putInt(16)
+                buf.putInt(18)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 Unit
             }
             is RunStepInput.Release -> {
-                buf.putInt(17)
+                buf.putInt(19)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Veto -> {
-                buf.putInt(18)
+                buf.putInt(20)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`message`, buf)
@@ -15172,6 +15516,108 @@ public object FfiConverterTypeTaskRunStatusKind: FfiConverterRustBuffer<TaskRunS
 
     override fun write(value: TaskRunStatusKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * A creature's time allowance as the keeper set it (`TimeLimit`).
+ */
+sealed class TimeLimitKind {
+    
+    /**
+     * The queen sets it.
+     */
+    object Auto : TimeLimitKind()
+    
+    
+    /**
+     * No limit.
+     */
+    object Off : TimeLimitKind()
+    
+    
+    /**
+     * The keeper's figure, in minutes.
+     */
+    data class Minutes(
+        /**
+         * Minutes of active time.
+         */
+        val `minutes`: kotlin.UInt) : TimeLimitKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTimeLimitKind : FfiConverterRustBuffer<TimeLimitKind>{
+    override fun read(buf: ByteBuffer): TimeLimitKind {
+        return when(buf.getInt()) {
+            1 -> TimeLimitKind.Auto
+            2 -> TimeLimitKind.Off
+            3 -> TimeLimitKind.Minutes(
+                FfiConverterUInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: TimeLimitKind): ULong = when(value) {
+        is TimeLimitKind.Auto -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is TimeLimitKind.Off -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is TimeLimitKind.Minutes -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`minutes`)
+            )
+        }
+    }
+
+    override fun write(value: TimeLimitKind, buf: ByteBuffer) {
+        when(value) {
+            is TimeLimitKind.Auto -> {
+                buf.putInt(1)
+                Unit
+            }
+            is TimeLimitKind.Off -> {
+                buf.putInt(2)
+                Unit
+            }
+            is TimeLimitKind.Minutes -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`minutes`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -15475,6 +15921,38 @@ public object FfiConverterOptionalTypeActionBodyRecord: FfiConverterRustBuffer<A
         } else {
             buf.put(1)
             FfiConverterTypeActionBodyRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeClockFact: FfiConverterRustBuffer<ClockFact?> {
+    override fun read(buf: ByteBuffer): ClockFact? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeClockFact.read(buf)
+    }
+
+    override fun allocationSize(value: ClockFact?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeClockFact.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ClockFact?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeClockFact.write(value, buf)
         }
     }
 }
@@ -18766,6 +19244,33 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The references an event recalls for `workflow_id`: `aive_memory::habits::macros::habit_refs_for` over the receipts (`traces`, the
+         * JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
+         * its canonical form is read at its canonical address, so it never answers for another), and the replay ledger text (`None`: replay is
+         * off and nothing is answered). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
+         * Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
+         * keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
+         */
+    @Throws(FfiException::class) fun `habitRefsRecall`(`workflowId`: kotlin.String, `traces`: List<kotlin.String>, `bodies`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?, `text`: kotlin.String, `fillText`: kotlin.String): HabitRefsRecord {
+            return FfiConverterTypeHabitRefsRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_refs_recall(
+    
+        
+        FfiConverterString.lower(`workflowId`),
+        FfiConverterSequenceString.lower(`traces`),
+        FfiConverterSequenceString.lower(`bodies`),
+        FfiConverterInt.lower(`offerAtUses`),
+        FfiConverterInt.lower(`controlledPassesToConsolidate`),
+        FfiConverterOptionalString.lower(`ledger`),
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`fillText`),_status)
 }
     )
     }

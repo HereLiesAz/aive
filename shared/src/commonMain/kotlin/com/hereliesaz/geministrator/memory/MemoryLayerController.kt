@@ -1992,6 +1992,25 @@ class MemoryLayerController(
      * Then the slotted folds ([slottedHabitRefs]): calls of one frame that differ in an argument an event can fill, filled from [fillText].
      */
     suspend fun habitRefsFor(workflow: String, text: String, fillText: String = text): List<String> {
+        val ledger = MemoryRuntimeBridge.replayLedger ?: return emptyList()
+        if (text.isBlank()) return emptyList()
+        val catalog = procedureCatalog ?: return emptyList()
+        // The native core recalls the exact calls, the chains (exact and slotted) and the slotted folds; the bodies stay in the sidecar and only
+        // the address is in memory, so the sidecar bodies of the action habits in reach go in and the calls an event filled come back to be written.
+        val traces = habitTraces(workflow)
+        val bodies = traces.mapNotNull { it.operation }.distinct().mapNotNull { operation ->
+            val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation) ?: return@mapNotNull null
+            catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
+        }
+        val found = com.hereliesaz.geministrator.memory.procedural.habitRefsRecallNatively(
+            workflow, traces, bodies, ledger.storedText() ?: "{}", text, fillText,
+        )
+        found.filled.forEach { body -> body.artifact(workflow)?.let { storeBody(workflow, it) } }
+        return found.refs
+    }
+
+    /** [habitRefsFor] as Kotlin computes it (no slotted chains): the oracle `NativeCoreParityTest` holds the native recall to. */
+    internal suspend fun habitRefsForInKotlin(workflow: String, text: String, fillText: String = text): List<String> {
         val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return emptyList()
         if (text.isBlank()) return emptyList()
         val catalog = procedureCatalog ?: return emptyList()
@@ -2048,9 +2067,16 @@ class MemoryLayerController(
         if (MemoryRuntimeBridge.replayLedger == null) return refused("Habit replay is off.")
         val operations = com.hereliesaz.geministrator.memory.procedural.HabitSequences.operationsOf(ref) ?: return refused("That is not a sequence reference.")
         if (operations.any { !com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) }) return refused("Only a sequence of an agent's own calls is replayed this way.")
-        val sequence = formedSequences(workflowId).firstOrNull { it.operations == operations } ?: return refused("No sequence of those steps has formed.")
+        val habits = formedHabits(workflowId)
         val refs = eligibleRefs(workflowId)
-        val usable = formedHabits(workflowId).filter { refOf(it) in refs }
+        val formed = formedSequences(workflowId).firstOrNull { it.operations == operations }
+        // A chain the native recall filled from a slotted sequence: the calls have no habit of their own, so each stands for the fold of its frame.
+        val slotted = if (formed == null) slottedChain(workflowId, operations, habits) else null
+        val sequence = formed ?: slotted?.first ?: return refused("No sequence of those steps has formed.")
+        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return refused("Habit replay is off.")
+        val stands = slotted?.second.orEmpty()
+        val usable = habits.filter { refOf(it) in refs } +
+            stands.filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
         val result = com.hereliesaz.geministrator.memory.procedural.HabitInvocation.proposeSequence(sequence, usable, idPrefix)
         if (result !is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed) return result
         return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed(
@@ -2059,6 +2085,25 @@ class MemoryLayerController(
                 if (body == null) task else task.copy(objective = body.describe() + ". " + task.objective)
             },
         )
+    }
+
+    /** The sequence, and the stand-in habits of its steps, a `seq:` chain of filled calls stands for: the slotted sequence with those calls' frames in that order, or null. */
+    private suspend fun slottedChain(
+        workflowId: String,
+        operations: List<String>,
+        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+    ): Pair<com.hereliesaz.geministrator.memory.procedural.FormedSequence, List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>>? {
+        val frames = operations.map { operation ->
+            val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation) ?: return null
+            com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(actionBody(workflowId, address) ?: return null)
+        }
+        val formed = formedSlottedSequences(workflowId).firstOrNull { it.frames == frames } ?: return null
+        val stands = operations.mapNotNull { operation ->
+            if (habits.any { it.operation == operation }) return@mapNotNull null
+            val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation) ?: return null
+            slottedStandIn(workflowId, address, operation, habits) ?: return null
+        }
+        return com.hereliesaz.geministrator.memory.procedural.FormedSequence(operations, formed.runs, formed.cleanRuns, formed.lastSeenAtEpochMillis, offered = true) to stands
     }
 
     /** The exact bodies of [habits] from the sidecar, each with the habit that holds it. A body that is not there reads as none. */

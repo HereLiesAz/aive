@@ -13,6 +13,7 @@ import uniffi.aive_ffi.eventCueText
 import uniffi.aive_ffi.eventCueWords
 import uniffi.aive_ffi.eventWords
 import uniffi.aive_ffi.habitDecisionsParse
+import uniffi.aive_ffi.habitRefsRecall
 
 private val macroJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
@@ -57,3 +58,25 @@ internal actual fun eventCueWordsNatively(args: JsonObject): Set<String> =
     native { eventCueWords(macroJson.encodeToString(JsonObject.serializer(), args)).toSet() }
 
 internal actual fun eventCueMatchesNatively(eventText: String, cueWords: Set<String>): Boolean = native { eventCueMatches(eventText, cueWords.toList()) }
+
+internal actual fun habitRefsRecallNatively(
+    workflowId: String,
+    traces: List<ProcedureTrace>,
+    bodies: List<ActionBody>,
+    ledger: String?,
+    text: String,
+    fillText: String,
+    settings: HabitSettings,
+): NativeHabitRefs = native {
+    val found = habitRefsRecall(
+        workflowId,
+        traces.map { macroJson.encodeToString(ProcedureTrace.serializer(), it) },
+        bodies.map { macroJson.encodeToString(ActionBody.serializer(), it) },
+        settings.offerAtUses,
+        settings.controlledPassesToConsolidate,
+        ledger,
+        text,
+        fillText,
+    )
+    NativeHabitRefs(found.refs, found.filledSources.map { macroJson.decodeFromString(ActionBody.serializer(), it) })
+}
