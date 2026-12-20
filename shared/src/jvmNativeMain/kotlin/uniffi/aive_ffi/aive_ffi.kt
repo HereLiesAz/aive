@@ -753,6 +753,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_spore_bead_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_substrate_bokeh(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_substrate_deep_layout(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_substrate_layout(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
@@ -847,6 +851,10 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_queen_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_spore_bead_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`red`: Float,`green`: Float,`blue`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_substrate_bokeh(`quality`: Int,`launchSeed`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_substrate_deep_layout(`exclusions`: RustBuffer.ByValue,`launchSeed`: Int,`quality`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_substrate_layout(`exclusions`: RustBuffer.ByValue,`launchSeed`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1017,6 +1025,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_spore_bead_mesh() and 0xFFFF) != 37095) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_substrate_bokeh() and 0xFFFF) != 47595) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_substrate_deep_layout() and 0xFFFF) != 56537) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_substrate_layout() and 0xFFFF) != 57317) {
@@ -5482,6 +5496,42 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         FfiConverterFloat.lower(`red`),
         FfiConverterFloat.lower(`green`),
         FfiConverterFloat.lower(`blue`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The bokeh (`aive_core::mesh::substrate::bokeh`, Kotlin `substrateBokeh`): the quality (`0` Lean, `1` Balanced, `2` Cinematic) and the
+         * launch seed in, [`substrate::BOKEH_FLOATS`] floats a disc out (x, y, z, radius, hue, glow). At most 110 discs, so one list.
+         */
+    @Throws(FfiException::class) fun `buildSubstrateBokeh`(`quality`: kotlin.Int, `launchSeed`: kotlin.Int): List<kotlin.Float> {
+            return FfiConverterSequenceFloat.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_substrate_bokeh(
+    
+        
+        FfiConverterInt.lower(`quality`),
+        FfiConverterInt.lower(`launchSeed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The far water's cells (`aive_core::mesh::substrate::deep_layout`, Kotlin `substrateDeepLayout`): the points to keep clear (x, y, z
+         * each), the launch seed and the quality (`0` Lean, `1` Balanced, `2` Cinematic) in, [`substrate::CELL_FLOATS`] floats a cell out
+         * (id, x, y, z, size, hue). At most 180 cells, so one list.
+         */
+    @Throws(FfiException::class) fun `buildSubstrateDeepLayout`(`exclusions`: List<kotlin.Float>, `launchSeed`: kotlin.Int, `quality`: kotlin.Int): List<kotlin.Float> {
+            return FfiConverterSequenceFloat.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_substrate_deep_layout(
+    
+        
+        FfiConverterSequenceFloat.lower(`exclusions`),
+        FfiConverterInt.lower(`launchSeed`),
+        FfiConverterInt.lower(`quality`),_status)
 }
     )
     }

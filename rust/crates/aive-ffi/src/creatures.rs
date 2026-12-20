@@ -295,6 +295,40 @@ pub fn build_substrate_layout(
     Ok(substrate::flatten(&substrate::layout(points, launch_seed)))
 }
 
+/// The far water's cells (`aive_core::mesh::substrate::deep_layout`, Kotlin `substrateDeepLayout`): the points to keep clear (x, y, z
+/// each), the launch seed and the quality (`0` Lean, `1` Balanced, `2` Cinematic) in, [`substrate::CELL_FLOATS`] floats a cell out
+/// (id, x, y, z, size, hue). At most 180 cells, so one list.
+#[uniffi::export]
+pub fn build_substrate_deep_layout(
+    exclusions: Vec<f32>,
+    launch_seed: i32,
+    quality: i32,
+) -> Result<Vec<f32>, FfiError> {
+    let (points, rest) = exclusions.as_chunks::<3>();
+    if !rest.is_empty() {
+        return Err(bad_batch("exclusions are x, y, z each"));
+    }
+    let quality = substrate::Quality::from_ordinal(quality)
+        .ok_or_else(|| bad_batch("quality is 0, 1 or 2"))?;
+    Ok(substrate::flatten(&substrate::deep_layout(
+        points,
+        launch_seed,
+        quality,
+    )))
+}
+
+/// The bokeh (`aive_core::mesh::substrate::bokeh`, Kotlin `substrateBokeh`): the quality (`0` Lean, `1` Balanced, `2` Cinematic) and the
+/// launch seed in, [`substrate::BOKEH_FLOATS`] floats a disc out (x, y, z, radius, hue, glow). At most 110 discs, so one list.
+#[uniffi::export]
+pub fn build_substrate_bokeh(quality: i32, launch_seed: i32) -> Result<Vec<f32>, FfiError> {
+    let quality = substrate::Quality::from_ordinal(quality)
+        .ok_or_else(|| bad_batch("quality is 0, 1 or 2"))?;
+    Ok(substrate::flatten_bokeh(&substrate::bokeh(
+        quality,
+        launch_seed,
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,6 +384,17 @@ mod tests {
         let cells = build_substrate_layout(vec![0.0, 0.0, 0.0], 7).unwrap();
         assert!(!cells.is_empty() && cells.len().is_multiple_of(substrate::CELL_FLOATS));
         assert!(build_substrate_layout(vec![0.0, 0.0], 7).is_err());
+    }
+
+    #[test]
+    fn the_deep_layout_and_the_bokeh_are_whole_and_a_bad_quality_or_ragged_list_is_refused() {
+        let cells = build_substrate_deep_layout(vec![0.0, 0.0, 0.0], 7, 1).unwrap();
+        assert!(!cells.is_empty() && cells.len().is_multiple_of(substrate::CELL_FLOATS));
+        assert!(build_substrate_deep_layout(vec![0.0, 0.0], 7, 1).is_err());
+        assert!(build_substrate_deep_layout(vec![], 7, 3).is_err());
+        let discs = build_substrate_bokeh(1, 7).unwrap();
+        assert!(!discs.is_empty() && discs.len().is_multiple_of(substrate::BOKEH_FLOATS));
+        assert!(build_substrate_bokeh(-1, 7).is_err());
     }
 
     #[test]

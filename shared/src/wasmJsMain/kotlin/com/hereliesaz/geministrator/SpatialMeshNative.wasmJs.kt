@@ -22,4 +22,8 @@ internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: Spatial
 
 internal actual fun substrateLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, sink: (List<SubstrateCell>) -> Unit): Boolean = false
 
+internal actual fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality, sink: (List<SubstrateCell>) -> Unit): Boolean = false
+
+internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: Int, sink: (List<SubstrateBokeh>) -> Unit): Boolean = false
+
 internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean = false
