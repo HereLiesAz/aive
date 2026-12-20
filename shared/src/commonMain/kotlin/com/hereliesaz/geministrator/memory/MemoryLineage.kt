@@ -345,6 +345,9 @@ class LineageMemoryStore(
     // Keyed reads go to each bank in turn, own first, and never build the merged view.
     private suspend fun banks(): List<MemoryStore> = listOf(own) + ancestors()
 
+    /** The workflow's own bank and every ancestor's, each by its own identity: what recall indexes, once per bank, however many views read it. */
+    override suspend fun physicalBanks(): List<PhysicalBank> = banks().flatMap { it.physicalBanks() }
+
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> {
         val found = LinkedHashMap<MemoryNodeId, MemoryNode>()
         for (bank in banks()) {

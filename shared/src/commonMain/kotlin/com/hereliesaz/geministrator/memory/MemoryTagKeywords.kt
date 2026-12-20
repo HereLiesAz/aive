@@ -213,10 +213,13 @@ internal class MemoryKeywordIndex(snapshot: MemorySnapshot, activeIds: Set<Memor
         return out
     }
 
-    private fun forms(term: String, wordNet: WordNetLexicon?): List<String> =
-        if (wordNet == null || ' ' in term) emptyList()
-        else wordNet.baseForms(term, WordNetLexicon.Pos.Noun) + wordNet.baseForms(term, WordNetLexicon.Pos.Verb)
+    private fun forms(term: String, wordNet: WordNetLexicon?): List<String> = keywordForms(term, wordNet)
 }
+
+/** The base forms a keyword is also tried in (single words only, and only when WordNet is loaded). */
+internal fun keywordForms(term: String, wordNet: WordNetLexicon?): List<String> =
+    if (wordNet == null || ' ' in term) emptyList()
+    else wordNet.baseForms(term, WordNetLexicon.Pos.Noun) + wordNet.baseForms(term, WordNetLexicon.Pos.Verb)
 
 /**
  * The cue trigger table of one memory layer, held ready: keyword (a word or a 2–3 word phrase,
@@ -226,11 +229,20 @@ internal class MemoryKeywordIndex(snapshot: MemorySnapshot, activeIds: Set<Memor
  * the layer, a replace) rebuilds it. Keywords are never memories: the table only maps chat words to
  * the real tag, and what is delivered is always the tag.
  */
-internal class MemoryKeywordTriggers {
+internal class MemoryKeywordTriggers : KeywordMatcher {
     data class Trigger(val tag: MemoryNode, val weight: Float)
 
     private val mutex = Mutex()
-    private val table = HashMap<String, MutableMap<MemoryNodeId, Trigger>>()
+    /** Insertion-ordered per keyword, so a lineage's tables can be composed in the order one merged table would hold them ([match]). */
+    private val table = HashMap<String, LinkedHashMap<MemoryNodeId, Trigger>>()
+
+    /**
+     * The memories this bank's own links supersede, as of the revision the table reflects. A lineage composes the tables of its banks, and a tag a
+     * descendant's link supersedes is still in the ancestor's table: [match] leaves out what any bank in the composition supersedes.
+     */
+    @kotlin.concurrent.Volatile
+    internal var supersededByThisBank: Set<MemoryNodeId> = emptySet()
+        private set
     /** Store revision the table reflects; null until built or after a replace. */
     private var revision: Long? = null
     /**
@@ -242,8 +254,28 @@ internal class MemoryKeywordTriggers {
     /** Builds the table from [snapshot] unless it already reflects that revision and those memories. */
     suspend fun ensureCurrent(snapshot: MemorySnapshot) = mutex.withLock {
         if (revision == snapshot.revision && nodeCount == snapshot.nodes.size) return@withLock
+        rebuildLocked(snapshot)
+    }
+
+    /**
+     * This table is one PHYSICAL bank's: current when the bank's revision is the one it reflects, which is one cheap read; the bank is read
+     * whole only when it changed. A lineage's tables are composed by [ComposedKeywordTriggers], so an ancestor's change rebuilds only the
+     * ancestor's table, never the descendants'.
+     */
+    suspend fun ensureCurrent(bank: MemoryStore) {
+        val current = bank.revision()
+        if (mutex.withLock { revision == current }) return
+        val snapshot = bank.read()
+        mutex.withLock {
+            if (revision == snapshot.revision) return@withLock
+            rebuildLocked(snapshot)
+        }
+    }
+
+    private fun rebuildLocked(snapshot: MemorySnapshot) {
         table.clear()
         val superseded = snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(HashSet()) { it.to }
+        supersededByThisBank = superseded
         snapshot.nodes.forEach { if (it.id !in superseded) addLocked(it) }
         revision = snapshot.revision
         nodeCount = snapshot.nodes.size
@@ -263,13 +295,10 @@ internal class MemoryKeywordTriggers {
     suspend fun invalidate() = mutex.withLock { revision = null }
 
     /** Best trigger per tag over [keys]; O(1) per key. */
-    suspend fun match(keys: Collection<String>): Map<MemoryNodeId, Trigger> = mutex.withLock {
-        val out = LinkedHashMap<MemoryNodeId, Trigger>()
-        keys.forEach { key ->
-            table[key]?.forEach { (id, trigger) -> if (trigger.weight > (out[id]?.weight ?: 0f)) out[id] = trigger }
-        }
-        out
-    }
+    override suspend fun match(keys: Collection<String>): Map<MemoryNodeId, Trigger> = ComposedKeywordTriggers(listOf(this)).match(keys)
+
+    /** The tags [key] fires, in the order they were added. A copy: the table is changed by commits. */
+    internal suspend fun firing(key: String): List<Pair<MemoryNodeId, Trigger>> = mutex.withLock { table[key]?.entries?.map { it.key to it.value }.orEmpty() }
 
     suspend fun keywords(): Set<String> = mutex.withLock { table.keys.toSet() }
 
@@ -278,7 +307,7 @@ internal class MemoryKeywordTriggers {
         val own = node.text.trim().lowercase()
         (listOf(own to 1.0f) + MemoryTagKeywords.decode(node.metadata[TAG_KEYWORDS])).forEach { (keyword, weight) ->
             if (keyword.isEmpty()) return@forEach
-            val tags = table.getOrPut(keyword) { HashMap() }
+            val tags = table.getOrPut(keyword) { LinkedHashMap() }
             if (weight > (tags[node.id]?.weight ?: 0f)) tags[node.id] = Trigger(node, weight)
         }
     }
@@ -293,6 +322,34 @@ internal class MemoryKeywordTriggers {
             val phrases = (2..3).flatMap { n -> tokens.windowed(n).map { it.joinToString(" ") } }
             return (tokens.filterNot(dropWord) + phrases).distinct()
         }
+    }
+}
+
+/** What a cue's words are looked up in: one bank's trigger table, or a lineage's banks composed. */
+internal interface KeywordMatcher {
+    suspend fun match(keys: Collection<String>): Map<MemoryNodeId, MemoryKeywordTriggers.Trigger>
+}
+
+/**
+ * A lineage's cue trigger table: its physical banks' tables ([MemoryKeywordTriggers], one per bank, own bank first, each rebuilt only when its
+ * own bank changes) read together at query time. A tag any bank supersedes is left out, as a table built from the merged lineage leaves it out;
+ * for each key the banks' tags are gathered in lineage order and read as one table would hold them, so the result is what a table over the merged
+ * lineage returns.
+ */
+internal class ComposedKeywordTriggers(private val tables: List<MemoryKeywordTriggers>) : KeywordMatcher {
+    override suspend fun match(keys: Collection<String>): Map<MemoryNodeId, MemoryKeywordTriggers.Trigger> {
+        val out = LinkedHashMap<MemoryNodeId, MemoryKeywordTriggers.Trigger>()
+        keys.forEach { key ->
+            val merged = HashMap<MemoryNodeId, MemoryKeywordTriggers.Trigger>()
+            tables.forEach { table ->
+                table.firing(key).forEach { (id, trigger) ->
+                    if (tables.any { id in it.supersededByThisBank }) return@forEach
+                    if (trigger.weight > (merged[id]?.weight ?: 0f)) merged[id] = trigger
+                }
+            }
+            merged.forEach { (id, trigger) -> if (trigger.weight > (out[id]?.weight ?: 0f)) out[id] = trigger }
+        }
+        return out
     }
 }
 
@@ -323,6 +380,8 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
     override suspend fun termMemoryCount(term: String): Int? = inner.termMemoryCount(term)
 
     override suspend fun clerkNodesWithoutVectors(space: String, limit: Int): List<MemoryNode> = inner.clerkNodesWithoutVectors(space, limit)
+
+    override suspend fun physicalBanks(): List<PhysicalBank> = inner.physicalBanks()
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
         inner.commit(expectedRevision, mutation).also { ok -> if (ok) triggers.committed(expectedRevision, mutation.nodesToAdd) }

@@ -162,7 +162,14 @@ class MemoryLayerController(
     val unreadableBanks: StateFlow<Set<String>> = mutableUnreadableBanks.asStateFlow()
 
     /** What one bank held when [MemoryBanks.stamp] last read [stamp]: its raw usage, and whether any queue entry is unfinished. */
-    private class BankSummary(val stamp: Pair<Long, Long>, val usage: MemoryRawUsage, val hasWork: Boolean, val hasNodes: Boolean)
+    private class BankSummary(
+        val stamp: Pair<Long, Long>,
+        val usage: MemoryRawUsage,
+        val hasWork: Boolean,
+        val hasNodes: Boolean,
+        /** The last episode counted in [usage]: episodes are add-only, so the next summary counts only those after it. */
+        val lastEpisodeId: MemoryEpisodeId? = null,
+    )
 
     /**
      * Whether [bank] has nothing for idle upkeep (a mycelial layout, recollection links) to work on: it holds no memories and has no ancestors to
@@ -193,16 +200,7 @@ class MemoryLayerController(
                 markBank(bank, readable = true)
                 return it
             }
-            val snapshot = banks.store(bank).read()
-            // Kept under the revision of what was read (the write count from before the read, so a write through the banks that lands
-            // meanwhile still moves the stamp): a stamp taken while the bank was closed has no revision in it, and a summary kept under that
-            // would match whatever the bank later holds, so a write made straight on its store would never be noticed.
-            val summary = BankSummary(
-                stamp.first to snapshot.revision,
-                listOf(snapshot).rawUsage(),
-                snapshot.queue.any { it.status != MemoryQueueStatus.Complete },
-                snapshot.nodes.isNotEmpty(),
-            )
+            val summary = summarize(banks.store(bank), stamp, summaryMutex.withLock { bankSummaries[bank] })
             summaryMutex.withLock { bankSummaries[bank] = summary }
             markBank(bank, readable = true)
             return summary
@@ -214,6 +212,29 @@ class MemoryLayerController(
             journal.record(bank, "Memory bank is unreadable and was skipped: ${failure.message ?: failure::class.simpleName}".take(500))
             return null
         }
+    }
+
+    /**
+     * What [store] holds now, read by key and added to what the last summary counted, never the bank whole: the revision, the episode ids (one
+     * column) with only the episodes added since read for their size, the queue entries still to do, and whether any memory exists. The bank is
+     * add-only, so the episodes counted before are the first ones in the order they were added; if the last one counted is no longer where it was
+     * (a restore replaced the bank), everything is counted again.
+     *
+     * Kept under the revision read BEFORE the rest (and the write count from before it, so a write through the banks that lands meanwhile still
+     * moves the stamp): a stamp taken while the bank was closed has no revision in it, and a summary kept under that would match whatever the
+     * bank later holds, so a write made straight on its store would never be noticed.
+     */
+    private suspend fun summarize(store: MemoryStore, stamp: Pair<Long, Long>, previous: BankSummary?): BankSummary {
+        val revision = store.revision()
+        val ids = store.episodeIds()
+        val counted = previous?.usage?.episodes ?: 0
+        val reuse = previous != null && counted <= ids.size && (counted == 0 || ids[counted - 1] == previous.lastEpisodeId)
+        var characters = if (reuse) previous!!.usage.characters else 0L
+        ids.drop(if (reuse) counted else 0).chunked(SUMMARY_EPISODES_PER_READ).forEach { chunk ->
+            store.episodesByIds(chunk).forEach { characters += it.rawCharacters() }
+        }
+        val hasWork = MemoryQueueStatus.entries.any { it != MemoryQueueStatus.Complete && store.queueEntries(it).isNotEmpty() }
+        return BankSummary(stamp.first to revision, MemoryRawUsage(characters, ids.size), hasWork, store.firstNodeId() != null, ids.lastOrNull())
     }
 
     private val mutableKnownBanks = MutableStateFlow<List<String>>(emptyList())
@@ -272,14 +293,23 @@ class MemoryLayerController(
         return view.read()
     }
 
-    /** Each workflow layer's cue trigger table (keyword -> tags), held ready for [cueCloud]. */
+    /**
+     * Each physical bank's cue trigger table (keyword -> tags), held ready for [cueCloud]: one per bank, however many workflows read it, rebuilt only
+     * when that bank changes. A workflow's table is its lineage's banks' tables read together ([ComposedKeywordTriggers]).
+     */
     private val keywordTriggers = HashMap<String, MemoryKeywordTriggers>()
 
-    private suspend fun triggersFor(workflowId: String): MemoryKeywordTriggers {
-        val layer = layerFor(workflowId)
-        val triggers = layersMutex.withLock { keywordTriggers.getValue(workflowId) }
-        triggers.ensureCurrent(lineageSnapshot(workflowId))
-        return triggers
+    /** [bank]'s own trigger table, current with the bank: one revision read, and the bank is read whole only if it changed. */
+    private suspend fun triggerTable(bank: String): MemoryKeywordTriggers {
+        val table = layersMutex.withLock { keywordTriggers.getOrPut(bank) { MemoryKeywordTriggers() } }
+        table.ensureCurrent(banks.store(bank))
+        return table
+    }
+
+    private suspend fun triggersFor(workflowId: String): KeywordMatcher {
+        layerFor(workflowId)
+        // Own bank first, then the ancestors, nearest first: the order the lineage view reads its banks in.
+        return ComposedKeywordTriggers((listOf(workflowId) + lineage.ancestorsOf(workflowId)).map { triggerTable(it) })
     }
 
     private suspend fun resetLayers() {
@@ -288,6 +318,7 @@ class MemoryLayerController(
             lineageViews.clear()
             recollectionLinkers.clear()
             keywordTriggers.clear()
+            published = null
         }
         // The discarded layers' recall indexes are derived caches the budget would otherwise keep alive.
         recallIndexBudget.dropAll()
@@ -700,7 +731,7 @@ class MemoryLayerController(
     private val readOnlyToolsLock = kotlinx.coroutines.sync.Mutex()
     private val readOnlyTools = LinkedHashMap<String, ReadOnlyRecall>()
 
-    private class ReadOnlyRecall(val agents: Any?, val tool: GraphMemoryTool, val triggers: MemoryKeywordTriggers = MemoryKeywordTriggers())
+    private class ReadOnlyRecall(val agents: Any?, val tool: GraphMemoryTool)
 
     /**
      * A recall tool over another bank, kept so its recall index is built once and reused until that bank changes (the tool checks the snapshot
@@ -2453,7 +2484,7 @@ class MemoryLayerController(
         val physical = if (physicalOnly) readOnlyRecall(workflow, withEmbedder = true) else null
         val tool = physical?.tool ?: layerFor(workflow).tool
         val triggers = if (physical == null) triggersFor(workflow)
-            else physical.triggers.also { it.ensureCurrent(readOnlyBank(banks.store(workflow)).read()) }
+            else triggerTable(workflow)
         val words = CONTENT_WORD.findAll(text.lowercase()).map { it.value }.filter { it !in CLOUD_STOPWORDS }.distinct().toList()
         val cueWords = words.filterNot { isCommonWord(tool, it) }.take(MAX_CLOUD_QUERY_WORDS)
         // Keyword triggers: the text's words and 2–3 word phrases looked up in the table held ready
@@ -2517,7 +2548,7 @@ class MemoryLayerController(
      * `0.9 * sqrt(weight)` ([MemoryTagKeywords.relevance]), so even a tag's own text (1.0) scores
      * 0.9, under an exact tag-search hit.
      */
-    private suspend fun keywordCueHits(text: String, tool: MemoryTool, triggers: MemoryKeywordTriggers): List<MemoryRecallHit> {
+    private suspend fun keywordCueHits(text: String, tool: MemoryTool, triggers: KeywordMatcher): List<MemoryRecallHit> {
         val keys = MemoryKeywordTriggers.keys(text) { word ->
             word.length < 3 || word in CLOUD_STOPWORDS || word in SHORT_STOPWORDS || isCommonWord(tool, word)
         }
@@ -2635,6 +2666,11 @@ class MemoryLayerController(
         if (MemoryRuntimeBridge.observer === observer) MemoryRuntimeBridge.reset()
     }
 
+    /** The lineage snapshot last published, with the banks (and their revisions) it was read from. */
+    private class PublishedLineage(val workflow: String, val stamps: List<Pair<Any, Long>>, val snapshot: MemorySnapshot)
+    @kotlin.concurrent.Volatile
+    private var published: PublishedLineage? = null
+
     private suspend fun publish() {
         mutableKnownBanks.value = banks.known()
         // Totals come from per-bank summaries: only a bank that changed since the last publish is read again.
@@ -2646,9 +2682,15 @@ class MemoryLayerController(
         var selectedMetrics = MemorySummaryMetricsView()
         if (selected != null) {
             try {
-                // The layer's own lineage view, so its merge is reused between publishes instead of made again from every ancestor each time.
-                selectedSnapshot = lineageSnapshot(selected)
+                // The layer's own lineage view, so its merge is reused between publishes instead of made again from every ancestor each time;
+                // and, when none of its banks has a new revision since the last publish (one cheap read each), the snapshot published then is still
+                // the lineage, so no bank is read at all.
                 selectedMetrics = MemorySummaryMetricsView.of(layerFor(selected).summaryMetrics)
+                val view = layersMutex.withLock { lineageViews.getValue(selected) }
+                val stamps = view.physicalBanks().map { it.identity to it.store.revision() }
+                val last = published
+                selectedSnapshot = if (last != null && last.workflow == selected && last.stamps == stamps) last.snapshot else lineageSnapshot(selected)
+                published = PublishedLineage(selected, stamps, selectedSnapshot)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -2663,6 +2705,8 @@ class MemoryLayerController(
     }
 
     private companion object {
+        /** Episodes read by key per query when a bank's raw usage is counted. */
+        const val SUMMARY_EPISODES_PER_READ = 200
         const val MAX_TRIGGERS_PER_THOUGHT = 3
         const val MAX_TRIGGER_SUMMARIES = 3
         /** Key phrases that ride with a cloud: from how many of its tags, how many in all, and how long each. */

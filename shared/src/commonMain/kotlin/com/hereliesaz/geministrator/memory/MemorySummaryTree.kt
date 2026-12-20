@@ -238,10 +238,13 @@ internal object MemoryPairSummaries {
     private val VIEW_KINDS = setOf(MemoryNodeKind.Outline, MemoryNodeKind.PairSummary)
 
     /** True when [edge] is a link between two memories that should carry a pair summary. */
-    fun covers(edge: MemoryEdge, nodesById: Map<MemoryNodeId, MemoryNode>): Boolean {
+    fun covers(edge: MemoryEdge, nodesById: Map<MemoryNodeId, MemoryNode>): Boolean = covers(edge, nodesById::get)
+
+    /** The same, for a lineage whose memories are found bank by bank. */
+    fun covers(edge: MemoryEdge, node: (MemoryNodeId) -> MemoryNode?): Boolean {
         if (edge.relation !in RELATIONS) return false
-        val from = nodesById[edge.from] ?: return false
-        val to = nodesById[edge.to] ?: return false
+        val from = node(edge.from) ?: return false
+        val to = node(edge.to) ?: return false
         return from.kind !in VIEW_KINDS && to.kind !in VIEW_KINDS
     }
 

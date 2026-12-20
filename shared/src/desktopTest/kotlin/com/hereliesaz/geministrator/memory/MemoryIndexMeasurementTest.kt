@@ -160,8 +160,19 @@ class MemoryIndexMeasurementTest {
         emit(report("no budget", result))
         if (System.getenv("AIVE_MEASURE_ONLY") != null) return
         val lone = (0 until LONE).map { "u$it" }
+        val chain = (0 until CHAIN).map { "c$it" }
         // A lone bank is read by every chain recall; its recall index is built once and kept, not rebuilt each time.
         lone.forEach { assertEquals(1, result.buildsByBank[it], "$it's recall index was built more than once") }
+        // One index per PHYSICAL bank: a chain bank is indexed once however many descendant layers read it, and is alive once.
+        chain.forEach { assertEquals(1, result.buildsByBank[it], "$it's recall index was built more than once (once per descendant layer is the duplication)") }
+        assertEquals(CHAIN + LONE, result.totalBuilds, "more recall indexes were built than there are banks")
+        assertEquals((CHAIN + LONE).toLong() * PER_BANK, result.nodesIndexed, "a memory was indexed more than once")
+        (chain + lone).forEach { assertTrue((result.peakAliveByBank[it] ?: 0) <= 1, "$it's recall index was alive ${result.peakAliveByBank[it]} times at once") }
+        assertTrue(result.peakAliveBankEquivalents <= (CHAIN + LONE).toDouble(), "more than one bank's worth of index was alive per bank")
+        // A recall asks each bank for its revision, never for the bank whole: the only whole reads are the one a bank's index is built from.
+        assertEquals(CHAIN + LONE, result.readsPerRecall.sum(), "recalls read banks whole beyond the one read that builds each bank's index")
+        // Publishing reads no bank for its summary; the UI's snapshot of the selected lineage is read once, and not again while no bank has changed.
+        assertTrue(result.publishReads <= CHAIN, "publish read ${result.publishReads} whole banks")
         // Reaching a bank does not read it whole again just to label the hits (the index's freshness check is the one read each recall takes).
         assertTrue(result.nodeForHostReads == 0, "a memory by id read ${result.nodeForHostReads} whole banks")
         assertEquals(EXPECTED_CHECKSUM, result.checksum, "the recall results changed")
