@@ -66,6 +66,7 @@ class SqlProcedureStore(
                     queries.insertTrace(
                         trace.receiptKey,
                         json.encodeToString(ProcedureTrace.serializer(), trace),
+                        trace.operation,
                     )
                 }
                 mutation.artifactsToAdd.forEach { artifact ->
@@ -76,6 +77,27 @@ class SqlProcedureStore(
             }
             committed
         }
+
+    override suspend fun traceOperations(): Map<String, Int> = mutex.withLock {
+        try {
+            queries.traceOperations().awaitAsList().associate { it.operation!! to it.total.toInt() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw ProcedureStoreCorruptionException("Procedural-memory database is unreadable", failure)
+        }
+    }
+
+    override suspend fun tracesFor(operation: String): List<ProcedureTrace> = mutex.withLock {
+        try {
+            queries.tracesByOperation(operation).awaitAsList()
+                .map { json.decodeFromString(ProcedureTrace.serializer(), it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw ProcedureStoreCorruptionException("Procedural-memory database is unreadable", failure)
+        }
+    }
 
     private suspend fun readUnlocked(): ProcedureSnapshot {
         try {

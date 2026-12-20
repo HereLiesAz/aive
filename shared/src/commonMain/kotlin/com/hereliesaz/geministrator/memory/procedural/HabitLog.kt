@@ -27,6 +27,9 @@ data class HabitLogEntry(
 object HabitLog {
     const val DEFAULT_LIMIT = 100
 
+    /** Newest first; equal instants by text. */
+    internal val ORDER: Comparator<HabitLogEntry> = compareByDescending<HabitLogEntry> { it.atEpochMillis }.thenBy { it.text }
+
     /**
      * The receipts for [operation] (all named operations when null), newest first, at most [limit].
      * A receipt kept twice appears once.
@@ -40,7 +43,7 @@ object HabitLog {
             .filter { it.operation != null && (operation == null || it.operation == operation) }
             .distinctBy { it.receiptKey }
             .map(::entryOf)
-            .sortedWith(compareByDescending<HabitLogEntry> { it.atEpochMillis }.thenBy { it.text })
+            .sortedWith(ORDER)
             .take(limit)
             .toList()
 

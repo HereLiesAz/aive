@@ -18,8 +18,11 @@ CREATE TABLE procedure_evidence (
 
 CREATE TABLE procedure_trace (
   receipt_key TEXT NOT NULL PRIMARY KEY,
-  body TEXT NOT NULL
+  body TEXT NOT NULL,
+  operation TEXT
 );
+
+CREATE INDEX procedure_trace_operation ON procedure_trace(operation);
 
 CREATE TABLE procedure_artifact (
   digest TEXT NOT NULL PRIMARY KEY,
@@ -48,7 +51,13 @@ insertEvidence:
 INSERT INTO procedure_evidence (id, procedure_ref, receipt_id, body) VALUES (?, ?, ?, ?);
 
 insertTrace:
-INSERT INTO procedure_trace (receipt_key, body) VALUES (?, ?);
+INSERT INTO procedure_trace (receipt_key, body, operation) VALUES (?, ?, ?);
+
+traceOperations:
+SELECT operation, COUNT(*) AS total FROM procedure_trace WHERE operation IS NOT NULL GROUP BY operation ORDER BY operation;
+
+tracesByOperation:
+SELECT body FROM procedure_trace WHERE operation = ? ORDER BY rowid;
 
 allArtifacts:
 SELECT body FROM procedure_artifact ORDER BY rowid;
