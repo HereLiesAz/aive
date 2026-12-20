@@ -191,8 +191,7 @@ class HabitDeclineRestartsCountTest {
     fun noQuarantineWithholdsAHabit() {
         val traces = (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40)
         assertEquals(1, habit(traces).rejectedUses)
-        // Quarantine no longer exists: the legacy list withholds nothing.
+        // Quarantine does not exist: nothing withholds an eligible habit for good.
         assertTrue(eligible(habit((1..3).flatMap { approvedUse("r$it", it * 10L) })))
-        assertTrue(HabitStepReplay.eligible(habit((1..3).flatMap { approvedUse("r$it", it * 10L) }), ReplayLedgerState(quarantinedOperations = listOf(op))))
     }
 }

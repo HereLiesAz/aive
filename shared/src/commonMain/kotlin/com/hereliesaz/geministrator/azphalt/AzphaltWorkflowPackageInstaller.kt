@@ -109,7 +109,7 @@ class SettingsAzphaltInstallStore(
     }
 
     companion object {
-        // Kept for on-device compatibility; this store now records both workflow and role packages.
+        // This store records both workflow and role packages.
         const val DEFAULT_STORAGE_KEY = "aive.azphalt.installed-workflows.v1"
         private val ListSerializer = kotlinx.serialization.builtins.ListSerializer(
             InstalledAzphaltWorkflowPackage.serializer(),

@@ -1,4 +1,0 @@
-CREATE TABLE procedure_artifact (
-  digest TEXT NOT NULL PRIMARY KEY,
-  body TEXT NOT NULL
-);

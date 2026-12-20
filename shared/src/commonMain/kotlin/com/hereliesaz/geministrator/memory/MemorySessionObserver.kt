@@ -258,6 +258,9 @@ class QueuedMemorySessionObserver(
                 "Agent progress",
                 event.message + (event.fraction?.let { " (fraction=$it)" } ?: ""),
             )
+            // The action as the app saw it, whole: exact arguments and the server's raw result, in the one text the memory layer
+            // can read back (ActionFrameText). Banked like everything else; the frame is trusted by this part's kind alone.
+            is AgentEvent.ActionPerformed -> MemorySessionPart(MemorySourceKind.Action, ACTION_LABEL, ActionFrameText.render(event.action))
             is AgentEvent.Completed -> MemorySessionPart(MemorySourceKind.Other, "Agent completed", "The agent reported completion.")
             is AgentEvent.UsageReported -> MemorySessionPart(MemorySourceKind.Other, "Usage reported", usageText(event))
         } ?: return
@@ -486,6 +489,9 @@ private fun usageText(event: AgentEvent.UsageReported): String = buildList {
 }.joinToString(", ").ifBlank { "Usage reported with no figures." }
 
 private const val THINKING_LABEL = "Agent thinking"
+
+/** The label of a part that is an action. */
+internal const val ACTION_LABEL = "Action"
 
 /** The label of a part that is a recollection: what memory delivered, saved again with the session. */
 internal const val RECOLLECTION_LABEL = "Recollection"

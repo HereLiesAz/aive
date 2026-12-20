@@ -5,8 +5,7 @@ import kotlinx.serialization.Serializable
 /*
  * Version history and permission bounds for replay habits. These extend [ReplayHabit] and [HabitReplayLedger]; they
  * add no second store. There is no promotion ladder: it was retired, and the only gate on a habit is policy at run
- * time (docs/architecture/HABITS_AS_MEMORY.md, section 7). Old stored ledgers still carry `rung` and `ladderLog`
- * fields; they are ignored on load.
+ * time (docs/architecture/HABITS_AS_MEMORY.md, section 7).
  */
 
 @Serializable

@@ -197,11 +197,11 @@ class SqlWorkflowPersistence(
     }
 
     override suspend fun importJson(encoded: String) {
-        val migrated = decodeImportSnapshot(encoded, json)
+        val imported = decodeImportSnapshot(encoded, json)
         locked {
             database.transaction {
                 clearUnlocked()
-                writeSnapshot(migrated)
+                writeSnapshot(imported)
             }
         }
     }

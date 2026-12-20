@@ -26,7 +26,7 @@ internal data class PeerRoute(
     val targetRole: String,
     /** Separate permission to invoke one dormant same-run advisory specialist. */
     val activation: Boolean = false,
-    /** Separate explicit permission to incur reserved paid advisory usage. Legacy grants remain free-only. */
+    /** Separate explicit permission to incur reserved paid advisory usage. Without it a grant is free-only. */
     val paidActivation: Boolean = false,
 )
 
@@ -83,7 +83,7 @@ internal data class PeerMail(
     val senderSpecialist: String? = null,
     val recipientSpecialist: String? = null,
     val paidActivation: Boolean = false,
-    /** Envelope schema; not part of [id], so deduplication is unchanged. Records stored before it existed read as 1. */
+    /** Envelope schema; not part of [id], so deduplication is unchanged. */
     val schemaVersion: Int = SCHEMA_VERSION,
     /** Set only by the receiving session itself, after transport accepted the note: the one record that it was seen, still not agreement or work. Not part of [id]. */
     val acknowledgedAt: Long? = null,

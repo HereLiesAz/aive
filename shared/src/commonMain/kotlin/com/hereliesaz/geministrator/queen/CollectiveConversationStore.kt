@@ -27,8 +27,6 @@ internal data class CollectiveTurn(val question: String, val result: CollectiveA
 internal data class CollectiveConversation(
     val id: String,
     val turns: List<CollectiveTurn> = emptyList(),
-    /** Legacy serialized field only; ignored by recall and cleared on the next write. */
-    val recallSourceIds: List<String> = emptyList(),
     /** Explicit Keeper permission to include locally discovered evidence in subsequent turns. */
     val automaticEvidence: Boolean = false,
     /** Separate opt-in for unattended free-route reconsideration while the app is open. */
@@ -124,8 +122,7 @@ internal class CollectiveConversationStore(settings: Settings, private val now: 
         Json.decodeFromString(Book.serializer(), it)
     } ?: Book()
     private fun write(book: Book) {
-        val cleaned = book.copy(conversations = book.conversations.map { it.copy(recallSourceIds = emptyList()) })
-        settings.putString(KEY, Json.encodeToString(Book.serializer(), cleaned))
+        settings.putString(KEY, Json.encodeToString(Book.serializer(), book))
     }
 
     suspend fun list(): List<CollectiveConversation> = mutex.withLock { read().conversations }
