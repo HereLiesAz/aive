@@ -38,36 +38,13 @@ AIVE_LIVE_RUNTIME_VERIFICATION=1 AIVE_LIVE_PROVIDER=kilo \
   ./gradlew :providers:llm:desktopTest --tests '*ProviderNeutralLiveRuntimeVerificationTest'
 ~~~
 
-The test lives in `providers/llm/src/commonTest` and runs on every target (desktop, Android and Wasm; the JS browser target no longer exists, so the recorded 2026-09-29 JS runs below are history). Each target reads the
-same settings from a different place: desktop from the process environment, an Android device from
-instrumentation arguments, and Wasm browsers from the Karma client configuration that
-`providers/llm/karma.config.d/live-runtime-verification.js` fills from the Gradle environment. With
+The test lives in `providers/llm/src/commonTest` and runs on every target (desktop and Android; the browser targets (JS, then Wasm) no longer exist, so the recorded 2026-09-29 browser runs below are history). Each target reads the
+same settings from a different place: desktop from the process environment and an Android device from
+instrumentation arguments. With
 `AIVE_LIVE_RUNTIME_VERIFICATION` unset the test skips on every target, and a live run never reuses an
 up-to-date or cached Gradle test result.
 
-Browsers enforce CORS. The Kilo Gateway (`https://api.kilo.ai/api/gateway`) sends no
-`Access-Control-Allow-Origin` header, so it cannot be called from a browser; the keyless providers
-that work there are `llm7` and `ovhcloud`, which both send `access-control-allow-origin: *`. Both are
-rate-limited anonymous tiers. LLM7's catalog default is its `default` alias (a named model,
-`GLM-5.3-Flash`, answered HTTP 400 "currently unavailable" on 2026-09-29);
-`AIVE_LIVE_HOSTED_MODEL` still overrides it. Web builds resolve the published H2G2 Maven variants. Run:
-
-~~~
-AIVE_LIVE_RUNTIME_VERIFICATION=1 AIVE_LIVE_PROVIDER=llm7 AIVE_LIVE_HOSTED_MODEL=default \
-  ./gradlew \
-  :providers:llm:wasmJsBrowserTest \
-  --tests 'com.hereliesaz.geministrator.providers.llm.ProviderNeutralLiveRuntimeVerificationTest'
-~~~
-
-Use the fully qualified class name: in the browser test runner the `*ProviderNeutral...Test` pattern
-matches no test, and the task then succeeds without running anything. Karma needs a Chrome binary
-(`CHROME_BIN`; when running as root, a wrapper that adds `--no-sandbox`). When `HTTPS_PROXY` is set,
-the Karma config starts the headless browser with `--proxy-server` pointing at it, and the browser
-must trust that proxy's certificate authority. In the browser the `[live]` lines appear only in the
-test report's system-out (`providers/llm/build/test-results/<task>/`), not on the console.
-
-On an Android device or emulator the settings are instrumentation runner arguments. No CORS applies
-there, so Kilo should be usable. CI can run this on an emulator: dispatch *Android CI* (`android-ci.yml`) and read the
+On an Android device or emulator the settings are instrumentation runner arguments. Kilo is usable there. CI can run this on an emulator: dispatch *Android CI* (`android-ci.yml`) and read the
 `android-live-acceptance` job (non-blocking, added 2026-12-20, not run yet). No device run has been recorded yet:
 
 ~~~
@@ -152,35 +129,7 @@ Other checked P0 items record implementation with automated test coverage, not l
 
 ## Browser memory banks
 
-`tools/web_memory_banks/verify.mjs` checks, in headless Chromium and with no provider or key, that
-each workflow's memory bank in the browser is its own worker (`shared/memory-worker/memory.worker.js`
-named `bank-<stem>`) with its own OPFS pool, and that banks do not see each other's data. It drives
-the app through a dev-only hook (`WebMemoryDebugHook`): active only on `localhost`/`127.0.0.1` with
-`?aiveMemoryDebug=<commands>` (`write:<workflow>:<episode>` commits to one bank; `dump` logs every
-bank's episodes). The script wraps `Worker` to record worker names and lists the OPFS root. Steps:
-(1) first start with a write to each of `wf-a` and `wf-b`; (2) reload with another write to `wf-a`;
-(3) reload.
-
-Build a development bundle (web builds resolve published H2G2 artifacts), serve the
-distribution together with the webpack output, and run:
-
-~~~
-./gradlew :webApp:wasmJsBrowserDevelopmentWebpack
-mkdir site && cp -r webApp/build/processedResources/wasmJs/main/. site/ \
-  && cp -r webApp/build/kotlin-webpack/wasmJs/developmentExecutable/. site/
-NODE_PATH=$(npm root -g) node tools/web_memory_banks/verify.mjs site
-~~~
-
-### Recorded runs
-
-- 2026-10-05, JS and Wasm development bundles of `claude/continue-merge-launch` (on `7b84444`), headless
-  Chromium 141 (Playwright): all 16 checks passed on both. First start: the unnamed worker opened
-  the old shared store, two workers `bank-w-23a67ef60b528ef2-wf-a` and `bank-w-23a67df60b528d3f-wf-b`
-  were created, the OPFS root held `.aive-memory`, `.aive-memory-w-…-wf-a` and `.aive-memory-w-…-wf-b`,
-  each bank held only its own split episode, and the split report recorded one episode per workflow.
-  Reload: no unnamed worker was created (no second split), the report was unchanged, old-store data
-  seeded after the split stayed out of the banks, and a write to `wf-a` was visible in `wf-a` only and
-  survived a further reload. No SQLite fallback was logged. Android and desktop are not covered.
+The browser build and its memory-bank check (`tools/web_memory_banks/verify.mjs`) were removed on 2026-12-20. The one recorded run (2026-10-05, JS and Wasm development bundles, headless Chromium 141: all 16 checks passed, each bank on its own worker with its own OPFS pool) is history; Android and desktop were not covered by it.
 
 ## Manual acceptance runs
 

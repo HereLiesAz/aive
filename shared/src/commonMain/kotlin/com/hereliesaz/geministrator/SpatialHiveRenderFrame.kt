@@ -96,7 +96,7 @@ internal expect fun spatialFrameParts(
     scene: SpatialHiveScene, branches: List<SpatialTissueBranch>, previewStrand: Pair<String, String>?, focus: SpatialPoint?,
 ): SpatialFrameParts
 
-/** The Kotlin rule, kept for the web build and as the oracle the Rust port is tested against. */
+/** The Kotlin rule, kept as the oracle the Rust port is tested against. */
 internal fun spatialFramePartsInKotlin(
     scene: SpatialHiveScene, branches: List<SpatialTissueBranch>, previewStrand: Pair<String, String>?, focus: SpatialPoint?,
     selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemoryInKotlin(spores, links, at) },

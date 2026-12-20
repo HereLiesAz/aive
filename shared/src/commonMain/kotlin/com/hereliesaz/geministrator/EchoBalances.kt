@@ -17,7 +17,7 @@ internal expect fun applyEchoSteps(
 /**
  * The Kotlin rule, as it stood in `EchoHistory.advance`: steps in `(time, a, b, kind)` order, a fevered creature stops
  * responding to criticism, a septic producer's output contaminates whoever reads it, balances stay within 0..10,000.
- * Kept for the web build and as the oracle the Rust port is tested against.
+ * Kept as the oracle the Rust port is tested against.
  */
 internal fun applyEchoStepsInKotlin(
     balances: Map<RoleDefinitionId, Int>, steps: List<EchoStep>,

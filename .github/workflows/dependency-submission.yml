@@ -49,7 +49,7 @@ jobs:
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           dependency-graph: generate-and-submit
-          dependency-graph-include-projects: ':androidApp|:desktopApp|:webApp|:shared|:providers:llm'
+          dependency-graph-include-projects: ':androidApp|:desktopApp|:shared|:providers:llm'
           dependency-graph-include-configurations: '.*[Rr]untime.*'
           dependency-graph-continue-on-failure: false
           cache-disabled: true

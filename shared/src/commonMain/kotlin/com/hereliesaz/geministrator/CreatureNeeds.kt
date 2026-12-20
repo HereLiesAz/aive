@@ -325,7 +325,7 @@ internal data class EchoHistory(
         }
         steps += memoryEchoSteps(run, reports, roles, memoryAuthors)
         steps += criticismEchoSteps(run, reports, roles, models)
-        // One crossing to Rust (aive-core `advance_echo`) on the JVM targets; the web has no native library (EchoBalances.kt).
+        // One crossing to Rust (aive-core `advance_echo`) on the JVM targets.
         val next = applyEchoSteps(seeded.balances, steps)
         val contributors = hatchContributors(run, run.roleSnapshot)
         val newBirths = if (run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed &&

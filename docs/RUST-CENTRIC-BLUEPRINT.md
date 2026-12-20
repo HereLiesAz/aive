@@ -5,7 +5,7 @@ This blueprint defines a Rust-first architecture for HereLiesAz/aive with no C++
 
 1. Strategic Architecture: Flipping the Dependency Direction
 
-Today, aive groups cross-platform logic in shared alongside platform targets (cliApp, androidApp, desktopApp, webApp), native, mcpBridge, and relay. The highest reliability and speed gains come from inverting ownership: Rust owns state, invariants, scheduling, and terminal rendering; Kotlin owns only platform lifecycle and UI composition.
+Today, aive groups cross-platform logic in shared alongside platform targets (cliApp, androidApp, desktopApp), native, mcpBridge, and relay. The highest reliability and speed gains come from inverting ownership: Rust owns state, invariants, scheduling, and terminal rendering; Kotlin owns only platform lifecycle and UI composition.
 
 Where Rust Delivers Measurable Gains vs. Where It Does Not
 
@@ -43,7 +43,7 @@ Dependency Rules
 2. aive-runtime executes DomainEffect values (spawning an LLM stream, calling an MCP tool, terminating a stalled worker) and feeds typed Event values back into aive-core. No background task mutates graph state directly.
 3. aive-ascii depends only on aive-core's read-only RenderSnapshot types. It never touches tokio, HTTP clients, or stdin/stdout, making frame output deterministic and snapshot-testable as plain UTF-8 strings.
 4. aive-cli links aive-core, aive-runtime, and aive-ascii directly in-process with zero serialization or FFI overhead.
-5. aive-ffi is the only crate allowed to generate boundary glue (via Mozilla's uniffi) for androidApp and desktopApp (and optionally wasm32 bindings later if webApp consumes the same snapshot contract).
+5. aive-ffi is the only crate allowed to generate boundary glue (via Mozilla's uniffi) for androidApp and desktopApp.
 
 3. Core Simulation & Reliability Design (aive-core)
 
@@ -180,7 +180,7 @@ Terminal flicker and SSH/mux latency usually come from rewriting unchanged bytes
 
    **Built so far (step 4, three slices):** the third is `build_mycelium_mesh`, the memory network's mesh (the largest part of the world's vertices) built in Rust (`aive_core::mesh`), read back a chunk at a time from native memory. The second is `drawn_memory_indices`, the world's choice of which memory spores and links to draw, one batch each way.
 
-   **First slice:** `aive-ffi` exports Echo advancement and an ABI version through UniFFI, with generated Kotlin bindings, cargo-ndk builds for arm64-v8a and x86_64 and a host library for the desktop JVM; `EchoHistory.advance` calls it. **Built since:** the world's render frame (Kotlin `SpatialHiveScene.renderFrame`, what the 3D world is built from) is worked out in Rust in one crossing per build (`aive_core::frame`, `build_render_frame`); it is the Kotlin world's own frame, not `aive-core`'s terminal `RenderSnapshot`, which Kotlin does not consume. **Not built:** a `RenderSnapshot` of the live swarm per tick, the apps as snapshot consumers, deleting state logic from `shared`, a wasm32 binding for the web. See [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
+   **First slice:** `aive-ffi` exports Echo advancement and an ABI version through UniFFI, with generated Kotlin bindings, cargo-ndk builds for arm64-v8a and x86_64 and a host library for the desktop JVM; `EchoHistory.advance` calls it. **Built since:** the world's render frame (Kotlin `SpatialHiveScene.renderFrame`, what the 3D world is built from) is worked out in Rust in one crossing per build (`aive_core::frame`, `build_render_frame`); it is the Kotlin world's own frame, not `aive-core`'s terminal `RenderSnapshot`, which Kotlin does not consume. **Not built:** a `RenderSnapshot` of the live swarm per tick, the apps as snapshot consumers, deleting state logic from `shared`. See [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
 
 ---
 

@@ -12,7 +12,7 @@ All in `shared/.../mcp/` unless noted.
 | `McpTransport` | A message pipe: `McpStreamableHttpTransport` (every platform); `McpStdioTransport` (desktop, `desktopMain`) |
 | `McpClient` | One server: era detection, `listTools`, `callTool` |
 | `McpServerConfig`, `McpServerStore` | The keeper's servers, as JSON in general settings (no secrets) |
-| `McpCredentialVault` | Bearer tokens, per platform: `AndroidMcpCredentialStore` (Keystore), `DesktopMcpCredentialStore` (Keychain, Secret Service, DPAPI), the web credential vault |
+| `McpCredentialVault` | Bearer tokens, per platform: `AndroidMcpCredentialStore` (Keystore), `DesktopMcpCredentialStore` (Keychain, Secret Service, DPAPI) |
 | `McpConsentGate`, `PromptingMcpConsentGate` | The approval gate |
 | `McpElicitationRequest`, `McpElicitationGate`, `PromptingMcpElicitationGate` | A server's request for the keeper's input, its form fields and validation, and the queue behind its card (an Ask in the world's stack; `WorldAsks.kt`) |
 | `McpHost` (`McpToolSource`) | Servers, clients, consent; hands a run its `McpToolbox` of `McpToolOffer`s |
@@ -57,7 +57,6 @@ Evolve › **Tools** (`ToolsSection.kt`). A server is added by address and an op
 
 - An address must be `https://`, or `http://` to this device or a private network (`CleartextPolicy`), and may not embed a user name or password.
 - A command is split into a fixed argument list (`McpCommandLine`: quotes only; no variables, globs, pipes or redirection) and started directly in the home folder, never through a shell. Its stderr is discarded.
-- On the web, a server is reachable only if its CORS policy admits The Aive's origin.
 - Tokens are not part of the setup file.
 
 ## Read-only MCP catalog discovery
@@ -141,12 +140,12 @@ Instead of calling tools turn by turn, a model can write one short script that c
 - **Result.** The final value is fenced as external content (`⟦external tool result · Script sandbox · tools "Server/tool", …⟧`) and cannot close its fence, and the run's answer carries `contentProvenance=external-tool-results` like any other tool use. A failure's console output is fenced the same way.
 - **Limits** (`ScriptLimits`): script 20,000 characters; 16 bridged calls; result 16,000 characters (a longer one is an error, not a truncation); 10 s of computing time, not counting time spent waiting on a server or on the keeper's approval; 12 minutes in all; 64 MB of WebAssembly memory; 4,000 characters of console output, kept only to explain a failure. A run is still bounded by the loop's 8 rounds of 8 calls, so one run makes at most 64 scripts.
 - **Desktop sandbox** (`QuickJsScriptSandbox`): [quickjs4j](https://github.com/roastedroot/quickjs4j) (QuickJS compiled to WebAssembly with Javy, ahead-of-time translated to JVM bytecode) on [Endive](https://github.com/bytecodealliance/endive), formerly Chicory, a pure-Java WebAssembly runtime: no native code, no JNI. The guest gets WASI with stdout and stderr only, into a bounded buffer: no preopened directories, no environment or arguments, and WASI preview 1 has no sockets. Its one host module with an effect is `aive` (`tool_names`, `call`, `finish`). Memory is capped by the memory factory; time by a watchdog that interrupts the guest thread, which Endive's compiled code checks. Endive's compiled mode has no fuel metering, so computing time stands in for an instruction budget. Cancelling the run interrupts the guest.
-- **Android and the web.** No sandbox yet, so the tool is never offered and the opt-in is not shown. quickjs4j is plain JVM bytecode and may run on Android, but it is unmeasured there (class size, memory, start-up). In the browser, a nested WebAssembly QuickJS (for example quickjs-emscripten) would work but is not bundled. `ScriptSandboxRuntime` is the seam for both.
+- **Android.** No sandbox yet, so the tool is never offered and the opt-in is not shown. quickjs4j is plain JVM bytecode and may run on Android, but it is unmeasured there (class size, memory, start-up). `ScriptSandboxRuntime` is the seam.
 
 ## Follow-ups
 
 - Elicitation (MRTR `input_required`) and the Tasks extension build on `McpClient` and `McpInputRequiredException`.
-- Code execution on Android and the web (see Code execution), and `async` scripts with parallel bridged calls.
+- Code execution on Android (see Code execution), and `async` scripts with parallel bridged calls.
 - Sampling and roots are not declared and are not planned without their own consent design.
 - Durable task ids (to resume polling after a restart) and `notifications/tasks` over `subscriptions/listen`.
 - A code-execution sandbox can be offered as another `McpToolSource`.

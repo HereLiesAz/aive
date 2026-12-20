@@ -2,7 +2,7 @@
 
 An objective becomes a short film made of **still frames**: a concept, a storyboard, one style sheet, one picture per shot from the image model, a review that can send single shots back, an `.mp4` that ffmpeg assembles from them, and your approval. The result is a `Media` artifact of type `video/mp4`.
 
-**This swarm needs the desktop app.** The frames step needs an OpenAI connection and the assemble step runs ffmpeg on your computer. On Android and the web the two steps have no executor, and the engine blocks them as "not available in this runtime" instead of waiting for them. It also **spends money** (one image per shot), so it runs only when you start it: it has no suggested schedule and is not part of the coding suite.
+**This swarm needs the desktop app.** The frames step needs an OpenAI connection and the assemble step runs ffmpeg on your computer. On Android the two steps have no executor, and the engine blocks them as "not available in this runtime" instead of waiting for them. It also **spends money** (one image per shot), so it runs only when you start it: it has no suggested schedule and is not part of the coding suite.
 
 It is never run on a schedule: it spends money, so a schedule refuses a swarm with the frames or assemble step (`ScheduleVetting`), and the coding suite never includes it.
 
