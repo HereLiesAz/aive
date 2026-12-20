@@ -48,7 +48,6 @@ internal fun MemoryRecallHit.gistNotes(): String = buildString {
     pairSummaries.forEach { pair ->
         append("\n  ⇄ goes with: ").append(gistOf(pair.summary.text))
     }
-    if (resolution != null) append("\n  ✓ settled since; an earlier view was set aside")
 }
 
 /** The label of the first-prompt block that carries [MEMORY_PROTOCOL] in a prompt context. */
