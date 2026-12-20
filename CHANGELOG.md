@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### 2026-12-20 — runtime sweep: Bisociate candidates for a fresh goal, roadmap checked against the code
+- The planner's Bisociation candidates now follow the keeper's reach setting (`BisociationReachStore`, Near 1 / Usual 3 / Wide 6; Usual is the old three) and, for a goal that continues no run, are read from every bank there is, as the Bisociate action reads them, instead of being empty (`BisociateAction.plannerPairs`, `MemoryLayerController.attach`). Test added: `BisociateActionTest.aPlanThatContinuesNoRunDrawsOnEveryBankAndOneThatDoesDrawsOnlyOnItsOwn`. docs/Bisociation.md "Not built" rewritten to what is true. Roadmap: the creature V1 line records that the stalk's teal top is built (`agentStalkEnds`, `amberLet`) and that Lean frills, sails and hair are already coarsened; Antagonist and memory-on-a-phone items were read against the code and have no further code-only work (what is left needs a device). **Compiled/run in CI: nothing yet** (no Gradle run locally, by the owner's rule); the change is small and read carefully.
+
 ### 2026-12-20 — roadmap sweep: acknowledgement test, Bisociate copy, roadmap duplicates
 - Added `PeerConsultationGatewayTest.receiversFirstOutputAfterAnAcceptedNoteAcknowledgesItOnceAndNoOneElsesDoes` (gateway-level acknowledgement path). Added a Copy the prompt button under each shown Bisociate prompt (`SettingsBisociate.kt`, `bisociate_copy_prompt`). Removed two duplicated roadmap lines (universal passive memory tags, connector CORS) and updated the two items above. Nothing compiled or ran locally (no Gradle by rule); CI on this PR runs no Gradle.
 

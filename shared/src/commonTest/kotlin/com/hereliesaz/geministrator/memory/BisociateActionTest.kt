@@ -46,4 +46,12 @@ class BisociateActionTest {
         settings.putString(BisociationReachStore.KEY, "bogus")
         assertEquals(BisociationReach.Usual, BisociationReachStore(settings).reach)
     }
+
+    @Test fun aPlanThatContinuesNoRunDrawsOnEveryBankAndOneThatDoesDrawsOnlyOnItsOwn() {
+        val other = MemorySnapshot()
+        val fresh = BisociateAction.plannerPairs(emptyList(), listOf(other, memory), "trust broken promise", BisociationReach.Usual)
+        assertEquals(1, fresh.size)
+        val continued = BisociateAction.plannerPairs(listOf(other), listOf(memory), "trust broken promise", BisociationReach.Usual)
+        assertTrue(continued.isEmpty())
+    }
 }
