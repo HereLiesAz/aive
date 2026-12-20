@@ -759,6 +759,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_tasks_downstream_of(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_validate_workflow_graph(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
@@ -839,6 +841,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_tasks_downstream_of(`tasks`: RustBuffer.ByValue,`failed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_validate_workflow_graph(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -998,6 +1002,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_tasks_downstream_of() and 0xFFFF) != 56563) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_validate_workflow_graph() and 0xFFFF) != 15205) {
@@ -2148,6 +2155,53 @@ public object FfiConverterTypeDefinitionFacts: FfiConverterRustBuffer<Definition
             FfiConverterTypeConditionKind.write(value.`condition`, buf)
             FfiConverterOptionalString.write(value.`conditionTarget`, buf)
             FfiConverterBoolean.write(value.`humanApproval`, buf)
+    }
+}
+
+
+
+/**
+ * One task of a definition, for the downstream question.
+ */
+data class DownstreamTask (
+    /**
+     * `TaskDefinition.id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `TaskDefinition.dependsOn`.
+     */
+    var `dependsOn`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDownstreamTask: FfiConverterRustBuffer<DownstreamTask> {
+    override fun read(buf: ByteBuffer): DownstreamTask {
+        return DownstreamTask(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DownstreamTask) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`)
+    )
+
+    override fun write(value: DownstreamTask, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
     }
 }
 
@@ -3794,6 +3848,34 @@ public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeDownstreamTask: FfiConverterRustBuffer<List<DownstreamTask>> {
+    override fun read(buf: ByteBuffer): List<DownstreamTask> {
+        val len = buf.getInt()
+        return List<DownstreamTask>(len) {
+            FfiConverterTypeDownstreamTask.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DownstreamTask>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDownstreamTask.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DownstreamTask>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDownstreamTask.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeEchoStepRecord: FfiConverterRustBuffer<List<EchoStepRecord>> {
     override fun read(buf: ByteBuffer): List<EchoStepRecord> {
         val len = buf.getInt()
@@ -4310,6 +4392,22 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
     
         
         FfiConverterSequenceTypeRunTaskFacts.lower(`tasks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Every task that depends on `failed`, directly or through other tasks (Kotlin `downstreamOf`), in the order Kotlin finds
+         * them: wave by wave outwards, and within a wave in the definition's order. Pure.
+         */ fun `tasksDownstreamOf`(`tasks`: List<DownstreamTask>, `failed`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_tasks_downstream_of(
+    
+        
+        FfiConverterSequenceTypeDownstreamTask.lower(`tasks`),
+        FfiConverterString.lower(`failed`),_status)
 }
     )
     }

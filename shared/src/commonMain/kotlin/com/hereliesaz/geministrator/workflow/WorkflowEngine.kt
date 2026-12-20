@@ -1721,18 +1721,6 @@ class WorkflowEngine(
     }
 }
 
-/** Every task that depends on [failed], directly or through other tasks. */
-private fun downstreamOf(definition: WorkflowDefinition, failed: TaskDefinitionId): Set<TaskDefinitionId> {
-    val found = mutableSetOf<TaskDefinitionId>()
-    var frontier = setOf(failed)
-    while (frontier.isNotEmpty()) {
-        val next = definition.tasks.filter { t -> t.id !in found && t.dependsOn.any { it in frontier } }.map { it.id }.toSet()
-        found += next
-        frontier = next
-    }
-    return found
-}
-
 /**
  * What [run] is once cancelled: every task that has not completed or failed is Cancelled. Pure;
  * [WorkflowEngine.cancelWorkflow] adds the journal entries. A caller that must know whether a

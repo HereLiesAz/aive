@@ -25,6 +25,8 @@ import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
 import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.hereliesaz.geministrator.workflow.deriveWorkflowStatus
+import com.hereliesaz.geministrator.workflow.downstreamOf
+import com.hereliesaz.geministrator.workflow.downstreamOfInKotlin
 import com.hereliesaz.geministrator.workflow.deriveWorkflowStatusInKotlin
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
@@ -407,5 +409,27 @@ class NativeCoreParityTest {
             seen += kotlin
         }
         assertTrue(seen.size >= 5, "the cases must derive every status: $seen")
+    }
+
+    @Test
+    fun theTasksDownstreamOfAFailureAgreeWithKotlinInKotlinsOrder() {
+        var found = 0
+        for (seed in 1..1500) {
+            val rng = Random(seed)
+            val n = if (seed < 20) seed % 5 else rng.nextInt(0, 12)
+            val dag = seed % 2 == 1
+            val tasks = (0 until n).map { i ->
+                val id = if (!dag && i > 0 && rng.nextInt(15) == 0) TaskDefinitionId("t${rng.nextInt(i)}") else TaskDefinitionId("t$i")
+                val deps = if (dag && i == 0) emptySet() else (0 until rng.nextInt(0, 4)).map { TaskDefinitionId("t${if (dag) rng.nextInt(i) else rng.nextInt(n + 2)}") }.toSet()
+                TaskDefinition(id = id, name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"), dependsOn = deps)
+            }
+            val definition = definitionOf(tasks)
+            val failed = TaskDefinitionId("t${if (dag) rng.nextInt(maxOf(1, n)) else rng.nextInt(n + 2)}")
+            val kotlin = downstreamOfInKotlin(definition, failed)
+            val rust = downstreamOf(definition, failed)
+            assertEquals(kotlin.toList(), rust.toList(), "Rust and Kotlin disagree for seed $seed: $tasks, failed $failed")
+            if (kotlin.isNotEmpty()) found++
+        }
+        assertTrue(found > 300, "only $found cases had anything downstream")
     }
 }

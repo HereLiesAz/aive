@@ -6,6 +6,7 @@
 //! about a task, already derived by the Kotlin side where they depend on its policy and domain objects.
 //! Ids are Kotlin strings on the wire and stay strings here.
 
+pub mod downstream;
 pub mod graph;
 pub mod readiness;
 pub mod status;
