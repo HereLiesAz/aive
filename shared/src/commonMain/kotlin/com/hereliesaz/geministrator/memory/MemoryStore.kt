@@ -164,6 +164,12 @@ interface MemoryStore {
         return missing
     }
 
+    /**
+     * The SQLite file this store keeps its bank in, when it has one (the desktop and Android databases): the path Rust is handed to read the bank
+     * (docs/RUST-MEMORY-SWITCHOVER.md). Null for a store with no file (in memory, in settings, the browser's), which Rust cannot read.
+     */
+    val bankFilePath: String? get() = null
+
     /** Where recall keeps the vectors it made for this bank's memories (a cache of work, see [MemoryVectorStore]); null when the store keeps none. */
     val vectors: MemoryVectorStore? get() = null
 

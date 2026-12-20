@@ -762,7 +762,7 @@ class MemoryLayerController(
     private val readOnlyToolsLock = kotlinx.coroutines.sync.Mutex()
     private val readOnlyTools = LinkedHashMap<String, ReadOnlyRecall>()
 
-    private class ReadOnlyRecall(val agents: Any?, val tool: GraphMemoryTool)
+    private class ReadOnlyRecall(val agents: Any?, val tool: MemoryTool, val graph: GraphMemoryTool)
 
     /**
      * A recall tool over another bank, kept so its recall index is built once and reused until that bank changes (the tool checks the snapshot
@@ -770,22 +770,25 @@ class MemoryLayerController(
      * The indexes they hold count against [recallIndexBudget] (least recently used dropped whole when it is exceeded); at most [MAX_READ_ONLY_TOOLS]
      * tool objects are kept, and they are dropped when the engines change.
      */
-    private suspend fun readOnlyTool(bank: String, withEmbedder: Boolean): GraphMemoryTool = readOnlyRecall(bank, withEmbedder).tool
+    private suspend fun readOnlyTool(bank: String, withEmbedder: Boolean): MemoryTool = readOnlyRecall(bank, withEmbedder).tool
 
     private suspend fun readOnlyRecall(bank: String, withEmbedder: Boolean): ReadOnlyRecall = readOnlyToolsLock.withLock {
         val agents = mutableEngines.value.agents
         val key = if (withEmbedder) "$bank\u0000e" else bank
         readOnlyTools.remove(key)?.let { held ->
             if (held.agents === agents) { readOnlyTools[key] = held; return@withLock held }
-            held.tool.dropIndexes()
+            held.graph.dropIndexes()
         }
         val store = readOnlyBank(banks.store(bank))
-        val tool = if (withEmbedder) GraphMemoryTool(store, MemoryConsolidationQueue(store), embedder = AgentMemoryLayer.embedderFor(agents), indexBudget = recallIndexBudget)
-            else GraphMemoryTool(store, MemoryConsolidationQueue(store), indexBudget = recallIndexBudget)
-        val recall = ReadOnlyRecall(agents, tool)
+        val summarizer = MemorySummarizerChain()
+        val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
+        val graph = GraphMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder, indexBudget = recallIndexBudget)
+        // Android and the desktop read the bank's file in Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the browser keeps the graph tool.
+        val tool: MemoryTool = if (nativeRecallSupported) NativeBackedMemoryTool(graph, store, summarizer, embedder = embedder) else graph
+        val recall = ReadOnlyRecall(agents, tool, graph)
         readOnlyTools[key] = recall
         // The tools are light; their indexes are what weighs, and those count against [recallIndexBudget]. Only the number of tool objects is capped.
-        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())?.tool?.dropIndexes()
+        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())?.graph?.dropIndexes()
         recall
     }
 

@@ -142,9 +142,16 @@ class AgentMemoryLayer private constructor(
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
             val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget, generationsReach = generationsReach)
+            // Android and the desktop recall in Rust over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the graph tool is its fallback for a
+            // store with no file and the whole of the browser's recall, and stays the oracle.
+            val recallTool: MemoryTool = if (nativeRecallSupported) {
+                NativeBackedMemoryTool(graphTool, recallStore, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
+            } else {
+                graphTool
+            }
             return AgentMemoryLayer(
                 store = store,
-                tool = LexicalMemoryTool(graphTool, lexicon),
+                tool = LexicalMemoryTool(recallTool, lexicon),
                 queue = queue,
                 sessionObserver = QueuedMemorySessionObserver(queue),
                 consolidator = manager?.let { MemoryConsolidator(store, it, policy, summarizer, laneEmbedder) },

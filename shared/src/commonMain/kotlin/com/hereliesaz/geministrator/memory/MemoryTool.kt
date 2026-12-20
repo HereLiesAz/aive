@@ -1219,7 +1219,7 @@ private fun tagAddressScore(
     return (overlap * 0.75f + phraseBonus).coerceIn(0f, 1f)
 }
 
-private fun MemoryTagQuery.asMemoryQuery(): MemoryQuery = MemoryQuery(
+internal fun MemoryTagQuery.asMemoryQuery(): MemoryQuery = MemoryQuery(
     text = tags.joinToString(" "),
     resolution = resolution,
     maxResults = maxResults,
