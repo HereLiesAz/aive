@@ -77,15 +77,30 @@ internal fun spatialSporePosition(id: String, x: Float, y: Float, extent: Float)
 }
 
 /**
+ * A strand between two spores, by what makes it: its two ends and the seed of its wave ([spatialHyphaSeed]). The points are
+ * [spatialHyphaPoints] of these, so the native core, given these, builds the strand without Kotlin working the points out and sending them.
+ */
+@Serializable
+internal data class SpatialHypha(val from: SpatialPoint, val to: SpatialPoint, val seed: Int)
+
+/** The seed of the strand [id]'s wave. */
+internal fun spatialHyphaSeed(id: String): Int = spatialSeed("hypha\u0000$id")
+
+/**
  * The same points as [spatialHyphaPoints], worked out the first time they are read. A long-lived memory has tens of thousands of associations
  * and the world draws only a budget of them (see `drawnMemory`): building thirteen points for each one up front held hundreds of megabytes
- * for strands that were never drawn, and a phone ran out of heap on it.
+ * for strands that were never drawn, and a phone ran out of heap on it. The native core never reads them: it is given [hypha] instead.
  */
-internal fun lazyHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> = object : AbstractList<SpatialPoint>() {
+internal class LazyHyphaPoints(val id: String, val from: SpatialPoint, val to: SpatialPoint) : AbstractList<SpatialPoint>() {
     private val points by lazy(LazyThreadSafetyMode.PUBLICATION) { spatialHyphaPoints(id, from, to) }
     override val size: Int get() = points.size
     override fun get(index: Int): SpatialPoint = points[index]
+
+    /** What makes these points, for the native core. */
+    fun hypha(): SpatialHypha = SpatialHypha(from, to, spatialHyphaSeed(id))
 }
+
+internal fun lazyHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> = LazyHyphaPoints(id, from, to)
 
 /** Transverse deviations vanish at both ends; the cord remains physically attached to its spores. */
 internal fun spatialHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> {
@@ -94,7 +109,7 @@ internal fun spatialHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint
     val reference = if (abs(direction.y) < .8f) SpatialPoint(0f, 1f, 0f) else SpatialPoint(1f, 0f, 0f)
     val a = direction.cross(reference).unit()
     val b = direction.cross(a).unit()
-    val phase = Random(spatialSeed("hypha\u0000$id")).nextFloat() * 2f * PI.toFloat()
+    val phase = Random(spatialHyphaSeed(id)).nextFloat() * 2f * PI.toFloat()
     val amplitude = minOf(.55f, (to - from).length() * .17f)
     return (0..12).map { i ->
         if (i == 0) from else if (i == 12) to else {

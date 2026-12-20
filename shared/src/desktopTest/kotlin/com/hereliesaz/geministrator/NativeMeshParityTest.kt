@@ -30,9 +30,16 @@ class NativeMeshParityTest {
         }
     }
 
-    private fun strand(id: String, rng: Random, blur: Float = 1f): SpatialRenderCord {
-        fun at() = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
-        return SpatialRenderCord(spatialHyphaPoints(id, at(), at()), .015f + .032f * rng.nextFloat(), "Memory", blur)
+    private fun at(rng: Random) = SpatialPoint(rng.nextFloat() * 40f - 20f, rng.nextFloat() * 4f - 2f, rng.nextFloat() * 40f - 20f)
+
+    /** A strand with points of its own: the native core is sent them. */
+    private fun strand(id: String, rng: Random, blur: Float = 1f): SpatialRenderCord =
+        SpatialRenderCord(spatialHyphaPoints(id, at(rng), at(rng)), .015f + .032f * rng.nextFloat(), "Memory", blur)
+
+    /** A strand between two spores, as the world makes them: the native core is sent only its ends and seed, and makes the points itself. */
+    private fun between(id: String, rng: Random, blur: Float = 1f, from: SpatialPoint = at(rng), to: SpatialPoint = at(rng), width: Float = .015f + .032f * rng.nextFloat()): SpatialRenderCord {
+        val points = LazyHyphaPoints(id, from, to)
+        return SpatialRenderCord(points, width, "Memory", blur, hypha = points.hypha())
     }
 
     private val worlds = listOf(
@@ -47,6 +54,54 @@ class NativeMeshParityTest {
             val cords = List(25) { strand("s$seed-$it", rng, blur = listOf(1f, .5f, 2.5f, 7f).random(rng)) }
             same(kotlinMesh(cords, quality, crowded), nativeMesh(cords, quality, crowded), "$name seed $seed")
         }
+    }
+
+    @Test
+    fun strandsBetweenTwoSporesBuildLikeKotlinWorkingOutTheirPoints() {
+        for ((quality, crowded, name) in worlds) for (seed in 1..6) {
+            val rng = Random(seed + 100)
+            val cords = List(25) { between("h$seed-$it", rng, blur = listOf(1f, .5f, 2.5f, 7f).random(rng)) }
+            same(kotlinMesh(cords, quality, crowded), nativeMesh(cords, quality, crowded), "between, $name seed $seed")
+        }
+    }
+
+    @Test
+    fun strandsBetweenTwoSporesThatCoincideOrAreNotNumbersBuildLikeKotlin() {
+        val rng = Random(9)
+        val here = SpatialPoint(1f, 2f, 3f)
+        val odd = listOf(
+            between("same", rng, from = here, to = here),
+            between("near", rng, from = here, to = here + SpatialPoint(0f, 0f, .000001f)),
+            between("above", rng, from = here, to = here + SpatialPoint(0f, 9f, 0f)),
+            between("nan", rng, from = here, to = SpatialPoint(Float.NaN, 0f, 0f)),
+            between("wide", rng, from = here, to = here + SpatialPoint(300f, 20f, -80f), width = .04f),
+            between("thin", rng, width = 0f),
+            between("negative", rng, width = -1f),
+        )
+        for ((quality, crowded, name) in worlds) same(kotlinMesh(odd, quality, crowded), nativeMesh(odd, quality, crowded), "odd strands between spores, $name")
+    }
+
+    @Test
+    fun strandsWithAndWithoutPointsOfTheirOwnKeepTheirOrder() {
+        val rng = Random(12)
+        val mixed = listOf(between("a", rng), strand("b", rng), strand("c", rng), between("d", rng), between("e", rng), strand("f", rng))
+        same(kotlinMesh(mixed, SpatialQuality.Balanced, false), nativeMesh(mixed, SpatialQuality.Balanced, false), "mixed")
+    }
+
+    @Test
+    fun theWorldsOwnFrameHandsTheNativeCoreEveryStrandItDrawsAsEndsAndASeed() {
+        val spores = List(40) { SpatialSpore("s$it", com.hereliesaz.geministrator.memory.WebGroup.Phrase, "note", 1f + it / 40f, SpatialPoint(it * .5f, -2f, it * .25f)) }
+        val links = (1 until 40).map { i ->
+            val id = "l$i"
+            SpatialAssociation(id, "s${i - 1}", "s$i", "near", .5f, lazyHyphaPoints(id, spores[i - 1].position, spores[i].position))
+        }
+        val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, com.hereliesaz.conveyance.h2g2.H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+        val frame = SpatialHiveScene("run", "workflow", queen, emptyList(), emptyList(), SpatialMemoryProjection(spores, links))
+            .renderFrame(SpatialTissueJournal("run"))
+        val memory = frame.cords.filter { it.kind == "Memory" }
+        assertEquals(links.size, memory.size)
+        assertTrue(memory.all { it.hypha != null }, "a strand the world draws is made between two spores")
+        same(kotlinMesh(memory, SpatialQuality.Balanced, false), nativeMesh(memory, SpatialQuality.Balanced, false), "the frame's strands")
     }
 
     @Test
@@ -76,7 +131,7 @@ class NativeMeshParityTest {
     @Test
     fun theWorldsMeshOfOnlyMemoryIsTheKotlinMesh() {
         val rng = Random(11)
-        val cords = List(40) { strand("w$it", rng) }
+        val cords = List(40) { between("w$it", rng) }
         for (quality in SpatialQuality.entries) {
             val frame = SpatialRenderFrame(emptyList(), emptyList(), cords, quality = quality)
             val mesh = frame.staticMesh()

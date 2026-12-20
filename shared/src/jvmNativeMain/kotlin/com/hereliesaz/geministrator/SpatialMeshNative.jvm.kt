@@ -3,7 +3,9 @@ package com.hereliesaz.geministrator
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import uniffi.aive_ffi.FfiException
+import uniffi.aive_ffi.MeshChunks
 import uniffi.aive_ffi.buildMyceliumMesh
+import uniffi.aive_ffi.buildMyceliumMeshBetween
 
 /** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
 private const val NATIVE_MESH_CHUNK_FLOATS = 1_048_576
@@ -17,7 +19,28 @@ internal actual fun buildMyceliumNative(
     // Nothing to build: the boundary is not crossed.
     if (cords.isEmpty()) return true
     NativeCore.require()
-    // One batch in: every strand's points flat (x, y, z), and how many each has, its width and its blur.
+    // The strands in the order they were given: a run of strands between two spores is one batch (the native core makes their points), a run of
+    // strands with points of their own is another, so the vertices come out in the order the Kotlin builder would have built them.
+    var from = 0
+    while (from < cords.size) {
+        val between = cords[from].hypha != null
+        var to = from
+        while (to < cords.size && (cords[to].hypha != null) == between) to++
+        val run = cords.subList(from, to)
+        val mesh = try {
+            if (between) meshBetween(run, keepEvery, cinematic) else meshOfPoints(run, keepEvery, cinematic)
+        } catch (refused: FfiException) {
+            // The library loaded but refused a batch this code built: a mismatch between the two, named for the keeper like a library that did not load.
+            throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's mesh batch (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+        }
+        pass(mesh, sink)
+        from = to
+    }
+    return true
+}
+
+/** One batch in: every strand's points flat (x, y, z), and how many each has, its width and its blur. */
+private fun meshOfPoints(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean): MeshChunks {
     val points = ArrayList<Float>(cords.sumOf { it.points.size } * 3)
     val counts = ArrayList<UInt>(cords.size)
     val widths = ArrayList<Float>(cords.size)
@@ -29,12 +52,28 @@ internal actual fun buildMyceliumNative(
         widths.add(cord.width)
         blurs.add(cord.blurScale)
     }
-    val mesh = try {
-        buildMyceliumMesh(points, counts, widths, blurs, cinematic, keepEvery.toUInt())
-    } catch (refused: FfiException) {
-        // The library loaded but refused a batch this code built: a mismatch between the two, named for the keeper like a library that did not load.
-        throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's mesh batch (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    return buildMyceliumMesh(points, counts, widths, blurs, cinematic, keepEvery.toUInt())
+}
+
+/** One batch in: every strand's two ends and the seed of its wave (the points are made in Rust), its width and its blur. */
+private fun meshBetween(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean): MeshChunks {
+    val ends = ArrayList<Float>(cords.size * 6)
+    val seeds = ArrayList<Int>(cords.size)
+    val widths = ArrayList<Float>(cords.size)
+    val blurs = ArrayList<Float>(cords.size)
+    for (cord in cords) {
+        val hypha = requireNotNull(cord.hypha)
+        ends.add(hypha.from.x); ends.add(hypha.from.y); ends.add(hypha.from.z)
+        ends.add(hypha.to.x); ends.add(hypha.to.y); ends.add(hypha.to.z)
+        seeds.add(hypha.seed)
+        widths.add(cord.width)
+        blurs.add(cord.blurScale)
     }
+    return buildMyceliumMeshBetween(ends, seeds, widths, blurs, cinematic, keepEvery.toUInt())
+}
+
+/** Hands the mesh to [sink] a chunk at a time, then lets the native memory go. */
+private fun pass(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit) {
     try {
         // One array for every chunk: the world is held once in the builder, not again here.
         val floats = FloatArray(NATIVE_MESH_CHUNK_FLOATS)
@@ -47,5 +86,4 @@ internal actual fun buildMyceliumNative(
     } finally {
         mesh.destroy()
     }
-    return true
 }
