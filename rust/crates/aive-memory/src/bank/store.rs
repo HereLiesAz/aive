@@ -133,7 +133,10 @@ impl SqlMemoryStore {
                 std::fs::create_dir_all(parent)?;
             }
         }
-        Self::from_connection(Connection::open(path)?, allow_external_references)
+        let conn = Connection::open(path)?;
+        // Readers of the same file (recall, whole-bank reads) hold a read lock for a moment: wait for it rather than fail the commit.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Self::from_connection(conn, allow_external_references)
     }
 
     /// Opens an existing bank read-only: a missing file is an error, nothing is created, and no write can happen
@@ -831,6 +834,38 @@ impl SqlMemoryStore {
             }
             after = rows.last().map(|r| r.0.clone()).unwrap_or_default();
         }
+    }
+
+    /// One page of the saved vectors of `space`: those after memory `after` (empty for the first page), at most `limit`, in memory-id order.
+    /// A blob that cannot be decoded is a cache miss and is left out. The second answer is the cursor for the next page: the last row's id
+    /// (decoded or not) when the page was full, `None` when it was the last.
+    pub fn vectors_page(
+        &self,
+        space: &str,
+        after: &str,
+        limit: usize,
+    ) -> Result<(Vec<StoredVector>, Option<String>)> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached("SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ?1 AND node_id > ?2 ORDER BY node_id LIMIT ?3")?;
+        let rows: Vec<(String, i64, Vec<u8>)> = stmt
+            .query_map(params![space, after, limit as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        let next = (limit > 0 && rows.len() == limit)
+            .then(|| rows.last().map(|r| r.0.clone()))
+            .flatten();
+        let vectors = rows
+            .into_iter()
+            .filter_map(|(id, hash, bytes)| {
+                decode_vector(&bytes).ok().map(|vector| StoredVector {
+                    node_id: id,
+                    text_hash: hash as i32,
+                    vector,
+                })
+            })
+            .collect();
+        Ok((vectors, next))
     }
 
     /// The saved vectors of these memories in `space`, with the hash of the text each was made from.

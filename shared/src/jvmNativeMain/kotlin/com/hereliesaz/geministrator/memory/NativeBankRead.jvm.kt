@@ -9,7 +9,7 @@ import uniffi.aive_ffi.bankReadSince
 
 internal actual val nativeBankReadSupported: Boolean = true
 
-private fun BankRows.toKotlin() = NativeBankRows(
+internal fun BankRows.toKotlin() = NativeBankRows(
     revision = revision,
     whole = whole,
     unchanged = unchanged,
@@ -33,19 +33,19 @@ private inline fun <T> bankCrossing(call: () -> T): T {
 
 internal actual fun readBankNatively(bankPath: String): NativeBankRows? = bankCrossing { bankRead(bankPath).toKotlin() }
 
+/** Where a snapshot Kotlin holds stopped, as Rust is told (the counts and last ids of the add-only tables). */
+internal fun MemorySnapshot.toNativePosition() = BankPosition(
+    revision = revision,
+    episodes = episodes.size.toULong(),
+    lastEpisode = episodes.lastOrNull()?.id?.value,
+    sections = sections.size.toULong(),
+    lastSection = sections.lastOrNull()?.id?.value,
+    nodes = nodes.size.toULong(),
+    lastNode = nodes.lastOrNull()?.id?.value,
+    edges = edges.size.toULong(),
+    lastEdge = edges.lastOrNull()?.id?.value,
+)
+
 internal actual fun readBankSinceNatively(bankPath: String, previous: MemorySnapshot): NativeBankRows? = bankCrossing {
-    bankReadSince(
-        bankPath,
-        BankPosition(
-            revision = previous.revision,
-            episodes = previous.episodes.size.toULong(),
-            lastEpisode = previous.episodes.lastOrNull()?.id?.value,
-            sections = previous.sections.size.toULong(),
-            lastSection = previous.sections.lastOrNull()?.id?.value,
-            nodes = previous.nodes.size.toULong(),
-            lastNode = previous.nodes.lastOrNull()?.id?.value,
-            edges = previous.edges.size.toULong(),
-            lastEdge = previous.edges.lastOrNull()?.id?.value,
-        ),
-    ).toKotlin()
+    bankReadSince(bankPath, previous.toNativePosition()).toKotlin()
 }
