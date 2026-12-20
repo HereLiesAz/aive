@@ -14,7 +14,7 @@ internal object AiOutputReporting {
     const val isSupported: Boolean = true
 
     /** The support address the report is addressed to, or null to leave the recipient to the keeper. Set it once the Play Console contact exists. */
-    const val SUPPORT_EMAIL: String? = null
+    val SUPPORT_EMAIL: String? = null
 
     fun intent(report: AiOutputReport): Intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
