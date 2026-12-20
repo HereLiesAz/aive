@@ -13,6 +13,7 @@ pub mod beads;
 pub mod builder;
 pub mod hypha;
 pub mod mycelium;
+pub mod parts;
 pub mod queen;
 pub mod sphere;
 pub mod tardigrade;
@@ -210,6 +211,17 @@ pub(crate) fn kmax(a: f32, b: f32) -> f32 {
     if a.is_nan() || b.is_nan() {
         f32::NAN
     } else if a >= b {
+        a
+    } else {
+        b
+    }
+}
+
+/// Kotlin `minOf(Float, Float)` (`Math.min`): a NaN in either gives NaN.
+pub fn kmin(a: f32, b: f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else if a <= b {
         a
     } else {
         b
