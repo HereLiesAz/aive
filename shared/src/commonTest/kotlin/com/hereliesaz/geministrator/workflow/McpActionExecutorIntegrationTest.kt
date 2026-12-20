@@ -63,7 +63,7 @@ class McpActionExecutorIntegrationTest {
     private fun context(address: String?): TaskExecutorContext {
         val executor = com.hereliesaz.geministrator.domain.TaskExecutor.ExternalService(ActionHabits.SERVICE, address)
         val task = TaskDefinition(TaskDefinitionId("t"), "Habit: x", "x", roleId = null, executor = executor)
-        val definition = WorkflowDefinition(WorkflowDefinitionId("h"), "H", listOf(task), testDesignPolicy = TestDesignPolicy.None)
+        val definition = WorkflowDefinition(id = WorkflowDefinitionId("h"), name = "H", tasks = listOf(task), testDesignPolicy = TestDesignPolicy.None)
         val project = Project(ProjectId("p"), "P", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
         val taskRun = TaskRun(id = TaskRunId("tr"), taskDefinitionId = task.id, status = TaskRunStatus.Ready, assignedRoleId = null, executor = executor)
         val run = WorkflowRun(
