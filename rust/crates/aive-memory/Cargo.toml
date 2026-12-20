@@ -17,6 +17,15 @@ indexmap = { version = "2", features = ["serde"] }
 flate2 = "1.1.11"
 sha2 = "0.10"
 unicode-general-category = "1"
+# The MiniLM embedder (`recall::minilm`). Off by default: ONNX Runtime is loaded from the machine at run time (no binary is downloaded or
+# bundled by the build), the tokenizer is the Hugging Face one with the pure-Rust regex engine, and the archive is read with `tar`.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"], optional = true }
+tokenizers = { version = "1.0.0", default-features = false, features = ["serialize", "normalizers", "wordpiece", "regex", "convert"], optional = true }
+tar = { version = "0.4.47", optional = true }
+
+[features]
+default = []
+minilm = ["dep:ort", "dep:tokenizers", "dep:tar"]
 
 [dev-dependencies]
 tempfile = "3"
