@@ -1,6 +1,6 @@
 # Switching the memory layer over to Rust
 
-**Status: design.** Slice 1 (read-only recall over a bank file) is built beside this document; everything after it is a plan. Every default below is stated so the owner can overrule it; none needs an answer to proceed.
+**Status: design, slices 1 and 5 built.** Slice 1 (read-only recall over a bank file) and slice 5 (the consolidation entry points, below) are built; the rest is a plan, and slices 2 to 4 are in other hands. Every default below is stated so the owner can overrule it; none needs an answer to proceed.
 
 ## The ruling this follows
 
@@ -53,7 +53,7 @@ Each row is one export family. Names are the plan; the first row is slice 1.
 | `bank_read(path)` / `bank_read_since(path, revision)` | A bank snapshot as flat records, for the screens and exports that read whole. | 3 |
 | `bank_open(path)`, `bank_commit(handle, expected_revision, mutation)`, `bank_revision`, keyed reads, `bank_vectors_load/save`, `bank_close` | The Rust-owned store. `commit` takes the mutation records and answers whether the revision matched. | 4 |
 | `memory_banks_*` (`register_workflow`, `parents_of`, `project_workflows`, the registry) | Lineage and the bank registry. | 4 |
-| `consolidate_step(handle, pass, options)` | One consolidation pass family per call (sectioning and tags, condensation, contrast and variants, associations, recollection, the size-budget and action folds); Rust reads the bank, Kotlin supplies any model output it asks for as a second call. | 5 |
+| `consolidate_clerk`, `consolidate_contrast`, `consolidate_pair_summaries`, `consolidate_condensation_plans`, `consolidate_fit_condensation` | One export per consolidation pass family (`aive-ffi/src/consolidate.rs`): the clerks (packet in, batch out), contrast and variants, pair summaries, the condensation folds (bridge, action, cluster) and the size-budget fit. Each reads the bank through a read-only connection per call and returns the add-only result as the bank's JSON record bodies for Kotlin to commit. Kotlin supplies a model clerk's text as a second call (`consolidate_fit_condensation`). A single `consolidate_step(handle, pass, options)` waits for slice 4. | 5 (built) |
 | `habit_*` (`record_trace`, `fold`, `offers`, `replay_template`, `decide`, `observe_event`) over a native procedure store | The habit and macro-maker logic. | 6 |
 
 The ABI version is bumped in every slice that changes an export; bindings are regenerated last with `scripts/generate-ffi-bindings.sh`.
@@ -66,7 +66,7 @@ Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` ca
 2. **Recall in the app**: the other `MemoryTool` methods, lineages, the hashing embedder and WordNet; `MemoryLayerController` is handed the native tool on Android and desktop. Default: the hashing embedder is the only embedder Rust knows; when the keeper has the MiniLM catalog model, Kotlin embeds the query and the cross call carries the query vector.
 3. **Whole-bank reads** for the Memory Web, inspection and export.
 4. **The Rust-owned store and lineage**: Kotlin stops opening the bank on native targets. This is the slice that needs a migration-free cut (no backwards compatibility: the file format is unchanged, so there is nothing to migrate).
-5. **Consolidation** in the order the Rust passes were built.
+5. **Consolidation** (built): one entry point per pass family, pure, read-only, returning batches Kotlin commits. Not yet ported to Rust, so not exported: the recollection linker (it keeps a cursor across calls), the semantic associator (it needs the vectors Kotlin holds), the episode summary tree (`MemorySummaryTree`, no Rust port) and the model-backed clerks. The app's `MemoryConsolidator` is not yet handed the native entry points, as slice 1's recall is not yet handed to `MemoryLayerController`.
 6. **Habits and the macro maker**, with the workflow observers called once per workflow event.
 7. **Delete what is superseded and replaced**, per target, only after the Rust path has run green in CI.
 
@@ -77,3 +77,7 @@ Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` ca
 - Recall results return ids, kind, text and scores, not the whole node graph.
 - The web keeps the Kotlin layer; no wasm32 binding is planned for this work.
 - Keyed subgraph recall (`subgraphRecall`, off in Kotlin, never tried on a device) is not ported; the Rust recall reads the bank through the budgeted snapshot. The pair summary Kotlin writes at recall when consolidation has not yet is not written by Rust recall (a recall does not write); the consolidation caller fills it.
+- Slice 5 writes nothing from Rust: until slice 4 gives Rust the connection, every consolidation entry point returns its batch and Kotlin commits it under its own revision check. A pass whose commit loses a race is Kotlin's to redo; the passes are deterministic over a snapshot.
+- Rust does not call Kotlin back yet. The doc's callback (Rust asking a model-backed clerk through the provider path) needs Rust to drive the queue, which is slice 4 and later; until then Kotlin drives, calls the model clerk itself and hands the text to `consolidate_fit_condensation`.
+- The noun and verb taggers and the salience filter run without the language resources (the rule-based path Kotlin takes when they are not loaded), and the condensation cluster search runs without WordNet's contrast lexicon, as slice 1's recall runs without WordNet; the parity test leaves those clerks out for that reason.
+- The declines after a fold is fitted (a fitted claim that no longer restates its sources, a bridge that lost a side, an action that lost its frame) read plan state Kotlin holds and stay Kotlin.
