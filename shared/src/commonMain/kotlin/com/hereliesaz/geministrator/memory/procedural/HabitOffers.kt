@@ -178,6 +178,12 @@ object HabitOffers {
                 .append(" and been failed or turned back ").append(contrast.turnedBack)
                 .append(if (contrast.turnedBack == 1) " time." else " times.")
         }
+        habit.contrastsBeforeDecline.forEach { contrast ->
+            append("\n  Contrast before the last decline (history, not open): with ").append(contrast.signature)
+                .append(", it had completed ").append(contrast.completed).append(if (contrast.completed == 1) " time" else " times")
+                .append(" and been failed or turned back ").append(contrast.turnedBack)
+                .append(if (contrast.turnedBack == 1) " time." else " times.")
+        }
         habit.habitOverride?.let { o ->
             if (o.retired) {
                 append("\n  Earlier override by ").append(o.author).append(" (retired: its alternative ")
