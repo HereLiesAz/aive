@@ -11,6 +11,7 @@
 pub mod antagonist;
 pub mod hypha;
 pub mod mycelium;
+pub mod queen;
 pub mod sphere;
 pub mod tardigrade;
 mod tint;

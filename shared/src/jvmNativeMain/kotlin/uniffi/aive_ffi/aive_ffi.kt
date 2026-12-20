@@ -745,6 +745,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_queen_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
@@ -795,6 +797,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_build_mycelium_mesh_between(`ends`: RustBuffer.ByValue,`seeds`: RustBuffer.ByValue,`widths`: RustBuffer.ByValue,`blurScales`: RustBuffer.ByValue,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_queen_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
@@ -933,6 +937,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_queen_mesh() and 0xFFFF) != 47077) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
@@ -1835,6 +1842,63 @@ public object FfiConverterTypeEchoStepRecord: FfiConverterRustBuffer<EchoStepRec
 
 
 /**
+ * A body with a translucent part: its opaque vertices and its translucent ones (added to what is behind, never written to
+ * depth), each in native memory.
+ */
+data class LayeredMesh (
+    /**
+     * The opaque vertices.
+     */
+    var `opaque`: MeshChunks
+    , 
+    /**
+     * The translucent vertices.
+     */
+    var `glass`: MeshChunks
+    
+): Disposable{
+    
+
+    
+
+    
+    @Suppress("UNNECESSARY_SAFE_CALL") // codegen is much simpler if we unconditionally emit safe calls here
+    override fun destroy() {
+        
+    Disposable.destroy(
+        this.`opaque`,
+        this.`glass`
+    )
+    }
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayeredMesh: FfiConverterRustBuffer<LayeredMesh> {
+    override fun read(buf: ByteBuffer): LayeredMesh {
+        return LayeredMesh(
+            FfiConverterTypeMeshChunks.read(buf),
+            FfiConverterTypeMeshChunks.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayeredMesh) = (
+            FfiConverterTypeMeshChunks.allocationSize(value.`opaque`) +
+            FfiConverterTypeMeshChunks.allocationSize(value.`glass`)
+    )
+
+    override fun write(value: LayeredMesh, buf: ByteBuffer) {
+            FfiConverterTypeMeshChunks.write(value.`opaque`, buf)
+            FfiConverterTypeMeshChunks.write(value.`glass`, buf)
+    }
+}
+
+
+
+/**
  * A point in the world.
  */
 data class PointRecord (
@@ -2544,6 +2608,29 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the queen (`aive_core::mesh::queen`, Kotlin `SpatialMeshBuilder.queen`), the starburst where the links converge, in one
+         * call: its position, radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque core, hairs and
+         * beads and the translucent halo, petals and rays come back as two meshes in native memory.
+         */
+    @Throws(FfiException::class) fun `buildQueenMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `seed`: kotlin.Int, `blurScale`: kotlin.Float, `keepEvery`: kotlin.UInt): LayeredMesh {
+            return FfiConverterTypeLayeredMesh.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_queen_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterInt.lower(`seed`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
 }
     )
     }

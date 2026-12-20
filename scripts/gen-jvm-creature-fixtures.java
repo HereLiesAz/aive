@@ -1,10 +1,12 @@
-// Regenerates the fixtures of the small creature builders in rust/crates/aive-core/tests/data: Kotlin's `SpatialMeshBuilder.tardigrade`
-// and the primitives it draws with (`tube`, `sphere`, SpatialHiveMesh.kt) transcribed into Java with the same float operations (the
+// Regenerates the fixtures of the small creature builders in rust/crates/aive-core/tests/data: Kotlin's `SpatialMeshBuilder.tardigrade` and
+// `queen` and the primitives it draws with (`tube`, `sphere`, SpatialHiveMesh.kt) transcribed into Java with the same float operations (the
 // double sin/cos rounded to float, as Kotlin's are), drawing `kotlin.random.Random(seed).nextFloat()` from the real Kotlin standard
 // library. Run with the builder's name (the jar is any kotlin-stdlib 2.x):
 //   java -cp kotlin-stdlib.jar scripts/gen-jvm-creature-fixtures.java tardigrade > rust/crates/aive-core/tests/data/jvm_tardigrade_fixture.txt
+// (likewise `queen`)
 // Lines: "<tag> <seed> <pos x y z bits> <radius bits> <blur bits> <flag> <keepEvery> <vertex count> <sampled count>", then one line
-// "V <index> <16 float bits>" for every STRIDEth vertex. Inputs come from SplitMix64, seed 3.
+// "V <index> <16 float bits>" for every STRIDEth vertex (a builder with a translucent part, `queen`, prints the opaque vertices, then the
+// translucent ones, after a header with both counts). Inputs come from SplitMix64, seed 3.
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -37,9 +39,11 @@ public class gen_jvm_creature_fixtures {
 
     // The builder: opaque vertices, an optical anchor, a multiplier.
     static List<float[]> out = new ArrayList<>();
+    static List<float[]> glassOut = new ArrayList<>();
+    static boolean glass = false;
     static float[] anchor; static float multiplier;
     static void vertex(float[] p, float[] n, float[] c, float[] m) {
-        out.add(new float[]{p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], anchor[0], anchor[1], anchor[2], multiplier, m[0], m[1], m[2]});
+        (glass ? glassOut : out).add(new float[]{p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], anchor[0], anchor[1], anchor[2], multiplier, m[0], m[1], m[2]});
     }
     // A sample is {p, n, tint-or-null}
     static void triangle(float[][] a, float[][] b, float[][] c, float[] color, float[] m) {
@@ -50,10 +54,19 @@ public class gen_jvm_creature_fixtures {
     static final float[] CORNEA = {.09f, .16f, 0f};
     static final float[] CATCHLIGHT = {.1f, 0f, 1.6f};
     static final float[] ORGANELLE = {.29f, .24f, 2.1f};
+    static final float[] QUEEN_CORE = {.28f, .08f, 1.27f};
+    static final float[] QUEEN_RAY = {.25f, .26f, .26f};
+    static final float[] QUEEN_HALO = {.95f, 0f, 0f};
+    static final float[] MEMBRANE = {.23f, .72f, 0f};
+    static final float[] HAIR = {.38f, .22f, 0f};
 
     static int keepEvery;
 
     static void tube(List<float[]> points, float width, float[] color, int sidesIn, float[] material, Function<Float, Float> profile) {
+        tube(points, width, color, sidesIn, material, null, profile);
+    }
+
+    static void tube(List<float[]> points, float width, float[] color, int sidesIn, float[] material, Function<Float, float[]> tintAt, Function<Float, Float> profile) {
         if (width <= 0f || !Float.isFinite(width)) return;
         boolean thin = keepEvery > 1;
         int sides = (thin && sidesIn > 6) ? Math.max(5, sidesIn / 2) : sidesIn;
@@ -80,7 +93,7 @@ public class gen_jvm_creature_fixtures {
                 float angle = 2f * PI * j / sides;
                 float[] n = add(mul(right, kcos(angle)), mul(up, ksin(angle)));
                 float scale = 1f;
-                samples[j] = new float[][]{add(center, mul(n, width * profile.apply((float) i / last) * scale)), n, null};
+                samples[j] = new float[][]{add(center, mul(n, width * profile.apply((float) i / last) * scale)), n, tintAt != null ? tintAt.apply((float) i / last) : null};
             }
             rs.add(samples);
         }
@@ -107,6 +120,62 @@ public class gen_jvm_creature_fixtures {
             int k = (j + 1) % (detail * 2);
             float[][] a = rings[i][j], b = rings[i + 1][j], c = rings[i + 1][k], d = rings[i][k];
             triangle(a, b, c, color, material); triangle(a, c, d, color, material);
+        }
+    }
+
+    static float ease(float a, float b, float x) { float t = Math.min(Math.max((x - a) / (b - a), 0f), 1f); return t * t * (3f - 2f * t); }
+
+    static float[] direction(kotlin.random.Random rng) {
+        float y = rng.nextFloat() * 2f - 1f;
+        float angle = rng.nextFloat() * 2f * PI;
+        float radial = (float) Math.sqrt((double) Math.max(1f - y * y, 0f));
+        return p(kcos(angle) * radial, y, ksin(angle) * radial);
+    }
+    static float[] sideOf(float[] d) { return unit(cross(d, Math.abs(d[1]) > .9f ? p(1f, 0f, 0f) : p(0f, 1f, 0f))); }
+
+    static void queen(float[] c, float r, int seed) {
+        kotlin.random.Random rng = kotlin.random.RandomKt.Random(seed);
+        float[] gold = p(1.16f, .48f, .018f);
+        float[] hot = mul(gold, .65f), dim = mul(gold, .24f);
+        float[] violet = p(.42f, .105f, .88f), orchid = p(.65f, .13f, .77f);
+        sphere(c, r * .42f, p(1.08f, .58f, .12f), 14, QUEEN_CORE, null);
+        int rays = 52;
+        glass = true;
+        sphere(c, r * 4.8f, gold, 20, QUEEN_HALO, null);
+        for (int it = 0; it < 16; it++) {
+            float[] d = direction(rng);
+            float[] side = sideOf(d);
+            List<float[]> path = new ArrayList<>();
+            for (int k = 0; k <= 6; k++) { float t = k / 6f; path.add(add(add(c, mul(d, r * .2f + r * 1.0f * t)), mul(side, r * .25f * t * ksin(it + t * 3f)))); }
+            tube(path, r * .105f, hot, 6, MEMBRANE, t -> mix(dim, hot, ease(0f, .8f, t)), t -> 1f - .85f * t);
+        }
+        for (int i = 0; i < rays; i++) {
+            float[] d = direction(rng);
+            float[] side = sideOf(d);
+            float reach = r * (1.1f + 2.1f * rng.nextFloat() * rng.nextFloat() + (i % 9 == 0 ? 1.2f : 0f));
+            float curl = (rng.nextFloat() - .5f) * 1.4f;
+            float phase = rng.nextFloat() * 2f * PI;
+            List<float[]> path = new ArrayList<>();
+            for (int k = 0; k <= 12; k++) {
+                float t = k / 12f;
+                path.add(add(add(add(c, mul(d, r * .22f + reach * t)), mul(side, reach * curl * .3f * t * ksin(phase + t * 3f))), p(0f, -reach * .08f * t * t, 0f)));
+            }
+            float[] tail = i % 3 == 0 ? violet : orchid;
+            tube(path, r * (.045f + .038f * rng.nextFloat()), hot, 5, QUEEN_RAY, t -> mix(mix(dim, hot, ease(.08f, .38f, t)), tail, ease(.34f, .92f, t)), t -> 1f - .85f * t);
+        }
+        glass = false;
+        for (int n = 0; n < 46; n++) {
+            float[] d = direction(rng);
+            float reach = r * (.8f + 1.3f * rng.nextFloat());
+            float[] bend = mul(direction(rng), reach * .25f);
+            List<float[]> path = new ArrayList<>();
+            for (int k = 0; k <= 7; k++) { float t = k / 7f; path.add(add(add(c, mul(d, r * .25f + reach * t)), mul(bend, t * t))); }
+            float[] rootTint = mix(hot, dim, rng.nextFloat());
+            tube(path, r * .012f, rootTint, 3, HAIR, t -> mix(rootTint, violet, ease(.40f, 1f, t)), t -> 1f - .85f * t);
+        }
+        for (int n = 0; n < 9; n++) {
+            float[] d = direction(rng);
+            sphere(add(c, mul(d, r * (.55f + .9f * rng.nextFloat()))), r * .06f, dim, 7, ORGANELLE, null);
         }
     }
 
@@ -181,6 +250,21 @@ public class gen_jvm_creature_fixtures {
         }
     }
 
+    static void emitLayered(String tag, int seed, float[] pos, float radius, float blur, int keep, int stride) {
+        StringBuilder sb = new StringBuilder(tag + " " + seed);
+        for (float v : pos) sb.append(' ').append(Float.floatToRawIntBits(v));
+        sb.append(' ').append(Float.floatToRawIntBits(radius)).append(' ').append(Float.floatToRawIntBits(blur)).append(' ').append(keep);
+        int a = 0; for (int i = 0; i < out.size(); i += stride) a++;
+        int g = 0; for (int i = 0; i < glassOut.size(); i += stride) g++;
+        sb.append(' ').append(out.size()).append(' ').append(glassOut.size()).append(' ').append(a).append(' ').append(g);
+        System.out.println(sb);
+        for (List<float[]> layer : List.of(out, glassOut)) for (int i = 0; i < layer.size(); i += stride) {
+            StringBuilder v = new StringBuilder("V " + i);
+            for (float f : layer.get(i)) v.append(' ').append(Float.floatToRawIntBits(f));
+            System.out.println(v);
+        }
+    }
+
     public static void main(String[] args) {
         int[] keeps = {1, 2, 3, 1, 2, 3};
         for (int n = 0; n < 6; n++) {
@@ -188,12 +272,15 @@ public class gen_jvm_creature_fixtures {
             float[] pos = {rnd(30f), rnd(4f), rnd(30f)};
             float radius = .2f + Math.abs(rnd(1f));
             float blur = n == 5 ? Float.NaN : 1f + Math.abs(rnd(2f));
-            out.clear(); anchor = pos; keepEvery = keeps[n];
+            out.clear(); glassOut.clear(); glass = false; anchor = pos; keepEvery = keeps[n];
             multiplier = Float.isFinite(blur) ? Math.min(Math.max(blur, 0f), 4f) : 1f;
             if (args[0].equals("tardigrade")) {
                 boolean collecting = n % 2 == 1;
                 tardigrade(pos, radius, seed, collecting);
                 emit("T", seed, pos, radius, blur, collecting ? 1 : 0, keeps[n], 211);
+            } else if (args[0].equals("queen")) {
+                queen(pos, radius, seed);
+                emitLayered("Q", seed, pos, radius, blur, keeps[n], 53);
             }
         }
     }

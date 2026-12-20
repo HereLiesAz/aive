@@ -204,6 +204,13 @@ internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
 internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
 /**
+ * The queen [body] built by the native core (`aive_core::mesh::queen`), in the order [SpatialMeshBuilder.queen] would have built it: the opaque
+ * vertices to [opaque], the translucent ones to [glass], each a chunk at a time. Throws [NativeCoreUnavailable] where the library cannot be
+ * loaded; returns false in the browser, where the caller builds it.
+ */
+internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
+
+/**
  * The far water's cells are many but of few shapes, so each shape is built once and drawn at every place it is wanted, instead of once
  * per cell (the cells were about two thirds of the world's 40 MB). The first [templateFloats] floats of the world's vertices are the shapes,
  * one after another at the origin and size 1, in a template's own units; [places] is four floats an instance (x, y, z and size, which is
@@ -2194,7 +2201,10 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         if (b.form == RELEASED_SPORE_FORM) { sporeBead(b, rgb(1.1f,.8f,.3f)); return }
         if (b.form == BLUE_BEAD_FORM) { sporeBead(b, rgb(.3f,.55f,1.3f)); return }
         if (b.marks.isNotEmpty()) marks(b)
-        if (b.form == "Nucleus") { queen(b); return }
+        if (b.form == "Nucleus") {
+            if (!buildQueenNative(b, keepEvery, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) queen(b)
+            return
+        }
         val c = b.position; val color = bodyTint(b); val r = b.radius
         val organic = b.form in listOf("Nucleus","Creature","ProgrammaticNeuron")
         surfaceMaterial = when {

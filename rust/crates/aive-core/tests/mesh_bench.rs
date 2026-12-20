@@ -154,3 +154,36 @@ fn tardigrade_per_creature() {
         );
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn queen_per_creature() {
+    use aive_core::mesh::queen::{build, Queen};
+    println!("one queen (opaque + translucent), best of 5:");
+    println!("detail | vertices | MB    | ms");
+    for keep_every in [1, 2, 3] {
+        let mut best = f64::MAX;
+        let (mut opaque, mut glass) = (VertexSink::new(), VertexSink::new());
+        for _ in 0..5 {
+            (opaque, glass) = (VertexSink::new(), VertexSink::new());
+            let start = Instant::now();
+            build(
+                &Queen {
+                    position: [1.0, 0.0, 2.0],
+                    radius: 0.6,
+                    seed: 1234,
+                    blur_scale: 1.0,
+                    keep_every,
+                },
+                &mut opaque,
+                &mut glass,
+            );
+            best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "{keep_every:6} | {:8} | {:5.2} | {best:.2}",
+            opaque.vertex_count() + glass.vertex_count(),
+            ((opaque.float_count() + glass.float_count()) * 4) as f64 / 1_048_576.0
+        );
+    }
+}
