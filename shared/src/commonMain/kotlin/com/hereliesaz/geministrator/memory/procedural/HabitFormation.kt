@@ -122,7 +122,13 @@ data class FormedHabit(
     val version: Int = 1,
     /** Uses from before the latest superseding deliberation: history, not counted above. */
     val earlierUses: Int = 0,
+    /**
+     * Contrasts among the uses since the last decline (all of them when there has been none) that no 'stands' decision
+     * has answered. A decline restarts this too: a contrast between uses before it is [contrastsBeforeDecline].
+     */
     val openContrasts: List<HabitContrast> = emptyList(),
+    /** Contrasts that exist only among uses up to the last decline: history, shown as a fact, never blocking. */
+    val contrastsBeforeDecline: List<HabitContrast> = emptyList(),
     /** The newest deliberation about this habit, of either outcome. */
     val lastDeliberation: ProcedureTraceDeliberation? = null,
     /** The newest override of the current version, if any, active or retired. */
@@ -334,7 +340,9 @@ object HabitFormation {
             keeperDeclines = currentDeclines.count { it.executorKind == KEEPER_DECLINE_KIND },
             version = 1 + superseded.size,
             earlierUses = allUses.size - uses.size,
-            openContrasts = contrastsOf(uses, lastStands),
+            openContrasts = contrastsOf(uses.filter { lastDecline == null || it.atEpochMillis > lastDecline }, lastStands),
+            contrastsBeforeDecline = if (lastDecline == null) emptyList()
+            else contrastsOf(uses.filter { it.atEpochMillis <= lastDecline }, lastStands),
             lastDeliberation = decided.lastOrNull()?.second,
             habitOverride = overrideOf(decided, boundary, allUses, usesOf, settings),
             environments = uses.mapNotNull { it.environment }.groupingBy { it }.eachCount()
@@ -374,7 +382,8 @@ object HabitFormation {
 
     /**
      * Where the same configured values have both completed and been turned back. A deliberation that
-     * let the habit stand answers the contrast: it reopens only when something is turned back after it.
+     * let the habit stand answers the contrast: it reopens only when something is turned back after it. The caller
+     * passes only the uses on one side of the last decline, so a contrast is never formed across it.
      */
     private fun contrastsOf(uses: List<Use>, lastStands: Long?): List<HabitContrast> =
         uses.groupBy { it.signature }

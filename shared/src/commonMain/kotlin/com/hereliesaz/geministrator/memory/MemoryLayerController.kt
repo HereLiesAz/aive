@@ -112,6 +112,11 @@ class MemoryLayerController(
     private val secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
     /** Whether the second stage is on at all; tests turn it off. */
     private val secondStage: Boolean = true,
+    /**
+     * The budget for every recall index the layer holds: each workflow layer's lineage index and each read-only bank's. A derived cache, so dropping
+     * one deletes nothing; [RecallIndexBudget.DEFAULT_MAX_MEMORIES] by default, [Long.MAX_VALUE] for none (docs/architecture/BOUNDED_MEMORY.md).
+     */
+    internal val recallIndexBudget: RecallIndexBudget = RecallIndexBudget(),
 ) {
     /**
      * Told of each keeper message to a managed session, with the time. The app uses it to note the message
@@ -237,6 +242,10 @@ class MemoryLayerController(
     private val layers = HashMap<String, AgentMemoryLayer>()
     private val layersMutex = Mutex()
 
+    /** How many memories the recall indexes held now cover, and how many times one was dropped to stay in budget (tests and diagnostics). */
+    internal suspend fun heldIndexMemories(): Long = recallIndexBudget.heldMemories()
+    internal fun indexDrops(): Int = recallIndexBudget.evictions
+
     private suspend fun lineageStore(workflowId: String): LineageMemoryStore =
         LineageMemoryStore(workflowId, banks.store(workflowId)) { lineage.ancestorsOf(workflowId).map { banks.store(it) } }
 
@@ -280,6 +289,8 @@ class MemoryLayerController(
             recollectionLinkers.clear()
             keywordTriggers.clear()
         }
+        // The discarded layers' recall indexes are derived caches the budget would otherwise keep alive.
+        recallIndexBudget.dropAll()
         settingsStore.directAttention.clear()
         settingsStore.roleRelevance.clear()
         cueMutex.withLock {
@@ -386,7 +397,7 @@ class MemoryLayerController(
     }
 
     private fun build(store: MemoryStore, settings: MemoryLayerSettings, recallStore: MemoryStore = store): AgentMemoryLayer =
-        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }).also { layer ->
+        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }, indexBudget = recallIndexBudget).also { layer ->
             (layer.sessionObserver as? QueuedMemorySessionObserver)?.let { observer ->
                 observer.journal = settingsStore.captureJournal
                 observer.flushScope = scope
@@ -590,7 +601,8 @@ class MemoryLayerController(
     /** One memory of the selected swarm's lineage by id, for a provider host's read; null when there is none or no bank is selected. */
     suspend fun nodeForHost(id: String): MemoryNode? {
         val workflow = selectedWorkflow() ?: return null
-        return lineageSnapshot(workflow).nodes.firstOrNull { it.id.value == id }
+        // By key through the lineage view (own bank first, then each ancestor): the whole lineage is not merged to fetch one memory.
+        return lineageStore(workflow).nodesByIds(listOf(MemoryNodeId(id))).firstOrNull()
     }
 
     /**
@@ -696,20 +708,25 @@ class MemoryLayerController(
     /**
      * A recall tool over another bank, kept so its recall index is built once and reused until that bank changes (the tool checks the snapshot
      * itself). Making a new tool per call rebuilt and tokenized the whole bank every time, which a phone's log showed filling a 512 MB heap.
-     * At most [MAX_READ_ONLY_TOOLS] are kept, least recently used out first, since each holds an index; they are dropped when the engines change.
+     * The indexes they hold count against [recallIndexBudget] (least recently used dropped whole when it is exceeded); at most [MAX_READ_ONLY_TOOLS]
+     * tool objects are kept, and they are dropped when the engines change.
      */
     private suspend fun readOnlyTool(bank: String, withEmbedder: Boolean): GraphMemoryTool = readOnlyRecall(bank, withEmbedder).tool
 
     private suspend fun readOnlyRecall(bank: String, withEmbedder: Boolean): ReadOnlyRecall = readOnlyToolsLock.withLock {
         val agents = mutableEngines.value.agents
         val key = if (withEmbedder) "$bank\u0000e" else bank
-        readOnlyTools.remove(key)?.takeIf { it.agents === agents }?.let { readOnlyTools[key] = it; return@withLock it }
+        readOnlyTools.remove(key)?.let { held ->
+            if (held.agents === agents) { readOnlyTools[key] = held; return@withLock held }
+            held.tool.dropIndexes()
+        }
         val store = readOnlyBank(banks.store(bank))
-        val tool = if (withEmbedder) GraphMemoryTool(store, MemoryConsolidationQueue(store), embedder = AgentMemoryLayer.embedderFor(agents))
-            else GraphMemoryTool(store, MemoryConsolidationQueue(store))
+        val tool = if (withEmbedder) GraphMemoryTool(store, MemoryConsolidationQueue(store), embedder = AgentMemoryLayer.embedderFor(agents), indexBudget = recallIndexBudget)
+            else GraphMemoryTool(store, MemoryConsolidationQueue(store), indexBudget = recallIndexBudget)
         val recall = ReadOnlyRecall(agents, tool)
         readOnlyTools[key] = recall
-        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())
+        // The tools are light; their indexes are what weighs, and those count against [recallIndexBudget]. Only the number of tool objects is capped.
+        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())?.tool?.dropIndexes()
         recall
     }
 
@@ -2136,8 +2153,9 @@ class MemoryLayerController(
 
     /** Tags each hit of [reader]'s lineage with its producing workflow and the lineage path from it. */
     private suspend fun withProvenance(reader: String, hits: List<MemoryRecallHit>): List<MemoryRecallHit> {
-        val view = lineageSnapshot(reader)
-        val episodes = view.episodes.associateBy { it.id }
+        // Only a hit that does not say which workflow made it needs its episodes, and those are read by key, not by merging the lineage.
+        val unattributed = hits.filter { PRODUCED_BY_WORKFLOW !in it.node.metadata }.flatMap { it.node.sourceEpisodeIds }.distinct()
+        val episodes = if (unattributed.isEmpty()) emptyMap() else lineageStore(reader).episodesByIds(unattributed).associateBy { it.id }
         return hits.map { hit ->
             val producer = hit.node.metadata[PRODUCED_BY_WORKFLOW]
                 ?: hit.node.sourceEpisodeIds.firstNotNullOfOrNull { episodes[it]?.workflowRunId }
@@ -2229,7 +2247,8 @@ class MemoryLayerController(
         if (counts.isEmpty()) return counts
         for (bank in banks.known()) {
             if (summaryOf(bank) == null) continue
-            val tool = readOnlyTool(bank, withEmbedder = false)
+            // The same tool recall uses for this bank, so its index is held once: termFrequency reads only the lexical half of it.
+            val tool = readOnlyTool(bank, withEmbedder = true)
             for (word in words) {
                 val old = counts.getValue(word)
                 val frequency = tool.termFrequency(word)
@@ -2583,15 +2602,16 @@ class MemoryLayerController(
     /** One step down condensation, restricted to the same authorized bank view as the parent hits. */
     private suspend fun condensedFrom(workflow: String, hits: List<MemoryRecallHit>,
         physicalOnly: Boolean = false): List<MemoryRecallHit> {
-        val snapshot = if (physicalOnly) banks.store(workflow).read() else lineageSnapshot(workflow)
-        val byId = snapshot.nodes.associateBy { it.id }
+        // By key: the links that start at each hit, then the memories they reach. Neither the bank nor its lineage is read whole or merged.
+        val store: MemoryStore = if (physicalOnly) banks.store(workflow) else lineageStore(workflow)
         return hits.filter { it.provenance?.readOnlyFromWorkflow == (if (physicalOnly) workflow else null) }
             .flatMap { hit ->
                 // A memory that was rewritten from others points at them (CondensedFrom); an ordinary summary points at its phrases.
-                val outgoing = snapshot.edges.filter { it.from == hit.node.id }
-                outgoing.filter { it.relation == MemoryRelationKind.CondensedFrom }
+                val outgoing = store.edgesTouching(hit.node.id, Int.MAX_VALUE).filter { it.from == hit.node.id }
+                val chosen = outgoing.filter { it.relation == MemoryRelationKind.CondensedFrom }
                     .ifEmpty { outgoing.filter { it.relation == MemoryRelationKind.Summarizes } }
-                    .mapNotNull { edge -> byId[edge.to] }
+                val byId = store.nodesByIds(chosen.map { it.to }).associateBy { it.id }
+                chosen.mapNotNull { edge -> byId[edge.to] }
                     .map { source -> MemoryRecallHit(source, hit.score, provenance = hit.provenance) }
             }
             .distinctBy { it.node.id }
@@ -2654,7 +2674,8 @@ class MemoryLayerController(
         var selectedMetrics = MemorySummaryMetricsView()
         if (selected != null) {
             try {
-                selectedSnapshot = lineageStore(selected).read()
+                // The layer's own lineage view, so its merge is reused between publishes instead of made again from every ancestor each time.
+                selectedSnapshot = lineageSnapshot(selected)
                 selectedMetrics = MemorySummaryMetricsView.of(layerFor(selected).summaryMetrics)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -2680,8 +2701,8 @@ class MemoryLayerController(
         const val DEEPER_EXTRA_SUMMARIES = 2
         const val MAX_PENDING_RECALLS = 8
         const val MAX_CLOUD_QUERY_WORDS = 12
-        /** Other banks whose recall index is kept ready (each holds one). */
-        const val MAX_READ_ONLY_TOOLS = 4
+        /** Other banks' recall tools kept ready; an index's weight is bounded by [recallIndexBudget], not by this count. */
+        const val MAX_READ_ONLY_TOOLS = 64
         /** Three-letter function words, which keyword lookup (unlike the searched cue words) would otherwise keep. */
         val SHORT_STOPWORDS = setOf(
             "the", "and", "for", "but", "not", "you", "are", "was", "can", "has", "had", "its", "our", "out", "all",
