@@ -120,7 +120,10 @@ Counts, whole-bank node reads of one SQLite bank over its lineage's recalls and 
 
 1. The consolidators' own passes read their bank whole (through the shared copy): windowing them is Order 2 and 4.
 2. A bank whose revision moves is advanced, not indexed again whole: `BankRecall.advanced` shares the old maps' rows and tokenizes only the new memories (`BankRecallAdvancedEqualityTest`). The lazily derived tables (links by end, hub groups, pair summaries, keyword tags, outline leaves) are still derived whole when first asked for after a change.
-3. `markMergeContrasts` compares every claim of the married ancestries on the merged view; it runs once per merge, and needs them all.
+3. The remaining whole-bank reads, each checked for a keyed form that gives the same results (2026-12-20), and left whole for these reasons:
+   - `markMergeContrasts` (`MemoryVariantRegister.mergeMutationFor`) compares every claim of one married side with every claim of the others, by shared content words (`MemoryContrast.tokens`, a third term definition, neither `memory_term`'s nor `memoryTerms`'s) and, for repeated actions, through `ActionFold` over the episodes' sections. Every claim is a candidate by definition, so a keyed read is the whole claim set anyway unless a new index of content words is kept in the database and proved equal on random lineages; it runs once per merge, not per recall or packet. Left whole.
+   - `bisociate` and the planner's pairs: an explicit action on one lineage at a time (`BisociateAction.plannerPairsOf`), pairing memories across the whole lineage by design.
+   - Export and restore: their purpose is the whole bank; a restore replaces it. They are the `read()` that stays.
 4. The "generations reach" setting is built (see "Derived answers" 3): it counts banks nearest first in the lineage's own order, so it needs no generation depth in `MemoryLineage`.
 5. Not tried on a device.
 

@@ -2,7 +2,7 @@
 //! blunt muzzle and neon-orange fuzz. One call builds the whole clerk; the vertices are opaque.
 
 use super::mycelium::blur_scale;
-use super::{add, cosf, scale, sinf, unit, Material, Pen, VertexSink, P3};
+use super::{add, cosf, mix, scale, sinf, unit, Material, Pen, VertexSink, P3};
 use crate::kotlin_random::KotlinRandom;
 use std::f32::consts::PI;
 
@@ -58,12 +58,30 @@ pub struct Clerk {
     pub keep_every: usize,
 }
 
-/// `mix(a, b, t)`: `a + (b - a) * t` with `t` held to `0..1`.
-pub(crate) fn mix(a: P3, b: P3, t: f32) -> P3 {
-    add(a, scale(super::sub(b, a), t.clamp(0.0, 1.0)))
-}
-
 impl Pen {
+    /// One vertex: where it is, which way it faces and its tint.
+    fn emit(&self, sink: &mut VertexSink, p: P3, n: P3, tint: P3) {
+        let anchor = self.anchor.unwrap_or(p);
+        sink.vertex([
+            p[0],
+            p[1],
+            p[2],
+            n[0],
+            n[1],
+            n[2],
+            tint[0],
+            tint[1],
+            tint[2],
+            anchor[0],
+            anchor[1],
+            anchor[2],
+            self.optical_multiplier,
+            self.material.roughness,
+            self.material.transmission,
+            self.material.emission,
+        ]);
+    }
+
     /// Kotlin `sphere(..., stretch = s)` for a form that is not sculpted: the unit directions stretched per axis, the
     /// normal following the stretch (`d / s`, normalized).
     pub fn stretched_sphere(

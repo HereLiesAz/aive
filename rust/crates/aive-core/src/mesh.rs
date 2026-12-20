@@ -10,12 +10,16 @@
 
 pub mod antagonist;
 pub mod beads;
+pub mod builder;
 pub mod hypha;
 pub mod mycelium;
 pub mod queen;
 pub mod sphere;
 pub mod tardigrade;
-mod tint;
+pub mod tube;
+
+pub use builder::Builder;
+pub use tube::Tube;
 
 use std::f32::consts::PI;
 
@@ -82,6 +86,125 @@ pub(crate) fn cosf(x: f32) -> f32 {
     f64::from(x).cos() as f32
 }
 
+/// Kotlin `Float.pow(Float)`: the double function, rounded to `f32`.
+pub fn powf(x: f32, y: f32) -> f32 {
+    f64::from(x).powf(f64::from(y)) as f32
+}
+
+/// Kotlin `kotlin.math.exp(Float)`.
+pub fn expf(x: f32) -> f32 {
+    f64::from(x).exp() as f32
+}
+
+/// Kotlin `kotlin.math.atan2(Float, Float)`.
+pub fn atan2f(y: f32, x: f32) -> f32 {
+    f64::from(y).atan2(f64::from(x)) as f32
+}
+
+/// Kotlin `sqrt(Float)`.
+pub fn sqrtf(x: f32) -> f32 {
+    f64::from(x).sqrt() as f32
+}
+
+/// Kotlin `Float.roundToInt()` for the values the builders round: `Math.round`, which rounds halves up.
+pub fn round_to_int(x: f32) -> i32 {
+    (f64::from(x) + 0.5).floor() as i32
+}
+
+/// Kotlin `kotlin.math.round(Float)`: halves to even.
+pub fn round_even(x: f32) -> f32 {
+    x.round_ties_even()
+}
+
+/// Kotlin `a + (b - a) * t.coerceIn(0f, 1f)` (`mix` in the mesh builder).
+pub fn mix(a: P3, b: P3, t: f32) -> P3 {
+    add(a, scale(sub(b, a), t.clamp(0.0, 1.0)))
+}
+
+/// Kotlin `ease`: a smoothstep from `a` to `b`.
+pub fn ease(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Kotlin `glowing`: a colour with its brightness scaled and no channel past full; what passes full spreads to the others.
+pub fn glowing(color: P3, factor: f32) -> P3 {
+    let raw = scale(color, factor);
+    let over = kmax(0.0, kmax(raw[0], kmax(raw[1], raw[2])) - 1.0);
+    [
+        (raw[0] + over * 0.35).min(1.0),
+        (raw[1] + over * 0.35).min(1.0),
+        (raw[2] + over * 0.35).min(1.0),
+    ]
+}
+
+/// Kotlin `catmullRom`: a smooth curve through `points`, `per_segment` samples between each pair.
+pub fn catmull_rom(points: &[P3], per_segment: usize) -> Vec<P3> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let mut out = Vec::with_capacity((points.len() - 1) * per_segment + 1);
+    let last = points.len() - 1;
+    for i in 0..last {
+        let p0 = points[i.saturating_sub(1)];
+        let p1 = points[i];
+        let p2 = points[i + 1];
+        let p3 = points[(i + 2).min(last)];
+        for s in 0..per_segment {
+            let t = s as f32 / per_segment as f32;
+            let t2 = t * t;
+            let t3 = t2 * t;
+            let a = add(scale(p1, 2.0), scale(sub(p2, p0), t));
+            let quad = sub(add(sub(scale(p0, 2.0), scale(p1, 5.0)), scale(p2, 4.0)), p3);
+            let cubic = add(sub(sub(scale(p1, 3.0), p0), scale(p2, 3.0)), p3);
+            out.push(scale(add(add(a, scale(quad, t2)), scale(cubic, t3)), 0.5));
+        }
+    }
+    out.push(points[last]);
+    out
+}
+
+/// How much of one body is built (`SpatialDetail`): everything, most of it, or a third of the decoration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Detail {
+    /// `Full`.
+    Full,
+    /// `Reduced`: a Lean world, or a crowd's less relevant bodies.
+    Reduced,
+    /// `Sparse`: a Lean crowd.
+    Sparse,
+}
+
+impl Detail {
+    /// Kotlin `keepEvery`: how many of a decorative tube's points are kept (all, every second, every third).
+    pub fn keep_every(self) -> usize {
+        match self {
+            Detail::Sparse => 3,
+            Detail::Reduced => 2,
+            Detail::Full => 1,
+        }
+    }
+
+    /// Kotlin `lean`.
+    pub fn lean(self) -> bool {
+        self != Detail::Full
+    }
+
+    /// Kotlin `sparse`.
+    pub fn sparse(self) -> bool {
+        self == Detail::Sparse
+    }
+
+    /// Kotlin `hairs(count)`: `count` hairs, or two thirds of them (Reduced) or a third (Sparse).
+    pub fn hairs(self, count: usize) -> usize {
+        match self {
+            Detail::Sparse => count.div_ceil(3),
+            Detail::Reduced => (count * 2).div_ceil(3),
+            Detail::Full => count,
+        }
+    }
+}
+
 /// Kotlin `maxOf(Float, Float)` (`Math.max`): a NaN in either gives NaN.
 pub(crate) fn kmax(a: f32, b: f32) -> f32 {
     if a.is_nan() || b.is_nan() {
@@ -119,6 +242,125 @@ pub const MYCELIUM: Material = Material {
     roughness: 0.805,
     transmission: 0.0,
     emission: 0.05,
+};
+
+/// `SpatialMaterials.Solid`.
+pub const SOLID: Material = Material {
+    roughness: 0.58,
+    transmission: 0.0,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Membrane`.
+pub const MEMBRANE: Material = Material {
+    roughness: 0.23,
+    transmission: 0.72,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Tissue`.
+pub const TISSUE: Material = Material {
+    roughness: 0.27,
+    transmission: 0.58,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.NeuronSkin`.
+pub const NEURON_SKIN: Material = Material {
+    roughness: 0.17,
+    transmission: 0.86,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.PlumedSkin`.
+pub const PLUMED_SKIN: Material = Material {
+    roughness: 0.86,
+    transmission: 0.08,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.FixedHueHair`.
+pub const FIXED_HUE_HAIR: Material = Material {
+    roughness: 0.38,
+    transmission: 0.0,
+    emission: 1.05,
+};
+
+/// `SpatialMaterials.NeonHair`.
+pub const NEON_HAIR: Material = Material {
+    roughness: 0.38,
+    transmission: 0.0,
+    emission: 0.83,
+};
+
+/// `SpatialMaterials.Cornea`.
+pub const CORNEA: Material = Material {
+    roughness: 0.09,
+    transmission: 0.16,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Iris`.
+pub const IRIS: Material = Material {
+    roughness: 0.12,
+    transmission: 0.1,
+    emission: 0.55,
+};
+
+/// `SpatialMaterials.Hair`.
+pub const HAIR: Material = Material {
+    roughness: 0.38,
+    transmission: 0.22,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Organelle`.
+pub const ORGANELLE: Material = Material {
+    roughness: 0.29,
+    transmission: 0.24,
+    emission: 2.1,
+};
+
+/// `SpatialMaterials.Spore`.
+pub const SPORE: Material = Material {
+    roughness: 0.32,
+    transmission: 0.32,
+    emission: 0.35,
+};
+
+/// `SpatialMaterials.Catchlight`.
+pub const CATCHLIGHT: Material = Material {
+    roughness: 0.1,
+    transmission: 0.0,
+    emission: 1.6,
+};
+
+/// `SpatialMaterials.Veil`.
+pub const VEIL: Material = Material {
+    roughness: 0.21,
+    transmission: 0.93,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Frill`.
+pub const FRILL: Material = Material {
+    roughness: 0.201,
+    transmission: 0.93,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Armour`.
+pub const ARMOUR: Material = Material {
+    roughness: 0.19,
+    transmission: 0.06,
+    emission: 0.0,
+};
+
+/// `SpatialMaterials.Pore`.
+pub const PORE: Material = Material {
+    roughness: 0.42,
+    transmission: 0.18,
+    emission: 0.0,
 };
 
 /// Vertices written so far, in whole-vertex chunks of at most [`CHUNK_FLOATS`] floats.
@@ -163,7 +405,7 @@ impl VertexSink {
         self.chunks
     }
 
-    fn vertex(&mut self, v: [f32; VERTEX_FLOATS]) {
+    pub(crate) fn vertex(&mut self, v: [f32; VERTEX_FLOATS]) {
         if self
             .chunks
             .last()
@@ -183,11 +425,38 @@ impl VertexSink {
     }
 }
 
-/// One point on a ring of a tube, or an end of a speck: where it is and which way it faces.
-#[derive(Clone, Copy)]
-struct Sample {
-    p: P3,
-    n: P3,
+/// One point on a ring of a tube, or an end of a speck: where it is and which way it faces, and the colour and
+/// material it carries instead of the triangle's (Kotlin's `Sample`).
+#[derive(Clone, Copy, Debug)]
+pub struct Sample {
+    /// Where.
+    pub p: P3,
+    /// Which way it faces.
+    pub n: P3,
+    /// The colour of this point, if it has one of its own.
+    pub tint: Option<P3>,
+    /// The material of this point, if it has one of its own.
+    pub material: Option<Material>,
+}
+
+impl Sample {
+    /// A point with neither a colour nor a material of its own.
+    pub fn new(p: P3, n: P3) -> Self {
+        Self {
+            p,
+            n,
+            tint: None,
+            material: None,
+        }
+    }
+
+    /// A point with a colour of its own.
+    pub fn tinted(p: P3, n: P3, tint: P3) -> Self {
+        Self {
+            tint: Some(tint),
+            ..Self::new(p, n)
+        }
+    }
 }
 
 /// What a builder carries between vertices (Kotlin's `opticalMultiplier` and the current material).
@@ -202,8 +471,24 @@ pub struct Pen {
 }
 
 impl Pen {
-    fn triangle(&self, sink: &mut VertexSink, a: Sample, b: Sample, c: Sample, color: P3) {
+    /// This pen with another surface material (Kotlin's `surfaceMaterial = ...`).
+    pub fn with_material(self, material: Material) -> Self {
+        Self { material, ..self }
+    }
+
+    /// Kotlin `triangle(a, b, c, color, material)`: each vertex takes its own colour and material if it has one, else
+    /// `color` and `material` (the pen's surface material when `material` is `None`).
+    pub fn triangle(
+        &self,
+        sink: &mut VertexSink,
+        [a, b, c]: [Sample; 3],
+        color: P3,
+        material: Option<Material>,
+    ) {
+        let fallback = material.unwrap_or(self.material);
         for s in [a, b, c] {
+            let tint = s.tint.unwrap_or(color);
+            let m = s.material.unwrap_or(fallback);
             // Null in Kotlin for cords: the vertex itself.
             let anchor = self.anchor.unwrap_or(s.p);
             sink.vertex([
@@ -213,21 +498,21 @@ impl Pen {
                 s.n[0],
                 s.n[1],
                 s.n[2],
-                color[0],
-                color[1],
-                color[2],
+                tint[0],
+                tint[1],
+                tint[2],
                 anchor[0],
                 anchor[1],
                 anchor[2],
                 self.optical_multiplier,
-                self.material.roughness,
-                self.material.transmission,
-                self.material.emission,
+                m.roughness,
+                m.transmission,
+                m.emission,
             ]);
         }
     }
 
-    /// Kotlin `SpatialMeshBuilder.tube` for a decorative tube: no per-ring shape, tint or material.
+    /// Kotlin `tube` for a decorative tube: no per-ring shape, tint or material of its own (see [`Tube`] for the rest).
     ///
     /// `keep_every` thins the points the way a Lean or crowded world does; `profile` is the tube's
     /// radius along it (`0..1` along the path).
@@ -242,111 +527,29 @@ impl Pen {
         keep_every: usize,
         profile: impl Fn(f32) -> f32,
     ) {
-        if width <= 0.0 || !width.is_finite() {
-            return;
-        }
-        let thin = keep_every > 1;
-        let sides = if thin && sides > 6 {
-            (sides / 2).max(5)
-        } else {
-            sides
-        };
-        let last_source = points.len().saturating_sub(1);
-        let mut path: Vec<P3> = Vec::with_capacity(points.len());
-        for (i, &p) in points.iter().enumerate() {
-            if thin && points.len() > 8 && !(i % keep_every == 0 || i == last_source) {
-                continue;
-            }
-            if finite(p)
-                && path
-                    .last()
-                    .is_none_or(|&prev| length(sub(p, prev)) > 0.000_01)
-            {
-                path.push(p);
-            }
-        }
-        if path.len() < 2 {
-            return;
-        }
-        let last = path.len() - 1;
-        let mut right = ORIGIN;
-        let mut rings: Vec<Vec<Sample>> = Vec::with_capacity(path.len());
-        for (i, &p) in path.iter().enumerate() {
-            let incoming = if i > 0 {
-                unit(sub(p, path[i - 1]))
-            } else {
-                ORIGIN
-            };
-            let outgoing = if i < last {
-                unit(sub(path[i + 1], p))
-            } else {
-                ORIGIN
-            };
-            let t = unit(add(incoming, outgoing));
-            let tangent = if t == ORIGIN { outgoing } else { t };
-            let projected = unit(sub(right, scale(tangent, dot(right, tangent))));
-            right = if projected != ORIGIN {
-                projected
-            } else {
-                unit(cross(
-                    tangent,
-                    if tangent[1].abs() > 0.9 {
-                        [1.0, 0.0, 0.0]
-                    } else {
-                        [0.0, 1.0, 0.0]
-                    },
-                ))
-            };
-            let up = cross(right, tangent);
-            // Kotlin adds the lateral offset, here none: `p + Origin`, which turns a -0 into +0.
-            let center = add(p, ORIGIN);
-            let u = i as f32 / last as f32;
-            let mut ring = Vec::with_capacity(sides);
-            for j in 0..sides {
-                let angle = 2.0 * PI * j as f32 / sides as f32;
-                let n = add(scale(right, cosf(angle)), scale(up, sinf(angle)));
-                ring.push(Sample {
-                    p: add(center, scale(n, width * profile(u) * 1.0)),
-                    n,
-                });
-            }
-            rings.push(ring);
-        }
-        for i in 1..rings.len() {
-            for j in 0..sides {
-                let k = (j + 1) % sides;
-                let (a, b, c, d) = (rings[i - 1][j], rings[i][j], rings[i][k], rings[i - 1][k]);
-                self.triangle(sink, a, b, c, color);
-                self.triangle(sink, a, c, d, color);
-            }
-        }
+        self.tube_with(
+            sink,
+            keep_every,
+            &Tube::new(points, width, color, sides).profile(&profile),
+        );
     }
 
     /// Kotlin `speck`: a small octahedron of light.
     pub fn speck(&self, sink: &mut VertexSink, c: P3, r: f32, color: P3) {
-        let top = Sample {
-            p: add(c, [0.0, r, 0.0]),
-            n: [0.0, 1.0, 0.0],
-        };
-        let bottom = Sample {
-            p: add(c, [0.0, -r, 0.0]),
-            n: [0.0, -1.0, 0.0],
-        };
+        let top = Sample::new(add(c, [0.0, r, 0.0]), [0.0, 1.0, 0.0]);
+        let bottom = Sample::new(add(c, [0.0, -r, 0.0]), [0.0, -1.0, 0.0]);
         let ring: Vec<Sample> = (0..4)
             .map(|k| {
                 let a = PI / 2.0 * k as f32;
                 let d = [cosf(a), 0.0, sinf(a)];
-                Sample {
-                    p: add(c, scale(d, r)),
-                    n: d,
-                }
+                Sample::new(add(c, scale(d, r)), d)
             })
             .collect();
         for k in 0..4 {
             let a = ring[k];
             let b = ring[(k + 1) % 4];
-            self.triangle(sink, top, a, b, color);
-            self.triangle(sink, bottom, b, a, color);
+            self.triangle(sink, [top, a, b], color, None);
+            self.triangle(sink, [bottom, b, a], color, None);
         }
     }
 }

@@ -2,10 +2,9 @@
 //! where the links converge: a hot core, and rays of added light curving out of it with a fine hair of filaments between and a few
 //! lit beads. Some of it is opaque and some translucent (added to what is behind), so it is built into two sinks.
 
-use super::antagonist::ease;
 use super::mycelium::blur_scale;
-use super::tardigrade::{mix, ORGANELLE};
-use super::{add, cosf, cross, scale, sinf, unit, Material, Pen, VertexSink, P3};
+use super::tardigrade::ORGANELLE;
+use super::{add, cosf, cross, ease, mix, scale, sinf, unit, Material, Pen, Tube, VertexSink, P3};
 use crate::kotlin_random::KotlinRandom;
 use std::f32::consts::PI;
 
@@ -112,14 +111,12 @@ pub fn build(b: &Queen, opaque: &mut VertexSink, glass: &mut VertexSink) {
                 )
             })
             .collect();
-        membrane.tube_tinted(
+        membrane.tube_with(
             glass,
-            &path,
-            r * 0.105,
-            6,
             b.keep_every,
-            |t| mix(dim, hot, ease(0.0, 0.8, t)),
-            |t| 1.0 - 0.85 * t,
+            &Tube::new(&path, r * 0.105, hot, 6)
+                .tint_at(&|t| mix(dim, hot, ease(0.0, 0.8, t)))
+                .profile(&|t| 1.0 - 0.85 * t),
         );
     }
     for i in 0..rays {
@@ -144,20 +141,18 @@ pub fn build(b: &Queen, opaque: &mut VertexSink, glass: &mut VertexSink) {
             })
             .collect();
         let tail = if i % 3 == 0 { violet } else { orchid };
-        ray_pen.tube_tinted(
+        ray_pen.tube_with(
             glass,
-            &path,
-            r * (0.045 + 0.038 * rng.next_float()),
-            5,
             b.keep_every,
-            |t| {
-                mix(
-                    mix(dim, hot, ease(0.08, 0.38, t)),
-                    tail,
-                    ease(0.34, 0.92, t),
-                )
-            },
-            |t| 1.0 - 0.85 * t,
+            &Tube::new(&path, r * (0.045 + 0.038 * rng.next_float()), hot, 5)
+                .tint_at(&|t| {
+                    mix(
+                        mix(dim, hot, ease(0.08, 0.38, t)),
+                        tail,
+                        ease(0.34, 0.92, t),
+                    )
+                })
+                .profile(&|t| 1.0 - 0.85 * t),
         );
     }
     // Fine hairs between the rays, and a few lit beads strung on some of them.
@@ -172,14 +167,12 @@ pub fn build(b: &Queen, opaque: &mut VertexSink, glass: &mut VertexSink) {
             })
             .collect();
         let root_tint = mix(hot, dim, rng.next_float());
-        hair_pen.tube_tinted(
+        hair_pen.tube_with(
             opaque,
-            &path,
-            r * 0.012,
-            3,
             b.keep_every,
-            |t| mix(root_tint, violet, ease(0.40, 1.0, t)),
-            |t| 1.0 - 0.85 * t,
+            &Tube::new(&path, r * 0.012, root_tint, 3)
+                .tint_at(&|t| mix(root_tint, violet, ease(0.40, 1.0, t)))
+                .profile(&|t| 1.0 - 0.85 * t),
         );
     }
     for _ in 0..9 {

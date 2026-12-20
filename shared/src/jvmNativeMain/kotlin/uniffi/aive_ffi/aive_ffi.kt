@@ -745,7 +745,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_marker_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_queen_mesh(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_spore_bead_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
@@ -802,7 +806,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_marker_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_func_build_queen_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_spore_bead_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`red`: Float,`green`: Float,`blue`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
@@ -943,7 +951,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_marker_mesh() and 0xFFFF) != 33562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_build_queen_mesh() and 0xFFFF) != 47077) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_spore_bead_mesh() and 0xFFFF) != 37095) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
@@ -2644,6 +2658,27 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
     
 
         /**
+         * Builds the selection marker (`aive_core::mesh::beads::marker`, Kotlin `SpatialMeshBuilder.marker`): three crossed rings about the
+         * origin, whose optical anchor is the given position. `keep_every` is the builder's detail (1, 2 or 3).
+         */
+    @Throws(FfiException::class) fun `buildMarkerMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `blurScale`: kotlin.Float, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_marker_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Builds the queen (`aive_core::mesh::queen`, Kotlin `SpatialMeshBuilder.queen`), the starburst where the links converge, in one
          * call: its position, radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque core, hairs and
          * beads and the translucent halo, petals and rays come back as two meshes in native memory.
@@ -2661,6 +2696,28 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         FfiConverterInt.lower(`seed`),
         FfiConverterFloat.lower(`blurScale`),
         FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds a spore bead (`aive_core::mesh::beads::spore_bead`, Kotlin `SpatialMeshBuilder.sporeBead`) of the given colour: the
+         * opaque bead and its translucent halo.
+         */ fun `buildSporeBeadMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `blurScale`: kotlin.Float, `red`: kotlin.Float, `green`: kotlin.Float, `blue`: kotlin.Float): LayeredMesh {
+            return FfiConverterTypeLayeredMesh.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_spore_bead_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterFloat.lower(`red`),
+        FfiConverterFloat.lower(`green`),
+        FfiConverterFloat.lower(`blue`),_status)
 }
     )
     }
