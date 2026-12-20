@@ -375,19 +375,22 @@ class MainActivity : ComponentActivity() {
                 var cliAgentsGeneration by remember { mutableStateOf(0) }
                 val cliAgentsScope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default) }
                 val cliAgentSettings = remember { AndroidCliAgentSettings(this@MainActivity) }
+                // Only where the distribution has the runtime (CLI_RUNTIME_AVAILABLE): the Play build never builds it, so nothing is downloaded.
                 val cliRuntime = remember {
-                    AndroidCliRuntime(
+                    if (!CLI_RUNTIME_AVAILABLE) null else AndroidCliRuntime(
                         nativeLibraryDir = java.io.File(applicationInfo.nativeLibraryDir),
                         dataRoot = java.io.File(filesDir, "cli-runtime"),
                         httpClient = repositoryHttpClient,
                         scope = cliAgentsScope,
                     )
                 }
-                val cliAgents = remember { AndroidCliAgents(cliRuntime, cliAgentSettings, cliAgentsScope, AndroidCliSignInStore(this@MainActivity), onChanged = { cliAgentsGeneration += 1 }) }
+                val cliAgents = remember { cliRuntime?.let { AndroidCliAgents(it, cliAgentSettings, cliAgentsScope, AndroidCliSignInStore(this@MainActivity), onChanged = { cliAgentsGeneration += 1 }) } }
                 // GGUF models from the Store run through the same runtime's llama.cpp (docs/Local-GGUF.md); the Store offers "Run on this phone" where this is set.
                 remember {
-                    AndroidLlamaRunner(this@MainActivity, cliRuntime, java.io.File(filesDir, "azphalt/models"), cliAgentsScope).also {
-                        com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = it
+                    cliRuntime?.let { runtime ->
+                        AndroidLlamaRunner(this@MainActivity, runtime, java.io.File(filesDir, "azphalt/models"), cliAgentsScope).also {
+                            com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = it
+                        }
                     }
                 }
                 val providers = remember(
@@ -406,7 +409,7 @@ class MainActivity : ComponentActivity() {
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
-                    ) + configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents) { source ->
+                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents) { source ->
                         // The repository token reaches a clone only when the keeper turned on Passing keys for that CLI.
                         when (source) {
                             com.hereliesaz.geministrator.domain.RepositorySource.GitHub -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
@@ -452,7 +455,7 @@ class MainActivity : ComponentActivity() {
                             enabled = { ProviderEnablement.isEnabled(it) },
                         ),
                     )
-                    credentials.cleanKey(ProviderCatalog.OPENAI_ID)?.let { key ->
+                    val keyed = credentials.cleanKey(ProviderCatalog.OPENAI_ID)?.let { key ->
                         imageIntegrations
                             .withPriorityIntegration(
                                 NodeCharacterImagePipelineExecutorIntegration(
@@ -465,6 +468,14 @@ class MainActivity : ComponentActivity() {
                                 ),
                             )
                     } ?: imageIntegrations
+                    // Replays a habit made of an agent's own MCP call, with no model call, through the MCP host's own consent.
+                    keyed.withIntegration(
+                        com.hereliesaz.geministrator.workflow.McpActionExecutorIntegration(
+                            source = { mcpHost },
+                            body = { workflowId, address -> com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.actionBodyReader?.invoke(workflowId, address) },
+                                attempts = com.hereliesaz.geministrator.workflow.McpActionAttemptJournal.durable(),
+                        ),
+                    )
                 }
                 val computeSession = remember(computeConfiguration, computeToken, relayOwnerToken, baseExecutorIntegrations) {
                     val token = computeToken
@@ -593,6 +604,8 @@ class MainActivity : ComponentActivity() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        // Only the Play build has the Report link on AI output (Play's AI-generated content policy); see AiOutputReporting.
+                        com.hereliesaz.geministrator.LocalAiOutputReport provides AiOutputReporting.handler(this@MainActivity),
                     ) {
                     App(
                         platformAsks = platformAsks,
@@ -730,6 +743,7 @@ class MainActivity : ComponentActivity() {
                         platformLimits = com.hereliesaz.geministrator.PlatformLimits(
                             compute = com.hereliesaz.geministrator.PlatformLimit.PlayStore.takeUnless { DISTRIBUTED_COMPUTE_AVAILABLE },
                             remote = com.hereliesaz.geministrator.PlatformLimit.PlayStore.takeUnless { REMOTE_ACCESS_AVAILABLE },
+                            localAgents = com.hereliesaz.geministrator.PlatformLimit.PlayStore.takeUnless { CLI_RUNTIME_AVAILABLE },
                         ),
                         onDisconnectDistributedCompute = {
                             computeCredentialStore.clear()

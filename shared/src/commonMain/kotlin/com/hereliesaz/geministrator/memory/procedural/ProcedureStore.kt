@@ -152,9 +152,31 @@ class ProcedureBankCatalog(
         return ownCandidates + inherited
     }
 
-    private fun habitBanks(workflowId: String): List<String> {
+    private suspend fun habitBanks(workflowId: String): List<String> {
         val key = requireNotNull(memoryBankKey(workflowId))
         return (listOf(key) + lineage.ancestorsOf(key) + lineage.readOnlyNeighboursOf(key)).distinct()
+    }
+
+    /**
+     * The artifact with [digest] from the banks a habit of [workflowId] can form from (the same reach as [habitOperations]), checked
+     * against its own content, or null. A bank that cannot be read adds nothing.
+     */
+    suspend fun habitArtifact(workflowId: String, digest: String): ProcedureArtifact? {
+        if (memoryBankKey(workflowId) == null) return null
+        for (bank in habitBanks(workflowId)) {
+            val found = readableBank<ProcedureArtifact?>(bank, null) { store -> store.read().artifacts.firstOrNull { it.digest == digest } }
+            if (found != null) {
+                try {
+                    found.verify()
+                    return found
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A source that does not match its address is never run.
+                }
+            }
+        }
+        return null
     }
 
     private suspend fun <T> readableBank(bank: String, empty: T, read: suspend (ProcedureStore) -> T): T =

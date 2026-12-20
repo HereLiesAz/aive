@@ -190,7 +190,7 @@ class WorkflowRuntimeCoordinator(
     }
 
     /** The executor-habit choices agents made that the observer accepted and nobody has acted on yet (see [HabitLiveFiring]). */
-    suspend fun takeHabitChoices(): List<HabitChoice> = habitReplayObserver?.takeChoices().orEmpty()
+    suspend fun takeHabitChoices(): List<HabitChoice> = habitReplayObserver?.takeChoices().orEmpty() + EventHabitCues.Shared.take()
 
     private suspend fun observeHabitReplay(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
         try {

@@ -172,6 +172,20 @@ object MemoryRuntimeBridge {
     /** The one task an approved executor habit an agent chose (`proc:<operation>@<version>`) proposes, or why not; null while memory is not attached. */
     var habitRefProposer: (suspend (ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
 
+    /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
+    var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
+    /**
+     * Whether the habit [operation] (an action habit) needs an approval task when it is added to a run: true when any earlier use
+     * needed consent or declared an effect. Null while memory is not attached or no habit by that name has formed.
+     */
+    var actionHabitNeedsApproval: (suspend (operation: String) -> Boolean?)? = null
+    /**
+     * Told of every workflow event as it is appended, so the cue that recalls a memory can come from the session's events (a CI
+     * report, a failed task) and not only from what an agent says ([EventCues]). Answers the references (`proc:<operation>@<version>`)
+     * of the action habits the event's cue recalls; never affects the run. Null does nothing.
+     */
+    var eventCueSink: (suspend (com.hereliesaz.geministrator.events.WorkflowEvent) -> List<String>)? = null
+
     /**
      * `memory-node:<id>` to the roles that wrote it, for the memory bank of one workflow run (Echo reads who wrote
      * what a creature read). Empty when no memory layer is attached or the run has no bank: unknown, not "self".
@@ -195,6 +209,9 @@ object MemoryRuntimeBridge {
         cautionClerk = null
         habitStepProposer = null
         habitRefProposer = null
+        actionBodyReader = null
+        actionHabitNeedsApproval = null
+        eventCueSink = null
         habitLearningOn = { false }
         habitFormationSettings = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings() }
         updateHabitFormation = {}

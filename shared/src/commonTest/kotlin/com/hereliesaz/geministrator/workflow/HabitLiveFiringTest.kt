@@ -269,4 +269,65 @@ class HabitLiveFiringTest {
         assertTrue(observer.takeChoices().isEmpty())
         assertEquals(listOf("habit-invoked", "habit-not-eligible"), events.codes)
     }
+
+    // ---- a habit made of an agent's own tool call (an action habit) -----------------------------------------------------
+
+    private val actionOp = com.hereliesaz.geministrator.memory.procedural.ActionHabits.operationOf("sha256:" + "a".repeat(64))
+    private val actionRef = "proc:$actionOp@1"
+
+    private fun actionHabit(sinceDecline: Int = 3) = FormedHabit(
+        executorKind = com.hereliesaz.geministrator.memory.procedural.ActionHabits.EXECUTOR_KIND, operation = actionOp,
+        uses = sinceDecline, completedUses = sinceDecline, failedUses = 0, verifiedUses = 0, rejectedUses = 0, slots = emptyList(),
+        firstUsedAtEpochMillis = 1L, lastUsedAtEpochMillis = 2L, strength = HabitStrength.Low, usesSinceDecline = sinceDecline,
+    )
+
+    private suspend fun fireAction(state: HabitReplayLedger, needsApproval: Boolean?, habit: FormedHabit = actionHabit()): Result {
+        val events = Events()
+        val firing = HabitLiveFiring(
+            events = events,
+            composition = WorkflowCompositionService(InMemoryWorkflowPersistence()),
+            propose = { r, prefix -> HabitStepReplay.planFor(listOf(habit), r, state.state.value, prefix) },
+            needsApproval = { needsApproval },
+        )
+        val into = Result(definition(), run("done"))
+        val choice = HabitChoice(WorkflowRunId("run"), choosing, "event:TaskCompleted", actionRef)
+        fire(firing, choice, into)
+        return into
+    }
+
+    @Test
+    fun anActionHabitWhoseEveryUseRanUngatedIsAddedWithNoApprovalTask(): Unit = runBlocking {
+        val into = fireAction(ledger(), needsApproval = false)
+        assertTrue(into.fired)
+        val step = into.definition.tasks.single { it.name == "Habit: $actionOp" }
+        assertEquals(setOf(choosing), step.dependsOn)
+        assertEquals(
+            com.hereliesaz.geministrator.memory.procedural.ActionHabits.executorOf("sha256:" + "a".repeat(64)), step.executor,
+        )
+        assertTrue(into.definition.tasks.none { it.name.startsWith("Approve:") })
+    }
+
+    @Test
+    fun anActionHabitWhoseOriginalNeededApprovalAsksUntilTheKeeperApprovesItsContinuedUse(): Unit = runBlocking {
+        val state = ledger()
+        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger = state
+        try {
+            val asked = fireAction(state, needsApproval = true)
+            assertTrue(asked.definition.tasks.any { it.name == "Approve: Habit: $actionOp" })
+            assertTrue(fireAction(state, needsApproval = true).definition.tasks.any { it.name == "Approve: Habit: $actionOp" })
+            state.approveContinuedUse(actionOp)
+            val after = fireAction(state, needsApproval = true)
+            assertTrue(after.definition.tasks.none { it.name.startsWith("Approve:") })
+            assertTrue(after.definition.tasks.any { it.name == "Habit: $actionOp" })
+        } finally {
+            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger = null
+        }
+    }
+
+    @Test
+    fun anActionHabitDeclinedBackBelowThreeUsesIsNotAddedAtAll(): Unit = runBlocking {
+        val into = fireAction(ledger(), needsApproval = false, habit = actionHabit(sinceDecline = 2))
+        assertFalse(into.fired)
+        assertTrue(into.definition.tasks.none { it.name == "Habit: $actionOp" })
+    }
 }

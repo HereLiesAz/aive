@@ -23,7 +23,7 @@ permissions:
 concurrency:
   # A superseded pull-request push is cancelled; a run on main is never cancelled once an immutable tag may exist.
   group: aive-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
