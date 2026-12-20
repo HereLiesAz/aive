@@ -9,6 +9,12 @@
 # (e.g. ai/djl/huggingface/tokenizers/jni/CharSpan) and DJL discovers engines reflectively.
 -keep class ai.djl.** { *; }
 
+# JNA and the UniFFI bindings of rust/crates/aive-ffi: JNA maps native functions to Kotlin members and builds Structure
+# subclasses by reflection, and the native library calls back into them by name.
+-keep class com.sun.jna.** { *; }
+-keep class uniffi.** { *; }
+-dontwarn java.awt.**
+
 # ONNX Runtime: JNI code creates and reads Java objects by name.
 -keep class ai.onnxruntime.** { *; }
 

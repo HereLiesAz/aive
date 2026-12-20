@@ -41,6 +41,21 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      - name: Install Rust (the desktop tests load rust/crates/aive-ffi)
+        # :shared:desktopTest builds the host aive-ffi library (buildAiveFfiHost) and the Echo tests cross into it; without
+        # cargo the build skips it with a named warning and those tests fail with "Aive native core". docs/NATIVE-LIBRARIES.md.
+        id: retry0
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Install Rust (retry after a failed download)
+        if: steps.retry0.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
       - name: Install ffmpeg
         # FfmpegFilmPlanTest runs the real binary; on CI a missing ffmpeg fails it instead of skipping.
         run: |

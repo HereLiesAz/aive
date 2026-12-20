@@ -1,14 +1,30 @@
 [package]
 name = "aive-ffi"
-description = "The Aive Rust workspace: aive-ffi (skeleton)"
+description = "The Aive Rust workspace: the UniFFI boundary exporting coarse pure commands to Kotlin"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lib]
+# cdylib: the shared library Kotlin loads (Android `.so` through cargo-ndk, desktop host library).
+# rlib: so `cargo test` and the bindgen binary can link the same code.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The Kotlin bindings generator binary (`cargo run --features bindgen --bin uniffi-bindgen`).
+# Off by default so the library that ships in the APK does not carry the generator.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
 [dependencies]
 aive-core = { workspace = true }
+uniffi = { version = "0.33.0" }
 
 [lints]
 workspace = true

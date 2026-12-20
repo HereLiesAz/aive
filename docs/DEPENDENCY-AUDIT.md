@@ -44,6 +44,7 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 | `cryptography` (whyoleg) | 0.6.0 | 0.6.0 | stay | Newest stable. |
 | `bouncycastle` | 1.87 | 1.87 | stay | Newest stable. |
 | `quickjs4j` | 0.1.1 | 0.2.0 | **upgraded** (cluster 4, done) | Pre-1.0 minor; `QuickJsScriptSandboxTest` and the HostBridge tests pass. |
+| `jna` (`net.java.dev.jna`, jar for the desktop, AAR for Android) | none | 5.19.1 | **added** | Newest stable on Maven Central (read 2026-12-20). The UniFFI Kotlin bindings of `rust/crates/aive-ffi` load through it; the AAR carries `libjnidispatch.so`. |
 | `jogamp` (JOGL, GlueGen) | 2.6.0 | 2.6.0 | stay | Newest stable. |
 | `conveyance`, `conveyance-h2g2` | 0.5.2 / 0.7.6 | JitPack (own account) | stay | Own libraries resolved from JitPack, not versioned against a public index; bump with their releases. |
 | `AzNavRail` updates-compat (hard-coded commit hash) | `7052fed…` | n/a | stay | A commit-pinned artifact published to the `update-maven` branch, not a release; there is no stable version number to compare. |

@@ -8,12 +8,16 @@ on:
     paths:
       - 'rust/**'
       - '.github/workflows/rust.yml'
+      - 'shared/src/jvmNativeMain/**'
+      - 'scripts/generate-ffi-bindings.sh'
   push:
     branches:
       - main
     paths:
       - 'rust/**'
       - '.github/workflows/rust.yml'
+      - 'shared/src/jvmNativeMain/**'
+      - 'scripts/generate-ffi-bindings.sh'
 
 permissions:
   contents: read
@@ -42,6 +46,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Kotlin bindings of aive-ffi are current
+        # The generated Kotlin lives in shared/src/jvmNativeMain; a changed Rust signature must come with its regenerated bindings.
+        run: ../scripts/generate-ffi-bindings.sh --check
       - name: No OpenSSL or native-tls (rustls only)
         run: '! cargo tree --workspace -e normal | grep -Ei "openssl|native-tls"'
       - name: Report CI
@@ -66,7 +73,43 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-      - run: cargo check --target aarch64-linux-android -p aive-core -p aive-ascii -p aive-cli -p aive-runtime
+      - run: cargo check --target aarch64-linux-android -p aive-core -p aive-ascii -p aive-cli -p aive-runtime -p aive-ffi
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
+
+  android-ffi:
+    # The real thing: link aive-ffi for both shipped ABIs with the NDK, as androidApp does (buildAndroidAiveFfiNative).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-ndk
+      - name: Build aive-ffi for arm64-v8a and x86_64
+        env:
+          RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
+        run: cargo ndk -t arm64-v8a -t x86_64 -o "$RUNNER_TEMP/jniLibs" build --release --locked -p aive-ffi
+      - name: 16 KB alignment of the 64-bit libraries
+        run: |
+          for lib in "$RUNNER_TEMP"/jniLibs/*/libaive_ffi.so; do
+            test -f "$lib"
+            for align in $(readelf -lW "$lib" | awk '/LOAD/ {print $NF}' | sort -u); do
+              test $((align)) -ge 16384 || { echo "::error::$lib has a LOAD segment aligned to $align"; exit 1; }
+            done
+          done
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main

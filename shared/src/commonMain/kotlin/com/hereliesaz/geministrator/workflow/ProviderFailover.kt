@@ -55,7 +55,8 @@ object ProviderFailover {
         ErrorKind.InputTooLong,
         -> true
         // A malformed request fails the same way on every provider, exactly as Other did before it was told apart.
-        ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.Other -> false
+        // The app's own native core, not a provider: another provider would hit the same missing library.
+        ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.NativeCore, ErrorKind.Other -> false
     }
 
     fun shouldFailOver(raw: String?): Boolean = shouldFailOver(classifyError(raw))
@@ -77,7 +78,7 @@ object ProviderFailover {
         ErrorKind.Blocked -> 5 * MINUTE
         ErrorKind.RateLimited, ErrorKind.TimedOut, ErrorKind.Offline -> MINUTE
         // The provider is healthy; this prompt was just too big for its window. No benching.
-        ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> 0L
+        ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.NativeCore, ErrorKind.Other -> 0L
     }
 
     private const val MINUTE = 60_000L
@@ -141,6 +142,7 @@ object ProviderFailover {
         ErrorKind.OutputTooLong -> "ran out of room for its answer"
         ErrorKind.InputTooLong -> "cannot take a request this long"
         ErrorKind.BadRequest -> "did not accept the request"
+        ErrorKind.NativeCore -> "could not run because the app's native core did not load"
         ErrorKind.Other -> "failed"
     }
 
@@ -154,6 +156,7 @@ object ProviderFailover {
         ErrorKind.Blocked -> "Its free tier limits by network address; try again later or from another network."
         ErrorKind.OutputTooLong -> "Try a shorter description, or a source with a larger limit."
         ErrorKind.InputTooLong -> "Use a source that takes longer requests, or shorten the task."
+        ErrorKind.NativeCore -> "Reinstall The Aive, or build its native library (docs/NATIVE-LIBRARIES.md)."
         ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.Other -> "Check it under Sources."
     }
 
