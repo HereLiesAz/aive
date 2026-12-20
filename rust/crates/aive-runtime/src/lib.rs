@@ -7,6 +7,7 @@
 
 pub mod executor;
 pub mod llm;
+pub mod mcp;
 pub mod runtime_loop;
 pub mod supervisor;
 mod tree;
