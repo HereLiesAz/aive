@@ -65,7 +65,7 @@ version = "0.1.0"
 dependencies = [
  "aive-core",
  "aive-memory",
- "aive-runtime",
+ "aive-rules",
  "rusqlite",
  "serde",
  "serde_json",
@@ -93,10 +93,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "aive-rules"
+version = "0.1.0"
+
+[[package]]
 name = "aive-runtime"
 version = "0.1.0"
 dependencies = [
  "aive-core",
+ "aive-rules",
  "fancy-regex 0.21.0",
  "futures-util",
  "nix",

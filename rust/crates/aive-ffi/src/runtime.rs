@@ -1,11 +1,11 @@
 //! The first crossing into `aive-runtime` (blueprint step 3 wiring): the failure classifier.
 //!
 //! Kotlin's call site is `classifyError` in `UserFacingError.kt`, which `ProviderFailover`, the swarm draft, the sources panel,
-//! the control draft and the workflow coordinator all read. The rule is `aive_runtime::llm::errors::classify_error`; this module
+//! the control draft and the workflow coordinator all read. The rule is `aive_rules::classify_error` (re-exported as `aive_runtime::llm::errors`); this module
 //! only maps its [`ErrorKind`] onto a UniFFI enum in Kotlin's order. Kotlin's own `NativeCore` kind (the app's sentence about a
 //! missing library) is not here: it is decided in Kotlin before this is called, because that sentence is what a failed load says.
 
-use aive_runtime::llm::errors::{classify_error, ErrorKind};
+use aive_rules::{classify_error, ErrorKind};
 
 /// Coarse cause of a raw failure message, in Kotlin's `ErrorKind` order (without `NativeCore`, which Kotlin decides itself).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
