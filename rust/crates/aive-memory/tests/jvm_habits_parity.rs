@@ -5,7 +5,9 @@
 //! `java.util.regex`; the JSON parts use the real kotlinx.serialization). Every line is
 //! `<kind>\t<hex input>\t<hex output>`; the Rust port must reproduce every output exactly.
 
-use aive_memory::habits::action::{frame_text, secret_shaped, ActionBody, ActionGate, ActionRecord};
+use aive_memory::habits::action::{
+    frame_text, secret_shaped, ActionBody, ActionGate, ActionRecord,
+};
 use aive_memory::habits::caution;
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
@@ -13,7 +15,8 @@ use aive_memory::habits::json::Jv;
 use aive_memory::habits::kotlin::string_hash;
 use aive_memory::habits::redact::scrub;
 use aive_memory::habits::replay::{
-    criteria, generalizer, guards, sha256_hex, shape, ReplayContextItem, ReplayGeneralization, ReplayInputs, ReplaySlotType, ReplaySourceRun,
+    criteria, generalizer, guards, sha256_hex, shape, ReplayContextItem, ReplayGeneralization,
+    ReplayInputs, ReplaySlotType, ReplaySourceRun,
 };
 
 const FIXTURE: &str = include_str!("data/jvm_habits_fixture.txt");
@@ -135,7 +138,11 @@ fn expected(kind: &str, input: &str) -> String {
         },
         "FR" => {
             let mut parts = input.split('\u{2}');
-            let (doc, result, gate) = (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap());
+            let (doc, result, gate) = (
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+            );
             let record = ActionRecord::new(
                 "mcp:srv/search_issues",
                 Jv::parse(doc).unwrap(),
@@ -161,7 +168,8 @@ fn generalize(input: &str) -> String {
         .enumerate()
         .map(|(i, run)| {
             let mut f = run.split('\u{3}');
-            let (objective, output, context) = (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+            let (objective, output, context) =
+                (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
             ReplaySourceRun {
                 workflow_run_id: format!("w{i}"),
                 task_run_id: format!("t{i}"),
@@ -170,7 +178,10 @@ fn generalize(input: &str) -> String {
                 inputs: ReplayInputs {
                     objective: objective.into(),
                     criteria: vec!["Keep it under 40 words".into()],
-                    context: vec![ReplayContextItem { label: "Notes".into(), text: context.into() }],
+                    context: vec![ReplayContextItem {
+                        label: "Notes".into(),
+                        text: context.into(),
+                    }],
                 },
                 artifact_kind: "Research".into(),
                 output: output.into(),
@@ -182,7 +193,11 @@ fn generalize(input: &str) -> String {
         .collect();
     match generalizer::generalize(&runs, 3, 0.40) {
         ReplayGeneralization::Made(t) => {
-            let slots: Vec<String> = t.slots.iter().map(|s| format!("{}:{}:{}", s.index, s.kind.name(), s.binder.kotlin_text())).collect();
+            let slots: Vec<String> = t
+                .slots
+                .iter()
+                .map(|s| format!("{}:{}:{}", s.index, s.kind.name(), s.binder.kotlin_text()))
+                .collect();
             format!(
                 "made\u{2}{}\u{2}{}\u{2}{}\u{2}{}\u{2}{}\u{2}{}",
                 t.digest,
