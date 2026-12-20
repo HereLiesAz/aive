@@ -91,6 +91,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** What a recorded HTTP failure detail starts with, and what joins it to the failure label: protocol and punctuation, not words. */
+private const val HTTP_FAILURE_PREFIX = "HTTP"
+private const val FAILURE_DETAIL_SEPARATOR = " \u00b7 "
+
 /**
  * What the keeper can do about their Sources from inside the world: which are connected and which just failed and why, a key to
  * paste or replace, a switch, a disconnect. Null parts are what the platform cannot do (those controls are not drawn).
@@ -376,7 +380,7 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
-            if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)) + failedWay?.let { actions.failedWait[it] }?.let { ", " + waitText(it) }.orEmpty() + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith("HTTP") }?.let { " \u00b7 $it" }.orEmpty(), style = hudCaps(10))
+            if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)) + failedWay?.let { actions.failedWait[it] }?.let { ", " + waitText(it) }.orEmpty() + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith(HTTP_FAILURE_PREFIX) }?.let { FAILURE_DETAIL_SEPARATOR + it }.orEmpty(), style = hudCaps(10))
         }
         Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
     }

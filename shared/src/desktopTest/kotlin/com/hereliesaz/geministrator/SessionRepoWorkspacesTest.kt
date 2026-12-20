@@ -136,7 +136,8 @@ class SessionRepoWorkspacesTest {
         // The repository tracks a link that leaves the tree, so a worktree is refused outright.
         assertFailsWith<IllegalStateException> { w.open("o", refOf(dir), "step") }
         git(dir, "rm", "-q", "-f", "src/link"); git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "unlink")
-        Files.createSymbolicLink(File(dir, "src/inner").toPath(), File(dir, "src").toPath().resolve("A.kt").parent)
+        // A relative link to its own folder stays inside the tree; an absolute one into the source repository would leave the worktree.
+        Files.createSymbolicLink(File(dir, "src/inner").toPath(), java.nio.file.Paths.get("."))
         git(dir, "add", "-A"); git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "inner link")
         val ws = workspaces()
         ws.open("p", refOf(dir), "step")
