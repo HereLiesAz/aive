@@ -2794,6 +2794,7 @@ class MemoryLayerController(
             }
         }
         MemoryRuntimeBridge.eventCueSink = { event -> eventHabitRefs(event) }
+        MemoryRuntimeBridge.habitLaunchProposer = { workflowId, ref, idPrefix -> habitRefTask(workflowId, ref, idPrefix) }
         MemoryRuntimeBridge.habitRefProposer = { ref, idPrefix ->
             selectedWorkflow()?.let { habitRefTask(it, ref, idPrefix) }
                 ?: com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Memory is not attached to a workflow.")
