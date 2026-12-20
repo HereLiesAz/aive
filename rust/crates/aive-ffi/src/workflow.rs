@@ -1,7 +1,8 @@
 //! The workflow engine's pure kernel across the boundary: the graph validator (`aive_core::workflow::graph`, Kotlin
 //! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
-//! (`aive_core::workflow::readiness`) and the run status derivation (`aive_core::workflow::status`). One call carries a whole definition or run in and every answer out.
+//! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) and the tasks downstream of a failure (`aive_core::workflow::downstream`). One call carries a whole definition or run in and every answer out.
 
+use aive_core::workflow::downstream::{self, Node};
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
 use aive_core::workflow::readiness::{
     self, Definition, RunState, RunStatus, RunTask, Settlement, Why,
@@ -424,6 +425,29 @@ pub fn derive_workflow_status(
     status::derive(current.into(), &facts).into()
 }
 
+/// One task of a definition, for the downstream question.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct DownstreamTask {
+    /// `TaskDefinition.id`.
+    pub id: String,
+    /// `TaskDefinition.dependsOn`.
+    pub depends_on: Vec<String>,
+}
+
+/// Every task that depends on `failed`, directly or through other tasks (Kotlin `downstreamOf`), in the order Kotlin finds
+/// them: wave by wave outwards, and within a wave in the definition's order. Pure.
+#[uniffi::export]
+pub fn tasks_downstream_of(tasks: Vec<DownstreamTask>, failed: String) -> Vec<String> {
+    let nodes: Vec<Node> = tasks
+        .into_iter()
+        .map(|t| Node {
+            id: t.id,
+            depends_on: t.depends_on,
+        })
+        .collect();
+    downstream::downstream_of(&nodes, &failed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -540,5 +564,15 @@ mod tests {
             ),
             WorkflowRunStatusKind::Failed
         );
+    }
+
+    #[test]
+    fn what_waits_on_a_failure_comes_back_in_waves() {
+        let task = |id: &str, deps: &[&str]| DownstreamTask {
+            id: id.into(),
+            depends_on: deps.iter().map(|d| (*d).to_owned()).collect(),
+        };
+        let tasks = vec![task("c", &["b"]), task("b", &["a"]), task("a", &[])];
+        assert_eq!(tasks_downstream_of(tasks, "a".into()), ["b", "c"]);
     }
 }
