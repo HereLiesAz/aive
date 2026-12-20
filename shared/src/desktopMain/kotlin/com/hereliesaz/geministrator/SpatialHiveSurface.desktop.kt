@@ -191,6 +191,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     private var placeAttribute = -1
     private var templateVertices = 0
     private var shapeTable = IntArray(0)
+    private var glassFrom = 0
     private var count = 0
     private var aspect = 1f
     private var uniforms = IntArray(8)
@@ -293,6 +294,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 }
                 templateVertices = current.instances.templateFloats / SPATIAL_VERTEX_FLOATS
                 shapeTable = current.instances.table
+                glassFrom = current.instances.glassFrom
                 count = (current.world.size + current.movers.size) / SPATIAL_VERTEX_FLOATS
                 worldVertices = current.world.size / SPATIAL_VERTEX_FLOATS
                 glassVertices = current.glassFloats / SPATIAL_VERTEX_FLOATS
@@ -329,21 +331,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
         if (placeAttribute >= 0) { gl.glDisableVertexAttribArray(placeAttribute); gl.glVertexAttrib4f(placeAttribute, 0f, 0f, 0f, 1f) }
         gl.glDrawArrays(GL.GL_TRIANGLES, templateVertices, worldVertices - glassVertices - templateVertices)
-        if (placeAttribute >= 0 && shapeTable.isNotEmpty()) {
-            // Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own.
-            gl.glBindBuffer(GL.GL_ARRAY_BUFFER, instanceBuffer)
-            gl.glEnableVertexAttribArray(placeAttribute); gl.glVertexAttribDivisor(placeAttribute, 1)
-            var base = 0L
-            for (k in 0 until shapeTable.size / 3) {
-                val n = shapeTable[k * 3 + 2]
-                gl.glVertexAttribPointer(placeAttribute, 4, GL.GL_FLOAT, false, 16, base * 16L)
-                gl.glDrawArraysInstanced(GL.GL_TRIANGLES, shapeTable[k * 3], shapeTable[k * 3 + 1], n)
-                base += n
-            }
-            gl.glVertexAttribDivisor(placeAttribute, 0); gl.glDisableVertexAttribArray(placeAttribute)
-            gl.glVertexAttrib4f(placeAttribute, 0f, 0f, 0f, 1f)
-            gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
-        }
+        drawShapes(gl, glass = false)
         // The movers' counts are two halves: each mover's opaque vertices, then each mover's translucent ones (SpatialMoverMesh).
         val movers = moverCounts.size / 2
         var first = worldVertices
@@ -354,11 +342,12 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         }
         gl.glUniform3f(offsetUniform, 0f, 0f, 0f)
         val moverGlass = (movers until moverCounts.size).sumOf { moverCounts[it] }
-        if (glassVertices > 0 || moverGlass > 0) {
+        if (glassVertices > 0 || moverGlass > 0 || glassFrom < shapeTable.size / 3) {
             // The translucent last: added to what is behind, depth-tested but never written.
             gl.glEnable(GL.GL_BLEND); gl.glBlendFuncSeparate(GL.GL_ONE, GL.GL_ONE, GL.GL_ONE, GL.GL_ZERO); gl.glDepthMask(false)
             gl.glUniform1f(uniforms[6], SPATIAL_GLASS_GAIN)
             if (glassVertices > 0) gl.glDrawArrays(GL.GL_TRIANGLES, worldVertices - glassVertices, glassVertices)
+            drawShapes(gl, glass = true)
             for (i in movers until moverCounts.size) {
                 val n = moverCounts[i]; val at = offsets.getOrNull(i - movers)
                 if (at != null && n > 0) { gl.glUniform3f(offsetUniform, at.x, at.y, at.z); gl.glDrawArrays(GL.GL_TRIANGLES, first, n) }
@@ -369,6 +358,28 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
         }
         pass?.finish(gl,params.focusDepth,params.lensPx,params.maxRadiusPx,view.tanHalf)
         readBack(drawable, gl)
+    }
+
+    /**
+     * Each shape once for every place it has: the templates are the head of the world buffer, the places a buffer of their own. The shapes
+     * before [glassFrom] are opaque and the rest translucent (the mycelium's beads), each drawn in its own pass.
+     */
+    private fun drawShapes(gl: GL3, glass: Boolean) {
+        if (placeAttribute < 0 || shapeTable.isEmpty()) return
+        gl.glBindBuffer(GL.GL_ARRAY_BUFFER, instanceBuffer)
+        gl.glEnableVertexAttribArray(placeAttribute); gl.glVertexAttribDivisor(placeAttribute, 1)
+        var base = 0L
+        for (k in 0 until shapeTable.size / 3) {
+            val n = shapeTable[k * 3 + 2]
+            if ((k >= glassFrom) == glass && n > 0) {
+                gl.glVertexAttribPointer(placeAttribute, 4, GL.GL_FLOAT, false, 16, base * 16L)
+                gl.glDrawArraysInstanced(GL.GL_TRIANGLES, shapeTable[k * 3], shapeTable[k * 3 + 1], n)
+            }
+            base += n
+        }
+        gl.glVertexAttribDivisor(placeAttribute, 0); gl.glDisableVertexAttribArray(placeAttribute)
+        gl.glVertexAttrib4f(placeAttribute, 0f, 0f, 0f, 1f)
+        gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
     }
 
     /** The frame just drawn, copied out of the drawable's framebuffer and flipped so its first row is the top. */

@@ -7,6 +7,8 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
+import com.hereliesaz.geministrator.providers.ActionGate
+import com.hereliesaz.geministrator.providers.ActionRecord
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.AgentProvider
@@ -208,6 +210,7 @@ internal class CliAgentProvider(
                         is CliEvent.Thinking -> send(AgentEvent.Thinking(runId, clean(event.text)))
                         is CliEvent.Progress -> send(AgentEvent.Progress(runId, clean(event.text)))
                         is CliEvent.Usage -> send(AgentEvent.UsageReported(runId, event.inputTokens, event.outputTokens, event.costUsd, null, System.currentTimeMillis() - started))
+                        is CliEvent.Action -> send(actionEvent(runId, event))
                         is CliEvent.Final -> Unit
                     }
                 }
@@ -309,6 +312,7 @@ internal class CliAgentProvider(
                         is CliEvent.Thinking -> send(AgentEvent.Thinking(runId, clean(event.text)))
                         is CliEvent.Progress -> send(AgentEvent.Progress(runId, clean(event.text)))
                         is CliEvent.Usage -> send(AgentEvent.UsageReported(runId, event.inputTokens, event.outputTokens, event.costUsd, null, System.currentTimeMillis() - started))
+                        is CliEvent.Action -> send(actionEvent(runId, event))
                         is CliEvent.Final -> Unit
                     }
                 }
@@ -354,6 +358,23 @@ internal class CliAgentProvider(
     )
 
     private fun clean(text: String, max: Int = MAX_LINE_CHARS): String = ControlRedaction.scrub(text).take(max)
+
+    /**
+     * A tool call the CLI made and got an answer to, as an action ([AgentEvent.ActionPerformed]): its own tool, named `cli:<agent>/<tool>`, with the
+     * input exactly as sent and the answer as returned (cut at [CliOutputReader.MAX_ACTION_RESULT]). The app did not carry it out, so it records no
+     * consent (the CLI's own permission rules applied) and no declared effect, and makes no replayable body: it is banked as memory, to be recalled
+     * and folded like any action. The stream gives only when the answer arrived, so that is both its start and its finish.
+     */
+    private fun actionEvent(runId: ProviderRunId, event: CliEvent.Action): AgentEvent {
+        val at = System.currentTimeMillis()
+        return AgentEvent.ActionPerformed(
+            runId,
+            ActionRecord(
+                operation = ActionRecord.cliOperationOf(spec.id, event.tool), args = event.input, resultText = event.result,
+                isError = event.isError, gate = ActionGate.None, effectHint = false, startedAt = at, finishedAt = at,
+            ),
+        )
+    }
 
     companion object {
         private val noHooksDirs = mutableMapOf<String, File>()

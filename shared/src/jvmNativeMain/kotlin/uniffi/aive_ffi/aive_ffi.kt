@@ -745,6 +745,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_count(
@@ -776,6 +778,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_free_meshchunks(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_aive_ffi_fn_method_meshchunks_bead_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_bytes(`ptr`: Long,`index`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_count(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -929,6 +933,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_bead_bytes() and 0xFFFF) != 38058) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes() and 0xFFFF) != 42053) {
@@ -1414,6 +1421,12 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface MeshChunksInterface {
     
     /**
+     * The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
+     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
+     */
+    fun `beadBytes`(): kotlin.ByteArray
+    
+    /**
      * One chunk's floats as little-endian bytes (four a float); empty past the last.
      */
     fun `chunkBytes`(`index`: kotlin.UInt): kotlin.ByteArray
@@ -1540,6 +1553,23 @@ open class MeshChunks: Disposable, AutoCloseable, MeshChunksInterface
             }
         }
     }
+
+    
+    /**
+     * The beads: `x, y, z, radius` for each, as little-endian bytes. Each is an instance of one octahedron the renderer holds
+     * (`vertex * radius + place`), not vertices here, so the mesh is the strands and their tufts only. Empty for a mesh with none.
+     */override fun `beadBytes`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_meshchunks_bead_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
     /**

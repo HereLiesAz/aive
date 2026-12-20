@@ -133,6 +133,7 @@ class AgentMemoryLayer private constructor(
             /** The better embedder of the second stage, if one is ready: recall re-ranks its top hits with the vectors it made. */
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
             indexBudget: RecallIndexBudget? = null,
+            generationsReach: Int = 0,
         ): AgentMemoryLayer {
             val queue = MemoryConsolidationQueue(
                 store,
@@ -140,7 +141,7 @@ class AgentMemoryLayer private constructor(
             )
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget)
+            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget, generationsReach = generationsReach)
             return AgentMemoryLayer(
                 store = store,
                 tool = LexicalMemoryTool(graphTool, lexicon),
@@ -172,6 +173,7 @@ class AgentMemoryLayer private constructor(
             subgraphRecall: Boolean = false,
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
             indexBudget: RecallIndexBudget? = null,
+            generationsReach: Int = 0,
         ): AgentMemoryLayer {
             val routedAgents = if (programmaticSemanticFastPaths) {
                 agents.withProgrammaticSemanticFastPaths()
@@ -192,6 +194,7 @@ class AgentMemoryLayer private constructor(
                 subgraphRecall = subgraphRecall,
                 secondEmbedder = secondEmbedder,
                 indexBudget = indexBudget,
+                generationsReach = generationsReach,
             )
         }
 

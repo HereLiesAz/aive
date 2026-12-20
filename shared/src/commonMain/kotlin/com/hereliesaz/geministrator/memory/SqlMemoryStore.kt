@@ -58,6 +58,16 @@ class SqlMemoryStore(
             return found
         }
 
+        override suspend fun fetchHashed(space: String, nodeIds: Collection<String>): Map<String, StoredVector> {
+            val found = HashMap<String, StoredVector>()
+            nodeIds.distinct().chunked(ID_CHUNK).forEach { chunk ->
+                queries.vectorsByIds(space, chunk).awaitAsList().forEach { row ->
+                    runCatching { VectorCodec.decode(row.bytes) }.getOrNull()?.let { found[row.node_id] = StoredVector(row.node_id, row.text_hash.toInt(), it) }
+                }
+            }
+            return found
+        }
+
         override suspend fun save(space: String, vectors: List<StoredVector>) {
             if (vectors.isEmpty()) return
             database.transaction {

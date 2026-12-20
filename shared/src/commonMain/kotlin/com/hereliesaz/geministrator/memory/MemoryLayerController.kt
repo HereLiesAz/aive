@@ -454,7 +454,7 @@ class MemoryLayerController(
     }
 
     private fun build(store: MemoryStore, settings: MemoryLayerSettings, recallStore: MemoryStore = store): AgentMemoryLayer =
-        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }, indexBudget = recallIndexBudget).also { layer ->
+        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }, indexBudget = recallIndexBudget, generationsReach = settings.generationsReach).also { layer ->
             (layer.sessionObserver as? QueuedMemorySessionObserver)?.let { observer ->
                 observer.journal = settingsStore.captureJournal
                 observer.flushScope = scope
