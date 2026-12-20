@@ -11,8 +11,7 @@ internal const val SPATIAL_NEAR_FOCUS_SHARE = 3f / 5f
  *
  * On Android and the desktop this is one call into Rust (`aive_core::memory_draw::drawn_memory` through `rust/crates/aive-ffi`):
  * the whole memory goes across in one batch and indices come back; if the native library cannot be loaded it throws
- * [NativeCoreUnavailable] and does not fall back. The browser has no native library (docs/NATIVE-LIBRARIES.md), so there it is
- * [drawnMemoryInKotlin]. `NativeCoreParityTest` keeps them equal.
+ * [NativeCoreUnavailable] and does not fall back. `NativeCoreParityTest` keeps them equal.
  */
 internal expect fun drawnMemory(
     spores: List<SpatialSpore>,

@@ -81,31 +81,9 @@ class SqlMemoryStore(
     /** Releases the database connection; the store is reopened from its file, not reused. */
     override fun close() = driver.close()
 
-    /**
-     * The file Rust reads this bank from for a whole-bank read (docs/RUST-MEMORY-SWITCHOVER.md, slice 3): on Android and the desktop, the bank's
-     * file; null for a store with none and in the browser, which read through [driver].
-     */
-    private val nativePath: String? get() = bankFilePath?.takeIf { nativeBankReadSupported }
+    override suspend fun read(): MemorySnapshot = mutex.withLock { loadUnlocked() }
 
-    override suspend fun read(): MemorySnapshot = mutex.withLock {
-        val path = nativePath ?: return@withLock loadUnlocked()
-        val started = TimeSource.Monotonic.markNow()
-        val rows = readBankNatively(path) ?: return@withLock loadUnlocked()
-        snapshotOfNativeRows(json, rows, null).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
-    }
-
-    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = mutex.withLock {
-        val path = nativePath ?: return@withLock readSinceUnlocked(previous)
-        val started = TimeSource.Monotonic.markNow()
-        val rows = readBankSinceNatively(path, previous) ?: return@withLock readSinceUnlocked(previous)
-        snapshotOfNativeRows(json, rows, previous).also { if (rows.whole && !rows.unchanged) println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
-    }
-
-    /** [read] through this store's own driver: what Rust's whole-bank read is compared with (`NativeCoreParityTest`). */
-    internal suspend fun readInKotlin(): MemorySnapshot = mutex.withLock { loadUnlocked() }
-
-    /** [readSince] through this store's own driver: the oracle of Rust's incremental read. */
-    internal suspend fun readSinceInKotlin(previous: MemorySnapshot): MemorySnapshot = mutex.withLock { readSinceUnlocked(previous) }
+    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = mutex.withLock { readSinceUnlocked(previous) }
 
     private suspend fun readSinceUnlocked(previous: MemorySnapshot): MemorySnapshot {
         val revision = queries.revision().awaitAsOneOrNull()?.toLong() ?: 0L

@@ -29,7 +29,7 @@ private const val GOLDEN_ANGLE = 2.399963f
 /**
  * The layout of [substrateLayoutInKotlin], built by the native core (`aive_core::mesh::substrate` through `rust/crates/aive-ffi`) and handed to
  * [sink] once. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android
- * or the desktop. The browser has no native library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller lays the cells out itself.
+ * or the desktop.
  */
 internal expect fun substrateLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, sink: (List<SubstrateCell>) -> Unit): Boolean
 
@@ -40,7 +40,7 @@ internal fun substrateLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0
     return substrateLayoutInKotlin(exclusions, launchSeed)
 }
 
-/** The layout in Kotlin: the browser's, and the oracle the native layout is held to (`jvm_substrate_parity.rs`, `NativeCoreParityTest`). */
+/** The layout in Kotlin: the oracle the native layout is held to (`jvm_substrate_parity.rs`, `NativeCoreParityTest`). */
 internal fun substrateLayoutInKotlin(exclusions: List<SpatialPoint>, launchSeed: Int = 0): List<SubstrateCell> {
     val cells = mutableListOf<SubstrateCell>()
     val salt = launchSeed and 0xFFFF
@@ -240,11 +240,11 @@ internal fun substrateDeepLayout(exclusions: List<SpatialPoint>, launchSeed: Int
 
 /**
  * The deep layout built by the native core (`aive_core::mesh::substrate::deep_layout`), handed to [sink] once. Returns true; throws
- * [NativeCoreUnavailable] if the library cannot be loaded; the browser returns false and the caller lays the cells out itself.
+ * [NativeCoreUnavailable] if the library cannot be loaded.
  */
 internal expect fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality, sink: (List<SubstrateCell>) -> Unit): Boolean
 
-/** The deep layout in Kotlin: the browser's, and the oracle the native one is held to (`jvm_substrate_deep_parity.rs`, `NativeCoreParityTest`). */
+/** The deep layout in Kotlin: the oracle the native one is held to (`jvm_substrate_deep_parity.rs`, `NativeCoreParityTest`). */
 internal fun substrateDeepLayoutInKotlin(exclusions: List<SpatialPoint>, launchSeed: Int = 0, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateCell> {
     val want = when (quality) { SpatialQuality.Cinematic -> 180; SpatialQuality.Lean -> 48; else -> 120 }
     val salt = launchSeed and 0xFFFF
@@ -298,11 +298,11 @@ internal fun substrateBokeh(quality: SpatialQuality = SpatialQuality.Balanced, l
 
 /**
  * The bokeh built by the native core (`aive_core::mesh::substrate::bokeh`), handed to [sink] once. Returns true; throws
- * [NativeCoreUnavailable] if the library cannot be loaded; the browser returns false and the caller lays the discs out itself.
+ * [NativeCoreUnavailable] if the library cannot be loaded.
  */
 internal expect fun substrateBokehNative(quality: SpatialQuality, launchSeed: Int, sink: (List<SubstrateBokeh>) -> Unit): Boolean
 
-/** The bokeh in Kotlin: the browser's, and the oracle the native one is held to (`jvm_substrate_deep_parity.rs`, `NativeCoreParityTest`). */
+/** The bokeh in Kotlin: the oracle the native one is held to (`jvm_substrate_deep_parity.rs`, `NativeCoreParityTest`). */
 internal fun substrateBokehInKotlin(quality: SpatialQuality = SpatialQuality.Balanced, launchSeed: Int = 0): List<SubstrateBokeh> {
     val want = when (quality) { SpatialQuality.Cinematic -> 110; SpatialQuality.Lean -> 24; else -> 70 }
     val salt = launchSeed and 0xFFFF

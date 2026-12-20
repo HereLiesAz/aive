@@ -208,16 +208,20 @@ class ProcedureBankCatalog(
     suspend fun habitTracesFor(workflowId: String, operation: String): List<ProcedureTrace> =
         habitBanks(workflowId).flatMap { bank -> readableBank(bank, emptyList<ProcedureTrace>()) { it.tracesFor(operation) } }
 
+    /** Every receipt in reach of [workflowId]'s habits, none dropped: what the native sequence, offer and eligibility calls read. */
+    internal suspend fun habitTraces(workflowId: String): List<ProcedureTrace> =
+        habitOperations(workflowId).keys.flatMap { habitTracesFor(workflowId, it) }
+
     /**
      * The habits [workflowId] has formed, one operation's receipts in memory at a time (plus those of the
-     * alternative an override names). Equal to forming from all receipts at once.
+     * alternative an override names), formed by the native core ([formHabitsNatively]). Equal to forming from all receipts at once.
      */
     suspend fun formedHabits(workflowId: String, settings: HabitSettings = HabitSettings()): List<FormedHabit> {
         var kept = emptyList<FormedHabit>()
         for (operation in habitOperations(workflowId).keys) {
             val own = habitTracesFor(workflowId, operation)
             val alternatives = own.mapNotNull { it.deliberation?.alternativeOperation }.filter { it != operation }.distinct()
-            val formed = HabitFormation.form(own + alternatives.flatMap { habitTracesFor(workflowId, it) }, settings)
+            val formed = formHabitsNatively(own + alternatives.flatMap { habitTracesFor(workflowId, it) }, settings)
                 .firstOrNull { it.operation == operation } ?: continue
             kept = (kept + formed).sortedWith(HabitFormation.HABIT_ORDER).take(HabitFormation.MAX_HABITS)
         }

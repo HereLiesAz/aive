@@ -783,7 +783,7 @@ class MemoryLayerController(
         val summarizer = MemorySummarizerChain()
         val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
         val graph = GraphMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder, indexBudget = recallIndexBudget)
-        // Android and the desktop read the bank's file in Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the browser keeps the graph tool.
+        // Android and the desktop read the bank's file in Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); a store with no file keeps the graph tool.
         val tool: MemoryTool = if (nativeRecallSupported) NativeBackedMemoryTool(graph, store, summarizer, embedder = embedder) else graph
         val recall = ReadOnlyRecall(agents, tool, graph)
         readOnlyTools[key] = recall
@@ -1492,7 +1492,7 @@ class MemoryLayerController(
                 is AgentEvent.PlanGenerated -> event.summary
                 is AgentEvent.Thinking -> event.content
                 // Any other event cues by what it says (EventCues): a failure, a progress line, an action.
-                else -> EventCues.cueTextOf(event).takeIf(String::isNotBlank)
+                else -> EventCues.nativeCueTextOf(event).takeIf(String::isNotBlank)
             }
             val tokenCount = AttentionGatedRecall.approximateTokens(text, APPROXIMATE_CHARS_PER_TOKEN)
             if (tokenCount == 0) return
@@ -1515,7 +1515,7 @@ class MemoryLayerController(
                 is AgentEvent.Message -> event.content
                 is AgentEvent.PlanGenerated -> event.summary
                 is AgentEvent.Thinking -> event.content
-                else -> EventCues.cueTextOf(event).takeIf(String::isNotBlank)
+                else -> EventCues.nativeCueTextOf(event).takeIf(String::isNotBlank)
             } ?: return
             if (text.isBlank() || text.startsWith(MEMORY_MESSAGE_MARKER)) return
             val session = managedCueSession(handle) ?: return
@@ -1807,19 +1807,49 @@ class MemoryLayerController(
      * counts and facts. Null while memory or procedural capture is off, or on any read failure.
      */
     suspend fun habitOfferText(workflowId: String, objective: String): String? {
-        val habits = try {
-            formedHabits(workflowId)
+        val traces = try {
+            habitTraces(workflowId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             return null
         }
         val now = nowEpochMillis()
-        val offers = com.hereliesaz.geministrator.memory.procedural.HabitOffers.offerText(habits, formedSequences(workflowId), objective, now)
+        // The habits, the sequences and the offer are worked out by the native core over the receipts; a missing library is NativeCoreUnavailable.
+        val offers = com.hereliesaz.geministrator.memory.procedural.habitOfferTextNatively(traces, objective, now).text
         // The keeper's approved habits, as references the agent may choose with a line of its own.
-        val catalogue = MemoryRuntimeBridge.replayLedger?.state?.value
-            ?.let { com.hereliesaz.geministrator.memory.procedural.HabitCatalogue.render(it, habits) }
+        val catalogue = MemoryRuntimeBridge.replayLedger?.let { com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively(traces, it.storedText()) }
         return listOfNotNull(offers, catalogue).joinToString("\n").ifBlank { null }
+    }
+
+    /**
+     * Every receipt behind the habits of [workflowId], none dropped, or none while memory or procedural capture is off.
+     * The native core forms the sequences, the offer and the eligibility from these.
+     */
+    suspend fun habitTraces(workflowId: String): List<com.hereliesaz.geministrator.memory.procedural.ProcedureTrace> {
+        if (memoryBankKey(workflowId) == null) {
+            return emptyList()
+        }
+        val catalog = procedureCatalog ?: return emptyList()
+        return catalog.habitTraces(workflowId)
+    }
+
+    /**
+     * The references (`proc:<operation>@<version>`) of the executor habits of [workflowId] the replay ledger lets a task propose now,
+     * as the native core decides them ([eligibleHabitRefsNatively]). Empty when habit replay is off.
+     */
+    private suspend fun eligibleRefs(workflowId: String): Set<String> {
+        val ledger = MemoryRuntimeBridge.replayLedger ?: return emptySet()
+        return eligibleHabitRefsNatively(habitTraces(workflowId), ledger.storedText()).toSet()
+    }
+
+    private fun refOf(habit: com.hereliesaz.geministrator.memory.procedural.FormedHabit): String = "proc:${habit.operation}@${habit.version}"
+
+    /** Each formed habit of [workflowId] as the facts its offer states, by operation ([describeHabitsNatively]). */
+    suspend fun habitDescriptions(workflowId: String, nowEpochMillis: Long): Map<String, String> {
+        val traces = habitTraces(workflowId)
+        val habits = formHabitsNatively(traces)
+        return habits.map { it.operation }.zip(describeHabitsNatively(traces, nowEpochMillis)).toMap()
     }
 
     /**
@@ -1828,9 +1858,10 @@ class MemoryLayerController(
      * puts a human-approval task in front of each.
      */
     suspend fun habitStepTasks(workflowId: String, objective: String): List<com.hereliesaz.geministrator.domain.TaskDefinition> {
-        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return emptyList()
+        if (MemoryRuntimeBridge.replayLedger == null) return emptyList()
+        val refs = eligibleRefs(workflowId)
         return com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.plan(
-            formedHabits(workflowId), formedSequences(workflowId), objective, state,
+            formedHabits(workflowId), formedSequences(workflowId), objective, { refOf(it) in refs },
         )
     }
 
@@ -1844,7 +1875,9 @@ class MemoryLayerController(
     private suspend fun recordAction(workflow: String, handle: ManagedSessionHandle, action: com.hereliesaz.geministrator.providers.ActionRecord) {
         val project = lineage.projectOf(workflow) ?: return
         val bank = procedureCatalog?.own(workflow) ?: return
-        val body = com.hereliesaz.geministrator.memory.procedural.ActionBody.of(action) ?: return
+        // The native core decides whether the call may become a body and writes its canonical source; Kotlin reads that source back as the body it stores.
+        val native = com.hereliesaz.geministrator.memory.procedural.actionBodyOfNatively(action) ?: return
+        val body = com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(native.source) ?: return
         val artifact = body.artifact(workflow) ?: return
         val trace = com.hereliesaz.geministrator.memory.procedural.ActionHabits.receipt(
             workflowId = workflow,
@@ -1873,7 +1906,7 @@ class MemoryLayerController(
      * surface is kept for the session's next event, where it can be sent. Never blocks the append that told it; never fails.
      */
     internal suspend fun cueAgentsOfRun(event: com.hereliesaz.geministrator.events.WorkflowEvent) {
-        val text = EventCues.cueTextOf(event).takeIf(String::isNotBlank) ?: return
+        val text = EventCues.nativeCueTextOf(event).takeIf(String::isNotBlank) ?: return
         val workflow = event.workflowRunId.value
         val targets = cueMutex.withLock {
             cueSessions.entries.filter { (_, session) -> session.binding?.workflow == workflow }.map { it.key to it.value }
@@ -1935,7 +1968,7 @@ class MemoryLayerController(
      * proposed now is answered; what is added, and whether it asks for approval, is decided where it is added.
      */
     suspend fun eventHabitRefs(event: com.hereliesaz.geministrator.events.WorkflowEvent): List<String> =
-        habitRefsFor(event.workflowRunId.value, EventCues.cueTextOf(event), EventCues.fillTextOf(event))
+        habitRefsFor(event.workflowRunId.value, EventCues.nativeCueTextOf(event), EventCues.fillTextOf(event))
 
     /**
      * The action habits of [workflow] whose cue words [text] says all of (an event's cue text, or a keeper's message); see [eventHabitRefs].
@@ -1945,17 +1978,18 @@ class MemoryLayerController(
         val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return emptyList()
         if (text.isBlank()) return emptyList()
         val catalog = procedureCatalog ?: return emptyList()
+        val refs = eligibleRefs(workflow)
         val habits = formedHabits(workflow).filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it.operation) }
         val exact = habits
-            .filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
+            .filter { refOf(it) in refs }
             .filter { habit ->
                 val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(habit.operation) ?: return@filter false
                 val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
-                body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
+                body != null && EventCues.nativeMatches(text, body)
             }
             .map { it.operation to "proc:${it.operation}@${it.version}" }
         // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
-        val chains = sequenceHabitRefs(workflow, habits, text, state)
+        val chains = sequenceHabitRefs(workflow, habits, text, refs)
         val inChains = chains.flatMap { it.first }.toSet()
         return (exact.filterNot { it.first in inChains }.map { it.second } + chains.map { it.second } +
             slottedHabitRefs(workflow, habits, fillText, state)).distinct()
@@ -1970,16 +2004,16 @@ class MemoryLayerController(
         workflow: String,
         habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
         text: String,
-        state: com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState,
+        eligible: Set<String>,
     ): List<Pair<List<String>, String>> {
-        val usable = habits.filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }.map { it.operation }.toSet()
+        val usable = habits.filter { refOf(it) in eligible }.map { it.operation }.toSet()
         val catalog = procedureCatalog ?: return emptyList()
         return formedSequences(workflow)
             .filter { sequence -> sequence.operations.all { it in usable } }
             .filter { sequence ->
                 val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(sequence.operations.first()) ?: return@filter false
                 val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
-                body != null && EventCues.matches(text, EventCues.cueWordsOf(body))
+                body != null && EventCues.nativeMatches(text, body)
             }
             .map { it.operations to com.hereliesaz.geministrator.memory.procedural.HabitSequences.refOf(it.operations) }
     }
@@ -1994,11 +2028,12 @@ class MemoryLayerController(
         idPrefix: String,
     ): com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult {
         val refused = { why: String -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Refused(why) }
-        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return refused("Habit replay is off.")
+        if (MemoryRuntimeBridge.replayLedger == null) return refused("Habit replay is off.")
         val operations = com.hereliesaz.geministrator.memory.procedural.HabitSequences.operationsOf(ref) ?: return refused("That is not a sequence reference.")
         if (operations.any { !com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) }) return refused("Only a sequence of an agent's own calls is replayed this way.")
         val sequence = formedSequences(workflowId).firstOrNull { it.operations == operations } ?: return refused("No sequence of those steps has formed.")
-        val usable = formedHabits(workflowId).filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
+        val refs = eligibleRefs(workflowId)
+        val usable = formedHabits(workflowId).filter { refOf(it) in refs }
         val result = com.hereliesaz.geministrator.memory.procedural.HabitInvocation.proposeSequence(sequence, usable, idPrefix)
         if (result !is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed) return result
         return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed(
@@ -2037,8 +2072,8 @@ class MemoryLayerController(
         val known = habits.map { it.operation }.toSet()
         val groups = bodiesOf(workflow, habits).groupBy { (_, body) -> com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(body) }
         for (group in groups.values) {
-            val fold = com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.derive(group.map { it.second }) ?: continue
-            val filled = fold.fill(text) ?: continue
+            // Whether the calls of this frame fold, and the call the event fills, are the native core's answer.
+            val filled = com.hereliesaz.geministrator.memory.procedural.foldActionsNatively(group.map { it.second }, text).filled ?: continue
             val artifact = filled.artifact(workflow) ?: continue
             val operation = com.hereliesaz.geministrator.memory.procedural.ActionHabits.operationOf(artifact.digest)
             if (operation in known) continue
@@ -2075,7 +2110,13 @@ class MemoryLayerController(
         val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation)
         // A call a slotted fold made (no habit of its own yet) stands for the fold: the habits of its frame, added up.
         val standingFor = if (address != null && habits.none { it.operation == operation }) slottedStandIn(workflowId, address, operation, habits) else null
-        val result = com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.planFor(habits + listOfNotNull(standingFor), ref, state, idPrefix)
+        // A habit formed from receipts is eligible as the native core says; a slotted fold's stand-in has no receipts of its own, so the ledger's bounds decide it here.
+        val refs = eligibleRefs(workflowId)
+        val result = com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.planFor(
+            habits + listOfNotNull(standingFor), ref,
+            { if (it === standingFor) com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) else refOf(it) in refs },
+            idPrefix,
+        )
         // An approval of an agent's own call shows the call, not the name of its address.
         val body = address?.let { actionBody(workflowId, it) }
         return if (result is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed && body != null) {
@@ -2115,10 +2156,7 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitSequences.formFrom(
-            catalog.habitExecutions(workflowId),
-            habitSettings,
-        )
+        return formSequencesNatively(catalog.habitTraces(workflowId), habitSettings)
     }
 
     val promptContextProvider: MemoryPromptContextProvider = object : MemoryPromptContextProvider {

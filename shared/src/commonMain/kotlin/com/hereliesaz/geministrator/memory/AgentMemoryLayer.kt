@@ -143,7 +143,7 @@ class AgentMemoryLayer private constructor(
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
             val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget, generationsReach = generationsReach)
             // Android and the desktop recall in Rust over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the graph tool is its fallback for a
-            // store with no file and the whole of the browser's recall, and stays the oracle.
+            // store with no file, and stays the oracle.
             val recallTool: MemoryTool = if (nativeRecallSupported) {
                 NativeBackedMemoryTool(graphTool, recallStore, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
             } else {

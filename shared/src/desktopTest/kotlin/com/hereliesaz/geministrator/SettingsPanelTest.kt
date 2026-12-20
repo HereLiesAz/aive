@@ -57,7 +57,7 @@ class SettingsPanelTest {
         // A switch for a model that is not on the device is not drawn, so it alone is nothing to offer.
         assertEquals(false, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = false, onEnabledChange = {})).offered)
         assertEquals(true, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = true, onEnabledChange = {})).offered)
-        assertEquals(true, DeviceActions(limits = PlatformLimits(remote = PlatformLimit.Browser)).offered)
+        assertEquals(true, DeviceActions(limits = PlatformLimits(remote = PlatformLimit.PlayStore)).offered)
         // The Play build says in one line that local agents are not in it, so the section is offered for that line alone.
         assertEquals(true, DeviceActions(limits = PlatformLimits(localAgents = PlatformLimit.PlayStore)).offered)
         assertEquals(false, DeviceActions(limits = PlatformLimits()).offered)
@@ -125,7 +125,7 @@ class SettingsPanelTest {
             limit = null, onSave = { _, _ -> }, onDisconnect = {}, onRevoke = {},
         )
         draw("settings-compute", SettingsActions(compute = compute), SettingsSection.Compute, 760)
-        draw("settings-compute-limit", SettingsActions(compute = ComputeActions(DistributedComputeUiState(), PlatformLimit.Browser, { _, _ -> }, {}, {})), SettingsSection.Compute, 400)
+        draw("settings-compute-limit", SettingsActions(compute = ComputeActions(DistributedComputeUiState(), PlatformLimit.PlayStore, { _, _ -> }, {}, {})), SettingsSection.Compute, 400)
     }
 
     @Test

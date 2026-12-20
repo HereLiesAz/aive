@@ -182,8 +182,8 @@ internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int, 
 /**
  * The memory network's mycelium for [cords] (all of kind `Memory`), built in one batch by the native core (`aive_core::mesh::mycelium`
  * through `rust/crates/aive-ffi`) as instances, not vertices (see [SpatialMycelium]), and handed to [sink] once. Returns true. If the native
- * library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android or the desktop. The browser has no native
- * library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller builds the strands itself. [keepEvery] is the builder's detail
+ * library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android or the desktop.
+ * [keepEvery] is the builder's detail
  * (1, 2 or 3) and [cinematic] the quality's spacing.
  */
 internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (SpatialMycelium) -> Unit): Boolean
@@ -192,8 +192,7 @@ internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEver
  * The tissue between the bodies, every cord of [cords] (none of kind `Memory`) in order, built in one batch by the native core
  * (`aive_core::mesh::cords` through `rust/crates/aive-ffi`, Kotlin's [SpatialMeshBuilder.cord] for these kinds) and handed to [sink] a chunk at
  * a time as opaque vertices. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin
- * fallback on Android or the desktop. The browser has no native library (docs/NATIVE-LIBRARIES.md): there it returns false and the caller builds
- * the cords itself. [keepEvery] is the builder's detail (1, 2 or 3).
+ * fallback on Android or the desktop. [keepEvery] is the builder's detail (1, 2 or 3).
  */
 internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
@@ -244,39 +243,38 @@ internal fun spatialTubeSegments(points: List<SpatialPoint>, width: Float, keepE
 /**
  * The Antagonist [body] built by the native core (`aive_core::mesh::antagonist`), opaque, in the order [SpatialMeshBuilder.antagonist] would
  * have built it, handed to [sink] a chunk at a time like [buildMyceliumNative]. Throws [NativeCoreUnavailable] where the library cannot be
- * loaded (no Kotlin fallback on Android or the desktop); returns false in the browser, where the caller builds it. [keepEvery] is the builder's detail.
+ * loaded (no Kotlin fallback on Android or the desktop). [keepEvery] is the builder's detail.
  */
 internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
 /**
  * The memory clerk [body] built by the native core (`aive_core::mesh::tardigrade`), opaque, in the order [SpatialMeshBuilder.tardigrade] would
  * have built it, handed to [sink] a chunk at a time. [collecting] is whether it carries spores. Throws [NativeCoreUnavailable] where the library
- * cannot be loaded; returns false in the browser, where the caller builds it.
+ * cannot be loaded.
  */
 internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
-/** The selection marker [body] (three crossed rings) built by the native core; false in the browser, where the caller builds it. */
+/** The selection marker [body] (three crossed rings) built by the native core. */
 internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
 /**
  * The agent [body] (every model, plumed or not) built by the native core (`aive_core::mesh::agent`), in the order [SpatialMeshBuilder.agent]
  * would have built it: the opaque vertices to [opaque], the translucent ones (veils, the sail's and fan's glass, the hitchhikers' rims) to
  * [glass], each a chunk at a time. [cinematic] is whether the world is built at Cinematic quality (more hitchhikers) and [keepEvery] the body's
- * detail. Throws [NativeCoreUnavailable] where the library cannot be loaded (no Kotlin fallback on Android or the desktop); returns false in the
- * browser, where the caller builds it.
+ * detail. Throws [NativeCoreUnavailable] where the library cannot be loaded (no Kotlin fallback on Android or the desktop).
  */
 internal expect fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
 
 /**
  * The spore bead [body] of [color] built by the native core (`aive_core::mesh::beads`), in the order [SpatialMeshBuilder.sporeBead] would have
- * built it: the bead to [opaque], its halo to [glass]. Throws [NativeCoreUnavailable] where the library cannot be loaded; false in the browser.
+ * built it: the bead to [opaque], its halo to [glass]. Throws [NativeCoreUnavailable] where the library cannot be loaded.
  */
 internal expect fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
 
 /**
  * The queen [body] built by the native core (`aive_core::mesh::queen`), in the order [SpatialMeshBuilder.queen] would have built it: the opaque
  * vertices to [opaque], the translucent ones to [glass], each a chunk at a time. Throws [NativeCoreUnavailable] where the library cannot be
- * loaded; returns false in the browser, where the caller builds it.
+ * loaded.
  */
 internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
 
@@ -698,7 +696,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /**
      * The memory network's strands ([cords] must all be [SpatialRenderCord.kind] `Memory`), built all at once: by the native core where
-     * there is one ([buildMyceliumNative], which throws [NativeCoreUnavailable] rather than fall back), in the browser by [cord] here.
+     * there is one ([buildMyceliumNative], which throws [NativeCoreUnavailable] rather than fall back); [cord] is the Kotlin builder the native one is held to.
      */
     fun memoryCords(cords: List<SpatialRenderCord>) {
         if (cords.isEmpty()) return
@@ -712,7 +710,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /**
      * The tissue ([cords] must none be [SpatialRenderCord.kind] `Memory`), built all at once, in order: by the native core where there is one
-     * ([buildTissueCordsNative], which throws [NativeCoreUnavailable] rather than fall back), in the browser by [cord] here.
+     * ([buildTissueCordsNative], which throws [NativeCoreUnavailable] rather than fall back); [cord] is the Kotlin builder the native one is held to.
      */
     fun tissueCords(cords: List<SpatialRenderCord>) {
         if (cords.isEmpty()) return

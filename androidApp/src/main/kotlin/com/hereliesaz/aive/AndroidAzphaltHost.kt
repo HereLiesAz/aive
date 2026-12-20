@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.azphalt.KmpZipAzphaltArchiveReader
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltInstallStore
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltPublisherPinStore
 import com.hereliesaz.geministrator.azphalt.defaultAzphaltEd25519Verifier
+import com.hereliesaz.geministrator.isPlainReason
 import io.ktor.client.HttpClient
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +79,8 @@ internal class AndroidAzphaltHost(
                     sourceLabel = uri.lastPathSegment?.substringAfterLast('/'),
                 )
             } catch (failure: Exception) {
-                val message = failure.message?.takeIf(String::isNotBlank)
+                // Said plainly: the runtime's own words only when they are a sentence the app wrote, never an exception's text.
+                val message = failure.message?.takeIf(::isPlainReason)?.trim()
                     ?: "The add-on file could not be opened."
                 Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
             }

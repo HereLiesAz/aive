@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.memory
 import kotlinx.coroutines.Deferred
 
 /**
- * A store that is still opening (the browser database starts in a worker). Every call waits for it,
+ * A store that is still opening (a database that opens off the main thread). Every call waits for it,
  * so the memory layer can be built synchronously before the app starts.
  */
 class DeferredMemoryStore(private val store: Deferred<MemoryStore>) : MemoryStore {

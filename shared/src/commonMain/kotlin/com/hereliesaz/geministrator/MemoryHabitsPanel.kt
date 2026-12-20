@@ -145,11 +145,13 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
         var refresh by remember { mutableIntStateOf(0) }
         var habits by remember { mutableStateOf<List<FormedHabit>>(emptyList()) }
         var sequences by remember { mutableStateOf<List<FormedSequence>>(emptyList()) }
+        // Each habit's facts, worked out by the native core ([MemoryLayerController.habitDescriptions]), by operation.
+        var descriptions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         LaunchedEffect(bank, snapshot, refresh) {
             habits = runCatching { controller.formedHabits(bank) }.getOrDefault(emptyList())
             sequences = runCatching { controller.formedSequences(bank) }.getOrDefault(emptyList())
+            descriptions = runCatching { controller.habitDescriptions(bank, Clock.System.now().toEpochMilliseconds()) }.getOrDefault(emptyMap())
         }
-        val now = Clock.System.now().toEpochMilliseconds()
         var open by remember { mutableStateOf<String?>(null) }
         var message by remember { mutableStateOf<String?>(null) }
         var query by remember { mutableStateOf("") }
@@ -179,7 +181,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
         if (habits.isNotEmpty() && shown.isEmpty()) Text(stringResource(Res.string.habits_no_match), style = deviceDim)
 
         shown.forEach { habit ->
-            SelectionContainer { Text(HabitOffers.describe(habit, now), style = deviceDim) }
+            SelectionContainer { Text(descriptions[habit.operation].orEmpty(), style = deviceDim) }
             if (open != habit.operation) {
                 HudAction(stringResource(Res.string.habits_words_open), { open = habit.operation; message = null }, tag = "habit-open-${habit.operation}")
                 HudAction(stringResource(Res.string.habits_propose), {

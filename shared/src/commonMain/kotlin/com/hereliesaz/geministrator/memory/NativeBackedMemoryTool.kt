@@ -11,7 +11,7 @@ import kotlin.time.ExperimentalTime
  * expand, term frequency) is Rust's, read-only over the banks' SQLite files in one crossing; Kotlin still writes the banks, banks deposits through
  * the queue and writes a missing pair summary, as [GraphMemoryTool] does ([graph] is both its fallback and the oracle `NativeCoreParityTest` compares).
  *
- * A store with no file behind it (in memory, in settings), and the browser (no native library), use [graph]. A library that is missing or
+ * A store with no file behind it (in memory, in settings) uses [graph]. A library that is missing or
  * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
  *
  * Defaults (overrulable, docs/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here and the
@@ -29,7 +29,7 @@ internal class NativeBackedMemoryTool(
     private val nowEpochMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : MemoryTool by graph {
 
-    /** The files of the banks recall reads, own first, or null when any bank has none (or this is the browser). */
+    /** The files of the banks recall reads, own first, or null when any bank has none. */
     private suspend fun nativeBanks(): List<PhysicalBank>? {
         if (!nativeRecallSupported) return null
         val banks = store.physicalBanks()

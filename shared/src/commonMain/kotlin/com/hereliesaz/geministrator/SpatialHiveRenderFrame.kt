@@ -89,7 +89,7 @@ internal class SpatialFrameParts(val radii: List<Float>, val spores: List<Spatia
  *
  * On Android and the desktop this is one call into Rust (`aive_core::frame::build_frame` through `rust/crates/aive-ffi`): the scene's flat
  * lists go across in one batch and numbers and indices come back; if the native library cannot be loaded it throws [NativeCoreUnavailable]
- * and does not fall back. The browser has no native library (docs/NATIVE-LIBRARIES.md), so there it is [spatialFramePartsInKotlin].
+ * and does not fall back.
  * `NativeFrameParityTest` keeps them equal.
  */
 internal expect fun spatialFrameParts(

@@ -54,10 +54,14 @@ import com.hereliesaz.geministrator.memory.MemoryVectorEmbedder
 import com.hereliesaz.geministrator.memory.NativeBackedMemoryTool
 import com.hereliesaz.geministrator.memory.NativeRecallOptions
 import com.hereliesaz.geministrator.memory.readBankNatively
+import com.hereliesaz.geministrator.memory.readBankSinceNatively
+import com.hereliesaz.geministrator.memory.snapshotOfNativeRows
 import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
+import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
+import com.hereliesaz.geministrator.memory.SettingsMemoryStore
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
 import com.hereliesaz.geministrator.memory.StoredVector
 import com.hereliesaz.geministrator.memory.MemoryVectorStore
@@ -102,7 +106,26 @@ import com.hereliesaz.geministrator.memory.procedural.eligibleHabitRefsNatively
 import com.hereliesaz.geministrator.memory.procedural.generalizeReplayNatively
 import com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively
 import com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively
+import com.hereliesaz.geministrator.memory.EventCues
+import com.hereliesaz.geministrator.memory.procedural.ActionBody
+import com.hereliesaz.geministrator.memory.procedural.HabitDecisions
+import com.hereliesaz.geministrator.memory.procedural.SlottedActionBody
+import com.hereliesaz.geministrator.memory.procedural.actionBodyOfNatively
+import com.hereliesaz.geministrator.memory.procedural.actionBodyParseNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueMatchesNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueTextNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueWordsNatively
+import com.hereliesaz.geministrator.memory.procedural.eventWordsNatively
+import com.hereliesaz.geministrator.memory.procedural.foldActionsNatively
+import com.hereliesaz.geministrator.memory.procedural.parseHabitDecisionsNatively
+import com.hereliesaz.geministrator.providers.ActionGate
+import com.hereliesaz.geministrator.providers.ActionRecord
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
+import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedgerInKotlin
 import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
 import com.hereliesaz.geministrator.memory.procedural.ProcedureKind
@@ -934,7 +957,7 @@ class NativeCoreParityTest {
         )
         val kotlinReceipts = mutableListOf<ProcedureTrace>()
         var stored: String? = "{}"
-        val ledger = HabitReplayLedger({ stored }, { stored = it })
+        val ledger = HabitReplayLedgerInKotlin({ stored }, { stored = it })
         val events = object : WorkflowEventSink {
             override suspend fun append(event: WorkflowEvent) = Unit
         }
@@ -1369,8 +1392,8 @@ class NativeCoreParityTest {
 
     /**
      * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md. A bank file Kotlin wrote (the real [desktopSqlMemoryStore]) is read whole and incrementally by Rust
-     * through [SqlMemoryStore.read] and [SqlMemoryStore.readSince] and by the store's own driver ([SqlMemoryStore.readInKotlin]): the same snapshot, record
-     * for record, in every case: an empty bank, a bank that has not moved, one that has grown, and a snapshot of another bank (not a prefix, so read whole).
+     * ([readBankNatively], [readBankSinceNatively]) and by the store's own driver ([SqlMemoryStore.read], [SqlMemoryStore.readSince], the oracle): the same
+     * snapshot, record for record, in every case: an empty bank, a bank that has not moved, one that has grown, and a snapshot of another bank (not a prefix, so read whole).
      * Not yet run: Gradle is not run for this change.
      */
     @Test
@@ -1379,7 +1402,11 @@ class NativeCoreParityTest {
         fun bankFile() = java.io.File.createTempFile("aive-native-bank-read", ".db").apply { delete(); deleteOnExit() }
         val file = bankFile()
         val store = desktopSqlMemoryStore(file)
-        assertEquals(store.readInKotlin(), store.read(), "an empty bank")
+        val json = SettingsMemoryStore.defaultJson
+        fun rust(path: java.io.File, previous: MemorySnapshot? = null) = snapshotOfNativeRows(
+            json, checkNotNull(if (previous == null) readBankNatively(path.absolutePath) else readBankSinceNatively(path.absolutePath, previous)), previous,
+        )
+        assertEquals(store.read(), rust(file), "an empty bank")
         val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), "s", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
         fun node(prefix: String, i: Int) = MemoryNode(
             id = MemoryNodeId("$prefix-$i"), kind = MemoryNodeKind.Context, text = "memory number $i about the daemon and the cache",
@@ -1401,10 +1428,10 @@ class NativeCoreParityTest {
                 ),
             ),
         )
-        val first = store.read()
-        assertEquals(store.readInKotlin(), first, "a whole read")
+        val first = rust(file)
+        assertEquals(store.read(), first, "a whole read")
         assertEquals(30, first.nodes.size)
-        assertSame(first, store.readSince(first), "a bank that has not moved is the earlier read itself")
+        assertSame(first, rust(file, first), "a bank that has not moved is the earlier read itself")
         assertTrue(
             store.commit(
                 first.revision,
@@ -1415,9 +1442,9 @@ class NativeCoreParityTest {
                 ),
             ),
         )
-        val second = store.readSince(first)
-        assertEquals(store.readInKotlin(), second, "an incremental read")
-        assertEquals(store.readSinceInKotlin(first), second)
+        val second = rust(file, first)
+        assertEquals(store.read(), second, "an incremental read")
+        assertEquals(store.readSince(first), second)
         assertEquals(35, second.nodes.size)
         assertSame(first.nodes[0], second.nodes[0], "the records the earlier read holds are shared, not decoded again")
         assertEquals(MemoryQueueStatus.Complete, second.queue.single().status, "the queue changes in place and is read fresh")
@@ -1425,7 +1452,7 @@ class NativeCoreParityTest {
         val other = desktopSqlMemoryStore(bankFile())
         assertTrue(other.commit(0, MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = (0 until 10).map { node("o", it) })))
         val foreign = other.read()
-        assertEquals(store.readInKotlin(), store.readSince(foreign), "an earlier read of another bank")
+        assertEquals(store.read(), rust(file, foreign), "an earlier read of another bank")
         assertFailsWith<NativeCoreUnavailable> { readBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath) }
         store.close()
         other.close()
@@ -1614,7 +1641,7 @@ class NativeCoreParityTest {
     fun theNativeLedgerEditsAsTheKotlinLedgerDoes() {
         NativeCore.require()
         var kotlinText: String? = null
-        val kotlin = HabitReplayLedger({ kotlinText }, { kotlinText = it })
+        val kotlin = HabitReplayLedgerInKotlin({ kotlinText }, { kotlinText = it })
         var nativeText: String? = null
         fun step(label: String, op: NativeLedgerOp, run: () -> Boolean = { true }) {
             val accepted = run()
@@ -1649,13 +1676,13 @@ class NativeCoreParityTest {
     fun theNativePlannerDecidesAsTheKotlinPlannerDoes() {
         NativeCore.require()
         var text: String? = null
-        val ledger = HabitReplayLedger({ text }, { text = it })
+        val ledger = HabitReplayLedgerInKotlin({ text }, { text = it })
         for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
         val id = ledger.state.value.habits.single().id
         val inputs = replayRun(9, "GH-4444").inputs
         fun query(constrained: Boolean = false, kinds: Set<String> = setOf("text")) = ReplayQuery("writer", inputs, kinds, constrained)
         fun compare(label: String, query: ReplayQuery, allowed: Boolean = true): ReplayDecision {
-            val kotlin = HabitReplayPlanner(ledger) { allowed }.decide(query)
+            val kotlin = HabitReplayPlanner(ledger) { allowed }.decideInKotlin(query)
             assertEquals(kotlin, decideReplayNatively(text, query, allowed), label)
             return kotlin
         }
@@ -1681,10 +1708,10 @@ class NativeCoreParityTest {
             traces += habitReceipt(run, 10L + i)
             traces += judgement(run, 20L + i, ProcedureTraceVerification.Verified)
         }
-        val ledger = HabitReplayLedger({ null }, {})
+        val ledger = HabitReplayLedgerInKotlin({ null }, {})
         for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
         var text: String? = null
-        val saved = HabitReplayLedger({ null }, { text = it })
+        val saved = HabitReplayLedgerInKotlin({ null }, { text = it })
         for ((n, issue) in replayTickets) saved.recordSource(replayRun(n, issue))
         fun compare(label: String, withLedger: HabitReplayLedger, stored: String?): List<String> {
             val habits = HabitFormation.form(traces)
@@ -1700,5 +1727,130 @@ class NativeCoreParityTest {
         assertEquals(0, compare("declined", saved, text).size, "a decline restarts the count")
         val commands = "hello\n/habit proc:github-action:ci.yml@2\n  /habit proc:x@1  \nnot /habit proc:y@1\n/habit proc:github-action:ci.yml@2"
         assertEquals(HabitInvokeCommand.refsIn(commands), habitInvokeRefsNatively(commands))
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Slice 6, fourth step: decisions and the macro maker's pure pieces. Not yet run: Gradle is not run for this change.
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    /** The HABIT-DECISION lines read the same: every outcome, the cap of three, and the lines that do not parse. */
+    @Test
+    fun theNativeDecisionParserReadsWhatTheKotlinParserReads() {
+        NativeCore.require()
+        val texts = listOf(
+            "Done.\nHABIT-DECISION: github-action:ci.yml | stands | The runner image changed.\n" +
+                "* habit decision: github-action:ci.yml | overrides | It deploys wrong. | Use v2. | github-action:ci-v2.yml\n" +
+                "HABIT-DECISION: github-action:ci.yml | supersedes | It needs the integration job first.\n" +
+                "HABIT-DECISION: github-action:ci.yml | stands | x | extra\n" +
+                "HABIT-DECISION: not an op | stands | x\n" +
+                "HABIT-DECISION: github-action:ci.yml | overrides | only a reason\n" +
+                "HABIT-DECISION: github-action:ci.yml | stands | fourth",
+            "no decisions here",
+            "habit_decision : github-action:ci.yml | STAND | mixed case",
+            "HABIT-DECISION: github-action:ci.yml | overrides | r | instead | bad name",
+            "",
+        )
+        var read = 0
+        for (text in texts) {
+            val kotlin = HabitDecisions.parse(text)
+            assertEquals(kotlin, parseHabitDecisionsNatively(text), "decisions in: $text")
+            read += kotlin.size
+        }
+        assertTrue(read >= 4, "only $read decisions were compared")
+    }
+
+    private fun action(operation: String, args: JsonObject, gate: ActionGate = ActionGate.None, effectHint: Boolean = false) =
+        ActionRecord(operation, args, "ok", false, gate, effectHint, 1, 2)
+
+    private fun issueArgs(title: String, count: Long) = buildJsonObject {
+        put("title", title)
+        put("repo", "acme/app")
+        put("count", count)
+    }
+
+    /** A body's canonical text, sidecar address, approval flag and description are the same, and the same calls are refused. */
+    @Test
+    fun theNativeBodyIsTheKotlinBody() = runBlocking {
+        NativeCore.require()
+        val calls = listOf(
+            action("mcp:github/create_issue", issueArgs("Fix login", 3)),
+            action("mcp:github/create_issue", issueArgs("Fix login", 3), ActionGate.McpConsentEach),
+            action("mcp:github/delete_repo", issueArgs("x", 1), ActionGate.None, effectHint = true),
+        )
+        for (call in calls) {
+            val body = assertNotNull(ActionBody.of(call))
+            val native = assertNotNull(actionBodyOfNatively(call))
+            assertEquals(body.source(), native.source)
+            assertEquals(body.address(), native.address)
+            assertEquals(body.needsApproval, native.needsApproval)
+            assertEquals(body.describe(), native.description)
+            assertEquals(native.source, assertNotNull(actionBodyParseNatively(body.source())).source)
+        }
+        // The same call is the same address whatever the order its arguments came in.
+        val reordered = buildJsonObject { put("count", 3L); put("repo", "acme/app"); put("title", "Fix login") }
+        assertEquals(actionBodyOfNatively(calls[0])?.address, actionBodyOfNatively(action("mcp:github/create_issue", reordered))?.address)
+        // What must not become a body: a CLI agent's own call, the script sandbox, a secret-shaped argument.
+        val refused = listOf(
+            action("cli:claude/Bash", issueArgs("x", 1)),
+            action("mcp:aive-script-sandbox/run_script", issueArgs("x", 1)),
+            action("mcp:github/create_issue", buildJsonObject { put("api_key", "abc") }),
+        )
+        for (call in refused) {
+            assertEquals(null, ActionBody.of(call))
+            assertEquals(null, actionBodyOfNatively(call))
+        }
+        assertEquals(null, ActionBody.parse("{}"))
+        assertEquals(null, actionBodyParseNatively("{}"))
+    }
+
+    /** Calls of one frame fold into the same slots and are filled the same from an event, in every case the oracle distinguishes. */
+    @Test
+    fun theNativeFoldFillsWhatTheKotlinFoldFills() {
+        NativeCore.require()
+        val bodies = listOf(
+            ActionBody("mcp:github/create_issue", issueArgs("Fix login", 3), ActionGate.None, false),
+            ActionBody("mcp:github/create_issue", issueArgs("Fix login", 7), ActionGate.McpConsentRun, true),
+        )
+        var filled = 0
+        for (event in listOf("please fix login on acme/app for 12 users", "paint a fence 12", "fix login 12 or 13", "fix login with no number")) {
+            val kotlin = SlottedActionBody.derive(bodies)
+            val native = foldActionsNatively(bodies, event)
+            assertEquals(kotlin != null, native.foldable)
+            val fold = assertNotNull(kotlin)
+            assertEquals(fold.operation, native.operation)
+            assertEquals(fold.gate, native.gate)
+            assertEquals(fold.effectHint, native.effectHint)
+            assertEquals(fold.slots, native.slots)
+            val want = fold.fill(event)
+            assertEquals(want?.source(), native.filled?.source(), "filled from: $event")
+            if (want != null) filled++
+        }
+        assertTrue(filled >= 1, "no event filled the fold")
+        // One call, a different frame, and a fold that is not replayable are not folds.
+        assertEquals(null, SlottedActionBody.derive(bodies.take(1)))
+        assertEquals(false, foldActionsNatively(bodies.take(1), "x").foldable)
+        val other = ActionBody("mcp:github/create_issue", buildJsonObject { put("repo", "acme/app") }, ActionGate.None, false)
+        assertEquals(null, SlottedActionBody.derive(listOf(bodies[0], other)))
+        assertEquals(false, foldActionsNatively(listOf(bodies[0], other), "x").foldable)
+    }
+
+    /** The cues that recall a body from an event: words, cue words, the match, and the cue text of a serialised event. */
+    @Test
+    fun theNativeCuesReadAnEventAsTheKotlinCuesDo() {
+        NativeCore.require()
+        for (text in listOf("Fix the Login bug, fix it!", "", "a bb ccc dddd_e-f 123abc")) {
+            assertEquals(EventCues.wordsOf(text), eventWordsNatively(text), "words of: $text")
+        }
+        val args = issueArgs("Fix login", 3)
+        val body = ActionBody("mcp:github/create_issue", args, ActionGate.None, false)
+        val cue = EventCues.cueWordsOf(body)
+        assertEquals(cue, eventCueWordsNatively(args))
+        for (event in listOf("we should fix the login page on acme/app", "fix it", "anything")) {
+            assertEquals(EventCues.matches(event, cue), eventCueMatchesNatively(event, cue), "match: $event")
+        }
+        assertEquals(EventCues.matches("anything", emptySet()), eventCueMatchesNatively("anything", emptySet()))
+        val element = buildJsonObject { put("text", JsonPrimitive("hello there")); put("n", 1L) }
+        assertEquals(EventCues.cueTextOf("ChatMessage", element), eventCueTextNatively("ChatMessage", element))
+        assertEquals(EventCues.cueTextOf(null, buildJsonObject { put("n", 1L) }), eventCueTextNatively(null, buildJsonObject { put("n", 1L) }))
     }
 }

@@ -23,13 +23,12 @@ object EventChain {
      *
      * On Android and the desktop the whole fold is one call into Rust (`aive_core::workflow::chain` through
      * `rust/crates/aive-ffi`: SHA-256 from the `sha2` crate instead of [Sha256]'s Kotlin one); if the native library cannot be
-     * loaded it throws `NativeCoreUnavailable` and does not fall back. The browser has no native library
-     * (docs/NATIVE-LIBRARIES.md), so there it is [foldInKotlin]. `NativeCoreParityTest` pins the two together, and
+     * loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together, and
      * `jvm_chain_parity.rs` pins Rust to a Java transcription that uses the JDK's SHA-256.
      */
     fun fold(payloads: List<String>): ChainTip = foldEventChain(payloads)
 
-    /** The Kotlin rule, unchanged: the browser's fold and the oracle the Rust port is tested against. */
+    /** The Kotlin rule, unchanged: the oracle the Rust port is tested against. */
     internal fun foldInKotlin(payloads: List<String>): ChainTip {
         var tip = GENESIS
         payloads.forEach { tip = next(tip, it) }

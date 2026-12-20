@@ -277,7 +277,7 @@ private fun spendStopReason(trip: SpendCapTrip): String = if (trip.unknownCost) 
         "Known spend in the last hour reached the hourly cap: ${formatUsd(trip.spentUsd)} of ${formatUsd(trip.capUsd)}."
 }
 
-/** Dollars to the cent, without platform formatting (common code runs on JS and Wasm too). */
+/** Dollars to the cent, without platform formatting. */
 fun formatUsd(amount: Double): String {
     val cents = kotlin.math.round(amount * 100.0).toLong()
     val sign = if (cents < 0) "-" else ""

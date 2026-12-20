@@ -357,7 +357,7 @@ internal fun directoryPublicCardUrl(raw: String): String? {
 
 /** Deterministic skill/name/description relevance, not an embedding or an authorization decision. */
 internal fun directoryRelevance(query: String, entry: AgentDirectoryEntry): Int {
-    // Char.isLetterOrDigit is portable across JVM, JS and Wasm; an ASCII-only
+    // Char.isLetterOrDigit is Unicode-aware; an ASCII-only
     // splitter silently discarded Japanese, Chinese and Cyrillic agent names.
     val words = query.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }
         .joinToString("").split(' ').filter { it.length > 1 }

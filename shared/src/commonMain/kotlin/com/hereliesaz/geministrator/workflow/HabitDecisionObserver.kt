@@ -36,7 +36,7 @@ class HabitDecisionObserver(
             if ((taskRun.executor ?: task.executor) !is TaskExecutor.RoleAgent) continue
             val text = taskRun.artifacts.mapNotNull { it.textContent }.joinToString("\n").take(MAX_WINDOW)
             if (text.isBlank()) continue
-            val decisions = HabitDecisions.parse(text)
+            val decisions = com.hereliesaz.geministrator.memory.procedural.parseHabitDecisionsNatively(text)
             if (decisions.isEmpty()) continue
             if (definition.taintInputs(run, task).any { it.isUntrustedContext() }) continue
             // The declared inputs are not all a task reads: what it fetched itself reaches only its own

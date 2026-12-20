@@ -134,7 +134,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                     )
                 }
                 Text(scheduleCadenceWords(schedule.cadence).text() + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
-                schedule.lastNote?.let { Text(it, style = deviceDim) }
+                schedule.lastNote?.let { Text(scheduleNoteLine(it), style = deviceDim) }
                 Row {
                     HudAction(stringResource(Res.string.schedules_run_now), { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
                     HudAction(stringResource(Res.string.schedules_remove), { scope.launch { actions.store.remove(schedule.id); reload++ } }, tag = "schedule-remove-${schedule.id}")
@@ -239,3 +239,13 @@ private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> 
     }
 }
 
+/** The failure prefixes [com.hereliesaz.geministrator.workflow.schedule.ScheduleTicker] and the mail trigger write, followed by an exception's own text. */
+private val failureNotePrefixes = listOf("Could not start: ", "Could not check mail: ")
+
+/** The exception text behind a failure note, or null when [note] is one of the app's own sentences. */
+internal fun scheduleFailureRaw(note: String): String? =
+    failureNotePrefixes.firstOrNull(note::startsWith)?.let { note.removePrefix(it) }
+
+/** A schedule's last note: the app's own sentences as they are, a failure said plainly (the exception's text never reaches the screen). */
+@Composable
+internal fun scheduleNoteLine(note: String): String = scheduleFailureRaw(note)?.let { plainFailureLine(it) } ?: note

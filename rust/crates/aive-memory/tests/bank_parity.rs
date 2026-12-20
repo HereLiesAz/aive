@@ -648,3 +648,43 @@ fn bank_file_stem() {
         format!("w-{}-{}", stable_hash(&long), "a".repeat(32))
     );
 }
+
+#[test]
+fn created_at_index_is_added_to_a_kotlin_made_bank_without_a_version_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    // A bank as Kotlin leaves it: the schema without the Rust-only index.
+    drop(SqlMemoryStore::open(&path, false).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP INDEX memory_node_created")
+        .unwrap();
+    let has = |c: &Connection| -> bool {
+        c.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='memory_node_created'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap()
+            == 1
+    };
+    assert!(!has(&Connection::open(&path).unwrap()));
+    // Read-only opens leave the file alone.
+    drop(SqlMemoryStore::open_read_only(&path, false).unwrap());
+    assert!(!has(&Connection::open(&path).unwrap()));
+    drop(SqlMemoryStore::open(&path, false).unwrap());
+    let c = Connection::open(&path).unwrap();
+    assert!(has(&c));
+    let v: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, 1);
+    let plan: String = c
+        .query_row(
+            "EXPLAIN QUERY PLAN SELECT body FROM memory_node WHERE +kind IN ('Context') ORDER BY created_at DESC, id LIMIT 2",
+            [],
+            |r| r.get(3),
+        )
+        .unwrap();
+    assert!(plan.contains("memory_node_created"), "{plan}");
+}

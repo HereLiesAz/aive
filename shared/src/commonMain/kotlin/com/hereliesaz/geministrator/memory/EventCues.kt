@@ -32,6 +32,17 @@ object EventCues {
 
     fun cueTextOf(event: AgentEvent): String = cueTextOf(event::class.simpleName, serialised(event))
 
+    /** [cueTextOf] as the native core works it out (`event_cue_text`, [eventCueTextNatively]): what the app reads. [cueTextOf] is the oracle. */
+    internal fun nativeCueTextOf(event: WorkflowEvent): String =
+        com.hereliesaz.geministrator.memory.procedural.eventCueTextNatively(event::class.simpleName, json.encodeToJsonElement(WorkflowEvent.serializer(), event))
+
+    /** [cueTextOf] for an agent event, worked out by the native core. */
+    internal fun nativeCueTextOf(event: AgentEvent): String = com.hereliesaz.geministrator.memory.procedural.eventCueTextNatively(event::class.simpleName, serialised(event))
+
+    /** [matches] over [cueWordsOf]'s words, both worked out by the native core ([eventCueWordsNatively], [eventCueMatchesNatively]). */
+    internal fun nativeMatches(eventText: String, body: ActionBody): Boolean =
+        com.hereliesaz.geministrator.memory.procedural.eventCueMatchesNatively(eventText, com.hereliesaz.geministrator.memory.procedural.eventCueWordsNatively(body.args))
+
     /** The cue text of an event of [typeName] whose serialised form is [element]. Empty when the element holds no string. */
     fun cueTextOf(typeName: String?, element: JsonElement): String {
         val leaves = ArrayList<String>()
