@@ -210,6 +210,15 @@ internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: B
 internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
 
 /**
+ * The agent [body] (every model, plumed or not) built by the native core (`aive_core::mesh::agent`), in the order [SpatialMeshBuilder.agent]
+ * would have built it: the opaque vertices to [opaque], the translucent ones (veils, the sail's and fan's glass, the hitchhikers' rims) to
+ * [glass], each a chunk at a time. [cinematic] is whether the world is built at Cinematic quality (more hitchhikers) and [keepEvery] the body's
+ * detail. Throws [NativeCoreUnavailable] where the library cannot be loaded (no Kotlin fallback on Android or the desktop); returns false in the
+ * browser, where the caller builds it.
+ */
+internal expect fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
+
+/**
  * The spore bead [body] of [color] built by the native core (`aive_core::mesh::beads`), in the order [SpatialMeshBuilder.sporeBead] would have
  * built it: the bead to [opaque], its halo to [glass]. Throws [NativeCoreUnavailable] where the library cannot be loaded; false in the browser.
  */
@@ -2282,144 +2291,15 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             b.form == "Egg" -> SpatialMaterials.Membrane
             else -> SpatialMaterials.Solid
         }
-        if (organic && b.form != "Nucleus") { agent(b); return }
+        if (organic && b.form != "Nucleus") {
+            if (!buildAgentNative(b, quality == SpatialQuality.Cinematic, keepEvery, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) agent(b)
+            return
+        }
         if(!organic) {
             // A spore is not drawn: the mycelium is a cloud of faint strands (see [mycelium]); only a spore being collected is seen, on its clerk.
             if(b.form=="Spore") return
             sphere(c,r,color,b.seed,b.form,18)
             return
-        }
-        val rng=Random(b.genome?.configurationSeed ?: b.seed)
-        val morph=spatialMorphology(b.seed)
-        val arbor=spatialMorphology(b.genome?.arborSeed ?: b.seed)
-        val tail=spatialMorphology(b.genome?.tailSeed ?: b.seed)
-        val arborRng=b.genome?.let { Random(it.arborSeed) } ?: rng
-        val tailRng=b.genome?.let { Random(it.tailSeed) } ?: rng
-        val nucleus=b.form=="Nucleus"
-        val shape=if(nucleus) SpatialPoint(1f,1f,1f) else morph.shape
-        val phase=(b.seed.toUInt()%628u).toFloat()/100f
-        val rootCount=if(nucleus) 12 else arbor.roots
-        val hasDominantAxon=!nucleus && tail.dominantAxon
-        // Where present, a long dominant axon may hang downward, lean sideways or be inverted. This is
-        // immutable seeded anatomy, not movement or a new workflow connection.
-        val axis=if(((b.genome?.tailSeed ?: b.seed).toUInt()%5u)==0u) 1f else -1f
-        val primary=SpatialPoint((tailRng.nextFloat()-.5f)*.72f,axis,(tailRng.nextFloat()-.5f)*.72f).unit()
-        val rootDirs=mutableListOf<SpatialPoint>()
-        val eyeDirs=mutableListOf<SpatialPoint>()
-        fun spaced(existing: List<SpatialPoint>, source: Random): SpatialPoint {
-            var best=direction(source)
-            fun crowd(d: SpatialPoint)=existing.maxOfOrNull { dot(it,d) } ?: -1f
-            repeat(12) {
-                val candidate=direction(source)
-                if(crowd(candidate)<crowd(best)) best=candidate
-            }
-            return best
-        }
-        repeat(rootCount) { i -> rootDirs+=if(i==0&&hasDominantAxon) primary else spaced(rootDirs,arborRng) }
-        if(!nucleus) repeat(morph.eyes) { i ->
-            val preferred=if(morph==SpatialMorphology.Canopy && i==0) SpatialPoint(.35f,-axis,.28f).unit() else null
-            eyeDirs+=preferred ?: spaced(eyeDirs+rootDirs.take(1),rng)
-        }
-        sphere(c,r,color,b.seed,b.form,24,SpatialMaterials.Membrane,rootDirs,eyeDirs)
-        fun offset(d: SpatialPoint)=spatialSomaOffset(d,shape,if(nucleus) 7 else morph.lobes,
-            if(nucleus) .26f else morph.relief,phase,rootDirs,eyeDirs)
-        fun surface(d: SpatialPoint)=c+offset(d)*(r*.91f)
-        fun surfaceThrough(p: SpatialPoint): SpatialPoint {
-            val local=p-c
-            val d=SpatialPoint(local.x/shape.x,local.y/shape.y,local.z/shape.z).unit()
-            return surface(d)
-        }
-        rootDirs.forEachIndexed { i,d ->
-            val a=surface(d)
-            val outward=(a-c).unit()
-            val dominant=i==0&&hasDominantAxon
-            val source=if(dominant) tailRng else arborRng
-            val bend=direction(source)
-            val length=r*(if(dominant) 1.65f+source.nextFloat()*.85f else .48f+source.nextFloat()*.48f)
-            val bendPhase=source.nextFloat()*2f*pi
-            val path=(0..16).map { step ->
-                val t=step/16f
-                a+outward*(length*t)+bend*(length*.24f*sin(pi*t)*sin(bendPhase+t*4f))
-            }
-            val rootColor=b.genome?.accent?.let(::signalTint) ?: color
-            tube(path,r*(if(dominant) .26f else .18f),rootColor,10,SpatialMaterials.Tissue) { t ->
-                spatialRootProfile(t,bendPhase)
-            }
-        }
-        if (nucleus) {
-            repeat(11) { k ->
-                val d = direction(rng)
-                val a = surface(d)
-                val lobeRadius=r*(.29f+rng.nextFloat()*.14f)
-                sphere(a,lobeRadius,color,b.seed+k,"Nucleus",16)
-                val pocket=a+d*(lobeRadius*.73f)
-                sphere(pocket,lobeRadius*.56f,rgb(1.45f,.55f,.13f),b.seed+k,"Eye",14,SpatialMaterials.Organelle)
-            }
-            // Veins of light across the nucleus, each a lifted arc between two points of its surface.
-            val veins = Random(b.seed + 77)
-            repeat(8) {
-                val d1 = direction(veins); val d2 = direction(veins)
-                val arc = (0..14).map { step -> val t = step / 14f; surface((d1 * (1f - t) + d2 * t).unit()) * 1f }
-                tube(arc.map { p -> c + (p - c) * 1.03f }, r * .022f, rgb(1.1f,.42f,.12f), 5, SpatialMaterials.Organelle)
-            }
-
-        } else {
-            eyeDirs.forEachIndexed { k,d ->
-                val center=surface(d)
-                val outward=(center-c).unit()
-                val eyeRadius=r*morph.eye*(if(k==0) 1.78f else .48f+rng.nextFloat()*.62f)
-                eye(center,outward,eyeRadius,rng.nextInt(),color,socket = ::surfaceThrough)
-            }
-            repeat(morph.stalks) {
-                val d = SpatialPoint(rng.nextFloat()-.5f,-axis*(.7f+rng.nextFloat()),rng.nextFloat()-.5f).unit()
-                val a = surface(d)
-                val bend = direction(rng)
-                val length = r*(.7f+rng.nextFloat()*.65f)
-                val path = (0..12).map { i ->
-                    val t=i/12f
-                    a+d*(length*t)+bend*(r*.35f*sin(pi*t)*sin(t*4.8f+.7f))
-                }
-                tube(path,r*.12f,color,8) { t -> .45f+.55f*(1f-t) }
-                eye(path.last(),d,r*morph.eye*.72f,rng.nextInt(),color)
-            }
-        }
-        // Individual roots, lengths, curl, thickness and tint; no uniform radial spikes.
-        val count = if (nucleus) 84 else 48+(arbor.hair*32f).toInt()
-        repeat(count) { index ->
-            val random = direction(arborRng)
-            val d = (random+SpatialPoint(.15f,-axis*arbor.crown*.55f,-.18f)).unit()
-            val a = surface(d)
-            val side = d.cross(if (abs(d.y)>.9f) SpatialPoint(1f,0f,0f) else SpatialPoint(0f,1f,0f)).unit()
-            val up = side.cross(d)
-            val phase = arborRng.nextFloat()*2f*pi
-            val sample = arborRng.nextFloat()
-            val length = r*(.14f+arbor.hair*sample*sample*(if (index%7==0) 2.0f else 1.12f))
-            val width = r*(.0025f+arborRng.nextFloat()*.006f)
-            val path = (0..7).map { i ->
-                val t = i/7f
-                a+d*(length*(t-.30f*t*t))+side*(length*.26f*t*sin(phase+t*6f))+
-                    up*(length*.17f*t*cos(phase*.7f+t*5f)+length*.06f*t*sin(phase+t*17f))
-            }
-            val tint = if(index%4==0 && b.genome!=null) signalTint(b.genome.accent ?: b.genome.pigment) else when(index%4) {
-                0 -> rgb(.85f,.22f,.075f)
-                1 -> rgb(.22f,.32f,.91f)
-                2 -> rgb(.56f,.16f,.59f)
-                else -> rgb(.19f,.62f,.63f)
-            }
-            tube(path,width,tint,4,SpatialMaterials.Hair) { t -> 1f-.92f*t }
-            if(index%4==0) {
-                // A fork begins on the parent centerline, not on an unrelated floating point.
-                val fork=3+index%3
-                val origin=path[fork]
-                val tangent=(path[fork+1]-origin).unit()
-                val branchDirection=(tangent+side*(if(index%8==0) .85f else -.85f)+up*.35f).unit()
-                val branchLength=length*(.28f+.22f*sample)
-                val branch=(0..4).map { j ->
-                    val t=j/4f
-                    origin+branchDirection*(branchLength*t)+up*(branchLength*.22f*sin(pi*t))
-                }
-                tube(branch,width*.46f,tint,4,SpatialMaterials.Hair) { t -> 1f-.94f*t }
-            }
         }
     }
 

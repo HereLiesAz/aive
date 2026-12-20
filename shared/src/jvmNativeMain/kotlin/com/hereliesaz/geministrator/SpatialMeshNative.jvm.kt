@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.MeshChunks
+import uniffi.aive_ffi.buildAgentMesh
 import uniffi.aive_ffi.buildAntagonistMesh
 import uniffi.aive_ffi.buildMarkerMesh
 import uniffi.aive_ffi.buildMyceliumMesh
@@ -106,6 +107,23 @@ internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, op
         buildQueenMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the queen (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(layers.opaque, opaque) {}
+    drain(layers.glass, glass) {}
+    return true
+}
+
+internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val genome = body.genome
+    val layers = try {
+        buildAgentMesh(
+            body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale,
+            genome != null, genome?.bodySeed ?: 0, genome?.arborSeed ?: 0, genome?.tailSeed ?: 0,
+            genome?.pigment?.ordinal ?: 0, genome?.accent?.ordinal ?: -1, cinematic, keepEvery.toUInt(),
+        )
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused an agent (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(layers.opaque, opaque) {}
     drain(layers.glass, glass) {}

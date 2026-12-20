@@ -2,7 +2,8 @@
 //! vertices in native memory, read as [`MeshChunks`] like the Antagonist's.
 
 use super::{bad_batch, FfiError, MeshChunks};
-use aive_core::mesh::{self, beads, queen, tardigrade};
+use aive_core::mesh::agent::{self, Genome, Signal};
+use aive_core::mesh::{self, beads, queen, tardigrade, Detail};
 use std::sync::Arc;
 
 fn finish(sink: mesh::VertexSink) -> Arc<MeshChunks> {
@@ -91,6 +92,75 @@ pub fn build_queen_mesh(
     })
 }
 
+fn signal(n: i32) -> Result<Signal, FfiError> {
+    match n {
+        0 => Ok(Signal::Excitatory),
+        1 => Ok(Signal::Inhibitory),
+        2 => Ok(Signal::Modulatory),
+        3 => Ok(Signal::Unclassified),
+        _ => Err(bad_batch("a cell signal is 0 to 3")),
+    }
+}
+
+/// Builds an agent (`aive_core::mesh::agent`, Kotlin `SpatialMeshBuilder.agent` and `plumedAgent`) in one call: its position, radius,
+/// seed and blur scale; its genome if it has one (`has_genome`, then the body, arbor and tail seeds, the pigment `0..=3` and the accent
+/// `0..=3` or `-1` for none; the ordinal of Kotlin's `SpatialCellSignal`); whether the world is built at Cinematic quality (more
+/// hitchhikers); and the body's detail (`keep_every`, 1 Full, 2 Reduced, 3 Sparse). The opaque vertices and the translucent ones (veils,
+/// the sail's and fan's glass, the hitchhikers' rims) come back as two meshes in native memory, read a chunk at a time.
+#[uniffi::export]
+#[allow(clippy::too_many_arguments)]
+pub fn build_agent_mesh(
+    x: f32,
+    y: f32,
+    z: f32,
+    radius: f32,
+    seed: i32,
+    blur_scale: f32,
+    has_genome: bool,
+    body_seed: i32,
+    arbor_seed: i32,
+    tail_seed: i32,
+    pigment: i32,
+    accent: i32,
+    cinematic: bool,
+    keep_every: u32,
+) -> Result<LayeredMesh, FfiError> {
+    let detail = match keep_every {
+        1 => Detail::Full,
+        2 => Detail::Reduced,
+        3 => Detail::Sparse,
+        _ => return Err(bad_batch("keep_every is 1, 2 or 3")),
+    };
+    let genome = if has_genome {
+        Some(Genome {
+            body_seed,
+            arbor_seed,
+            tail_seed,
+            pigment: signal(pigment)?,
+            accent: if accent < 0 {
+                None
+            } else {
+                Some(signal(accent)?)
+            },
+        })
+    } else {
+        None
+    };
+    let built = agent::build(&agent::Body {
+        position: [x, y, z],
+        radius,
+        seed,
+        blur_scale,
+        genome,
+        detail,
+        cinematic,
+    });
+    Ok(LayeredMesh {
+        opaque: finish(built.opaque),
+        glass: finish(built.glass),
+    })
+}
+
 /// Builds the selection marker (`aive_core::mesh::beads::marker`, Kotlin `SpatialMeshBuilder.marker`): three crossed rings about the
 /// origin, whose optical anchor is the given position. `keep_every` is the builder's detail (1, 2 or 3).
 #[uniffi::export]
@@ -167,6 +237,28 @@ mod tests {
         assert!(mesh.opaque.float_count() > 0 && mesh.opaque.float_count().is_multiple_of(16));
         assert!(mesh.glass.float_count() > mesh.opaque.float_count());
         assert!(build_queen_mesh(0.0, 0.0, 0.0, 0.4, 9, 1.0, 0).is_err());
+    }
+
+    #[test]
+    fn an_agent_comes_back_as_two_whole_meshes_and_a_bad_detail_or_signal_is_refused() {
+        // Seed 21 is a sail (translucent glass), seed 15 a plumed creature.
+        for seed in [0, 21, 15] {
+            let mesh = build_agent_mesh(
+                0.0, 0.0, 0.0, 0.4, seed, 1.0, false, 0, 0, 0, 0, -1, false, 1,
+            )
+            .unwrap();
+            assert!(mesh.opaque.float_count() > 0 && mesh.opaque.float_count().is_multiple_of(16));
+            assert!(mesh.glass.float_count().is_multiple_of(16));
+        }
+        let sail =
+            build_agent_mesh(0.0, 0.0, 0.0, 0.4, 21, 1.0, true, 5, 6, 7, 1, 2, false, 2).unwrap();
+        assert!(sail.glass.float_count() > 0);
+        assert!(
+            build_agent_mesh(0.0, 0.0, 0.0, 0.4, 1, 1.0, false, 0, 0, 0, 0, -1, false, 0).is_err()
+        );
+        assert!(
+            build_agent_mesh(0.0, 0.0, 0.0, 0.4, 1, 1.0, true, 0, 0, 0, 4, -1, false, 1).is_err()
+        );
     }
 
     #[test]
