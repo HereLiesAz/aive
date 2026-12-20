@@ -24,6 +24,8 @@ import com.hereliesaz.geministrator.workflow.OPTIONAL_STEP_SKIPPED
 import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
 import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
+import com.hereliesaz.geministrator.workflow.cancelledRunView
+import com.hereliesaz.geministrator.workflow.cancelledRunViewInKotlin
 import com.hereliesaz.geministrator.workflow.deriveWorkflowStatus
 import com.hereliesaz.geministrator.workflow.downstreamOf
 import com.hereliesaz.geministrator.workflow.downstreamOfInKotlin
@@ -431,5 +433,27 @@ class NativeCoreParityTest {
             if (kotlin.isNotEmpty()) found++
         }
         assertTrue(found > 300, "only $found cases had anything downstream")
+    }
+
+    @Test
+    fun aCancelledRunViewAgreesWithKotlinOnRandomRuns() {
+        var cancelledTasks = 0
+        var leftAlone = 0
+        for (seed in 1..1200) {
+            val rng = Random(seed)
+            val taskRuns = (0 until rng.nextInt(0, 8)).associate { i ->
+                val id = TaskDefinitionId("t$i")
+                id to TaskRun(id = TaskRunId("r$i"), taskDefinitionId = id, status = TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)], assignedRoleId = null)
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.entries[rng.nextInt(WorkflowRunStatus.entries.size)], taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val kotlin = cancelledRunViewInKotlin(run, 99L)
+            val rust = cancelledRunView(run, 99L)
+            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $run")
+            if (kotlin == run) leftAlone++ else cancelledTasks += kotlin.taskRuns.values.count { it.status == TaskRunStatus.Cancelled }
+        }
+        assertTrue(leftAlone > 100 && cancelledTasks > 500, "left alone $leftAlone, cancelled tasks $cancelledTasks")
     }
 }
