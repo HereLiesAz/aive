@@ -106,6 +106,11 @@ class WorkflowRuntimeCoordinator(
     private val enforceDeadlines: Boolean = HARD_DEADLINES_ENABLED,
     /** Learns replayable habits from accepted runs and quarantines one that was turned back; null does neither. */
     private val habitReplayObserver: HabitReplayObserver? = null,
+    /**
+     * The four habit observers behind one native call per event (docs/RUST-MEMORY-SWITCHOVER.md, slice 6). When set it is what reads every
+     * persisted run, in place of the Kotlin observers and [habitReplayObserver], which stay the parity oracle and the headless engine's.
+     */
+    private val nativeHabitObservers: NativeWorkflowHabitObservers? = null,
     /** Journals a new artifact version before its repository write; never replays a historical artifact. */
     private val stageArtifactEvidence: (suspend (WorkflowRun, ArtifactRef) -> Unit)? = null,
     /** Reconciles the existing journal against durable artifact receipts without running any work. */
@@ -161,6 +166,19 @@ class WorkflowRuntimeCoordinator(
             throw cancellation
         } catch (_: Exception) {
         }
+        // The habit observers read the run: a reviewer's verdict on a system executor's work becomes a verification receipt, an agent's warning
+        // about a result a flag, a model's decision about a habit a Deliberation receipt, accepted text runs teach replay and a replayed result
+        // turned back is a decline. All of them write through the same opt-in sink as the rest and none affects the run.
+        val native = nativeHabitObservers
+        if (native != null) {
+            try {
+                native.observe(project, definition, state.run)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+            }
+            return
+        }
         // A reviewer's verdict on a system executor's work becomes a verification receipt, written
         // through the same opt-in sink as the rest; it never affects the run.
         try {
@@ -190,7 +208,8 @@ class WorkflowRuntimeCoordinator(
     }
 
     /** The executor-habit choices agents made that the observer accepted and nobody has acted on yet (see [HabitLiveFiring]). */
-    suspend fun takeHabitChoices(): List<HabitChoice> = habitReplayObserver?.takeChoices().orEmpty() + EventHabitCues.Shared.take()
+    suspend fun takeHabitChoices(): List<HabitChoice> =
+        habitReplayObserver?.takeChoices().orEmpty() + nativeHabitObservers?.takeChoices().orEmpty() + EventHabitCues.Shared.take()
 
     private suspend fun observeHabitReplay(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
         try {

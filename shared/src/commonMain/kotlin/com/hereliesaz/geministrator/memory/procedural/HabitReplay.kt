@@ -157,6 +157,13 @@ open class HabitReplayLedger(
 
     fun formationSettings(): HabitFormationSettings = formation()
 
+    /** Takes [newText], the ledger the native observers wrote, as the ledger: shown to every reader of [state] and saved. */
+    internal fun adopt(newText: String) {
+        text.value = newText
+        runCatching { mutable.value = json.decodeFromString(ReplayLedgerState.serializer(), newText) }
+        runCatching { save(newText) }
+    }
+
     fun isContinuedUseApproved(operation: String): Boolean = mutable.value.continuedUseApproved(operation)
 
     companion object {

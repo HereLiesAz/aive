@@ -22,6 +22,7 @@ import uniffi.aive_ffi.ObservedEvent
 import uniffi.aive_ffi.ObservedExecutor
 import uniffi.aive_ffi.ObservedStatus
 import uniffi.aive_ffi.ObservedTask
+import uniffi.aive_ffi.ObservedFormation
 import uniffi.aive_ffi.ObservedTaskRun
 import uniffi.aive_ffi.ProcedureMutationRecord
 
@@ -163,6 +164,7 @@ private class RustHabitObserver(private val observers: NativeHabitObservers) : N
         run: WorkflowRun,
         ledger: String?,
         replayAllowed: Boolean,
+        formation: HabitFormationSettings?,
         proposable: (reference: String) -> Boolean,
     ): NativeHabitObservation = native {
         val event = ObservedEvent(
@@ -183,7 +185,13 @@ private class RustHabitObserver(private val observers: NativeHabitObservers) : N
         val proposer = object : HabitRefProposer {
             override fun proposable(reference: String): Boolean = ask(reference)
         }
-        val seen = observers.observeEvent(event, ledger, replayAllowed, null, proposer)
+        val seen = observers.observeEvent(
+            event,
+            ledger,
+            replayAllowed,
+            formation?.let { ObservedFormation(it.minRuns.toUInt(), it.minSkeletonShare, it.runsPerClass.toUInt()) },
+            proposer,
+        )
         fun traces(bodies_: List<String>) = bodies_.map { bodies.decodeFromString(ProcedureTrace.serializer(), it) }
         NativeHabitObservation(
             verification = traces(seen.verification),
