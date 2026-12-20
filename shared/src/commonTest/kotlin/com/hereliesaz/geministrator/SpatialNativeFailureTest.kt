@@ -11,12 +11,12 @@ class SpatialNativeFailureTest {
     private val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, com.hereliesaz.conveyance.h2g2.H2g2WorkflowState.Pending, SpatialForm.Nucleus)
     private val spore = SpatialSpore("memory-one", WebGroup.Phrase, "Phrase", 1f, SpatialPoint(1f, -2f, 0f))
     private val world = SpatialHiveScene("run", "workflow", queen, emptyList(), emptyList(), SpatialMemoryProjection(listOf(spore), emptyList()))
-    private val missing: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory =
-        { _, _, _ -> throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)") }
+    private val missing: (SpatialHiveScene, List<SpatialTissueBranch>, Pair<String, String>?, SpatialPoint?) -> SpatialFrameParts =
+        { _, _, _, _ -> throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)") }
 
     @Test
     fun buildingTheFrameReportsTheNamedFailureInsteadOfThrowing() {
-        val result = world.renderFrameOrNativeFailure(SpatialTissueJournal("run"), selectMemory = missing)
+        val result = world.renderFrameOrNativeFailure(SpatialTissueJournal("run"), parts = missing)
 
         val failure = result.exceptionOrNull()
         assertTrue(failure is NativeCoreUnavailable)
@@ -26,13 +26,13 @@ class SpatialNativeFailureTest {
 
     @Test
     fun theFrameIsNeverBuiltAnotherWayWhenTheNativeCoreIsMissing() {
-        assertFailsWith<NativeCoreUnavailable> { world.renderFrame(SpatialTissueJournal("run"), selectMemory = missing) }
+        assertFailsWith<NativeCoreUnavailable> { world.renderFrame(SpatialTissueJournal("run"), parts = missing) }
     }
 
     @Test
     fun otherFailuresStillThrow() {
-        val broken: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { _, _, _ -> error("bug") }
-        assertFailsWith<IllegalStateException> { world.renderFrameOrNativeFailure(SpatialTissueJournal("run"), selectMemory = broken) }
+        val broken: (SpatialHiveScene, List<SpatialTissueBranch>, Pair<String, String>?, SpatialPoint?) -> SpatialFrameParts = { _, _, _, _ -> error("bug") }
+        assertFailsWith<IllegalStateException> { world.renderFrameOrNativeFailure(SpatialTissueJournal("run"), parts = broken) }
     }
 
     @Test

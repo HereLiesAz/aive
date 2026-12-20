@@ -23,7 +23,8 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 ## Rust migration, ranked
 - [ ] Creature builders: primitives done (#1720), memory clerk in flight (#1718), agent builder next
 - [ ] Instance the mycelium's tubes and tufts (OPEN)
-- [ ] `RenderSnapshot` crossing, thin snapshot consumers, delete duplicated state in `shared`, wasm32 binding (OPEN)
+- [x] The world's render frame (`SpatialHiveScene.renderFrame`) built in Rust, one crossing per build (`aive_core::frame`)
+- [ ] Live-swarm `RenderSnapshot` per tick, thin snapshot consumers, delete duplicated state in `shared`, wasm32 binding (OPEN)
 - [ ] Kotlin calls `aive-runtime` (nothing does yet) (OPEN)
 - [ ] Measure Kotlin against Rust (`:shared:benchAiveFfi`) (BLOCKED on a green Gradle run)
 - [ ] Memory layer to Rust: stays Kotlin for the app; plugin question is OWNER-ONLY
