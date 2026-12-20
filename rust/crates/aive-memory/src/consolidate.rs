@@ -17,3 +17,4 @@ pub mod rewrite;
 pub mod sentences;
 pub mod strength;
 pub mod time;
+pub mod variant;
