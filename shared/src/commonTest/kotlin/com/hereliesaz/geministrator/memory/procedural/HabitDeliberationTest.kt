@@ -64,7 +64,9 @@ class HabitDeliberationTest {
         val rejected = HabitFormation.form(
             use("a", 1) + use("b", 2, verification = ProcedureTraceVerification.Rejected),
         ).single()
-        assertEquals(1, rejected.openContrasts.size)
+        // A rejection is itself a decline: a contrast among uses up to it is history, not open.
+        assertTrue(rejected.openContrasts.isEmpty())
+        assertEquals(listOf(HabitContrast("ref=main", completed = 1, turnedBack = 1)), rejected.contrastsBeforeDecline)
     }
 
     @Test

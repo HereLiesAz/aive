@@ -132,6 +132,7 @@ class AgentMemoryLayer private constructor(
             subgraphRecall: Boolean = false,
             /** The better embedder of the second stage, if one is ready: recall re-ranks its top hits with the vectors it made. */
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
+            indexBudget: RecallIndexBudget? = null,
         ): AgentMemoryLayer {
             val queue = MemoryConsolidationQueue(
                 store,
@@ -139,7 +140,7 @@ class AgentMemoryLayer private constructor(
             )
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder)
+            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget)
             return AgentMemoryLayer(
                 store = store,
                 tool = LexicalMemoryTool(graphTool, lexicon),
@@ -170,6 +171,7 @@ class AgentMemoryLayer private constructor(
             recallStore: MemoryStore = store,
             subgraphRecall: Boolean = false,
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
+            indexBudget: RecallIndexBudget? = null,
         ): AgentMemoryLayer {
             val routedAgents = if (programmaticSemanticFastPaths) {
                 agents.withProgrammaticSemanticFastPaths()
@@ -189,6 +191,7 @@ class AgentMemoryLayer private constructor(
                 recallStore = recallStore,
                 subgraphRecall = subgraphRecall,
                 secondEmbedder = secondEmbedder,
+                indexBudget = indexBudget,
             )
         }
 

@@ -99,7 +99,8 @@ class RemoteJoinPolicyTest {
     @Test
     fun guessingLocksAnAddressOutAndEvenARightCodeIsNotTriedThen() {
         var t = 0L
-        val codes = PairingCodes({ t }, perAddressFailures = 3, overallFailures = 50)
+        // The lock (10 minutes) outlasts the default code expiry (5 minutes), so give the code a longer life to show that the lock, not the clock, ends.
+        val codes = PairingCodes({ t }, ttlMillis = 60 * 60_000L, perAddressFailures = 3, overallFailures = 50)
         val code = codes.issue()
         repeat(3) { assertEquals(PairingCodes.Outcome.Refused, codes.redeem("AAAA-AAAA", "10.0.0.9", true)) }
         assertEquals(PairingCodes.Outcome.Locked, codes.redeem(code, "10.0.0.9", true), "locked: the right code is not even compared")
