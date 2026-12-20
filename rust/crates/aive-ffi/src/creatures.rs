@@ -10,6 +10,7 @@ fn finish(sink: mesh::VertexSink) -> Arc<MeshChunks> {
     Arc::new(MeshChunks {
         chunks: sink.into_chunks(),
         floats,
+        beads: Vec::new(),
     })
 }
 
