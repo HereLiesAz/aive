@@ -19,6 +19,8 @@ import com.hereliesaz.geministrator.providers.llm.XaiProvider
 import com.hereliesaz.geministrator.providers.llm.configuredPlanningRuntime
 import com.hereliesaz.geministrator.providers.llm.configuredPlanReviewer
 import com.hereliesaz.geministrator.providers.llm.configuredQueenModel
+import com.hereliesaz.geministrator.launchSavedWorkflow
+import com.hereliesaz.geministrator.workflow.schedule.objectiveProvenance
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.PlanReviewer
 import com.hereliesaz.geministrator.workflow.GitHubActionsExecutorIntegration
@@ -44,6 +46,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -60,6 +63,8 @@ class HeadlessEngine private constructor(
     /** The two-way tie-in for provider hosts, answered by `aive desk` (docs/MCP.md, "A desk for the headless engine"). */
     val hostBridge: com.hereliesaz.geministrator.hostbridge.HostBridgeEngine,
     val deskGate: com.hereliesaz.geministrator.hostbridge.KeeperDeskGate,
+    /** The engine's own saved schedules (kept apart from the desktop app's); hosts propose into it and [startSchedules] ticks it. */
+    val scheduleStore: com.hereliesaz.geministrator.workflow.schedule.WorkflowScheduleStore,
     private val scope: CoroutineScope,
     private val httpClient: HttpClient,
     private val channel: FileChannel,
@@ -68,6 +73,45 @@ class HeadlessEngine private constructor(
     val chatPoster: java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?> =
         java.util.concurrent.atomic.AtomicReference(null),
 ) : AutoCloseable {
+    /**
+     * Starts the schedule ticker (docs/Scheduled-Workflows.md) for as long as this engine lives: `aive serve` calls it, `aive run` never does.
+     * It starts a due hive as drawn, with the schedule's objective as outside content: a hive that holds an Orchestrator is not planned and
+     * nothing is approved here, so every step that asks still waits for the keeper (a terminal, or `aive desk`). A schedule whose time passed
+     * while the engine was down starts once at the next look, as in the app.
+     */
+    fun startSchedules() {
+        scope.launch {
+            com.hereliesaz.geministrator.workflow.schedule.ScheduleTicker(
+                store = scheduleStore,
+                now = System::currentTimeMillis,
+                runActive = { runtime.hasUnfinishedActiveRun() },
+                start = { due ->
+                    val hive = startableHives().firstOrNull { it.id.value == due.workflowId } ?: error("The hive is gone")
+                    runtime.launchSavedWorkflow(
+                        definition = hive,
+                        projectName = "Scheduled",
+                        objective = due.objective,
+                        objectiveProvenance = due.objectiveProvenance(),
+                    )
+                },
+                log = { com.hereliesaz.geministrator.log.AppLog.record("AiveSchedule", it) },
+                vet = { due ->
+                    val hives = startableHives()
+                    hives.firstOrNull { it.id.value == due.workflowId }
+                        ?.let { com.hereliesaz.geministrator.workflow.schedule.ScheduleVetting.vet(it, hives.associateBy { h -> h.id }) }
+                },
+                deviceUtcOffsetMinutes = { java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000 },
+            ).run()
+        }
+    }
+
+    /** The hives a schedule may start here: those that come with the app, then the saved ones (the creative suite needs the desktop's frames and ffmpeg steps). */
+    private suspend fun startableHives(): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> {
+        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions()
+        val saved = runtime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
+        return builtIn + saved.sortedBy { it.name.lowercase() }
+    }
+
     override fun close() {
         // Sessions are ended and any role kit or worktree a host left is taken out before the runtime goes.
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
@@ -109,9 +153,12 @@ class HeadlessEngine private constructor(
                 // gate are not built yet, so both are reached through references the engine fills in below.
                 val runtimeRef = java.util.concurrent.atomic.AtomicReference<ApplicationRuntime?>(null)
                 val gateRef = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.hostbridge.KeeperDeskGate?>(null)
+                val scheduleStore = com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore(
+                    storageKey = "aive.headless.schedules.${directory.canonicalPath.hashCode().toUInt().toString(16)}",
+                )
                 val bridge = com.hereliesaz.geministrator.DesktopHostServices.create(
                     runtime = runtimeRef::get,
-                    schedules = null,
+                    schedules = scheduleStore,
                     dataDir = File(directory, "host-bridge"),
                     deskPresent = { gateRef.get()?.attached() == true },
                     declineUnattendedAfterMillis = HeadlessDesk.declineAfterMillis(env),
@@ -175,7 +222,7 @@ class HeadlessEngine private constructor(
                     desk = gate,
                 )
                 hostRef.set(host)
-                return HeadlessEngine(runtime, host, planner, reviewer, bridge, gate, scope, httpClient, channel, lock, chatPoster)
+                return HeadlessEngine(runtime, host, planner, reviewer, bridge, gate, scheduleStore, scope, httpClient, channel, lock, chatPoster)
             } catch (failure: Throwable) {
                 httpClient.close()
                 scope.cancel()

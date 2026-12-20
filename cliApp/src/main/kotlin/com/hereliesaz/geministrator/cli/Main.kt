@@ -124,6 +124,8 @@ private suspend fun serve(): Int = HeadlessEngine.open().use { engine ->
     HeadlessControlServer.start(engine).use { server ->
         println("The Aive headless engine listening at ${server.address}. State is independent of the desktop application.")
         println("Requests from other programs (Claude Code, Codex, Gemini) wait for a keeper desk: run 'aive desk' in a terminal on this computer to answer them.")
+        // Saved schedules start while this engine runs; a start still waits at every approval for a person.
+        engine.startSchedules()
         // Telegram and Discord bots, only when the environment switches them on (docs/Chat-Bots.md). They cannot approve.
         HeadlessChatBots.startIfEnabled(engine).use {
             val terminal = System.console()
