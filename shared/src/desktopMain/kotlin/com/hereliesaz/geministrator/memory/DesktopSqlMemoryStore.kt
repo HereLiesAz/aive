@@ -6,7 +6,7 @@ import com.hereliesaz.geministrator.memory.db.MemoryDatabase
 import java.io.File
 import java.util.Properties
 
-/** Opens (creating or upgrading) the desktop memory database; `null` [file] means in-memory. */
+/** Opens (creating it if absent) the desktop memory database; `null` [file] means in-memory. */
 fun desktopSqlMemoryStore(
     file: File? = File(System.getProperty("user.home"), ".aive/memory/memory.db"),
     allowExternalReferences: Boolean = false,

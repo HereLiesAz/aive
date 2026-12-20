@@ -237,11 +237,11 @@ class SettingsWorkflowPersistence(
     }
 
     override suspend fun importJson(encoded: String) {
-        val migrated = decodeImportSnapshot(encoded, json)
+        val imported = decodeImportSnapshot(encoded, json)
         settingsWorkflowPersistenceMutex.withLock {
             // Restore first, then clear the old per-run journals (prevents event mixing without risking
             // the only copy of the events if the restore write fails).
-            writeSnapshotUnlocked(migrated)
+            writeSnapshotUnlocked(imported)
             settings.keys
                 .filter { it.startsWith(eventJournalRoot()) }
                 .forEach(settings::remove)
@@ -474,14 +474,9 @@ class SettingsWorkflowPersistence(
             throw UnsupportedPersistenceSchemaException(snapshot.version, CURRENT_SCHEMA_VERSION)
         }
 
-        val migrated = migrate(snapshot)
-        if (migrated != snapshot) {
-            writeSnapshotUnlocked(migrated)
-        } else {
-            decodedText = currentEncoded
-            decodedSnapshot = migrated
-        }
-        return migrated
+        decodedText = currentEncoded
+        decodedSnapshot = snapshot
+        return snapshot
     }
 
     private fun writeSnapshotUnlocked(snapshot: PersistenceSnapshot) {

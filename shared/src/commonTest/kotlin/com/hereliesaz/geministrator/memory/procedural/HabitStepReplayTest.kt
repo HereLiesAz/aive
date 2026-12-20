@@ -32,8 +32,6 @@ class HabitStepReplayTest {
         assertEquals(1, plan(habit(rejected = 1)).size)
         // A new version is proposed like any other; the approval of continued use is per operation.
         assertEquals(1, plan(habit(version = 2)).size)
-        // The legacy quarantine list is read by nothing: it withholds no habit.
-        assertEquals(1, plan(habit(), ok.copy(quarantinedOperations = listOf("github-action:ci.yml"))).size)
         assertTrue(plan(habit().copy(executorKind = "Distributed")).isEmpty())
         assertTrue(plan(habit().copy(strength = HabitStrength.Forming)).isEmpty())
     }
@@ -59,7 +57,5 @@ class HabitStepReplayTest {
         assertEquals(true, l.isContinuedUseApproved("deployment:staging"))
         l.revokeContinuedUse("deployment:staging")
         assertEquals(false, l.isContinuedUseApproved("deployment:staging"))
-        // The older panel toggle, saved as operation@version, still reads as approved.
-        assertEquals(true, ReplayLedgerState(approvedOperations = listOf("deployment:staging@2")).continuedUseApproved("deployment:staging"))
     }
 }

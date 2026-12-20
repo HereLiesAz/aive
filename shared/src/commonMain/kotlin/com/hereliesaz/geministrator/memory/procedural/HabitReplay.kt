@@ -19,11 +19,10 @@ import kotlinx.serialization.json.Json
 
 /**
  * [Revoked] is the keeper's own act and the only way a text habit stops replaying for good: the keeper switched it off,
- * and only the keeper switching it on again reverses it. [Quarantined] is legacy: it was once set when a replayed result
- * was turned back, and is read as [Active] with a decline recorded (see [HabitReplayLedger]); nothing sets it any more.
+ * and only the keeper switching it on again reverses it.
  */
 @Serializable
-enum class ReplayStatus { Active, Quarantined, Revoked }
+enum class ReplayStatus { Active, Revoked }
 
 @Serializable
 data class ReplayHabit(
@@ -53,12 +52,8 @@ data class ReplayHabit(
 data class ReplayLedgerState(
     val sources: List<ReplaySourceRun> = emptyList(),
     val habits: List<ReplayHabit> = emptyList(),
-    /** Legacy: `operation@version` of executor habits approved in the earlier panel toggle. Read as continued-use approvals of that operation. */
-    val approvedOperations: List<String> = emptyList(),
     /** Operations (any version) whose continued use the keeper approved: their reruns are added without a fresh approval task. */
     val continuedUseOperations: List<String> = emptyList(),
-    /** Legacy, read by nothing: operations were once quarantined for good after a rejection. A decline now restarts the verified-use count instead. */
-    val quarantinedOperations: List<String> = emptyList(),
     val operationMatcherMisses: Int = 0,
     /** Keeper bounds on executor habits by operation. They only narrow ([HabitReplayLedger.boundOperation]). */
     val operationBounds: Map<String, ReplayPermissions> = emptyMap(),
@@ -66,7 +61,7 @@ data class ReplayLedgerState(
     val seen: List<String> = emptyList(),
 ) {
     fun continuedUseApproved(operation: String): Boolean =
-        (operation in continuedUseOperations || approvedOperations.any { it.substringBeforeLast('@') == operation })
+        operation in continuedUseOperations
     val tokensAvoided: Long get() = habits.sumOf { it.tokensAvoided }
     val replays: Int get() = habits.sumOf { it.replays }
 }
@@ -195,10 +190,7 @@ class HabitReplayLedger(
 
     /** Back to asking each time. Nothing is deleted: the habit, its uses and its other state stay. */
     fun revokeContinuedUse(operation: String) = change {
-        it.copy(
-            continuedUseOperations = it.continuedUseOperations - operation,
-            approvedOperations = it.approvedOperations.filterNot { entry -> entry.substringBeforeLast('@') == operation },
-        )
+        it.copy(continuedUseOperations = it.continuedUseOperations - operation)
     }
 
     /** Narrow-only bounds on an executor habit's operation. False (nothing changed) if they would widen. */
@@ -219,25 +211,12 @@ class HabitReplayLedger(
 
         /**
          * An unreadable ledger is not treated as empty and then overwritten: its raw text is handed to [keepUnreadable]
-         * first. Habits a legacy ledger had set aside as Quarantined are read as Active with a decline recorded at the
-         * time of their newest source run, so they replay again only after the minimum of new accepted runs.
+         * first.
          */
         private fun decode(encoded: String?, keepUnreadable: (String) -> Unit): ReplayLedgerState {
             if (encoded == null) return ReplayLedgerState()
-            val state = runCatching { json.decodeFromString(ReplayLedgerState.serializer(), encoded) }.getOrNull()
-                ?: return ReplayLedgerState().also { runCatching { keepUnreadable(encoded) } }
-            return state.copy(
-                habits = state.habits.map { habit ->
-                    if (habit.status != ReplayStatus.Quarantined) habit else {
-                        val newest = state.sources.filter { it.classId == habit.id }.maxOfOrNull { it.atEpochMillis }
-                        habit.copy(
-                            status = ReplayStatus.Active,
-                            lastDeclineAtEpochMillis = habit.lastDeclineAtEpochMillis ?: newest ?: 0L,
-                            declines = maxOf(habit.declines, 1),
-                        )
-                    }
-                },
-            )
+            return runCatching { json.decodeFromString(ReplayLedgerState.serializer(), encoded) }.getOrNull()
+                ?: ReplayLedgerState().also { runCatching { keepUnreadable(encoded) } }
         }
     }
 }

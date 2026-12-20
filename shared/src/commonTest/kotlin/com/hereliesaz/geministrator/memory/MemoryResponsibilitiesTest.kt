@@ -115,9 +115,6 @@ class MemoryResponsibilityRunnerTest {
         assertEquals(MemoryResponsibilityDefaults.all.size, l.all.size)
         assertEquals(MemoryResponsibilityDefaults.all.map { it.id }.toSet(), l.all.map { it.id }.toSet())
         assertEquals(5L, l.all.single { it.id == MemoryResponsibilityDefaults.HABIT_REVIEW }.lastRunAtEpochMillis)
-        // The legacy quarantine list flags nothing: no operation is set aside for good.
-        val state = com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState(quarantinedOperations = listOf("github-action:ci.yml"))
-        assertEquals(emptyList(), HabitReview.flagged(state))
         assertEquals(null, HabitReview.note(HabitReview.flagged(com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState())))
     }
 }
