@@ -15,6 +15,8 @@
 //   L:<id>:<provider>:<providerRun> a session started; F:<id> a start refused. A run field may carry `@max=<n>@lim=<provider~n+...>@paused@spend` after its status.
 //   A:<id>:<0|1> an integration became available or not; E:<id>:<status>:<run|-> an integration answered a dispatch or a poll.
 //   C:<id>:<progressAt|->:<autoMillis>:<autoHard>:<awaits 0|1> a creature's clock facts; G:<runCap|->:<hourCap|->:<runKnown>:<runUnpriced 0|1>:<hourKnown>:<hourUnpriced 0|1> the spend caps and spend (micro-dollars).
+//   K:-:pause:-, K:-:resume:-, K:-:lift:<id~status~code~message~retry01 joined by +|->, K:-:rewind:<id~status~code~message~role~stopped joined by +|-> the keeper's pause and resume, the lifting of
+//   a spend stop and a rewind (a lifecycle case may start with `@paused` and `@spend` after the run status); an unknown task is `ERR:unknown:<id>`.
 //   S:<id>:<status> a session observed in that status (a change the transition table forbids is ignored, as reconcile does).
 // An unknown id or an answer with no question pending is `ERR:unknown:<id>` or `ERR:notpending:<id>`.
 // A step result is `<run status|-> ; deltas ; events ; effects ; <persist 0|1>` or `ERR:<from>><to>`, steps joined by `|`.
@@ -457,6 +459,42 @@ public class gen_jvm_runloop_fixture {
             n.run = "Cancelled";
             return null;
         }
+        if (cmd.equals("pause") || cmd.equals("resume")) {
+            if (!isFinished(n.run)) n.paused = cmd.equals("pause");
+            return null;
+        }
+        if (cmd.equals("lift")) {
+            if (isFinished(n.run) || !n.spend) return null;
+            if (!f[3].equals("-")) for (String part : f[3].split("\\+")) {
+                String[] r = part.split("~");
+                Task rt = n.find(r[0]);
+                if (rt == null) return "ERR:unknown:" + r[0];
+                if (r[4].equals("1")) {
+                    rt.status = "Retrying"; rt.attempt++; rt.held++; rt.provider = ""; rt.providerRun = ""; rt.ext = ""; rt.code = ""; rt.message = "";
+                } else {
+                    rt.status = r[1]; rt.code = r[2].equals("-") ? "" : r[2]; rt.message = r[3].equals("-") ? "" : r[3].replace('_', ' ');
+                }
+            }
+            boolean allDone = !n.tasks.isEmpty(), waiting = false;
+            for (Task x : n.tasks) { if (!x.status.equals("Completed")) allDone = false; if (x.status.equals("AwaitingApproval") || x.status.equals("Escalated")) waiting = true; }
+            n.run = allDone ? "Completed" : waiting ? "AwaitingHuman" : "Running";
+            n.spend = false; n.tripped = false;
+            return null;
+        }
+        if (cmd.equals("rewind")) {
+            if (isFinished(n.run)) return "ERR:finished";
+            if (!f[3].equals("-")) for (String part : f[3].split("\\+")) {
+                String[] r = part.split("~");
+                Task rt = n.find(r[0]);
+                if (rt == null) return "ERR:unknown:" + r[0];
+                rt.status = r[1]; rt.attempt++; rt.tokens += Long.parseLong(r[5]); rt.held = 0; rt.timedOut = 0; rt.arts.clear();
+                rt.code = r[2].equals("-") ? "" : r[2]; rt.message = r[3].equals("-") ? "" : r[3].replace('_', ' '); rt.role = r[4].equals("-") ? "" : r[4];
+                rt.provider = ""; rt.providerRun = ""; rt.ext = ""; rt.rnb = -1; rt.estimate = 0; rt.clock = null; rt.progress = -1; rt.autoMillis = 0; rt.autoHard = 0; rt.awaits = false; rt.undecided = false;
+                n.pending.remove(rt.id); n.dispatching.remove(rt.id); n.polling.remove(rt.id); n.asking.remove(rt.id); n.starting.remove(rt.id); n.drafting.remove(rt.id);
+            }
+            n.run = "Running";
+            return null;
+        }
         Task t = n.find(f[1]);
         switch (cmd) {
             case "plan": case "esc":
@@ -638,8 +676,8 @@ public class gen_jvm_runloop_fixture {
             if (!a.code.equals(b.code)) parts.add("c=" + dash(a.code));
             if (!a.message.equals(b.message)) parts.add("m=" + dash(a.message.replace(' ', '_')));
             if (a.attempt != b.attempt) parts.add("a=" + a.attempt);
-            if (a.held != b.held) parts.add("h=" + a.held);
             if (a.timedOut != b.timedOut) parts.add("t=" + a.timedOut);
+            if (a.held != b.held) parts.add("h=" + a.held);
             if (!clockText(a).equals(clockText(b))) parts.add("w=" + clockText(a));
             if (a.tokens != b.tokens) parts.add("k=" + a.tokens);
             if (!a.ext.equals(b.ext)) parts.add("e=" + dash(a.ext));
@@ -800,6 +838,7 @@ public class gen_jvm_runloop_fixture {
         return "clock " + startRun + " " + start + " " + String.join("|", ins) + " = " + String.join("|", outs) + " ## " + snapshot(m.run, m.tasks);
     }
 
+    static boolean LIFE = false;
     static String settleCase(boolean rich) { return settleCase(rich, false); }
     static String settleCase(boolean rich, boolean keeper) {
         int n = 2 + below(7);
@@ -836,7 +875,8 @@ public class gen_jvm_runloop_fixture {
         }
         m.run = new String[]{"Created", "Running", "Running", "AwaitingHuman", "Completed", "Failed"}[below(6)];
         String start = tasksText(m.tasks) ;
-        String startRun = m.run;
+        if (LIFE) { m.paused = below(4) == 0; m.spend = below(2) == 0; }
+        String startRun = m.run + (m.paused ? "@paused" : "") + (m.spend ? "@spend" : "");
         List<String> ins = new ArrayList<>(), outs = new ArrayList<>();
         int steps = 1 + below(5);
         for (int s = 0; s < steps; s++) {
@@ -845,6 +885,22 @@ public class gen_jvm_runloop_fixture {
             int cnt = below(4);
             for (int c = 0; c < cnt; c++) {
                 String id = below(25) == 0 ? "zz" : "t" + below(n);
+                if (LIFE && below(2) == 0) {
+                    int w = below(6);
+                    if (w == 0) inputs.add("K:-:pause:-");
+                    else if (w == 1) inputs.add("K:-:resume:-");
+                    else {
+                        List<String> parts = new ArrayList<>();
+                        int np = below(4);
+                        for (int q = 0; q < np; q++) {
+                            String pid = below(20) == 0 ? "zz" : "t" + below(n);
+                            if (w < 4) parts.add(pid + "~" + STATUSES[below(STATUSES.length)] + "~" + (below(2) == 0 ? "-" : "SPEND_CAP_STOP") + "~" + (below(2) == 0 ? "-" : "parked_" + q) + "~" + below(2));
+                            else parts.add(pid + "~" + (below(2) == 0 ? "Ready" : "Blocked") + "~" + (below(2) == 0 ? "-" : "WAITING_FOR_DEPENDENCIES") + "~" + (below(2) == 0 ? "-" : "Waiting_for_task_dependencies.") + "~" + (below(3) == 0 ? "-" : "r" + below(3)) + "~" + (below(2) == 0 ? 0 : below(300)));
+                        }
+                        inputs.add("K:-:" + (w < 4 ? "lift" : "rewind") + ":" + (parts.isEmpty() ? "-" : String.join("+", parts)));
+                    }
+                    continue;
+                }
                 if (keeper && below(2) == 0) {
                     String[] cmds = {"plan:engine", "plan:own", "esc:yes", "esc:no", "timeout", "uncertain", "human", "human"};
                     String cm = cmds[below(cmds.length)];
@@ -879,7 +935,7 @@ public class gen_jvm_runloop_fixture {
             ins.add(String.join(",", inputs));
             outs.add(step(m, inputs));
         }
-        return (keeper ? "keeper " : rich ? "reconcile " : "settle ") + startRun + " " + start + " " + String.join("|", ins) + " = " + String.join("|", outs) + " ## " + snapshot(m.run, m.tasks);
+        return (LIFE ? "lifecycle " : keeper ? "keeper " : rich ? "reconcile " : "settle ") + startRun + " " + start + " " + String.join("|", ins) + " = " + String.join("|", outs) + " ## " + snapshot(m.run, m.tasks);
     }
 
     public static void main(String[] args) {
@@ -890,5 +946,7 @@ public class gen_jvm_runloop_fixture {
         for (int c = 0; c < 3000; c++) System.out.println(dispatchCase());
         for (int c = 0; c < 3000; c++) System.out.println(systemCase());
         for (int c = 0; c < 3000; c++) System.out.println(clockCase());
+        LIFE = true;
+        for (int c = 0; c < 3000; c++) System.out.println(settleCase(true, true));
     }
 }

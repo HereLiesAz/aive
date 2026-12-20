@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
-    Artifact, Caps, Clock, Command, Config, Entry, Executor, Input, Observation, RunError,
-    RunMachine, SessionStatus, Spec, Spend, StepOutput, Task, TimeLimit, Verdict,
+    Artifact, Caps, Clock, Command, Config, Entry, Executor, Fresh, Input, Observation, Restore,
+    RunError, RunMachine, SessionStatus, Spec, Spend, StepOutput, Task, TimeLimit, Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -224,6 +224,52 @@ pub enum RunCommand {
     },
     /// `cancelWorkflow`.
     Cancel,
+    /// `setKeeperPause(true)`.
+    Pause,
+    /// `setKeeperPause(false)`.
+    Resume,
+    /// `liftSpendPause`.
+    LiftSpend {
+        /// What each parked task goes back to.
+        restores: Vec<RunRestore>,
+    },
+    /// `WorkflowRuntimeCoordinator.rewind`.
+    Rewind {
+        /// The tasks that start again, each as `WorkflowRunFactory.create` builds it.
+        fresh: Vec<RunFresh>,
+    },
+}
+
+/// Where one task parked by a spend stop goes back to (`PausedTaskSnapshot`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunRestore {
+    /// The task.
+    pub task: String,
+    /// The status it was stopped in.
+    pub status: TaskRunStatusKind,
+    /// Its blocking code then, empty for none.
+    pub code: String,
+    /// Its blocking message then.
+    pub message: String,
+    /// Its session was cancelled for the stop: it resumes as a new attempt.
+    pub resume_as_retry: bool,
+}
+
+/// A task as `WorkflowRunFactory.create` builds it for a rewind.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunFresh {
+    /// The task.
+    pub task: String,
+    /// Ready, or Blocked.
+    pub status: TaskRunStatusKind,
+    /// Its blocking code, empty for none.
+    pub code: String,
+    /// Its blocking message.
+    pub message: String,
+    /// `assignedRoleId`, empty for none.
+    pub role: String,
+    /// What the session stopped for the rewind spent after the last poll.
+    pub stopped_tokens: u64,
 }
 
 /// One task of a run as the machine is opened with it: its run state and the definition facts it reads.
@@ -716,6 +762,33 @@ impl NativeRunMachine {
                         Command::CompleteHumanApproval { task }
                     }
                     RunCommand::Cancel => Command::Cancel,
+                    RunCommand::Pause => Command::Pause,
+                    RunCommand::Resume => Command::Resume,
+                    RunCommand::LiftSpend { restores } => Command::LiftSpend {
+                        restores: restores
+                            .into_iter()
+                            .map(|r| Restore {
+                                task: r.task,
+                                status: r.status.into(),
+                                code: r.code,
+                                message: r.message,
+                                resume_as_retry: r.resume_as_retry,
+                            })
+                            .collect(),
+                    },
+                    RunCommand::Rewind { fresh } => Command::Rewind {
+                        fresh: fresh
+                            .into_iter()
+                            .map(|f| Fresh {
+                                task: f.task,
+                                status: f.status.into(),
+                                code: f.code,
+                                message: f.message,
+                                role: f.role,
+                                stopped_tokens: f.stopped_tokens,
+                            })
+                            .collect(),
+                    },
                 }),
                 RunStepInput::Reconcile { observation: o } => Input::Reconcile(Observation {
                     task: o.task,
@@ -956,6 +1029,52 @@ mod tests {
         assert_eq!(out.effects[0].kind, "CancelSession");
         assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Blocked));
         assert_eq!(out.deltas[0].held_attempts, Some(1));
+    }
+
+    #[test]
+    fn a_rewind_starts_the_chosen_tasks_again_and_a_pause_gates_dispatch() {
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![
+                task("a", TaskRunStatusKind::Completed),
+                task("b", TaskRunStatusKind::Failed),
+            ],
+            Vec::new(),
+            config(),
+        );
+        let out = machine
+            .step(vec![
+                RunStepInput::Keeper {
+                    command: RunCommand::Pause,
+                },
+                RunStepInput::Keeper {
+                    command: RunCommand::Rewind {
+                        fresh: vec![RunFresh {
+                            task: "b".into(),
+                            status: TaskRunStatusKind::Ready,
+                            code: String::new(),
+                            message: String::new(),
+                            role: String::new(),
+                            stopped_tokens: 7,
+                        }],
+                    },
+                },
+            ])
+            .unwrap();
+        let b = out.deltas.iter().find(|d| d.task == "b").unwrap();
+        assert_eq!(b.status, Some(TaskRunStatusKind::Ready));
+        assert_eq!(b.attempt, Some(2));
+        assert_eq!(b.tokens, Some(7));
+        assert!(out.effects.iter().all(|e| e.kind != "Prepare"));
+        // Not stopped by a spend cap: lifting it changes nothing.
+        let out = machine
+            .step(vec![RunStepInput::Keeper {
+                command: RunCommand::LiftSpend {
+                    restores: Vec::new(),
+                },
+            }])
+            .unwrap();
+        assert!(out.deltas.is_empty());
     }
 
     #[test]

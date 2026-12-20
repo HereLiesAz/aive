@@ -1069,6 +1069,87 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineLiftsASpendStopAsKotlinsLiftDoes() {
+        val workflow = com.hereliesaz.geministrator.workflow
+        var lifted = 0
+        for (seed in 1..300) {
+            val rng = Random(seed)
+            val ids = (0 until 2 + rng.nextInt(4)).map { TaskDefinitionId("t$it") }
+            val tasks = ids.map { TaskDefinition(id = it, name = it.value, objective = it.value, roleId = RoleDefinitionId("role")) }
+            // A parked task goes back to the state it was stopped in; a Blocked one would be settled by the machine as well.
+            val statuses = listOf(TaskRunStatus.Ready, TaskRunStatus.Running, TaskRunStatus.Completed, TaskRunStatus.AwaitingApproval)
+            val taskRuns = ids.associateWith { id ->
+                TaskRun(id = TaskRunId("r${id.value}"), taskDefinitionId = id, status = statuses[rng.nextInt(statuses.size)], assignedRoleId = null)
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L, taskRuns = taskRuns,
+            )
+            val cancelled = ids.filter { taskRuns.getValue(it).status == TaskRunStatus.Running && rng.nextBoolean() }.toSet()
+            val stopped = workflow.pauseRunForSpendCap(run, workflow.SpendCapTrip(com.hereliesaz.geministrator.domain.SpendCapKind.RunCost, 1.0, 2.0), cancelled, 5L)
+            val expected = workflow.liftSpendPause(stopped, 9L)
+            val restores = stopped.spendPause!!.taskSnapshots.map {
+                workflow.RunRestoreTask(it.taskDefinitionId, it.status, it.blockingReason?.code.orEmpty(), it.blockingReason?.message.orEmpty(), it.resumeAsRetry)
+            }
+            workflow.openRunMachine(definitionOf(tasks), stopped, spendStopped = true).use { machine ->
+                machine.step(listOf(workflow.RunInput.Keeper(workflow.RunCommand.LiftSpend(restores))))
+                assertEquals(workflow.runSnapshotInKotlin(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
+            }
+            lifted++
+        }
+        assertEquals(300, lifted)
+    }
+
+    @Test
+    fun aRunMachineRewindsTheChosenTasksAsTheCoordinatorDoes() {
+        val workflow = com.hereliesaz.geministrator.workflow
+        val a = TaskDefinitionId("a")
+        val b = TaskDefinitionId("b")
+        val c = TaskDefinitionId("c")
+        val role = RoleDefinitionId("role")
+        val tasks = listOf(
+            TaskDefinition(id = a, name = "a", objective = "a", roleId = role),
+            TaskDefinition(id = b, name = "b", objective = "b", roleId = role, dependsOn = listOf(a)),
+            TaskDefinition(id = c, name = "c", objective = "c", roleId = role, dependsOn = listOf(b)),
+        )
+        val definition = definitionOf(tasks)
+        for (seed in 1..200) {
+            val rng = Random(seed)
+            fun status(options: List<TaskRunStatus>) = options[rng.nextInt(options.size)]
+            val taskRuns = mapOf(
+                a to TaskRun(id = TaskRunId("ra"), taskDefinitionId = a, status = TaskRunStatus.Completed, assignedRoleId = role, attempt = 1 + rng.nextInt(2)),
+                b to TaskRun(id = TaskRunId("rb"), taskDefinitionId = b, status = status(listOf(TaskRunStatus.Running, TaskRunStatus.Failed, TaskRunStatus.Completed, TaskRunStatus.Escalated)), assignedRoleId = role, attempt = 1 + rng.nextInt(3)),
+                c to TaskRun(id = TaskRunId("rc"), taskDefinitionId = c, status = status(listOf(TaskRunStatus.Blocked, TaskRunStatus.Created, TaskRunStatus.Cancelled)), assignedRoleId = role, attempt = 1),
+            )
+            val run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L, taskRuns = taskRuns,
+            )
+            // The coordinator's rewind, without its sessions and gates.
+            val rewound = workflow.TaskRerunPlanner.rerunSet(definition, setOf(b)).filter { run.taskRuns[it]?.status != TaskRunStatus.Created }.toSet()
+            val fresh = WorkflowRunFactory.create(
+                definition = definition, workflowRunId = run.id, projectId = run.projectId, objective = run.objective, nowEpochMillis = 5L,
+                taskRunIdFactory = { id -> TaskRunId("${run.id.value}-${id.value}-r${(run.taskRuns[id]?.attempt ?: 0) + 1}") },
+            )
+            val reset = rewound.associateWith { id ->
+                val prior = run.taskRuns.getValue(id)
+                fresh.taskRuns.getValue(id).copy(attempt = prior.attempt + 1, usage = prior.usage)
+            }
+            val expected = WorkflowRunFactory.refreshReadiness(
+                definition, run.copy(taskRuns = run.taskRuns + reset, status = WorkflowRunStatus.Running), 5L,
+            )
+            val inputs = rewound.map { id ->
+                val f = fresh.taskRuns.getValue(id)
+                workflow.RunFreshTask(id, f.status, f.blockingReason?.code.orEmpty(), f.blockingReason?.message.orEmpty(), f.assignedRoleId?.value.orEmpty(), 0L)
+            }
+            workflow.openRunMachine(definition, run).use { machine ->
+                machine.step(listOf(workflow.RunInput.Tick(5L), workflow.RunInput.Keeper(workflow.RunCommand.Rewind(inputs))))
+                assertEquals(workflow.runSnapshotInKotlin(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
+            }
+        }
+    }
+
+    @Test
     fun aRunMachineAsksAboutAsManyReadyTasksAsTheConcurrencyPolicyHasSlotsFor() {
         var asked = 0
         for (seed in 1..300) {

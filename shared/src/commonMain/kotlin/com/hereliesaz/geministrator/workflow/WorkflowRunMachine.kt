@@ -122,7 +122,42 @@ internal sealed interface RunCommand {
 
     /** `cancelWorkflow`. */
     data object Cancel : RunCommand
+
+    /** `ApplicationRuntime.setKeeperPause(true)`: nothing new starts; a finished run is left alone. */
+    data object Pause : RunCommand
+
+    /** `ApplicationRuntime.setKeeperPause(false)`. */
+    data object Resume : RunCommand
+
+    /** `liftSpendPause`: [restores] are the run's `PausedTaskSnapshot`s. A run no spend cap stopped is left alone. */
+    data class LiftSpend(val restores: List<RunRestoreTask>) : RunCommand
+
+    /**
+     * `WorkflowRuntimeCoordinator.rewind`: [fresh] are the tasks of `TaskRerunPlanner.rerunSet` that had started, each as
+     * `WorkflowRunFactory.create` builds it. Kotlin stops their sessions and gates first and sends what those sessions spent.
+     */
+    data class Rewind(val fresh: List<RunFreshTask>) : RunCommand
 }
+
+/** Where a task parked by a spend stop goes back to (`PausedTaskSnapshot`). */
+internal data class RunRestoreTask(
+    val taskId: TaskDefinitionId,
+    val status: TaskRunStatus,
+    val code: String,
+    val message: String,
+    val resumeAsRetry: Boolean,
+)
+
+/** A task as `WorkflowRunFactory.create` builds it for a rewind. */
+internal data class RunFreshTask(
+    val taskId: TaskDefinitionId,
+    val status: TaskRunStatus,
+    val code: String,
+    val message: String,
+    val roleId: String,
+    /** What the session stopped for the rewind spent after the last poll. */
+    val stoppedTokens: Long,
+)
 
 /** Kotlin's verdict on a finished session's output; it reads the artifact bodies, so it decides. */
 internal enum class RunVerdict { Pass, GateTurnedBack, ContractViolated, Rejected }
