@@ -12,6 +12,8 @@ pub mod antagonist;
 pub mod hypha;
 pub mod mycelium;
 pub mod sphere;
+pub mod tardigrade;
+mod tint;
 
 use std::f32::consts::PI;
 

@@ -745,6 +745,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_count(
@@ -794,6 +796,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
     external fun ffi_aive_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_aive_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -929,6 +933,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes() and 0xFFFF) != 42053) {
@@ -2537,6 +2544,30 @@ public object FfiConverterSequenceTypeSporeRecord: FfiConverterRustBuffer<List<S
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds a memory clerk (`aive_core::mesh::tardigrade`, Kotlin `SpatialMeshBuilder.tardigrade`) in one call: its position,
+         * radius, seed and blur scale, whether it is collecting (it carries the spores it is fetching), and the builder's detail
+         * (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory and are read a chunk at a time.
+         */
+    @Throws(FfiException::class) fun `buildTardigradeMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `seed`: kotlin.Int, `blurScale`: kotlin.Float, `collecting`: kotlin.Boolean, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_tardigrade_mesh(
+    
+        
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterFloat.lower(`z`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterInt.lower(`seed`),
+        FfiConverterFloat.lower(`blurScale`),
+        FfiConverterBoolean.lower(`collecting`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
 }
     )
     }

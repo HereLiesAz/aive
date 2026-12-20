@@ -121,3 +121,36 @@ fn antagonist_per_creature() {
         );
     }
 }
+
+#[test]
+#[ignore = "a bench: run with --ignored --nocapture"]
+fn tardigrade_per_creature() {
+    use aive_core::mesh::tardigrade::{build, Clerk};
+    println!("one memory clerk (opaque, collecting), best of 5:");
+    println!("detail | vertices | MB    | ms");
+    for keep_every in [1, 2, 3] {
+        let mut best = f64::MAX;
+        let mut sink = VertexSink::new();
+        for _ in 0..5 {
+            sink = VertexSink::new();
+            let start = Instant::now();
+            build(
+                &Clerk {
+                    position: [1.0, 0.0, 2.0],
+                    radius: 0.3,
+                    seed: 1234,
+                    blur_scale: 1.0,
+                    collecting: true,
+                    keep_every,
+                },
+                &mut sink,
+            );
+            best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "{keep_every:6} | {:8} | {:5.2} | {best:.2}",
+            sink.vertex_count(),
+            (sink.float_count() * 4) as f64 / 1_048_576.0
+        );
+    }
+}

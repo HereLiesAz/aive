@@ -4,12 +4,10 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.MeshChunks
-import uniffi.aive_ffi.MeshChunks
 import uniffi.aive_ffi.buildAntagonistMesh
 import uniffi.aive_ffi.buildMyceliumMesh
-import uniffi.aive_ffi.MeshChunks
-import uniffi.aive_ffi.buildAntagonistMesh
 import uniffi.aive_ffi.buildMyceliumMeshBetween
+import uniffi.aive_ffi.buildTardigradeMesh
 
 /** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
 private const val NATIVE_MESH_CHUNK_FLOATS = 1_048_576
@@ -79,7 +77,6 @@ private fun meshBetween(cords: List<SpatialRenderCord>, keepEvery: Int, cinemati
 /** Hands the mesh to [sink] a chunk at a time, then lets the native memory go. */
 private fun pass(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit) {
     drain(mesh, sink)
-    return true
 }
 
 internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
@@ -88,6 +85,17 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
         buildAntagonistMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the Antagonist (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(mesh, sink)
+    return true
+}
+
+internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+    NativeCore.require()
+    val mesh = try {
+        buildTardigradeMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, collecting, keepEvery.toUInt())
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the memory clerk (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(mesh, sink)
     return true
