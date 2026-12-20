@@ -936,6 +936,8 @@ class ProviderBackedManagedSessionGateway(
                     current
                 }
                 is AgentEvent.Thinking -> current
+                // An action is memory's, not the session's state: the progress line that announced the call already moved the status.
+                is AgentEvent.ActionPerformed -> current
                 is AgentEvent.ArtifactProduced -> current.copy(
                     artifacts = current.artifacts.upsertArtifact(effectiveEvent.artifact),
                 )
@@ -1745,6 +1747,8 @@ class ProviderBackedManagedSessionGateway(
         is AgentEvent.Message -> "message:${runId.value}:${content}"
         is AgentEvent.Thinking -> "thinking:${runId.value}:${content}"
         is AgentEvent.ArtifactProduced -> "artifact:${runId.value}:${artifact.identityKey()}"
+        is AgentEvent.ActionPerformed ->
+            "action:${runId.value}:${action.operation}:${action.startedAt}:${action.finishedAt}:${action.isError}:${action.args}:${action.resultText}"
         is AgentEvent.Completed -> "completed:${runId.value}"
         is AgentEvent.Failed -> "failed:${runId.value}:${reason}"
         is AgentEvent.UsageReported ->

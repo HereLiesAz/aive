@@ -69,9 +69,9 @@ class SessionActivityFeeds(
         val (kind, text) = when (event) {
             is AgentEvent.Thinking -> SessionActivityKind.Thinking to event.content
             is AgentEvent.Progress -> SessionActivityKind.Progress to event.message
-            // Messages are conversation, not activity; the rest are state, shown elsewhere.
+            // Messages are conversation, not activity; the rest are state, shown elsewhere (an action's own progress line is the activity).
             is AgentEvent.Message, is AgentEvent.PlanGenerated, is AgentEvent.PlanApproved,
-            is AgentEvent.ArtifactProduced, is AgentEvent.Completed, is AgentEvent.Failed,
+            is AgentEvent.ActionPerformed, is AgentEvent.ArtifactProduced, is AgentEvent.Completed, is AgentEvent.Failed,
             is AgentEvent.UsageReported -> return
         }
         record(handle.activityKey(), kind, text)

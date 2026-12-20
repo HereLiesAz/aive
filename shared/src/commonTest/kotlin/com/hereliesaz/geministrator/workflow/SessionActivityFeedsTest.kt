@@ -95,6 +95,16 @@ class SessionActivityFeedsTest {
         feeds.record(handle, AgentEvent.Progress(runId, "Running tests", 0.5f))
         feeds.record(handle, AgentEvent.Failed(runId, "broke"))
         feeds.record(handle, AgentEvent.Completed(runId))
+        feeds.record(
+            handle,
+            AgentEvent.ActionPerformed(
+                runId,
+                com.hereliesaz.geministrator.providers.ActionRecord(
+                    "mcp:mcp-a/b", kotlinx.serialization.json.JsonObject(emptyMap()), "result", false,
+                    com.hereliesaz.geministrator.providers.ActionGate.None, false, 1L, 2L,
+                ),
+            ),
+        )
 
         assertEquals(
             listOf(

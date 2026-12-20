@@ -32,6 +32,11 @@ enum class MemorySourceKind {
     Message,
     AgentNote,
     Artifact,
+    /**
+     * Something an agent did that the app saw whole (an MCP tool call), as the canonical text of [ActionFrameText]. Only a chunk of
+     * this kind is an action frame: the same words typed as a message are a message ([ActionFrameText.of]).
+     */
+    Action,
     Failure,
     Other,
 }

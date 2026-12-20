@@ -186,6 +186,16 @@ sealed interface AgentEvent {
         val artifact: ProviderArtifact,
     ) : AgentEvent
 
+    /**
+     * The agent did something that is not text, and the app saw it whole: an MCP tool call with its exact arguments and the server's
+     * raw result ([ActionRecord]). It is memory's raw material for macros (docs/architecture/HABITS_AS_MEMORY.md): banked as an
+     * Action part of the chat, whole. It follows the [Progress] line that announced the call and never replaces it.
+     */
+    data class ActionPerformed(
+        override val runId: ProviderRunId,
+        val action: ActionRecord,
+    ) : AgentEvent
+
     data class Completed(
         override val runId: ProviderRunId,
     ) : AgentEvent

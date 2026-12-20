@@ -116,6 +116,8 @@ class McpToolLoop(
         toolbox: McpToolbox,
         isCancelled: () -> Boolean = { false },
         onCall: suspend (ToolCall) -> Unit = {},
+        /** Asked once a call has run, with what it returned: the call's own exact arguments and the host's outcome. Not asked for a call that did not run. */
+        onResult: suspend (ToolCall, McpToolOutcome) -> Unit = { _, _ -> },
     ): Outcome {
         val rounds = mutableListOf<ToolRound>()
         val outcomes = mutableListOf<McpToolOutcome>()
@@ -158,6 +160,7 @@ class McpToolLoop(
                             onCall(call)
                             val outcome = toolbox.call(call.name, call.arguments)
                             outcomes += outcome
+                            onResult(call, outcome)
                             ToolCallResult(call.id, call.name, outcome.text, outcome.isError)
                         }
                     }
