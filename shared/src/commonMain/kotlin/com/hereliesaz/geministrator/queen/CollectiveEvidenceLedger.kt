@@ -65,7 +65,7 @@ internal enum class DeclaredBasis { Observation, Inference, Opinion }
 internal data class EvidenceLocalTest(
     val exitCode: Int, val timedOut: Boolean, val started: Boolean,
     val checkoutCommit: String? = null,
-    /** Host-recorded binding to the exact durable report and run/project; legacy receipts remain local-only here. */
+    /** Host-recorded binding to the exact durable report and run/project; without it a receipt is local-only here. */
     val runScopeDigest: String? = null,
     val reportId: ArtifactId? = null,
     val reportFingerprint: String? = null,

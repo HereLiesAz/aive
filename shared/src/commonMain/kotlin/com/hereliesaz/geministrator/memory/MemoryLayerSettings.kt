@@ -107,10 +107,10 @@ class MemoryLayerSettingsStore(
     }
 
     /**
-     * Settings that exist but cannot be read (a newer version's value, damage) must not silently become
+     * Settings that exist but cannot be read (a newer build's value, damage) must not silently become
      * the defaults without a trace. The layer is always on, so it runs on the defaults meanwhile; the stored text is left
-     * as it is (backed up before the first change), and [unreadable] says so. Absent settings are the defaults. An old `enabled` or
-     * `proceduralTraceCaptureEnabled` key is ignored: memory and habit learning are on regardless.
+     * as it is (backed up before the first change), and [unreadable] says so. Absent settings are the defaults. Keys this
+     * version does not define are ignored.
      */
     private fun load(): MemoryLayerSettings {
         val raw = settings.getStringOrNull(key) ?: return MemoryLayerSettings()

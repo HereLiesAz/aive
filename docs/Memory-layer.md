@@ -688,7 +688,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on (the old `enabled` and `proceduralTraceCaptureEnabled` settings were removed and a stored value is ignored). It has the keeper's controls over what
+- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on (the old `enabled` and `proceduralTraceCaptureEnabled` settings were removed). It has the keeper's controls over what
   is held: **Export as notes** (`MemoryWebExport`) and **Export as one
   file** (JSON), and a passphrase-sealed **Back up now** and **Restore from a
   file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
@@ -728,7 +728,7 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Not for AssociationLinker (embeddings) |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
-programmatically and the reason is reported. Settings carry the consolidation `policy`. There is no pause and no "consolidate now": the layer consolidates by itself; an old stored `consolidationPaused` is ignored. Changes apply between packets.
+programmatically and the reason is reported. Settings carry the consolidation `policy`. There is no pause and no "consolidate now": the layer consolidates by itself. Changes apply between packets.
 
 ### Storage
 
@@ -741,13 +741,12 @@ validates every reference. The lineage DAG, project membership and the bank list
 entry and declined cluster; each row holds the full record as JSON plus indexed columns (node kind,
 edge endpoints and relation, episode) for querying. A commit is one transaction containing only its
 own rows. Queries are generated as suspend functions so the same store runs on the browser's
-asynchronous worker driver. `SettingsMemoryStore` remains for browsers without OPFS and as the source
-of the one-time import.
+asynchronous worker driver. `SettingsMemoryStore` remains for browsers without OPFS.
 
 On the web each bank is its own database in the Origin Private File System, opened in its own worker
 (`shared/memory-worker/`, named `bank-<stem>`, with its own `opfs-sahpool` pool so banks never share a
 lock; the official SQLite WebAssembly build needs no COOP/COEP headers). `openWebMemoryBanks` creates
-or migrates each schema through `PRAGMA user_version`. A browser without OPFS keeps each bank under its
+each schema through `PRAGMA user_version`. A browser without OPFS keeps each bank under its
 own browser-storage keys. A second tab cannot open a database while the first holds it; it gets
 memory that lasts only for the session rather than a second copy that would diverge.
 

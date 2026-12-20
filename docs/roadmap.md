@@ -19,10 +19,9 @@ Release blockers, in order:
 
 1. Android on-device acceptance run (see "Make one complete workflow actually work end-to-end").
 2. Live GitHub dispatch through the app (P1 — Provider system).
-3. Memory store split verified on Android (P1 — Persistence and recovery).
-4. Themed Android icon validated (P2 — Brand and release polish).
-5. Distributed compute hidden from the 1.0 Google Play build (done: `DISTRIBUTED_COMPUTE_AVAILABLE` is `false` in `androidApp/src/play`).
-6. Remote access relay Worker deployed (`relay/`, `cd relay && npx wrangler@4 deploy`): the Android GitHub build now shows Remote access, and its default relay URL has no Worker behind it until that is done (a keeper can enter their own relay). The Google Play build hides it behind a platform note.
+3. Themed Android icon validated (P2 — Brand and release polish).
+4. Distributed compute hidden from the 1.0 Google Play build (done: `DISTRIBUTED_COMPUTE_AVAILABLE` is `false` in `androidApp/src/play`).
+5. Remote access relay Worker deployed (`relay/`, `cd relay && npx wrangler@4 deploy`): the Android GitHub build now shows Remote access, and its default relay URL has no Worker behind it until that is done (a keeper can enter their own relay). The Google Play build hides it behind a platform note.
 
 Crash/ANR reporting is opt-in (off by default) and disclosed in `docs/PRIVACY.md`; that item is done.
 
@@ -90,9 +89,6 @@ The Aive is the intelligence; specialists are its cognitive organs. The persiste
 
 ### P1 — Provider system
 - [ ] Verify the app's own dispatch path end to end against live GitHub: `workflow_dispatch` with `run-name` lookup, plan approval of the workflow install, and resume after restart. Automated regression coverage now exercises that complete durable sequence—including a mid-run provider recreation with no redispatch—but a live external run through the app is still required before ticking this item. Its checklist is in `docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md` ("Manual acceptance runs").
-
-### P1 — Persistence and recovery
-- [ ] Memory: verify the one-time split of the old shared store on Android and desktop (not yet run on a device or a desktop install).
 
 ### P2 — Brand and release polish
 - [ ] Validate monochrome/themed Android icon on supported launchers.
@@ -167,7 +163,6 @@ Tests and CI
 - [x] Desktop installer legs in `multiplatform.yml` now run `:shared:desktopTest` and `:desktopApp:test` on Windows and macOS before packaging (added 2026-12-18; the workflow has not yet run on a runner, so the first main push confirms it).
 
 Data safety
-- [ ] The 0.x to 1.0 memory-store split has only been run on web (Persistence and recovery above). Run it on an Android device and a desktop install holding an old store before release.
 
 ### Major
 Correctness

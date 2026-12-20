@@ -9,9 +9,9 @@ import kotlin.test.assertTrue
 
 class MemoryLayerSettingsTest {
     @Test
-    fun settingsStoredBeforeTheFormationSettingsExistedLoadWithTheDefaults() {
+    fun settingsWithoutFormationSettingsLoadWithTheDefaults() {
         val map = MapSettings()
-        map.putString(MemoryLayerSettingsStore.DEFAULT_KEY, """{"enabled":true,"proceduralTraceCaptureEnabled":true}""")
+        map.putString(MemoryLayerSettingsStore.DEFAULT_KEY, """{}""")
         val loaded = MemoryLayerSettingsStore(map).state.value
         assertEquals(com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(), loaded.habitFormation)
         assertEquals(3, loaded.habitFormation.minRuns)
@@ -111,37 +111,9 @@ class MemoryLayerSettingsTest {
     }
 
     @Test
-    fun settingsStoredBeforeRetentionWasRemovedStillLoadAndNothingIsRemovedByThem() {
-        val settings = MapSettings()
-        // An earlier version stored a raw-history cap. It is ignored now: there is no retention, so nothing ages out.
-        settings.putString(
-            MemoryLayerSettingsStore.DEFAULT_KEY,
-            """{"enabled":true,"consolidationPaused":true,"rawRetention":{"mode":"CapByAge","maxAgeMillis":1},"rawRetentionByProject":{"p":{"mode":"CapBySize","maxCharacters":5}}}""",
-        )
-        val store = MemoryLayerSettingsStore(settings)
-        assertEquals(false, store.unreadable.value)
-    }
-
-    @Test
-    fun settingsStoredWithTheRemovedPauseKeyStillLoadAndTheKeyIsDroppedOnTheNextSave() {
-        val settings = MapSettings()
-        // An earlier version had a Pause consolidation switch. There is none now: the layer consolidates by itself, so the key is ignored.
-        settings.putString(
-            MemoryLayerSettingsStore.DEFAULT_KEY,
-            """{"enabled":true,"consolidationPaused":true,"subgraphRecall":true}""",
-        )
-        val store = MemoryLayerSettingsStore(settings)
-        assertEquals(false, store.unreadable.value)
-        assertEquals(true, store.state.value.subgraphRecall)
-        store.update { it.copy(subgraphRecall = false) }
-        assertEquals(false, settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, "").contains("consolidationPaused"))
-        assertEquals(false, MemoryLayerSettingsStore(settings).state.value.subgraphRecall)
-    }
-
-    @Test
     fun unreadableSettingsFailSafeAndAreNotOverwrittenUntilTheKeeperChangesThem() {
         val settings = MapSettings()
-        val stored = """{"enabled":true,"engines":"""
+        val stored = """{"engines":"""
         settings.putString(MemoryLayerSettingsStore.DEFAULT_KEY, stored)
 
         val store = MemoryLayerSettingsStore(settings)
@@ -155,21 +127,5 @@ class MemoryLayerSettingsTest {
         assertEquals(false, store.unreadable.value)
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.UNREADABLE_BACKUP_KEY, ""))
         assertTrue(MemoryLayerSettingsStore(settings).state.value.subgraphRecall)
-    }
-
-    @Test
-    fun settingsStoredWithMemoryOffOrHabitLearningOffStillLoadAndAreIgnored() {
-        val settings = MapSettings()
-        // Earlier versions had a Remember switch and a Learn habits switch. Neither exists: memory and habit learning are always on.
-        settings.putString(
-            MemoryLayerSettingsStore.DEFAULT_KEY,
-            """{"enabled":false,"proceduralTraceCaptureEnabled":false,"subgraphRecall":true}""",
-        )
-        val store = MemoryLayerSettingsStore(settings)
-        assertEquals(false, store.unreadable.value)
-        assertEquals(true, store.state.value.subgraphRecall)
-        store.update { it.copy(subgraphRecall = false) }
-        val saved = settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, "")
-        assertEquals(false, saved.contains("\"enabled\"") || saved.contains("proceduralTraceCaptureEnabled"))
     }
 }

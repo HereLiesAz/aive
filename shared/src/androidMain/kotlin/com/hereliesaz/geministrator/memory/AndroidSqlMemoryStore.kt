@@ -5,7 +5,7 @@ import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.hereliesaz.geministrator.memory.db.MemoryDatabase
 
-/** Opens (creating or upgrading) the Android memory database in the app's database directory. */
+/** Opens (creating it if absent) the Android memory database in the app's database directory. */
 fun androidSqlMemoryStore(context: Context, name: String = "aive-memory.db", allowExternalReferences: Boolean = false): SqlMemoryStore =
     SqlMemoryStore(AndroidSqliteDriver(MemoryDatabase.Schema.synchronous(), context, name), allowExternalReferences = allowExternalReferences)
 

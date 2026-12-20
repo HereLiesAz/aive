@@ -13,11 +13,11 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 
 // Each project's memory bank is its own worker, named "bank-<stem>", with its own OPFS pool and
-// database (separate pools also mean separate locks). An unnamed worker opens the old shared
-// database, which is read once to split it into banks and otherwise left untouched as the backup.
+// database (separate pools also mean separate locks).
 const BANK = self.name && self.name.startsWith("bank-") ? self.name.slice("bank-".length) : null;
-const DATABASE_PATH = BANK ? `/aive-memory-${BANK}.db` : "/aive-memory.db";
-const POOL_NAME = BANK ? `aive-memory-${BANK}` : "aive-memory";
+if (!BANK) throw new Error(`Memory worker needs a bank name ("bank-<stem>"), got "${self.name}"`);
+const DATABASE_PATH = `/aive-memory-${BANK}.db`;
+const POOL_NAME = `aive-memory-${BANK}`;
 
 const OPFS_UNAVAILABLE = "OPFS_UNAVAILABLE";
 

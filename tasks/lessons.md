@@ -336,3 +336,16 @@ A reviewer, gate or helper agent that gives a separate context, parallel work, a
 ## A worktree's submodule pointer is not part of the change
 
 An agent's `git add -A` committed its worktree's stale `external/otherwise` pointer (the pre-0.6.0 commit) and silently reverted the engine pin while its PR was about something else (#1459, reverted by #1461). Rules: before committing, run `git status --short` and unstage any `external/` entry you did not mean to change (`git restore --staged external/otherwise`); check a merged PR's file list for gitlinks (`git diff --stat` shows a one-line `external/otherwise` change). Any agent brief that says "commit everything" must say this.
+
+## When the owner says compatibility does not matter, remove it in the same change
+
+The app is below 1.0 and nobody uses it, and the owner said so ("you do not need to worry about backwards compatibility"). I still kept reading old settings keys, old store formats and old schema versions, and asked whether to remove each one. The owner had already answered; asking again was friction, and the shims stayed in the tree.
+
+- Once the owner says old data does not matter, delete the code whose only job is to read it, in the same change, and delete the tests that only pin it. Do not ask per item.
+- Keep what is not backwards compatibility: validation of untrusted imports, rejecting data from a newer build, crash recovery of the current version's own state, cross-platform differences, and protocol compatibility with external hosts.
+- Report what was kept because it was ambiguous, with the reason, instead of asking before the work.
+
+~~~text
+Old: "The ignored legacy keys are still in the tree. Should I remove them?"
+New: remove them, say what was removed, list what was kept and why.
+~~~

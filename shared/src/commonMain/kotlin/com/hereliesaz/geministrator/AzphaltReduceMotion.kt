@@ -23,8 +23,7 @@ object AzphaltMotion {
     var platformReduceMotion: Boolean by mutableStateOf(false)
 
     /**
-     * How much motion the keeper wants, 0 (none) to 1 (all), remembered on this device. A keeper who had turned Reduce motion on before this
-     * was a range gets 0; one who had not gets 1.
+     * How much motion the keeper wants, 0 (none) to 1 (all), remembered on this device; all of it until the keeper lowers it.
      */
     var keeperMotion: Float by mutableStateOf(loadKeeperMotion())
         private set
@@ -37,7 +36,7 @@ object AzphaltMotion {
     val reduceMotion: Boolean
         get() = motionScale < STILL_BELOW
 
-    /** Whether the keeper has the motion all the way down (the old switch's "on"). */
+    /** Whether the keeper has the motion all the way down (motion at none). */
     val keeperReduceMotion: Boolean
         get() = keeperMotion < STILL_BELOW
 
@@ -47,14 +46,7 @@ object AzphaltMotion {
         settings.putFloat(KEEPER_MOTION_KEY, next)
     }
 
-    /** The old two-state switch, kept for callers that still have one: on is none, off is all. */
-    fun updateKeeperReduceMotion(on: Boolean) = updateKeeperMotion(if (on) 0f else 1f)
-
-    private fun loadKeeperMotion(): Float {
-        val stored = settings.getFloat(KEEPER_MOTION_KEY, Float.NaN)
-        if (!stored.isNaN()) return stored.coerceIn(0f, 1f)
-        return if (settings.getBoolean(KEEPER_REDUCE_MOTION_KEY, false)) 0f else 1f
-    }
+    private fun loadKeeperMotion(): Float = settings.getFloat(KEEPER_MOTION_KEY, 1f).coerceIn(0f, 1f)
 
     /** Below this much motion a thing holds still rather than moving a little. */
     const val STILL_BELOW: Float = 0.05f
@@ -62,7 +54,6 @@ object AzphaltMotion {
     /** From this much motion up, the memory clerks walk the network; below it they stay where they are. */
     const val CLERKS_WALK_FROM: Float = 0.5f
 
-    private const val KEEPER_REDUCE_MOTION_KEY = "aive.appearance.reduce-motion.v1"
     private const val KEEPER_MOTION_KEY = "aive.appearance.motion.v2"
 }
 
