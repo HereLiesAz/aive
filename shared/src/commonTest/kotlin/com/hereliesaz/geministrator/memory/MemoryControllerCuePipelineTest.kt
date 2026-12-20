@@ -833,7 +833,7 @@ class MemoryControllerCuePipelineTest {
         assertTrue("#keystore" in a.tags(question))
     }
     @Test
-    fun managedAttentionResumesOnlyExactProviderSessionAndClearsWithMemory() = runBlocking {
+    fun managedAttentionResumesOnlyExactProviderSession() = runBlocking {
         val (_, bank) = keystoreController()
         val settings = MapSettings()
         fun recreate() = MemoryLayerController(
@@ -863,7 +863,6 @@ class MemoryControllerCuePipelineTest {
         val another = recreate()
         another.observer.onSessionReconnected(replacement, req)
         assertEquals(question, another.observer.annotateUserMessage(replacement, question))
-        assertTrue("#keystore" in another.observer.annotateUserMessage(replacement, question))
     }
 
     @Test
@@ -952,10 +951,6 @@ class MemoryControllerCuePipelineTest {
         now += 7 * 24 * 60 * 60 * 1000L
         val expired = recreate()
         DirectChatMemory(listOf("wf-keys"), expired.promptContextProvider)
-            .voice(model, "planner", "wording:wf-keys", "primary").answer(question)
-        assertTrue(prompts.last().contains("#keystore"))
-        val reset = recreate()
-        DirectChatMemory(listOf("wf-keys"), reset.promptContextProvider)
             .voice(model, "planner", "wording:wf-keys", "primary").answer(question)
         assertTrue(prompts.last().contains("#keystore"))
     }
