@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The hive [run] follows: the definition it recorded when it started (with the job and criteria edits
- * it took), else the saved hive under its id for a run saved before runs recorded one. The saved hive
+ * it took), else the saved hive under its id (an imported run carries none). The saved hive
  * can be changed while the run is live, so a run is never resumed against it when it has its own copy.
  */
 internal suspend fun WorkflowPersistence.definitionFor(run: WorkflowRun): WorkflowDefinition? =

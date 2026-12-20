@@ -509,13 +509,6 @@ data class MemoryRecallHit(
     /** Where the memory came from and how it reaches the reading workflow. Set by workflow-bank recall. */
     val provenance: MemoryHitProvenance? = null,
     /**
-     * Set when the hit is the current version of a contrast resolved by a deliberation an older release
-     * absorbed: that deliberation, the side not chosen (now history) and how often it has been recalled
-     * since. Nothing writes one now (a contrast is folded by a bridge); recall still reads it, as a single
-     * memory.
-     */
-    val resolution: MemoryResolvedHistory? = null,
-    /**
      * The summary of each link between this hit and a memory delivered with it (another hit or a
      * divergent partner), written when the link was consolidated ([MemoryPairSummaries]).
      */
@@ -536,14 +529,6 @@ data class MemoryPairSummary(
     val relation: MemoryRelationKind,
     val partner: MemoryNodeId,
     val summary: MemoryNode,
-)
-
-@Serializable
-data class MemoryResolvedHistory(
-    val deliberation: MemoryNode,
-    val notChosen: List<MemoryNode>,
-    /** Recalls of this memory recorded so far (add-only access events). */
-    val accessCount: Int,
 )
 
 /**

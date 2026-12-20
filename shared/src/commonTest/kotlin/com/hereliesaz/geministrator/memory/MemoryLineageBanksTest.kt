@@ -301,7 +301,6 @@ class MemoryLineageBanksTest {
         val current = w.memory.recallFor("wf", "billing orders").single()
         assertTrue(current.node.id.value.startsWith("bridge:"))
         assertTrue(current.conflicts.isEmpty(), "a folded contrast is recalled as one memory")
-        assertNull(current.resolution, "nothing here was resolved by a recorded deliberation")
         assertEquals("wf", current.node.metadata[PRODUCED_BY_WORKFLOW])
         // History: the two sides and the bridge, all kept.
         assertEquals(setOf("c1", "c2", "c3"), view.read().historyOf(current.node.id).filter { it.kind == MemoryNodeKind.Context }.map { it.id.value }.toSet())

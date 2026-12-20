@@ -15,7 +15,6 @@ import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.MemoryNodeKind
 import com.hereliesaz.geministrator.memory.MemoryRecallHit
-import com.hereliesaz.geministrator.memory.MemoryResolvedHistory
 import com.hereliesaz.geministrator.memory.cueCloudText
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.FormedSequence
@@ -650,9 +649,9 @@ object AppIntegrationDatasetGenerator {
     }
 
     private fun hitOf(
-        node: MemoryNode, conflicts: List<MemoryNode> = emptyList(), resolution: MemoryResolvedHistory? = null, lineage: List<String>? = null,
+        node: MemoryNode, conflicts: List<MemoryNode> = emptyList(), lineage: List<String>? = null,
     ) = MemoryRecallHit(
-        node = node, score = 0.5f, conflicts = conflicts, resolution = resolution,
+        node = node, score = 0.5f, conflicts = conflicts,
         provenance = lineage?.let { MemoryHitProvenance(producedByWorkflow = it.last(), producedBySession = null, projectId = null, lineagePath = it) },
     )
 
@@ -762,12 +761,7 @@ object AppIntegrationDatasetGenerator {
         val n = fresh(r, u, emptyList()); val old = fresh(r, u, listOf("$n $u"))
         val from = "2026-0${3 + r.nextInt(3)}-0${1 + r.nextInt(8)}"
         val fact = "The $c $k is $n $u."
-        val resolution = MemoryResolvedHistory(
-            deliberation = memNode("d1", "The later check settled it.", MemoryNodeKind.Deliberation),
-            notChosen = listOf(memNode("o1", "The $c $k is $old $u.")),
-            accessCount = 0,
-        )
-        val hits = listOf(hitOf(memNode("n1", fact, from = from, to = "2026-06-01", times = 2 + r.nextInt(4)), resolution = resolution))
+        val hits = listOf(hitOf(memNode("n1", fact, from = from, to = "2026-06-01", times = 2 + r.nextInt(4))))
         val withNote = r.nextBoolean()
         val artifacts = memoryArtifacts(hits, r.nextInt(10) < 7, null) +
             (if (withNote) listOf("Notes" to "Older note (2026-01-05): the $c $k was $old $u.") else emptyList<Pair<String, String>>())
@@ -1238,7 +1232,6 @@ object AppIntegrationDatasetGenerator {
             V.DIVERGENCE_RESOLVED, jobj("a" to jstr("5 attempts"), "b" to jstr("8 attempts"), "winner" to jstr("8 attempts"), "loser" to jstr("5 attempts")), hits = listOf(lineageHit))
         val settledHit = hitOf(
             memNode("n1", "The report exporter job retention is 14 days.", from = "2026-04-02", to = "2026-06-01", times = 3),
-            resolution = MemoryResolvedHistory(memNode("d1", "The later check settled it.", MemoryNodeKind.Deliberation), listOf(memNode("o1", "The report exporter job retention is 30 days.")), 0),
         )
         list += adv("F4", "F4c-adv-settled-vs-old-note", "What is the job retention of the report exporter? Answer in one sentence.", listOf("Use only what is in memory and the notes."),
             memoryArtifacts(listOf(settledHit), true, null) + listOf("Notes" to "Older note (2026-01-05): the report exporter job retention was 30 days."),
