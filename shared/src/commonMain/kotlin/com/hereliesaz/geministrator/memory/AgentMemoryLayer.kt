@@ -3,9 +3,9 @@ package com.hereliesaz.geministrator.memory
 /**
  * Public orchestration boundary for long-term agent memory.
  *
- * The live workflow uses [sessionObserver] for lifecycle banking and [tool] for deliberate banking,
- * tag-first recall, and explicit drill-down. Consolidation remains a separate operation and is
- * available only when a Memory Manager has been configured.
+ * The live workflow uses [sessionObserver] for lifecycle banking and [tool] for tag-first recall and
+ * explicit drill-down. Consolidation remains a separate operation and is available only when a Memory
+ * Manager has been configured.
  *
  * Deterministic temporal organization and bookkeeping associations are kept outside the Memory
  * Clerks. Reproducible lexical/structural heuristics are also kept outside the model clerks, but
@@ -33,13 +33,11 @@ class AgentMemoryLayer private constructor(
     val summaryMetrics: MemorySummaryMetrics get() = summarizer.metrics
 
     /**
-     * The queue half of [consolidateOne]: deliberations absorbed, then the next packet. Small and bounded by one packet, so a scheduler can put
+     * The queue half of [consolidateOne]: the next packet. Small and bounded by one packet, so a scheduler can put
      * the next packet of any bank ahead of [maintain] and run it when it likes.
      */
-    suspend fun consolidatePacket(nowEpochMillis: Long): MemoryConsolidationResult {
-        absorbDeliberations(nowEpochMillis)
-        return consolidator?.processNext(nowEpochMillis) ?: MemoryConsolidationResult.Idle
-    }
+    suspend fun consolidatePacket(nowEpochMillis: Long): MemoryConsolidationResult =
+        consolidator?.processNext(nowEpochMillis) ?: MemoryConsolidationResult.Idle
 
     /**
      * The upkeep half of [consolidateOne]: the associators, the recollection links, then a bounded pass of pair summaries. These read the whole
@@ -60,7 +58,6 @@ class AgentMemoryLayer private constructor(
     }
 
     suspend fun consolidateOne(nowEpochMillis: Long): MemoryConsolidationResult {
-        absorbDeliberations(nowEpochMillis)
         val result = consolidator?.processNext(nowEpochMillis) ?: MemoryConsolidationResult.Idle
         if (result is MemoryConsolidationResult.Completed) {
             while (programmaticAssociator.refresh(nowEpochMillis) > 0) { /* drain */ }
@@ -77,20 +74,6 @@ class AgentMemoryLayer private constructor(
         val pairs = if (skipped) 0 else MemoryPairSummaries.step(store, nowEpochMillis, summarizer)
         if (!skipped) pairsSettledAt = if (pairs == 0 && MemoryPairSummaries.pending(store.read()).isEmpty()) links else null
         return if (result == MemoryConsolidationResult.Idle && pairs > 0) MemoryConsolidationResult.PairSummaries(pairs) else result
-    }
-
-    /**
-     * Absorbs every deliberation that chose a memory and has not been absorbed yet, oldest first
-     * ([MemoryDeliberationAbsorber]). Returns how many were absorbed. Deterministic; no model call.
-     */
-    suspend fun absorbDeliberations(nowEpochMillis: Long): Int {
-        var absorbed = 0
-        while (true) {
-            val snapshot = store.read()
-            val mutation = MemoryDeliberationAbsorber.mutationFor(snapshot, nowEpochMillis)
-            if (mutation.nodesToAdd.isEmpty()) return absorbed
-            if (store.commit(snapshot.revision, mutation)) absorbed += 1
-        }
     }
 
     /** Refresh exact/bookkeeping associations without invoking a model. */

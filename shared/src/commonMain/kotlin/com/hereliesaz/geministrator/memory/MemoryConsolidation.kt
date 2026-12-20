@@ -326,7 +326,10 @@ class MemoryConsolidator(
                 continue
             }
 
-            val validated = try {
+            // A bridge fold is the engine's own: no clerk is asked, since a clerk would have to choose a wording.
+            val validated = if (plan.bridge != null) {
+                plan.bridge.batch(plan.packet, nowEpochMillis)
+            } else try {
                 manager.process(plan.packet)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -402,10 +405,15 @@ class MemoryConsolidator(
                 // a fitted version that no longer states its sources' values is declined, never superseding.
                 if (entry.stage == MemoryConsolidationStage.Condensation) {
                     val committed = fitted.nodesToAdd.firstOrNull()
-                    if (committed != null &&
-                        memoryClaimSignature(committed.text) != memoryClaimSignature(plan.packet.items.first().text)
-                    ) {
+                    if (committed != null && memoryClaimSignature(committed.text) != memoryClaimSignature(plan.claimText)) {
                         val reason = "Condensation fitted to its size limit no longer restates its sources' values"
+                        decline(processing, requireNotNull(plan.clusterKey), reason)
+                        return MemoryConsolidationResult.Declined(entry.id, reason)
+                    }
+                    // A bridge fold that lost one of its two sides to the size limit would have picked the other:
+                    // the pair stays side by side, marked, until a memory that fits says both.
+                    if (committed != null && plan.bridge?.terms != null && !MemoryContrast.statesFillers(plan.bridge.terms, committed.text)) {
+                        val reason = "Bridge fold fitted to its size limit no longer says both values"
                         decline(processing, requireNotNull(plan.clusterKey), reason)
                         return MemoryConsolidationResult.Declined(entry.id, reason)
                     }
@@ -497,6 +505,41 @@ class MemoryConsolidator(
                 .filter { it.status != MemoryQueueStatus.Complete && it.id != entry.id }
                 .mapTo(linkedSetOf()) { it.episodeId }
             val declined = snapshot.declinedCondensations.toHashSet()
+            // A later memory that says both sides of a contrasting pair folds the pair with it, before any ordinary cluster.
+            snapshot.bridgeFolds(policy, entry.episodeId, protectedEpisodeIds, episode.projectId).firstNotNullOfOrNull { fold ->
+                val items = fold.members.map(MemoryNode::asWorkItem)
+                if (items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@firstNotNullOfOrNull null
+                val clusterKey = items.clusterKey()
+                PacketPlan(
+                    packet = MemoryWorkPacket(
+                        queueId = entry.id,
+                        episodeId = entry.episodeId,
+                        stage = entry.stage,
+                        packetKey = "bridge-${clusterKey.hashCode().toString(16)}",
+                        items = items,
+                        instruction = BRIDGE_INSTRUCTION,
+                    ),
+                    consumed = items.size,
+                    hasMore = true,
+                    condensationKind = fold.bridge.kind,
+                    clusterKey = clusterKey,
+                    bridge = BridgeFold(fold.terms, fold.bridge.text),
+                )
+            }?.let { return it }
+            // A newest member that states what its older members differ on carries the result in its own words.
+            snapshot.condensationClusters(policy, protectedEpisodeIds, episode.projectId, newestSettles = true).mapNotNull { cluster ->
+                val items = cluster.map(MemoryNode::asWorkItem)
+                if (cluster.size < 2 || items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@mapNotNull null
+                val clusterKey = items.clusterKey()
+                PacketPlan(
+                    packet = MemoryWorkPacket(
+                        queueId = entry.id, episodeId = entry.episodeId, stage = entry.stage,
+                        packetKey = "settled-${clusterKey.hashCode().toString(16)}", items = items, instruction = BRIDGE_INSTRUCTION,
+                    ),
+                    consumed = items.size, hasMore = true, condensationKind = cluster.first().kind, clusterKey = clusterKey,
+                    bridge = BridgeFold(null, cluster.first().text),
+                )
+            }.firstOrNull()?.let { return it }
             val (cluster, items) = snapshot.condensationClusters(
                 policy = policy,
                 protectedEpisodeIds = protectedEpisodeIds,
@@ -752,9 +795,11 @@ class MemoryConsolidator(
                 }
                 val generalized = batch.nodesToAdd.single()
                 require(generalized.kind == plan.condensationKind)
-                // The members agree (clashing clusters are never offered), so the generalized memory
-                // must assert exactly their values: none dropped, none invented, negation kept.
-                require(memoryClaimSignature(generalized.text) == memoryClaimSignature(plan.packet.items.first().text)) {
+                // The members agree (clashing clusters are never offered, except a bridge fold's), so the
+                // generalized memory must assert exactly their values: none dropped, none invented, negation kept.
+                // A bridge fold is checked against the bridge's own claims (it already states both values and the
+                // negation), not the pair's, which differ by design.
+                require(memoryClaimSignature(generalized.text) == memoryClaimSignature(plan.claimText)) {
                     "Condensation must restate its sources' values unchanged"
                 }
                 val expectedSourceEpisodes = plan.packet.items
@@ -935,7 +980,12 @@ class MemoryConsolidator(
         val nextPart: Int = 0,
         val condensationKind: MemoryNodeKind? = null,
         val clusterKey: String? = null,
-    )
+        /** Set when the cluster is a contrasting pair and the later memory that says both sides. */
+        val bridge: BridgeFold? = null,
+    ) {
+        /** The text whose claims (values, negation) a condensation of this cluster must restate. */
+        val claimText: String get() = bridge?.text ?: packet.items.first().text
+    }
 }
 
 private fun List<MemoryWorkItem>.clusterKey(): String = map { it.id }.sorted().joinToString("|")
@@ -1215,6 +1265,8 @@ private fun MemorySnapshot.condensationClusters(
     policy: MemoryConsolidationPolicy,
     protectedEpisodeIds: Set<MemoryEpisodeId> = emptySet(),
     projectId: String? = null,
+    /** Offer only clusters whose newest member settles its older members' differences (see [MemoryContrast.settles]), newest first. */
+    newestSettles: Boolean = false,
 ): Sequence<List<MemoryNode>> {
     val superseded = edges
         .filter { it.relation == MemoryRelationKind.Supersedes }
@@ -1284,7 +1336,16 @@ private fun MemorySnapshot.condensationClusters(
         .sortedByDescending { it.size }
         .asSequence()
         .map { component ->
-            component
+            if (newestSettles) {
+                fun latest(node: MemoryNode) = node.sourceEpisodeIds.mapNotNull { episodesById[it]?.createdAtEpochMillis }.maxOrNull() ?: Long.MIN_VALUE
+                val newest = component.maxWith(compareBy<MemoryNode> { latest(it) }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
+                val settled = component.filter { it.id != newest.id && memoryClaimSignature(it.text) != memoryClaimSignature(newest.text) && MemoryContrast.settles(it.text, newest.text) }
+                    .sortedByDescending { weights[it.id] ?: 0f }
+                // Members that state what the newest states join it; this path exists for the settled ones.
+                val agreeing = component.filter { it.id != newest.id && memoryClaimSignature(it.text) == memoryClaimSignature(newest.text) && !MemoryContrast.contrasts(it.text, newest.text) }
+                    .sortedByDescending { weights[it.id] ?: 0f }
+                if (settled.isEmpty()) emptyList() else (listOf(newest) + settled + agreeing).take(policy.condensationBatchSize)
+            } else component
                 .groupBy { memoryClaimSignature(it.text) }
                 .values
                 .maxWith(compareBy<List<MemoryNode>> { it.size }.thenBy { group -> group.sumOf { (weights[it.id] ?: 0f).toDouble() } })
@@ -1303,6 +1364,148 @@ private fun MemorySnapshot.condensationClusters(
                     kept
                 }
         }
+}
+
+private const val BRIDGE_INSTRUCTION: String =
+    "Fold a contrasting pair with the later memory that says both of its sides, in that memory's own words. The engine writes this; no clerk is asked."
+
+/**
+ * A bridge fold: a contrasting pair and the memory that says both sides. [text] is the bridge's own
+ * wording (the agent's words); [terms] are what it, and its fitted version, must still say.
+ */
+private class BridgeFold(val terms: MemoryContrast.BridgeTerms?, val text: String) {
+    /**
+     * The version the cluster folds into: the bridge's text, linked (`CondensedFrom`) to every member.
+     * Fitting to the size budget, the claim check against the bridge's claims and the `Supersedes` edges
+     * are the ordinary condensation steps that follow; this only chooses nothing, since the wording is
+     * the bridge's.
+     */
+    fun batch(packet: MemoryWorkPacket, nowEpochMillis: Long): MemoryMutationBatch {
+        val items = packet.items
+        val id = MemoryNodeId("bridge:${MemoryVariantRegister.stableHash(items.map { it.id }.sorted().joinToString("|"))}")
+        fun ids(key: String) = items.flatMap { it.metadata[key].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty) }
+        val node = MemoryNode(
+            id = id,
+            kind = items.first().kind.removePrefix("node:").let { MemoryNodeKind.valueOf(it) },
+            text = text,
+            sourceEpisodeIds = ids("sourceEpisodeIds").mapTo(linkedSetOf(), ::MemoryEpisodeId),
+            sourceSectionIds = ids("sourceSectionIds").mapTo(linkedSetOf(), ::MemorySectionId),
+            salience = items.maxOf { it.metadata["salience"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.5f },
+            confidence = items.minOf { it.metadata["confidence"]?.toFloatOrNull() ?: 1f },
+            createdAtEpochMillis = nowEpochMillis,
+            metadata = mapOf("semanticSource" to "bridge-fold", "bridge" to items.first().id, "folded" to items.joinToString(",") { it.id }),
+        )
+        val edges = items.map { item ->
+            MemoryEdge(
+                id = MemoryEdgeId("${id.value}:condensedfrom:${item.id}"),
+                from = id,
+                to = MemoryNodeId(item.id),
+                relation = MemoryRelationKind.CondensedFrom,
+                createdAtEpochMillis = nowEpochMillis,
+            )
+        }
+        return MemoryMutationBatch(nodesToAdd = listOf(node), edgesToAdd = edges)
+    }
+}
+
+/** The cluster of a bridge fold: [bridge] first, then the pair it bridges, then agreeing members. */
+private class BridgeCluster(val bridge: MemoryNode, val members: List<MemoryNode>, val terms: MemoryContrast.BridgeTerms)
+
+/**
+ * The clusters in which a later memory says both sides of a contrasting pair. Deterministic and
+ * judgment-free: a memory M of the episode being condensed is a **bridge** of the pair (A, B), two
+ * current memories of M's kind that carry a divergence marker, when
+ *
+ * - M comes from an episode later than both A's and B's;
+ * - M is about the pair's subject (its `SimilarTo` strength to A or B joined with the share of the frame's words it states) and its text
+ *   states both fillers, in any wording ([MemoryContrast.statesFillers], with the contrast step's alias folding).
+ *
+ * The cluster is M, A and B, plus current members of the same kind that are similar to one of them
+ * (`SimilarTo` at the condensation threshold) and state one side of the pair, up to the batch size.
+ * Which side is right is never read: M's own wording is what the fold carries.
+ */
+private fun MemorySnapshot.bridgeFolds(
+    policy: MemoryConsolidationPolicy,
+    episodeId: MemoryEpisodeId,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    projectId: String?,
+): List<BridgeCluster> {
+    val episodesById = episodes.associateBy(MemoryEpisode::id)
+    // Cheap exit: this runs before every ordinary cluster search, and most episodes bring no bridge.
+    val bridgeable = nodes.filter { episodeId in it.sourceEpisodeIds && it.kind in MemoryVariantRegister.CLAIM_KINDS }
+    if (bridgeable.isEmpty()) return emptyList()
+    val superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
+    val folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to }
+    fun current(node: MemoryNode) =
+        node.kind in MemoryVariantRegister.CLAIM_KINDS &&
+            node.id !in superseded &&
+            node.id !in folded &&
+            node.sourceEpisodeIds.isNotEmpty() &&
+            node.sourceEpisodeIds.none { it in protectedEpisodeIds } &&
+            node.sourceEpisodeIds.all { episodesById[it]?.projectId == projectId }
+    val candidates = bridgeable.filter(::current).sortedBy { it.id.value }
+    if (candidates.isEmpty()) return emptyList()
+    val nodesById = nodes.associateBy(MemoryNode::id)
+    fun latest(node: MemoryNode): Long? = node.sourceEpisodeIds.mapNotNull { episodesById[it]?.createdAtEpochMillis }.maxOrNull()
+
+    class ContrastPair(val a: MemoryNode, val b: MemoryNode, val terms: MemoryContrast.BridgeTerms)
+    val pairs = edges.asSequence()
+        .filter { it.relation == MemoryRelationKind.Diverges }
+        .mapNotNull { edge ->
+            val a = nodesById[edge.from]?.takeIf(::current) ?: return@mapNotNull null
+            val b = nodesById[edge.to]?.takeIf(::current) ?: return@mapNotNull null
+            if (a.kind != b.kind) return@mapNotNull null
+            val terms = MemoryContrast.bridgeTerms(
+                edge.metadata[MemoryVariantRegister.FRAME_KEY].orEmpty(),
+                edge.metadata["fromFiller"].orEmpty(),
+                edge.metadata["toFiller"].orEmpty(),
+            ) ?: return@mapNotNull null
+            ContrastPair(a, b, terms)
+        }
+        .distinctBy { it.a.id.value + "\u0000" + it.b.id.value }
+        .sortedWith(compareBy<ContrastPair>({ it.a.id.value }, { it.b.id.value }))
+        .toList()
+    if (pairs.isEmpty()) return emptyList()
+
+    val similar = edges.filter { it.relation == MemoryRelationKind.SimilarTo && it.weight >= policy.minimumSimilarityWeight }
+    val batch = maxOf(policy.condensationBatchSize, 3)
+    // About the subject: two independent associations of M with the pair, the vector's (SimilarTo to A or B, the strongest) and the
+    // words' (the share of the frame's content words M states), joined by the layer's complementary rule. A missing signal adds
+    // nothing, so words alone qualify a clear case, a strong vector alone qualifies, and two middling ones together can.
+    val similarTo = edges.filter { it.relation == MemoryRelationKind.SimilarTo }
+        .flatMap { listOf(it.from to (it.to to it.weight), it.to to (it.from to it.weight)) }
+        .groupBy({ it.first }, { it.second })
+    fun aboutSubject(m: MemoryNode, p: ContrastPair): Boolean {
+        val vector = similarTo[m.id].orEmpty().filter { it.first == p.a.id || it.first == p.b.id }.maxOfOrNull { it.second.toDouble() } ?: 0.0
+        val words = MemoryContrast.frameShare(p.terms, m.text)
+        return memoryJoin(vector, words) >= policy.minimumSimilarityWeight
+    }
+    return candidates.flatMap { m ->
+        val latestM = latest(m) ?: return@flatMap emptyList<BridgeCluster>()
+        pairs.filter { p ->
+            p.a.kind == m.kind && p.a.id != m.id && p.b.id != m.id &&
+                (latest(p.a) ?: Long.MAX_VALUE) < latestM && (latest(p.b) ?: Long.MAX_VALUE) < latestM &&
+                MemoryContrast.statesFillers(p.terms, m.text) && aboutSubject(m, p)
+        }.map { p ->
+            val core = listOf(m, p.a, p.b)
+            val coreIds = core.mapTo(hashSetOf()) { it.id }
+            val extras = similar.asSequence()
+                .mapNotNull { edge ->
+                    when {
+                        edge.from in coreIds && edge.to !in coreIds -> edge.to to edge.weight
+                        edge.to in coreIds && edge.from !in coreIds -> edge.from to edge.weight
+                        else -> null
+                    }
+                }
+                .mapNotNull { (id, weight) -> nodesById[id]?.takeIf { it.kind == m.kind && current(it) && MemoryContrast.statesSide(p.terms, it.text) }?.let { it to weight } }
+                .sortedWith(compareByDescending<kotlin.Pair<MemoryNode, Float>> { it.second }.thenBy { it.first.id.value })
+                .map { it.first }
+                .distinctBy(MemoryNode::id)
+                .take(batch - core.size)
+                .toList()
+            BridgeCluster(m, core + extras, p.terms)
+        }
+    }
 }
 
 private fun instructionFor(stage: MemoryConsolidationStage): String = when (stage) {

@@ -10,7 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Contrast detection, the variant register, divergence markers, coverage-only supersession and deliberations. */
+/** Contrast detection, the variant register, divergence markers, coverage-only supersession. */
 class MemoryContrastRegisterTest {
     // ---- contrast detection -------------------------------------------------------------------
 
@@ -144,37 +144,6 @@ class MemoryContrastRegisterTest {
         val units = listOf("first ${hit.conflicts.joinToString { it.text }}", "second unit that does not fit")
         val rendered = units.joinWholeUnits(maxChars = units.first().length + 3)
         assertTrue("MySQL" in rendered && "second" !in rendered)
-    }
-
-    @Test
-    fun aDeliberationIsRecordedBesideTheDivergenceAndNeverReplacesIt() = runBlocking<Unit> {
-        val store = store("c-1" to "I chose Postgres for the database.", "c-2" to "I chose MySQL for the database.")
-        val snapshot = store.read()
-        assertTrue(store.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c-1"), 10L)))
-        val tool = GraphMemoryTool(store)
-
-        val deliberation = tool.deliberate(
-            MemoryDeliberationRequest(
-                sourceSessionId = "agent-session",
-                conclusion = "MySQL was the earlier prototype; production uses Postgres.",
-                citedNodeIds = listOf(MemoryNodeId("c-1"), MemoryNodeId("c-2")),
-                evidence = listOf("deploy manifest names postgres"),
-                deliberatedAtEpochMillis = 20L,
-            ),
-        )
-
-        val after = store.read()
-        assertEquals(MemoryNodeKind.Deliberation, deliberation.kind)
-        assertTrue(after.queue.none { it.episodeId in deliberation.sourceEpisodeIds }, "deliberations are not consolidated")
-        assertTrue(after.edges.any { it.relation == MemoryRelationKind.Diverges }, "the marker stays")
-        assertTrue(after.edges.none { it.relation == MemoryRelationKind.Supersedes })
-        val hit = tool.grip(MemoryQuery("MySQL database", resolution = MemoryResolution.Context)).hits.single { it.node.id.value == "c-2" }
-        assertEquals(listOf("c-1"), hit.conflicts.map { it.id.value })
-        assertEquals(listOf(deliberation.id), hit.deliberations.map { it.id })
-
-        assertFailsWith<IllegalArgumentException> {
-            tool.deliberate(MemoryDeliberationRequest("s", "x", listOf(MemoryNodeId("missing")), deliberatedAtEpochMillis = 1L))
-        }
     }
 
     // ---- consolidation rewrites: sources become history ------------------------------------------

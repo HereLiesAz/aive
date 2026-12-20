@@ -54,14 +54,6 @@ interface MemoryTool {
         maxResults: Int = 12,
         includeConflicts: Boolean = true,
     ): List<MemoryRecallHit>
-
-    /**
-     * Records the agent's conscious conclusion about a divergence: a [MemoryNodeKind.Deliberation]
-     * citing the memories it considered. It never condenses or supersedes anything; the divergence
-     * marker and both sides stay, and recall returns the deliberation with them.
-     */
-    suspend fun deliberate(request: MemoryDeliberationRequest): MemoryNode =
-        throw UnsupportedOperationException("This memory tool does not record deliberations")
 }
 
 /** [memories] of [total] active memories contain a term. */
@@ -374,56 +366,6 @@ class GraphMemoryTool(
 
     override suspend fun bank(request: MemoryBankRequest): MemoryQueueEntry = queue.enqueueBank(request)
 
-    override suspend fun deliberate(request: MemoryDeliberationRequest): MemoryNode {
-        while (true) {
-            val snapshot = store.read()
-            val known = snapshot.nodes.mapTo(hashSetOf(), MemoryNode::id)
-            val missing = request.citedNodeIds.filter { it !in known }
-            require(missing.isEmpty()) { "Deliberation cites unknown memories: ${missing.joinToString { it.value }}" }
-            val episodeId = MemoryEpisodeId("episode-deliberation-${request.deliberatedAtEpochMillis}-${snapshot.revision}")
-            val text = buildString {
-                append(request.conclusion.trim())
-                if (request.evidence.isNotEmpty()) append("\nEvidence considered: ").append(request.evidence.joinToString("; "))
-            }
-            val episode = MemoryEpisode(
-                id = episodeId,
-                sourceSessionId = request.sourceSessionId,
-                projectId = request.scope.projectId,
-                workflowRunId = request.scope.workflowRunId,
-                workflowDefinitionId = request.scope.workflowDefinitionId,
-                taskRunId = request.scope.taskRunId,
-                taskDefinitionId = request.scope.taskDefinitionId,
-                roleId = request.scope.roleId,
-                userPrompt = request.conclusion,
-                chunks = listOf(
-                    MemorySourceChunk(MemoryChunkId("${episodeId.value}:chunk:0:0"), episodeId, 0, MemorySourceKind.Deliberation, "Deliberation", text),
-                ),
-                createdAtEpochMillis = request.deliberatedAtEpochMillis,
-            )
-            val node = MemoryNode(
-                id = MemoryNodeId("deliberation:${episodeId.value}"),
-                kind = MemoryNodeKind.Deliberation,
-                text = text,
-                sourceEpisodeIds = setOf(episodeId),
-                createdAtEpochMillis = request.deliberatedAtEpochMillis,
-                metadata = mapOf("cites" to request.citedNodeIds.joinToString(",") { it.value }) +
-                    listOfNotNull(request.chosen?.let { DELIBERATION_CHOSEN to it.value }),
-            )
-            val edges = request.citedNodeIds.distinct().map { cited ->
-                MemoryEdge(
-                    id = MemoryEdgeId("${node.id.value}:deliberates:${cited.value}"),
-                    from = node.id,
-                    to = cited,
-                    relation = MemoryRelationKind.Deliberates,
-                    createdAtEpochMillis = request.deliberatedAtEpochMillis,
-                )
-            }
-            // No queue entry: a deliberation is never sectioned, condensed or superseded.
-            val mutation = MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = listOf(node), edgesToAdd = edges)
-            if (store.commit(snapshot.revision, mutation)) return node
-        }
-    }
-
     /** The larger of the term's text frequency and its tag-keyword frequency, so the common-word filter covers keywords too. */
     override suspend fun termFrequency(term: String): MemoryTermFrequency {
         if (keyed) {
@@ -716,7 +658,7 @@ private class MemoryRecallIndex(
             .distinctBy(MemoryNode::id)
             .toList()
 
-    /** The resolved-contrast history of a current version ([MemoryDeliberationAbsorber]), with its access count. */
+    /** The resolved-contrast history of a current version written by an older release (a deliberation absorbed), with its access count. */
     fun resolutionFor(node: MemoryNode): MemoryResolvedHistory? {
         val deliberation = node.metadata[RESOLVES_DELIBERATION]?.let { nodesById[MemoryNodeId(it)] } ?: return null
         val notChosen = node.metadata[NOT_CHOSEN].orEmpty().split(',').filter(String::isNotBlank).mapNotNull { nodesById[MemoryNodeId(it)] }

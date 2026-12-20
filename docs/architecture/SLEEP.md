@@ -32,7 +32,7 @@ Sleep is then the pass that works across the lineage: it opens the long-term ban
 
 Awake (cheap, bounded, per episode): deposit the episode and its sections; the quick clerks that give an episode its first tags and phrases; recall by recency, keyword triggers and the saved vectors; the recollection record (what was recalled is banked with the session).
 
-Asleep (heavy, whole-bank or model-bound): condensation; pair summaries; consolidation rewrites and detail spill; the deliberation absorber; the lexical, programmatic, valid-time and category associators; the recollection linker; embedding new memories; vector compaction.
+Asleep (heavy, whole-bank or model-bound): condensation; pair summaries; consolidation rewrites and detail spill (bridge folds included); the lexical, programmatic, valid-time and category associators; the recollection linker; embedding new memories; vector compaction.
 
 The split follows the queue: an episode's early stages are awake work, its later stages and every whole-bank pass are sleep work. The exact stage boundary is the first thing to settle against `MemoryQueueEntry.stage`.
 
