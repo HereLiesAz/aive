@@ -2019,6 +2019,13 @@ class ApplicationRuntime private constructor(
                 runtimeMutex.withLock {
                     val snapshot = current ?: return@withLock
                     val run = newestRun(snapshot.state.run)
+                    // An event's choice can arrive while its task still runs: keep it until the task is complete (or the run ends).
+                    if (choice.roleId.startsWith("event:") && choice.runId == run.id && !run.status.isTerminal() &&
+                        run.taskRuns[choice.taskId]?.status != com.hereliesaz.geministrator.domain.TaskRunStatus.Completed
+                    ) {
+                        com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.requeue(choice)
+                        return@withLock
+                    }
                     habitFiring.fire(choice, snapshot.definition, run, decisionTime(nowEpochMillis(), run)) { definition, followed ->
                         persistence.runs.put(followed)
                         replaceCurrent(snapshot.copy(definition = definition, state = snapshot.state.copy(run = followed)))

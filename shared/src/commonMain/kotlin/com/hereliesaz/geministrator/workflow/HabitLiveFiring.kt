@@ -32,6 +32,14 @@ class HabitLiveFiring(
     private val propose: suspend (ref: String, idPrefix: String) -> HabitInvocation.Result = { ref, idPrefix ->
         MemoryRuntimeBridge.habitRefProposer?.invoke(ref, idPrefix) ?: HabitInvocation.Result.Refused("Habit replay is off.")
     },
+    /**
+     * For an action habit (a replay of an agent's own tool call): whether any earlier use needed the keeper's consent or declared
+     * an effect. False means every use ran ungated, and the step is added with no approval task; true or null (not an action
+     * habit, or unknown) keeps the approval task until the keeper approves the habit's continued use.
+     */
+    private val needsApproval: suspend (operation: String) -> Boolean? = { operation ->
+        MemoryRuntimeBridge.actionHabitNeedsApproval?.invoke(operation)
+    },
 ) {
     /**
      * Adds [choice]'s step to [run] and hands the new definition and run to [commit], which saves and publishes them;
@@ -78,8 +86,14 @@ class HabitLiveFiring(
                 return say(PolicyEffect.Deny, "habit-ignored", "Habit ${choice.ref} was ignored: ${result.reason}")
             is HabitInvocation.Result.Proposed -> result.task
         }
+        val operation = proposed.name.removePrefix("Habit: ")
+        val ungated = com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(operation) && needsApproval(operation) == false
         val extended = try {
-            composition.addProposedTasks(definition, listOf(proposed), connectFrom = setOf(choice.taskId))
+            composition.addProposedTasks(
+                definition, listOf(proposed), connectFrom = setOf(choice.taskId),
+                // Continued use the keeper approved, or a habit whose every use ran ungated: neither is asked again.
+                continuedUse = { op -> (ungated && op == operation) || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
+            )
         } catch (refusal: IllegalArgumentException) {
             return say(PolicyEffect.Deny, "habit-not-eligible", "Habit ${choice.ref} was not added: ${refusal.message ?: "the run could not take it."}")
         }
