@@ -83,6 +83,11 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.nativeHabitObserver
 import com.hereliesaz.geministrator.memory.procedural.openNativeProcedureStore
 import com.hereliesaz.geministrator.workflow.HabitReplayObserver
+import com.hereliesaz.geministrator.net.backoffMillis
+import com.hereliesaz.geministrator.net.backoffMillisInKotlin
+import com.hereliesaz.geministrator.net.parseRetryAfterMillis
+import com.hereliesaz.geministrator.net.parseRetryAfterMillisInKotlin
+import com.hereliesaz.geministrator.workflow.ProviderFailover
 import com.hereliesaz.geministrator.memory.MemoryConsolidationPolicy
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
@@ -319,7 +324,7 @@ class NativeCoreParityTest {
 
     @Test
     fun theFailureClassifierAgreesWithKotlinOnEveryBranchAndOnRandomMixes() {
-        // The first Kotlin call of aive-runtime: classifyError crosses into aive_runtime::llm::errors::classify_error. Fragments cover each branch
+        // classifyError crosses into aive_rules::classify_error (re-exported as aive_runtime::llm::errors). Fragments cover each branch
         // of the Kotlin rule (codes, words, the app's own sentences, digits glued to a code) and random joins of them test the branch order.
         val fragments = listOf(
             "", "   ", "HTTP 401 Unauthorized", "403 Forbidden", "402 Payment Required", "429 Too Many Requests", "400 Bad Request", "500", "502", "503", "504", "529",
@@ -347,6 +352,86 @@ class NativeCoreParityTest {
             seen += kotlin
         }
         assertTrue(seen.size >= 10, "only ${seen.size} kinds seen: $seen")
+    }
+
+    @Test
+    fun theFailoverRulesAgreeWithKotlinForEveryKind() {
+        // ProviderFailover.shouldFailOver, isConclusive and the kind's own cooldown cross into aive_rules; every kind but NativeCore (decided in Kotlin).
+        for (kind in ErrorKind.entries) {
+            assertEquals(ProviderFailover.shouldFailOverInKotlin(kind), ProviderFailover.shouldFailOver(kind), "shouldFailOver $kind")
+            assertEquals(ProviderFailover.isConclusiveInKotlin(kind), ProviderFailover.isConclusive(kind), "isConclusive $kind")
+            assertEquals(ProviderFailover.cooldownMillisInKotlin(kind, null, 0.0), ProviderFailover.cooldownMillis(kind), "cooldown $kind")
+        }
+        assertEquals(false, ProviderFailover.shouldFailOver(ErrorKind.NativeCore))
+        assertEquals(0L, ProviderFailover.cooldownMillis(ErrorKind.NativeCore, "retry in 90 seconds", 1.0))
+    }
+
+    @Test
+    fun theCooldownAgreesWithKotlinOverFragmentsAndRandomMixes() {
+        // The text the cooldown reads: Retry-After as the transport appends it, a retry_after field, a provider's own sentence, and the
+        // shapes that must not match (a long gap, a missing unit, a glued word, an eighth digit, other scripts).
+        val fragments = listOf(
+            "", "   ", "429 Too Many Requests", "503 Service Unavailable", "retry-after 30s", "Retry-After: 120", "retry_after: 5", "retry after 7", "RETRY AFTER 9",
+            "retryafter 11", "retry after \"\": 4", "retry after       5", "retry after ééé 5", "retry after İİİ 5", "retry after ٣", "retry after 12345678", "retry after 1234567",
+            "retry in 3600 seconds", "retry in 3600 second", "retry in 12 secs", "retry in 12 sec", "retry in 5 s", "retry in 5s", "retry in 5 s5", "retry in 5 seconds5",
+            "Please retry in 90 seconds.", "Retry In 90 Seconds", "retry in  5 s", "retry in 12345678 s", "retry in 5 minutes", "retry in 99999 seconds",
+            "quota", "rate limit", "unable to resolve host", "timeout", "invalid api key",
+        )
+        val jitters = listOf(0.0, 0.25, 0.5, 1.0, -1.0, 2.0, Double.NaN)
+        for (kind in ErrorKind.entries) for (fragment in fragments) for (jitter in jitters) {
+            assertEquals(
+                ProviderFailover.cooldownMillisInKotlin(kind, fragment, jitter), ProviderFailover.cooldownMillis(kind, fragment, jitter),
+                "Rust and Kotlin disagree for $kind \"$fragment\" jitter $jitter",
+            )
+        }
+        for (kind in ErrorKind.entries) assertEquals(ProviderFailover.cooldownMillisInKotlin(kind, null, 0.5), ProviderFailover.cooldownMillis(kind, null, 0.5))
+        val seen = mutableSetOf<Long>()
+        for (seed in 1..3000) {
+            val rng = Random(seed)
+            val kind = ErrorKind.entries[rng.nextInt(ErrorKind.entries.size)]
+            val text = (0 until rng.nextInt(1, 4)).joinToString(if (rng.nextBoolean()) " " else ": ") { fragments[rng.nextInt(fragments.size)] }
+            val jitter = rng.nextDouble()
+            val kotlin = ProviderFailover.cooldownMillisInKotlin(kind, text, jitter)
+            assertEquals(kotlin, ProviderFailover.cooldownMillis(kind, text, jitter), "Rust and Kotlin disagree for seed $seed: $kind \"$text\" jitter $jitter")
+            seen += kotlin
+        }
+        assertTrue(seen.size >= 20, "only ${seen.size} distinct cooldowns seen")
+        // The failover table end to end: the raw text, then the classified kind, as the registry reads it.
+        for (fragment in fragments) {
+            assertEquals(
+                ProviderFailover.shouldFailOverInKotlin(classifyErrorInKotlin(fragment)), ProviderFailover.shouldFailOver(fragment),
+                "shouldFailOver(raw) for \"$fragment\"",
+            )
+        }
+    }
+
+    @Test
+    fun theRetryAfterHeaderAndTheBackoffAgreeWithKotlin() {
+        val headers = listOf(
+            null, "", " ", "0", "1", "30", " 30 ", "\t30\n", "+30", "-1", "-0", "299", "300", "301", "99999", "9223372036854775807", "9223372036854775808", "1.5", "1e3", "0x10",
+            "1_0", "3 0", "Wed, 21 Oct 2026 07:28:00 GMT", "abc", "٣", "٣٠", "30\u001f", "\u001f30", "\u00a030", "３０",
+        )
+        for (header in headers) {
+            assertEquals(parseRetryAfterMillisInKotlin(header), parseRetryAfterMillis(header), "parseRetryAfterMillis for ${header?.let { "\"$it\"" }}")
+        }
+        val hints = listOf<Long?>(null, -5L, 0L, 1L, 20_000L, 300_000L, 300_001L, 9_999_999L, Long.MAX_VALUE)
+        val bases = listOf(0L, 1L, 250L, 1_000L, 5_000L, 1L shl 40, (1L shl 40) + 1, -1L)
+        val caps = listOf(0L, 1L, 30_000L, 60_000L, 1_000_000L, Long.MAX_VALUE, -1L)
+        for (failures in listOf(Int.MIN_VALUE, -3, 0, 1, 2, 3, 6, 21, 22, 40, Int.MAX_VALUE)) for (hint in hints) for (base in bases) for (cap in caps) {
+            assertEquals(
+                backoffMillisInKotlin(failures, hint, base, cap), backoffMillis(failures, hint, base, cap),
+                "backoffMillis($failures, $hint, $base, $cap)",
+            )
+        }
+        for (seed in 1..3000) {
+            val rng = Random(seed)
+            val failures = rng.nextInt(-2, 40)
+            val hint = if (rng.nextBoolean()) null else rng.nextLong(-1_000L, 600_000L)
+            val base = rng.nextLong(0L, 10_000L)
+            val cap = rng.nextLong(0L, 3_600_000L)
+            assertEquals(backoffMillisInKotlin(failures, hint, base, cap), backoffMillis(failures, hint, base, cap), "seed $seed")
+        }
+        assertEquals(backoffMillisInKotlin(3), backoffMillis(3))
     }
 
     @Test

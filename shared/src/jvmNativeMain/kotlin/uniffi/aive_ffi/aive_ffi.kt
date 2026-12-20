@@ -813,7 +813,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_recall_lineage_tags(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_backoff_delay_millis(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_classify_failure(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_failure_cooldown_millis(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_failure_is_conclusive(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_failure_should_fail_over(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_retry_after_header_millis(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
@@ -1103,7 +1113,17 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_recall_lineage_tags(`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_backoff_delay_millis(`consecutiveFailures`: Int,`retryAfterMillis`: RustBuffer.ByValue,`baseMillis`: Long,`capMillis`: Long,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_func_classify_failure(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_failure_cooldown_millis(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`jitter`: Double,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_func_failure_is_conclusive(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_failure_should_fail_over(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_retry_after_header_millis(`header`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1325,7 +1345,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_recall_lineage_tags() and 0xFFFF) != 29742) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_backoff_delay_millis() and 0xFFFF) != 10905) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_classify_failure() and 0xFFFF) != 44301) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_failure_cooldown_millis() and 0xFFFF) != 7151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_failure_is_conclusive() and 0xFFFF) != 43961) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_failure_should_fail_over() and 0xFFFF) != 24764) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_retry_after_header_millis() and 0xFFFF) != 32) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -10027,6 +10062,38 @@ public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
     override fun read(buf: ByteBuffer): kotlin.Long? {
         if (buf.get().toInt() == 0) {
@@ -12210,6 +12277,23 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * Wait before the next attempt after `consecutive_failures` in a row (Kotlin `net.backoffMillis`). Pure.
+         */ fun `backoffDelayMillis`(`consecutiveFailures`: kotlin.UInt, `retryAfterMillis`: kotlin.ULong?, `baseMillis`: kotlin.ULong, `capMillis`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_backoff_delay_millis(
+    
+        
+        FfiConverterUInt.lower(`consecutiveFailures`),
+        FfiConverterOptionalULong.lower(`retryAfterMillis`),
+        FfiConverterULong.lower(`baseMillis`),
+        FfiConverterULong.lower(`capMillis`),_status)
+}
+    )
+    }
+    
+
+        /**
          * What a raw exception or HTTP error message means (Kotlin `classifyError`): a status or code outranks a word. Pure.
          */ fun `classifyFailure`(`raw`: kotlin.String?): FailureKind {
             return FfiConverterTypeFailureKind.lift(
@@ -12218,6 +12302,66 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterOptionalString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How long to pass a provider over after a `kind` failure with text `raw`; `jitter` is 0..=1 (Kotlin `ProviderFailover.cooldownMillis`).
+         * With no text and no jitter it is the kind's own cooldown. Pure.
+         */ fun `failureCooldownMillis`(`kind`: FailureKind, `raw`: kotlin.String?, `jitter`: kotlin.Double): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_failure_cooldown_millis(
+    
+        
+        FfiConverterTypeFailureKind.lower(`kind`),
+        FfiConverterOptionalString.lower(`raw`),
+        FfiConverterDouble.lower(`jitter`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a failure of this kind will repeat until the keeper acts (Kotlin `ProviderFailover.isConclusive`). Pure.
+         */ fun `failureIsConclusive`(`kind`: FailureKind): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_failure_is_conclusive(
+    
+        
+        FfiConverterTypeFailureKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether another provider could do the same work (Kotlin `ProviderFailover.shouldFailOver`). Pure.
+         */ fun `failureShouldFailOver`(`kind`: FailureKind): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_failure_should_fail_over(
+    
+        
+        FfiConverterTypeFailureKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A `Retry-After` header as delta-seconds in milliseconds, capped at five minutes; `None` for a date, a negative or no value
+         * (Kotlin `net.parseRetryAfterMillis`). Pure.
+         */ fun `retryAfterHeaderMillis`(`header`: kotlin.String?): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_retry_after_header_millis(
+    
+        
+        FfiConverterOptionalString.lower(`header`),_status)
 }
     )
     }
