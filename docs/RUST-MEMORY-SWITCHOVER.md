@@ -84,6 +84,18 @@ Each slice ships Rust, the Kotlin `expect`/`actual`, a `NativeCoreParityTest` ca
    | `SqlMemoryStore`, `GraphMemoryTool`, `readInKotlin`, `readSinceInKotlin`, `recallBankNatively` | unchanged | see the first pass | as in the first pass |
    | the lineage log and the bank registry | Kotlin by decision (slice 4) | in the platform `Settings` | the owner decides where the app keeps its state |
 
+   **Second audit, 2026-12-20 (after the native callers for contrast and fit, condensation clusters, the procedure store and observers, habit formation, offers, replay, decisions, the macro fold, `habit_refs_for`, the bounded associators, the Memory Web top-K and layout, Codex capture, the headless engine bank and whole-bank reads): nothing deleted.** Every Kotlin piece the new callers replace is still named by a parity test, a Kotlin oracle test or a store with no file, and none of those may go. By grep over `shared/src`, `androidApp`, `desktopApp`, `cliApp`:
+
+   | Kotlin | Live app caller left | Test callers | Verdict |
+   |---|---|---|---|
+   | `HabitFormation.form`, `HabitSequences.form`/`formFrom`, `HabitOffers.select`/`render`/`offerText`/`describe`, `HabitDecisions.parse`, `ReplayGeneralizer.generalize`, `HabitCatalogue.render`, `HabitInvokeCommand.refsIn`, `SlottedActionBody.derive`, `ActionBody.of`/`parse` (the oracles) | none outside the oracle (`HabitReplayLedgerInKotlin`, `decideInKotlin`) and the types' own helpers | `NativeCoreParityTest` and the Kotlin habit tests | kept: parity oracle |
+   | `HabitOffers.stats`/`cuesOf`, `HabitFormation.executions`, `HabitStepReplay.eligible`, `SlottedActionBody.frameOf`, `ActionBody.parse`, `ReplayGuards`, `ReplayCriteria` | yes: the Habits panel, the flag observer, `ProcedureStore`, `MemoryLayerController`, `HabitReplayPlanner.decideInKotlin` | | kept: live, not replaced |
+   | `MemoryWebLayout.layout` | `projectSpatialMemory`'s `cached ?:` branch (reached only for an empty graph, but called without a layout by `SpatialHiveGeometryTest`) | `MemoryWebLayoutTest`, `MycelialLayoutCacheTest`, parity | kept: oracle and test path |
+   | the native wrappers with no app caller (`generalizeReplayNatively`, `actionBodyParseNatively`, `eventWordsNatively`) | none | `NativeCoreParityTest` | kept: they are the replacement, not the superseded |
+   | `MemoryKeywordIndex`, `MemoryLayerController.webSource`, `AgentMemoryLayer.refresh*Associations` | none, but none was replaced by Rust (`MemoryKeywordIndex` went unused with #1681's Kotlin index change) | none | kept: not Rust-superseded, and an unused function alone is no reason to delete |
+
+   What would still unlock deletions is unchanged: the consolidator, observer and procedure tests running on Rust-owned banks, then the owner saying the oracle may go.
+
    The proof, by grep over `shared/src`, `androidApp`, `desktopApp`, `cliApp`: `MemoryVariantRegister.mutationFor` is called by `MemoryConsolidator.contrastStep` (the no-file branch) and tests; `fitCondensation` and `condensationEngineEdges` by `MemoryConsolidator` (the no-file branch); `SqlProcedureStore` by `desktopSqlProcedureStore` and `desktopTest`; the four observers by `WorkflowRuntimeCoordinator` (the branch without native observers), the flag observer's clerk branch in `NativeWorkflowHabitObservers`, and tests. What unlocks the first deletions now: the consolidator, observer and procedure tests running on Rust-owned banks, then the owner saying the oracle may go.
 
 ## Defaults the owner may overrule
