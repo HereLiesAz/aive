@@ -139,6 +139,18 @@ class CliRunScriptTest {
     }
 
     @Test
+    fun theAutomationPathRefusalIsInTheEditScriptAndMatchesTheKotlinRule() {
+        val script = ready(request(spec = CliAgentSpecs.Claude))
+        assertTrue(script.contains("AUTOPAT='" + com.hereliesaz.geministrator.workflow.RepositoryFileProposal.automationPathPattern() + "'"))
+        assertTrue(script.contains("grep -qiE \"\$AUTOPAT\""))
+        val pattern = Regex(com.hereliesaz.geministrator.workflow.RepositoryFileProposal.automationPathPattern(), RegexOption.IGNORE_CASE)
+        listOf(" M .github/workflows/ci.yml", "?? sub/Jenkinsfile", "A  .GitLab-CI.yml", "?? app/.github/actions/x/action.yml")
+            .forEach { assertTrue(pattern.containsMatchIn(it), it) }
+        listOf(" M src/Main.kt", "?? docs/github-workflows.md", " M .github/CODEOWNERS", "?? workflows/readme.txt")
+            .forEach { assertFalse(pattern.containsMatchIn(it), it) }
+    }
+
+    @Test
     fun theProjectSettingsRefusalAndTheBareEnvironmentAreInTheScript() {
         val script = ready(request(spec = CliAgentSpecs.Claude))
         assertTrue(script.contains("CFGPATS=('.claude/settings' '.mcp.json')"))

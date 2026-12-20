@@ -929,6 +929,9 @@ internal class LocalWorkspaceAgentProvider(
         ) {
             "Generated diff attempts to write outside the repository: $path"
         }
+        require(!com.hereliesaz.geministrator.workflow.RepositoryFileProposal.isAutomationPath(path.replace('\\', '/'))) {
+            "Generated diff may not modify a CI or automation file: $path"
+        }
         require(segments.last().lowercase() !in GIT_CONTROL_FILES) {
             "Generated diff may not modify Git execution-control file: $path"
         }

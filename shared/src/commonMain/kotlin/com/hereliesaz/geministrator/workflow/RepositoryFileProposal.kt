@@ -103,6 +103,17 @@ data class RepositoryFileProposal(val baseCommit: String, val files: List<Reposi
             return AUTOMATION_PREFIXES.any { lower.startsWith(it) || "/$it" in "/$lower" } || name in AUTOMATION_FILES
         }
 
+        /**
+         * [isAutomationPath] as one POSIX extended regular expression over `git status --porcelain` lines (`XY path`), for the Android runtime's
+         * shell script, which has no Kotlin to ask. Matches case-insensitively when used with `grep -iE`.
+         */
+        fun automationPathPattern(): String {
+            fun esc(text: String) = text.replace(".", "\\.")
+            val prefixes = AUTOMATION_PREFIXES.joinToString("|") { esc(it) }
+            val files = AUTOMATION_FILES.joinToString("|") { esc(it) }
+            return "(^|[ /])($prefixes)|(^|[ /])($files)$"
+        }
+
         private val AUTOMATION_PREFIXES = listOf(".github/workflows/", ".github/actions/", ".gitlab/", ".circleci/", ".buildkite/", ".azure-pipelines/", ".woodpecker/")
         private val AUTOMATION_FILES = setOf(
             ".gitlab-ci.yml", ".gitlab-ci.yaml", ".travis.yml", "jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml",

@@ -138,6 +138,12 @@ class GitHubRestActionsClient(
             "GitHub accepted workflow dispatch ${request.workflow} without returning the requested run details"
         }
         val dispatch = json.decodeFromString<DispatchResponse>(responseBody)
+        // The returned id is data from the network: read the run and confirm it belongs to the workflow that was asked for, so a
+        // wrong id (another workflow's run) is never watched, approved or have its artifacts downloaded as this task's result.
+        val dispatched = httpClient.get(
+            "$baseUrl/repos/${repository.owner.pathSegment()}/${repository.name.pathSegment()}/actions/runs/${dispatch.workflowRunId}",
+        ) { githubHeaders(token) }.requireSuccessBody("verify dispatched GitHub Actions run ${dispatch.workflowRunId}")
+        requireRunBelongsToWorkflow(json.decodeFromString<RunResponse>(dispatched), request.workflow)
         return GitHubWorkflowRun(
             id = dispatch.workflowRunId.toString(),
             status = GitHubWorkflowRunStatus.Queued,
@@ -189,6 +195,16 @@ class GitHubRestActionsClient(
             )
         }
         return run.toWorkflowRun(artifacts, jobs)
+    }
+
+    /** A workflow is named by file (`ci.yml`) or by numeric id; the run's `path` is `.github/workflows/<file>` (with `@ref` for some runs). */
+    private fun requireRunBelongsToWorkflow(run: RunResponse, workflow: String) {
+        val matches = if (workflow.all(Char::isDigit)) {
+            run.workflowId?.toString() == workflow
+        } else {
+            run.path?.substringBefore('@')?.substringAfterLast('/') == workflow.substringAfterLast('/')
+        }
+        require(matches) { "GitHub returned run ${run.id} for a workflow other than $workflow; it was not used" }
     }
 
     private fun RunResponse.toWorkflowRun(
@@ -300,6 +316,8 @@ class GitHubRestActionsClient(
         val status: String,
         val conclusion: String? = null,
         @SerialName("head_sha") val headSha: String? = null,
+        val path: String? = null,
+        @SerialName("workflow_id") val workflowId: Long? = null,
     )
 
     @Serializable

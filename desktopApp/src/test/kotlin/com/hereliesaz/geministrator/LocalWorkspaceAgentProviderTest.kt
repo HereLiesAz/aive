@@ -179,8 +179,16 @@ class LocalWorkspaceAgentProviderTest {
             +x
         """.trimIndent()
         val unparseable = "diff --git a/README.md b/README.md\nthis is not a patch\n"
+        val newWorkflow = """
+            diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+            new file mode 100644
+            --- /dev/null
+            +++ b/.github/workflows/ci.yml
+            @@ -0,0 +1 @@
+            +on: push
+        """.trimIndent()
 
-        listOf(renameOntoAttributes, quotedOctalAttributes, copyOntoModules, traditionalAfterGitHeader, unparseable)
+        listOf(renameOntoAttributes, quotedOctalAttributes, copyOntoModules, traditionalAfterGitHeader, unparseable, newWorkflow)
             .forEachIndexed { index, patch ->
                 withGitRepository { root ->
                     val events = runPatch(root, TaskRunId("hostile-$index"), patch)
