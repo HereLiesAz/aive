@@ -1,0 +1,41 @@
+package com.hereliesaz.geministrator
+
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import kotlin.random.Random
+
+/**
+ * Rust (through aive-ffi, marshalling included) against the Kotlin rule, desktop JVM. Not a test: run it with
+ * `./gradlew :shared:benchAiveFfi`. Prints the median of 25 timed batches after a JIT warm-up. A phone is not measured here.
+ */
+fun main() {
+    val roles = (0 until 12).map { RoleDefinitionId("role-$it") }
+    val kinds = EchoStepKind.entries
+    println("EchoHistory step application, median microseconds per call (JVM ${System.getProperty("java.vm.name")} ${System.getProperty("java.version")}, ${System.getProperty("os.name")} ${System.getProperty("os.arch")})")
+    println("steps | kotlin us | rust us (incl. marshalling) | rust/kotlin")
+    for (size in listOf(10, 100, 1_000, 10_000)) {
+        val rng = Random(size)
+        val balances = roles.associateWith { rng.nextInt(0, 10_001) }
+        val steps = List(size) {
+            EchoStep(
+                time = rng.nextLong(0, 1_000_000), a = "task-${rng.nextInt(500)}", b = "src-${rng.nextInt(500)}",
+                role = roles.random(rng), delta = listOf(60, 40, -360, -750, -2_500).random(rng),
+                kind = kinds.random(rng), source = roles.random(rng),
+            )
+        }
+        check(applyEchoStepsInKotlin(balances, steps) == applyEchoSteps(balances, steps)) { "parity broken at size $size" }
+        fun median(block: () -> Unit): Double {
+            val inner = (200_000 / size).coerceIn(5, 2_000)
+            repeat(inner) { block() }
+            val samples = DoubleArray(25) {
+                val t0 = System.nanoTime()
+                repeat(inner) { block() }
+                (System.nanoTime() - t0) / 1_000.0 / inner
+            }
+            samples.sort()
+            return samples[samples.size / 2]
+        }
+        val kotlin = median { applyEchoStepsInKotlin(balances, steps) }
+        val rust = median { applyEchoSteps(balances, steps) }
+        println("%5d | %9.1f | %9.1f | %.2fx".format(size, kotlin, rust, rust / kotlin))
+    }
+}

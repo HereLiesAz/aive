@@ -1,4 +1,5 @@
 import aive.build.BrandAssets
+import aive.build.NativeCore
 import java.io.IOException
 import java.net.URI
 import java.security.MessageDigest
@@ -55,6 +56,54 @@ val buildAndroidBitcosNative = registerAndroidRustLibrary(
     crateDir = "native/bitcos",
     outputDir = generatedAndroidBitcosJniDir,
 )
+
+// aive-ffi (rust/crates/aive-ffi): the UniFFI boundary Kotlin calls into. 64-bit ABIs only (arm64-v8a for phones, x86_64 for
+// emulators); there is no 32-bit build. The APK is useless without it, so a missing toolchain fails the build by default
+// (-Paive.native=skip builds an APK without it, which then fails at run time with "Aive native core"). docs/NATIVE-LIBRARIES.md.
+val generatedAndroidAiveFfiJniDir = layout.buildDirectory.dir("generated/aive-ffi/jniLibs")
+val androidAiveNativeMode = NativeCore.mode(providers.gradleProperty("aive.native").orNull, NativeCore.Mode.REQUIRE)
+val buildAndroidAiveFfiNative = tasks.register<Exec>("buildAndroidAiveFfiNative") {
+    group = "build"
+    description = "Builds rust/crates/aive-ffi with cargo-ndk for arm64-v8a and x86_64 into jniLibs."
+    val rustDir = rootProject.layout.projectDirectory.dir("rust")
+    val output = generatedAndroidAiveFfiJniDir
+    inputs.file(rustDir.file("Cargo.toml"))
+    inputs.file(rustDir.file("Cargo.lock"))
+    inputs.dir(rustDir.dir("crates"))
+    outputs.dir(output)
+    workingDir(rustDir.asFile)
+    onlyIf {
+        when {
+            androidAiveNativeMode == NativeCore.Mode.SKIP -> {
+                logger.warn("aive-ffi: -Paive.native=skip, the Android native core is NOT built; the app will fail with 'Aive native core' where it needs it.")
+                false
+            }
+            NativeCore.onPath("cargo") && NativeCore.onPath("cargo-ndk") -> true
+            androidAiveNativeMode == NativeCore.Mode.REQUIRE -> throw GradleException(
+                "aive-ffi: the Android build needs 'cargo' and 'cargo-ndk' on PATH (rustup target add aarch64-linux-android x86_64-linux-android; " +
+                    "cargo install cargo-ndk). Use -Paive.native=skip only for a build that will not run the native core.",
+            )
+            else -> {
+                logger.warn("aive-ffi: 'cargo' or 'cargo-ndk' is not on PATH, so the Android native core is NOT built. See docs/NATIVE-LIBRARIES.md.")
+                false
+            }
+        }
+    }
+    doFirst {
+        val dir = output.get().asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        // Google Play requires 16 KB ELF segment alignment for Android 15+ devices.
+        environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
+        commandLine(
+            "cargo", "ndk",
+            "-t", "arm64-v8a",
+            "-t", "x86_64",
+            "-o", dir.absolutePath,
+            "build", "--release", "--locked", "-p", "aive-ffi",
+        )
+    }
+}
 
 // DJL's prebuilt tokenizer-native AAR is 4 KB-aligned; build the same JNI library from source.
 val generatedAndroidDjlTokenizerJniDir = layout.buildDirectory.dir("generated/djl-tokenizer/jniLibs")
@@ -185,6 +234,7 @@ android {
     // Resolve only deterministic build-directory paths here; task dependencies are declared below.
     sourceSets.getByName("main").apply {
         jniLibs.srcDir(generatedAndroidBitcosJniDir.get().asFile)
+        jniLibs.srcDir(generatedAndroidAiveFfiJniDir.get().asFile)
         jniLibs.srcDir(generatedAndroidDjlTokenizerJniDir.get().asFile)
         jniLibs.srcDir(generatedAndroidProotJniDir.get().asFile)
     }
@@ -265,7 +315,7 @@ android {
 tasks.matching { task ->
     task.name.startsWith("merge") && task.name.endsWith("JniLibFolders")
 }.configureEach {
-    dependsOn(buildAndroidBitcosNative, buildAndroidDjlTokenizerNative, fetchAndroidProotRuntime)
+    dependsOn(buildAndroidBitcosNative, buildAndroidAiveFfiNative, buildAndroidDjlTokenizerNative, fetchAndroidProotRuntime)
 }
 
 dependencies {

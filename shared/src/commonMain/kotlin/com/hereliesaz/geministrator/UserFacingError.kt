@@ -14,6 +14,7 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.error_bad_request
 import com.hereliesaz.geministrator.resources.error_blocked
 import com.hereliesaz.geministrator.resources.error_key_rejected
+import com.hereliesaz.geministrator.resources.error_native_core
 import com.hereliesaz.geministrator.resources.error_no_agent
 import com.hereliesaz.geministrator.resources.error_offline
 import com.hereliesaz.geministrator.resources.error_other
@@ -28,7 +29,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /** Coarse cause of a raw failure message, enough to tell the user what to do next. */
-enum class ErrorKind { KeyRejected, OutOfCredit, RateLimited, Offline, TimedOut, ServerError, NoAgent, OutputTooLong, InputTooLong, BadRequest, Blocked, Other }
+enum class ErrorKind { KeyRejected, OutOfCredit, RateLimited, Offline, TimedOut, ServerError, NoAgent, OutputTooLong, InputTooLong, BadRequest, Blocked, NativeCore, Other }
 
 private val unauthorizedCode = Regex("""(^|[^0-9])40[13]([^0-9]|$)""")
 private val paymentRequiredCode = Regex("""(^|[^0-9])402([^0-9]|$)""")
@@ -41,6 +42,10 @@ fun classifyError(raw: String?): ErrorKind {
     val text = raw?.lowercase().orEmpty()
     if (text.isBlank()) return ErrorKind.Other
     return when {
+        // The app's own sentence about its Rust core ("Aive native core unavailable: ..."), before every code: the reason
+        // it carries (a library path, an ABI number) must not read as a status.
+        "aive native core" in text -> ErrorKind.NativeCore
+
         // Before the codes: "no agent provider satisfies…" must not read as a rejected key.
         "no agent provider satisfies" in text || "only inside a linked repository" in text ||
             "runs against a linked" in text || "cannot resume without its linked" in text ||
@@ -161,6 +166,7 @@ internal fun ErrorKind.messageResource(): StringResource = when (this) {
     ErrorKind.InputTooLong -> Res.string.error_input_too_long
     ErrorKind.BadRequest -> Res.string.error_bad_request
     ErrorKind.Blocked -> Res.string.error_blocked
+    ErrorKind.NativeCore -> Res.string.error_native_core
     ErrorKind.Other -> Res.string.error_other
 }
 

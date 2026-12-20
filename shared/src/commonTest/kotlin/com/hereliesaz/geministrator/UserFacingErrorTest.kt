@@ -16,6 +16,15 @@ class UserFacingErrorTest {
     }
 
     @Test
+    fun theNativeCoreFailureIsNamedAndNotReadAsAStatusCode() {
+        // The reason carries a number a status-code rule would otherwise catch (a file name with 401, an ABI version).
+        listOf(
+            "Aive native core unavailable: the library 'aive_ffi' did not load (libaive_ffi.so: 401 bad ELF); build it for this platform",
+            "Aive native core unavailable: the native core refused the call: role=429",
+        ).forEach { assertEquals(ErrorKind.NativeCore, classifyError(it), it) }
+    }
+
+    @Test
     fun throttlingMapsToRateLimited() {
         listOf("429 Too Many Requests", "Rate limit reached for requests", "RESOURCE_EXHAUSTED: quota exceeded")
             .forEach { assertEquals(ErrorKind.RateLimited, classifyError(it), it) }

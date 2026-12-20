@@ -171,7 +171,7 @@ internal fun failureLabel(kind: ErrorKind): StringResource = when (kind) {
     ErrorKind.TimedOut -> Res.string.sources_failure_timed_out
     ErrorKind.ServerError -> Res.string.sources_failure_server_error
     ErrorKind.Blocked -> Res.string.sources_failure_refused
-    ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.Other -> Res.string.sources_failure_failed
+    ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.NativeCore, ErrorKind.Other -> Res.string.sources_failure_failed
 }
 
 /** What a failure of [entry] says: an expired web session is a sign-in to redo, not a key to replace. */

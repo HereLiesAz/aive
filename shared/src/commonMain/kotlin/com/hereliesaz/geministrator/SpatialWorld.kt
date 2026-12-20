@@ -253,13 +253,21 @@ internal fun SpatialWorld(
             emptyMap() // Unknown authorship is not "written by itself".
         }
     }
-    val cumulativeEcho = remember(journalRun, modelReports, echoBaseline, memoryAuthors) {
+    // Echo is advanced by the native core on Android and the desktop. If it cannot load, the swarm view shows no Echo and the
+    // notice says why (a named reason, never a quiet substitute); other failures still throw.
+    val echoOrNativeFailure: Result<Map<RoleDefinitionId, Int>> = remember(journalRun, modelReports, echoBaseline, memoryAuthors) {
         val observed = journalRun
         val baseline = echoBaseline
         if (observed != null && baseline?.first == observed.id) {
-            EchoHistory(balances = baseline.second).advance(observed, modelReports, memoryAuthors).balances
-        } else emptyMap()
+            try {
+                Result.success(EchoHistory(balances = baseline.second).advance(observed, modelReports, memoryAuthors).balances)
+            } catch (unavailable: NativeCoreUnavailable) {
+                Result.failure(unavailable)
+            }
+        } else Result.success(emptyMap<RoleDefinitionId, Int>())
     }
+    val cumulativeEcho = echoOrNativeFailure.getOrDefault(emptyMap())
+    val nativeCoreNotice = echoOrNativeFailure.exceptionOrNull()?.message
     // The tour waits on what the swarm does as well as on taps: each publish of the live run is read against the last one
     // (tour/RunSignals.kt) and what changed is handed to the layer, only while a tour is showing.
     val seenByTour = remember { RunSeenByTour() }
@@ -421,7 +429,7 @@ internal fun SpatialWorld(
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
-                liveWorkflow = liveWorkflow, plan = plan, notice = notice, log = log, onDismissNotice = onDismissNotice,
+                liveWorkflow = liveWorkflow, plan = plan, notice = notice ?: nativeCoreNotice, log = log, onDismissNotice = onDismissNotice,
                 onLaunch = { objective, continues, repository ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
