@@ -46,6 +46,11 @@ pub const SCHEMA: &[&str] = &[
 /// The schema version SQLDelight records in `PRAGMA user_version` (no migrations exist yet).
 pub const SCHEMA_VERSION: i64 = 1;
 
+/// Indexes Rust adds on top of `Memory.sq`, created with `IF NOT EXISTS` so a bank Kotlin made (`user_version` 1) gains them
+/// on its first writable open and nothing about the schema version changes. `created_at` serves `recent_clerk_nodes`.
+const EXTRA_INDEXES: &[&str] =
+    &["CREATE INDEX IF NOT EXISTS memory_node_created ON memory_node(created_at DESC, id)"];
+
 const CLERK_KINDS: &str = "('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category')";
 
 /// An extra rule a commit must satisfy, given the slice of the bank the mutation touches
@@ -176,6 +181,12 @@ impl SqlMemoryStore {
             return Err(MemoryError::Corrupt(format!(
                 "bank schema version {version} is not {SCHEMA_VERSION}"
             )));
+        }
+        // A read-only connection cannot create them; the reads still work, only slower.
+        if !conn.is_readonly("main")? {
+            for ddl in EXTRA_INDEXES {
+                conn.execute_batch(ddl)?;
+            }
         }
         Ok(Self {
             conn: Mutex::new(conn),
@@ -685,14 +696,15 @@ impl SqlMemoryStore {
         Ok(n as usize)
     }
 
-    /// A page of clerk-made memories, newest first (`limit` from `offset`).
+    /// A page of clerk-made memories, newest first (`limit` from `offset`). `+kind` keeps the planner off the kind index so
+    /// the `created_at` index walks newest first and stops at the page.
     pub fn recent_clerk_nodes(&self, limit: usize, offset: usize) -> Result<Vec<MemoryNode>> {
         if limit == 0 {
             return Ok(Vec::new());
         }
         Self::bodies(
             &self.lock(),
-            &format!("SELECT body FROM memory_node WHERE kind IN {CLERK_KINDS} ORDER BY created_at DESC, id LIMIT ?1 OFFSET ?2"),
+            &format!("SELECT body FROM memory_node WHERE +kind IN {CLERK_KINDS} ORDER BY created_at DESC, id LIMIT ?1 OFFSET ?2"),
             &[&(limit as i64), &(offset as i64)],
         )
     }
