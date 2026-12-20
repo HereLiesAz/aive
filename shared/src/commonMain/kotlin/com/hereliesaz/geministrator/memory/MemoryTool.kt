@@ -84,6 +84,11 @@ class GraphMemoryTool(
      * stage never lowers anything.
      */
     private val secondEmbedder: suspend () -> TextEmbedder? = { null },
+    /**
+     * The budget this tool's recall indexes count against, shared with every other tool; null holds them without limit. A dropped index is
+     * built again by the next recall (it is a derived cache).
+     */
+    private val indexBudget: RecallIndexBudget? = null,
 ) : MemoryTool {
     private val keyed: Boolean get() = subgraphRecall && store.supportsKeyedRecall
     /** Rebuilt only when the store hands out a different snapshot; recall between commits reuses it. */
@@ -116,13 +121,29 @@ class GraphMemoryTool(
         // As of a time: memories valid then, superseded ones included. Built per call and lexical only
         // (the vector cache follows current memories).
         if (validAtEpochMillis != null) return kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot, validAtEpochMillis) }
-        return indexLock.withLock {
+        val index = indexLock.withLock {
             cachedIndex?.takeIf { it.snapshot === snapshot }?.let { return@withLock it }
             kotlinx.coroutines.withContext(indexDispatcher) { MemoryRecallIndex(snapshot).also { it.prepare() } }.also { index ->
                 index.semantic = embedder?.let { semanticIndex(it, index.active, index.activeIds) }
                 cachedIndex = index
+                MemoryIndexProbe.onBuild?.invoke(snapshot, index)
             }
         }
+        // Counted after the lock is let go, and the tools it pushes out are dropped here too, so no two tools ever wait on each other.
+        indexBudget?.touch(this, snapshot, snapshot.nodes.size)?.forEach { it.dropIndexes() }
+        return index
+    }
+
+    /** Drops this tool's recall index and similarity index (derived caches); the next recall builds them again. Deletes no memory. */
+    internal suspend fun dropIndexes() {
+        indexLock.withLock {
+            cachedIndex = null
+            semantic = null
+            indexedText.clear()
+            vectorSpace = null
+            subgraphSizeClass = -1
+        }
+        indexBudget?.release(this)
     }
 
     // ---- subgraph recall -------------------------------------------------------------------------
